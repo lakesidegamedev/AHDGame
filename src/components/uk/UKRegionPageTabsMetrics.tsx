@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { BudgetSummaryPanel } from "@/components/budget/BudgetSummaryPanel";
 import { regionApiSubUrl, approvalUrl } from "@/lib/urls";
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
 import { getStatsIdentity } from "@/lib/constants/nationalStatsIdentity";
 import { RegionalMetricsHeader } from "@/components/metrics/RegionalMetricsHeader";
@@ -31,6 +31,17 @@ interface RegionalBudgetSummary {
   surplus: number;
   isOverBudget: boolean;
   turnsOverBudget: number;
+}
+
+interface UKRegionMetricsResponse {
+  metrics: StateMetrics | null;
+  nationalAverages?: Record<string, Record<string, number>>;
+  budget?: RegionalBudgetSummary | null;
+  stateName?: string;
+  approvalHistory?: ApprovalHistoryPoint[];
+  governmentApproval?: number | null;
+  governmentApprovalBase?: number | null;
+  governmentApprovalModifiers?: ActiveModifier[];
 }
 
 function UKBudgetPanel({ budget }: { budget: RegionalBudgetSummary }) {
@@ -83,8 +94,7 @@ export function UKRegionPageTabsMetrics({ regionId }: { regionId: string }) {
       setLoading(true);
       setError(null);
     });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    fetchJson<any>(regionApiSubUrl("UK", regionId, "metrics"), {
+    fetchJson<UKRegionMetricsResponse>(regionApiSubUrl("UK", regionId, "metrics"), {
       feature: "uk-region-metrics",
     })
       .then((data) => {

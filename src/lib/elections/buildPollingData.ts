@@ -1,5 +1,7 @@
 import { countPrStv, validateRankedBallots } from "@/lib/elections/rules/prStv";
-import type { PoliticalParty, PrimarySnapshot, ElectionVoteTally } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { PrimarySnapshot } from "@/lib/db/types/primarySnapshot";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { allocateSeats, isMultiSeatElection } from "@/lib/elections/resolution/seatAllocation";
 import type { PartyGroup } from "./candidateEnrichment";
 import type { PollingData } from "./electionResponseTypes";

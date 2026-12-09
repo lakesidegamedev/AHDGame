@@ -46,6 +46,11 @@ describe("AHDClient shell plugin refusals", () => {
 
     vi.stubGlobal("window", { __TAURI_INTERNALS__: {} });
     expect(beforeSend(linkRefusal, {})).toBeNull();
+    const queuedMessageRefusal: Sentry.ErrorEvent = {
+      type: undefined,
+      message: "Command plugin:opener|open_url not allowed by ACL",
+    };
+    expect(beforeSend(queuedMessageRefusal, {})).toBeNull();
     const other = refusal("Command plugin:fs|read_file not allowed by ACL");
     expect(beforeSend(other, {})).toBe(other);
     vi.unstubAllGlobals();
@@ -65,5 +70,28 @@ describe("page translator recursion", () => {
     ).toBe(true);
     expect(isTranslatorDomRecursion(overflow, isPageTranslated({ className: "dark" }))).toBe(false);
     expect(isTranslatorDomRecursion("Boom", true)).toBe(false);
+  });
+});
+
+describe("browser request cancellation", () => {
+  it("drops the exact browser abort but preserves timeouts, custom aborts and error chains", () => {
+    initSentryClient();
+    const beforeSend = vi.mocked(Sentry.init).mock.calls.at(-1)![0].beforeSend!;
+    const event = (type: string, value: string): Sentry.ErrorEvent => ({
+      type: undefined,
+      exception: { values: [{ type, value }] },
+    });
+    expect(beforeSend(event("AbortError", "The user aborted a request."), {})).toBeNull();
+    expect(beforeSend(event("AbortError", "The operation was aborted."), {})).toBeNull();
+    for (const kept of [
+      event("TimeoutError", "The user aborted a request."),
+      event("Error", "The user aborted a request."),
+      event("AbortError", "database operation aborted"),
+      event("MapLoadError", "Map data request failed: The user aborted a request."),
+    ])
+      expect(beforeSend(kept, {})).toBe(kept);
+    const chained = event("AbortError", "The user aborted a request.");
+    chained.exception!.values!.push({ type: "TypeError", value: "broken application" });
+    expect(beforeSend(chained, {})).toBe(chained);
   });
 });

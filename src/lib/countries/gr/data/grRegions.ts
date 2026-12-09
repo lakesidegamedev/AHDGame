@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 /** Greece regions (1979; Karamanlis republic, EEC accession signed) — six
  *  macro-regions grouping the historic geographic diamerismata. pop ≈ 9.5M;

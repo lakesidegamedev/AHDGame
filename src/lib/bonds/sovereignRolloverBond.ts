@@ -20,7 +20,7 @@
  * replacement bond per maturing claim exactly as before.
  */
 import type { ObjectId } from "mongodb";
-import type { Bond } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
 import { BOND_UNIT_FACE_VALUE, type BondMaturityTurns } from "@/lib/db/types/bond";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CurrencyCode } from "@/lib/constants/currencies";

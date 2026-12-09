@@ -1,5 +1,6 @@
 import type { Db, ObjectId } from "mongodb";
-import type { Corporation, CorporateSector, NationalizationAuction } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
+import type { NationalizationAuction } from "@/lib/db/types/nationalizationAuction";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { CorporationType, OperatingSectorType } from "@/lib/constants/corporations";

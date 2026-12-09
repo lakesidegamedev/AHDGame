@@ -3,7 +3,7 @@
  * The 2023-vintage observations apply to every region and are projected to
  * 2019/2027. Complete overlays keep modern metrics and decay targets aligned.
  */
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { MetricPresetBundle } from "@/lib/seeds/metricPresets";
 import { withUniformMetricSet } from "@/lib/seeds/shared/uniformStateMetrics";
 import { trRegionsModern } from "./trRegionsModern";

@@ -14,7 +14,9 @@ import {
   coalitionWhipKey,
   partyWhipKey,
 } from "@/lib/elections/contingentHouseStandings";
-import type { Coalition, ElectionVoteTally, PoliticalParty } from "@/lib/db/types";
+import type { Coalition } from "@/lib/db/types/coalition";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { electionVoteTalliesCollection } from "@/lib/db/repositories/electionVoteTallies";
 import { coalitionsCollection } from "@/lib/db/repositories/coalitions";

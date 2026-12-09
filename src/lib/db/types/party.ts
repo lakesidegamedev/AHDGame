@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "../../constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
 export type PartyLeadershipTitleKey = "chair" | "viceChair" | "treasurer";
 export type PartyLeadershipTitles = Partial<Record<PartyLeadershipTitleKey, string | null>>;

@@ -1,4 +1,4 @@
-import type { WikiPageContentType, WikiPageDifficulty } from "@/lib/db/types";
+import type { WikiPageContentType, WikiPageDifficulty } from "@/lib/db/types/wikiPage";
 import type { CountryId } from "@/lib/constants/countries";
 
 /**

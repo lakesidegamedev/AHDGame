@@ -1,6 +1,6 @@
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import type { CorporateSector } from "@/lib/db/types/corporation";
 import { corporationQueryFromParamId } from "@/lib/api/corporations/resolveQuery";
 import { toCountryId } from "./countryContext";

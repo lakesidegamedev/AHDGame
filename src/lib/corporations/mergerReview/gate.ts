@@ -12,7 +12,7 @@ import { getMechanicalLawLevel, getMechanicalLawLevels } from "@/lib/mechanicalL
 import { foreignInvestmentRuleForLevel } from "@/lib/mechanicalLaws/rules";
 import { controllingRoot } from "@/lib/mechanicalLaws/guards";
 import { ObjectId, type Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { MergerReview, MergerReviewTrigger } from "@/lib/db/types/mergerReview";
 import { getGameState } from "@/lib/gameState";
 import { getMarketSystemModeForDb, marketAtLeast } from "@/lib/market/featureFlag";
@@ -21,10 +21,16 @@ import { carriedLawIdFor } from "@/lib/politicalLegislation/carriedLaw";
 import type { LawCountryId } from "@/lib/politicalLegislation/types";
 import type { CountryId } from "@/lib/constants/countries";
 import { loadCommandEconomyBlockedCountries } from "@/lib/economy/queries/commandEconomyMarketGate";
+import { afterCommit } from "@/lib/db/sessionDb";
 import { createNotification } from "@/lib/notifications";
 import { computeMergerConcentration } from "./concentration";
 import { resolveMergerAuthority } from "./authority";
-import { ANTITRUST_LAW_BY_COUNTRY, MERGER_REVIEW_TURNS, thresholdForLevel } from "./constants";
+import {
+  ANTITRUST_LAW_BY_COUNTRY,
+  MERGER_REVIEW_TURNS,
+  canRefileBlockedMerger,
+  thresholdForLevel,
+} from "./constants";
 import { mergerReviewsCollection } from "@/lib/db/repositories/mergerReviews";
 
 export const MERGER_REVIEWS = "mergerReviews";
@@ -50,7 +56,7 @@ export type MergerClearance =
   /** A prior review cleared this pair. Proceed; remedy may be attached. */
   | { ok: true; review: MergerReview }
   /** Referred, pending, or blocked. Do not proceed. */
-  | { ok: false; error: string; status: number; review: MergerReview };
+  | { ok: false; error: string; status: number; review: MergerReview; referred?: true };
 
 /**
  * Whether merger review can apply to this pair at all. Ownership and
@@ -105,6 +111,7 @@ export async function assertMergerClearance(
     targetCorporationId: target._id,
     status: { $in: ["pending", "blocked", "cleared", "clearedWithRemedy"] },
   });
+  let deadlineBlockedReview: MergerReview | null = null;
   if (existing) {
     if (existing.status === "cleared" || existing.status === "clearedWithRemedy") {
       return { ok: true, review: existing };
@@ -117,12 +124,16 @@ export async function assertMergerClearance(
         error: `This merger is under review by the ${existing.countryId} competition authority. A decision is due by turn ${existing.decideByTurn}.`,
       };
     }
-    return {
-      ok: false,
-      status: 400,
-      review: existing,
-      error: "This merger was blocked by the competition authority and cannot proceed.",
-    };
+    if (canRefileBlockedMerger(existing)) {
+      deadlineBlockedReview = existing;
+    } else {
+      return {
+        ok: false,
+        status: 400,
+        review: existing,
+        error: "This merger was blocked by the competition authority and cannot proceed.",
+      };
+    }
   }
 
   if (!(await reviewApplies(db, acquirer, target))) return { ok: true };
@@ -173,8 +184,7 @@ export async function assertMergerClearance(
   const referralThreshold = concentrationReferral ? threshold! : 100;
 
   const now = new Date();
-  const review: MergerReview = {
-    _id: new ObjectId(),
+  const reviewFields = {
     acquirerCorporationId: acquirer._id,
     targetCorporationId: target._id,
     acquirerName: acquirer.name,
@@ -187,17 +197,66 @@ export async function assertMergerClearance(
     combinedSharePercent: concentration.combinedSharePercent,
     overlaps: concentration.overlaps,
     trigger,
-    reason: concentrationReferral ? "concentration" : "foreignScreening",
-    status: "pending",
+    reason: (concentrationReferral
+      ? "concentration"
+      : "foreignScreening") as MergerReview["reason"],
+    status: "pending" as const,
     openedAtTurn: currentTurn,
     decideByTurn: currentTurn + MERGER_REVIEW_TURNS,
-    createdAt: now,
     updatedAt: now,
   };
-  await reviews.insertOne(review);
+
+  let review: MergerReview;
+  if (deadlineBlockedReview) {
+    const reopen = await reviews.updateOne(
+      { _id: deadlineBlockedReview._id, status: "blocked", resolvedBy: "deadline" },
+      {
+        $set: reviewFields,
+        $unset: {
+          resolvedAtTurn: "",
+          resolvedBy: "",
+          decidedByCharacterId: "",
+          decisionNote: "",
+          remedySectorType: "",
+        },
+      }
+    );
+    if (reopen.matchedCount === 0) {
+      const latest = await reviews.findOne({ _id: deadlineBlockedReview._id });
+      if (latest && (latest.status === "cleared" || latest.status === "clearedWithRemedy")) {
+        return { ok: true, review: latest };
+      }
+      if (latest && latest.status === "pending") {
+        return {
+          ok: false,
+          status: 409,
+          review: latest,
+          error: `This merger is under review by the ${latest.countryId} competition authority. A decision is due by turn ${latest.decideByTurn}.`,
+        };
+      }
+      return {
+        ok: false,
+        status: 400,
+        review: latest ?? deadlineBlockedReview,
+        error: "This merger was blocked by the competition authority and cannot proceed.",
+      };
+    }
+    review = {
+      _id: deadlineBlockedReview._id,
+      ...reviewFields,
+      createdAt: deadlineBlockedReview.createdAt,
+    };
+  } else {
+    review = {
+      _id: new ObjectId(),
+      ...reviewFields,
+      createdAt: now,
+    };
+    await reviews.insertOne(review);
+  }
 
   const notify = (userId: ObjectId, title: string, message: string) =>
-    void createNotification({
+    createNotification({
       userId,
       type: "merger_review_opened",
       title,
@@ -208,29 +267,32 @@ export async function assertMergerClearance(
       },
     });
 
-  if (authority.holderUserId) {
-    notify(
-      authority.holderUserId,
-      "Merger referred for review",
-      concentrationReferral
-        ? `${acquirer.name}'s acquisition of ${target.name} would hold ${concentration.combinedSharePercent}% of the national market. As ${authority.seatName} you have until turn ${review.decideByTurn} to decide.`
-        : `${acquirer.name}, a group controlled from abroad, wants to take over ${target.name}. Under the Foreign Investment Act you may block it by turn ${review.decideByTurn}; otherwise it is cleared.`
-    );
-  }
-  for (const userId of [acquirer.userId, target.userId]) {
-    if (userId) {
-      notify(
-        userId,
+  await afterCommit(db, async () => {
+    if (authority.holderUserId) {
+      await notify(
+        authority.holderUserId,
         "Merger referred for review",
-        `The ${authority.seatName} has referred ${acquirer.name}'s acquisition of ${target.name} for competition review. It cannot complete until cleared.`
+        concentrationReferral
+          ? `${acquirer.name}'s acquisition of ${target.name} would hold ${concentration.combinedSharePercent}% of the national market. As ${authority.seatName} you have until turn ${review.decideByTurn} to decide.`
+          : `${acquirer.name}, a group controlled from abroad, wants to take over ${target.name}. Under the Foreign Investment Act you may block it by turn ${review.decideByTurn}; otherwise it is cleared.`
       );
     }
-  }
+    for (const userId of [acquirer.userId, target.userId]) {
+      if (userId) {
+        await notify(
+          userId,
+          "Merger referred for review",
+          `The ${authority.seatName} has referred ${acquirer.name}'s acquisition of ${target.name} for competition review. It cannot complete until cleared.`
+        );
+      }
+    }
+  });
 
   return {
     ok: false,
     status: 409,
     review,
+    referred: true,
     error: concentrationReferral
       ? `This merger would hold ${concentration.combinedSharePercent}% of the national market, at or above the ${threshold}% threshold. It has been referred to the ${authority.seatName} and cannot complete until cleared.`
       : `This takeover by a foreign-controlled group needs Foreign Investment Act screening. It has been referred to the ${authority.seatName}, who has until turn ${review.decideByTurn} to block it; otherwise it is cleared.`,

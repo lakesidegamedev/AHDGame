@@ -4,7 +4,7 @@
  * change).
  */
 import type { Db } from "mongodb";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { StateResourceCapacity } from "@/lib/db/types/stateResourceCapacity";
 import type { ExtractionContract } from "@/lib/db/types/extractionContract";
 import { activeExtractionContractFilter } from "@/lib/db/collections/extractionContracts";
@@ -20,9 +20,19 @@ import {
 import { readCorpEconomicAnchor } from "@/lib/currency/corpEconomyFields";
 import { EXTRACTABLE_RESOURCES } from "@/lib/constants/commodities";
 import { extractionDesiredUnits } from "@/lib/extraction/capacityHaircut";
-import { loadWorldEraUnitScale } from "@/lib/currency/gdpAnchorRate";
+import { loadWorldEraUnitScale, loadWorldPreset } from "@/lib/currency/gdpAnchorRate";
 import { getExtractionOutputScaleEnabled } from "@/lib/market/featureFlag";
-import type { GameConfig } from "@/lib/db/types";
+import {
+  extractionRebalanceShare,
+  scaleCapacityDocForRebalance,
+} from "@/lib/extraction/rules/extractionRebalance";
+import { extractionCapacityRebased } from "@/lib/extraction/rules/extractionCapacityRebase";
+import {
+  buildSlidingDepositContextForState,
+  getSeededStateResources,
+  loadSlidingDepositRuntimeInputs,
+} from "@/lib/extraction/slidingDepositContext";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import type { ExtractableResource } from "@/lib/constants/commodities";
 import type { OperatingSectorType } from "@/lib/constants/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
@@ -33,7 +43,8 @@ import { extractionContractsCollection } from "@/lib/db/repositories/extractionC
 export async function computeSectorExtractionCapacityContext(
   db: Db,
   sector: CorporateSector,
-  sectorType: OperatingSectorType
+  sectorType: OperatingSectorType,
+  currentTurn?: number
 ) {
   // ── Extraction-only: resource capacity and per-resource multipliers ──
   // Must be computed before supply flows so stateResources is available
@@ -45,11 +56,35 @@ export async function computeSectorExtractionCapacityContext(
     loadWorldEraUnitScale(db),
     gameConfigCollection(db).findOne(
       { _id: "default" },
-      { projection: { extractionOutputScaleEnabled: 1 } }
+      {
+        projection: {
+          extractionOutputScaleEnabled: 1,
+          producerExtractionRebalanceStage: 1,
+          producerExtractionRebalanceStartTurn: 1,
+          producerExtractionCapacityRebasedTurn: 1,
+        },
+      }
     ),
   ]);
   const extractionOutputScaleEnabled = await getExtractionOutputScaleEnabled(gameConfigDoc);
+  const rebalanceShare =
+    typeof currentTurn === "number" && Number.isFinite(currentTurn)
+      ? extractionRebalanceShare(
+          gameConfigDoc?.producerExtractionRebalanceStage,
+          gameConfigDoc?.producerExtractionRebalanceStartTurn,
+          currentTurn
+        )
+      : extractionRebalanceShare(
+          gameConfigDoc?.producerExtractionRebalanceStage,
+          gameConfigDoc?.producerExtractionRebalanceStartTurn,
+          0
+        );
   let stateResources: Partial<Record<ExtractableResource, number>> | null | undefined = undefined;
+  let storedStateResources: Partial<Record<ExtractableResource, number>> | null | undefined =
+    undefined;
+  const seededStateResources: Partial<Record<ExtractableResource, number>> = {};
+  let countryEconScale = 0;
+  let marketHeatByResource: Partial<Record<ExtractableResource, number>> = {};
   let thisSectorMultipliers: Partial<Record<ExtractableResource, number>> = {};
   // Strategy-picker preview (turn-899 misallocation finding): per candidate
   // strategy, THIS sector's capacity multipliers if it retooled — so the
@@ -66,21 +101,59 @@ export async function computeSectorExtractionCapacityContext(
   if (sectorType === "extraction") {
     const capDoc = await stateResourceCapacityCollection(db).findOne(
       { stateId: sector.stateId },
-      { projection: { stateId: 1, resources: 1 } }
+      { projection: { stateId: 1, countryId: 1, resources: 1 } }
     );
+    const preset = await loadWorldPreset(db).catch(() => "");
+    const slidingRuntime =
+      rebalanceShare > 0
+        ? await loadSlidingDepositRuntimeInputs(db, preset).catch(() => null)
+        : null;
+    const resolvedCountryId = capDoc?.countryId ?? sector.countryId ?? "";
+    countryEconScale = resolvedCountryId
+      ? (slidingRuntime?.econScaleByCountry.get(resolvedCountryId) ?? 0)
+      : 0;
+    marketHeatByResource = slidingRuntime?.marketHeatByResource ?? {};
+    const effectiveCapDoc = capDoc
+      ? scaleCapacityDocForRebalance(
+          capDoc,
+          rebalanceShare,
+          buildSlidingDepositContextForState({
+            countryId: resolvedCountryId,
+            stateId: sector.stateId,
+            preset,
+            econScaleByCountry: slidingRuntime?.econScaleByCountry,
+            marketHeatByResource: slidingRuntime?.marketHeatByResource,
+          })
+        )
+      : null;
 
     // undefined = no cap doc at all (uncapped); null = cap doc exists but has no
     // resources field; Partial<Record> = cap doc with resource data.
-    stateResources = capDoc ? (capDoc.resources ?? null) : undefined;
-
+    storedStateResources = capDoc ? (capDoc.resources ?? null) : undefined;
+    stateResources = effectiveCapDoc ? (effectiveCapDoc.resources ?? null) : undefined;
     if (capDoc) {
+      const seeded = getSeededStateResources(resolvedCountryId, sector.stateId, preset);
+      for (const resource of EXTRACTABLE_RESOURCES) {
+        const val = seeded?.[resource] ?? 0;
+        if (val > 0) seededStateResources[resource] = val;
+      }
+    }
+
+    if (effectiveCapDoc) {
       const [extractionContracts, allStateSectors] = await Promise.all([
         extractionContractsCollection(db)
           .find({ stateId: sector.stateId, ...activeExtractionContractFilter() })
           .toArray(),
         corporateSectorsCollection(db)
           .find({ stateId: sector.stateId, sectorType: "extraction" })
-          .project({ _id: 1, corporationId: 1, stateId: 1, revenue: 1, strategyId: 1 })
+          .project({
+            _id: 1,
+            corporationId: 1,
+            stateId: 1,
+            revenue: 1,
+            strategyId: 1,
+            extractionRebalanceBasisAppliedTurn: 1,
+          })
           .toArray(),
       ]);
 
@@ -95,7 +168,12 @@ export async function computeSectorExtractionCapacityContext(
       const sectorInputs: ExtractionSectorInput[] = (
         allStateSectors as Pick<
           CorporateSector,
-          "_id" | "corporationId" | "stateId" | "revenue" | "strategyId"
+          | "_id"
+          | "corporationId"
+          | "stateId"
+          | "revenue"
+          | "strategyId"
+          | "extractionRebalanceBasisAppliedTurn"
         >[]
       ).map((s) => {
         const strat =
@@ -103,6 +181,7 @@ export async function computeSectorExtractionCapacityContext(
           SECTOR_STRATEGIES["extraction"]?.[0];
         const supplyRates = (strat?.supply ?? {}) as Partial<Record<string, number>>;
         const revenueBasedOutput: Partial<Record<ExtractableResource, number>> = {};
+        const sectorRebased = extractionCapacityRebased(gameConfigDoc, s);
         for (const resource of EXTRACTABLE_RESOURCES) {
           const rate = supplyRates[resource] ?? 0;
           if (rate > 0) {
@@ -111,7 +190,9 @@ export async function computeSectorExtractionCapacityContext(
               rate,
               resource,
               eraUnitScale,
-              extractionOutputScaleEnabled
+              extractionOutputScaleEnabled,
+              rebalanceShare,
+              sectorRebased
             );
           }
         }
@@ -126,7 +207,7 @@ export async function computeSectorExtractionCapacityContext(
       const multiplierMap = computeExtractionCapacityMultipliers(
         sectorInputs,
         extractionContracts,
-        [capDoc]
+        [effectiveCapDoc]
       );
       thisSectorMultipliers = multiplierMap.get(sector._id.toString()) ?? {};
 
@@ -157,7 +238,9 @@ export async function computeSectorExtractionCapacityContext(
                 rate,
                 resource,
                 eraUnitScale,
-                extractionOutputScaleEnabled
+                extractionOutputScaleEnabled,
+                rebalanceShare,
+                extractionCapacityRebased(gameConfigDoc, sector)
               );
             }
           }
@@ -167,7 +250,7 @@ export async function computeSectorExtractionCapacityContext(
           const candidateMap = computeExtractionCapacityMultipliers(
             candidateInputs,
             extractionContracts,
-            [capDoc]
+            [effectiveCapDoc]
           );
           strategyCapacityMultipliers.set(strat.id, candidateMap.get(focalId) ?? {});
         }
@@ -176,6 +259,11 @@ export async function computeSectorExtractionCapacityContext(
   }
   return {
     stateResources,
+    storedStateResources,
+    seededStateResources,
+    extractionRebalanceShare: rebalanceShare,
+    countryEconScale,
+    marketHeatByResource,
     thisSectorMultipliers,
     strategyCapacityMultipliers,
     extractionDesiredByResource,

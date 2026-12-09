@@ -12,7 +12,7 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, forbidden, notFound, badRequest, errorResponse } from "@/lib/api/errors";
 import { isSameCountry } from "@/lib/api/sameCountry";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { CentralBank } from "@/lib/db/types";
+import type { CentralBank } from "@/lib/db/types/centralBank";
 import type { ExchangeRate, InterventionPolicy } from "@/lib/db/types/exchangeRate";
 import {
   INITIAL_RATES,

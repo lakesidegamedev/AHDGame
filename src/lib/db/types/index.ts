@@ -129,7 +129,7 @@ export type {
   TelemetryGoverningActor,
   TelemetryEffectiveManifest,
   TelemetryActorConfiguration,
-} from "./longHorizonTelemetry";
+} from "@/lib/telemetry/longHorizon/rules";
 export type { Task, TaskType, TaskPriority, TaskStatus } from "./task";
 export type { TaskLesson, LessonCategory } from "./taskLesson";
 export type { TaskComment, CommentAuthor } from "./taskComment";
@@ -151,6 +151,7 @@ export type {
 export type { NationalizationLedgerEntry } from "./nationalizationLedger";
 export type {
   Corporation,
+  CorporationResolution,
   CorporateSector,
   SectorBuildOrder,
   ShareOrder,
@@ -278,7 +279,7 @@ export type {
   PlayerReportReason,
   PlayerReportContext,
 } from "./playerMail";
-export type { UKCabinetCooldown } from "./ukCabinetCooldown";
+export type { UKCabinetCooldown } from "@/lib/countries/uk/db/cabinetCooldownTypes";
 export type {
   UkCommonsVacancy,
   CommonsVacancyReason,
@@ -289,7 +290,7 @@ export type {
   RecallSignature,
   RecallDeclaration,
   RecallSupportSample,
-} from "./ukByElection";
+} from "@/lib/countries/uk/db/ukByElectionTypes";
 export type { CabinetSetting } from "./cabinetSetting";
 export type { MinisterialOrder } from "./ministerialOrder";
 export type { UnifiedCabinetMember } from "./unifiedCabinetMember";

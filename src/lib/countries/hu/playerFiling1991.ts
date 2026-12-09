@@ -4,7 +4,7 @@
  * withdrawal and re-entry reuse the original person and their recorded ballots.
  */
 import { MongoServerError, ObjectId, type ClientSession, type Db } from "mongodb";
-import type { ElectionCandidate } from "@/lib/db/types";
+import type { ElectionCandidate } from "@/lib/db/types/election";
 import { runRequiredTransaction } from "@/lib/db/runRequiredTransaction";
 import { chooseHu1991PlayerDistrict } from "./rules/playerFiling1991";
 import { isHu1991AssemblyCampaign } from "./rules/assemblyCampaign1991";

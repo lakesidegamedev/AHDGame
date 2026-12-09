@@ -1,4 +1,4 @@
-import type { ElectionVoteTally } from "@/lib/db/types";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import type { ElectionResponse } from "./electionResponseTypes";
 
 /** The tally's stored primary results, trimmed to what a finished view shows. */

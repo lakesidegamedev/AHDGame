@@ -1,6 +1,5 @@
 import type { EconomicModelState } from "@/lib/constants/economicModels";
-import type { SubhourStepStamp } from "@/lib/turn/subhour/stepFraction";
-import type { SubhourGrowthMetricBase } from "@/lib/turn/subhour/stepBase";
+import type { SubhourGrowthMetricBase, SubhourStepStamp } from "./turnShapeMirrors";
 import type { EmploymentState } from "@/lib/labour/rules/employment";
 
 export type MetricCategoryId =

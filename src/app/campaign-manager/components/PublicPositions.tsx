@@ -34,7 +34,7 @@ export function PublicPositions({ electionId }: { electionId: string }) {
   if (!positions.length) return null;
   return (
     <section>
-      <h3 className="text-heading font-semibold">{t("title")}</h3>
+      <h3 className="text-body-lg font-semibold">{t("title")}</h3>
       <ul>
         {positions.map((position) => (
           <li className="text-body" key={position.id}>

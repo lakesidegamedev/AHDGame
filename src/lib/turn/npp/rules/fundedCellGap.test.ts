@@ -48,6 +48,16 @@ const countries: FundedCountryBookRow[] = [
     funded: 151_603,
     filled: 151_603,
   },
+  {
+    countryId: "US",
+    commodity: "real_estate_services",
+    supply: 600,
+    demand: 1000,
+    imports: 0,
+    exports: 0,
+    funded: 1000,
+    filled: 600,
+  },
 ];
 const regions: FundedRegionalBookRow[] = [
   { stateId: "OR", commodity: "timber", funded: 400, filled: 400 },
@@ -117,8 +127,8 @@ describe("NPP build room from the funded order book", () => {
     expect(reader("ordnance", { stateId: "TX", countryId: "US" })).toBe(0);
   });
 
-  it("reads regional services from the region's own book, per day", () => {
-    expect(reader("real_estate_services", { stateId: "CA", countryId: "US" })).toBe(40 * 24);
+  it("reads country-booked domestic services from their country book", () => {
+    expect(reader("real_estate_services", { stateId: "CA", countryId: "US" })).toBe(400);
   });
 
   it("falls back to the price documents only without a funded book", () => {

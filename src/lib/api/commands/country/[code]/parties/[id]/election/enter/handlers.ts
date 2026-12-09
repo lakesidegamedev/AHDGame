@@ -14,7 +14,10 @@ import {
 } from "@/lib/elections/party/nationalPartyElections";
 import { getPartyRoleLabel } from "@/lib/parties/partyRoleLabels";
 import { findPartyBySequentialId } from "@/lib/db/partyLookup";
-import type { NationalPartyCandidate, NationalPartyElectionPosition } from "@/lib/db/types";
+import type {
+  NationalPartyCandidate,
+  NationalPartyElectionPosition,
+} from "@/lib/db/types/nationalPartyElection";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getGameTime } from "@/lib/time/gameTime";
 import { getLeadershipEligibility } from "@/lib/parties/leadershipTenure";

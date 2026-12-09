@@ -37,7 +37,7 @@ import {
   recoverShareFillMoneyByFillKey,
   type ShareFillMoneyPlan,
 } from "./shareFillMoney";
-import type { IndexFundTransaction } from "@/lib/db/types";
+import type { IndexFundTransaction } from "@/lib/db/types/indexFund";
 import type { ShareOrder } from "@/lib/db/types/corporation";
 import type { ShareListing } from "@/lib/db/types/shareListings";
 
@@ -47,18 +47,26 @@ import { shareListingsCollection } from "@/lib/db/repositories/shareListings";
 import { shareOffersCollection } from "@/lib/db/repositories/shareOffers";
 import { nonAtomicMoneyFlowReceiptsCollection } from "@/lib/db/repositories/nonAtomicMoneyFlowReceipts";
 import { indexFundTransactionsCollection } from "@/lib/db/repositories/indexFundTransactions";
+import { logger } from "@/lib/observability/logger";
+import {
+  shareFillReceipts,
+  shareFillTargetCollection,
+  markShareFillMoneyCommitted,
+  restoreFailedShareFillClaim,
+  type ShareFillReceipt,
+} from "./shareFillClaimReceipt";
+
+export {
+  markShareFillMoneyCommitted,
+  restoreFailedShareFillClaim,
+  type ShareFillReceipt,
+} from "./shareFillClaimReceipt";
 
 export const SHARE_FILL_FUND_TX_DOMAIN = "share-fill-fund-tx";
 export const SHARE_FILL_HISTORY_DOMAIN = "share-fill-history";
 
-export type ShareFillReceipt = MoneyFlowReceipt & { shareFillPlan?: ShareFillAuditPlan };
-
 function receipts(db: Db): Collection<MoneyFlowReceipt> {
   return nonAtomicMoneyFlowReceiptsCollection<MoneyFlowReceipt>(db);
-}
-
-function receiptsEx(db: Db): Collection<ShareFillReceipt> {
-  return nonAtomicMoneyFlowReceiptsCollection<ShareFillReceipt>(db);
 }
 
 export function isShareFillAuditPlan(value: unknown): value is ShareFillAuditPlan {
@@ -220,7 +228,7 @@ export async function beginShareFillAttempt(
     throw new Error("SHARE_FILL_KEY_COLLISION");
   }
   try {
-    await receiptsEx(db).updateOne(
+    await shareFillReceipts(db).updateOne(
       { _id: key },
       { $set: { shareFillPlan: plan, updatedAt: new Date() } }
     );
@@ -229,81 +237,6 @@ export async function beginShareFillAttempt(
     throw planError;
   }
   return key;
-}
-
-/**
- * Record the money commit on the receipt, pinning post-debit values the
- * recovery rebuild needs (filler balance-after). Runs after the last money
- * write and before the first audit insert: only rows committed here may be
- * recovered, so recovery can never fabricate audit for unmoved money.
- */
-export async function markShareFillMoneyCommitted(
-  db: Db,
-  key: string,
-  fillerBalanceAfter?: number
-): Promise<void> {
-  const set: Record<string, unknown> = {
-    "shareFillPlan.moneyCommitted": true,
-    updatedAt: new Date(),
-  };
-  if (fillerBalanceAfter !== undefined) {
-    set["shareFillPlan.fillerBalanceAfter"] = fillerBalanceAfter;
-  }
-  await receiptsEx(db).updateOne({ _id: key }, { $set: set });
-  const receipt = await receiptsEx(db).findOne({ _id: key });
-  if (receipt?.shareFillPlan?.claimSnapshot) {
-    const plan = receipt.shareFillPlan;
-    if (plan.targetKind === "listing" && plan.offerIdHex)
-      await shareOffersCollection(db).updateOne(
-        { _id: new ObjectId(plan.offerIdHex), acceptFillKey: key },
-        { $set: { status: "accepted" } }
-      );
-    await db
-      .collection<ShareOrder | ShareListing>(
-        plan.targetKind === "listing" ? "shareListings" : "shareOrders"
-      )
-      .updateOne(
-        { _id: new ObjectId(receipt.shareFillPlan.orderIdHex), activeShareFillKey: key },
-        { $unset: { activeShareFillKey: "" } }
-      );
-  }
-}
-
-/** Only the owning claim can restore its frozen escrow and inventory snapshot. */
-export async function restoreFailedShareFillClaim(db: Db, key: string): Promise<void> {
-  const receipt = await receiptsEx(db).findOne({ _id: key });
-  const plan = receipt?.shareFillPlan;
-  if (!plan?.claimSnapshot) return;
-  const before = plan.claimSnapshot;
-  await db
-    .collection<ShareOrder | ShareListing>(
-      plan.targetKind === "listing" ? "shareListings" : "shareOrders"
-    )
-    .updateOne(
-      { _id: new ObjectId(plan.orderIdHex), activeShareFillKey: key },
-      {
-        $set: {
-          sharesRemaining: plan.preClaimRemaining,
-          ...(plan.targetKind !== "listing" ? { escrowAmount: before.escrowAmount } : {}),
-          status: "open",
-          updatedAt: new Date(),
-          ...(before.escrowAnchor !== undefined ? { escrowAnchor: before.escrowAnchor } : {}),
-          ...(before.holdingTerms ? { holdingTerms: before.holdingTerms } : {}),
-          ...(before.previousFillKey ? { lastShareFillKey: before.previousFillKey } : {}),
-        },
-        $unset: {
-          activeShareFillKey: "",
-          ...(!before.previousFillKey ? { lastShareFillKey: "" as const } : {}),
-          ...(before.escrowAnchor === undefined ? { escrowAnchor: "" as const } : {}),
-          ...(!before.holdingTerms ? { holdingTerms: "" as const } : {}),
-        },
-      }
-    );
-  if (plan.targetKind === "listing" && plan.offerIdHex)
-    await shareOffersCollection(db).updateOne(
-      { _id: new ObjectId(plan.offerIdHex), status: "accepted", acceptFillKey: key },
-      { $set: { status: "pending" }, $unset: { acceptFillKey: "" } }
-    );
 }
 
 export async function settleShareFillAttempt(
@@ -490,7 +423,7 @@ async function applyShareFillRecovery(
       const money = await receipts(db).findOne({ _id: buildShareFillMoneyKey(key) });
       if (money?.status === "completed") {
         await recoverShareFillMoneyByFillKey(db, key);
-        const committed = await receiptsEx(db).findOne({ _id: key });
+        const committed = await shareFillReceipts(db).findOne({ _id: key });
         if (committed?.shareFillPlan?.moneyCommitted)
           return applyShareFillRecovery(db, key, committed.shareFillPlan, order);
       }
@@ -524,7 +457,7 @@ async function applyShareFillRecovery(
             { $set: { shareFillMoneyPlan: plan.listingMoneyPlan } }
           );
         await executeShareFillMoneyFlow(db, plan.listingMoneyPlan);
-        const committed = await receiptsEx(db).findOne({ _id: key });
+        const committed = await shareFillReceipts(db).findOne({ _id: key });
         if (committed?.shareFillPlan?.moneyCommitted)
           return applyShareFillRecovery(db, key, committed.shareFillPlan, order);
       }
@@ -543,7 +476,7 @@ export async function recoverShareFillAttempt(
   db: Db,
   key: string
 ): Promise<ShareFillRecoveryResult> {
-  const receipt = await receiptsEx(db).findOne({ _id: key });
+  const receipt = await shareFillReceipts(db).findOne({ _id: key });
   if (!receipt) return { key, action: "skipped-missing" };
   if (receipt.status !== "in_progress") return { key, action: "skipped-settled" };
   const plan = isShareFillAuditPlan(receipt.shareFillPlan) ? receipt.shareFillPlan : undefined;
@@ -551,11 +484,9 @@ export async function recoverShareFillAttempt(
     await settleShareFillAttempt(db, key, "failed", "share-fill:plan-never-stored");
     return { key, action: "settled-failed-no-plan" };
   }
-  const order = await db
-    .collection<ShareOrder | ShareListing>(
-      plan.targetKind === "listing" ? "shareListings" : "shareOrders"
-    )
-    .findOne({ _id: new ObjectId(plan.orderIdHex) });
+  const order = await shareFillTargetCollection(db, plan.targetKind).findOne({
+    _id: new ObjectId(plan.orderIdHex),
+  });
   return { key, action: await applyShareFillRecovery(db, key, plan, order) };
 }
 
@@ -669,15 +600,15 @@ async function fetchReceiptWindow(
   if (window <= 0) return [];
   const tail =
     afterKey === undefined
-      ? await receiptsEx(db).find(filter).sort({ _id: 1 }).limit(window).toArray()
-      : await receiptsEx(db)
+      ? await shareFillReceipts(db).find(filter).sort({ _id: 1 }).limit(window).toArray()
+      : await shareFillReceipts(db)
           .find({ ...filter, _id: { $gt: afterKey } })
           .sort({ _id: 1 })
           .limit(window)
           .toArray();
   if (tail.length >= window || afterKey === undefined) return tail;
   const seen = new Set<unknown>(tail.map((doc) => doc._id));
-  const head = await receiptsEx(db)
+  const head = await shareFillReceipts(db)
     .find({ ...filter, _id: { $lte: afterKey } })
     .sort({ _id: 1 })
     .limit(window - tail.length)
@@ -848,7 +779,7 @@ function captureRecoveryError(err: unknown, key: string): void {
   } catch {
     // Telemetry must never break recovery.
   }
-  console.warn(`[ShareFill] orphan recovery deferred receipt ${key} for a later pass`);
+  logger.warn("ShareFill", "Orphan recovery deferred receipt for a later pass", { key });
 }
 
 /**
@@ -977,12 +908,7 @@ export async function runShareFillRecoveryPass(
       }
     }
     if (summary.recovered > 0 || summary.incomplete > 0) {
-      console.log(
-        `[ShareFill] recovery pass: examined ${summary.examined}, ` +
-          `recovered ${summary.recovered}, already-complete ${summary.alreadyComplete}, ` +
-          `settled-failed ${summary.settledFailed}, left-in-progress ${summary.leftInProgress}, ` +
-          `incomplete ${summary.incomplete}`
-      );
+      logger.info("ShareFill", "Recovery pass completed", { ...summary });
     }
     return summary;
   } catch (err) {

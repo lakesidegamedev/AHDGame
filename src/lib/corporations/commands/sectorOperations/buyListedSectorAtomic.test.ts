@@ -1,14 +1,15 @@
 import { queueUndeliveredCost } from "@/lib/corporations/buildDelivery";
-import type { SectorBuildOrder } from "@/lib/db/types";
+import type { SectorBuildOrder } from "@/lib/db/types/corporation";
 import { ObjectId } from "mongodb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { buyListedSector } from "./buyListedSector";
+import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { getDb } from "@/lib/mongodb";
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/banking/constructionSale", () => ({ buySecuredConstructionProperty: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({
-  requireBasicAuth: async () => ({ ok: true, user: { userId: "buyer" } }),
+  requireBasicAuth: vi.fn().mockResolvedValue({ ok: true, user: { userId: "buyer" } }),
 }));
 vi.mock("@/lib/api/rateLimit", () => ({
   checkRateLimit: () => ({ ok: true }),
@@ -129,6 +130,23 @@ function fixture(merge: boolean) {
 }
 describe("atomic acquisition of settled property", () => {
   beforeEach(() => vi.clearAllMocks());
+  it("refuses a sibling character on the buying CEO's account", async () => {
+    const f = fixture(false);
+    await f.memory
+      .collection("corporations")
+      .updateOne({ _id: f.buyerId }, { $set: { ceoId: new ObjectId(), ceoType: "player" } });
+    vi.mocked(requireBasicAuth).mockResolvedValueOnce({
+      ok: true,
+      user: { userId: "buyer", activeCharacterId: new ObjectId().toHexString() },
+    } as never);
+
+    expect((await f.buy()).status).toBe(403);
+    expect(f.memory.collection("corporations").docs.map((corp) => corp.liquidCapital)).toEqual([
+      5000, 1000,
+    ]);
+    expect(f.memory.collection("corporateSectors").docs[0].corporationId).toEqual(f.sellerId);
+  });
+
   it.each([false, true])(
     "blocks related custom %s secured sales before value moves",
     async (secured) => {

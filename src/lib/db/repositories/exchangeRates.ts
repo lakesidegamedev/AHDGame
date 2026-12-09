@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { ExchangeRate } from "../types";
+import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
 import type { CollectionSource } from "./source";
 
 /**

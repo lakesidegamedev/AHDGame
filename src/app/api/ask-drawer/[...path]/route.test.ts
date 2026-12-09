@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { getCharacterByUserId } from "@/lib/db/characterLookup";
+import { handleRouteError } from "@/lib/api/errors";
 import { GET, POST } from "./route";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn().mockResolvedValue({}) }));
@@ -11,6 +12,11 @@ vi.mock("@/lib/api/requireAuth", () => ({ requireBasicAuth: vi.fn() }));
 vi.mock("@/lib/api/rateLimit", () => ({
   checkRateLimit: vi.fn().mockReturnValue({ ok: true }),
   rateLimitResponse: vi.fn(),
+}));
+
+vi.mock("@/lib/api/errors", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/errors")>()),
+  handleRouteError: vi.fn(() => new Response(null, { status: 500 })),
 }));
 
 const USER_ID = "6a1b2c3d4e5f60718293a4b5";
@@ -29,6 +35,48 @@ describe("/api/ask-drawer/[...path]", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
+  });
+
+  it.each([new Error("aborted"), new DOMException("The user aborted a request.", "AbortError")])(
+    "does not report a cancelled incoming body read: %s",
+    async (error) => {
+      const controller = new AbortController();
+      const request = new NextRequest("http://localhost/api/ask-drawer/suggest-questions", {
+        method: "POST",
+        body: "{}",
+        signal: controller.signal,
+      });
+      vi.spyOn(request, "text").mockImplementation(async () => {
+        controller.abort();
+        throw error;
+      });
+      const response = await POST(request, ctx(["suggest-questions"]));
+      expect(response.status).toBe(499);
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(handleRouteError).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    [false, new Error("aborted")],
+    [true, new TypeError("body decoder broke")],
+    [true, new DOMException("deadline exceeded", "TimeoutError")],
+    [true, new Error("upstream aborted unexpectedly")],
+  ])("retains body failures with aborted=%s: %s", async (aborted, error) => {
+    const controller = new AbortController();
+    const request = new NextRequest("http://localhost/api/ask-drawer/suggest-questions", {
+      method: "POST",
+      body: "{}",
+      signal: controller.signal,
+    });
+    vi.spyOn(request, "text").mockImplementation(async () => {
+      if (aborted) controller.abort();
+      throw error;
+    });
+    const response = await POST(request, ctx(["suggest-questions"]));
+    expect(response.status).toBe(500);
+    expect(handleRouteError).toHaveBeenCalledWith(error);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("forwards as the signed-in player with the machine secret", async () => {

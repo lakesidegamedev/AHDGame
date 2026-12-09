@@ -8,7 +8,8 @@ import { Badge } from "@/components/ui";
 import { PlatformSliders } from "@/components/charters/PlatformSliders";
 import { CharterActions } from "@/components/charters/CharterActions";
 import { FounderSlotReplace } from "@/components/charters/FounderSlotReplace";
-import type { PartyCharter, PartyCharterStatus, PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { PartyCharter, PartyCharterStatus } from "@/lib/db/types/partyCharter";
 
 import { resolveCountryIdentity } from "@/lib/country/countryIdentity";
 import { charactersCollection } from "@/lib/db/repositories/characters";

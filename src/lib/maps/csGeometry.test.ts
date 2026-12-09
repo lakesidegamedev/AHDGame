@@ -4,9 +4,9 @@ import {
   CS_LABEL_OVERRIDES,
   CS_REGION_CODES,
   isCzechoslovakiaRegion,
-} from "./csGeometry";
-import { csRegions } from "@/lib/seeds/cs/csRegions";
-import { csRegions1953 } from "@/lib/seeds/cs/csRegions1953";
+} from "@/lib/countries/cs/data/csGeometry";
+import { csRegions } from "@/lib/countries/cs/data/csRegions";
+import { csRegions1953 } from "@/lib/countries/cs/data/csRegions1953";
 
 describe("csGeometry", () => {
   it("codes exactly match the CS seed roster (both eras)", () => {

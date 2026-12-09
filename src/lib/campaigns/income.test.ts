@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { calculateCampaignIncome } from "./income";
-import type { Campaign } from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
 
 describe("calculateCampaignIncome", () => {
   it("returns base income at level 0", () => {

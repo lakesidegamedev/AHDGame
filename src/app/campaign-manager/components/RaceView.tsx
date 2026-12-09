@@ -8,16 +8,18 @@ import type { ElectionResponse } from "@/lib/elections/electionResponseTypes";
 import type { RaceWireItem } from "@/lib/elections/raceWireFeed";
 import {
   lastDelta,
-  isFinishedPrimary,
   myRaceSummary,
   partyLines,
   pollingSeries,
   raceLines,
   raceStanding,
   seatSummary,
+} from "@/lib/campaignManager/rules/standing";
+import {
+  isFinishedPrimary,
   type CmCandidate,
   type CmRace,
-} from "@/lib/campaignManager/rules";
+} from "@/lib/campaignManager/rules/raceIndex";
 import { EYEBROW } from "../ui";
 import { PollingChart } from "./PollingChart";
 import { RaceHeader, useRaceHeading } from "./RaceHeader";

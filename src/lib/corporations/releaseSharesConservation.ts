@@ -10,7 +10,7 @@
  */
 
 import type { Collection, ObjectId } from "mongodb";
-import type { Corporation, Shareholder } from "@/lib/db/types";
+import type { Corporation, Shareholder } from "@/lib/db/types/corporation";
 import {
   resolveReleaseFloat,
   selectReleaseRows,

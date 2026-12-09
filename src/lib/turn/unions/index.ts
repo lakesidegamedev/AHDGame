@@ -2,7 +2,7 @@ import type { Db } from "mongodb";
 import { isBackgroundInPreset } from "@/lib/world/eraRoster";
 import { ObjectId } from "mongodb";
 import type { AnyBulkWriteOperation } from "mongodb";
-import type { Character, CorporateSector, State, Union, User } from "@/lib/db/types";
+import type { Character, CorporateSector } from "@/lib/db/types";
 import type { CountryId } from "@/lib/constants/countries";
 import type { UnionOrganizer } from "@/lib/db/types/union";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
@@ -45,6 +45,7 @@ import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSecto
 import { unionsCollection } from "@/lib/db/repositories/unions";
 import { usersCollection } from "@/lib/db/repositories/users";
 import { unionOrganizersCollection } from "@/lib/db/repositories/unionOrganizers";
+import { logger } from "@/lib/observability/logger";
 
 export interface UnionsTurnResult {
   unionsProcessed: number;
@@ -127,8 +128,6 @@ export async function adoptUnrepresentedSectors(db: Db): Promise<number> {
 
 export async function processUnionsTurn(db: Db, turn?: number): Promise<UnionsTurnResult> {
   const currentTurn = turn ?? (await getCurrentTurn(db));
-  await processCrackdownLabourApprovalTurn(db, currentTurn);
-  const labourRelations = await processLabourRelationsTurn(db, currentTurn);
 
   // Safety net: at "full" the roster must be COMPLETE, one union per
   // (country, sectorType) for every seeded country (unions are only ever
@@ -141,18 +140,38 @@ export async function processUnionsTurn(db: Db, turn?: number): Promise<UnionsTu
   // missing slots and preserves every existing (possibly claimed) union.
   // Comparing against the expected total, not just 0, is what heals a partial
   // roster, a single stray doc must never permanently block the backfill.
-  const unionCount = await unionsCollection(db).countDocuments({});
-  const preset = await getGameStatePresetOrDefault(db);
-  // Same country set seedUnions writes: background countries (#5702) have none.
-  const seededCountryIds = (
-    await statesCollection(db).distinct("countryId", { _id: { $not: /^NATIONAL_/ } })
-  ).filter((countryId) => !isBackgroundInPreset(preset, countryId));
+  const setup = [
+    unionsCollection(db).countDocuments({}),
+    getGameStatePresetOrDefault(db),
+    statesCollection(db).distinct("countryId", { _id: { $not: /^NATIONAL_/ } }),
+    getBannedUnionCountryIds(db),
+    federalBudgetCollection(db)
+      .find({ unionsBanned: true }, { projection: { countryId: 1, unionEnforcementPosture: 1 } })
+      .toArray(),
+    processLabourRelationsTurn(db, currentTurn),
+    processCrackdownLabourApprovalTurn(db, currentTurn),
+  ] as const;
+  const [
+    unionCount,
+    preset,
+    countries,
+    bannedUnionCountryIds,
+    enforcementBudgets,
+    labourRelations,
+  ] = await Promise.all(setup).catch(async (error: unknown) => {
+    await Promise.allSettled(setup);
+    throw error;
+  });
+  const seededCountryIds = countries.filter(
+    (countryId) => !isBackgroundInPreset(preset, countryId)
+  );
   const expectedUnionCount = seededCountryIds.length * OPERATING_SECTOR_TYPES.length;
   if (unionCount < expectedUnionCount) {
-    console.warn(
-      `[unionsTurn] the union roster is incomplete (${unionCount}/${expectedUnionCount}), backfilling via seedUnions(reset:false)`
-    );
-    await seedUnions(db, (msg) => console.warn(`[unionsTurn] ${msg}`), preset, false);
+    logger.warn("unionsTurn", "Backfilling incomplete union roster", {
+      unionCount,
+      expectedUnionCount,
+    });
+    await seedUnions(db, (msg) => logger.warn("unionsTurn", msg), preset, false);
   }
 
   // Union strength decay. Unlike dues and pressure this runs for EVERY union,
@@ -161,10 +180,6 @@ export async function processUnionsTurn(db: Db, turn?: number): Promise<UnionsTu
   // unowned union that nobody organizes must bleed power too, and the vote
   // weights have to decay in step with the pool they came from or the two
   // numbers drift apart. Suspended unions stay frozen, same as dues.
-  const bannedUnionCountryIds = await getBannedUnionCountryIds(db);
-  const enforcementBudgets = await federalBudgetCollection(db)
-    .find({ unionsBanned: true }, { projection: { countryId: 1, unionEnforcementPosture: 1 } })
-    .toArray();
   const enforcementPostures = new Map(
     enforcementBudgets.map(
       (budget) =>
@@ -191,24 +206,13 @@ export async function processUnionsTurn(db: Db, turn?: number): Promise<UnionsTu
   // Illicit unions under ban: heat decay, detection rolls, and exposure
   // windows for suspended cells. Suspended unions never reach the owned
   // pass below, so this runs unconditionally (even with zero owned unions).
-  const underground = await processUndergroundTurn(
+  const undergroundRead = processUndergroundTurn(
     db,
     currentTurn,
     bannedUnionCountryIds,
     enforcementPostures
   );
-  if (underground.newlyExposed > 0) {
-    console.warn(`[unionsTurn] exposed ${underground.newlyExposed} underground union(s)`);
-  }
-
-  const sectorsAdopted = await adoptUnrepresentedSectors(db);
-  if (sectorsAdopted > 0) {
-    console.warn(
-      `[unionsTurn] adopted ${sectorsAdopted} unrepresented sector(s) into their industry's seeded union`
-    );
-  }
-
-  const owned = await unionsCollection(db)
+  const ownedRead = unionsCollection(db)
     .find(
       // Union ban (player suggestion #93): suspended unions (country under an
       // enacted ban) are frozen, no dues, no services, no approval trend, no
@@ -235,6 +239,22 @@ export async function processUnionsTurn(db: Db, turn?: number): Promise<UnionsTu
       }
     )
     .toArray();
+  const effects = [undergroundRead, ownedRead] as const;
+  const [underground, owned] = await Promise.all(effects).catch(async (error: unknown) => {
+    await Promise.allSettled(effects);
+    throw error;
+  });
+  if (underground.newlyExposed > 0) {
+    logger.warn("unionsTurn", "Exposed underground unions", {
+      newlyExposed: underground.newlyExposed,
+    });
+  }
+  const sectorsAdopted = await adoptUnrepresentedSectors(db);
+  if (sectorsAdopted > 0) {
+    logger.warn("unionsTurn", "Adopted unrepresented sectors into their industry unions", {
+      sectorsAdopted,
+    });
+  }
 
   if (owned.length === 0) {
     return { unionsProcessed: 0, vacatedForInactivity: 0, sectorsAdopted, ...labourRelations };

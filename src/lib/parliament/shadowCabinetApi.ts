@@ -22,7 +22,7 @@ import { resolveCabinetRoster } from "@/lib/cabinet/rosterEra";
 import { getLiveGameYear } from "@/lib/cabinet/liveGameYear";
 import { getCountryState } from "@/lib/countryState";
 import { type CountryId } from "@/lib/constants/countries";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { ShadowCabinetAppointment } from "@/lib/db/types/party";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
 import { resolveOppositionLeaderForCountry } from "@/lib/parliament/oppositionLeader";

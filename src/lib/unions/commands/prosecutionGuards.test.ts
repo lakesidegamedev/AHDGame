@@ -5,7 +5,8 @@ vi.mock("@/lib/db/sessionDb", () => ({
 }));
 import { describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import type { Character, Union } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Union } from "@/lib/db/types/union";
 import { voteUnionLeader } from "./voteUnionLeader";
 import { declineUnionLeadership } from "./declineUnionLeadership";
 import { organizeUnion } from "./organizeUnion";

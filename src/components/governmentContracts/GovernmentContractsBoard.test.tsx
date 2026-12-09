@@ -136,6 +136,53 @@ describe("country government contracts board", () => {
     expect(await screen.findByRole("heading", { name: /Linked concession/ })).toBeTruthy();
     expect(screen.getByText("No bids are available to display.")).toBeTruthy();
   });
+  // The ministry posts its own shortfall; a supplier who never opened a corporation page still
+  // needs to see it before the tenders, because the postings lapse.
+  it("lists the ministry's requirements above the tenders", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async (url: string) =>
+          new Response(
+            JSON.stringify(
+              url.endsWith("/access")
+                ? {}
+                : {
+                    total: 1,
+                    page: 1,
+                    pageSize: 10,
+                    totalPages: 1,
+                    currentTurn: 5,
+                    tenders: [row],
+                    requirements: [
+                      {
+                        _id: "e".repeat(24),
+                        name: "Type 10",
+                        component: "ground",
+                        grade: 1,
+                        lots: 4,
+                        pricePerLot: 100,
+                        value: 400,
+                        basisText: "Arsenal shortfall",
+                        note: "Tank battalion",
+                        postedTurn: 3,
+                        expiresTurn: 9,
+                        turnsLeft: 4,
+                      },
+                    ],
+                  }
+            ),
+            { status: 200 }
+          )
+      )
+    );
+    show("active", "defence", 1);
+    expect(await screen.findByRole("heading", { name: "Requirements board" })).toBeTruthy();
+    expect(screen.getByText(/Type 10/)).toBeTruthy();
+    expect(screen.getByText("4 turns left")).toBeTruthy();
+    expect(screen.getByText(/1 posting|Postings/)).toBeTruthy();
+  });
+
   it("shows the four requested tabs and preserves country and type while resetting their page", async () => {
     show("active", "defence");
     await screen.findByText("Naval equipment tender");
@@ -269,6 +316,108 @@ describe("country government contracts board", () => {
     show("awarded", "all", 4);
     expect(await screen.findByText("No tenders have been awarded")).toBeTruthy();
     expect(screen.getByText("This page has no results. Return to an earlier page.")).toBeTruthy();
+  });
+  it("shows the minister's declared interest and the largest contractors on awarded results", async () => {
+    const awarded = {
+      ...row,
+      _id: "b".repeat(24),
+      tab: "awarded",
+      status: "awarded",
+      contractId: "c".repeat(24),
+      reservedAmount: 2_400,
+      winningCorporationId: "e".repeat(24),
+      winningCorporationName: "Acme Arms",
+      selfDealing: { ministerName: "Public minister", favorabilityPenalty: 2 },
+    };
+    const awardedSummary = {
+      contractors: [{ corporationId: "e".repeat(24), name: "Acme Arms", value: 2_400, orders: 2 }],
+      ministerAwards: [
+        {
+          tenderId: "t".repeat(24),
+          title: "Rifle order",
+          corporationName: "Acme Arms",
+          ministerName: "Public minister",
+          favorabilityPenalty: 2,
+          value: 1_200,
+        },
+      ],
+      awards: [{ turn: 5, value: 1_200, name: "Acme Arms" }],
+      awardedCount: 12,
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async (url: string) =>
+          new Response(
+            JSON.stringify(
+              url.endsWith("/access")
+                ? {}
+                : {
+                    total: 1,
+                    page: 1,
+                    pageSize: 10,
+                    totalPages: 1,
+                    currentTurn: 5,
+                    tenders: [awarded],
+                    awardedSummary,
+                  }
+            ),
+            { status: 200 }
+          )
+      )
+    );
+    show("awarded", "all", 1);
+    expect(await screen.findByText("Top contractors by value signed")).toBeTruthy();
+    expect(screen.getByText(/All 12 awarded contracts/)).toBeTruthy();
+    expect(await screen.findByText("Contracts made by the minister")).toBeTruthy();
+    expect(screen.getAllByText(/Public minister/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Acme Arms").length).toBeGreaterThan(0);
+    const tabs = screen.getByRole("link", { name: "Awarded" });
+    const leaderboard = screen.getByText("Top contractors by value signed");
+    expect(
+      tabs.compareDocumentPosition(leaderboard) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show charts" }));
+    expect(screen.getByText("Contractor share (pie)")).toBeTruthy();
+  });
+  it("keeps the country-wide awarded leaderboard when this page has no rows", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async (url: string) =>
+          new Response(
+            JSON.stringify(
+              url.endsWith("/access")
+                ? {}
+                : {
+                    total: 0,
+                    page: 1,
+                    pageSize: 10,
+                    totalPages: 1,
+                    currentTurn: 5,
+                    tenders: [],
+                    awardedSummary: {
+                      contractors: [
+                        {
+                          corporationId: "e".repeat(24),
+                          name: "Acme Arms",
+                          value: 2_400,
+                          orders: 2,
+                        },
+                      ],
+                      ministerAwards: [],
+                      awards: [],
+                      awardedCount: 2,
+                    },
+                  }
+            ),
+            { status: 200 }
+          )
+      )
+    );
+    show("awarded", "all", 1);
+    expect(await screen.findByText("Top contractors by value signed")).toBeTruthy();
+    expect(await screen.findByText("No tenders have been awarded")).toBeTruthy();
   });
 });
 

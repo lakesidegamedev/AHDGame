@@ -8,7 +8,7 @@ import type { HistoricalSeat } from "@/lib/seats/historicalSeat";
 // Democratic majorities that would erode over the following decade.
 //
 // Totals match each state's current `stateSenateSeats` config in
-// `src/lib/seeds/reference/states.ts`. Where a chamber's size changed
+// `src/lib/countries/us/data/usStates.ts`. Where a chamber's size changed
 // between 1990 and today (e.g. NY 61→63, RI 50→38, ND 53→47), the 1990
 // partisan ratio is preserved while the absolute counts are scaled to the
 // current size.

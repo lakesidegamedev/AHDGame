@@ -67,7 +67,7 @@ export const CAPACITY_BUILD_TURNS_TABLE: Record<OperatingSectorType, number> = {
   extraction: 96,
   chemical_industries: 84,
   manufacturing: 72,
-  defense: 72,
+  defense: 96,
   telecommunications: 60,
   real_estate: 60,
   construction: 48,

@@ -8,6 +8,8 @@ declare module "d3-geo" {
     (point: [number, number]): [number, number] | null;
     /** Screen point back to `[lon, lat]`; null off the sphere. */
     invert?(point: [number, number]): [number, number] | null;
+    center(): [number, number];
+    center(center: [number, number]): this;
     scale(): number;
     scale(scale: number): this;
     translate(): [number, number];

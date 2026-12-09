@@ -11,7 +11,7 @@ import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { createBillDiscussion } from "@/lib/legislature/discussions/discussionCommands";
 import { getBillDiscussionsForViewer } from "@/lib/legislature/discussions/discussionQueries";
 import type { BillDiscussionScope } from "@/lib/legislature/discussions/types";
-import type { StateBill } from "@/lib/db/types";
+import type { StateBill } from "@/lib/db/types/stateBill";
 import { stateBillsCollection } from "@/lib/db/repositories/stateBills";
 
 const createSchema = z.object({ content: z.string().min(1).max(1000).trim() });

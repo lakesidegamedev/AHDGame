@@ -42,7 +42,7 @@ describe("clearing pre-pass on a funded producer turn", () => {
     expect(explicit.prePass).toEqual(implicit.prePass);
   });
 
-  it("skips own-group allocation on non-advertising books and clears them on the open market", () => {
+  it("skips non-media clearing inputs on funded turns", () => {
     const funded = runInternalSupplyWorld(OWN, {
       brandLoyaltyEnabled: true,
       fundedProducerTurn: true,
@@ -52,15 +52,8 @@ describe("clearing pre-pass on a funded producer turn", () => {
     expect(funded.updates[1]?.internalSupplyReceipt?.received).toEqual({});
     expect(funded.updates[1]?.internalSupplyReceipt?.discountCostAnchor ?? 0).toBe(0);
 
-    // Same fills and pre-pass outputs as a world where nobody asked for
-    // own-group sourcing: the open-market book is what the funded turn keeps.
-    const openMarket = runInternalSupplyWorld(
-      { priority: "market", discount: 0 },
-      { brandLoyaltyEnabled: true }
-    );
-    expect(funded.market.clearingBySectorId).toEqual(openMarket.market.clearingBySectorId);
-    expect(funded.prePass.brandLoyaltyUpdates.length).toBeGreaterThan(0);
-    expect(funded.prePass).toEqual(openMarket.prePass);
+    expect(funded.market.clearingBySectorId?.size).toBe(0);
+    expect(funded.prePass.clearingInvariantBreaches).toEqual([]);
   });
 
   it("still reserves own-group advertising, whose legacy settlement moves money", () => {

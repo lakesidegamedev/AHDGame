@@ -2,6 +2,8 @@
 import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 
 import { useCallback, useEffect, useState } from "react";
+import { useGameEvents } from "@/hooks/useGameEvents";
+import { CAUCUS_NPP_RECRUIT_COOLDOWN_TURNS } from "@/lib/constants/partyOrg";
 import { Slider } from "@/components/ui";
 import { normalizeDiscordInviteUrl } from "@/lib/discord/invite";
 import type {
@@ -73,6 +75,7 @@ export function ChairSubtab({
     loadingRecruitableNpps,
     selectedRecruitNppId,
     caucusRecruitCooldownUntil,
+    caucusRecruitTurnsRemaining,
     recruitingNpp,
     memberSendAmount,
     nationalTransferAmount,
@@ -119,6 +122,7 @@ export function ChairSubtab({
         type: "SET_RECRUITABLES",
         options: data.items,
         cooldownUntil: data.cooldownUntil,
+        cooldownTurnsRemaining: data.cooldownTurnsRemaining,
       });
     } finally {
       dispatch({ type: "SET_LOADING_RECRUITABLES", value: false });
@@ -141,13 +145,35 @@ export function ChairSubtab({
     if (!isChair) {
       dispatch({ type: "SET_LOADING_MEMBERS", value: false });
       dispatch({ type: "SET_LOADING_RECRUITABLES", value: false });
-      dispatch({ type: "SET_RECRUITABLES", options: [], cooldownUntil: null });
+      dispatch({
+        type: "SET_RECRUITABLES",
+        options: [],
+        cooldownUntil: null,
+        cooldownTurnsRemaining: 0,
+      });
       return;
     }
     void loadPlayerMembers();
     void loadRecruitableNpps();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isChair, loadPlayerMembers, loadRecruitableNpps]);
+
+  useGameEvents(
+    () => {
+      void loadRecruitableNpps();
+    },
+    ["turn_complete"],
+    isChair && caucusRecruitTurnsRemaining > 0
+  );
+
+  useEffect(() => {
+    if (!isChair || !caucusRecruitCooldownUntil) return;
+    const timeout = window.setTimeout(
+      () => void loadRecruitableNpps(),
+      Math.max(0, Date.parse(caucusRecruitCooldownUntil) - Date.now())
+    );
+    return () => window.clearTimeout(timeout);
+  }, [isChair, caucusRecruitCooldownUntil, loadRecruitableNpps]);
 
   if (!isChair) {
     return (
@@ -335,15 +361,22 @@ export function ChairSubtab({
   const selectedRecruitNpp =
     recruitableNpps.find((option) => option.id === selectedRecruitNppId) ?? null;
   const selectedRelationshipBadge = relationshipBadge(selectedRecruitNpp?.relationshipScore ?? 0);
-  const recruitmentStatusChip = caucusRecruitCooldownUntil
-    ? {
-        label: `${formatHoursMinutes(caucusRecruitCooldownUntil) ?? "Cooldown"} cooldown`,
-        className: "border-error/40 bg-error/15 text-error",
-      }
-    : {
-        label: "Recruitment available",
-        className: "border-success/40 bg-success/15 text-success",
-      };
+  const cooldownRemaining =
+    caucusRecruitTurnsRemaining > 0
+      ? `${caucusRecruitTurnsRemaining} ${caucusRecruitTurnsRemaining === 1 ? "turn" : "turns"}`
+      : caucusRecruitCooldownUntil && formatHoursMinutes(caucusRecruitCooldownUntil);
+  const recruitmentStatusChip =
+    cooldownRemaining || caucusRecruitCooldownUntil
+      ? {
+          label: cooldownRemaining
+            ? `Cooldown: ${cooldownRemaining} remaining`
+            : "Recruitment cooldown",
+          className: "border-error/40 bg-error/15 text-error",
+        }
+      : {
+          label: "Recruitment available",
+          className: "border-success/40 bg-success/15 text-success",
+        };
 
   return (
     <div className="space-y-4">
@@ -494,8 +527,8 @@ export function ChairSubtab({
             <h3 className="text-body-lg font-semibold text-muted">Recruit NPP to caucus</h3>
             <p className="mt-2 text-body text-muted">
               Caucus recruitment is gated by the Chair&apos;s relationship with that NPP.
-              Relationship must be at least 60, and the caucus goes on a 12-hour cooldown after a
-              successful NPP recruitment.
+              Relationship must be at least 60. The caucus must wait
+              {` ${CAUCUS_NPP_RECRUIT_COOLDOWN_TURNS} turns`} after recruiting an NPP.
             </p>
           </div>
           <span
@@ -554,11 +587,6 @@ export function ChairSubtab({
                 </span>
               </div>
             </div>
-            {selectedRecruitNpp.cooldownUntil && (
-              <p className="mt-3 text-body-sm text-muted">
-                Cooldown remaining: {formatHoursMinutes(selectedRecruitNpp.cooldownUntil)}
-              </p>
-            )}
           </div>
         )}
 
@@ -568,6 +596,7 @@ export function ChairSubtab({
             onClick={recruitNppToCaucus}
             disabled={
               recruitingNpp ||
+              loadingRecruitableNpps ||
               !selectedRecruitNpp ||
               !selectedRecruitNpp.eligible ||
               !selectedRecruitNppId

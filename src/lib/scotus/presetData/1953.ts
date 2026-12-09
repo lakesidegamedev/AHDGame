@@ -52,7 +52,7 @@ import type { ScotusPresetSeed } from "./types";
  * 1953-default is the political-legislation preset (`POLITICAL_LEGISLATION_
  * PRESET`, src/lib/politicalLegislation/catalog.ts), so every `effect` below
  * references a real, existing US law from
- * src/lib/politicalLegislation/laws/usLaws.ts by its projected
+ * src/lib/countries/us/data/usLaws.ts by its projected
  * `legislationTypeId` (== `PoliticalLaw.id`) and one of that law's five
  * projected `policyOptionId`s ("l0".."l4", see
  * src/lib/politicalLegislation/project.ts). `effect` always targets the pole

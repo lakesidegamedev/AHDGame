@@ -5,7 +5,7 @@
  */
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { PoliticianOverride } from "@/lib/db/types";
+import type { PoliticianOverride } from "@/lib/db/types/politicianOverride";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { politicianOverridesCollection } from "@/lib/db/repositories/politicianOverrides";
 

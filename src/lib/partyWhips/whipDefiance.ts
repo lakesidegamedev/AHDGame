@@ -1,23 +1,25 @@
 import type { ScotusNomination } from "@/lib/db/types/scotus";
 import { ObjectId, type Db, type Filter } from "mongodb";
 import type {
-  Bill,
   BillWhip,
-  CabinetNomination,
-  CaucusMembership,
-  Character,
-  ElectedOfficial,
-  HouseLeadershipNomination,
-  NPP,
-  SenateLeadershipNomination,
-  SpeakerNomination,
-  SpeakerVacateMotion,
   WhipAudience,
   WhipDirection,
   WhipIssuer,
   WhipIssuerRole,
   WhipTargetType,
-} from "@/lib/db/types";
+} from "@/lib/db/types/billWhip";
+import type { CabinetNomination } from "@/lib/db/types/cabinet";
+import type { CaucusMembership } from "@/lib/db/types/caucus";
+import type { Character } from "@/lib/db/types/character";
+import type {
+  HouseLeadershipNomination,
+  SenateLeadershipNomination,
+  SpeakerNomination,
+  SpeakerVacateMotion,
+} from "@/lib/db/types/leadership";
+import type { Bill } from "@/lib/db/types/legislation";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import {
   getNoConfidenceVotesCollection,
   getPMAppointmentVotesCollection,

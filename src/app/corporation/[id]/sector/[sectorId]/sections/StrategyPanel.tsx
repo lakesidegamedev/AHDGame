@@ -1,10 +1,19 @@
 "use client";
 
 import { useState } from "react";
+import { ChevronRight } from "lucide-react";
 import { useCurrency } from "@/contexts/CurrencyContext";
+import { InfoTooltip } from "@/components/InfoTooltip";
 import StrategyChangeConfirm from "@/components/corporation/StrategyChangeConfirm";
+import {
+  MONEY_PERIOD_FACTOR,
+  MONEY_PERIOD_SUFFIX,
+  type MoneyPeriod,
+} from "@/lib/constants/moneyTimescale";
+import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import { SECTOR_STRATEGIES, STRATEGY_TRANSITION_TURNS } from "@/lib/constants/sectorStrategies";
 import { isExtractionStrategyZeroYield } from "@/lib/corporations/extractionStrategyAvailability";
+import PeriodToggle from "../components/PeriodToggle";
 import type {
   StrategyData,
   SectorData,
@@ -14,7 +23,7 @@ import type {
   Margins,
 } from "../types";
 
-/** Whole-unit capacity count for the D9 retool preview. */
+/** Whole-unit capacity count for the retool preview. */
 function formatUnitCount(n: number): string {
   return new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(n);
 }
@@ -29,15 +38,10 @@ interface StrategyPanelProps {
   onStrategyChange: (strategyId: string) => void;
   onCancelTransition: () => void;
   stateResources?: Partial<Record<string, number>> | null;
-  /** Current financials/margins — the baseline every projection is diffed from. */
+  /** Current financials/margins: baseline every projection is diffed from. */
   financials?: Financials | null;
   margins?: Margins | null;
-  /**
-   * Plants tier (D9): the sector's installed capacity, units/day. When present
-   * the picker shows what each strategy would re-denominate that capacity to —
-   * retooling changes the output mix, so the same value of plant is a different
-   * NUMBER of units. Absent below plants, where the row is meaningless.
-   */
+  /** Installed capacity in units/day for the capacity re-denomination readout. */
   plantsCapacityUnits?: number | null;
   /** The strategy the retool hint points at, marked in the picker. */
   suggestedStrategyId?: string | null;
@@ -48,19 +52,18 @@ interface StrategyPanelProps {
 
 /** Short player copy for why a production method cannot be picked. */
 function lockReasonLabel(reason: string | null | undefined, opensYear?: number | null): string {
-  if (reason === "research") return "awaiting a research breakthrough in this sector";
-  if (reason === "prerequisite") return "waiting on research in other sectors";
-  if (reason === "sunset") return "retired, closed to new sites";
+  if (reason === "research") return "Awaiting research breakthrough";
+  if (reason === "prerequisite") return "Waiting on research in other sectors";
+  if (reason === "sunset") return "Retired, closed to new sites";
   if (reason === "diffusion") {
-    return opensYear != null ? `reaches this country in ${opensYear}` : "not yet in this country";
+    return opensYear != null ? `Reaches this country in ${opensYear}` : "Not yet in this country";
   }
-  return reason ?? "locked";
+  return reason ?? "Locked";
 }
 
 /**
- * A strategy's effect is the commodity supply/demand mix it imposes, which
- * affects both effective margin and realized revenue. Combine both legs into
- * the number the decision turns on: change in daily operating profit.
+ * Combines a candidate strategy's margin and revenue legs into projected
+ * margin and daily operating profit delta for legacy (non-funded) worlds.
  */
 export function projectStrategyOutcome(
   s: AvailableStrategy,
@@ -85,20 +88,23 @@ function DeltaCell({
   value,
   format,
   title,
+  signed = false,
 }: {
   value: number | null | undefined;
   format: (v: number) => string;
   title?: string;
+  /** When true, format receives |v| and DeltaCell prefixes "+" or "-" explicitly. */
+  signed?: boolean;
 }) {
   if (value == null) return <span className="text-muted/50">n/a</span>;
-  // Treat anything that rounds to nothing as flat rather than showing "+0.0".
   const flat = Math.abs(value) < 0.05;
+  const prefix = value > 0 ? "+" : signed ? "-" : "";
   return (
     <span
       className={`tabular-nums ${flat ? "text-muted" : value > 0 ? "text-success" : "text-error"}`}
       title={title}
     >
-      {flat ? "0" : `${value > 0 ? "+" : ""}${format(value)}`}
+      {flat ? "0" : `${prefix}${format(signed ? Math.abs(value) : value)}`}
     </span>
   );
 }
@@ -121,11 +127,10 @@ export default function StrategyPanel({
   onReviewComplete,
 }: StrategyPanelProps) {
   const { formatAmount } = useCurrency();
-  // strategy.retoolCost / cancelCost are returned in ₳ by the API (see
-  // sectors/[sectorId]/route.ts Task 38 fix); formatAmount treats them as ₳
-  // and honors wallet-pref display via the corp's liquidCurrencyCode.
   const liquidCode = corporation.liquidCurrencyCode as
     import("@/lib/constants/currencies").CurrencyCode | undefined;
+  const [period, setPeriod] = useState<MoneyPeriod>("turn");
+  const [showLocked, setShowLocked] = useState(false);
   const [pendingStrategyId, setPendingStrategyId] = useState<string | null>(() => {
     const target = strategy.availableStrategies.find(
       (option) => option.id === initialReviewStrategyId
@@ -150,6 +155,10 @@ export default function StrategyPanel({
   });
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
 
+  const periodFactorFromDaily = MONEY_PERIOD_FACTOR[period];
+  const periodFactorFromTurn = periodFactorFromDaily * TURNS_PER_DAY;
+  const suffix = MONEY_PERIOD_SUFFIX[period];
+
   const fromStrategyName =
     strategy.availableStrategies.find((s) => s.id === strategy.transitionFromStrategyId)?.name ??
     "Previous";
@@ -157,157 +166,207 @@ export default function StrategyPanel({
   const pct =
     strategy.transitionProgress != null ? Math.round(strategy.transitionProgress * 100) : 0;
 
+  const isZeroYield = (s: AvailableStrategy) =>
+    sector.sectorType === "extraction" &&
+    isExtractionStrategyZeroYield(
+      (SECTOR_STRATEGIES["extraction"] ?? []).find((candidate) => candidate.id === s.id) ?? {
+        supply: {},
+      },
+      stateResources
+    );
+
+  const unlockedStrategies = strategy.availableStrategies.filter(
+    (s) => !s.locked || s.id === strategy.currentStrategyId
+  );
+  const lockedStrategies = strategy.availableStrategies.filter(
+    (s) => !!s.locked && s.id !== strategy.currentStrategyId
+  );
+
+  const currentStrategy = strategy.availableStrategies.find(
+    (s) => s.id === strategy.currentStrategyId
+  );
+  const currentRevDaily = financials?.realizedRevenue ?? financials?.revenue ?? null;
+  const currentEffectiveMargin = margins?.effective ?? null;
+
   return (
-    <div className="rounded-xl border border-card-border bg-card p-6">
-      <h2 className="text-heading font-bold text-foreground mb-1">Operating strategy</h2>
-      <p className="text-body-sm text-muted mb-4">
-        Changes commodity inputs and outputs. Switching costs{" "}
-        {formatAmount(strategy.retoolCost, liquidCode)} and takes 12 turns to complete.
-        {strategy.availableStrategies.some((s) => (s.retoolCostMultiplier ?? 1) < 1) &&
-          " Your current method is retired, so switching to one of its successors costs less."}
-      </p>
-      {plantsCapacityUnits != null && plantsCapacityUnits > 0 && (
-        <p className="mb-4 rounded-lg border border-info/30 bg-info/10 px-3 py-2 text-body-sm text-foreground">
-          Retooling does not scrap or build anything. Your {formatUnitCount(plantsCapacityUnits)}{" "}
-          units of capacity are re-counted in the new mix at the same value, so the unit number
-          changes. Each option below shows what you would hold.
-        </p>
-      )}
-
-      {/* Current strategy name + transition badge */}
-      <div className="flex flex-wrap items-center gap-2 mb-3">
-        <span className="text-body font-medium text-foreground">
-          {strategy.currentStrategyName}
-        </span>
-
-        {strategy.isTransitioning && !strategy.isReversing && (
-          <span className="inline-flex items-center gap-1 rounded-full border border-warning/30 bg-warning/10 px-2.5 py-0.5 text-body-sm font-medium text-warning">
-            {fromStrategyName} → {strategy.currentStrategyName} ({pct}%)
-          </span>
-        )}
-
-        {strategy.isTransitioning && strategy.isReversing && (
-          <span className="inline-flex items-center gap-1 rounded-full border border-error/30 bg-error/10 px-2.5 py-0.5 text-body-sm font-medium text-error">
-            Reversing → {strategy.currentStrategyName} ({pct}%)
-          </span>
-        )}
-
-        {strategy.cooldownRemaining > 0 && !strategy.isTransitioning && (
-          <span className="ml-1 text-body-sm text-muted">
-            Cooldown: {strategy.cooldownRemaining} turns
-          </span>
-        )}
-      </div>
-
-      {/* Transition progress bar */}
-      {strategy.isTransitioning && strategy.transitionProgress != null && (
-        <div className="mb-4">
-          <div className="h-2 rounded-full bg-card-elevated overflow-hidden">
-            <div
-              className={`h-full rounded-full transition-all ${strategy.isReversing ? "bg-error" : "bg-primary"}`}
-              style={{ width: `${pct}%` }}
-            />
+    <div className="space-y-4 rounded-xl border border-card-border bg-card p-6">
+      {/* Header with compact timescale toggle */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-heading font-bold text-foreground">Operating strategy</h2>
+            <span className="rounded-full border border-primary/35 bg-primary/10 px-2.5 py-0.5 text-body-sm font-semibold text-primary">
+              {strategy.currentStrategyName}
+            </span>
+            <InfoTooltip
+              width={290}
+              trigger={
+                <span className="cursor-help border-b border-dotted border-muted/50 text-body-sm text-muted">
+                  ?
+                </span>
+              }
+            >
+              <p className="text-body-sm text-muted">
+                Changes commodity inputs and outputs. Switching costs{" "}
+                {formatAmount(strategy.retoolCost, liquidCode)} and takes{" "}
+                {STRATEGY_TRANSITION_TURNS} turns ({strategy.transitionMarginPenalty.toFixed(1)}%
+                margin penalty during transition).
+                {plantsCapacityUnits != null && plantsCapacityUnits > 0
+                  ? ` Your ${formatUnitCount(plantsCapacityUnits)} capacity units are re-denominated into the new mix at equal value.`
+                  : ""}
+              </p>
+            </InfoTooltip>
           </div>
-          <p className="text-body-sm text-warning mt-1">
-            −{strategy.transitionMarginPenalty.toFixed(1)}% margin penalty during transition
+          <p className="text-body-sm text-muted">
+            Switch cost: {formatAmount(strategy.retoolCost, liquidCode)} ·{" "}
+            {STRATEGY_TRANSITION_TURNS}-turn retool
+            {strategy.availableStrategies.some((s) => (s.retoolCostMultiplier ?? 1) < 1)
+              ? " · Retired-method discount available"
+              : ""}
+            {strategy.cooldownRemaining > 0 && !strategy.isTransitioning
+              ? ` · Cooldown: ${strategy.cooldownRemaining} turns`
+              : ""}
           </p>
         </div>
-      )}
 
-      {/* Cancel transition (CEO only, forward transition only) */}
-      {isCeo && strategy.isTransitioning && !strategy.isReversing && (
-        <div className="mb-4">
-          {!showCancelConfirm ? (
-            <button
-              type="button"
-              onClick={() => setShowCancelConfirm(true)}
-              disabled={cancelTransitionLoading}
-              className="rounded-lg border border-error/30 bg-error/10 px-3 py-1.5 text-body-sm font-medium text-error transition-colors hover:bg-error/20 disabled:opacity-50"
-            >
-              Cancel transition ({formatAmount(strategy.cancelCost, liquidCode)})
-            </button>
-          ) : (
-            <div className="rounded-lg border border-error/30 bg-error/10 p-3 space-y-2">
-              <p className="text-body-sm font-medium text-error">Cancel this transition?</p>
-              <p className="text-body-sm text-muted">
-                Cost: {formatAmount(strategy.cancelCost, liquidCode)} · Reversal: ~
-                {strategy.reversalTurns} turns · Cannot cancel again once reversing.
-              </p>
-              <div className="flex gap-2">
+        <PeriodToggle period={period} onChange={setPeriod} />
+      </div>
+
+      {/* Transition status badges & bar */}
+      {strategy.isTransitioning && (
+        <div className="space-y-2 rounded-lg border border-card-border bg-background/50 p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {!strategy.isReversing ? (
+              <span className="inline-flex items-center gap-1 rounded-full border border-warning/30 bg-warning/10 px-2.5 py-0.5 text-body-sm font-medium text-warning">
+                {fromStrategyName} → {strategy.currentStrategyName} ({pct}%)
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 rounded-full border border-error/30 bg-error/10 px-2.5 py-0.5 text-body-sm font-medium text-error">
+                Reversing → {strategy.currentStrategyName} ({pct}%)
+              </span>
+            )}
+            <span className="text-body-sm text-warning">
+              -{Math.abs(strategy.transitionMarginPenalty).toFixed(1)}% margin penalty during
+              transition
+            </span>
+          </div>
+          {strategy.transitionProgress != null && (
+            <div className="h-2 overflow-hidden rounded-full bg-card-elevated">
+              <div
+                className={`h-full rounded-full transition-all ${strategy.isReversing ? "bg-error" : "bg-primary"}`}
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+          )}
+
+          {isCeo && !strategy.isReversing && (
+            <div className="pt-1">
+              {!showCancelConfirm ? (
                 <button
                   type="button"
-                  onClick={() => {
-                    setShowCancelConfirm(false);
-                    onCancelTransition();
-                  }}
+                  onClick={() => setShowCancelConfirm(true)}
                   disabled={cancelTransitionLoading}
-                  className="rounded-lg bg-error px-3 py-1.5 text-body-sm font-semibold text-white transition-colors hover:bg-error/80 disabled:opacity-50"
+                  className="rounded-lg border border-error/30 bg-error/10 px-3 py-1.5 text-body-sm font-medium text-error transition-colors hover:bg-error/20 disabled:opacity-50"
                 >
-                  {cancelTransitionLoading ? "Cancelling..." : "Confirm cancel"}
+                  Cancel transition ({formatAmount(strategy.cancelCost, liquidCode)})
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setShowCancelConfirm(false)}
-                  disabled={cancelTransitionLoading}
-                  className="rounded-lg border border-card-border px-3 py-1.5 text-body-sm font-medium text-muted transition-colors hover:text-foreground disabled:opacity-50"
-                >
-                  Dismiss
-                </button>
-              </div>
+              ) : (
+                <div className="space-y-2 rounded-lg border border-error/30 bg-error/10 p-3">
+                  <p className="text-body-sm font-medium text-error">Cancel this transition?</p>
+                  <p className="text-body-sm text-muted">
+                    Cost: {formatAmount(strategy.cancelCost, liquidCode)} · Reversal: ~
+                    {strategy.reversalTurns} turns · Cannot cancel again once reversing.
+                  </p>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowCancelConfirm(false);
+                        onCancelTransition();
+                      }}
+                      disabled={cancelTransitionLoading}
+                      className="rounded-lg bg-error px-3 py-1.5 text-body-sm font-semibold text-white transition-colors hover:bg-error/80 disabled:opacity-50"
+                    >
+                      {cancelTransitionLoading ? "Cancelling..." : "Confirm cancel"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowCancelConfirm(false)}
+                      disabled={cancelTransitionLoading}
+                      className="rounded-lg border border-card-border px-3 py-1.5 text-body-sm font-medium text-muted transition-colors hover:text-foreground disabled:opacity-50"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
       )}
 
-      {/* Strategy selector (CEO only, no active transition or cooldown) */}
+      {/* Strategy comparison table (CEO only, no active transition or cooldown) */}
       {isCeo && !strategy.isTransitioning && strategy.cooldownRemaining <= 0 && (
         <div className="space-y-3">
-          {/* Comparison table — margin and revenue legs plus the combined effect */}
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[420px] border-collapse text-body">
+          <div className="overflow-x-auto rounded-lg border border-card-border">
+            <table className="w-full min-w-[460px] border-collapse text-body-sm">
               <thead>
-                <tr className="border-b border-card-border text-body font-semibold text-foreground">
-                  <th className="py-1.5 pr-2 text-left font-semibold">Strategy</th>
+                <tr className="border-b border-card-border bg-background/60 text-body-sm font-semibold uppercase tracking-wider text-muted">
+                  <th className="px-3.5 py-2 text-left">Strategy</th>
                   <th
-                    className="px-2 py-1.5 text-right font-semibold"
-                    title="Change to effective profit margin at today's commodity prices"
+                    className="px-2.5 py-2 text-right"
+                    title="Estimated operating margin at live commodity prices"
                   >
-                    Margin
+                    Est. margin
                   </th>
                   <th
-                    className="px-2 py-1.5 text-right font-semibold"
-                    title="Change to realized revenue via price realization at today's commodity prices"
+                    className="px-2.5 py-2 text-right"
+                    title="Estimated revenue at live commodity prices"
                   >
-                    Revenue
+                    Est. revenue
                   </th>
                   <th
-                    className="py-1.5 pl-2 text-right font-semibold"
-                    title="Combined effect on daily operating profit: margin and revenue together"
+                    className="px-3.5 py-2 text-right"
+                    title="Signed change in operating profit compared to your current strategy"
                   >
-                    Net / day
+                    Net profit {suffix}
                   </th>
                 </tr>
               </thead>
-              <tbody>
-                {strategy.availableStrategies.map((s) => {
+              <tbody className="divide-y divide-card-border/50">
+                {unlockedStrategies.map((s) => {
                   const isCurrent = s.id === strategy.currentStrategyId;
                   const isPending = s.id === pendingStrategyId;
-                  const zeroYield =
-                    sector.sectorType === "extraction" &&
-                    isExtractionStrategyZeroYield(
-                      (SECTOR_STRATEGIES["extraction"] ?? []).find(
-                        (strategy) => strategy.id === s.id
-                      ) ?? { supply: {} },
-                      stateResources
-                    );
+                  const zeroYield = isZeroYield(s);
                   const unavailable = zeroYield || !!s.locked;
-                  const outcome = isCurrent
+
+                  const hasFunded = s.projectedNetProfitDeltaPerTurn != null;
+                  const legacyOutcome =
+                    !isCurrent && !hasFunded
+                      ? projectStrategyOutcome(s, currentRevDaily, currentEffectiveMargin)
+                      : null;
+
+                  const marginPct = isCurrent
+                    ? (s.projectedMarginPct ?? currentEffectiveMargin)
+                    : (s.projectedMarginPct ?? legacyOutcome?.projectedMargin ?? null);
+                  const estRevDisplay =
+                    s.projectedRevenuePerTurn != null
+                      ? s.projectedRevenuePerTurn * periodFactorFromTurn
+                      : isCurrent && currentRevDaily != null
+                        ? currentRevDaily * periodFactorFromDaily
+                        : currentRevDaily != null && s.projectedRealizationDelta != null
+                          ? currentRevDaily *
+                            (1 + s.projectedRealizationDelta) *
+                            periodFactorFromDaily
+                          : null;
+                  const netProfitDelta = isCurrent
                     ? null
-                    : projectStrategyOutcome(
-                        s,
-                        financials?.realizedRevenue ?? financials?.revenue ?? null,
-                        margins?.effective ?? null
-                      );
+                    : hasFunded
+                      ? s.projectedNetProfitDeltaPerTurn! * periodFactorFromTurn
+                      : legacyOutcome != null
+                        ? legacyOutcome.profitDelta * periodFactorFromDaily
+                        : null;
+
                   return (
                     <tr
                       key={s.id}
@@ -315,9 +374,6 @@ export default function StrategyPanel({
                         if (strategyUpdating || unavailable || isCurrent) return;
                         setPendingStrategyId(isPending ? null : s.id);
                       }}
-                      // The old picker was a list of <button>s. Rows are not
-                      // focusable by default, so restore keyboard selection
-                      // explicitly rather than dropping it for the table layout.
                       onKeyDown={(e) => {
                         if (strategyUpdating || unavailable || isCurrent) return;
                         if (e.key === "Enter" || e.key === " ") {
@@ -330,28 +386,36 @@ export default function StrategyPanel({
                       aria-disabled={strategyUpdating || unavailable || isCurrent}
                       aria-label={`Select ${s.name} strategy`}
                       aria-pressed={isPending}
-                      className={`border-b border-card-border/40 transition-colors ${
+                      className={`transition-colors ${
                         isCurrent
                           ? "bg-primary/10"
                           : unavailable
-                            ? "opacity-40"
+                            ? "opacity-45"
                             : isPending
                               ? "cursor-pointer bg-primary/5"
                               : "cursor-pointer hover:bg-card-elevated/50"
                       }`}
                     >
-                      <td className="py-2 pr-2">
-                        <span className="block font-medium text-foreground">{s.name}</span>
+                      <td className="px-3.5 py-2.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-semibold text-foreground">{s.name}</span>
+                          {isCurrent && (
+                            <span className="rounded bg-primary/15 px-1.5 py-0.5 text-body-sm font-semibold text-primary">
+                              Active
+                            </span>
+                          )}
+                          {s.id === suggestedStrategyId && !isCurrent && !unavailable && (
+                            <span className="rounded bg-info/15 px-1.5 py-0.5 text-body-sm font-semibold text-info">
+                              Buyers waiting
+                            </span>
+                          )}
+                        </div>
                         <span className="block text-body-sm text-muted">
-                          {isCurrent
-                            ? "current"
-                            : zeroYield
-                              ? "no deposits in this state"
-                              : s.locked
-                                ? lockReasonLabel(s.lockReason, s.lockOpensYear)
-                                : s.projectedRevenuePerTurn != null
-                                  ? `≈ ${formatAmount(s.projectedRevenuePerTurn, liquidCode)}/turn gross`
-                                  : ""}
+                          {zeroYield
+                            ? "No deposits in this state"
+                            : s.locked
+                              ? lockReasonLabel(s.lockReason, s.lockOpensYear)
+                              : s.description}
                         </span>
                         {!isCurrent &&
                           !unavailable &&
@@ -362,61 +426,73 @@ export default function StrategyPanel({
                               discount
                             </span>
                           )}
-                        {s.id === suggestedStrategyId && !isCurrent && !unavailable && (
-                          <span className="block text-body-sm font-medium text-info">
-                            Buyers here are short of what this makes
-                          </span>
-                        )}
                         {plantsCapacityUnits != null &&
                           plantsCapacityUnits > 0 &&
                           !isCurrent &&
                           !unavailable &&
                           s.capacityAfterRetool != null && (
                             <span className="block text-body-sm tabular-nums text-info">
-                              {formatUnitCount(s.capacityAfterRetool)} units after retool
+                              {formatUnitCount(s.capacityAfterRetool)} units/day after retool
                             </span>
                           )}
                       </td>
-                      <td className="px-2 py-2 text-right">
-                        {isCurrent ? (
-                          <span className="tabular-nums text-muted">
-                            {margins?.effective != null ? `${margins.effective}%` : "n/a"}
+
+                      <td className="px-2.5 py-2.5 text-right tabular-nums">
+                        {unavailable ? (
+                          <span className="text-muted/50">n/a</span>
+                        ) : isCurrent ? (
+                          <span className="font-semibold text-foreground">
+                            {marginPct != null ? `${marginPct.toFixed(1)}%` : "n/a"}
                           </span>
-                        ) : unavailable ? (
-                          <span className="text-muted/50">n/a</span>
                         ) : (
-                          <DeltaCell
-                            value={s.projectedMarginDelta}
-                            format={(v) => `${v.toFixed(1)}pp`}
-                            title={
-                              outcome
-                                ? `Effective margin would be about ${outcome.projectedMargin.toFixed(1)}%`
-                                : undefined
-                            }
-                          />
+                          <div className="space-y-0.5">
+                            {marginPct != null && (
+                              <span className="block font-semibold text-foreground">
+                                {marginPct.toFixed(1)}%
+                              </span>
+                            )}
+                            <span className="block text-body-sm">
+                              <DeltaCell
+                                value={s.projectedMarginDelta}
+                                format={(v) => `${v.toFixed(1)}pp`}
+                              />
+                            </span>
+                          </div>
                         )}
                       </td>
-                      <td className="px-2 py-2 text-right">
-                        {isCurrent || unavailable ? (
+
+                      <td className="px-2.5 py-2.5 text-right tabular-nums">
+                        {unavailable ? (
                           <span className="text-muted/50">n/a</span>
                         ) : (
-                          <DeltaCell
-                            value={
-                              s.projectedRealizationDelta != null
-                                ? s.projectedRealizationDelta * 100
-                                : null
-                            }
-                            format={(v) => `${v.toFixed(1)}%`}
-                          />
+                          <div className="space-y-0.5">
+                            {estRevDisplay != null && (
+                              <span className="block font-semibold text-foreground">
+                                {formatAmount(estRevDisplay, liquidCode)}
+                              </span>
+                            )}
+                            {!isCurrent && s.projectedRealizationDelta != null && (
+                              <span className="block text-body-sm">
+                                <DeltaCell
+                                  value={s.projectedRealizationDelta * 100}
+                                  format={(v) => `${v.toFixed(1)}%`}
+                                />
+                              </span>
+                            )}
+                          </div>
                         )}
                       </td>
-                      <td className="py-2 pl-2 text-right font-medium">
-                        {isCurrent || unavailable || !outcome ? (
+
+                      <td className="px-3.5 py-2.5 text-right font-semibold tabular-nums">
+                        {isCurrent ? (
+                          <span className="text-body-sm font-normal text-muted">Current</span>
+                        ) : unavailable || netProfitDelta == null ? (
                           <span className="text-muted/50">n/a</span>
                         ) : (
                           <DeltaCell
-                            value={outcome.profitDelta}
-                            format={(v) => formatAmount(Math.abs(v), liquidCode)}
+                            value={netProfitDelta}
+                            signed
+                            format={(absVal) => formatAmount(absVal, liquidCode)}
                           />
                         )}
                       </td>
@@ -427,13 +503,39 @@ export default function StrategyPanel({
             </table>
           </div>
 
-          <p className="text-body-sm leading-snug text-muted">
-            Projections use today&apos;s commodity prices and assume your current market share.
-            Prices move, so treat these as direction and rough size, not a promise. The confirmation
-            shows the current retool quote, including waivers and currency charges. Switching runs a{" "}
-            {strategy.transitionMarginPenalty.toFixed(1)}% margin penalty for{" "}
-            {STRATEGY_TRANSITION_TURNS} turns.
-          </p>
+          {/* Collapsible locked strategies */}
+          {lockedStrategies.length > 0 && (
+            <div className="text-body-sm">
+              <button
+                type="button"
+                onClick={() => setShowLocked((v) => !v)}
+                aria-expanded={showLocked}
+                className="inline-flex items-center gap-1 font-medium text-muted transition-colors hover:text-foreground"
+              >
+                <ChevronRight
+                  className={`h-3.5 w-3.5 transition-transform ${showLocked ? "rotate-90" : ""}`}
+                  aria-hidden
+                />
+                {showLocked ? "Hide" : "Show"} {lockedStrategies.length} locked{" "}
+                {lockedStrategies.length === 1 ? "strategy" : "strategies"}
+              </button>
+              {showLocked && (
+                <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {lockedStrategies.map((s) => (
+                    <div
+                      key={s.id}
+                      className="rounded-lg border border-card-border bg-background/40 px-3 py-2 opacity-75"
+                    >
+                      <p className="font-semibold text-foreground">{s.name}</p>
+                      <p className="text-body-sm text-muted">
+                        {lockReasonLabel(s.lockReason, s.lockOpensYear)}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {pendingStrategyId && sector && (
             <StrategyChangeConfirm
@@ -456,38 +558,18 @@ export default function StrategyPanel({
             />
           )}
 
-          {!pendingStrategyId &&
-            strategy.availableStrategies
-              .filter((s) => s.id === strategy.currentStrategyId)
-              .map((s) => (
-                <p key={s.id} className="text-body-sm text-muted">
-                  {s.description}
-                </p>
-              ))}
+          <p className="text-body-sm text-muted">
+            Estimates use live commodity prices and assume current market share. Select a strategy
+            row to review the exact retool quote before confirming.
+          </p>
         </div>
       )}
 
       {/* Read-only strategy display for non-CEOs */}
-      {!isCeo && (
-        <div className="space-y-1.5">
-          <select
-            value={strategy.currentStrategyId}
-            disabled
-            className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-body font-medium text-foreground opacity-70 cursor-not-allowed"
-          >
-            {strategy.availableStrategies.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-          {strategy.availableStrategies
-            .filter((s) => s.id === strategy.currentStrategyId)
-            .map((s) => (
-              <p key={s.id} className="text-body-sm text-muted">
-                {s.description}
-              </p>
-            ))}
+      {!isCeo && currentStrategy && (
+        <div className="rounded-lg border border-card-border bg-background/40 p-3.5 text-body-sm">
+          <p className="font-semibold text-foreground">{currentStrategy.name}</p>
+          <p className="mt-0.5 text-muted">{currentStrategy.description}</p>
         </div>
       )}
     </div>

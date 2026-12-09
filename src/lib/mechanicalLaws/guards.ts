@@ -8,7 +8,7 @@
  * the CEO self-acquisition cap, so call sites keep their two-line pattern.
  */
 import type { Db, ObjectId } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { CountryId } from "@/lib/constants/countries";
 import { getControllingCorporateParent } from "@/lib/corporations/corporateOwnership";
 import { getMechanicalLawLevels } from "./levels";

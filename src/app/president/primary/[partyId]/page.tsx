@@ -4,7 +4,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { getDb } from "@/lib/mongodb";
-import type { Election, PlayerEndorsement, PoliticalParty } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { PlayerEndorsement } from "@/lib/db/types/nppInfluence";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { type PrimaryStateData } from "@/components/PrimaryElectoralMap";
 import { PrimaryMapWithLinks } from "./PrimaryMapWithLinks";
 import {

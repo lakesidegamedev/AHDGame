@@ -3,7 +3,7 @@
 import { regionHasNoLocalGovernment } from "@/lib/countries/us/rules/districtGovernment";
 import { useState } from "react";
 
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { OfficialRow } from "./OfficialRow";
 import type { SerializedOfficial } from "../StatePageTabsTypes";
 

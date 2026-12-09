@@ -208,7 +208,7 @@ export function StatePartyInfluencePanel({
 
       {data.canRequestElectionPositions && (
         <section className="mb-4 space-y-3 rounded-lg border border-card-border p-4">
-          <h3 className="text-heading font-semibold">{t("title")}</h3>
+          <h3 className="text-body-lg font-semibold">{t("title")}</h3>
           <p className="text-body-sm text-muted">{t("description")}</p>
           <div className="flex flex-wrap gap-2">
             <select

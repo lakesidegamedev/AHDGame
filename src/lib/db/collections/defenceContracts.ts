@@ -45,6 +45,20 @@ export async function listContractsForCorp(
   return contracts(db).find({ corporationId }).sort({ awardedTurn: -1 }).toArray();
 }
 
+/**
+ * Board-sourced orders a supplier is still running.
+ *
+ * This is what the per-corporation board cap counts. A tender awarded by a minister is not
+ * board work, so it never runs a contractor into the ceiling.
+ */
+export async function countLiveBoardOrders(db: Db, corporationId: ObjectId): Promise<number> {
+  return contracts(db).countDocuments({
+    corporationId,
+    status: { $in: ["pending", "active"] },
+    boardOfferId: { $exists: true },
+  });
+}
+
 export async function awardContract(
   db: Db,
   input: {
@@ -63,6 +77,13 @@ export async function awardContract(
     gradeCeiling?: number;
     /** Production lines the order starts with; the contractor may change it afterwards. */
     assignedFactories?: number;
+    /** Bond (deposit) posted at signing, refunded proportionally as lots are delivered. */
+    bondAmount?: number;
+    /** Board posting this order came from, and its delivery deadline. */
+    boardOfferId?: string;
+    programmeName?: string;
+    deliveryWindowTurns?: number;
+    dueTurn?: number;
     selfDealing?: DefenceContract["selfDealing"];
     /**
      * Suppliers without a player CEO have nobody who can accept. Activate immediately so
@@ -87,6 +108,13 @@ export async function awardContract(
     productionCostPaid: 0,
     ...(input.gradeCeiling != null ? { gradeCeiling: input.gradeCeiling } : {}),
     ...(input.assignedFactories != null ? { assignedFactories: input.assignedFactories } : {}),
+    ...(input.bondAmount != null ? { bondAmount: input.bondAmount, bondRefunded: 0 } : {}),
+    ...(input.boardOfferId ? { boardOfferId: input.boardOfferId } : {}),
+    ...(input.programmeName ? { programmeName: input.programmeName } : {}),
+    ...(input.deliveryWindowTurns != null
+      ? { deliveryWindowTurns: input.deliveryWindowTurns }
+      : {}),
+    ...(input.dueTurn != null ? { dueTurn: input.dueTurn } : {}),
     ...(input.selfDealing ? { selfDealing: input.selfDealing } : {}),
     // Stamped on every new award. Contracts without it settle under the pre-#1134 economics
     // they were signed under; see `DefenceContract.costBasis`.
@@ -111,7 +139,13 @@ export async function awardContract(
  *
  * Returns the number actually recorded, which is what the caller should pay for.
  */
-export async function advanceContract(db: Db, contractId: ObjectId, lots: number): Promise<number> {
+export async function advanceContract(
+  db: Db,
+  contractId: ObjectId,
+  lots: number,
+  /** Turn the order closes on, stamped with completion so a posted deadline can be judged. */
+  completedTurn?: number
+): Promise<number> {
   const wanted = Math.max(0, Math.round(lots));
   if (wanted <= 0) return 0;
 
@@ -126,7 +160,13 @@ export async function advanceContract(db: Db, contractId: ObjectId, lots: number
     // this path, so any commitment it still holds is safe to hand straight back.
     await contracts(db).updateOne(
       { _id: contractId, status: "active" },
-      { $set: { status: "complete", updatedAt: new Date() } }
+      {
+        $set: {
+          status: "complete",
+          updatedAt: new Date(),
+          ...(completedTurn != null ? { completedTurn } : {}),
+        },
+      }
     );
     await releaseContractEncumbrance(db, contractId);
     return 0;
@@ -142,7 +182,12 @@ export async function advanceContract(db: Db, contractId: ObjectId, lots: number
     },
     {
       $inc: { lotsDelivered: recorded },
-      $set: { updatedAt: new Date(), ...(nowComplete ? { status: "complete" as const } : {}) },
+      $set: {
+        updatedAt: new Date(),
+        ...(nowComplete
+          ? { status: "complete" as const, ...(completedTurn != null ? { completedTurn } : {}) }
+          : {}),
+      },
     }
   );
   // The residual encumbrance is deliberately NOT released here. The caller has not booked this
@@ -351,6 +396,10 @@ export async function cancelContract(
   // the window quota release below fails. The reverse order would leave the country unable to
   // re-spend budget on an order that no longer exists.
   await releaseContractEncumbrance(db, contractId);
+  // The bond (deposit) posted at signing is NOT refunded on cancellation or termination.
+  // Any unrefunded portion is forfeited, so the deposit is actually at risk. The bond was
+  // already deducted from the corporation's liquidCapital at signing and only the delivered
+  // portion was refunded during delivery; the remainder stays with the ministry.
   if (options?.releaseQuota !== false && contract.allocationWindowId && contract.allocatedLots) {
     const undelivered = Math.max(0, contract.allocatedLots - contract.lotsDelivered);
     await releaseDefenceContractLots(

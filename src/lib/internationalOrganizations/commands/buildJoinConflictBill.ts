@@ -1,7 +1,7 @@
 import { ObjectId, type Db } from "mongodb";
 import { getCountryConfig, type CountryId } from "@/lib/constants/countries";
 import { getNationalStateId } from "@/lib/policy/nationalStateId";
-import type { Bill } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
 import type { JoinConflictProvision } from "@/lib/db/types/legislation";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { getJointSittingOfficeTypes } from "@/lib/legislature/chamberOfficeType";

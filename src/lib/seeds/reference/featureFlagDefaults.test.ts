@@ -68,6 +68,8 @@ const LADDER_TOPS: Record<string, string | number> = {
   producerTariffStage: 1,
   // Stage 1 is the standing floor; higher stages are live-only raises an operator sets.
   producerDemandFloorStage: 1,
+  // The requirements board ships fully on for fresh worlds; there is no higher stage.
+  defenceBoardStage: 1,
   outputBasis: "value_added",
   nppForeignPolicyMode: "active",
   nppForeignPolicyStage: "war",
@@ -107,7 +109,9 @@ describe("fresh-world flag policy", () => {
       const expected =
         key === "electricityNetworkMode"
           ? "shadow"
-          : key === "groupSupplyCoordinationEnabled"
+          : key === "groupSupplyCoordinationEnabled" ||
+              key === "inflationRegimeV2Enabled" ||
+              key === "consumerInflationExpectationsEnabled"
             ? false
             : typeof value === "boolean"
               ? true

@@ -38,6 +38,7 @@ import {
 import { logWireEvent } from "@/lib/wireEvent";
 import { supremeCourtSeatsCollection } from "@/lib/db/repositories/supremeCourtSeats";
 import { docketCasesCollection } from "@/lib/db/repositories/docketCases";
+import { logger } from "@/lib/observability/logger";
 
 export interface ScotusDocketTurnResult {
   casesFired: number;
@@ -56,7 +57,7 @@ export async function processScotusDocketTurn(
 
   // Finish any court-ordered compensation recovery a crash left half done.
   await resumePendingCompensationRecoveries(database).catch((err) =>
-    console.error("[scotusDocketTurn] compensation recovery resume failed:", err)
+    logger.error("scotusDocketTurn", "Compensation recovery resume failed", err)
   );
 
   const pendingCases = await docketCasesCollection(database)
@@ -124,10 +125,9 @@ export async function processScotusDocketTurn(
           );
         }
       } catch (err) {
-        console.error(
-          `[scotusDocketTurn] nationalization reversal failed for ${docketCase.caseKey}:`,
-          err
-        );
+        logger.error("scotusDocketTurn", "Nationalization reversal failed", err, {
+          caseKey: docketCase.caseKey,
+        });
       }
     }
 
@@ -196,16 +196,15 @@ export async function processScotusDocketTurn(
           outcome: decision.outcome,
         },
       }).catch((err) =>
-        console.error(
-          `[scotusDocketTurn] demographic signal record failed for ${docketCase.caseKey}:`,
-          err
-        )
+        logger.error("scotusDocketTurn", "Demographic signal record failed", err, {
+          caseKey: docketCase.caseKey,
+        })
       );
     }
 
     // Full news/wire post for every decided case (see scotusNews.ts doc comment).
     await generateScotusRulingNews(docketCase, decision).catch((err) =>
-      console.error(`[scotusDocketTurn] news post failed for ${docketCase.caseKey}:`, err)
+      logger.error("scotusDocketTurn", "News post failed", err, { caseKey: docketCase.caseKey })
     );
   }
 

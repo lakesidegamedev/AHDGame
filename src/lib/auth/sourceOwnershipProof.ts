@@ -18,6 +18,7 @@ import {
 import {
   captureSourceSecuritySnapshot,
   type SourceSecuritySnapshotBinding,
+  type SourceSecuritySnapshotUser,
 } from "./sourceSecuritySnapshot";
 import { verifySourcePasswordOwnership } from "./sourcePasswordOwnership";
 import {
@@ -255,7 +256,7 @@ function resolveDb(config: SourceOwnershipProofStoreConfig): Db {
     throw new SourceOwnershipProofError("invalid proof store configuration");
   }
   if (config.db) {
-    const owned = (config.db as unknown as { client?: unknown }).client;
+    const owned = config.db.client;
     if (owned !== config.client) {
       throw new SourceOwnershipProofError("invalid proof store configuration");
     }
@@ -364,8 +365,8 @@ export function createSourceOwnershipProofStore(
     const startedAt = performance.now();
 
     const accountObjectId = new ObjectId(sourceAccountId);
-    const users = usersCollection<Document>(db);
-    const original = (await users.findOne(
+    const users = usersCollection<SourceSecuritySnapshotUser>(db);
+    const original = await users.findOne(
       { _id: accountObjectId },
       {
         readPreference: ReadPreference.primary,
@@ -373,16 +374,14 @@ export function createSourceOwnershipProofStore(
         timeoutMS: READ_TIMEOUT_MS,
         maxTimeMS: READ_TIMEOUT_MS,
       }
-    )) as unknown as Record<string, unknown> | null;
+    );
     if (!original || typeof original !== "object") {
       throw new SourceOwnershipProofError("account not eligible");
     }
 
-    const verified = await verifySourcePasswordOwnership(
-      original as unknown as Parameters<typeof verifySourcePasswordOwnership>[0],
-      password,
-      { privilegedCohortSourceAccountIds: config.privilegedCohortSourceAccountIds }
-    );
+    const verified = await verifySourcePasswordOwnership(original, password, {
+      privilegedCohortSourceAccountIds: config.privilegedCohortSourceAccountIds,
+    });
     if (verified !== true) {
       throw new SourceOwnershipProofError("verification failed");
     }
@@ -431,10 +430,7 @@ export function createSourceOwnershipProofStore(
       canonicalAccountId: reservation.canonicalAccountId,
       enrollmentOperationId: reservation.enrollmentOperationId,
     };
-    const expected = captureSourceSecuritySnapshot(
-      original as unknown as Parameters<typeof captureSourceSecuritySnapshot>[0],
-      binding
-    );
+    const expected = captureSourceSecuritySnapshot(original, binding);
     assertWithinWindow(startedAt);
 
     const expectedDigest = expected.snapshotDigest;
@@ -450,22 +446,19 @@ export function createSourceOwnershipProofStore(
     try {
       committed = await runRequiredTransaction<CommittedProofState>(
         async (session: ClientSession) => {
-          const current = (await users.findOne(
+          const current = await users.findOne(
             { _id: accountObjectId },
             { session, projection: SECURITY_PROJECTION }
-          )) as unknown as Record<string, unknown> | null;
+          );
           if (!current || typeof current !== "object") {
             throw new SourceOwnershipProofError("account not eligible");
           }
-          const live = captureSourceSecuritySnapshot(
-            current as unknown as Parameters<typeof captureSourceSecuritySnapshot>[0],
-            binding
-          );
+          const live = captureSourceSecuritySnapshot(current, binding);
           if (live.snapshotDigest !== expectedDigest) {
             throw new SourceOwnershipProofError("account changed during proof");
           }
           assertWithinWindow(startedAt);
-          const anchored = (await users.findOneAndUpdate(
+          const anchored = await users.findOneAndUpdate(
             { _id: accountObjectId },
             [
               {
@@ -478,7 +471,7 @@ export function createSourceOwnershipProofStore(
               },
             ],
             { session, returnDocument: "after", projection: { sourceOwnershipProofAnchor: 1 } }
-          )) as unknown as Record<string, unknown> | null;
+          );
           const { observedAt } = readAnchor(anchored, proofId);
           assertWithinWindow(startedAt);
           const observedAtMs = observedAt.getTime();

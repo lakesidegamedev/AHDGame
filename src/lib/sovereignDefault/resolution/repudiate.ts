@@ -1,4 +1,5 @@
 import { afterCommit, unboundDb, withSessionDb } from "@/lib/db/sessionDb";
+import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
 /**
  * Repudiate resolution path — Phase 6.
  *
@@ -42,6 +43,8 @@ export interface RepudiateResolutionInput {
   realtimeMs: number;
   decisionId: ObjectId;
   executiveCharacterId: ObjectId | null;
+  proposingCharacterId?: ObjectId | null;
+  deferNews?: boolean;
   /**
    * When true, the orchestrator skips updating the SovereignCrisisDecision row.
    * The legislative-turn processor is already authoritative for that row in
@@ -100,6 +103,7 @@ async function applyRepudiateResolutionInTransaction(
     reason: "repudiate",
     currentTurn,
     countryCode,
+    deferNews: input.deferNews,
   });
 
   // Flipping the bonds to defaulted IS the write-down (refs #1975): the
@@ -170,15 +174,32 @@ async function applyRepudiateResolutionInTransaction(
     );
   }
 
-  await afterCommit(db, () => emitRepudiatedNews(countryCode, currentTurn, bondsAffected));
-  await afterCommit(db, () => emitCascadeSummaryNews(countryCode, cascadeResult));
-  await afterCommit(db, () =>
-    emitMassCascadeAlert(unboundDb(db), countryCode, cascadeResult.totalCorpsInsolvent, currentTurn)
-  );
+  const news = [
+    ["repudiated", () => emitRepudiatedNews(countryCode, currentTurn, bondsAffected)],
+    ["cascadeSummary", () => emitCascadeSummaryNews(countryCode, cascadeResult)],
+    [
+      "massCascade",
+      () =>
+        emitMassCascadeAlert(
+          unboundDb(db),
+          countryCode,
+          cascadeResult.totalCorpsInsolvent,
+          currentTurn
+        ),
+    ],
+  ] as const;
+  for (const [label, emit] of news) {
+    await afterCommit(db, () =>
+      input.deferNews ? deferAfterTurn(`sovereignDefault.${label}`, emit) : emit()
+    );
+  }
 
-  // Phase 11b: executive personal political impact (Repudiate is the harshest).
-  const decision = await sovereignCrisisDecisionsCollection(db).findOne({ _id: decisionId });
-  await applyExecutivePoliticalImpact(db, decision?.proposingCharacterId ?? null, "repudiate");
+  const proposingCharacterId =
+    input.proposingCharacterId !== undefined
+      ? input.proposingCharacterId
+      : ((await sovereignCrisisDecisionsCollection(db).findOne({ _id: decisionId }))
+          ?.proposingCharacterId ?? null);
+  await applyExecutivePoliticalImpact(db, proposingCharacterId, "repudiate");
 
   // Phase 11b: parliamentary countries auto-trigger a no-confidence vote
   // against the sitting PM. Best-effort — failure shouldn't block the

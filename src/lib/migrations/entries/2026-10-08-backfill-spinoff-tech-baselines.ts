@@ -1,6 +1,7 @@
 import type { AnyBulkWriteOperation, Db } from "mongodb";
-import type { Corporation, GameState } from "@/lib/db/types";
-import { autoGrantedNodeIds } from "@/lib/constants/techTree";
+import type { Corporation } from "@/lib/db/types/corporation";
+import type { GameState } from "@/lib/db/types/gameState";
+import { autoGrantedNodeIds } from "@/lib/techTree/rules/selectors";
 import { STARTING_YEAR } from "@/lib/constants/turnTime";
 import { resolveGameYear } from "@/lib/era/era";
 import type { Migration, MigrationContext, MigrationResult } from "../types";

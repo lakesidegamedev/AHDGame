@@ -22,6 +22,7 @@ type ChartMetric =
   | "cashOnHand"
   | "marketingStrength"
   | "dividendRate"
+  | "dividendPerShare"
   | "corporateTax"
   | "brandLoyalty"
   | "averageQuality"
@@ -39,6 +40,12 @@ const CHART_METRICS: { key: ChartMetric; label: string; description: string }[] 
   { key: "cashOnHand", label: "Cash on hand", description: "Liquid capital reserves." },
   { key: "marketingStrength", label: "Marketing", description: "Marketing strength over time." },
   { key: "dividendRate", label: "Dividend rate", description: "Dividend payout rate." },
+  {
+    key: "dividendPerShare",
+    label: "Dividend per share",
+    description:
+      "Cash paid to one share each turn, in anchor currency. This is the payout pool divided by the shares that can receive it, so it shows what a holder actually earned.",
+  },
   {
     key: "corporateTax",
     label: "Corporate tax",
@@ -248,6 +255,17 @@ export default function ChartsTab({
           label: "Dividend rate",
           format: (v) => `${v.toFixed(1)}%`,
           changeIn: "pp",
+        };
+      case "dividendPerShare":
+        return {
+          values: history.map((p) => {
+            const shares = p.totalShares ?? 0;
+            if (!(shares > 0)) return 0;
+            return toAnchor(p.dividendPaidPerTurn ?? 0, p.currencyCode, p.fxRateAtWrite) / shares;
+          }),
+          label: "Dividend per share",
+          format: (v) => v.toFixed(4),
+          changeIn: "pct",
         };
       case "corporateTax":
         return {

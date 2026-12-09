@@ -1,6 +1,12 @@
 /** Credentials and endpoints for services outside the game server. */
 
+function r2PublicUrl(): string | undefined {
+  return process.env.CLOUDFLARE_R2_PUBLIC_URL;
+}
+
 export const servicesConfig = {
+  keirControlToken: () => process.env.KEIR_GAME_CONTROL_TOKEN,
+  andyUnbanToken: () => process.env.ANDY_GAME_UNBAN_TOKEN,
   gitToken: () => process.env.GIT_TOKEN,
   githubRepo: () => process.env.GITHUB_REPO,
 
@@ -13,7 +19,8 @@ export const servicesConfig = {
   r2AccessKeyId: () => process.env.CLOUDFLARE_R2_ACCESS_KEY_ID,
   r2SecretAccessKey: () => process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY,
   r2BucketName: () => process.env.CLOUDFLARE_R2_BUCKET_NAME,
-  r2PublicUrl: () => process.env.CLOUDFLARE_R2_PUBLIC_URL,
+  r2PublicUrl,
+  r2PublicBaseUrl: () => r2PublicUrl()?.replace(/\/$/, ""),
 
   patreonCreatorToken: () => process.env.PATREON_CREATOR_TOKEN,
   patreonCampaignId: () => process.env.PATREON_CAMPAIGN_ID,

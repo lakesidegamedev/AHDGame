@@ -1,17 +1,13 @@
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
-import type {
-  Character,
-  PoliticalParty,
-  ActionLog,
-  Bill,
-  CharacterAchievement,
-  Achievement,
-  UserSubscription,
-  NewsPost,
-  InvestorRankingSnapshot,
-  GameState,
-} from "@/lib/db/types";
+import type { CharacterAchievement, Achievement } from "@/lib/db/types/achievement";
+import type { Character } from "@/lib/db/types/character";
+import type { ActionLog, GameState } from "@/lib/db/types/gameState";
+import type { InvestorRankingSnapshot } from "@/lib/db/types/investorRankingSnapshot";
+import type { Bill } from "@/lib/db/types/legislation";
+import type { NewsPost } from "@/lib/db/types/newsPost";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { UserSubscription } from "@/lib/db/types/userSubscription";
 import type { ActionType, GameIteration } from "@/lib/db/types/gameState";
 import { getHomeCurrency } from "@/lib/currency/characterFunds";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";

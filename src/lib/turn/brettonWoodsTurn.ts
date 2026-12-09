@@ -27,7 +27,7 @@ import type { CountryId } from "@/lib/constants/countries";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { GameConfig } from "@/lib/db/types/gameConfig";
 import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
-import { isCommandEconomy } from "@/lib/constants/commandEconomy";
+import { isCommandEconomy } from "@/lib/economy/rules/commandEconomy";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { getInflationTarget } from "@/lib/budget/inflation";
 import {

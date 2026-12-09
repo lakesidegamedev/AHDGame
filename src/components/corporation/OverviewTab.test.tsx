@@ -2,7 +2,7 @@
  * @vitest-environment happy-dom
  */
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { cleanup, render, screen, fireEvent, within } from "@testing-library/react";
+import { render, screen, fireEvent, within } from "@testing-library/react";
 import OverviewTab from "./OverviewTab";
 import { siteStatement } from "@/lib/corporations/rules/siteStatement";
 import { redactPrivateCorporation } from "@/lib/corporations/redaction";
@@ -144,7 +144,6 @@ describe("OverviewTab", () => {
 
   it("shows the viewer's position with a trade action", () => {
     const { onTrade } = renderOverview();
-    // The ownership ring also lists this holding, so read the position ticket itself.
     const ticket = screen.getByRole("heading", { name: "Your position" }).closest("section")!;
     expect(within(ticket).getByText("Shares held")).toBeTruthy();
     expect(within(ticket).getByText("1,000,000")).toBeTruthy();
@@ -205,8 +204,6 @@ describe("OverviewTab", () => {
   });
 
   it("renders a redacted private corporation without per-turn strength changes", () => {
-    // #3318: the corporation route strips these fields for outside viewers of a
-    // private corporation, so the overview must not dereference them.
     const redacted = redactPrivateCorporation({ ...corporation, isPrivate: true });
     expect(redacted).not.toHaveProperty("marketingStrengthGrowth");
     expect(redacted).not.toHaveProperty("logisticsStrengthNetChange");
@@ -218,55 +215,15 @@ describe("OverviewTab", () => {
     expect(screen.queryByText(/^[+-]?\d+\.\d{2}$/)).toBeNull();
   });
 
-  it("opens in Pro without the old headline tiles", () => {
-    renderOverview();
-    expect(screen.getByRole("radio", { name: "Pro" }).getAttribute("aria-checked")).toBe("true");
+  it("omits Simple/Pro toggle and growth levers panel", () => {
+    renderOverview({ corporation: { ...corporation, plantsMode: true }, isCeo: true });
+    expect(screen.queryByRole("radio", { name: "Simple" })).toBeNull();
+    expect(screen.queryByRole("radio", { name: "Pro" })).toBeNull();
+    expect(screen.queryByText("What grows this corporation")).toBeNull();
     expect(screen.getByText("Key statistics")).toBeTruthy();
-    // Net income appears once, in the statistics list, not again in a tile row.
-    expect(screen.getAllByText("Net income/turn").length).toBe(1);
   });
 
-  it("switches to Simple, remembers it, and saves it to the account", () => {
-    renderOverview();
-    fireEvent.click(screen.getByRole("radio", { name: "Simple" }));
-    expect(screen.getByText("Needs attention")).toBeTruthy();
-    expect(screen.getByText("At a glance")).toBeTruthy();
-    expect(screen.queryByText("Key statistics")).toBeNull();
-    expect(localStorage.getItem("ahd-corp-overview-mode")).toBe("simple");
-  });
-
-  it("opens in Simple when that was the saved choice", () => {
-    localStorage.setItem("ahd-corp-overview-mode", "simple");
-    renderOverview();
-    expect(screen.getByText("Biggest sectors")).toBeTruthy();
-    expect(screen.getByText("Nothing needs you right now.")).toBeTruthy();
-    // Top five only, largest first.
-    // The Simple ranking is a list; one item per sector.
-    const rows = screen
-      .getAllByRole("listitem")
-      .filter((r) => within(r).queryByText(/^Region \d+$/));
-    expect(rows).toHaveLength(5);
-    expect(within(rows[0]).getByText("Region 12")).toBeTruthy();
-  });
-
-  it("lists losing sectors in Simple and opens the Sectors tab from the item", () => {
-    localStorage.setItem("ahd-corp-overview-mode", "simple");
-    const { onTabChange } = renderOverview({
-      sectors: [sector(1, 2_400), { ...sector(2, 4_800), profit: -300 }],
-    });
-    expect(screen.getByText("1 sector losing money")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Open" }));
-    expect(onTabChange).toHaveBeenCalledWith("sectors");
-  });
-
-  it("still shows a zero per-turn change when the value is known", () => {
-    renderOverview();
-    expect(screen.getByText("+1.00")).toBeTruthy();
-    expect(screen.getByText("+0.00")).toBeTruthy();
-    expect(screen.getByText("+0.50")).toBeTruthy();
-  });
-
-  it("labels the per-turn changes as forecasts and shows last turn's realized change", () => {
+  it("shows compact per-turn strength deltas inline and puts forecast/last-turn detail in tooltip", () => {
     const { container } = render(
       <OverviewTab
         corporation={
@@ -289,50 +246,16 @@ describe("OverviewTab", () => {
         onTrade={vi.fn()}
       />
     );
-    expect(container.textContent).toContain("forecast next turn, last turn +0.05");
-    expect(container.textContent).toContain("last turn +3.22");
-    expect(container.textContent).toContain("last turn -1.50");
+    expect(screen.getByText("+1.00")).toBeTruthy();
+    expect(screen.getByText("+0.00")).toBeTruthy();
+    expect(screen.getByText("+0.50")).toBeTruthy();
+    expect(container.textContent).not.toContain("forecast next turn");
+    expect(
+      screen.getByTitle(/Marketing strength: \+1\.00 forecast next turn · last turn \+0\.05/)
+    ).toBeTruthy();
   });
 
-  it("names the pillar behind a quality move, and keeps the plain text for old rows", () => {
-    const withChange = (averageQualityChange: Record<string, unknown>) => ({
-      ...corporation,
-      averageQuality: 56,
-      averageQualityChange,
-    });
-    renderOverview({
-      corporation: withChange({
-        from: 79,
-        fromTurn: 160,
-        delta: -23,
-        biggestPillar: { key: "inputs", delta: -40 },
-      }),
-    });
-    expect(screen.getByText(/mostly input quality \(-40\)/)).toBeTruthy();
-    cleanup();
-    renderOverview({ corporation: withChange({ from: 79, fromTurn: 160, delta: -23 }) });
-    expect(screen.getByText(/down 23 from 79 at\s+turn 160/)).toBeTruthy();
-    expect(screen.queryByText(/mostly/)).toBeNull();
-  });
-
-  it("always shows the four quality pillars with weights, and links the term", () => {
-    renderOverview({
-      corporation: {
-        ...corporation,
-        averageQuality: 68,
-        averageQualityPillars: {
-          turn: 165,
-          pillars: { tech: 63.3, inputs: 56.3, wages: 54.8, operations: 100 },
-        },
-      },
-    });
-    expect(screen.getByText(/R&D 63.3 \(weight 0.4\)/)).toBeTruthy();
-    expect(screen.getByText(/operations strength 100 \(weight 0.2\)/)).toBeTruthy();
-    expect(screen.queryByText(/Biggest move/)).toBeNull();
-    expect(screen.getByRole("link", { name: "Average quality" }).getAttribute("href")).toBe(
-      "/wiki/output-quality"
-    );
-    cleanup();
+  it("keeps quality pillars collapsed by default and reveals them on click", () => {
     renderOverview({
       corporation: {
         ...corporation,
@@ -343,12 +266,26 @@ describe("OverviewTab", () => {
           pillars: { tech: 63.3, inputs: 56.3, wages: 54.8, operations: 100 },
           mover: { key: "inputs", delta: -4.2 },
         },
+        averageQualityChange: {
+          from: 72,
+          fromTurn: 164,
+          delta: -4,
+          biggestPillar: { key: "inputs", delta: -4.2 },
+        },
       },
     });
-    expect(screen.getByText(/Biggest move since turn 164: input quality \(-4.2\)/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Average quality" }).getAttribute("href")).toBe(
+      "/wiki/output-quality"
+    );
+    expect(screen.queryByText(/Input quality \(30%\)/)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "pillars" }));
+    expect(screen.getByText("63.3")).toBeTruthy();
+    expect(screen.getByText("-4.2")).toBeTruthy();
+    expect(screen.getByText(/Down 4 from 72/)).toBeTruthy();
   });
 
-  it("counts plants in the sectors table and labels running and sold", () => {
+  it("renders compact plant counts, single-line build queue badges, and run/sold readings", () => {
     const plantsSector = {
       ...sector(1, 50_000),
       sectorType: "agriculture",
@@ -387,34 +324,80 @@ describe("OverviewTab", () => {
     });
     const table = screen.getByRole("table");
     expect(within(table).getByText("Plants")).toBeTruthy();
-    expect(within(table).getByText("Running / sold")).toBeTruthy();
-    const count = within(table).getByText("14 farms");
-    expect(count.getAttribute("title")).toMatch(/about 899 units of output a day/);
-    expect(within(table).queryByText("899")).toBeNull();
-    expect(within(table).queryByText(/% used/)).toBeNull();
-    expect(within(table).getByText("55%")).toBeTruthy();
-    expect(within(table).getByText("45%")).toBeTruthy();
-    // A sector with no plants yet: no unit pair, its build in plants.
-    expect(within(table).getByText("No depots yet")).toBeTruthy();
-    expect(within(table).getByText("Not running yet")).toBeTruthy();
-    expect(within(table).getByText(/\+3 building/)).toBeTruthy();
-  });
-});
+    expect(within(table).getByText("Run / placed")).toBeTruthy();
+    const row1 = within(table)
+      .getAllByRole("row")
+      .find((r) => within(r).queryByText("Region 1"))!;
+    const count = within(row1).getByText("14");
+    expect(count.getAttribute("title")).toMatch(/14 farms\. At full run they make about 899 units/);
+    expect(within(row1).getByText("55%")).toBeTruthy();
+    expect(within(row1).getByText("45%")).toBeTruthy();
 
-it("uses site accounts in overview rows and removes internal income from its total", () => {
-  renderOverview({
-    corporation: { ...corporation, plantsMode: true },
-    sectors: [
-      {
-        ...sector(1, 0),
-        profit: -2400,
-        effectiveProfitMargin: 0,
-        siteStatement: siteStatement({ revenue: 0, totalCost: 2400, income: 4800 }),
-      },
-    ],
+    const row2 = within(table)
+      .getAllByRole("row")
+      .find((r) => within(r).queryByText("Connecticut"))!;
+    expect(within(row2).getByText("Idle")).toBeTruthy();
+    const bldg = within(row2).getByText("+3 bldg");
+    expect(bldg.getAttribute("title")).toMatch(/3 still under construction/);
   });
-  const row = screen.getAllByRole("row").find((r) => within(r).queryByText("Region 1"))!;
-  expect(within(row).getByText("$200")).toBeTruthy();
-  expect(within(row).getByText("+$100")).toBeTruthy();
-  expect(within(row).getByText("50.0%")).toBeTruthy();
+
+  it("uses site accounts in overview rows and removes internal income from its total", () => {
+    renderOverview({
+      corporation: { ...corporation, plantsMode: true },
+      sectors: [
+        {
+          ...sector(1, 0),
+          profit: -2400,
+          effectiveProfitMargin: 0,
+          siteStatement: siteStatement({ revenue: 0, totalCost: 2400, income: 4800 }),
+        },
+      ],
+    });
+    const row = screen.getAllByRole("row").find((r) => within(r).queryByText("Region 1"))!;
+    expect(within(row).getByText("$200")).toBeTruthy();
+    expect(within(row).getByText("+$100")).toBeTruthy();
+    expect(within(row).getByText("50.0%")).toBeTruthy();
+  });
+
+  it("renders a 2-column grid without a blank financial void for private corps viewed by outsiders", () => {
+    renderOverview({
+      corporation: { ...corporation, isPrivate: true, plantsMode: true },
+      financials: null,
+      balanceSheet: null,
+      isCeo: false,
+      sectors: [
+        {
+          ...sector(1, 0),
+          plantCount: 1000,
+          capacityUnits: 100_000,
+          producedUnits: 100_000,
+          fillRate: 0,
+          fillRateBand: "low",
+          ownSiteShare: 1,
+        },
+      ],
+    });
+    expect(screen.getByText(/Privately held/)).toBeTruthy();
+    expect(screen.getByTestId("private-overview-grid")).toBeTruthy();
+    expect(screen.getByText("100% int")).toBeTruthy();
+  });
+
+  it("places Ownership and Structure side by side below Key statistics instead of extending the right sidebar", () => {
+    renderOverview({
+      corporation: {
+        ...corporation,
+        shareholders: [{ characterId: "char-1", name: "Ben Harrison", shares: 1_000_000_000 }],
+        totalShares: 1_000_000_000,
+        subsidiaries: [
+          { _id: "sub1", name: "Subsidiary One", ownershipPct: 100 },
+          { _id: "sub2", name: "Subsidiary Two", ownershipPct: 100 },
+        ],
+      } as never,
+    });
+    const secondary = screen.getByTestId("overview-secondary-grid");
+    expect(within(secondary).getByRole("heading", { name: "Ownership" })).toBeTruthy();
+    expect(within(secondary).getByRole("heading", { name: "Structure" })).toBeTruthy();
+    expect(within(secondary).getByText("Subsidiary One")).toBeTruthy();
+    expect(within(secondary).queryByRole("heading", { name: "Operations" })).toBeNull();
+  });
 });

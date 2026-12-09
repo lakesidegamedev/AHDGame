@@ -125,6 +125,8 @@ export interface CorporationLookups {
   stateHealthcareSpendingByState?: Map<string, number>;
   /** Annual state welfare / social / direct-payment spending (native currency), keyed by stateId. */
   stateWelfareSpendingByState?: Map<string, number>;
+  /** Annual state transportation / infrastructure spending (native currency), keyed by stateId. */
+  stateTransportSpendingByState?: Map<string, number>;
   /** State low/middle/high population income shares (from StateBudget.incomeTaxShares), keyed by stateId. */
   stateIncomeSharesByState?: Map<string, import("@/lib/budget/rules/incomeTaxTiers").IncomeShares>;
   /** State population (people), keyed by stateId. */
@@ -167,6 +169,10 @@ export interface CorporationLookups {
   labourTightnessByState: Map<string, number>;
   /** Prior-turn desired-worker-weighted wage bid for each state. */
   labourDemandWageIndexByState?: Map<string, number>;
+  /** Modeled corporate economy share of macro GDP per country when sliding rebalance is active. */
+  econScaleByCountry?: Map<string, number>;
+  /** Sliding worker demand scale per country (`<= 1`) when sliding rebalance is active. */
+  econWorkerScaleByCountry?: Map<string, number>;
   crimeRateByState: Map<string, number>;
   broadbandByState: Map<string, number>;
   roadConditionByState: Map<string, number>;
@@ -247,6 +253,10 @@ export interface CorporationLookups {
    */
   honestBalanceSheetsStage?: number;
   corporateLoanDebtByCorpId?: Map<string, number>;
+  /** Scheduled bank-loan interest due this turn, per borrowing corporation, in ₳ (tax deductible & net-income drag). */
+  corporateLoanInterestAnchorByCorpId?: Map<string, number>;
+  /** Scheduled bank-loan total payment (interest + principal) due this turn, per corp, in ₳ (reserved before dividends). */
+  corporateLoanPaymentAnchorByCorpId?: Map<string, number>;
   /** Control-group root per corporation for the dumping guard; null/absent = per corporation. */
   dumpingGuardRootByCorpId?: Map<string, string> | null;
   /**
@@ -275,6 +285,7 @@ export interface CorporationLookups {
    * or 0 = strength upkeep off.
    */
   strengthUpkeepStage?: number;
+  formalizedGroupMembership?: import("@/lib/corporations/groups/groupMembership").GroupMembership;
   /**
    * World starting year and `gameConfig.legacyTechMode`, read once per turn.
    * Together they say how pre-start-decade tech counts (see
@@ -387,6 +398,7 @@ export interface CorporationLookups {
   // FX rates (local per 1 ₳ internal unit). Used by share-price to bring ₳-denominated
   // income/NPV into the same currency as corp.liquidCapital (migrated to local on forex enable).
   exchangeRatesByCurrency: Map<CurrencyCode, number>;
+  observedExchangeRatesByCurrency?: ReadonlyMap<CurrencyCode, number>;
   // stateId → countryId. Used to convert per-state income contributions into the correct
   // local currency before blending into state budget tax bases (Gap C fix).
   stateCountryMap: Map<string, string>;
@@ -408,6 +420,8 @@ export interface CorporationLookups {
   recessionCapacityFactorByCountry?: Map<string, number>;
   /** gameConfig.wholePlantsStage on: capacity is kept to whole plants (corporations/wholePlants). */
   wholePlantsOn?: boolean;
+  /** gameConfig.consumerInflationExpectationsEnabled on: adaptive consumer expectations drive demand. */
+  consumerInflationExpectationsEnabled?: boolean;
   /**
    * gameState.buildDeliverySettledTurn, set by the corporation turn after the
    * lookup build: the last turn this world's builds were delivered. Absent on

@@ -3,13 +3,10 @@ import { badRequest, forbidden, notFound } from "@/lib/api/errors";
 import { containsSlur } from "@/lib/moderation";
 import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 import { getCountryConfig } from "@/lib/constants/countries";
-import type {
-  BillDiscussion,
-  BillDiscussionReaction,
-  Character,
-  PoliticalParty,
-  State,
-} from "@/lib/db/types";
+import type { BillDiscussion, BillDiscussionReaction } from "@/lib/db/types/billDiscussion";
+import type { Character } from "@/lib/db/types/character";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
 import { canPostBillDiscussion } from "./discussionEligibility";
 import { serializeBillDiscussion } from "./dto/discussionView";
 import type { BillDiscussionScope, BillDiscussionView } from "./types";

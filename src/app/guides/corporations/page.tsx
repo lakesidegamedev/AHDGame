@@ -738,6 +738,20 @@ Scaled growth  = 0.65 × ln(1 + dailyBudget / 100,000)
               majority ownership (or build a loyal shareholder bloc) to control any leadership vote.
             </p>
 
+            <SubHeader>Board of Directors</SubHeader>
+            <p className="text-body text-muted leading-relaxed">
+              Shareholders can elect a Board of Directors to oversee corporate governance. Board
+              members are chosen through weighted shareholder votes, with super-share holders
+              carrying extra voting power. Directors serve fixed terms and can resign at any time.
+              The board approves dividend changes, vetoes major acquisitions, calls confidence votes
+              on the CEO, and sets investment thresholds. Larger corporations get larger boards.
+            </p>
+            <Callout label="Board powers:">
+              Dividend approval, major deal veto, CEO confidence votes, investment authority, and
+              committee oversight (audit, compensation, nomination, executive). Directors receive
+              compensation each turn based on their committee roles and board effectiveness.
+            </Callout>
+
             <SubHeader>Shareholder address</SubHeader>
             <p className="text-body text-muted leading-relaxed">
               CEOs can broadcast a message to all current shareholders via CEO Office → Admin

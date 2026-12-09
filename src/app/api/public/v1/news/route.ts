@@ -3,7 +3,7 @@ import type { Filter } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { handleRouteError } from "@/lib/api/errors";
 import { publicApiGuard } from "@/lib/publicApi/middleware";
-import type { NewsPost } from "@/lib/db/types";
+import type { NewsPost } from "@/lib/db/types/newsPost";
 import { withPublicNewsVisibility } from "@/lib/news/publicModeration";
 import { newsPostsCollection } from "@/lib/db/repositories/newsPosts";
 

@@ -1,6 +1,6 @@
 import { withSessionDb } from "@/lib/db/sessionDb";
 import type { Db } from "mongodb";
-import type { CorporationPrivatizationVote } from "@/lib/db/types";
+import type { CorporationPrivatizationVote } from "@/lib/db/types/corporationPrivatizationVote";
 import { refundCharacterCash } from "@/lib/financialTxLog/atomicCashGuard";
 import { corporationPrivatizationVotesCollection } from "@/lib/db/repositories/corporationPrivatizationVotes";
 

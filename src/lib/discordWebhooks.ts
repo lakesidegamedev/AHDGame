@@ -5,11 +5,12 @@
  *
  * Import from this file (not discord.ts) so MongoDB is never bundled client-side.
  */
+import { logger } from "@/lib/observability/logger";
 import { getDb } from "@/lib/mongodb";
 import { ownsConfiguredWebhooks } from "@/lib/deploymentIdentity";
 import { isCountryEnabledForPlayers } from "@/lib/countryAccess";
 import type { CountryId } from "@/lib/constants/countries";
-import type { GameConfig } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import {
   generateDiscordEventCard,
   generateLegacyDiscordEventCard,
@@ -308,12 +309,12 @@ export async function sendCountryGameEvent(countryId: string, embed: DiscordEmbe
     await Promise.all(
       targets.map((url) =>
         sendDiscordWebhook(url, cardEmbed).catch((e) => {
-          console.error(`[Discord] ${countryId} webhook POST failed (${url.slice(0, 48)}…):`, e);
+          logger.error("Discord", `${countryId} webhook POST failed (${url.slice(0, 48)}…):`, e);
         })
       )
     );
   } catch (err) {
-    console.error(`[Discord] ${countryId} game event failed:`, err);
+    logger.error("Discord", `${countryId} game event failed:`, err);
   }
 }
 
@@ -337,12 +338,12 @@ export async function sendMultiCountryGameEvent(
     await Promise.all(
       targets.map((url) =>
         sendDiscordWebhook(url, cardEmbed).catch((e) => {
-          console.error(`[Discord] multi-country webhook POST failed (${url.slice(0, 48)}…):`, e);
+          logger.error("Discord", `multi-country webhook POST failed (${url.slice(0, 48)}…):`, e);
         })
       )
     );
   } catch (err) {
-    console.error("[Discord] multi-country game event failed:", err);
+    logger.error("Discord", "multi-country game event failed:", err);
   }
 }
 
@@ -361,12 +362,12 @@ export async function sendCountryGameEventMultiple(
     await Promise.all(
       targets.map((url) =>
         sendDiscordWebhookMultiple(url, cardEmbeds).catch((e) => {
-          console.error(`[Discord] ${countryId} webhook POST failed (${url.slice(0, 48)}…):`, e);
+          logger.error("Discord", `${countryId} webhook POST failed (${url.slice(0, 48)}…):`, e);
         })
       )
     );
   } catch (err) {
-    console.error(`[Discord] ${countryId} game event failed:`, err);
+    logger.error("Discord", `${countryId} game event failed:`, err);
   }
 }
 
@@ -420,7 +421,7 @@ export async function sendNewsEvent(embed: DiscordEmbed): Promise<string | undef
     if (!(await claimNewsEmbed(embed, new Date()))) return undefined;
     return await sendDiscordWebhookForId(news, [embed]);
   } catch (err) {
-    console.error("[Discord] News event failed:", err);
+    logger.error("Discord", "News event failed:", err);
     return undefined;
   }
 }
@@ -448,7 +449,7 @@ export async function deliverPlayerSuggestionDiscordEmbed(
     const messageId = await sendDiscordWebhookForId(suggestions, [postable]);
     return { status: "posted", messageId };
   } catch (err) {
-    console.error("[Discord] Suggestions event failed:", err);
+    logger.error("Discord", "Suggestions event failed:", err);
     return { status: "failed" };
   }
 }

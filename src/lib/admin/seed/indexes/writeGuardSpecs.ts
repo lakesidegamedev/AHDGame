@@ -21,6 +21,11 @@ export const ELECTION_WRITE_GUARD_INDEXES: IndexSpecTuple[] = [
   ...BOUNDED_NPC_CANDIDATE_GUARDS,
   ...JAPAN_SHUGIIN_FILING_INDEXES,
   [
+    "manifestos",
+    { countryId: 1, electionId: 1, party: 1 },
+    { name: "unique_manifesto_per_party_election", unique: true },
+  ],
+  [
     "statePartyCandidates",
     { stateId: 1, partyId: 1, characterId: 1 },
     {
@@ -91,6 +96,31 @@ export const ELECTION_WRITE_GUARD_INDEXES: IndexSpecTuple[] = [
 
 /** Governance ballot, cabinet and corporate-vote guards. */
 export const GOVERNANCE_WRITE_GUARD_INDEXES: IndexSpecTuple[] = [
+  ["ukBudgets", { fiscalYear: 1 }, { name: "unique_uk_budget_per_fiscal_year", unique: true }],
+  [
+    "partyCharters",
+    { countryId: 1, proposedName: 1 },
+    {
+      name: "unique_active_charter_name_per_country",
+      unique: true,
+      collation: { locale: "en", strength: 2, normalization: true },
+      partialFilterExpression: {
+        status: { $in: ["draft", "pending-signatures", "founder-replacement"] },
+      },
+    },
+  ],
+  [
+    "partyCharters",
+    { countryId: 1, proposedAbbr: 1 },
+    {
+      name: "unique_active_charter_abbr_per_country",
+      unique: true,
+      collation: { locale: "en", strength: 2, normalization: true },
+      partialFilterExpression: {
+        status: { $in: ["draft", "pending-signatures", "founder-replacement"] },
+      },
+    },
+  ],
   [
     "nationalPartyVotes",
     { electionId: 1, voterId: 1 },

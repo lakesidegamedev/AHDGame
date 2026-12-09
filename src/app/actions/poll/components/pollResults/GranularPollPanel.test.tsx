@@ -8,7 +8,7 @@ import {
   buildGranularPollPayload,
   buildGranularPollPayloadForState,
 } from "@/lib/actions/granularPollPayload";
-import { stateCensusData } from "@/lib/seeds/stateCensusData";
+import { stateCensusData } from "@/lib/countries/us/data/usStateCensusData";
 import { DEMOGRAPHIC_TURNOUT_RATES } from "@/lib/seeds/demographicCategories";
 import type { PollData, StoredPoll } from "../../types";
 import enElections from "../../../../../../messages/en/elections.json";

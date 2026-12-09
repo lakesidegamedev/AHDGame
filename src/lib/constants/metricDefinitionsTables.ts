@@ -1,4 +1,4 @@
-import type { MetricCategoryId } from "@/lib/db/types";
+import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
 
 export type MetricCountryCode = "us" | "uk" | "de" | "jp" | "ie" | "br" | "cn" | "ng";
 export type MetricCountryScope = MetricCountryCode | "all";

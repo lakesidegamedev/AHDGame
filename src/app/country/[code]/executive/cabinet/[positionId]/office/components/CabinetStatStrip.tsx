@@ -1,7 +1,7 @@
 "use client";
 
 import type { MetricConfig, MetricFormat } from "@/lib/constants/cabinetMechanicsTypes";
-import { Tile } from "./dossier";
+import { Tile } from "./dossier/Tile";
 
 function fmt(value: number | undefined, format: MetricFormat, sym: string): string {
   if (value === undefined) return "—";

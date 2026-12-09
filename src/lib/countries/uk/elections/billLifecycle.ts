@@ -1,9 +1,9 @@
 import { CONCURRENT_VOTE_STAGE } from "@/lib/turn/billLifecycle/configs/concurrentVoteStage";
 import type { Db } from "mongodb";
 import { createNotifications } from "@/lib/notifications";
-import type { Bill } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
 import type { BillLifecycleConfig } from "@/lib/turn/billLifecycle/types";
-import { applyBudgetOutcome } from "@/lib/db/collections/ukBudgets";
+import { applyBudgetOutcome } from "@/lib/countries/uk/db/budgets";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { resolveConfidenceBillDefeat } from "@/lib/countries/uk/confidence/billConfidence";
 

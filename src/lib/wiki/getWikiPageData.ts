@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { getDb } from "@/lib/mongodb";
-import type { WikiPage, WikiPageDifficulty, WikiPageContentType } from "@/lib/db/types";
+import type { WikiPage, WikiPageDifficulty, WikiPageContentType } from "@/lib/db/types/wikiPage";
 import { isCustomWikiPage, resolveWikiCategory } from "@/lib/wiki/pageClassification";
 import { getAllCountryAccess } from "@/lib/countryAccess";
 import type { CountryId } from "@/lib/constants/countries";

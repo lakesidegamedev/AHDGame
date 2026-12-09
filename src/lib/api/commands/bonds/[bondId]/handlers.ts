@@ -8,7 +8,10 @@ import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { getAuthUser } from "@/lib/auth"; // Optional auth with current account state.
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import type { Bond, Corporation, IndexFund, NPP } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { Corporation } from "@/lib/db/types/corporation";
+import type { IndexFund } from "@/lib/db/types/indexFund";
+import type { NPP } from "@/lib/db/types/npp";
 import type { ImperialCharacter } from "@/lib/db/types/imperialCharacter";
 import { bulkFetchCharacterNames } from "@/lib/db/characterLookup";
 import { BOND_UNIT_FACE_VALUE, BOND_MATURITY_LABELS } from "@/lib/db/types/bond";

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/api/requireAdmin";
 import { handleRouteError } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { CountryId } from "@/lib/constants/countries";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -177,9 +177,7 @@ export async function GET() {
       if (!npp.party || npp.party === "independent") continue;
 
       // Use NPP's countryId directly (authoritative), derive from homeState as fallback
-      const memberCountry =
-        (npp as unknown as { countryId?: CountryId }).countryId ??
-        getCountryFromState(npp.homeState);
+      const memberCountry = npp.countryId ?? getCountryFromState(npp.homeState);
       const derivedCountry = getCountryFromState(npp.homeState);
       const countryMismatch = memberCountry !== derivedCountry;
 
@@ -352,9 +350,7 @@ export async function POST() {
       if (!npp.party || npp.party === "independent") continue;
 
       // Use NPP's countryId directly (authoritative), derive from homeState as fallback
-      const memberCountry =
-        (npp as unknown as { countryId?: CountryId }).countryId ??
-        getCountryFromState(npp.homeState);
+      const memberCountry = npp.countryId ?? getCountryFromState(npp.homeState);
 
       // Check if party already exists correctly in member's country
       const partyInMemberCountry = partyByCountryAndSeqId.get(`${memberCountry}:${npp.party}`);

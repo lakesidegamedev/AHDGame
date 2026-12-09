@@ -44,7 +44,19 @@ describe("GET /api/corporations/buyer-search", () => {
           },
         ],
         name: { $regex: "Creek", $options: "i" },
-      })
+      }),
+      {
+        projection: {
+          _id: 1,
+          name: 1,
+          tickerSymbol: 1,
+          countryId: 1,
+          ceoType: 1,
+          caretakerCeo: 1,
+          countryOwnerId: 1,
+          ownershipState: 1,
+        },
+      }
     );
   });
 

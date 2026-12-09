@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { INFRA_ARCHETYPES } from "@/lib/constants/cabinetInfra";
+import { INFRA_ARCHETYPES } from "@/lib/constants/cabinetInfraTables";
 import { InfraIcon, fmtMoneyM } from "./infraUi";
 import { metricLabel, fmtEffectDelta } from "../metricLabel";
 import { sortByRegionLabel } from "@/lib/regionOptions";

@@ -7,7 +7,7 @@ vi.mock("@/lib/constants/sectorStrategies", () => ({
     { id: "locked", name: "Locked", description: "", supply: { coal: 1 } },
   ],
 }));
-vi.mock("@/lib/constants/techTree", () => ({
+vi.mock("@/lib/constants/techTree/strategyAvailability", () => ({
   getStrategyAvailability: (_corp: unknown, s: { id: string }) => ({
     locked: s.id === "locked",
     reason: s.id === "locked" ? "Research required" : null,

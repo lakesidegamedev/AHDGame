@@ -3,7 +3,7 @@
  * nationwideBallotCountries identifies the shared preload scope;
  * bindBallotElectorate applies Russia's frozen registers to each ballot separately.
  */
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import type { CountryId } from "@/lib/constants/countries";
 import type { AccumulateVoteTurnPreload } from "./types";
 import { isNationwideDirectExecutiveElection } from "@/lib/elections/nationwideExecutive";

@@ -74,9 +74,10 @@ export async function POST(request: Request, { params }: RouteParams) {
       return errorResponse(400, "Invalid character ID");
     }
 
-    const character = await charactersCollection(db).findOne({
-      _id: new ObjectId(characterId) as never,
-    });
+    const character = await charactersCollection(db).findOne(
+      { _id: new ObjectId(characterId) as never },
+      { projection: { countryId: 1, name: 1 } }
+    );
     if (!character) return errorResponse(404, "Character not found");
     // A defense minister commissions their own country's officers.
     if (character.countryId !== countryId) {

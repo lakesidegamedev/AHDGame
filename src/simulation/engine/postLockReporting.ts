@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { GameState, TurnLog, TurnPhaseTelemetryMap } from "@/lib/db/types";
+import type { TurnLog, TurnPhaseTelemetryMap } from "@/lib/db/types";
 import { createTurnPhaseRuntime } from "@/simulation/engine/turnPhaseRuntime";
 import type { TurnExecutionContext, TurnPhaseRuntime } from "@/simulation/engine/types";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
@@ -7,10 +7,8 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 /**
  * Reporting phases that run after the turn commits and releases its lock.
  *
- * These phases only write their own history and snapshot records, and nothing
- * in the turn or next turn's simulation reads them. Running them in-lock only
- * kept players waiting on routes that reject during a turn. Running them
- * straight after commit is safe because:
+ * These phases report on a committed turn after its lock is released.
+ * The runner guards each step because:
  *
  * - every phase is stamped with the turn it snapshots, passed in explicitly,
  *   never read back from `gameState`, so a late or retried run cannot land on
@@ -26,6 +24,8 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 export interface PostLockReportingContext extends TurnExecutionContext {
   /** Wall time from turn start to the commit that released the lock. */
   committedDurationMs: number;
+  /** Audit findings and phase failures reported after commit. */
+  reportingWarnings: string[];
 }
 
 export interface PostLockReportingStep {
@@ -100,6 +100,7 @@ export async function runPostLockReporting(input: {
     warnings: [...context.warnings],
     phaseResults,
     committedDurationMs: input.committedDurationMs,
+    reportingWarnings: warnings,
   };
 
   const startedAt = now();

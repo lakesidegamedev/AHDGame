@@ -26,7 +26,7 @@ import { calculatePolicyOptionAnnualCost } from "@/lib/budget/costs";
 import { computeTaxBaseGdpShareBaseline } from "@/lib/budget/revenue";
 import { isLegislationTypeActive } from "@/lib/era/legislationCatalog";
 import { getCostClass } from "@/lib/era/legislationCostCatalog";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import type { EnactedLaw, FederalBudget, StateBudget } from "@/lib/db/types/budget";
 import type { LegislationPolicyOption, LegislationType } from "@/lib/db/types/legislation";
 import {
@@ -40,8 +40,8 @@ import { computeSectorImpliedUnits } from "@/lib/market/sectorImpliedUnits";
 import {
   commandEconomySoeSectors,
   scheduledMarketizationLevel,
-  COMMAND_CEILING,
-} from "@/lib/constants/commandEconomy";
+} from "@/lib/economy/rules/commandEconomy";
+import { COMMAND_CEILING } from "@/lib/constants/commandEconomyTables";
 import { getEraTrendGdpGrowth } from "@/lib/constants/monetaryEra";
 import { makeSeedSoeState } from "@/lib/economy/soe";
 import { HOUSEHOLD_PRICE_INDEX_BASELINE } from "@/lib/economy/householdPriceIndex";
@@ -124,18 +124,18 @@ import { SEED_FISCAL_LEVERS } from "./seedFiscalLadders";
 import { OPENING_PROGRAM_SPENDING } from "./openingProgramSpending";
 import { jpRegionalLevers } from "@/lib/countries/jp/data/jpRegionalLevers";
 import { cnRegionalLevers } from "@/lib/countries/cn/data/cnRegionalLevers";
-import { ieLegislationTypes } from "@/lib/seeds/ie/ieLegislationTypes";
-import { brLegislationTypes } from "@/lib/seeds/br/brLegislationTypes";
-import { frLegislationTypes } from "@/lib/seeds/fr/frLegislationTypes";
-import { itLegislationTypes } from "@/lib/seeds/it/itLegislationTypes";
-import { esLegislationTypes } from "@/lib/seeds/es/esLegislationTypes";
-import { seLegislationTypes } from "@/lib/seeds/se/seLegislationTypes";
-import { trLegislationTypes } from "@/lib/seeds/tr/trLegislationTypes";
-import { grLegislationTypes } from "../gr/grLegislationTypes";
-import { atLegislationTypes } from "../at/atLegislationTypes";
-import { fiLegislationTypes } from "../fi/fiLegislationTypes";
+import { ieLegislationTypes } from "@/lib/countries/ie/data/ieLegislationTypes";
+import { brLegislationTypes } from "@/lib/countries/br/data/brLegislationTypes";
+import { frLegislationTypes } from "@/lib/countries/fr/data/frLegislationTypes";
+import { itLegislationTypes } from "@/lib/countries/it/data/itLegislationTypes";
+import { esLegislationTypes } from "@/lib/countries/es/data/esLegislationTypes";
+import { seLegislationTypes } from "@/lib/countries/se/data/seLegislationTypes";
+import { trLegislationTypes } from "@/lib/countries/tr/data/trLegislationTypes";
+import { grLegislationTypes } from "@/lib/countries/gr/data/grLegislationTypes";
+import { atLegislationTypes } from "@/lib/countries/at/data/atLegislationTypes";
+import { fiLegislationTypes } from "@/lib/countries/fi/data/fiLegislationTypes";
 import { huLegislationTypes } from "@/lib/seeds/hu/huLegislation";
-import { plLegislationTypes } from "@/lib/seeds/pl/plLegislation";
+import { plLegislationTypes } from "@/lib/countries/pl/data/plLegislation";
 import { roLegislationTypes } from "@/lib/seeds/ro/roLegislation";
 import { yuLegislationTypes } from "@/lib/seeds/yu/yuLegislation";
 import { bgLegislationTypes } from "@/lib/seeds/bg/bgLegislation";
@@ -143,10 +143,10 @@ import { blrLegislationTypes } from "@/lib/seeds/blr/blrLegislation";
 import { csLegislationTypes } from "@/lib/seeds/cs/csLegislation";
 import { balLegislationTypes } from "@/lib/seeds/bal/balLegislation";
 import { easternBlocPolicyConfig } from "@/lib/seeds/shared/easternBlocLegislation";
-import { deRegionalBudgetInputs } from "@/lib/seeds/de/deBudgets";
-import { ieRegionalBudgetInputs } from "@/lib/seeds/ie/ieBudgets";
-import { brRegionalBudgetInputs } from "@/lib/seeds/br/brBudgets";
-import { cnRegionalBudgetInputs } from "@/lib/seeds/cn/cnBudgets";
+import { deRegionalBudgetInputs } from "@/lib/countries/de/data/deBudgets";
+import { ieRegionalBudgetInputs } from "@/lib/countries/ie/data/ieBudgets";
+import { brRegionalBudgetInputs } from "@/lib/countries/br/data/brBudgets";
+import { cnRegionalBudgetInputs } from "@/lib/countries/cn/data/cnBudgets";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CurrencyCode as ActiveCurrencyCode } from "@/lib/constants/currencies";
 import { COUNTRY_CURRENCY_MAP, getSeedCurrencyCode } from "@/lib/constants/currencies";
@@ -156,37 +156,37 @@ import {
   DE_PUBLIC_CEO_OID,
   DE_PUBLIC_USER_OID,
   DE_PUBLIC_SEQUENTIAL_ID,
-} from "@/lib/seeds/de/deCorporations";
+} from "@/lib/countries/de/data/deCorporations";
 import {
   IE_PUBLIC_CORPORATION_OID,
   IE_PUBLIC_CEO_OID,
   IE_PUBLIC_USER_OID,
   IE_PUBLIC_SEQUENTIAL_ID,
-} from "@/lib/seeds/ie/ieCorporations";
+} from "@/lib/countries/ie/data/ieCorporations";
 import {
   BR_PUBLIC_CORPORATION_OID,
   BR_PUBLIC_CEO_OID,
   BR_PUBLIC_USER_OID,
   BR_PUBLIC_SEQUENTIAL_ID,
-} from "@/lib/seeds/br/brCorporations";
+} from "@/lib/countries/br/data/brCorporations";
 import {
   CN_PUBLIC_CORPORATION_OID,
   CN_PUBLIC_CEO_OID,
   CN_PUBLIC_USER_OID,
   CN_PUBLIC_SEQUENTIAL_ID,
-} from "@/lib/seeds/cn/cnCorporations";
+} from "@/lib/countries/cn/data/cnCorporations";
 import {
   NG_PUBLIC_CORPORATION_OID,
   NG_PUBLIC_CEO_OID,
   NG_PUBLIC_USER_OID,
   NG_PUBLIC_SEQUENTIAL_ID,
-} from "@/lib/seeds/ng/ngCorporations";
+} from "@/lib/countries/ng/data/ngCorporations";
 import {
   DD_PUBLIC_CORPORATION_OID,
   DD_PUBLIC_CEO_OID,
   DD_PUBLIC_USER_OID,
   DD_PUBLIC_SEQUENTIAL_ID,
-} from "@/lib/seeds/dd/ddCorporations";
+} from "@/lib/countries/dd/data/ddCorporations";
 import { getCountryConfig } from "@/lib/constants/countries";
 import { computeStateEnterpriseSeedRevenue } from "@/lib/seeds/reference/stateEnterpriseSizing";
 import { getStateResourceCapacity, lookupStateResourceCapacity } from "./stateResourceCapacity";
@@ -506,7 +506,7 @@ function deriveTaxRates(
   config: NationalBudgetSeedConfig,
   typesById: Map<string, LegislationType>
 ): SupportedNationalBudget["taxRates"] {
-  const taxRates: SupportedNationalBudget["taxRates"] = {
+  const taxRates: SupportedNationalBudget["taxRates"] & Record<string, number | undefined> = {
     incomeTax: 0,
     domesticCorporateTax: 0,
     foreignCorporateTax: 0,
@@ -530,7 +530,7 @@ function deriveTaxRates(
       : undefined;
     const rate = defaultOption?.rate;
     if (rate !== undefined) {
-      (taxRates as unknown as Record<string, number>)[taxType] = rate;
+      taxRates[taxType] = rate;
     }
   }
 
@@ -546,7 +546,7 @@ function deriveTaxRates(
   if (config.taxRateOverrides) {
     for (const [taxType, rate] of Object.entries(config.taxRateOverrides)) {
       if (typeof rate === "number" && Number.isFinite(rate)) {
-        (taxRates as unknown as Record<string, number>)[taxType] = rate;
+        taxRates[taxType] = rate;
       }
     }
   }

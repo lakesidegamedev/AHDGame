@@ -4,7 +4,9 @@
  * counted withdrawals and avoiding a query per constituency or nominee.
  */
 import { type ClientSession, type Db, type ObjectId } from "mongodb";
-import type { Election, ElectionCandidate, ElectionVoteTally, NPP } from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { russianDumaConvocationOfficeCompatible } from "./rules/dumaConvocation";
 import { loadPendingRussianCouncilOwners } from "./pendingCouncilMandates";
 import type { RussianDumaResultRecord } from "./dumaElectionResult";

@@ -12,7 +12,7 @@ import {
   stopIsolatedMongod,
   type IsolatedMongod,
 } from "@/lib/test-utils/realMongoFixture";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import { capacityRescaleRatio } from "@/lib/constants/capacityEconomy";
 import { resizeMeasuredManufacturedUnits } from "@/lib/products/rules/manufacturingRules";
 import { computeContractProduction } from "@/lib/turn/corporation/contractProduction";

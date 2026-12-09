@@ -11,12 +11,15 @@ import { DEFAULT_REOPEN_COOLDOWN_TURNS } from "@/lib/crises/v2/types";
 import type { StreakRecord } from "@/lib/crises/v2/streak";
 import {
   bankStressProvider,
+  deflationDepthProvider,
   energyPriceGapProvider,
   gdpGrowthProvider,
+  inflationExcessProvider,
   bondYieldPressureProvider,
   loadStateMetricValues,
   unrestGapProvider,
 } from "./inputProviders";
+import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import {
   getCrisisDefinition,
   type CrisisInputContext,
@@ -42,6 +45,33 @@ interface DetectorWorld {
 }
 
 const worldCache = new WeakMap<Db, { turn: number; world: Promise<DetectorWorld> }>();
+const expectationsFlagCache = new WeakMap<Db, { turn: number; enabled: Promise<boolean> }>();
+
+function loadConsumerExpectationsFlag(db: Db, turn: number): Promise<boolean> {
+  const cached = expectationsFlagCache.get(db);
+  if (cached?.turn === turn) return cached.enabled;
+  const enabled = (async (): Promise<boolean> => {
+    const col = gameConfigCollection(db) as {
+      findOne?: typeof db.collection extends never
+        ? never
+        : (
+            ...args: unknown[]
+          ) => Promise<{ consumerInflationExpectationsEnabled?: boolean } | null>;
+    };
+    if (typeof col.findOne !== "function") return false;
+    try {
+      const doc = await col.findOne(
+        { _id: "default" },
+        { projection: { consumerInflationExpectationsEnabled: 1 } }
+      );
+      return doc?.consumerInflationExpectationsEnabled === true;
+    } catch {
+      return false;
+    }
+  })();
+  expectationsFlagCache.set(db, { turn, enabled });
+  return enabled;
+}
 
 /** Every country and region, read once per turn and shared by all detectors. */
 export function loadDetectorWorld(db: Db, turn: number): Promise<DetectorWorld> {
@@ -108,6 +138,15 @@ function countryReadings(provider: CrisisInputProvider) {
       regionIds: [],
       value,
     }));
+  };
+}
+
+function expectationsGatedCountryReadings(provider: CrisisInputProvider) {
+  const reader = countryReadings(provider);
+  return async (world: DetectorWorld): Promise<DetectorReading[]> => {
+    const enabled = await loadConsumerExpectationsFlag(world.inputs.db, world.inputs.turn);
+    if (!enabled) return [];
+    return reader(world);
   };
 }
 
@@ -211,6 +250,30 @@ export const DETECTOR_SOURCES: readonly DetectorSource[] = [
       priority: 3,
     },
     read: countryReadings(unrestGapProvider),
+  },
+  {
+    spec: {
+      id: "detector-deflation-trap",
+      definitionId: "emergent-deflation-trap",
+      scope: "national",
+      comparator: "atLeast",
+      threshold: 1.0,
+      sustainedTurns: 8,
+      priority: 6,
+    },
+    read: expectationsGatedCountryReadings(deflationDepthProvider),
+  },
+  {
+    spec: {
+      id: "detector-inflation-crisis",
+      definitionId: "emergent-inflation-crisis",
+      scope: "national",
+      comparator: "atLeast",
+      threshold: 4.5,
+      sustainedTurns: 6,
+      priority: 6,
+    },
+    read: expectationsGatedCountryReadings(inflationExcessProvider),
   },
 ];
 

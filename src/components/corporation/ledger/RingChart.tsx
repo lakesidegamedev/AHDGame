@@ -17,6 +17,7 @@ export function RingChart({
   label,
   legendExtra,
   legend = true,
+  layout = "stack",
 }: {
   segments: LedgerSegment[];
   centreLabel: string;
@@ -25,6 +26,8 @@ export function RingChart({
   legendExtra?: (segment: LedgerSegment) => ReactNode;
   /** False when a table beside the ring already names every segment. */
   legend?: boolean;
+  /** Row layout places the ring beside the legend for wider half-page cards. */
+  layout?: "stack" | "row";
 }) {
   const shown = segments.filter((s) => Number.isFinite(s.value) && s.value > 0);
   const total = positiveTotal(shown.map((s) => s.value));
@@ -38,9 +41,17 @@ export function RingChart({
     return { segment, pct, length, offset: 25 - start };
   });
 
+  const horizontal = layout === "row" && legend;
+
   return (
-    <div className="min-w-0">
-      <div className="relative mx-auto h-[150px] w-[150px]">
+    <div className={horizontal ? "min-w-0 sm:flex sm:items-center sm:gap-5" : "min-w-0"}>
+      <div
+        className={
+          horizontal
+            ? "relative mx-auto h-[124px] w-[124px] shrink-0 sm:mx-0"
+            : "relative mx-auto h-[150px] w-[150px]"
+        }
+      >
         <svg viewBox="0 0 42 42" className="h-full w-full" role="img" aria-label={label}>
           <circle
             cx="21"
@@ -80,7 +91,7 @@ export function RingChart({
         </div>
       </div>
       {legend && (
-        <ul className="mt-3">
+        <ul className={horizontal ? "mt-3 min-w-0 flex-1 sm:mt-0" : "mt-3"}>
           {arcs.map(({ segment, pct }) => (
             <li
               key={segment.key}

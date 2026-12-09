@@ -7,7 +7,8 @@ import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { crossCountryActionGuard } from "@/lib/api/crossCountryGuard";
 import { parseJsonBody } from "@/lib/api/validate";
 import { partyInfluenceSchema, partyInfluenceQueueSchema } from "@/lib/api/schemas/influence";
-import type { InfluenceType } from "@/lib/db/types";
+import type { InfluenceType } from "@/lib/db/types/nppInfluence";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { findPartyBySequentialId } from "@/lib/db/partyLookup";
 import {
   NPP_MANAGEMENT_AP_COST,
@@ -20,8 +21,8 @@ import { resolvePartyTier } from "@/lib/parties/partyTier";
 import {
   executeStatePartyInfluence,
   getStatePartyInfluenceOptions,
-  INFLUENCE_ACTIONS,
-} from "@/lib/influence";
+} from "@/lib/influence/partyExecutor";
+import { INFLUENCE_ACTIONS } from "@/lib/influence/constants";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { NPP_MANAGEMENT_LIMITS, checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";

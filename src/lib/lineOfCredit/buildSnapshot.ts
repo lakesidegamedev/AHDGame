@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import type { LoanFundingSource, LocPaymentMode } from "@/lib/db/types/character";
 import type { LocLedgerEntry } from "@/lib/db/types/locLedger";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";

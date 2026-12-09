@@ -1,6 +1,6 @@
 "use client";
 
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { formatCurrencyFaceAmount } from "@/lib/currency/formatCurrencyFaceAmount";

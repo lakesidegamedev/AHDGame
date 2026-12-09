@@ -4,8 +4,9 @@
  * an authorized chair, government or administrator rate decision.
  */
 import { ObjectId, type Db } from "mongodb";
-import { conflict, forbidden } from "@/lib/api/errors";
-import type { GameConfig } from "@/lib/db/types";
+import { ApiError, conflict, forbidden } from "@/lib/api/errors";
+import { withSessionDb } from "@/lib/db/sessionDb";
+import type { CentralBank } from "@/lib/db/types/centralBank";
 import type { CountryId } from "@/lib/constants/countries";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import { loadEuroMonetaryUnion, syncEuroMonetaryPolicy } from "@/lib/currency/euro/service";
@@ -20,17 +21,57 @@ import { decideGovernance } from "@/lib/monetaryGovernance/rules/machine";
 import type { GovernanceActor } from "@/lib/monetaryGovernance/rules/types";
 import { isBankGovernmentControlledLive } from "@/lib/centralBank/governance";
 import { isNationalIssuer } from "@/lib/extraction/contractIssuerAuth";
-import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
 import type { FxRegime } from "@/lib/currency/exchangeRateRegime";
 import { emitBankingAuditEvent } from "@/lib/banking/auditEvents";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
-import { COMMAND_CEILING, scheduledMarketizationLevel } from "@/lib/constants/commandEconomy";
+import { COMMAND_CEILING } from "@/lib/constants/commandEconomyTables";
+import { scheduledMarketizationLevel } from "@/lib/economy/rules/commandEconomy";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { loadInflationVsTarget } from "@/lib/monetaryGovernance/inflationGap";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+
+const AUTHORITY_FIELDS = [
+  "chairCharacterId",
+  "chairControlsLocked",
+  "chairTermExpiresAtTurn",
+  "governmentControlled",
+  "updatedAt",
+] as const;
+
+export function policySnapshotFields<T extends object>(
+  snapshot: T,
+  fields: readonly (keyof T)[]
+): Record<string, unknown> {
+  return Object.fromEntries(
+    fields.map((field) => [
+      field,
+      snapshot[field] === undefined ? { $exists: false } : snapshot[field],
+    ])
+  );
+}
+
+export function nextPolicyTimestamp(observed: Date | undefined, now = new Date()): Date {
+  return new Date(Math.max(now.getTime(), (observed?.getTime() ?? 0) + 1));
+}
+
+export function staleMonetaryPolicy() {
+  return conflict("Central-bank authority or policy changed. Refresh and try again.");
+}
+
+/** Write the authority document so a concurrent change conflicts with the policy write. */
+export async function fenceCentralBankAuthority(
+  db: Db,
+  bank: Pick<CentralBank, "_id" | (typeof AUTHORITY_FIELDS)[number]>
+): Promise<void> {
+  const result = await centralBanksCollection(db).updateOne(
+    { _id: bank._id, ...policySnapshotFields(bank, AUTHORITY_FIELDS) },
+    { $set: { updatedAt: nextPolicyTimestamp(bank.updatedAt) } }
+  );
+  if (result.matchedCount !== 1) throw staleMonetaryPolicy();
+}
 
 type PrimeRateActor = {
   userId: string;
@@ -53,10 +94,6 @@ export async function updatePrimeRate(params: {
 }) {
   const result = await updatePrimeRateInner(params);
   const bankId = result.ok ? result.bankId : getBankId(params.countryId);
-  if (result.ok && bankId === "ECB") {
-    const union = await loadEuroMonetaryUnion(params.db);
-    if (union) await syncEuroMonetaryPolicy(params.db, union);
-  }
   emitBankingAuditEvent(
     {
       kind: "policy.rate_changed",
@@ -156,17 +193,18 @@ async function updatePrimeRateInner(params: {
   // B6, the impossible trinity, feeds the machine as plain data. An active
   // intervention band counts as a commitment even when the regime field was
   // never set: the promise to defend a corridor is the commitment.
-  let fxCommitment: { regime: "float" | "peg" | "band"; capitalControls: boolean } | null = null;
-  if (!isAdmin) {
-    const fxDoc = await exchangeRatesCollection(db).findOne(
-      { countryId: bankHomeCountryId },
-      { projection: { fxRegime: 1, capitalControls: 1, interventionPolicy: 1 } }
-    );
-    if (fxDoc) {
-      const regime: FxRegime = fxDoc.fxRegime ?? (fxDoc.interventionPolicy ? "band" : "float");
-      fxCommitment = { regime, capitalControls: fxDoc.capitalControls === true };
-    }
-  }
+  const fxQuery = { countryId: bankHomeCountryId };
+  const fxProjection = {
+    fxRegime: 1,
+    capitalControls: 1,
+    interventionPolicy: 1,
+    updatedAt: 1,
+  };
+  const fxDoc = isAdmin
+    ? null
+    : await exchangeRatesCollection(db).findOne(fxQuery, { projection: fxProjection });
+  const regime: FxRegime = fxDoc?.fxRegime ?? (fxDoc?.interventionPolicy ? "band" : "float");
+  const fxCommitment = fxDoc ? { regime, capitalControls: fxDoc.capitalControls === true } : null;
 
   // Thin shell over the governance machine: the machine owns authority,
   // committee and FX gates, grid normalization, caps, cooldown and deltas.
@@ -217,8 +255,67 @@ async function updatePrimeRateInner(params: {
     else delete append.reason;
   }
   const set = materializeTransitionSet(bank, decision.transition, now);
-  set.updatedAt = now;
-  await centralBanksCollection(db).updateOne({ _id: bank._id }, { $set: set });
+  set.updatedAt = nextPolicyTimestamp(bank.updatedAt, now);
+  const bankFilter = {
+    _id: bank._id,
+    ...policySnapshotFields(bank, [
+      ...AUTHORITY_FIELDS,
+      "primeRate",
+      "rateHistory",
+      "lastRateChangeTurn",
+      "rateChangesThisTerm",
+      "chairInfamy",
+      "fomcBoard",
+      "chairSelectionPending",
+    ]),
+  };
+  try {
+    await withSessionDb(db, async (transactionDb) => {
+      if (
+        machineActor.kind === "government" &&
+        myChar &&
+        !(await isNationalIssuer(transactionDb, bankHomeCountryId, myChar._id))
+      ) {
+        throw staleMonetaryPolicy();
+      }
+      const result = await centralBanksCollection(transactionDb).updateOne(bankFilter, {
+        $set: set,
+      });
+      if (result.matchedCount !== 1) throw staleMonetaryPolicy();
+
+      if (fxDoc) {
+        const fxFence = await exchangeRatesCollection(transactionDb).updateOne(
+          {
+            ...fxQuery,
+            _id: fxDoc._id,
+            ...policySnapshotFields(fxDoc, [
+              "fxRegime",
+              "capitalControls",
+              "interventionPolicy",
+              "updatedAt",
+            ]),
+          },
+          { $set: { updatedAt: nextPolicyTimestamp(fxDoc.updatedAt, now) } }
+        );
+        if (fxFence.matchedCount !== 1) throw staleMonetaryPolicy();
+      } else if (
+        !isAdmin &&
+        (await exchangeRatesCollection(transactionDb).findOne(fxQuery, { projection: { _id: 1 } }))
+      ) {
+        throw staleMonetaryPolicy();
+      }
+
+      if (bank._id === "ECB") {
+        const union = await loadEuroMonetaryUnion(transactionDb);
+        if (union) await syncEuroMonetaryPolicy(transactionDb, union);
+      }
+    });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 409) {
+      return { ok: false as const, status: error.status, error: error.message };
+    }
+    throw error;
+  }
 
   const rateEvent = decision.transition.events.find((e) => e.kind === "policy.rate_changed");
   const previousRate = bank.primeRate;

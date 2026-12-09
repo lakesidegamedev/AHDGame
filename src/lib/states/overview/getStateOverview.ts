@@ -9,15 +9,12 @@
 import type { Db } from "mongodb";
 import { findMergedRegionMetrics } from "@/lib/macroMetrics/merge";
 import type { CountryId } from "@/lib/constants/countries";
-import type {
-  Election,
-  ElectionCandidate,
-  ElectionVoteTally,
-  PoliticalParty,
-  State,
-  StatePartyOrg,
-  StateRegistrationPool,
-} from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
+import type { StateRegistrationPool } from "@/lib/db/types/stateRegistrationPool";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { getRegionalExecutive } from "@/lib/states/regionalExecutive";
 // Reuse the canonical margin-tier classifier already used by the
 // presidential Battleground map (`classifyMarginTier` — same 4-band

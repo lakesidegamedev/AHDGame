@@ -1,3 +1,4 @@
+import { KeyedQueue, runInLanes } from "@/lib/turn/settlementLanes";
 import { withSessionDb, unboundDb } from "@/lib/db/sessionDb";
 import { loadAccountabilityAttributions } from "./crisisV2/attribution";
 import { freezeAccountabilityAttributions } from "@/lib/crises/v2/accountability";
@@ -350,7 +351,18 @@ async function loadScheduledLengths(
   const withInteraction = crises.filter((crisis) => crisis.interactionDefinition);
   if (withInteraction.length === 0) return lengths;
   const interactions = await crisisInteractionsCollection(db)
-    .find({ crisisId: { $in: withInteraction.map((crisis) => crisis._id) } })
+    .find(
+      { crisisId: { $in: withInteraction.map((crisis) => crisis._id) } },
+      {
+        projection: {
+          crisisId: 1,
+          collectiveCurrent: 1,
+          collectiveTarget: 1,
+          decisionTree: 1,
+          resolutionPath: 1,
+        },
+      }
+    )
     .toArray();
   const byCrisis = new Map(interactions.map((row) => [row.crisisId.toString(), row]));
   for (const crisis of withInteraction) {
@@ -460,13 +472,13 @@ export async function processCrisisV2Turn(
   ensureLegacyCrisisContent();
   ensureCampaignCrisisContent();
   await retryClosedDeliveries(db, turn);
-  const loadLive = async () =>
-    (await crisesCollection(db)
+  const loadLive = () =>
+    crisesCollection<LiveCrisis>(db)
       .find(
         { status: "active", "v2.definitionId": { $exists: true } },
         { projection: LIVE_PROJECTION }
       )
-      .toArray()) as unknown as LiveCrisis[];
+      .toArray();
   let crises = await loadLive();
   if (crises.length > 0) {
     // outcomes land on the instance before it is read for stepping
@@ -487,7 +499,7 @@ export async function processCrisisV2Turn(
   const result: CrisisV2TurnResult = { processed: 0, failed: 0, resolved: 0, opened: 0 };
   const stillActive: DirectorActiveCrisis[] = [];
 
-  const runnable: { crisis: LiveCrisis; def: CrisisDefinition }[] = [];
+  const runnable: { crisis: LiveCrisis; def: CrisisDefinition; activeIndex: number }[] = [];
   const missingDefinitions = new Set<string>();
   for (const crisis of crises) {
     const def = getCrisisDefinition(crisis.v2.definitionId);
@@ -498,7 +510,7 @@ export async function processCrisisV2Turn(
     if (!def) {
       missingDefinitions.add(crisis.v2.definitionId);
     } else if (lastSample < turn) {
-      runnable.push({ crisis, def });
+      runnable.push({ crisis, def, activeIndex: stillActive.length });
     }
     stillActive.push({
       definitionId: crisis.v2.definitionId,
@@ -536,27 +548,43 @@ export async function processCrisisV2Turn(
         [...countries.values()].flatMap((roles) => Object.values(roles).flat())
       ),
     ];
-    const attributions = await loadAccountabilityAttributions(db, attributionIds);
-    const footprints = needsHolders
-      ? await loadFootprints(db, turn, holderMaps)
-      : new Map<string, HolderFootprint>();
+    const [attributions, footprints, scheduledLength] = await Promise.all([
+      loadAccountabilityAttributions(db, attributionIds),
+      needsHolders ? loadFootprints(db, turn, holderMaps) : new Map<string, HolderFootprint>(),
+      loadScheduledLengths(
+        db,
+        runnable.filter(({ def }) => def.pacing?.kind === "scripted").map(({ crisis }) => crisis)
+      ),
+    ]);
     const usesByCrisis = new Map<string, CrisisLeverUse[]>();
     for (const row of leverRows) {
       const key = row.crisisId.toString();
-      usesByCrisis.set(key, [...(usesByCrisis.get(key) ?? []), row]);
+      const list = usesByCrisis.get(key);
+      if (list) list.push(row);
+      else usesByCrisis.set(key, [row]);
     }
 
-    const scheduledLength = await loadScheduledLengths(
-      db,
-      runnable.filter(({ def }) => def.pacing?.kind === "scripted").map(({ crisis }) => crisis)
-    );
     const effectRegistry = getCrisisEffectRegistry();
     const scriptedResolved: ObjectId[] = [];
     const unsupportedTotals: Record<string, number> = {};
     const missingModules = new Set<string>();
     const resolvedCrises: LiveCrisis[] = [];
 
-    for (const candidate of runnable) {
+    const affectedRegions = new KeyedQueue();
+    await runInLanes(runnable, 6, (candidate) =>
+      affectedRegions.run(
+        [
+          ...crisisCountryIds(candidate.crisis, world).map((id) => `country:${id}`),
+          ...crisisStateIds(candidate.crisis, world).map((id) => `region:${id}`),
+          ...(usesByCrisis.get(candidate.crisis._id.toString()) ?? []).flatMap((use) =>
+            use.countryId ? [`country:${use.countryId}`] : []
+          ),
+        ],
+        () => stepCandidate(candidate)
+      )
+    );
+
+    async function stepCandidate(candidate: (typeof runnable)[number]): Promise<void> {
       const { def } = candidate;
       try {
         const committed = await withSessionDb(db, async (db) => {
@@ -680,6 +708,7 @@ export async function processCrisisV2Turn(
               countryIds: crisisCountries,
               crisisId: crisis._id,
               turn,
+              temporaryApproval: true,
             });
             v2Output = routing.v2Output;
             for (const [kind, count] of Object.entries(routing.unsupported)) {
@@ -712,7 +741,8 @@ export async function processCrisisV2Turn(
                 authored,
                 stateIds,
                 world.countryByState,
-                world.stateIdsByCountry
+                world.stateIdsByCountry,
+                turn
               );
             }
           }
@@ -760,7 +790,7 @@ export async function processCrisisV2Turn(
             missingModules,
           };
         });
-        if (!committed) continue;
+        if (!committed) return;
         for (const id of committed.missingModules) missingModules.add(id);
         for (const [kind, count] of Object.entries(committed.unsupportedTotals))
           unsupportedTotals[kind] = (unsupportedTotals[kind] ?? 0) + count;
@@ -772,15 +802,11 @@ export async function processCrisisV2Turn(
           }
         }
         if (committed.resolving) {
-          if (committed.scripted) scriptedResolved.push(committed.crisis._id);
-          else resolvedCrises.push(committed.crisis);
+          if (committed.scripted) scriptedResolved[candidate.activeIndex] = committed.crisis._id;
+          else resolvedCrises[candidate.activeIndex] = committed.crisis;
           result.resolved += 1;
-          const index = stillActive.findIndex(
-            (active) =>
-              active.definitionId === committed.before.definitionId &&
-              active.startTurn === committed.before.startTurn
-          );
-          if (index >= 0) stillActive[index] = { ...stillActive[index], stage: "resolved" };
+          const { activeIndex } = candidate;
+          stillActive[activeIndex] = { ...stillActive[activeIndex], stage: "resolved" };
         }
         result.processed += 1;
       } catch (error) {
@@ -801,9 +827,9 @@ export async function processCrisisV2Turn(
       logger.warn(COMPONENT, "unsupported intent kinds dropped", unsupportedTotals);
     }
 
-    await finalizeScripted(db, turn, scriptedResolved, world);
+    await finalizeScripted(db, turn, scriptedResolved.filter(Boolean), world);
     for (const crisis of resolvedCrises) {
-      if (!crisis.wireMessageOnEnd) continue;
+      if (!crisis?.wireMessageOnEnd) continue;
       try {
         await logWireEvent("crisis_end", crisis.wireMessageOnEnd, {
           href: `/world/crises/${crisis._id.toString()}`,

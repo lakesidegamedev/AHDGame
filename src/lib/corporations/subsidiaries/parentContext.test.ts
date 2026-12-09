@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { createMockDb } from "@/lib/test-utils/mockDb";
 import { collectSiblingSubsidiaryCeoUserIds, subsidiaryReclaimBlocked } from "./parentContext";
 

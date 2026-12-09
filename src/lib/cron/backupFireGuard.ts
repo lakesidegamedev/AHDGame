@@ -1,4 +1,4 @@
-import type { GameState } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
 import { getLatestCompletedTurnRealTime } from "@/lib/turn/turnLogQueries";
 import { resolveTurnCronMinute, turnHourBucket, type TurnCronMinute } from "./turnCronMinute";
 

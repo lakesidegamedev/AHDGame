@@ -12,7 +12,8 @@
  *
  * Every value returned is in ₳.
  */
-import type { CentralBank, Corporation, CorporateSector } from "@/lib/db/types";
+import type { CentralBank } from "@/lib/db/types/centralBank";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { CorpCapitalCurrencyInfo } from "@/lib/currency/corporationCapital";
 import { computeSectorNpvSum } from "@/lib/bonds/corporateBondDefault";

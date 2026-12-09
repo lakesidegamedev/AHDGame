@@ -28,6 +28,11 @@ import {
   toPayload as embargoToPayload,
   type EmbargoProvisionInput,
 } from "@/components/bills/embargoProvisionTypes";
+import {
+  toPayload as tariffToPayload,
+  validateRows as validateTariffRows,
+  type TariffProvisionInput,
+} from "@/components/bills/tariffProvisionTypes";
 import { useEnabledCountryIds } from "@/lib/hooks/useEnabledCountryIds";
 
 interface CatalogOption {
@@ -92,6 +97,7 @@ interface LegacyTaxType {
 
 type DraftProvision =
   | { kind: "embargo"; row: EmbargoProvisionInput }
+  | { kind: "tariff"; row: TariffProvisionInput }
   | { kind: "union_law"; provision: UnionLawProvision }
   | {
       kind: "law";
@@ -183,7 +189,7 @@ function categoryForDraft(
 ): BillCategory {
   const categories = new Set(
     draft.map((provision) =>
-      provision.kind === "embargo"
+      provision.kind === "embargo" || provision.kind === "tariff"
         ? "trade"
         : provision.kind === "tax"
           ? "tax"
@@ -252,6 +258,11 @@ function useGuidedLegislationModalContext({
   const { showToast } = useToast();
   const enabledCountryIds = useEnabledCountryIds();
   const canOfferTrade = scope === "national" && offerTrade && !queue;
+  const canOfferTariffs = canOfferTrade && countryHasFeature("guidedTariffs", countryId);
+  const [tradeMode, setTradeMode] = useState<"embargo" | "tariff">("embargo");
+  const [tariffRows, setTariffRows] = useState<TariffProvisionInput[]>([
+    { scopeType: "economy_wide", rate: 10 },
+  ]);
   const [embargoRows, setEmbargoRows] = useState<EmbargoProvisionInput[]>([
     { action: "embargo", targetCountry: "", commodity: "all", direction: "both", mode: "block" },
   ]);
@@ -484,7 +495,16 @@ function useGuidedLegislationModalContext({
 
   function beginAnother() {
     if (draft.some((p) => p.kind === "embargo")) {
+      setTradeMode("embargo");
       setEmbargoRows(draft.flatMap((p) => (p.kind === "embargo" ? [{ ...p.row }] : [])));
+      setPath("domain");
+      setDomain(TRADE_DOMAIN);
+      setStep("family");
+      return;
+    }
+    if (draft.some((p) => p.kind === "tariff")) {
+      setTradeMode("tariff");
+      setTariffRows(draft.flatMap((p) => (p.kind === "tariff" ? [{ ...p.row }] : [])));
       setPath("domain");
       setDomain(TRADE_DOMAIN);
       setStep("family");
@@ -573,7 +593,29 @@ function useGuidedLegislationModalContext({
     setStep("overview");
   }
 
+  function addTariffsToDraft() {
+    const error = validateTariffRows(tariffRows);
+    if (error) {
+      showToast(error, "error");
+      return;
+    }
+    if (draft.some((provision) => provision.kind !== "tariff")) {
+      showToast("Tariffs require a separate national Trade bill.", "error");
+      return;
+    }
+    setDraft(tariffRows.map((row) => ({ kind: "tariff", row: { ...row } })));
+    setStep("overview");
+  }
+
   async function submit() {
+    if (
+      !isCustomBill &&
+      draft.some((p) => p.kind === "tariff") &&
+      (!canOfferTariffs || draft.some((p) => p.kind !== "tariff"))
+    ) {
+      showToast("Tariffs require a separate national Trade bill.", "error");
+      return;
+    }
     if (
       !isCustomBill &&
       draft.some((p) => p.kind === "embargo") &&
@@ -605,6 +647,7 @@ function useGuidedLegislationModalContext({
     try {
       const provisions = (isCustomBill ? [] : draft).map((provision) => {
         if (provision.kind === "embargo") return embargoToPayload(provision.row);
+        if (provision.kind === "tariff") return tariffToPayload(provision.row);
         if (provision.kind === "union_law") return provision.provision;
         if (provision.kind === "law") {
           return {
@@ -690,6 +733,7 @@ function useGuidedLegislationModalContext({
       addLawToDraft,
       addSubsidyToDraft,
       addTaxToDraft,
+      addTariffsToDraft,
       adminOverride,
       agencyName,
       availableTaxes,
@@ -697,6 +741,7 @@ function useGuidedLegislationModalContext({
       bodyLimit,
       bodyTooLong,
       canOfferTrade,
+      canOfferTariffs,
       canReturnToBill,
       canSubmit,
       catalog,
@@ -709,6 +754,8 @@ function useGuidedLegislationModalContext({
       domesticOnlyLabel,
       draft,
       embargoRows,
+      tariffRows,
+      tradeMode,
       enabledCountryIds,
       family,
       hasActiveBill,
@@ -731,6 +778,8 @@ function useGuidedLegislationModalContext({
       setDomain,
       setDraft,
       setEmbargoRows,
+      setTariffRows,
+      setTradeMode,
       setMetric,
       setPath,
       setSelectedChoice,

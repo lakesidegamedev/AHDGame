@@ -1,5 +1,6 @@
 import { MongoServerError } from "mongodb";
-import type { CorporateSector, State } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
+import type { State } from "@/lib/db/types/state";
 import type { CountryId } from "@/lib/constants/countries";
 
 export function buildSectorStateCountryMap(

@@ -71,7 +71,7 @@ export function reconcileWholeHouseholdPurchases(
         const sellerCountry = offer.countryId;
         const buyerCountry = order.countryId;
         if (context.tracked && sellerCountry && buyerCountry && sellerCountry !== buyerCountry) {
-          const key = JSON.stringify([sellerCountry, buyerCountry, order.commodity]);
+          const key = `${sellerCountry}\0${buyerCountry}\0${order.commodity}`;
           const retained = (context.deliveredAcross.get(key) ?? 0) - supplierUnits;
           if (retained > 0) context.deliveredAcross.set(key, retained);
           else context.deliveredAcross.delete(key);

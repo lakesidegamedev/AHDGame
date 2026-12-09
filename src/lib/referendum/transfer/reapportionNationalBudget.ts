@@ -21,12 +21,10 @@
  */
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { FederalBudget, State } from "@/lib/db/types";
 
 import { shiftNumericMap } from "./rules/fiscalCurrency";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { statesCollection } from "@/lib/db/repositories/states";
-type NumMap = Record<string, number>;
 
 export async function reapportionNationalBudget(
   db: Db,
@@ -73,15 +71,7 @@ export async function reapportionNationalBudget(
   if (!from || !to) return;
   const now = new Date();
 
-  type TaxBases = FederalBudget["taxBases"];
-  const taxB = shiftNumericMap(
-    from.taxBases as unknown as NumMap,
-    to.taxBases as unknown as NumMap,
-    weight,
-    currencyScale
-  );
-  const taxFrom = taxB.from as unknown as TaxBases;
-  const taxTo = taxB.to as unknown as TaxBases;
+  const taxBases = shiftNumericMap({ ...from.taxBases }, { ...to.taxBases }, weight, currencyScale);
   const spend = shiftNumericMap(
     from.baselineSpendingByCategory,
     to.baselineSpendingByCategory,
@@ -94,7 +84,7 @@ export async function reapportionNationalBudget(
     { _id: fromCountryId },
     {
       $set: {
-        taxBases: taxFrom,
+        taxBases: { ...from.taxBases, ...taxBases.from },
         baselineSpendingByCategory: spend.from,
         baselineStateGrants: (from.baselineStateGrants ?? 0) - grant,
         updatedAt: now,
@@ -105,7 +95,7 @@ export async function reapportionNationalBudget(
     { _id: toCountryId },
     {
       $set: {
-        taxBases: taxTo,
+        taxBases: { ...to.taxBases, ...taxBases.to },
         baselineSpendingByCategory: spend.to,
         baselineStateGrants: (to.baselineStateGrants ?? 0) + grant * currencyScale,
         updatedAt: now,

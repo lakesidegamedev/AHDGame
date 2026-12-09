@@ -3,7 +3,7 @@
  * shape approval weighting reads. A region without census cells is left out,
  * which leaves its approval unweighted.
  */
-import type { StateDemographics } from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
 import type { StateDemographicGroup } from "@/lib/db/types/demographics";
 import { buildGranularElectorateSubstrate } from "./granularElectorate";
 

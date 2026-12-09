@@ -1,3 +1,4 @@
+import type { GovernmentApproval } from "@/lib/db/types/governmentApproval";
 import { ensureGovernmentApproval } from "@/lib/approval/ensureGovernmentApproval";
 import { approvalDeltaUpdate } from "@/lib/approval/rules/adjustment";
 import { type Db, ObjectId } from "mongodb";
@@ -117,8 +118,8 @@ async function applyMetricEffects(
   const writes: Array<Promise<unknown>> = [];
   if (Object.keys(macroInc).length > 0) {
     writes.push(
-      macroMetricsCollection<Document>(db).updateMany(
-        { _id: { $in: targetStateIds.map((id) => id as unknown as import("mongodb").ObjectId) } },
+      macroMetricsCollection(db).updateMany(
+        { _id: { $in: targetStateIds } },
         { $inc: macroInc, $set: { lastUpdated: new Date() } }
       )
     );
@@ -163,9 +164,11 @@ async function applyApprovalEffects(
   const approvalDelta = effects.reduce((sum, e) => sum + e.value, 0);
 
   if (affectedCountries.length > 0) {
-    await governmentApprovalsCollection<Document>(db).updateMany(
+    await governmentApprovalsCollection<
+      Pick<GovernmentApproval, "approvalRating"> & { _id: string }
+    >(db).updateMany(
       {
-        _id: { $in: affectedCountries.map((id) => id as unknown as import("mongodb").ObjectId) },
+        _id: { $in: affectedCountries },
       },
       approvalDeltaUpdate(approvalDelta)
     );

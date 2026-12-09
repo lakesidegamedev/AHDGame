@@ -1,7 +1,8 @@
 import { ObjectId, type Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { NPP, PoliticalParty } from "@/lib/db/types";
-import type { InfluenceType } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { InfluenceType } from "@/lib/db/types/nppInfluence";
 import type { ExecutePartyInfluenceInput } from "./partyExecutorTypes";
 import { removeWithdrawnCandidateFromTally } from "@/lib/elections/engine/tallyCleaner";
 import { activeNppElectionCandidacyFilter } from "@/lib/elections/nppCandidacyQuery";

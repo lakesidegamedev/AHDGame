@@ -1,19 +1,18 @@
-import { loadLedgerTurnover } from "./ledgerTurnoverCache";
+import { loadLedgerTurnoverAndCount } from "./ledgerTurnoverCache";
 import type { Db } from "mongodb";
-import type {
-  Bond,
-  EconomicVitalSigns,
-  ExchangeRate,
-  IndexFund,
-  NppMarketEntryFunnel,
-} from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { EconomicVitalSigns } from "@/lib/db/types/economicVitalSigns";
+import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
+import type { IndexFund } from "@/lib/db/types/indexFund";
+import type { NppMarketEntryFunnel } from "@/lib/db/types/marketFormation";
 import type { LedgerReconciliation } from "@/lib/ledger/types";
 import type { BalanceSnapshot } from "@/lib/ledger/types";
 import type { CommoditySourcingDoc } from "@/lib/logistics/sourcingLedger";
 import { computeSectorCommodityUnits } from "@/lib/corporations/corpCommodityFlows";
-import { resolveFormalizedGroups } from "@/lib/corporations/groups/groupMembership";
+import { resolveGroupRows } from "@/lib/corporations/groups/groupMembership";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
-import { loadWorldEraUnitScale } from "@/lib/currency/gdpAnchorRate";
+import { getEraUnitScale } from "@/lib/constants/sectorSeedEra";
+import { resolvePresetIdFromGameState } from "@/lib/world/presetId";
 import type { SovereignDemandGapFund } from "@/lib/bonds/sovereignIssueDiagnostics";
 import {
   computeFundAllocationBreakdown,
@@ -33,10 +32,10 @@ import {
 } from "./economicVitalSignsMetrics";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
+import { NUMERIC_BSON_TYPE } from "@/lib/db/queryHelpers";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
-import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
 import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
 import { shareOrdersCollection } from "@/lib/db/repositories/shareOrders";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
@@ -208,9 +207,23 @@ export async function snapshotEconomicVitalSigns(
 ): Promise<EconomicVitalSigns> {
   const windowStart = Math.max(0, turn - ECONOMIC_VITAL_SIGNS_WINDOW_TURNS + 1);
   const shareOrdersPromise = Promise.all([
-    shareOrdersCollection(db).find({ status: "open" }).toArray(),
     shareOrdersCollection(db)
-      .find({ status: "filled" })
+      .find(
+        { status: "open" },
+        {
+          projection: {
+            status: 1,
+            corporationId: 1,
+            sharesRemaining: 1,
+            type: 1,
+            pricePerShare: 1,
+            liquidityProvider: 1,
+          },
+        }
+      )
+      .toArray(),
+    shareOrdersCollection(db)
+      .find({ status: "filled" }, { projection: { status: 1, createdAt: 1, updatedAt: 1 } })
       .sort({ updatedAt: -1 })
       .limit(5_000)
       .toArray(),
@@ -230,21 +243,35 @@ export async function snapshotEconomicVitalSigns(
     money,
     reconciliation,
     balanceSnapshot,
-    ledgerTurnover,
-    ledgerEntryCount,
-    groupMembership,
+    ledgerWindow,
     exchangeRates,
-    ringFencedCorps,
+    corporations,
     states,
     entryFunnel,
-    eraUnitScale,
     historyDocs,
     demandFunds,
     demandRatings,
     demandLiquidity,
     inputReliefWorld,
   ] = await Promise.all([
-    commodityFlowsCollection(db).find({ turn }).toArray(),
+    commodityFlowsCollection(db)
+      .find(
+        { turn },
+        {
+          projection: {
+            _id: 0,
+            commodity: 1,
+            supplyUnits: 1,
+            demandUnitsLedger: 1,
+            demandUnits: 1,
+            clearedUnitsPooled: 1,
+            clearedUnits: 1,
+            price: 1,
+            byCountry: 1,
+          },
+        }
+      )
+      .toArray(),
     commodityFlowsCollection(db)
       // Historical fill-rate medians only need these pooled totals. In
       // particular, do not decode each turn's large `byCountry` diagnostic
@@ -253,6 +280,7 @@ export async function snapshotEconomicVitalSigns(
         { turn: { $gte: windowStart, $lte: turn } },
         {
           projection: {
+            _id: 0,
             turn: 1,
             demandUnitsLedger: 1,
             demandUnits: 1,
@@ -262,18 +290,48 @@ export async function snapshotEconomicVitalSigns(
         }
       )
       .toArray(),
-    commodityPricesCollection(db).find({}).toArray(),
-    commoditySourcingFlowsCollection<CommoditySourcingDoc>(db).find({ turn }).toArray(),
-    // This diagnostics pass needs only commodity-flow inputs, production-health
-    // readings, and the market-formation identity fields below. An exclusion
-    // projection still decoded every other scalar on ~4,500 sectors; this
-    // explicit read contract cuts the local payload from ~6.6MB to ~1.8MB.
+    commodityPricesCollection(db)
+      .find(
+        {},
+        {
+          projection: {
+            commodity: 1,
+            basePrice: 1,
+            stateDemand: 1,
+            stateSupply: 1,
+            stateDeliveredSupply: 1,
+            statePlacedSupply: 1,
+            globalDemand: 1,
+            globalSupply: 1,
+            demandTruncatedUnits: 1,
+            latentShortageMultiple: 1,
+          },
+        }
+      )
+      .toArray(),
+    commoditySourcingFlowsCollection<CommoditySourcingDoc>(db)
+      .find(
+        { turn },
+        {
+          projection: {
+            demandUnitsIntent: 1,
+            intraStateUnits: 1,
+            interStateUnits: 1,
+            importUnits: 1,
+            unmetUnits: 1,
+            toleranceBoundUnits: 1,
+            capacityBoundUnits: 1,
+            shortageResponsiveUnits: 1,
+          },
+        }
+      )
+      .toArray(),
     corporateSectorsCollection(db)
       .find(
         {},
         {
           projection: {
-            _id: 1,
+            _id: 0,
             corporationId: 1,
             countryId: 1,
             stateId: 1,
@@ -302,37 +360,122 @@ export async function snapshotEconomicVitalSigns(
             "producerSettlement.products.soldUnits": 1,
             "producerSettlement.products.internalDeliveredUnits": 1,
             stockpileUnsold: 1,
-            createdAt: 1,
-            updatedAt: 1,
           },
         }
       )
       .toArray(),
-    stockExchangeSnapshotsCollection(db).findOne({ _id: "global" }),
+    stockExchangeSnapshotsCollection(db).findOne(
+      { _id: "global" },
+      {
+        projection: {
+          "listings._id": 1,
+          "listings.totalShares": 1,
+          "listings.publicFloat": 1,
+          "listings.marketCapAnchor": 1,
+          "listings.marketCap": 1,
+          "listings.totalRevenueAnchor": 1,
+          "listings.totalRevenue": 1,
+          "listings.incomeAnchor": 1,
+          "listings.income": 1,
+          "listings.sharePriceAnchor": 1,
+          "listings.sharePrice": 1,
+          "listings.priceChange48h": 1,
+        },
+      }
+    ),
     corporationHistoryCollection<{ corporationId: { toString(): string }; income: number }>(db)
       .find({ turn }, { projection: { corporationId: 1, income: 1 } })
       .toArray(),
     shareTradeHistoryCollection(db)
-      .find({ turn: { $gte: windowStart, $lte: turn } })
+      .find(
+        { turn: { $gte: windowStart, $lte: turn } },
+        { projection: { kind: 1, corporationId: 1, totalAnchor: 1, from: 1, to: 1 } }
+      )
       .toArray(),
     shareOrdersPromise,
-    bondsCollection(db).find({ matured: false }).toArray(),
-    wealthListSnapshotsCollection(db).findOne({ _id: "global" }),
-    moneySupplySnapshotsCollection(db).find({ turn }).toArray(),
-    ledgerReconciliationsCollection<LedgerReconciliation>(db).findOne({ turn }),
-    balanceSnapshotsCollection<BalanceSnapshot>(db).findOne({ turn }),
-    loadLedgerTurnover(db, windowStart, turn),
-    ledgerEntriesCollection(db).countDocuments({ turn: { $gte: windowStart, $lte: turn } }),
-    resolveFormalizedGroups(db),
-    exchangeRatesCollection(db).find({}).toArray(),
-    // Ring-fenced money lives on corporations, outside the ledger: active bank
-    // charter reserves plus share-escrow balances. Narrow projection on
-    // purpose: only the classification and balance fields below are read.
-    corporationsCollection(db)
+    bondsCollection(db)
       .find(
-        { $or: [{ bankCharter: { $exists: true } }, { shareEscrowBalance: { $exists: true } }] },
+        { matured: false },
         {
           projection: {
+            matured: 1,
+            issuerType: 1,
+            totalIssued: 1,
+            maturityTurn: 1,
+            countryId: 1,
+            currencyCode: 1,
+            marketPrice: 1,
+            publicFloat: 1,
+            "holders.fundId": 1,
+            "holders.units": 1,
+          },
+        }
+      )
+      .toArray(),
+    wealthListSnapshotsCollection(db).findOne(
+      { _id: "global" },
+      { projection: { "entries.totalWealth": 1 } }
+    ),
+    moneySupplySnapshotsCollection(db)
+      .find(
+        { turn },
+        {
+          projection: {
+            countryId: 1,
+            currencyCode: 1,
+            accountingVersion: 1,
+            annualizedM2GrowthPct: 1,
+            m1: 1,
+            m2: 1,
+            externalBroadMoney: 1,
+            bankDeposits: 1,
+            creditOutstanding: 1,
+            excludedBondPoolCash: 1,
+          },
+        }
+      )
+      .toArray(),
+    ledgerReconciliationsCollection<LedgerReconciliation>(db).findOne(
+      { turn },
+      {
+        projection: {
+          _id: 0,
+          status: 1,
+          "trialBalance.unbalancedCount": 1,
+          "stockVsFlow.divergentCount": 1,
+          "stockVsFlow.skipped": 1,
+          "stockVsFlow.byKind": 1,
+          "moneySupply.findings": 1,
+        },
+      }
+    ),
+    balanceSnapshotsCollection<BalanceSnapshot>(db).findOne(
+      { turn },
+      { projection: { balances: 1 } }
+    ),
+    loadLedgerTurnoverAndCount(db, windowStart, turn),
+    exchangeRatesCollection(db)
+      .find({}, { projection: { currencyCode: 1, rate: 1, capitalControls: 1 } })
+      .toArray(),
+    // Only formalized subsidiaries add ownership edges. Standalone firms
+    // without ring-fenced cash use their own id as the ownership root.
+    corporationsCollection(db)
+      .find(
+        {
+          $or: [
+            { subsidiaryFormalizedAtTurn: { $type: NUMERIC_BSON_TYPE } },
+            { "bankCharter.status": "active" },
+            { shareEscrowBalance: { $type: NUMERIC_BSON_TYPE } },
+          ],
+        },
+        {
+          projection: {
+            "shareholders.corporationId": 1,
+            "shareholders.shares": 1,
+            "shareholders.superShares": 1,
+            totalShares: 1,
+            superShareMultiplier: 1,
+            subsidiaryFormalizedAtTurn: 1,
             "bankCharter.status": 1,
             "bankCharter.currency": 1,
             "bankCharter.cashReserves": 1,
@@ -345,8 +488,21 @@ export async function snapshotEconomicVitalSigns(
     statesCollection(db)
       .find({}, { projection: { _id: 1, countryId: 1 } })
       .toArray(),
-    nppMarketEntryFunnelsCollection<NppMarketEntryFunnel>(db).findOne({ _id: `turn:${turn}` }),
-    loadWorldEraUnitScale(db),
+    nppMarketEntryFunnelsCollection<NppMarketEntryFunnel>(db).findOne(
+      { _id: `turn:${turn}` },
+      {
+        projection: {
+          _id: 0,
+          corporationsObserved: 1,
+          entered: 1,
+          rejected: 1,
+          reasonCounts: 1,
+          "diagnostics.targetStateId": 1,
+          "diagnostics.targetSectorType": 1,
+          "diagnostics.reason": 1,
+        },
+      }
+    ),
     // Narrow projection on purpose: the full snapshot carries per-cell arrays.
     economicVitalSignsCollection<EconomicVitalSigns>(db)
       .find({ turn: { $gte: windowStart, $lt: turn } })
@@ -360,9 +516,7 @@ export async function snapshotEconomicVitalSigns(
       })
       .sort({ turn: 1 })
       .toArray(),
-    // Demand-gap inputs: three batched projected reads, no per-row loop.
-    // Fund holdings arrays stay out of the projection; the bond principal
-    // comes from the `bonds` read above, computed in memory below.
+    // Equity backing needs the latest holding values and the cost fallback.
     indexFundsCollection(db)
       .find(
         {},
@@ -398,17 +552,23 @@ export async function snapshotEconomicVitalSigns(
       db
     ).findOne({ _id: "current" }, { projection: { preset: 1, hardwareInputReliefStartTurn: 1 } }),
   ]);
+  const eraUnitScale = getEraUnitScale(resolvePresetIdFromGameState(inputReliefWorld));
   const fxByCurrency = new Map(exchangeRates.map((row) => [row.currencyCode, row.rate]));
   if (!fxByCurrency.has("USD")) fxByCurrency.set("USD", 1);
-  const ringFenced: RingFencedCashRow[] = ringFencedCorps.map((corp) => ({
-    charterActive: corp.bankCharter?.status === "active",
-    charterCurrency: corp.bankCharter?.currency ?? "USD",
-    cashReserves: corp.bankCharter?.cashReserves,
-    // Absent on pre-forex corps: home currency, same fallback the
-    // corporation type documents for liquidCapital.
-    liquidCurrency: corp.liquidCurrencyCode ?? "USD",
-    escrowBalance: corp.shareEscrowBalance,
-  }));
+  const groupMembership = resolveGroupRows(corporations);
+  const ringFenced: RingFencedCashRow[] = corporations
+    .filter(
+      (corp) => corp.bankCharter?.status === "active" || typeof corp.shareEscrowBalance === "number"
+    )
+    .map((corp) => ({
+      charterActive: corp.bankCharter?.status === "active",
+      charterCurrency: corp.bankCharter?.currency ?? "USD",
+      cashReserves: corp.bankCharter?.cashReserves,
+      // Absent on pre-forex corps: home currency, same fallback the
+      // corporation type documents for liquidCapital.
+      liquidCurrency: corp.liquidCurrencyCode ?? "USD",
+      escrowBalance: corp.shareEscrowBalance,
+    }));
   const commodityParticipants: CommodityParticipant[] = [];
   for (const sector of sectors) {
     const corporationId = sector.corporationId.toString();
@@ -455,6 +615,7 @@ export async function snapshotEconomicVitalSigns(
     demandLiquidity?.indexFundBondLiquidityEnabled === true
   );
   const health = nationalInflationByCountry(demandRatings);
+  const { ledgerTurnover, ledgerEntryCount } = ledgerWindow;
   const snapshot = computeEconomicVitalSigns({
     turn,
     now: new Date(),

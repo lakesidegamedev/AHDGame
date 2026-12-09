@@ -1,12 +1,10 @@
 import { ObjectId, type Db } from "mongodb";
 import { writeSplitMetricsBulk } from "@/lib/macroMetrics/split";
-import type {
-  State,
-  PoliticalParty,
-  StateDemographics,
-  StateMetrics,
-  StatePartyOrg,
-} from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import type { StateMetricBaseline } from "@/lib/db/types/statePolicy";
 import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
 import type { PartySeed } from "@/lib/seeds/reference/politicalParties";
@@ -68,7 +66,7 @@ export async function seedHUParties(db: Db, log: (msg: string) => void, preset?:
     log(`[HU] skipping modern parties (preset ${activePreset})`);
     return;
   }
-  const { huParties } = await import("@/lib/seeds/hu/huParties");
+  const { huParties } = await import("@/lib/countries/hu/data/huParties");
   const { selectPartyRosterForPreset, prunePresetMismatchedDefaultParties } =
     await import("@/lib/seeds/ensureDefaultParties");
 

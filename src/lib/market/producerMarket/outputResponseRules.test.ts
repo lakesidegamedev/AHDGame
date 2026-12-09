@@ -132,11 +132,11 @@ describe("production follows demand", () => {
   });
 
   it("makes only what sells beyond the stock it holds", () => {
-    // Offered 80 (30 held over), sold 60: plans 66 - 20 = 46.
+    // Offered 80 (30 held over), sold 60: plans 60 - 20 = 40 without probing higher.
     const share = demandPlanRunShare(
       receipt({ producedUnits: 50, offeredUnits: 80, soldUnits: 60 })
     );
-    expect(share).toBeCloseTo(0.46, 12);
+    expect(share).toBeCloseTo(0.4, 12);
   });
 
   it("grows a step when sold out", () => {
@@ -348,13 +348,10 @@ describe("a sold-out line short of inputs holds its plan", () => {
       revenue: 360,
       runCutBy: ["cash"],
     });
-    // 0.5 x 100 x 0.9 x 1.1 expected sales, less the 2 units held.
-    expect(demandPlanRunShare(cut)).toBeCloseTo((0.5 * 100 * 0.9 * 1.1 - 2) / 100, 12);
+    // 0.5 x 100 x 0.9 expected sales, less the 2 units held.
+    expect(demandPlanRunShare(cut)).toBeCloseTo((0.5 * 100 * 0.9 - 2) / 100, 12);
     // The same receipt with no recorded cut reads the low output as weak demand.
-    expect(demandPlanRunShare({ ...cut, runCutBy: undefined })).toBeCloseTo(
-      (18 * 1.1 - 2) / 100,
-      12
-    );
+    expect(demandPlanRunShare({ ...cut, runCutBy: undefined })).toBeCloseTo((18 - 2) / 100, 12);
   });
 
   it("a cut run never plans below what its sales alone would", () => {

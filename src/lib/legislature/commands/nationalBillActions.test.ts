@@ -8,7 +8,8 @@ import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import type { AuthUser } from "@/lib/auth";
-import type { Bill, Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Bill } from "@/lib/db/types/legislation";
 
 vi.mock("@/lib/gameState", () => ({
   getGameState: vi.fn().mockResolvedValue({ currentTurn: 5 }),

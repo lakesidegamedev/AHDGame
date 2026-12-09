@@ -14,7 +14,7 @@ import {
 import { rosterNameAt } from "@/lib/constants/alignmentRoster";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getAlignmentCrisesCollection, getCountryAlignmentsCollection } from "@/lib/db/collections";
-import type { GameState } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
 import type { OrganizationMembership } from "@/lib/db/types/internationalOrganization";
 import { resolveGameYear } from "@/lib/era/era";
 import { resolvePresetIdFromGameState } from "@/lib/world/presetId";

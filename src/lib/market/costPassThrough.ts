@@ -24,6 +24,7 @@
 import type { CommodityType } from "@/lib/constants/commodities";
 import { SECTOR_DEMAND, SECTOR_SUPPLY } from "@/lib/constants/commodities";
 import type { OperatingSectorType } from "@/lib/constants/corporations";
+import { applyPrecursorRecipePull } from "@/lib/market/producerMarket/consumerEconomyRules";
 import { producerInputCostIndex } from "./rules/producerInputCostIndex";
 
 /** Share of a producer's input-cost excess passed into its output price. */
@@ -32,15 +33,25 @@ export const COST_PASS_THROUGH_BETA = 0.5;
 export const COST_PASS_THROUGH_CAP = 1.75;
 
 /**
- * Rate-weighted realized input cost index for a sector type. 1 when the sector
+ * Rate-weighted realized input cost index for a sector type. Includes active
+ * precursor inputs (e.g. oil and steel for logistics) so cost pass-through
+ * reflects the same recipe the turn engine actually bills. 1 when the sector
  * has no recipe or every ratio is missing (missing ratio = at base = 1).
  */
 export function sectorInputCostIndex(
   sectorType: OperatingSectorType,
   priceRatios: ReadonlyMap<CommodityType, number>
 ): number {
-  const recipe = SECTOR_DEMAND[sectorType];
-  if (!recipe || recipe.length === 0) return 1;
+  const baseRecipe = SECTOR_DEMAND[sectorType];
+  const baseMap: Partial<Record<CommodityType, number>> = {};
+  for (const row of baseRecipe ?? []) {
+    if (row.rate > 0) baseMap[row.commodity] = (baseMap[row.commodity] ?? 0) + row.rate;
+  }
+  const effectiveMap = applyPrecursorRecipePull(sectorType, baseMap, 1);
+  const recipe = Object.entries(effectiveMap)
+    .filter(([, rate]) => typeof rate === "number" && rate > 0)
+    .map(([commodity, rate]) => ({ commodity: commodity as CommodityType, rate: rate as number }));
+  if (recipe.length === 0) return 1;
   return producerInputCostIndex(recipe, priceRatios);
 }
 

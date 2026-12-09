@@ -12,7 +12,7 @@ import { assertDissolutionClaimsSettled } from "@/lib/corporations/assertDissolu
 import { previewBondSettlementDissolve } from "@/lib/corporations/previewBondSettlementDissolve";
 import type { Db } from "mongodb";
 import type { ObjectId } from "mongodb";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 
 import { ApiError } from "@/lib/api/errors";
 import { corporationDissolutionAgeBlock } from "@/lib/corporations/dissolutionAgeGuard";

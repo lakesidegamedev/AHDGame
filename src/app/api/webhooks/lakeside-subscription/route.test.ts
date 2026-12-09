@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
-import { PATREON_GRACE_PERIOD_MS } from "@/lib/db/types";
+import { PATREON_GRACE_PERIOD_MS } from "@/lib/db/types/patreon";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 // Mock the write helpers but keep getGracePeriodEnd real so we can assert the

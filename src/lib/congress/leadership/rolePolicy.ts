@@ -17,7 +17,7 @@
  * - `majority-coalition` — every party in the majority bloc. Kept expressible
  *                          for future use; currently no role uses it.
  */
-import type { LeadershipRole } from "@/lib/db/types";
+import type { LeadershipRole } from "@/lib/db/types/leadership";
 import type { Bloc } from "../blocs";
 
 export type RoleEligibilityPolicy =

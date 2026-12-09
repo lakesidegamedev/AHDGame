@@ -5,7 +5,7 @@
  * Income uses era-neutral relative tiers, not RMB.
  */
 
-import type { CNRegionLayer1 } from "@/lib/seeds/cn/cnRegionCensusData";
+import type { CNRegionLayer1 } from "@/lib/countries/cn/data/cnRegionCensusData";
 
 export const cnRegionCensusData1999: Record<string, CNRegionLayer1> = {
   // Dongbei (Northeast) — epicenter of xiagang layoffs; still the most urban

@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { InterbankLoan } from "../types";
+import type { InterbankLoan } from "@/lib/db/types/bank";
 import type { CollectionSource } from "./source";
 
 /**

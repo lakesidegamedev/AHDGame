@@ -7,13 +7,13 @@ import { aggregateEuroPolicyIndicators, euroPolicyBankId } from "@/lib/currency/
 import { getGdpAnchorRate } from "@/lib/currency/gdpAnchorRate";
 import { euroMoneyGrowth } from "./rules/euroGrowth";
 import { currentMoneyGrowth } from "./rules/growthSignal";
-import { MONEY_ACCOUNTING_VERSION } from "./calculate";
+import { MONEY_ACCOUNTING_VERSION } from "./rules/calculate";
 import type { Db } from "mongodb";
 import type {
   MonetaryPolicyDecision,
   MonetaryPolicyEvaluation,
   MoneySupplySnapshot,
-} from "@/lib/db/types";
+} from "@/lib/db/types/moneySupply";
 import { getInflationTarget } from "@/lib/budget/inflation";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { isBankGovernmentControlled } from "@/lib/centralBank/governance";
@@ -24,6 +24,8 @@ import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import type { CountryId } from "@/lib/constants/countries";
 import { getSeedCurrencyCode } from "@/lib/constants/currencies";
 import { executeMonetaryOperation, MONETARY_OPERATION_COOLDOWN_TURNS } from "./operations";
+import { processCentralBankPolicyFacilities } from "./policyFacilityTurn";
+import { resolveEffectiveInflationTarget } from "@/lib/centralBank/rules/policyTarget";
 import { LiquidityAdvanceRejected } from "./liquidityAdvance";
 import { MonetaryOperationRejected } from "./monetaryOperationJournal";
 import { isMoneySupplyEnabledFromConfig } from "./featureFlag";
@@ -130,6 +132,7 @@ export async function processNppMonetaryOperations(
   );
   if (!isMoneySupplyEnabledFromConfig(config))
     return { banksProcessed: 0, evaluationsRecorded: 0, operationsExecuted: 0 };
+  await processCentralBankPolicyFacilities(db, turn);
   const banks = await centralBanksCollection(db)
     .find(
       {},
@@ -141,6 +144,7 @@ export async function processNppMonetaryOperations(
           governmentControlled: 1,
           lastMonetaryOperationTurn: 1,
           reserveBalance: 1,
+          targetInflationOverride: 1,
         },
       }
     )
@@ -257,8 +261,12 @@ export async function processNppMonetaryOperations(
     const inflation =
       (member ? common?.inflationRate : budget.economicFactors?.inflationRate) ??
       getInflationTarget(countryId, currentYear);
-    const targetInflation =
+    const baseTarget =
       (member ? common?.targetInflation : undefined) ?? getInflationTarget(countryId, currentYear);
+    const targetInflation = resolveEffectiveInflationTarget(
+      baseTarget,
+      bank.targetInflationOverride
+    );
     const gdpGrowth = (member ? common?.gdpGrowth : budget.economicFactors?.gdpGrowth) ?? 2;
     const moneyGrowth = member ? commonMoneyGrowth : currentMoneyGrowth(moneySupply);
     const decision = chooseNppMonetaryOperation({

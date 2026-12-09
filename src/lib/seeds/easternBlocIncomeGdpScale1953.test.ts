@@ -17,19 +17,19 @@
  */
 import { describe, expect, it } from "vitest";
 import { NATIONAL_BUDGET_SEED_CONFIGS_1953 } from "@/lib/seeds/reference/budgets";
-import { PERSONS_PER_HOUSEHOLD } from "@/lib/moneySupply/assemble";
+import { PERSONS_PER_HOUSEHOLD } from "@/lib/moneySupply/rules/assemble";
 import type { CountryId } from "@/lib/constants/countries";
 
-import { getHuSeedConfig } from "@/lib/seeds/hu/huSeed";
-import { getPlSeedConfig } from "@/lib/seeds/pl/plSeed";
-import { getRoSeedConfig } from "@/lib/seeds/ro/roSeed";
-import { getYuSeedConfig } from "@/lib/seeds/yu/yuSeed";
-import { getBgSeedConfig } from "@/lib/seeds/bg/bgSeed";
-import { getBlrSeedConfig } from "@/lib/seeds/blr/blrSeed";
-import { getCsSeedConfig } from "@/lib/seeds/cs/csSeed";
-import { getBalSeedConfig } from "@/lib/seeds/bal/balSeed";
-import { ddStateMetrics1953 } from "@/lib/seeds/dd/ddStateMetrics1953";
-import { ddRegions1953 } from "@/lib/seeds/dd/ddRegions1953";
+import { getHuSeedConfig } from "@/lib/countries/hu/data/huSeed";
+import { getPlSeedConfig } from "@/lib/countries/pl/data/plSeed";
+import { getRoSeedConfig } from "@/lib/countries/ro/data/roSeed";
+import { getYuSeedConfig } from "@/lib/countries/yu/data/yuSeed";
+import { getBgSeedConfig } from "@/lib/countries/bg/data/bgSeed";
+import { getBlrSeedConfig } from "@/lib/countries/blr/data/blrSeed";
+import { getCsSeedConfig } from "@/lib/countries/cs/data/csSeed";
+import { getBalSeedConfig } from "@/lib/countries/bal/data/balSeed";
+import { ddStateMetrics1953 } from "@/lib/countries/dd/data/ddStateMetrics1953";
+import { ddRegions1953 } from "@/lib/countries/dd/data/ddRegions1953";
 
 const INCOME_TO_GDP_PER_CAPITA_MIN = 0.8;
 const INCOME_TO_GDP_PER_CAPITA_MAX = 2.6;

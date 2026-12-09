@@ -1,9 +1,7 @@
 import type { Db } from "mongodb";
 import { ensureIndex } from "./helpers";
+import { seedRetentionIndexes } from "./retention";
 
-/**
- * Indexes for the admin observability layer: game health snapshots.
- */
 export async function seedObservabilityIndexes(db: Db, log: (msg: string) => void) {
   log("Game health snapshot indexes:");
 
@@ -26,5 +24,6 @@ export async function seedObservabilityIndexes(db: Db, log: (msg: string) => voi
     log
   );
 
+  await seedRetentionIndexes(db, log);
   log("Observability indexes ensured");
 }

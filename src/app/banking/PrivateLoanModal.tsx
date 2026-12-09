@@ -1,7 +1,7 @@
 "use client";
 
 import { apiErrorText } from "@/lib/errors/catalog";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Input, useDialogA11y } from "@/components/ui";
 import { WarningBandBadge } from "@/components/banking/WarningBandBadge";
@@ -15,10 +15,11 @@ import {
   namedLoanPaymentDue,
   namedLoanPrincipalCap,
   remainingLoanTurns,
-} from "@/lib/banking/lendingMath";
+} from "@/lib/banking/rules/lendingMath";
 import type { BankCharterType } from "@/lib/db/types/bank";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { quoteLoanOrigination } from "@/lib/banking/rules/loanFees";
+import { corporateLoanSpreadPp } from "@/lib/banking/rules/corporateUnderwriting";
 
 export type PrivateLoanBank = {
   corporationId: string;
@@ -39,6 +40,11 @@ export type PrivateLoanCorporation = {
   liquidCapital: number;
   incomePerTurn: number;
   currency: CurrencyCode;
+  creditRating?: string | null;
+  otherDebtServicePerTurn?: number;
+  equityCap?: number;
+  netBookEquity?: number;
+  existingTotalDebt?: number;
 };
 
 export type PrivateLoanRecord = {
@@ -46,6 +52,8 @@ export type PrivateLoanRecord = {
   borrowerType: "character" | "corporation";
   borrowerId: string | null;
   outstanding: number;
+  unpaidInterest?: number;
+  arrearsTurns?: number;
   ratePercent: number;
   originatedTurn: number;
   termTurns: number;
@@ -92,56 +100,61 @@ export function PrivateLoanModal({
       ? initialBankId
       : (banks[0]?.corporationId ?? "")
   );
-  const [borrowerType, setBorrowerType] = useState<BorrowerType>(
-    hasCharacter ? "character" : "corporation"
-  );
+  const [borrowerTypeRaw, setBorrowerType] = useState<BorrowerType>(() => {
+    const initialBank =
+      initialBankId && banks.some((bank) => bank.corporationId === initialBankId)
+        ? banks.find((bank) => bank.corporationId === initialBankId)
+        : banks[0];
+    if (initialBank?.charterType === "investment") return "corporation";
+    return hasCharacter ? "character" : "corporation";
+  });
   const [corpId, setCorpId] = useState(ceoCorporations[0]?.id ?? "");
   const [principal, setPrincipal] = useState("");
   const [termTurns, setTermTurns] = useState("12");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const selectedBank = banks.find((bank) => bank.corporationId === bankId);
+  const selectedBank = banks.find((bank) => bank.corporationId === bankId) ?? banks[0];
+  const effectiveBankId = selectedBank?.corporationId ?? "";
+  const investmentBankOnly = selectedBank?.charterType === "investment";
+  const borrowerType: BorrowerType = investmentBankOnly ? "corporation" : borrowerTypeRaw;
   const eligibleCorporations = ceoCorporations.filter(
     (corporation) => corporation.currency === selectedBank?.currency
   );
-  const selectedCorporation = eligibleCorporations.find((corporation) => corporation.id === corpId);
-
-  useEffect(() => {
-    if (!selectedBank && banks[0]) setBankId(banks[0].corporationId);
-  }, [banks, selectedBank]);
-
-  useEffect(() => {
-    if (borrowerType === "corporation" && !selectedCorporation) {
-      setCorpId(eligibleCorporations[0]?.id ?? "");
-    }
-  }, [borrowerType, eligibleCorporations, selectedCorporation]);
+  const selectedCorporation =
+    eligibleCorporations.find((corporation) => corporation.id === corpId) ??
+    eligibleCorporations[0];
+  const effectiveCorpId = selectedCorporation?.id ?? "";
 
   const term = parseInt(termTurns, 10);
   const validTerm = Number.isInteger(term) && term >= 4 && term <= 120;
+  const corpSpreadPp =
+    borrowerType === "corporation" ? corporateLoanSpreadPp(selectedCorporation?.creditRating) : 0;
   const quotedRatePercent =
     selectedBank == null
       ? 0
       : selectedBank.lendingRatePercent +
-        (borrowerType === "character" ? CHARACTER_LOAN_SPREAD_PP : 0);
+        (borrowerType === "character" ? CHARACTER_LOAN_SPREAD_PP : corpSpreadPp);
   const incomePerTurn =
     borrowerType === "corporation"
       ? (selectedCorporation?.incomePerTurn ?? 0)
       : selectedBank
         ? (personalIncomeByCurrency[selectedBank.currency] ?? 0)
         : 0;
-  const committedPaymentPerTurn = loans
+  const namedLoanCommittedPerTurn = loans
     .filter((loan) => {
-      if (loan.status !== "current" && loan.status !== "arrears") return false;
+      if (loan.status !== "pending" && loan.status !== "current" && loan.status !== "arrears") {
+        return false;
+      }
       if (borrowerType === "character") return loan.borrowerType === "character";
       return loan.borrowerType === "corporation" && loan.borrowerId === selectedCorporation?.id;
     })
     .reduce((sum, loan) => {
-      const payment = namedLoanPaymentDue(
-        loan.outstanding,
-        loan.ratePercent,
-        remainingLoanTurns(loan.originatedTurn, loan.termTurns, currentTurn)
-      );
+      const remaining =
+        loan.status === "pending"
+          ? Math.max(1, loan.termTurns)
+          : remainingLoanTurns(loan.originatedTurn, loan.termTurns, currentTurn);
+      const payment = namedLoanPaymentDue(loan.outstanding, loan.ratePercent, remaining);
       const fromCurrency = loan.currency ?? selectedBank?.currency;
       const toCurrency = selectedBank?.currency;
       if (!fromCurrency || !toCurrency || fromCurrency === toCurrency) return sum + payment;
@@ -152,6 +165,9 @@ export function PrivateLoanModal({
         sum + convertFaceBetweenCurrencies(payment, fromCurrency, toCurrency, fromRate, toRate)
       );
     }, 0);
+  const committedPaymentPerTurn =
+    namedLoanCommittedPerTurn +
+    (borrowerType === "corporation" ? (selectedCorporation?.otherDebtServicePerTurn ?? 0) : 0);
   const incomeCap = maxPrincipalFromIncome({
     incomePerTurn,
     ratePercent: quotedRatePercent,
@@ -162,15 +178,20 @@ export function PrivateLoanModal({
     bankCashReserves: selectedBank?.cashReserves ?? 0,
     lendableHeadroom: selectedBank?.lendableHeadroom ?? 0,
     incomeCap,
+    ...(borrowerType === "corporation" && selectedCorporation?.equityCap !== undefined
+      ? { equityCap: selectedCorporation.equityCap }
+      : {}),
   };
   const maxPrincipal = namedLoanPrincipalCap(capInput);
   const bindingCap = bindingNamedLoanCap(capInput);
   const bindingLabel =
     bindingCap === "cashReserves"
-      ? "the bank's cash reserves"
+      ? "the bank's available cash reserves"
       : bindingCap === "headroom"
         ? "deposit headroom"
-        : `income at ${Math.round(NAMED_LOAN_DTI_MAX_FRACTION * 100)}% of demonstrated per-turn income, after existing payments`;
+        : bindingCap === "equity"
+          ? `corporate leverage limit (${selectedCorporation?.creditRating ?? "standard"} equity cap)`
+          : `income at ${Math.round(NAMED_LOAN_DTI_MAX_FRACTION * 100)}% of demonstrated per-turn cash flow, after existing debt payments`;
   const principalNumber = Number(principal);
   const feeQuote = selectedBank
     ? quoteLoanOrigination(principalNumber, selectedBank.currency)
@@ -300,7 +321,7 @@ export function PrivateLoanModal({
             <button
               type="button"
               onClick={() => chooseBorrower("character")}
-              disabled={!hasCharacter}
+              disabled={!hasCharacter || investmentBankOnly}
               className={`flex-1 border-r border-card-border px-3 py-2.5 text-center transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                 borrowerType === "character"
                   ? "bg-primary font-semibold text-primary-foreground"
@@ -323,9 +344,11 @@ export function PrivateLoanModal({
             </button>
           </div>
           <p className="mt-2 text-body-sm text-muted">
-            {borrowerType === "character"
-              ? "Funds go to your personal cash and are separate from savings and corporate capital."
-              : "Funds go directly to the selected corporation's liquid capital and never to your personal cash."}
+            {investmentBankOnly
+              ? "Investment charters lend to corporations only. Funds go directly to the selected corporation's liquid capital."
+              : borrowerType === "character"
+                ? "Funds go to your personal cash and are separate from savings and corporate capital."
+                : "Funds go directly to the selected corporation's liquid capital and never to your personal cash."}
           </p>
         </div>
 
@@ -334,7 +357,7 @@ export function PrivateLoanModal({
             Lending bank
             <select
               className="h-10 w-full rounded-lg border border-card-border bg-background px-3 text-body font-normal normal-case tracking-normal text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20"
-              value={bankId}
+              value={effectiveBankId}
               onChange={(event) => {
                 setBankId(event.target.value);
                 setError("");
@@ -365,12 +388,16 @@ export function PrivateLoanModal({
                       <dt className="text-muted">
                         {borrowerType === "character"
                           ? "Personal risk spread"
-                          : "Corporation spread"}
+                          : selectedCorporation?.creditRating
+                            ? `Credit risk spread (${selectedCorporation.creditRating})`
+                            : "Corporation spread"}
                       </dt>
                       <dd className="font-mono font-semibold tabular-nums text-foreground">
                         {borrowerType === "character"
                           ? `+${formatRatePercent(CHARACTER_LOAN_SPREAD_PP)}`
-                          : "Included in posted rate"}
+                          : corpSpreadPp > 0
+                            ? `+${formatRatePercent(corpSpreadPp)}`
+                            : "Included in posted rate"}
                       </dd>
                     </div>
                     <div className="flex justify-between gap-5 border-t border-card-border pt-1.5">
@@ -401,7 +428,7 @@ export function PrivateLoanModal({
               {eligibleCorporations.length > 0 ? (
                 <select
                   className="h-10 w-full rounded-lg border border-card-border bg-background px-3 text-body font-normal normal-case tracking-normal text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20"
-                  value={corpId}
+                  value={effectiveCorpId}
                   onChange={(event) => {
                     setCorpId(event.target.value);
                     setError("");

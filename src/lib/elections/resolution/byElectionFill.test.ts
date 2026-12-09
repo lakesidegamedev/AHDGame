@@ -26,7 +26,7 @@ vi.mock("@/lib/db/collections/npps", () => ({
 vi.mock("@/lib/db/collections/politicalParties", () => ({
   getPoliticalPartiesCollection: async () => ({ find: m.partyFind }),
 }));
-vi.mock("@/lib/db/collections/ukByElection", () => ({
+vi.mock("@/lib/countries/uk/db/ukByElection", () => ({
   getUkCommonsVacanciesCollection: () => ({ find: vi.fn() }),
 }));
 vi.mock("@/lib/parties/antiAbuseGuards", () => ({

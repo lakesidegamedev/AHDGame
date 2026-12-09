@@ -11,7 +11,7 @@
  * across the 50 states; DC = 0. stateSenateSeats/region are era-invariant.
  * National anchors: US 1999 pop ≈ 279.0M; nominal GDP ≈ $9.66T.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const states1999: State[] = [
   // Northeast

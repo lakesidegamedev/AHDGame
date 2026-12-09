@@ -11,7 +11,8 @@ import { checkRateLimit, CONGRESS_LIMITS, rateLimitResponse } from "@/lib/api/ra
 import { createNotification } from "@/lib/notifications";
 import type { Db } from "mongodb";
 import { type CountryId } from "@/lib/constants/countries";
-import type { Character, ElectedOfficial } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { getCabinetMembersCollection } from "@/lib/db/collections/cabinetMembers";
 import {
   getCabinetEligibleChamberLabel,

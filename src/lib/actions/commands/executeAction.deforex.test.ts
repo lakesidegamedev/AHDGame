@@ -3,7 +3,7 @@ import { recordAuditBulk } from "@/lib/audit/recordAudit";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 
 // Campaign funds are decoupled from live forex: the campaign-fund debit must use
 // the frozen INITIAL_RATES scale (NG ×1550), NOT the live exchange rate. We mock

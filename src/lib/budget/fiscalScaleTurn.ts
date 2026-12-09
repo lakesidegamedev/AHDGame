@@ -1,3 +1,13 @@
+import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
+import { representedCashDelta } from "@/lib/banking/rules/representedCashDelta";
+import { checkBalancedTransfer } from "@/lib/banking/rules/invariants";
+import { isDuplicateKeyError } from "@/lib/api/errors";
+import {
+  BankStageBatchGuardMiss,
+  insertBankStageAliases,
+  requireFreshBankStageKeys,
+} from "@/lib/banking/npcBulkLoanService";
+import { forgetSettlementTarget } from "@/lib/banking/settlementReadSnapshot";
 /**
  * Turn shell for the dynamic fiscal scale (stage 1 and up). Reads this turn's
  * funded producer settlements grouped by country, converts them to local
@@ -31,6 +41,10 @@ import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSecto
 import type { Document } from "mongodb";
 import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
 import { producerEconomyAccountsCollection } from "@/lib/db/repositories/producerEconomyAccounts";
+import { producerHouseholdSourceCollection } from "@/lib/db/repositories/producerHouseholdSource";
+import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
+import type { DemandScaleRampCountryState } from "@/lib/market/producerMarket/rules/demandScaleRamp";
+import { logger } from "@/lib/observability/logger";
 
 type ScaleBudget = Pick<
   FederalBudget,
@@ -91,9 +105,21 @@ export async function measureFiscalScales(
     budgets: readonly ScaleBudget[];
     /** Local currency units per anchor unit. */
     rateByCurrency: ReadonlyMap<string, number>;
+    /** World epoch + active M4 ramp: aligns fiscalScale floor with capacity-backed demandScale. */
+    worldEpoch?: string;
+    useDemandScaleRampFloor?: boolean;
   }
 ): Promise<FiscalScaleMeasurement> {
-  const outputAnchor = await loadFundedOutputAnchorByCountry(db, input.turn);
+  const [outputAnchor, rampSource] = await Promise.all([
+    loadFundedOutputAnchorByCountry(db, input.turn),
+    input.useDemandScaleRampFloor && input.worldEpoch
+      ? producerHouseholdSourceCollection<{
+          _id: string;
+          demandScaleRampByCountry?: Record<string, DemandScaleRampCountryState>;
+        }>(db).findOne({ _id: input.worldEpoch }, { projection: { demandScaleRampByCountry: 1 } })
+      : Promise.resolve(null),
+  ]);
+  const rampByCountry = rampSource?.demandScaleRampByCountry;
   const states = new Map<string, FiscalScaleState>();
   const logged: { countryId: string; state: FiscalScaleState }[] = [];
   const ops: AnyBulkWriteOperation<FederalBudget>[] = [];
@@ -103,10 +129,26 @@ export async function measureFiscalScales(
     const currency = resolveCountryCurrencyCode(budget) ?? "USD";
     const rate = input.rateByCurrency.get(currency);
     const anchor = outputAnchor.get(countryId);
-    const fundedOutputLocal =
+    const settledLocal =
       anchor !== undefined && typeof rate === "number" && Number.isFinite(rate) && rate > 0
         ? anchor * rate
         : null;
+    const rampScale = rampByCountry?.[countryId]?.demandScale;
+    const bookGdpPerTurnLocal =
+      typeof budget.gdp === "number" && Number.isFinite(budget.gdp) && budget.gdp > 0
+        ? budget.gdp / TURNS_PER_YEAR
+        : 0;
+    const rampFloorLocal =
+      typeof rampScale === "number" &&
+      Number.isFinite(rampScale) &&
+      rampScale > 0 &&
+      bookGdpPerTurnLocal > 0
+        ? rampScale * bookGdpPerTurnLocal
+        : null;
+    const fundedOutputLocal =
+      settledLocal !== null && rampFloorLocal !== null
+        ? Math.max(settledLocal, rampFloorLocal)
+        : (settledLocal ?? rampFloorLocal);
     const prior = budget.fiscalScale ?? null;
     measured.push({
       budget,
@@ -152,7 +194,11 @@ export async function measureFiscalScales(
   }
   if (ops.length > 0) await federalBudgetCollection(db).bulkWrite(ops, { ordered: false });
   const logLine = fiscalScaleLogLine(input.turn, input.stage, logged);
-  console.info(logLine);
+  logger.info("fiscalScale", "Measured fiscal scales", {
+    turn: input.turn,
+    stage: input.stage,
+    summary: logLine,
+  });
   return { states, logLine };
 }
 
@@ -181,25 +227,20 @@ export async function collectFiscalTaxes(
   }
 ): Promise<Map<string, number>> {
   const collected = new Map<string, number>();
-  if (!input.worldEpoch) return collected;
-  const wallets = await producerEconomyAccountsCollection<{
+  const worldEpoch = input.worldEpoch;
+  if (!worldEpoch) return collected;
+  const walletsRead = producerEconomyAccountsCollection<{
     _id: string;
     countryId: string;
     cash: number;
     currency: string;
   }>(db)
     .find(
-      { kind: "households", worldEpoch: input.worldEpoch },
+      { kind: "households", worldEpoch },
       { projection: { countryId: 1, cash: 1, currency: 1 } }
     )
     .toArray();
-  const walletsByCountry = new Map<string, typeof wallets>();
-  for (const w of wallets) {
-    const list = walletsByCountry.get(w.countryId) ?? [];
-    list.push(w);
-    walletsByCountry.set(w.countryId, list);
-  }
-  const priorMoves = await bankMoneyMovesCollection<{
+  const priorMovesRead = bankMoneyMovesCollection<{
     _id: string;
     kind: string;
     turn: number;
@@ -210,8 +251,7 @@ export async function collectFiscalTaxes(
       {
         _id: {
           $in: input.budgets.map(
-            (b) =>
-              `fiscal-scale-tax:${input.worldEpoch}:${input.turn}:${String(b.countryId ?? b._id)}`
+            (b) => `fiscal-scale-tax:${worldEpoch}:${input.turn}:${String(b.countryId ?? b._id)}`
           ),
         },
         kind: "fiscal_scale_tax",
@@ -220,17 +260,24 @@ export async function collectFiscalTaxes(
       { projection: { kind: 1, turn: 1, status: 1, legs: 1 } }
     )
     .toArray();
+  const [wallets, priorMoves] = await Promise.all([walletsRead, priorMovesRead]);
+  const walletsByCountry = new Map<string, typeof wallets>();
+  for (const w of wallets) {
+    const list = walletsByCountry.get(w.countryId) ?? [];
+    list.push(w);
+    walletsByCountry.set(w.countryId, list);
+  }
   const priorById = new Map(priorMoves.map((move) => [move._id, move]));
   const entries: LedgerEntry[] = [];
   const summary: string[] = [];
-  for (const budget of input.budgets) {
+  const plans = input.budgets.flatMap((budget) => {
     const budgetId = String(budget._id);
     const countryId = String(budget.countryId ?? budget._id);
     const currency = resolveCountryCurrencyCode(budget) ?? "USD";
     const rate = input.rateByCurrency.get(currency);
-    const key = `fiscal-scale-tax:${input.worldEpoch}:${input.turn}:${countryId}`;
+    const key = `fiscal-scale-tax:${worldEpoch}:${input.turn}:${countryId}`;
     const prior = priorById.get(key);
-    if (!prior && !(typeof rate === "number" && Number.isFinite(rate) && rate > 0)) continue;
+    if (!prior && !(typeof rate === "number" && Number.isFinite(rate) && rate > 0)) return [];
     const tax = fiscalTaxCollection({
       bookRevenuePerTurn: bookNonCorporateRevenuePerTurn(budget.revenue),
       scale: input.scaleByBudget.get(budgetId),
@@ -241,7 +288,7 @@ export async function collectFiscalTaxes(
     const move: MoneyMove | null = prior
       ? { key, kind: prior.kind, turn: prior.turn, legs: prior.legs }
       : fiscalTaxMove({
-          worldEpoch: input.worldEpoch,
+          worldEpoch,
           turn: input.turn,
           countryId,
           budgetId,
@@ -249,42 +296,46 @@ export async function collectFiscalTaxes(
           localPerAnchor: rate!,
           byPayer: tax.byPayer,
         });
-    if (!move) continue;
-    let result = prior ? await resumeMoneyMove(db, key) : await applyMoneyMove(db, move);
-    if (!prior && result.status === "replayed") result = await resumeMoneyMove(db, move.key);
-    if (result.status !== "applied" && result.status !== "replayed") {
-      console.warn(`[fiscalScale] tax ${move.key} ${result.status}: ${result.error ?? ""}`);
-      continue;
-    }
-    const settledLocal = move.legs
-      .filter(
-        (leg) =>
-          leg.kind === "credit" &&
-          leg.collection === "federalBudget" &&
-          String(leg.filter?._id) === budgetId &&
-          leg.path === "treasuryCashLocal"
-      )
-      .reduce((sum, leg) => sum + leg.amount, 0);
-    if (!Number.isFinite(settledLocal) || settledLocal < 0)
-      throw new Error("Invalid fiscal tax receipt amount");
-    collected.set(budgetId, settledLocal);
-    summary.push(
-      `${countryId}=${settledLocal.toExponential(2)}${prior ? " (recorded)" : `/${tax.dueLocal.toExponential(2)}`}`
-    );
-    const legs = producerMoveLedgerLegs(move);
-    if (legs)
-      entries.push({
-        _id: new ObjectId(
-          createHash("sha256").update(`${move.key}:ledger`).digest("hex").slice(0, 24)
-        ),
-        turn: input.turn,
-        createdAt: new Date(),
-        txType: "producer_market_transfer",
-        legs,
-        balanced: Math.abs(legs.reduce((sum, leg) => sum + leg.anchorAmount, 0)) < 1e-6,
-        emitSite: "budget/fiscalScaleTurn",
-      });
-  }
+    return move ? [{ budgetId, countryId, currency, prior, tax, move }] : [];
+  });
+  const fresh = plans.filter(({ prior }) => !prior);
+  const batchApplied = await settleFiscalTaxBatch(db, input.turn, fresh);
+  const batched = new Set(batchApplied ? fresh.map(({ move }) => move.key) : []);
+  await Promise.all(
+    plans.map(async ({ budgetId, countryId, prior, tax, move }) => {
+      if (!batched.has(move.key)) {
+        let result = prior ? await resumeMoneyMove(db, move.key) : await applyMoneyMove(db, move);
+        if (!prior && result.status === "replayed") result = await resumeMoneyMove(db, move.key);
+        if (result.status !== "applied" && result.status !== "replayed") {
+          logger.warn("fiscalScale", "Tax money move failed", {
+            key: move.key,
+            status: result.status,
+            error: result.error,
+          });
+          return;
+        }
+      }
+      const settledLocal = move.legs
+        .filter(
+          (leg) =>
+            leg.kind === "credit" &&
+            leg.collection === "federalBudget" &&
+            String(leg.filter?._id) === budgetId &&
+            leg.path === "treasuryCashLocal"
+        )
+        .reduce((sum, leg) => sum + leg.amount, 0);
+      if (!Number.isFinite(settledLocal) || settledLocal < 0)
+        throw new Error("Invalid fiscal tax receipt amount");
+      collected.set(budgetId, settledLocal);
+      summary.push(
+        `${countryId}=${settledLocal.toExponential(2)}${prior ? " (recorded)" : `/${tax.dueLocal.toExponential(2)}`}`
+      );
+      if (!batched.has(move.key)) {
+        const entry = fiscalTaxLedgerEntry(move, input.turn);
+        if (entry) entries.push(entry);
+      }
+    })
+  );
   if (entries.length > 0)
     await ledgerEntriesCollection(db).bulkWrite(
       entries.map((entry) => ({
@@ -296,6 +347,87 @@ export async function collectFiscalTaxes(
       })),
       { ordered: false }
     );
-  console.info(`[fiscalScale] t${input.turn} taxes collected/due ${summary.sort().join(" ")}`);
+  logger.info("fiscalScale", "Taxes collected/due", { turn: input.turn, summary: summary.sort() });
   return collected;
+}
+
+function fiscalTaxLedgerEntry(move: MoneyMove, turn: number): LedgerEntry | undefined {
+  const legs = producerMoveLedgerLegs(move);
+  if (!legs) return;
+  return {
+    _id: new ObjectId(createHash("sha256").update(`${move.key}:ledger`).digest("hex").slice(0, 24)),
+    turn,
+    createdAt: new Date(),
+    txType: "producer_market_transfer",
+    legs,
+    balanced: Math.abs(legs.reduce((sum, leg) => sum + leg.anchorAmount, 0)) < 1e-6,
+    emitSite: "budget/fiscalScaleTurn",
+  };
+}
+
+async function settleFiscalTaxBatch(
+  db: Db,
+  turn: number,
+  plans: { currency: string; move: MoneyMove }[]
+): Promise<boolean> {
+  if (!plans.length || boundSession(db) || typeof db.client?.startSession !== "function")
+    return false;
+  const members = plans.map(({ currency, move }) => ({
+    ...move,
+    turn,
+    currency,
+    projections: [],
+    event: { kind: "monetary.executed" as const, command: "turn.fiscalScale.collectTaxes" },
+  }));
+  if (members.some(({ legs }) => checkBalancedTransfer(legs).length)) return false;
+  const entries = members.map((move) => fiscalTaxLedgerEntry(move, turn));
+  if (entries.some((entry) => !entry?.balanced)) return false;
+  const now = new Date();
+  const writes = members.flatMap(({ legs }) =>
+    legs.map((leg) => {
+      const delta = leg.kind === "debit" ? -leg.amount : leg.amount;
+      return {
+        leg,
+        operation: {
+          updateOne: {
+            filter: {
+              ...leg.filter,
+              ...representedCashDelta(leg.path!, delta),
+              pendingMoneyMoveReceipt: { $exists: false },
+            },
+            update: {
+              $inc: { [leg.path!]: delta, moneyMoveRevision: 1 },
+              $set: { updatedAt: now },
+            },
+          },
+        },
+      };
+    })
+  );
+  const wallets = writes
+    .filter(({ leg }) => leg.kind === "debit")
+    .map(({ operation }) => operation);
+  const budgets = writes
+    .filter(({ leg }) => leg.kind === "credit")
+    .map(({ operation }) => operation);
+  try {
+    await withSessionDb(db, async (tx) => {
+      await requireFreshBankStageKeys(
+        tx,
+        members.map(({ key }) => key)
+      );
+      const debited = await producerEconomyAccountsCollection(tx).bulkWrite(wallets);
+      if (debited.matchedCount !== wallets.length) throw new BankStageBatchGuardMiss();
+      const credited = await federalBudgetCollection(tx).bulkWrite(budgets);
+      if (credited.matchedCount !== budgets.length) throw new BankStageBatchGuardMiss();
+      await insertBankStageAliases(tx, `fiscal-scale-tax-wave:${turn}`, members);
+      await ledgerEntriesCollection(tx).insertMany(entries.filter((entry) => entry !== undefined));
+    });
+  } catch (error) {
+    if (error instanceof BankStageBatchGuardMiss || isDuplicateKeyError(error)) return false;
+    throw error;
+  }
+  for (const { leg } of writes)
+    forgetSettlementTarget(db, "cash", leg.collection!, String(leg.filter?._id));
+  return true;
 }

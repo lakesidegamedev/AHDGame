@@ -159,7 +159,6 @@ export function USAMapPaths({
         // getBBox unavailable in some environments
       }
     });
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- sync from DOM measurement
     setGradientParams(gp);
   }, [senateSplitMode, senateSplitData]);
 

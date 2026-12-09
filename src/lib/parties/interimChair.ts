@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import {
   hasActiveInterimChair as hasActiveInterimChairRule,
   isEligibleInterimChair as isEligibleInterimChairRule,

@@ -1,6 +1,6 @@
 import type { BankCharterType } from "@/lib/db/types/bank";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import type { CreditBandId, LendingProfileId } from "@/lib/banking/creditBands";
+import type { CreditBandId, LendingProfileId } from "@/lib/banking/rules/creditBands";
 import type { BankOutlook } from "@/lib/banking/outlook";
 import type { BankTreasuryOverview } from "@/lib/banking/bankTreasury";
 
@@ -141,8 +141,10 @@ export type ConsolePayload = {
     lastBankingSovereignCouponIncome?: number;
     lastBankingTreasuryRealizedGain?: number;
     lastBankingLoanOriginationFees?: number;
+    lastBankingNamedLoanOriginationFees?: number;
     lastBankingUnderwritingFees?: number;
     loanOriginationFeesLifetime?: number;
+    autoUpstreamPercent?: number;
     lastBankingInterbankInterestPaid: number;
     lastBankingInterbankInterestReceived: number;
     lastBankingFacilityInterest: number;

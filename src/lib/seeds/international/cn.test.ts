@@ -14,7 +14,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { getCnModel, CN_GROUP_IDS } from "./cn";
+import { getCnModel, CN_GROUP_IDS } from "@/lib/countries/cn/layer1Model";
 import { deriveCountryGroupLean } from "./derive";
 
 // ── Helper: mean econ lean across all groups for a given region ───────────────

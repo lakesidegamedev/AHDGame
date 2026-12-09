@@ -44,7 +44,8 @@ import {
   ensureJPCouncillorElections,
 } from "@/lib/elections/scheduling";
 import type { Filter } from "mongodb";
-import type { Election, GameState } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { GameState } from "@/lib/db/types/gameState";
 import {
   MS_PER_TURN,
   SENATE_STAGGER_TURNS,
@@ -65,8 +66,8 @@ const IE_UACHTARAN_CYCLE_PERIOD_HOURS = 336; // 7 game-years
 const IE_LOCAL_COUNCIL_CYCLE_PERIOD_HOURS = 240; // 5 game-years
 import { DEFAULT_DURATIONS } from "@/lib/elections/scheduling";
 import { electionToLarpYear } from "@/lib/utils/formatters";
-import { getLandtagAnchor } from "@/lib/seeds/de/deLandtag";
-import { getUKRegionalCouncilCycle1EndTurn } from "@/lib/elections/ukRegionalCouncilStagger";
+import { getLandtagAnchor } from "@/lib/countries/de/data/deLandtag";
+import { getUKRegionalCouncilCycle1EndTurn } from "@/lib/countries/uk/elections/regionalCouncilStagger";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
@@ -74,6 +75,7 @@ import { electionsCollection } from "@/lib/db/repositories/elections";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import type { Document } from "mongodb";
 import { electionVoteTalliesCollection } from "@/lib/db/repositories/electionVoteTallies";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * Derive the canonical LARP end-turn, primary-end-turn, and start-turn for
@@ -305,12 +307,13 @@ export const POST = withAdminRoute(async (_auth) => {
       await electionsCollection(db).bulkWrite(reactivateOps);
     }
     if (skippedAlreadyResolved > 0) {
-      console.log(
-        `[Recalibrate] Step 0: skipped ${skippedAlreadyResolved} already-resolved election(s); reactivated ${reactivated}`
-      );
+      logger.info("Recalibrate", "Step 0 reactivation completed", {
+        skippedAlreadyResolved,
+        reactivated,
+      });
     }
   } catch (err) {
-    console.error("[Recalibrate] Step 0 (reactivation) failed:", err);
+    logger.error("Recalibrate", "Step 0 (reactivation) failed", err);
   }
 
   // ── Step 0b: Fix elections with premature cycle numbers ──────────────
@@ -414,7 +417,7 @@ export const POST = withAdminRoute(async (_auth) => {
       await electionsCollection(db).deleteMany({ _id: { $in: toDeletePremature } });
     }
   } catch (err) {
-    console.error("[Recalibrate] Step 0b (cycle renumbering) failed:", err);
+    logger.error("Recalibrate", "Step 0b (cycle renumbering) failed", err);
   }
 
   // ── Step 1: Recalibrate all active/upcoming elections ────────────────

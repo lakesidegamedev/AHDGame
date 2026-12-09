@@ -9,7 +9,7 @@ import { isForexEnabled } from "@/lib/currency/featureFlag";
  * Reads the same inputs the executor reads, so the quote matches the payout.
  */
 import type { Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import {
   corpLiquidCapitalToAnchor,
   fxRateForCorpFromMap,

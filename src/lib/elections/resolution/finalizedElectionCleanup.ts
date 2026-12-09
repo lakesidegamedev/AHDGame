@@ -3,10 +3,11 @@
  * The stored seat allocation identifies winners without allocating seats again.
  */
 import type { Db } from "mongodb";
-import type { Election, ElectionCandidate, ElectionVoteTally } from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { MULTI_SEAT_TYPES, isSpecialCommonsElection } from "@/lib/utils/electionLabels";
 import { getChamberClass, sweepStaleOffice } from "./generalResolutionHelpers";
-import { updatePartyPresence } from "@/lib/turn/partyOrg";
+import { updatePartyPresence } from "@/lib/turn/partyOrg/presence";
 import { updatePoliticianPagesAfterElection } from "@/lib/wiki/updatePoliticianPageOnElection";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import { campaignsCollection } from "@/lib/db/repositories/campaigns";

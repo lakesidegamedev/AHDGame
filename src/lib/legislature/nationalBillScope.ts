@@ -1,5 +1,5 @@
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { BillStatus } from "@/lib/db/types";
+import type { BillStatus } from "@/lib/db/types/legislation";
 
 const LEGACY_UK_NATIONAL_STATE_PATTERN = "^uk_";
 

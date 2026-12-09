@@ -12,7 +12,10 @@ beforeEach(() => {
   capture.mockClear();
   resetMapLoadReports();
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe("fetchMapJson", () => {
   it("returns parsed json on success without reporting", async () => {
@@ -47,4 +50,56 @@ describe("fetchMapJson", () => {
     await fetchMapJson("/m.json").catch(() => {});
     expect(capture).toHaveBeenCalledTimes(1);
   });
+});
+
+describe("map request cancellation", () => {
+  it("rethrows browser aborts without reporting or consuming the failure deduplication key", async () => {
+    const abort = new DOMException("The user aborted a request.", "AbortError");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValueOnce(abort).mockRejectedValueOnce(new TypeError("Failed to fetch"))
+    );
+    await expect(fetchMapJson("/m.json")).rejects.toBe(abort);
+    expect(capture).not.toHaveBeenCalled();
+    await expect(fetchMapJson("/m.json")).rejects.toBeInstanceOf(MapLoadError);
+    expect(capture).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not report an abort forwarded by a map caller", async () => {
+    const { reportMapLoadFailure } = await import("./mapLoad");
+    reportMapLoadFailure(
+      "world",
+      "/m.json",
+      new DOMException("The user aborted a request.", "AbortError")
+    );
+    expect(capture).not.toHaveBeenCalled();
+  });
+
+  it.each(["TimeoutError", "AbortError"])(
+    "reports an expired map deadline even when fetch throws %s",
+    async (name) => {
+      const controller = new AbortController();
+      controller.abort(new DOMException("deadline exceeded", "TimeoutError"));
+      vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(controller.signal);
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockRejectedValue(new DOMException("The user aborted a request.", name))
+      );
+      await expect(fetchMapJson("/m.json")).rejects.toBeInstanceOf(MapLoadError);
+      expect(capture).toHaveBeenCalledTimes(1);
+    }
+  );
+});
+
+it("reports invalid map JSON and custom aborts as failures", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValueOnce(new Response("invalid json"))
+      .mockRejectedValueOnce(new DOMException("unexpected custom cancellation", "AbortError"))
+  );
+  await expect(fetchMapJson("/invalid.json")).rejects.toBeInstanceOf(MapLoadError);
+  await expect(fetchMapJson("/custom.json")).rejects.toBeInstanceOf(MapLoadError);
+  expect(capture).toHaveBeenCalledTimes(2);
 });

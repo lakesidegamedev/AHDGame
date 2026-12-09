@@ -12,7 +12,10 @@ import { formatBankMoney, formatRatePercent } from "@/components/banking/formatB
 
 import { CorporationLogo } from "@/components/corporation/CorporationLogo";
 import { Avatar } from "@/components/Avatar";
-import { CHARACTER_LOAN_SPREAD_PP, convertFaceBetweenCurrencies } from "@/lib/banking/lendingMath";
+import {
+  CHARACTER_LOAN_SPREAD_PP,
+  convertFaceBetweenCurrencies,
+} from "@/lib/banking/rules/lendingMath";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import type { BankCharterType } from "@/lib/db/types/bank";
@@ -405,6 +408,13 @@ export function PrivateBankRow({
               {estRateLabel} {formatRatePercent(estimatedRate)}
             </span>
           </span>
+        ) : bank.charterType === "investment" ? (
+          <span title="Investment charters lend to corporations only">
+            <span className="block font-mono text-body font-bold tabular-nums text-foreground">
+              {formatRatePercent(bank.lendingRatePercent)}
+            </span>
+            <span className="block text-body-sm text-muted">Corporate loans only</span>
+          </span>
         ) : (
           <span className="text-body-sm text-muted">Not offered</span>
         )}
@@ -435,6 +445,23 @@ export function PrivateBankRow({
               >
                 Borrow
               </button>
+            </>
+          ) : bank.charterType === "investment" && hasCharacter ? (
+            <>
+              <button
+                type="button"
+                onClick={onBorrow}
+                aria-label={`Apply for a corporate loan at ${bank.name}`}
+                className="rounded-lg bg-primary px-3 py-1.5 text-body-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                Borrow
+              </button>
+              <Link
+                href={bank.href}
+                className="rounded-lg border border-card-border px-3 py-1.5 text-body-sm font-semibold text-muted transition-colors hover:border-primary/40 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                View
+              </Link>
             </>
           ) : (
             <Link

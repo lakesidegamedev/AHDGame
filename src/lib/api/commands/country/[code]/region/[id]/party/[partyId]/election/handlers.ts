@@ -18,7 +18,7 @@ import type {
   StatePartyElectionPosition,
   StatePartyCandidate,
   StatePartyVote,
-} from "@/lib/db/types";
+} from "@/lib/db/types/statePartyElection";
 import {
   findPartyBySequentialId,
   getPartyIdString,

@@ -2,7 +2,7 @@
 
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useState } from "react";
-import type { LegislationType } from "@/lib/db/types";
+import type { LegislationType } from "@/lib/db/types/legislation";
 import type { WizardState } from "./types";
 import { POLICY_DOMAINS } from "./constants";
 import { Step1BasicInfo } from "./Step1BasicInfo";
@@ -14,7 +14,7 @@ import type {
   LegislationEffectTargetV2,
   DemographicTargeting,
   LegislationPolicyOption,
-} from "@/lib/db/types";
+} from "@/lib/db/types/legislation";
 
 interface LawTypeWithMeta extends LegislationType {
   source?: "seed" | "admin";

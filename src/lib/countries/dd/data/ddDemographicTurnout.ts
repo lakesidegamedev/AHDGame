@@ -1,4 +1,4 @@
-import type { StateDemographicTurnout } from "@/lib/db/types";
+import type { StateDemographicTurnout } from "@/lib/db/types/stateDemographicTurnout";
 
 /**
  * East Germany Land demographic turnout modifier seeds.

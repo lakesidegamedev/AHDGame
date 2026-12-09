@@ -366,9 +366,10 @@ describe("vote window and deadlines", () => {
       seat("seat-8", { occupantType: "player", characterId: "char-other" }),
     ];
     const meeting = nppMajorityMeeting(108);
+    // 2 hike vs 4 cut among NPPs: after chair votes hike (3-4), seat-8 can tie 4-4 (chair wins) or defeat 3-5.
     meeting.ballots = meeting.ballots.map((ballot, index) => ({
       ...ballot,
-      vote: index < 3 ? "hike" : "cut",
+      vote: index < 2 ? "hike" : "cut",
     }));
     const state = baseState({
       board,
@@ -385,6 +386,77 @@ describe("vote window and deadlines", () => {
     if (!decision.allowed) return;
     expect(decision.next.activeMeeting?.status).toBe("voting");
     expect(decision.transition.set.primeRate).toBeUndefined();
+  });
+
+  it("passes the chair's policy at deadline when all other player governors abstain", () => {
+    const board = [
+      playerChair(),
+      seat("seat-2", { occupantType: "player", characterId: "char-g2" }),
+      seat("seat-3", { occupantType: "player", characterId: "char-g3" }),
+      seat("seat-4", { occupantType: "player", characterId: "char-g4" }),
+      seat("seat-5", { occupantType: "player", characterId: "char-g5" }),
+      seat("seat-6", { occupantType: "player", characterId: "char-g6" }),
+      seat("seat-7", { occupantType: "player", characterId: "char-g7" }),
+    ];
+    const meeting: MeetingState = {
+      ...nppMajorityMeeting(108),
+      motion: "hold",
+      proposedDelta: 0,
+      ballots: [],
+    };
+    const tabled = decideGovernance(
+      baseState({ board, activeMeeting: meeting, lastMeetingTurn: 108 }),
+      { type: "set_motion", motion: "hike", delta: 0.5, countryId: "US" },
+      CHAIR,
+      clock(108)
+    );
+    expect(tabled.allowed).toBe(true);
+    if (!tabled.allowed) return;
+    // Still waits for other player governors until deadline.
+    const midWindow = turnStart(tabled.next, 109);
+    expect(midWindow.allowed).toBe(true);
+    if (!midWindow.allowed) return;
+    expect(midWindow.next.activeMeeting?.status).toBe("voting");
+
+    // At deadline, 6 no-shows abstain; chair's 1-0 motion passes.
+    const atDeadline = turnStart(midWindow.next, 132);
+    expect(atDeadline.allowed).toBe(true);
+    if (!atDeadline.allowed) return;
+    expect(atDeadline.next.activeMeeting).toBeNull();
+    expect(readResolvedMeeting(atDeadline.transition.set.meetingHistoryAppend)?.result).toBe(
+      "passed"
+    );
+    expect(atDeadline.next.primeRate).toBe(5.5);
+  });
+
+  it("fails the chair's motion when active opponents outvote the chair despite abstentions", () => {
+    const board = [
+      playerChair(),
+      seat("seat-2", { occupantType: "player", characterId: "char-g2" }),
+      seat("seat-3", { occupantType: "player", characterId: "char-g3" }),
+      seat("seat-4", { occupantType: "player", characterId: "char-g4" }),
+      seat("seat-5", { occupantType: "player", characterId: "char-g5" }),
+    ];
+    const meeting: MeetingState = {
+      ...nppMajorityMeeting(108),
+      motion: "hike",
+      proposedDelta: 0.5,
+      ballots: [
+        { seatId: "seat-1", vote: "hike", auto: false },
+        { seatId: "seat-2", vote: "hold", auto: false },
+        { seatId: "seat-3", vote: "cut", auto: false },
+      ],
+    };
+    const atDeadline = turnStart(
+      baseState({ board, activeMeeting: meeting, lastMeetingTurn: 108 }),
+      132
+    );
+    expect(atDeadline.allowed).toBe(true);
+    if (!atDeadline.allowed) return;
+    expect(readResolvedMeeting(atDeadline.transition.set.meetingHistoryAppend)?.result).toBe(
+      "failed"
+    );
+    expect(atDeadline.next.primeRate).toBe(5);
   });
 });
 
@@ -417,11 +489,8 @@ describe("ballots from vacated seats (ticket #1463)", () => {
 
   it("does not count a ballot left behind by a seat that is now vacant", () => {
     const meeting = splitMeeting();
-    // Four holds including the stale seat-3 ballot reach the 4-vote threshold
-    // for the 6 seated governors; dropping it leaves only 3 supporting votes.
-    meeting.ballots = meeting.ballots.map((b) =>
-      b.seatId === "seat-4" ? { ...b, vote: "hold" as const } : b
-    );
+    // Stale seat-3 hold gave a 3-2 edge over cut; dropping it leaves a 2-2 tie
+    // with the chair opposing, which fails.
     const board = usBoard().map((s) => (s.seatId === "seat-3" ? vacantSeat("seat-3") : s));
     const state = baseState({ board, activeMeeting: meeting, lastMeetingTurn: 75 });
     const decision = turnStart(state, 99);
@@ -832,7 +901,7 @@ describe("replay and grid", () => {
     const meeting = nppMajorityMeeting(108);
     meeting.ballots = meeting.ballots.map((ballot, index) => ({
       ...ballot,
-      vote: index < 3 ? "hike" : "cut",
+      vote: index < 2 ? "hike" : "cut",
     }));
     const state = baseState({ activeMeeting: meeting, lastMeetingTurn: 108 });
     const actor = {
@@ -1129,7 +1198,7 @@ describe("player chair sets the motion (ticket #1523)", () => {
   const open = (overrides: Partial<MeetingState> = {}) =>
     baseState({ activeMeeting: { ...nppMajorityMeeting(T), ...overrides } });
 
-  it("replaces the automatic motion with the chair's cut and keeps NPP ballots", () => {
+  it("replaces the automatic motion with the chair's cut, keeps NPP ballots, and records the chair's vote", () => {
     const d = decideGovernance(
       open(),
       { type: "set_motion", motion: "cut", delta: -0.5 },
@@ -1140,7 +1209,11 @@ describe("player chair sets the motion (ticket #1523)", () => {
     if (!d.allowed) return;
     expect(d.next.activeMeeting?.motion).toBe("cut");
     expect(d.next.activeMeeting?.proposedDelta).toBe(-0.5);
-    expect(d.next.activeMeeting?.ballots).toHaveLength(6);
+    expect(d.next.activeMeeting?.ballots).toHaveLength(7);
+    expect(d.next.activeMeeting?.ballots.find((b) => b.seatId === "seat-1")).toMatchObject({
+      vote: "cut",
+      auto: false,
+    });
     expect(d.transition.set.activeFomcMeeting).toMatchObject({
       motion: "cut",
       proposedDelta: -0.5,
@@ -1168,13 +1241,29 @@ describe("player chair sets the motion (ticket #1523)", () => {
     expect(d.allowed).toBe(false);
   });
 
-  it("refuses once a player has balloted", () => {
+  it("refuses once another player governor has balloted, while letting the chair revise before then", () => {
     const m = nppMajorityMeeting(T);
-    const state = open({
+    const chairOnly = open({
       ballots: [...m.ballots, { seatId: "seat-1", vote: "hike", auto: false }],
     });
+    const revised = decideGovernance(
+      chairOnly,
+      { type: "set_motion", motion: "cut", delta: -0.25 },
+      CHAIR,
+      clock(T)
+    );
+    expect(revised.allowed).toBe(true);
+    if (revised.allowed) {
+      expect(revised.next.activeMeeting?.ballots.find((b) => b.seatId === "seat-1")?.vote).toBe(
+        "cut"
+      );
+    }
+
+    const withOtherPlayer = open({
+      ballots: [...m.ballots, { seatId: "seat-2", vote: "hike", auto: false }],
+    });
     const d = decideGovernance(
-      state,
+      withOtherPlayer,
       { type: "set_motion", motion: "cut", delta: -0.25 },
       CHAIR,
       clock(T)
@@ -1248,20 +1337,17 @@ describe("player chair sets the motion (ticket #1523)", () => {
     );
     expect(set.allowed).toBe(true);
     if (!set.allowed) return;
-    const vote = decideGovernance(
-      set.next,
-      { type: "cast_ballot", seatId: "seat-1", vote: "hike" },
-      { kind: "governor", seatId: "seat-1", characterId: "char-chair", countryId: "US" },
-      clock(T + 1)
-    );
-    expect(vote.allowed).toBe(true);
-    if (vote.allowed)
+    const resolved = turnStart(set.next, T + 1);
+    expect(resolved.allowed).toBe(true);
+    if (resolved.allowed)
       expect(
-        vote.transition.events.some((e) => e.kind === "policy.rate_changed" && e.outcome === "ok")
+        resolved.transition.events.some(
+          (e) => e.kind === "policy.rate_changed" && e.outcome === "ok"
+        )
       ).toBe(true);
   });
 
-  it("offers the chair the motion control until a player ballots", () => {
+  it("offers the chair the motion control until another player ballots", () => {
     const actor: GovernanceActor = {
       kind: "chair",
       seatId: "seat-1",
@@ -1274,6 +1360,10 @@ describe("player chair sets the motion (ticket #1523)", () => {
     const m = nppMajorityMeeting(T);
     expect(
       motion(open({ ballots: [...m.ballots, { seatId: "seat-1", vote: "hike", auto: false }] }))
+        ?.allowed
+    ).toBe(true);
+    expect(
+      motion(open({ ballots: [...m.ballots, { seatId: "seat-2", vote: "hike", auto: false }] }))
         ?.allowed
     ).toBe(false);
     const other = allowedActionsFor(

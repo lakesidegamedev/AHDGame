@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useHydrated } from "@/hooks/useHydrated";
 
 interface BackButtonProps {
   /** Shown when no referrer detected (direct navigation). Hidden if null. */
@@ -28,30 +28,19 @@ export default function BackButton({
   iconOnly = false,
 }: BackButtonProps) {
   const router = useRouter();
-  const [label, setLabel] = useState<string | null>(null);
+  const hydrated = useHydrated();
+  if (!hydrated) return null;
 
-  useEffect(() => {
-    const ref = document.referrer;
-    if (ref && new URL(ref).origin === window.location.origin) {
-      const path = new URL(ref).pathname;
-      for (const { pattern, label: lbl } of ROUTE_LABELS) {
-        if (pattern.test(path)) {
-          // eslint-disable-next-line react-hooks/set-state-in-effect
-          setLabel(lbl);
-          return;
-        }
-      }
-      setLabel("Back");
-    } else if (fallbackLabel) {
-      setLabel(fallbackLabel);
-    }
-    // else stay null → hidden
-  }, [fallbackLabel]);
-
+  const referrer = document.referrer ? new URL(document.referrer) : null;
+  const sameOrigin = referrer?.origin === window.location.origin;
+  const label =
+    sameOrigin && referrer
+      ? (ROUTE_LABELS.find(({ pattern }) => pattern.test(referrer.pathname))?.label ?? "Back")
+      : fallbackLabel;
   if (!label) return null;
 
   const handleClick = () => {
-    if (document.referrer && new URL(document.referrer).origin === window.location.origin) {
+    if (sameOrigin) {
       router.back();
     } else if (fallbackHref) {
       router.push(fallbackHref);

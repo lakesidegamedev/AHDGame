@@ -24,6 +24,7 @@ import { loadBondQuote } from "@/lib/bonds/marketPool";
 import {
   corporateUnderwritingCapacityLocal,
   placeUnsoldBondUnits,
+  settlePlacementProceeds,
   planCorporateUnderwriting,
   planSovereignMonetization,
   planSovereignUnderwriting,
@@ -209,6 +210,9 @@ describe("placeUnsoldBondUnits", () => {
       cashLocal: 300_000,
       targetCashLocal: 100_000_000,
     });
+    db.collectionMocks.bondMarketPools.find.mockReturnValue({
+      toArray: async () => [{ _id: "USD", cashLocal: 300_000, targetCashLocal: 100_000_000 }],
+    });
     db.collectionMocks.bondMarketPools.findOneAndUpdate.mockResolvedValue({ cashLocal: 100_000 });
     vi.mocked(loadBondQuote).mockResolvedValue({ askPerUnit: 1_020 } as never);
     db.collectionMocks.bonds.updateOne.mockResolvedValue({ matchedCount: 1, modifiedCount: 1 });
@@ -216,6 +220,7 @@ describe("placeUnsoldBondUnits", () => {
     const result = await placeUnsoldBondUnits(db as unknown as Db, 600, new Date());
 
     expect(result.unitsPlaced).toBe(14);
+    expect(db.collectionMocks.bondMarketPools.find).toHaveBeenCalledTimes(1);
     expect(result.sovereignFaceByCountry.size).toBe(0);
     expect(db.collectionMocks.bonds.updateOne).toHaveBeenCalledWith(
       {
@@ -256,6 +261,9 @@ describe("placeUnsoldBondUnits", () => {
       }),
     });
     db.collectionMocks.bondMarketPools.findOne.mockResolvedValue({ cashLocal: 0 });
+    db.collectionMocks.bondMarketPools.find.mockReturnValue({
+      toArray: async () => [{ _id: "USD", cashLocal: 0 }],
+    });
     const result = await placeUnsoldBondUnits(db as unknown as Db, 1, new Date());
     expect(result.unitsPlaced).toBe(0);
     expect(db.collectionMocks.bonds.updateOne).not.toHaveBeenCalled();
@@ -287,6 +295,9 @@ describe("placeUnsoldBondUnits", () => {
       cashLocal: 150_000,
       targetCashLocal: 0,
     });
+    db.collectionMocks.bondMarketPools.find.mockReturnValue({
+      toArray: async () => [{ _id: "USD", cashLocal: 150_000, targetCashLocal: 0 }],
+    });
     db.collectionMocks.bondMarketPools.findOneAndUpdate.mockResolvedValue({ cashLocal: 100_000 });
     vi.mocked(loadBondQuote).mockResolvedValue({ askPerUnit: 1_020 } as never);
     db.collectionMocks.bonds.updateOne.mockResolvedValue({ matchedCount: 1, modifiedCount: 1 });
@@ -298,5 +309,59 @@ describe("placeUnsoldBondUnits", () => {
       cashPaid: 14_280,
       annualCoupon: 700,
     });
+  });
+});
+
+describe("settlePlacementProceeds", () => {
+  it("batches issuer credits while retaining each currency conversion and skipping absent issuers", async () => {
+    const db = createMockDb();
+    const ids = [new ObjectId(), new ObjectId(), new ObjectId(), new ObjectId()];
+    const corporations = db.collection("corporations");
+    corporations.find.mockReturnValue({
+      toArray: async () => [
+        { _id: ids[0], countryId: "US", liquidCurrencyCode: "USD" },
+        { _id: ids[1], countryId: "UK", liquidCurrencyCode: "GBP" },
+      ],
+    });
+    const now = new Date();
+    await settlePlacementProceeds(
+      db as unknown as Db,
+      {
+        bondsTouched: 4,
+        unitsPlaced: 4,
+        corporateProceedsByCorp: new Map([
+          [ids[0]!.toHexString(), { local: 200, currency: "GBP" }],
+          [ids[1]!.toHexString(), { local: 100, currency: "USD" }],
+          [ids[2]!.toHexString(), { local: 300, currency: "USD" }],
+          [ids[3]!.toHexString(), { local: 0, currency: "USD" }],
+        ]),
+        sovereignFaceByCountry: new Map(),
+      },
+      new Map([
+        ["USD", 1],
+        ["GBP", 2],
+      ]),
+      now
+    );
+    expect(corporations.find).toHaveBeenCalledExactlyOnceWith(
+      { _id: { $in: ids.slice(0, 3) } },
+      { projection: { liquidCurrencyCode: 1, countryId: 1 } }
+    );
+    expect(corporations.bulkWrite).toHaveBeenCalledExactlyOnceWith([
+      {
+        updateOne: {
+          filter: { _id: ids[0] },
+          update: { $inc: { liquidCapital: 100 }, $set: { updatedAt: now } },
+        },
+      },
+      {
+        updateOne: {
+          filter: { _id: ids[1] },
+          update: { $inc: { liquidCapital: 200 }, $set: { updatedAt: now } },
+        },
+      },
+    ]);
+    expect(corporations.findOne).not.toHaveBeenCalled();
+    expect(corporations.updateOne).not.toHaveBeenCalled();
   });
 });

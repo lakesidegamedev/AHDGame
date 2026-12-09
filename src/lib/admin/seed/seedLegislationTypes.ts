@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import { logWarning } from "@/lib/utils/errorLog";
-import type { LegislationType } from "@/lib/db/types";
+import type { LegislationType } from "@/lib/db/types/legislation";
 import { legislationTypes } from "@/lib/seeds/reference/legislationTypes";
 import { getProjectedPoliticalLegislationTypes } from "./seedPoliticalLegislation";
 import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";

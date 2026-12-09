@@ -1,13 +1,11 @@
 /**
- * Funded market price pace, applied to the published price itself.
+ * Funded market price pace and shock-responsive drift.
  *
- * The funded pace (gameConfig.producerPriceMaxMove / producerPriceMaxMultiplier)
- * bounds only the scarcity multiplier. The published price also carries the
- * supply/demand curve on top of it, so a lane with almost no supply could move
- * several times the configured pace in one turn and settle well above the
- * configured ceiling. This clamps the final price to the same pace: at most
- * `maxMove` away from last turn's price, and inside the multiplier band around
- * the nominal base.
+ * The funded pace (`gameConfig.producerPriceMaxMove` for published prices,
+ * `gameConfig.producerScarcityMaxMove` for scarcity memory, and
+ * `producerPriceMaxMultiplier` for the ceiling) keeps ordinary market noise
+ * sticky while letting genuine demand surges and supply shocks reprice faster
+ * without overshooting persistent scarcity memory.
  *
  * PURE: plain numbers in, plain number out.
  */
@@ -19,7 +17,14 @@ import {
 import { softCeiling } from "./rules/softCeiling";
 
 export interface FundedPricePace {
+  /** Largest per-turn move of published prices (global, national, reachable, state). */
   maxMove?: number;
+  /**
+   * Optional separate per-turn cap for scarcity multiplier memory. Decoupling
+   * this from `maxMove` lets spot prices react quickly to shocks without
+   * permanently ratcheting scarcity memory. Falls back to `maxMove`.
+   */
+  scarcityMaxMove?: number;
   maxMultiplier?: number;
   /** Soft ceiling (issue #5448): approach the ceiling gradually instead of pinning on it. */
   softCeiling?: boolean;

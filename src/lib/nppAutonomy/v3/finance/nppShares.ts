@@ -42,12 +42,13 @@ async function loadTradePool(
  */
 
 import type { Db, Filter, ObjectId } from "mongodb";
-import type { Corporation, NPP } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
+import type { NPP } from "@/lib/db/types/npp";
 import { creditSharesToNpp, debitSharesFromNpp } from "@/lib/corporations/shareholderOps";
 import { isOrderFlowPriceEligible } from "@/lib/corporations/marketExecution";
 import { equityPoolCurrency, loadEquityQuote, readEquityPool } from "@/lib/equities/marketPool";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import type { EquityMarketPool } from "@/lib/db/types";
+import type { EquityMarketPool } from "@/lib/db/types/equityMarketPool";
 import {
   applyFloatBuyCredit,
   onFloatSellCommitted,

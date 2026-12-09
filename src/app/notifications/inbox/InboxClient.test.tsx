@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { useInboxData } from "./useInboxData";
 import { InboxClient } from "./InboxClient";
-import type { InboxItem } from "@/lib/inbox";
+import type { InboxItem } from "@/lib/inbox/inboxItem";
 
 vi.mock("./useInboxData", () => ({ INBOX_NOTIFICATION_LIMIT: 100, useInboxData: vi.fn() }));
 vi.mock("@/hooks/useGameEvents", () => ({ useGameTurnStatus: () => ({ currentTurn: 12 }) }));

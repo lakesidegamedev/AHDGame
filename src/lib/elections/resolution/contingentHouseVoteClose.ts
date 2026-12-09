@@ -12,7 +12,9 @@
  */
 import { ObjectId } from "mongodb";
 import type { Db } from "@/lib/mongodb";
-import type { Election, ElectionCandidate, ElectionVoteTally, NPP } from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { createNotifications } from "@/lib/notifications";
 import { seatPresidentialExecutive } from "@/lib/elections/resolution/presidentExecutiveSeating";
 import { recordPresidentialTenure } from "@/lib/elections/resolution/presidentialTenureLedger";
@@ -277,7 +279,10 @@ async function takeBallot(
 
   const nameOf = (id: string) => tally.candidateNames?.[id] ?? id;
   if (winnerId) {
-    console.log(`[Turn] House vote ${election._id} closed: ${winnerId} elected president`);
+    logger.info("Turn", "House vote closed with president elected", {
+      electionId: String(election._id),
+      winnerId: String(winnerId),
+    });
     const claimed = (await tallies.findOne({ _id: tally._id })) as TallyWithVote | null;
     if (claimed) await seatHouseElectedPresident(db, election, claimed, now, currentTurn);
     await notifyHouseVoteClosed(db, election, vote, {
@@ -286,9 +291,10 @@ async function takeBallot(
       threshold: standings.threshold,
     }).catch((err) => logger.error("Turn", "House vote close notice failed", err));
   } else if (windowOver) {
-    console.log(
-      `[Turn] House vote ${election._id} closed with no majority; ${vote.actingPresidentName} keeps serving`
-    );
+    logger.info("Turn", "Acting president keeps serving after House vote closed with no majority", {
+      electionId: String(election._id),
+      actingPresidentName: vote.actingPresidentName,
+    });
     await notifyHouseVoteClosed(db, election, vote, {
       winnerName: null,
       delegations: 0,

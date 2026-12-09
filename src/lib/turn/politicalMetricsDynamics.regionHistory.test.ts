@@ -84,7 +84,9 @@ describe("processPoliticalMetricsDynamics — per-region history (#1322)", () =>
     ]) {
       db.collection(name);
     }
-    db.collectionMocks.politicalCabinetContribution.findOne = vi.fn().mockResolvedValue(null);
+    db.collectionMocks.politicalCabinetContribution.find = vi
+      .fn()
+      .mockImplementation(() => cursorOf([]));
   });
 
   /** Two UK regions, both at equilibrium unless `values` displaces them. */

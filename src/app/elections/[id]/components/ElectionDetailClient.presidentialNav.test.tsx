@@ -59,6 +59,9 @@ vi.mock("../blend/ResultsBlendView", () => ({
 vi.mock("./GeneralPhaseView", () => ({ GeneralPhaseView: () => null }));
 vi.mock("./ElectionScheduleCard", () => ({ ElectionScheduleCard: () => null }));
 vi.mock("./ElectionHeader", () => ({ ElectionHeader: () => null }));
+vi.mock("@/app/campaign-manager/components/PublicPositions", () => ({
+  PublicPositions: () => null,
+}));
 vi.mock("./AdminSection", () => ({ AdminSection: () => null }));
 vi.mock("./PrimaryMapPills", () => ({ PrimaryMapPills: () => null }));
 vi.mock("./PresidentialMapWithStateDetail", () => ({

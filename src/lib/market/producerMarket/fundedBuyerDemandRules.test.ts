@@ -61,6 +61,24 @@ describe("fundedBuyerDemandRows", () => {
   it("rejects an invalid unit scale", () => {
     expect(() => fundedBuyerDemandRows([], 0)).toThrow();
   });
+
+  it("excludes spilloverRequestedUnits from household requested while keeping delivered units", () => {
+    const rows = fundedBuyerDemandRows(
+      [
+        {
+          commodity: "food",
+          accountId: wallet("households"),
+          requestedUnits: 25,
+          deliveredUnits: 12,
+          spilloverRequestedUnits: 15,
+        },
+      ],
+      24
+    );
+    expect(rows).toEqual([
+      { commodity: "food", kind: "households", requested: 240, delivered: 288 },
+    ]);
+  });
 });
 
 describe("fundedBuyerSourceRows", () => {

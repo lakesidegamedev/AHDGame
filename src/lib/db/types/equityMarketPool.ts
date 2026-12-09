@@ -1,4 +1,4 @@
-import type { CurrencyCode } from "@/lib/constants/currencies";
+import type { CurrencyCode } from "@/lib/constants/currencyCodes";
 
 export const EQUITY_MARKET_POOLS_COLLECTION = "equityMarketPools";
 

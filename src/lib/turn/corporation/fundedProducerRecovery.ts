@@ -11,11 +11,9 @@ import { FISCAL_SCALE_STAGE } from "@/lib/budget/rules/fiscalScale";
 import { producerWalletId, type ProducerWalletScope } from "./producerWallets";
 import { publishHostState } from "./producerMarketPhase";
 import { stateAdvanceKey } from "./stateRunAdvance";
-import {
-  fundedReceiptOf,
-  producerMoveApplier,
-  type RunFundedProducerTurnStageContext as C,
-} from "./fundedProducerTurn";
+import { fundedReceiptOf } from "./fundedProducerReceipt";
+import { producerMoveApplier } from "./producerMoveApplier";
+import type { RunFundedProducerTurnStageContext as C } from "./fundedProducerTurn";
 import {
   publishFundedProducerTurn,
   type FundedPublicationContext as P,
@@ -26,6 +24,9 @@ export function snapshotFundedHost(context: P) {
     nextEquityDividendsInByCurrency,
     nextBondCouponsInByCurrency,
     nextHouseholdBankDepositByState,
+    nextDemandScaleRampByCountry,
+    nextDemandScaleRampShadowByCountry,
+    demandScaleRampTelemetry,
   } = context.demand;
   return {
     version: 1 as const,
@@ -39,6 +40,7 @@ export function snapshotFundedHost(context: P) {
     backgroundWarnings: context.background.warnings,
     stateAdvances: [...context.stateAdvances],
     treasuryFunded: context.treasuryFunded ? [...context.treasuryFunded] : null,
+    statePublicFunded: context.statePublicFunded ? [...context.statePublicFunded] : null,
     openingShareByCountry: context.openingShareByCountry
       ? [...context.openingShareByCountry]
       : null,
@@ -75,7 +77,20 @@ export function snapshotFundedHost(context: P) {
       ...(Object.keys(nextHouseholdBankDepositByState ?? {}).length > 0
         ? { nextHouseholdBankDepositByState }
         : {}),
+      ...(Object.keys(nextDemandScaleRampByCountry ?? {}).length > 0
+        ? { nextDemandScaleRampByCountry }
+        : {}),
+      ...(Object.keys(nextDemandScaleRampShadowByCountry ?? {}).length > 0
+        ? { nextDemandScaleRampShadowByCountry }
+        : {}),
+      ...(Object.keys(demandScaleRampTelemetry ?? {}).length > 0
+        ? { demandScaleRampTelemetry }
+        : {}),
       funding: context.demand.funding.map((f) => ({ countryId: f.countryId })),
+      stateTransportFunding: (context.demand.stateTransportFunding ?? []).map((s) => ({
+        countryId: s.countryId,
+        stateId: s.stateId,
+      })),
       investmentFunding: context.demand.investmentFunding.map((f) => ({ countryId: f.countryId })),
     },
   };
@@ -127,10 +142,21 @@ function restore(snapshot: Snapshot, db: Db, input: Input): P {
       ? new Map(snapshot.openingShareByCountry)
       : undefined,
     treasuryFunded: snapshot.treasuryFunded ? new Map(snapshot.treasuryFunded) : null,
+    statePublicFunded: snapshot.statePublicFunded ? new Map(snapshot.statePublicFunded) : null,
     tariffCollector: new Map(snapshot.tariffCollector),
     corpById: new Map(input.lookups.corporations.map((c) => [String(c._id), c])),
     rateOf,
     publicWallet: (c) => wallet("publicBuyer", c),
+    statePublicWallet: (c, s) => {
+      const currency = countryCurrency.get(c);
+      if (!currency) throw new Error("Missing frozen producer budget currency");
+      return producerWalletId(input.worldEpoch, {
+        kind: "publicBuyer",
+        countryId: c,
+        stateId: s,
+        currency,
+      });
+    },
     investmentWallet: (c) => wallet("investmentBuyer", c),
     apply: producerMoveApplier(db, input.turn),
     fundedReceiptOf,
@@ -234,7 +260,9 @@ async function legacySnapshot(db: Db, input: Input, resumed: Resumed): Promise<S
       });
   }
   const fund = (kind: ProducerWalletScope["kind"]) =>
-    [...scopes.values()].filter((s) => s.kind === kind).map((s) => ({ countryId: s.countryId }));
+    [...scopes.values()]
+      .filter((s) => s.kind === kind && !s.stateId)
+      .map((s) => ({ countryId: s.countryId }));
   return {
     version: 1,
     openingTurn: Math.min(input.turn - 1, ...resumed.targets.map((t) => t.capacity.completedTurn)),
@@ -253,6 +281,7 @@ async function legacySnapshot(db: Db, input: Input, resumed: Resumed): Promise<S
             { budgetId: String(b._id), cashLocal: 0, scale: 1, bookPrimaryPerTurn: 0 },
           ])
         : null,
+    statePublicFunded: null,
     openingShareByCountry: null,
     shortageOn: (input.env.shortageGrowthStage ?? 0) >= 1,
     carryShare: input.env.publicCarryShare ?? 0,
@@ -281,6 +310,7 @@ async function legacySnapshot(db: Db, input: Input, resumed: Resumed): Promise<S
       householdSource: null,
       newHouseholdIncome: undefined,
       funding: fund("publicBuyer"),
+      stateTransportFunding: [],
       investmentFunding: fund("investmentBuyer"),
     },
   };

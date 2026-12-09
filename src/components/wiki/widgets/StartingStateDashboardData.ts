@@ -4,23 +4,24 @@ import { COMMODITY_UNITS, EXTRACTABLE_RESOURCES } from "@/lib/constants/commodit
 import { type CountryId, isParliamentarySystem } from "@/lib/constants/countriesCore";
 import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import type { PartySeed } from "@/lib/seeds/reference/politicalParties";
 import { politicalParties } from "@/lib/seeds/reference/politicalParties";
 import { STATE_RESOURCE_CAPACITY } from "@/lib/seeds/reference/stateResourceCapacity";
-import { states } from "@/lib/seeds/reference/states";
-import { ukParties } from "@/lib/seeds/uk/ukParties";
-import { ukRegions } from "@/lib/seeds/uk/ukRegions";
-import { deParties } from "@/lib/seeds/de/deParties";
-import { deRegions } from "@/lib/seeds/de/deRegions";
+import { states } from "@/lib/countries/us/data/usStates";
+import { ukParties } from "@/lib/countries/uk/data/ukParties";
+import { ukRegions } from "@/lib/countries/uk/data/ukRegions";
+import { deParties } from "@/lib/countries/de/data/deParties";
+import { deRegions } from "@/lib/countries/de/data/deRegions";
 import { jpParties } from "@/lib/countries/jp/data/jpParties";
 import { jpRegions } from "@/lib/countries/jp/data/jpRegions";
-import { brParties } from "@/lib/seeds/br/brParties";
-import { brRegions } from "@/lib/seeds/br/brRegions";
-import { cnParties } from "@/lib/seeds/cn/cnParties";
-import { cnRegions } from "@/lib/seeds/cn/cnRegions";
-import { ieParties } from "@/lib/seeds/ie/ieParties";
-import { ieRegions } from "@/lib/seeds/ie/ieRegions";
+import { brParties } from "@/lib/countries/br/data/brParties";
+import { brRegions } from "@/lib/countries/br/data/brRegions";
+import { cnParties } from "@/lib/countries/cn/data/cnParties";
+import { cnRegions } from "@/lib/countries/cn/data/cnRegions";
+import { ieParties } from "@/lib/countries/ie/data/ieParties";
+import { ieRegions } from "@/lib/countries/ie/data/ieRegions";
+import { formatMoney as formatUiMoney } from "@/lib/ui/numbers";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 
 export type StartingCountryId = Exclude<
@@ -85,10 +86,7 @@ export interface CountryStartingStateCopy {
 
 export const COUNTRY_ORDER: StartingCountryId[] = ["US", "UK", "DE", "JP", "BR", "CN", "IE"];
 
-// 2019-scenario party rosters. Filters out 1991-only defaults (UUP, PDS,
-// JSP, DSP) that wouldn't be seeded under the 2019-default preset — keeps
-// the "default parties" count and treasury totals honest about what a
-// 2019 new world actually creates.
+// Match the party roster seeded by the default starting preset.
 function filterFor2019(seeds: readonly PartySeed[]): readonly PartySeed[] {
   return seeds.filter((s) => !s.validForPresets || s.validForPresets.includes("2019-default"));
 }
@@ -337,21 +335,22 @@ export const COUNTRY_COPY: Record<StartingCountryId, CountryStartingStateCopy> =
 };
 
 export function formatMoney(value: number): string {
-  if (value >= 1_000_000) {
-    const millions = value / 1_000_000;
-    return `$${Number.isInteger(millions) ? millions.toFixed(0) : millions.toFixed(1)}M`;
-  }
-  return `$${Math.round(value / 1_000)}K`;
+  return formatUiMoney(value, { compact: true });
 }
 
 export function formatCompactCurrency(value: number, currencyCode: CurrencyCode): string {
-  return new Intl.NumberFormat("en-US", {
+  const formatter = new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: currencyCode,
     currencyDisplay: "narrowSymbol",
     notation: "compact",
-    maximumFractionDigits: value >= 1_000_000_000_000 ? 1 : 0,
-  }).format(value);
+    maximumFractionDigits: Math.abs(value) >= 1_000_000_000_000 ? 1 : 0,
+  });
+  if (!Number.isFinite(value)) {
+    const symbol = formatter.formatToParts(0).find((part) => part.type === "currency")?.value;
+    return formatUiMoney(value, { symbol });
+  }
+  return formatter.format(Math.abs(value) < 0.5 ? 0 : value);
 }
 
 export function formatCompactNumber(value: number): string {

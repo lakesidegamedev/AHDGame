@@ -6,8 +6,8 @@
  */
 import { ObjectId, type Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { PoliticalParty } from "@/lib/db/types";
-import type { PurgeEvent, PurgeSeverity } from "@/lib/turn/rulingPartyPriorities";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { PurgeEvent, PurgeSeverity } from "@/lib/onePartyState/rulingPartyPriorities";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { rulingPartyPurgeEventsCollection } from "@/lib/db/repositories/rulingPartyPurgeEvents";
 

@@ -8,7 +8,13 @@ import {
   CEO_SALARY_MAX_REVENUE_MULTIPLE,
   CORP_OVERHEAD_MAX_REVENUE_MULTIPLE,
 } from "@/lib/constants/corporations";
-import type { CorporationDetail, Financials, SectorDetail } from "./CorporationPageTypes";
+import type {
+  CorpTabId,
+  CorporationDetail,
+  Financials,
+  SectorDetail,
+} from "./CorporationPageTypes";
+import { AutopilotCard } from "./AutopilotCard";
 import CeoBudgetPanel from "./ceo/CeoBudgetPanel";
 import CeoCapitalPanel from "./ceo/CeoCapitalPanel";
 import CeoGovernancePanel from "./ceo/CeoGovernancePanel";
@@ -32,6 +38,8 @@ interface CeoOfficeTabProps {
   myCashOnHand: number;
   /** CEO's per-currency personal liquid balances (Fund company modal). */
   myCurrencyBalances?: Partial<Record<string, number>>;
+  /** Switches to the tab named by an autopilot advisory. */
+  onTabChange?: (tab: CorpTabId) => void;
 }
 
 async function postJson(
@@ -47,17 +55,10 @@ async function postJson(
   return { ok: res.ok, data };
 }
 
-const SECTION_LINKS = [
-  { href: "#ceo-budget", label: "Budget" },
-  { href: "#ceo-internal-supply", label: "Internal supply" },
-  { href: "#ceo-operations", label: "Operations" },
-  { href: "#ceo-governance", label: "Governance" },
-] as const;
-
 /**
- * The CEO's console: budget statement and money levers side by side, every
- * holding's operating levers in one table, then governance as a list. One
- * page, no sub-tabs, so the whole job is a scroll rather than a hunt.
+ * The CEO's console: budget statement and money levers side by side, autopilot,
+ * compact internal supply policy, every holding's operating levers in one table,
+ * industrial relations, then governance at the bottom.
  */
 export default function CeoOfficeTab({
   corporation,
@@ -68,6 +69,7 @@ export default function CeoOfficeTab({
   onRefresh,
   myCashOnHand,
   myCurrencyBalances,
+  onTabChange,
 }: CeoOfficeTabProps) {
   const [s, set] = useCeoOfficeState(corporation);
 
@@ -186,11 +188,12 @@ export default function CeoOfficeTab({
     }
   }
 
-  /** Atomic bulk set for one sector type, or every type when sectorType is null, in one country. */
+  /** Atomic bulk set for one scope or an explicit list of selected sectors. */
   async function handleBulkOperations(
-    countryId: string,
+    countryId: string | null,
     sectorType: OperatingSectorType | null,
     body: {
+      sectorIds?: string[];
       targetGrowthRate?: number;
       productionPolicy?: number; // pragma: allowlist secret
       pricingPosture?: number | null;
@@ -201,7 +204,7 @@ export default function CeoOfficeTab({
   ): Promise<BulkOperationsResult> {
     try {
       const { ok, data } = await postJson(`/api/corporations/${corpId}/sectors/bulk`, {
-        countryId,
+        ...(countryId ? { countryId } : {}),
         ...(sectorType ? { sectorType } : {}),
         ...body,
       });
@@ -222,23 +225,12 @@ export default function CeoOfficeTab({
   return (
     <div className="space-y-8">
       <GroupSupplyOffice corpId={corpId} />
-      <nav
-        aria-label="CEO Office sections"
-        className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body-sm text-muted"
-      >
-        <span className="font-medium text-foreground">CEO Office</span>
-        {SECTION_LINKS.map((link) => (
-          <a
-            key={link.href}
-            href={link.href}
-            className="inline-flex h-7 items-center rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border px-2.5 hover:bg-card-elevated hover:text-foreground"
-          >
-            {link.label}
-          </a>
-        ))}
-        <InlineStatus message={s.actionError} tone="error" />
-        <InlineStatus message={s.actionSuccess} tone="success" />
-      </nav>
+      {(s.actionError || s.actionSuccess) && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body-sm">
+          <InlineStatus message={s.actionError} tone="error" />
+          <InlineStatus message={s.actionSuccess} tone="success" />
+        </div>
+      )}
 
       <div className="grid gap-x-8 gap-y-6 xl:grid-cols-[minmax(0,1fr)_320px]">
         <CeoBudgetPanel
@@ -283,7 +275,19 @@ export default function CeoOfficeTab({
         />
       </div>
 
-      <InternalSupplyPanel key={corpId} corpId={corpId} />
+      <AutopilotCard
+        corporation={corporation}
+        corpId={corpId}
+        onTabChange={onTabChange ?? (() => undefined)}
+        onRefresh={onRefresh}
+      />
+
+      <InternalSupplyPanel
+        key={corpId}
+        corpId={corpId}
+        section="policy"
+        onOpenFlows={onTabChange ? () => onTabChange("commodities") : undefined}
+      />
 
       <CeoOperationsTable
         corporation={corporation}
@@ -293,7 +297,7 @@ export default function CeoOfficeTab({
           sectorLever(sectorId, "policy", { productionPolicy })
         }
         onSetPricing={(sectorId, pricingPosture) =>
-          sectorLever(sectorId, "pricing", { pricingPosture })
+          sectorLever(sectorId, "pricing", { pricingPosture, pricingMode: "market" })
         }
         onSetWage={(sectorId, wageLevel) => sectorLever(sectorId, "wage", { wageLevel })}
         onBulkOperations={handleBulkOperations}

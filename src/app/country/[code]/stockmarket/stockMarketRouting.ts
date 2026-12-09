@@ -1,4 +1,4 @@
-import { ALL_EXCHANGES } from "@/lib/constants/exchangeRegistry";
+import { ALL_EXCHANGES } from "@/lib/constants/exchangeRegistryTables";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { getCountryDisplayName } from "@/lib/country/countryDisplayNames";
 

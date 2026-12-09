@@ -17,6 +17,16 @@ describe("wiki explains what players kept asking about", () => {
     expect(nationalMetricsContent).toContain("provisional");
     expect(nationalMetricsContent).toContain("domain score");
   });
+  it("describes corporate hiring per turn and explains the matching limit", () => {
+    const hiring = nationalMetricsContent
+      .split("\n")
+      .find((line) => line.includes("Hiring takes time"));
+    expect(hiring).toContain("about three quarters");
+    expect(hiring).toContain("each turn");
+    expect(hiring).toContain("enough jobseekers can be matched");
+    expect(hiring).toContain("about 24 turns");
+    expect(hiring).not.toContain("half a turn");
+  });
   it("names the accounting unit symbol", () => {
     expect(currencyExchangeContent).toContain("₳");
   });

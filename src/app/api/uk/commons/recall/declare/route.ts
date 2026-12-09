@@ -7,7 +7,7 @@ import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { parseJsonBody } from "@/lib/api/validate";
-import { getUkRecallPetitionsCollection } from "@/lib/db/collections/ukByElection";
+import { getUkRecallPetitionsCollection } from "@/lib/countries/uk/db/ukByElection";
 import { addRecallDeclaration } from "@/lib/countries/uk/elections/recallPetitionShell";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 

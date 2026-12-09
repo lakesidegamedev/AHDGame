@@ -1,5 +1,5 @@
 import { getDb } from "@/lib/mongodb";
-import type { WikiPage } from "@/lib/db/types";
+import type { WikiPage } from "@/lib/db/types/wikiPage";
 import { gameStartingStateContent } from "@/lib/seeds/wiki/content/gameStartingState";
 import { cabinetGuideContent } from "@/lib/seeds/wiki/content/cabinetGuide";
 import { plantsCorpGuideContent } from "@/lib/seeds/wiki/content/plantsCorpGuide";

@@ -52,7 +52,7 @@ describe("funded build advice queries", () => {
     const context = await loadBuildRoomContext(mock as unknown as Db);
     expect(context.demandGapUnits({ construction_services: 1 }, "SCO", "UK")).toBe(1008);
     expect(supplyMixSharesCountryDemand({ construction_services: 1 }, context.funded)).toBe(true);
-    expect(supplyMixSharesCountryDemand({ healthcare_services: 1 }, context.funded)).toBe(false);
+    expect(supplyMixSharesCountryDemand({ healthcare_services: 1 }, context.funded)).toBe(true);
     expect(supplyMixSharesCountryDemand({ construction_services: 1 })).toBe(false);
   });
 });

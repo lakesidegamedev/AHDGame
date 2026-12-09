@@ -4,6 +4,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { Character, GameConfig } from "@/lib/db/types";
+const settlementPhases = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/mongodb", () => ({
   getDb: vi.fn(),
@@ -312,6 +313,8 @@ describe("processActionRefresh", () => {
     await runRefresh(processActionRefresh, [char], config, new Date());
 
     expect(mockBulkWrite).toHaveBeenCalledTimes(1);
+    expect(mockBulkWrite.mock.calls[0]?.[1]).toEqual({ ordered: false });
+    expect(settlementPhases.mock.calls).toEqual([["actor-stat-refresh", undefined]]);
     const [ops] = mockBulkWrite.mock.calls[0] as [BulkOp[]];
     expect(ops).toHaveLength(2);
     const grantOp = actionsGrantOp(ops, "char1");
@@ -337,7 +340,7 @@ describe("processActionRefresh", () => {
   });
 
   it("grants personal AP from live actions even if the snapshot balance was spent mid-turn", async () => {
-    // Refs #4457: optimistic filter on snapshotted actions let a mid-turn spend
+    // An optimistic filter on snapshotted actions would let a mid-turn spend
     // cancel the whole refresh; party bonus still landed via a live $actions pipeline.
     const { processActionRefresh } = await import("./actionRefresh");
     const char: Character = {
@@ -418,7 +421,7 @@ describe("processActionRefresh", () => {
     expect(applyActionsPipeline(actionsGrantOp(ops), 105)).toBe(105);
   });
 
-  it("logs the personal grant in the same pipeline stage as the actions update (Refs #4649)", async () => {
+  it("logs the personal grant in the same pipeline stage as the actions update", async () => {
     gameStateRow = { currentTurn: 321 };
     const now = new Date("2026-10-20T16:00:00Z");
     const { processActionRefresh } = await import("./actionRefresh");
@@ -684,7 +687,7 @@ describe("processActionRefresh", () => {
     expect(applyActionsPipeline(actionsGrantOp(ops), 0)).toBe(7);
   });
 
-  it("grants the Justice NI bonus (#3598) on top of an elected-office NI bonus, stacked like the chair bonus", async () => {
+  it("grants the Justice NI bonus on top of an elected-office NI bonus, stacked like the chair bonus", async () => {
     // A seated Justice is stored on supremeCourtSeats.justiceCharacterId, not
     // character.currentOffice - mirrors the central bank chair bonus stacking
     // pattern above, not the chairRows one (different collection/field).
@@ -731,7 +734,7 @@ describe("processActionRefresh", () => {
   });
 
   it("stacks the cabinet bonus on the legislative seat for a cabinet minister", async () => {
-    // Bug #0758: a DE minister's currentOffice is overwritten to
+    // A DE minister's currentOffice is set to
     // parliamentaryCabinet on appointment, but they still hold their bundestag
     // seat in electedOfficials. The office bonus must be seat + cabinet, not 0.
     const { processActionRefresh } = await import("./actionRefresh");
@@ -972,9 +975,9 @@ describe("processActionRefresh", () => {
     const byId = Object.fromEntries(
       nppOps.map((op) => [op.updateOne.filter._id, op.updateOne.update.$set])
     );
-    expect(byId.nppOnFloor.politicalInfluence).toBe(10);
+    expect(byId.nppOnFloor).toBeUndefined();
     expect(byId.nppAbove.politicalInfluence).toBeCloseTo(30 - 30 * 0.0075, 5);
-    expect(byId.nppShell.politicalInfluence).toBe(1);
+    expect(byId.nppShell).toBeUndefined();
   });
 
   it("applies the government approval drain to an NPP head of government", async () => {
@@ -1107,7 +1110,7 @@ describe("processActionRefresh", () => {
     );
   });
 
-  it("grants a DD Volkskammer deputy the same seat generation a US member gets (ticket #974)", async () => {
+  it("grants a DD Volkskammer deputy the same seat generation a US member gets", async () => {
     const { processActionRefresh } = await import("./actionRefresh");
     // The live gameConfig map has no key for any non-US-vocabulary office, so
     // the registry fallback is what has to supply the bonus here.
@@ -1148,7 +1151,9 @@ describe("processActionRefresh", () => {
 
     await runRefresh(processActionRefresh, [deputy, rep], config, new Date());
 
-    const [ops] = mockBulkWrite.mock.calls[0] as [BulkOp[]];
+    const [ops] = mockBulkWrite.mock.calls.find(([writes]) =>
+      (writes as BulkOp[]).some((write) => isPipelineUpdate(write.updateOne.update))
+    ) as [BulkOp[]];
     // 5 + 4 base + 1 seat bonus - identical to the US representative.
     expect(applyActionsPipeline(actionsGrantOp(ops, "ddDeputy"), 5)).toBe(10);
     expect(applyActionsPipeline(actionsGrantOp(ops, "usRep"), 5)).toBe(10);
@@ -1339,8 +1344,12 @@ describe("processActionRefresh", () => {
 vi.mock("./withTurnValueSettlement", () => ({
   withTurnValueSettlement: async (
     db: unknown,
-    _phase: string,
+    phase: string,
     _turn: number,
-    work: (db: unknown) => unknown
-  ) => work(db),
+    work: (db: unknown) => unknown,
+    identity?: { sourceKey: string }
+  ) => {
+    settlementPhases(phase, identity?.sourceKey);
+    return work(db);
+  },
 }));

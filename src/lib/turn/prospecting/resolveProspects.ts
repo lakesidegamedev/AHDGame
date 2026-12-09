@@ -30,6 +30,12 @@ import {
 } from "@/lib/constants/prospecting";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { governmentTendersCollection } from "@/lib/db/repositories/governmentTenders";
+import { computeProspectCapacityGain } from "@/lib/extraction/rules/extractionRebalance";
+import {
+  getSeededStateResources,
+  loadSlidingDepositRuntimeInputs,
+} from "@/lib/extraction/slidingDepositContext";
+import { loadWorldPreset } from "@/lib/currency/gdpAnchorRate";
 
 export interface ResolveProspectsResult {
   surveysResolved: number;
@@ -71,10 +77,12 @@ export async function resolveProspects(
    * `prospectEraScaling`. Omitted/null (era clock off) = neutral, so an existing
    * world resolves exactly as before.
    */
-  year: number | null = null
+  year: number | null = null,
+  options?: { extractionRebalanceShare?: number }
 ): Promise<ResolveProspectsResult> {
   return withTurnValueSettlement(db, "prospecting-resolution", turn, async (db) => {
     const era = prospectEraScaling(year);
+    const rebalanceShare = options?.extractionRebalanceShare ?? 0;
     const surveysCol = await getProspectingSurveysCollection(db);
     const dueSurveys = await surveysCol
       .find({ status: "active", completesTurn: { $lte: turn } })
@@ -111,6 +119,11 @@ export async function resolveProspects(
 
     // stateId|countryId → resource → accumulated $inc (stack multiple wins in the
     // same state before writing to avoid $inc op collisions).
+    const slidingPreset = rebalanceShare > 0 ? await loadWorldPreset(db).catch(() => "") : "";
+    const slidingRuntime =
+      rebalanceShare > 0
+        ? await loadSlidingDepositRuntimeInputs(db, slidingPreset).catch(() => null)
+        : null;
     const capIncByKey = new Map<string, Record<string, number>>();
     const surveyBulk: AnyBulkWriteOperation<ProspectingSurvey>[] = [];
     const notifications: NotificationInput[] = [];
@@ -131,20 +144,42 @@ export async function resolveProspects(
       const success = rng() < chance;
 
       let capacityGained = 0;
+      let displayCapacityGained = 0;
       if (success) {
         const key = `${survey.stateId}|${survey.countryId}`;
         const currentCap = capByKey.get(key)?.resources?.[survey.resource] ?? 0;
         if (currentCap > 0) {
-          const yieldFraction =
-            (PROSPECT_YIELD_MIN + rng() * (PROSPECT_YIELD_MAX - PROSPECT_YIELD_MIN)) * era.yield;
+          const yieldRoll = rng();
           const rdMult = isCorp ? prospectCorpRdMult(rdScore) : PROSPECT_GOVT_RD_MULT;
-          const rawGain = currentCap * yieldFraction * rdMult;
-          // The cap scales with the era too. Without this, a strong corp in 1953
-          // (rdMult up to 2× on a 1.6× era yield) clips at the modern 20% ceiling
-          // and the era bonus is silently erased for exactly the players most
-          // able to earn it.
-          const maxGain = currentCap * PROSPECT_MAX_GAIN_FRACTION * era.yield;
-          capacityGained = Math.round(Math.min(rawGain, maxGain));
+          if (rebalanceShare > 0) {
+            const seededResources = getSeededStateResources(
+              survey.countryId,
+              survey.stateId,
+              slidingPreset
+            );
+            const seededCap = seededResources?.[survey.resource] ?? currentCap;
+            const gain = computeProspectCapacityGain({
+              storedCapacity: currentCap,
+              seededCapacity: seededCap,
+              resource: survey.resource,
+              rdMult,
+              eraYield: era.yield,
+              yieldRoll,
+              rebalanceShare,
+              econScale: slidingRuntime?.econScaleByCountry.get(survey.countryId) ?? 0,
+              marketHeatMultiplier: slidingRuntime?.marketHeatByResource[survey.resource],
+            });
+            capacityGained = gain.storedGain;
+            displayCapacityGained = gain.effectiveGain;
+          } else {
+            const yieldFraction =
+              (PROSPECT_YIELD_MIN + yieldRoll * (PROSPECT_YIELD_MAX - PROSPECT_YIELD_MIN)) *
+              era.yield;
+            const rawGain = currentCap * yieldFraction * rdMult;
+            const maxGain = currentCap * PROSPECT_MAX_GAIN_FRACTION * era.yield;
+            capacityGained = Math.round(Math.min(rawGain, maxGain));
+            displayCapacityGained = capacityGained;
+          }
         }
         if (capacityGained > 0) {
           const inc = capIncByKey.get(key) ?? {};
@@ -178,7 +213,7 @@ export async function resolveProspects(
 
       const recipient = resolveRecipientUserId(survey, corpById);
       const notification = recipient
-        ? buildNotification(survey, success, capacityGained, recipient)
+        ? buildNotification(survey, success, displayCapacityGained, recipient)
         : undefined;
       if (notification) notifications.push(notification);
       if (isCorp && survey.corporationId && capacityGained > 0) {
@@ -345,7 +380,7 @@ function buildNotification(
       userId,
       type: "prospect_succeeded",
       title: "Geological Survey Succeeded",
-      message: `The ${COMMODITY_LABELS[survey.resource] ?? survey.resource} survey in ${getStateDisplayName(survey.countryId, survey.stateId)} struck new deposits, adding ${capacityGained.toLocaleString()} units per turn of extractable capacity.`,
+      message: `The ${COMMODITY_LABELS[survey.resource] ?? survey.resource} survey in ${getStateDisplayName(survey.countryId, survey.stateId)} struck new deposits, adding ${capacityGained.toLocaleString()} units per day of extractable capacity.`,
       metadata,
     };
   }

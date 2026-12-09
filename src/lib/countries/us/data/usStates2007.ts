@@ -12,7 +12,7 @@
  * states; DC = 0. stateSenateSeats/region are era-invariant (copied convention).
  * National anchors: US 2007 pop ≈ 301.2M; nominal GDP ≈ $14.45T.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const states2007: State[] = [
   // Northeast

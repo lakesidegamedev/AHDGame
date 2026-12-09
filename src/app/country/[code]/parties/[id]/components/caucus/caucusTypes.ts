@@ -71,6 +71,7 @@ export interface RecruitableNppOption {
 }
 
 export interface RecruitableNppResponse {
+  cooldownTurnsRemaining: number;
   items: RecruitableNppOption[];
   cooldownUntil: string | null;
 }

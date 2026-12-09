@@ -2,15 +2,11 @@ import type { CountryId } from "@/lib/constants/countries";
 import { oneRowPerTurn } from "@/lib/elections/rules/turnSlice";
 import type { Db, Filter } from "mongodb";
 import { ObjectId } from "mongodb";
-import type {
-  Election,
-  ElectionCandidate,
-  ElectionVoteTally,
-  PoliticalParty,
-  Character,
-  NPP,
-  PrimarySnapshot,
-} from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { NPP } from "@/lib/db/types/npp";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { computeElectionPhase } from "@/lib/elections/phases";
 import { getGameTime, type GameTimeContext } from "@/lib/time/gameTime";
 import { charactersCollection } from "@/lib/db/repositories/characters";
@@ -20,8 +16,9 @@ import { electionsCollection } from "@/lib/db/repositories/elections";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import { electionVoteTalliesCollection } from "@/lib/db/repositories/electionVoteTallies";
 import { primarySnapshotsCollection } from "@/lib/db/repositories/primarySnapshots";
+import { runtimeConfig } from "@/lib/config/runtime";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://ahousedividedgame.com";
+const BASE_URL = runtimeConfig.publicBaseUrlOrDefault();
 
 /**
  * The phase a race is actually in. `Election.status` cannot answer this — it is
@@ -448,7 +445,7 @@ export async function queryElectionDetail(db: Db, electionId: string) {
       ? await politicalPartiesCollection(db)
           .find({
             sequentialId: { $in: partySeqIds },
-            countryId: (election as unknown as Record<string, unknown>).countryId ?? "US",
+            countryId: election.countryId ?? "US",
           } as Filter<PoliticalParty>)
           .toArray()
       : [];
@@ -523,8 +520,10 @@ export async function queryElectionDetail(db: Db, electionId: string) {
       electionType: election.electionType,
       state: election.state,
       stateName:
-        ((election as unknown as Record<string, unknown>).stateName as string) ?? election.state,
-      countryId: ((election as unknown as Record<string, unknown>).countryId as string) ?? null,
+        "stateName" in election && typeof election.stateName === "string"
+          ? election.stateName
+          : election.state,
+      countryId: election.countryId ?? null,
       cycle: election.cycle,
       status: election.status,
       phase,

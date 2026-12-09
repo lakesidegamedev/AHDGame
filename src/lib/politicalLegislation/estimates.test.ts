@@ -1,8 +1,8 @@
 import type { Db } from "mongodb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
-import { UK_LAWS } from "./laws/ukLaws";
-import { US_STATE_TAX_LAWS } from "./laws/usStateTaxLaws";
+import { UK_LAWS } from "../countries/uk/data/ukLaws";
+import { US_STATE_TAX_LAWS } from "@/lib/countries/us/data/usStateTaxLaws";
 import { attachPoliticalLegislationEstimates } from "./estimates";
 import { projectLawToLegislationType } from "./project";
 import { getCatalog } from "./catalog";
@@ -101,7 +101,19 @@ describe("attachPoliticalLegislationEstimates", () => {
   });
 
   it("passes legacy docs and legacy countries through untouched", async () => {
-    const legacy = { _id: "jp_old_law", policyOptions: [{ id: "a" }] };
+    const legacy = {
+      _id: "jp_old_law",
+      policyOptions: [
+        {
+          id: "a",
+          name: "Option A",
+          stance: "center" as const,
+          effectDirection: 0 as const,
+          economic: 0,
+          social: 0,
+        },
+      ],
+    };
     const sameDocs = await attachPoliticalLegislationEstimates(
       db as unknown as Db,
       [legacy],

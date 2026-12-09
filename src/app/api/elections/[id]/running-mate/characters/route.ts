@@ -8,13 +8,10 @@ import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
-import type {
-  Election,
-  ElectionCandidate,
-  ElectedOfficial,
-  User,
-  PoliticalParty,
-} from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { User } from "@/lib/db/types/user";
 import { isHexObjectIdString } from "@/lib/utils/objectIdHex";
 import { COUNTRY_CONFIGS, getCountryConfig, type CountryId } from "@/lib/constants/countries";
 import { getExecutiveOfficialFilter } from "@/lib/elections/executiveOfficeFilters";
@@ -120,7 +117,16 @@ export async function GET(request: Request, { params }: RouteParams) {
             .find({ _id: { $in: userIds } })
             .toArray()
         : [],
-      politicalPartiesCollection(db).find({ countryId: electionCountry }).toArray(),
+      politicalPartiesCollection(db)
+        .find({ countryId: electionCountry })
+        .project<Pick<PoliticalParty, "_id" | "countryId" | "sequentialId" | "name" | "color">>({
+          _id: 1,
+          countryId: 1,
+          sequentialId: 1,
+          name: 1,
+          color: 1,
+        })
+        .toArray(),
       electionCandidatesCollection(db)
         // Suspended candidates (who dropped out to endorse) remain eligible as a
         // running mate — only genuinely-active candidates in this race are excluded.

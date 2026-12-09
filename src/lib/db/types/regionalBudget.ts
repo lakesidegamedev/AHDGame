@@ -1,5 +1,5 @@
 import type { RegionalDebtLedger } from "@/lib/budget/rules/regionalDebt";
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
 export interface RegionalBudget {
   financing?: RegionalDebtLedger;

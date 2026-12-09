@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { formatFundsCompact } from "@/lib/utils/formatters";
 import { getPollActionCost, getPollBaseFundCost } from "@/lib/actions";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { CARDS } from "./actionsConstants";
 
 const noCharacter = {} as Character;

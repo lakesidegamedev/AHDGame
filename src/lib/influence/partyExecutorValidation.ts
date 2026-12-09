@@ -1,7 +1,9 @@
 import { ObjectId, type Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { NPP, StatePartyOrg, PoliticalParty } from "@/lib/db/types";
-import type { InfluenceType } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
+import type { InfluenceType } from "@/lib/db/types/nppInfluence";
 import type { CountryId } from "@/lib/constants/countries";
 import { isNationalCampaigner } from "@/lib/parties/access";
 import { getPartyRoleLabel } from "@/lib/parties/partyRoleLabels";
@@ -87,8 +89,8 @@ export async function getStatesWithoutPlayers(
   });
   const allStates = await statesCollection(db)
     .find({ countryId })
-    .project({ _id: 1 })
-    .map((s) => s._id as unknown as string)
+    .project<{ _id: string }>({ _id: 1 })
+    .map((s) => s._id)
     .toArray();
   return allStates.filter((s) => !statesWithPlayers.includes(s));
 }

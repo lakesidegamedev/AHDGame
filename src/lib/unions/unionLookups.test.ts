@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import type { Union } from "@/lib/db/types";
+import type { Union } from "@/lib/db/types/union";
 import { buildUnionEffectsById } from "./unionLookups";
 import { loadLabourRelationsPoliticalNudgesByCountry } from "./labourRelationsPoliticalProvider";
 

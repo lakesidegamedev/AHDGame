@@ -12,7 +12,7 @@
  */
 
 import type { Db, Filter, ObjectId } from "mongodb";
-import type { PrimaryStateAction } from "@/lib/db/types";
+import type { PrimaryStateAction } from "@/lib/db/types/primaryStateAction";
 import { primaryStateActionsCollection } from "@/lib/db/repositories/primaryStateActions";
 
 /**

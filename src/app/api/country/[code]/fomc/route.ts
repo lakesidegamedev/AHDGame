@@ -10,7 +10,8 @@ import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { handleRouteError, notFound } from "@/lib/api/errors";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import { COMMAND_CEILING, scheduledMarketizationLevel } from "@/lib/constants/commandEconomy";
+import { COMMAND_CEILING } from "@/lib/constants/commandEconomyTables";
+import { scheduledMarketizationLevel } from "@/lib/economy/rules/commandEconomy";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { getGameState } from "@/lib/gameState";
 import { resolveJurisdiction } from "@/lib/monetaryGovernance/jurisdiction";
@@ -27,7 +28,7 @@ import {
   FOMC_MEETING_INTERVAL_TURNS,
 } from "@/lib/db/types/centralBank";
 import type { NPP } from "@/lib/db/types/npp";
-import type { ElectedOfficial } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import {
   majorityThreshold,
   seatedBallots,
@@ -140,9 +141,13 @@ export async function GET(_request: Request, context: RouteContext) {
 
     const meeting = bank.activeFomcMeeting ?? null;
     const seatedGovernorCount = seatedCount(board);
+    const chair = board.find((s) => s.isChair) ?? board[0];
+    const seatedChairId = chair && chair.occupantType !== "vacant" ? chair.seatId : null;
     const liveBallots = meeting ? seatedBallots(meeting.ballots, board) : [];
     const votedSeatIds = new Set(liveBallots.map((b) => b.seatId));
-    const tally = meeting ? tallyMeeting(liveBallots, meeting.motion, seatedGovernorCount) : null;
+    const tally = meeting
+      ? tallyMeeting(liveBallots, meeting.motion, seatedGovernorCount, seatedChairId)
+      : null;
 
     // Scheduling + budget context so players can see when sessions happen and
     // where their per-term rate-change budget went (ticket #1184).
@@ -242,7 +247,7 @@ export async function GET(_request: Request, context: RouteContext) {
     };
 
     const history = (bank.fomcMeetingHistory ?? []).slice(-MEETING_HISTORY_LIMIT).map((m) => {
-      const t = tallyMeeting(m.ballots, m.motion, seatedGovernorCount);
+      const t = tallyMeeting(m.ballots, m.motion, seatedGovernorCount, seatedChairId);
       return {
         motion: m.motion,
         proposedDelta: m.proposedDelta,
@@ -292,6 +297,7 @@ export async function GET(_request: Request, context: RouteContext) {
             resolvesOnTurn: meeting.resolvesOnTurn,
             agree: tally?.agree ?? 0,
             disagree: tally?.disagree ?? 0,
+            abstain: tally?.abstain ?? 0,
             needed: tally?.needed ?? 0,
             viewerHasVoted: viewerSeat ? votedSeatIds.has(viewerSeat.seatId) : false,
             viewerCanVote:

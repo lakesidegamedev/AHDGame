@@ -5,7 +5,7 @@ import { withSessionDb } from "@/lib/db/sessionDb";
 import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
 import { ObjectId } from "mongodb";
 import type { Db } from "@/lib/mongodb";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import type { Impeachment, ImpeachmentStage } from "@/lib/db/types/impeachment";
 import {
   COUNTRY_CONFIGS,

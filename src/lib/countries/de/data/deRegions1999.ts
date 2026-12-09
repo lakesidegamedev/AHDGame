@@ -11,7 +11,7 @@
  * East still deep in post-reunification convergence). `houseDistricts`
  * (Wahlkreise, sum 299) and `stateSenateSeats` (Landtag) are structural.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const deRegions1999: State[] = [
   // ── Süden ────────────────────────────────────────────────────────────────

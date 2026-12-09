@@ -33,6 +33,8 @@ import { computeHealthcareCoverageDemand } from "@/lib/market/producerMarket/hea
 import type { HouseholdSpec } from "@/lib/market/producerMarket/householdDemandRules";
 import { HOUSEHOLD_CONSUMER_BASKET } from "@/lib/market/producerMarket/householdRules";
 import type { PublicPurchaseLine } from "@/lib/market/producerMarket/publicBuyerRules";
+import { carryLineKey } from "@/lib/market/producerMarket/publicCarryRules";
+import type { MobilityHouseholdWeights } from "@/lib/market/producerMarket/rules/mobilityDemand";
 import { shadowBook } from "@/lib/market/producerMarket/shadowCarryRules";
 import {
   DEFAULT_HOUSEHOLD_PRICE_HEADROOM,
@@ -125,8 +127,18 @@ function fxRateForCurrency(lookups: CorporationLookups, currencyCode: string): n
 function inflationByCountry(lookups: CorporationLookups): Map<string, number> {
   const out = new Map<string, number>();
   for (const b of lookups.federalBudgets) {
-    const inf = (b as { economicFactors?: { inflation?: number } }).economicFactors?.inflation;
+    const ef = b.economicFactors as { inflationRate?: number; inflation?: number } | undefined;
+    const inf = ef?.inflationRate ?? ef?.inflation;
     if (typeof inf === "number" && Number.isFinite(inf)) out.set(String(b.countryId), inf);
+  }
+  return out;
+}
+
+function expectedInflationByCountry(lookups: CorporationLookups): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const b of lookups.federalBudgets) {
+    const exp = b.economicFactors?.expectedInflation;
+    if (typeof exp === "number" && Number.isFinite(exp)) out.set(String(b.countryId), exp);
   }
   return out;
 }
@@ -557,10 +569,10 @@ export function mergePublicFundingLines<
     const extras = extraByCountry.get(entry.countryId);
     if (!extras || extras.length === 0) return entry;
     const merged: PublicPurchaseLine[] = entry.lines.map((l) => ({ ...l }));
-    const byKey = new Map(merged.map((l) => [`${l.commodity}|${l.book}`, l]));
+    const byKey = new Map(merged.map((l) => [carryLineKey(l.commodity, l.book, l.stateId), l]));
     for (const extra of extras) {
       if (!(extra.amountLocal > 0)) continue;
-      const key = `${extra.commodity}|${extra.book}`;
+      const key = carryLineKey(extra.commodity, extra.book, extra.stateId);
       const existing = byKey.get(key);
       if (existing) {
         existing.amountLocal += extra.amountLocal;
@@ -592,6 +604,7 @@ export function buildTieredHouseholdOverlay(input: {
   welfareIncomeByWallet?: ReadonlyMap<string, number>;
   capitalIncomeByWallet?: ReadonlyMap<string, number>;
   privateHealthcareAccessByState?: ReadonlyMap<string, number>;
+  mobilityWeightsByState?: ReadonlyMap<string, MobilityHouseholdWeights>;
   priorHouseholdBankDepositByState?: Readonly<Record<string, number>>;
   centralBankExternalBroadMoneyByCountry?: ReadonlyMap<string, number>;
   referencePrice: (commodity: CommodityType, stateId: string) => number | null;
@@ -616,6 +629,8 @@ export function buildTieredHouseholdOverlay(input: {
   const enableBankDeposits = input.enableBankDeposits !== false;
   const basket = input.basket ?? HOUSEHOLD_CONSUMER_BASKET;
   const inflByCountry = inflationByCountry(lookups);
+  const expInflByCountry = expectedInflationByCountry(lookups);
+  const consumerExpectationsEnabled = lookups.consumerInflationExpectationsEnabled === true;
   const tieredHouseholdSpecs: HouseholdSpec[] = [];
   const tieredHouseholdPlans: TieredHouseholdPlanResult[] = [];
   const householdBankTransfers: HouseholdBankTransferRow[] = [];
@@ -661,10 +676,13 @@ export function buildTieredHouseholdOverlay(input: {
       primeRatePct: typeof primeRate === "number" ? primeRate : NaN,
       eraYear: lookups.eraYear,
       currentInflationPct: inflByCountry.get(w.countryId),
+      consumerExpectationsEnabled,
+      expectedInflationPct: expInflByCountry.get(w.countryId) ?? inflByCountry.get(w.countryId),
       incomePopulationShares: incomeShares,
       povertyRatePct,
       privateHealthcareAccess: hcAccess,
       climateEnergyDemand: energyDemand,
+      mobilityWeights: input.mobilityWeightsByState?.get(w.stateId),
       demandCurveIncomeIndex: input.incomeIndexByState?.get(w.stateId),
       useDemandCurve: input.useDemandCurve,
       priceHeadroom: input.priceHeadroom ?? DEFAULT_HOUSEHOLD_PRICE_HEADROOM,

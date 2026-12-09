@@ -4,7 +4,9 @@
  */
 import { INCOME_TAX_INDEXES } from "@/lib/budget/incomeTaxIndexes";
 import type { AnyBulkWriteOperation } from "mongodb";
-import type { FederalBudget, StateBudget, LegislationType, StatePolicy } from "@/lib/db/types";
+import type { FederalBudget, StateBudget } from "@/lib/db/types/budget";
+import type { LegislationType } from "@/lib/db/types/legislation";
+import type { StatePolicy } from "@/lib/db/types/statePolicy";
 import { expandIncomeTaxTypes } from "@/lib/budget/incomeTaxCatalog";
 import {
   INCOME_TIERS,

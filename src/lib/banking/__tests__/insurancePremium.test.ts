@@ -1,6 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import { settleInsurancePremiumForTurn } from "@/lib/banking/insurancePremium";
+import {
+  loadInsurancePremiumReceiptsForTurn,
+  settleInsurancePremiumForTurn,
+} from "@/lib/banking/insurancePremium";
 import { InjectedCrash, withInjectedCrash } from "@/lib/test-utils/faultyDb";
 import { createInMemoryDb, type InMemoryDb } from "@/lib/test-utils/inMemoryDb";
 
@@ -81,6 +84,23 @@ describe("insurance premium durable quote replay", () => {
       legs: { amount: number }[];
     };
     const originalPaid = frozen.event.meta.premiumPaid;
+    expect(
+      (
+        frozen as unknown as {
+          projections: { projection: { update: { $inc: Record<string, number> } } }[];
+        }
+      ).projections
+    ).toHaveLength(1);
+    expect(
+      (
+        frozen as unknown as {
+          projections: { projection: { update: { $inc: Record<string, number> } } }[];
+        }
+      ).projections[0].projection.update.$inc
+    ).toMatchObject({
+      insuredDepositExposureTurnsLifetime: original.insuredDeposits,
+      premiumsCollectedLifetime: originalPaid,
+    });
     expect(originalPaid).toBeGreaterThan(0);
     expect(frozen.event.meta.premiumDue).toBe(originalPaid);
     expect(frozen.event.meta.insuredDeposits).toBe(original.insuredDeposits);
@@ -90,13 +110,43 @@ describe("insurance premium durable quote replay", () => {
     corporation.bankCharter.cashReserves = 0;
     fund.balance = 1_000_000;
     fund.measuredPaidClaimsSincePricingStart = 9;
-    const retry = await settleInsurancePremiumForTurn(memory as unknown as Db, {
-      ...original,
-      insuredDeposits: 0,
-      cashReserves: 0,
-      reserveRatioActual: 0,
-      reserveRatioRequired: 0.2,
+    const receiptKey = `insurance-premium:${BANK_ID.toHexString()}:17:${TURN}`;
+    const receiptFind = vi.spyOn(memory.collection("bankMoneyMoves"), "find");
+    const receipts = await loadInsurancePremiumReceiptsForTurn(
+      memory as unknown as Db,
+      [{ bankId: BANK_ID, charteredTurn: 17 }],
+      TURN
+    );
+    const projectedReceipt = receipts.get(receiptKey);
+    expect(projectedReceipt).toMatchObject({
+      status: "partial",
+      event: { meta: { premiumPaid: originalPaid } },
     });
+    expect(receiptFind).toHaveBeenCalledWith(
+      { _id: { $in: [receiptKey] } },
+      {
+        projection: { status: 1, error: 1, legs: 1, "event.meta": 1 },
+      }
+    );
+    receiptFind.mockRestore();
+    const minimalReceipt = {
+      _id: projectedReceipt!._id,
+      status: projectedReceipt!.status,
+      error: projectedReceipt!.error,
+      legs: projectedReceipt!.legs,
+      event: projectedReceipt!.event,
+    };
+    const retry = await settleInsurancePremiumForTurn(
+      memory as unknown as Db,
+      {
+        ...original,
+        insuredDeposits: 0,
+        cashReserves: 0,
+        reserveRatioActual: 0,
+        reserveRatioRequired: 0.2,
+      },
+      minimalReceipt
+    );
 
     expect(retry).toEqual({
       insuredDeposits: original.insuredDeposits,

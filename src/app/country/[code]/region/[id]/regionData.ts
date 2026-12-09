@@ -1,16 +1,15 @@
+import { logger } from "@/lib/observability/logger";
 import type { Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type {
-  Character,
-  State,
-  StateDemographics,
-  StatePartyOrg,
-  PoliticalParty,
-  ElectedOfficial,
-  User,
-  NPP,
-  PartyBudget,
-} from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { PartyBudget } from "@/lib/db/types/partyBudget";
+import type { State } from "@/lib/db/types/state";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
+import type { User } from "@/lib/db/types/user";
 import { type CountryId } from "@/lib/constants/countries";
 import { getAuthUserWithCharacter } from "@/lib/auth";
 import type { RegionPartyPosition } from "@/lib/demographics/preferredParty";
@@ -73,7 +72,7 @@ export async function getRegionState(stateId: string, countryId: CountryId): Pro
     const db = await getDb();
     return statesCollection(db).findOne({ _id: stateId, countryId });
   } catch (error) {
-    console.error("Error fetching region state:", error);
+    logger.error("regionData", "Error fetching region state:", error);
     return null;
   }
 }
@@ -135,7 +134,7 @@ export async function getRegionDemographics(stateId: string, countryId: CountryI
     });
     return { demographics };
   } catch (error) {
-    console.error("Error fetching demographics:", error);
+    logger.error("regionData", "Error fetching demographics:", error);
     return { demographics: null };
   }
 }
@@ -147,7 +146,7 @@ export async function getRegionTurnout(stateId: string, countryId: CountryId) {
     // baselines when a region has no document, so the turnout tab always fills.
     return await buildRegionTurnoutResponse(stateId, countryId);
   } catch (error) {
-    console.error("Error fetching turnout:", error);
+    logger.error("regionData", "Error fetching turnout:", error);
     return null;
   }
 }
@@ -192,7 +191,7 @@ export async function getStatePartyBudgets(
     }
     return out;
   } catch (error) {
-    console.error("Error fetching state party budgets:", error);
+    logger.error("regionData", "Error fetching state party budgets:", error);
     return {};
   }
 }
@@ -287,7 +286,7 @@ export async function getRegionPartyOrg(stateId: string, countryId: CountryId) {
         };
       });
   } catch (error) {
-    console.error("Error fetching region party org:", error);
+    logger.error("regionData", "Error fetching region party org:", error);
     return [];
   }
 }
@@ -409,7 +408,7 @@ export async function getRegionPlayers(stateId: string) {
         });
       });
   } catch (error) {
-    console.error("Error fetching region players:", error);
+    logger.error("regionData", "Error fetching region players:", error);
     return [];
   }
 }
@@ -460,7 +459,7 @@ export async function getRegionNPPs(stateId: string, countryId: CountryId) {
       partyColor: npp.party ? partyMap.get(npp.party)?.color : undefined,
     }));
   } catch (error) {
-    console.error("Error fetching region NPPs:", error);
+    logger.error("regionData", "Error fetching region NPPs:", error);
     return [];
   }
 }
@@ -594,7 +593,7 @@ export async function getRegionOfficials(stateId: string, countryId: CountryId) 
 
     return filteredOfficials;
   } catch (error) {
-    console.error("Error fetching region officials:", error);
+    logger.error("regionData", "Error fetching region officials:", error);
     return [];
   }
 }

@@ -4,6 +4,8 @@ import { euroLedgerCrossRate, type EuroMonetaryUnion } from "@/lib/currency/euro
 import type { AnyBulkWriteOperation, Db, ObjectId } from "mongodb";
 
 import type { TradeHistoryEntry } from "@/lib/db/types/tradeHistory";
+import type { CurrencyOrder } from "@/lib/db/types/currencyOrder";
+import type { CentralBank } from "@/lib/db/types/centralBank";
 import type { Character } from "@/lib/db/types/character";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import {
@@ -16,7 +18,7 @@ import { playerTradeFeeRate, recentVolumeAnchorOf } from "@/lib/currency/tradeFe
 import { loadTraderRecentForexAnchor } from "@/lib/currency/traderForexVolume";
 import { buildPersonalBalanceInc } from "@/lib/currency/characterFunds";
 import { recoverStaleFillClaims } from "@/lib/forex/fillRecovery";
-import { sendSystemMail } from "@/lib/mail/systemMail";
+import { sendSystemMails } from "@/lib/mail/systemMail";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { getCharactersCollection } from "@/lib/db/collections/characters";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
@@ -43,6 +45,59 @@ interface LimitOrderResult {
   notifications: FilledOrderNotification[];
 }
 
+function executableQuote(
+  order: CurrencyOrder,
+  rates: ReadonlyMap<CurrencyCode, number>,
+  union?: EuroMonetaryUnion
+) {
+  if (
+    !Number.isFinite(order.amount) ||
+    !Number.isFinite(order.filledAmount) ||
+    order.amount <= 0 ||
+    order.filledAmount < 0 ||
+    order.filledAmount > order.amount
+  )
+    return null;
+  if (order.limitRate === undefined || !Number.isFinite(order.limitRate) || order.limitRate <= 0)
+    return null;
+
+  const fromRate = rates.get(order.fromCurrency);
+  const toRate = rates.get(order.toCurrency);
+
+  // Cross rate: how many toCurrency units per 1 fromCurrency unit
+  // Both rates are "local currency per 1 internal unit"
+  // crossRate = toRate / fromRate
+  const fixedRate = euroLedgerCrossRate(union, order.fromCurrency, order.toCurrency);
+  if (
+    fixedRate == null &&
+    (!fromRate ||
+      !toRate ||
+      !Number.isFinite(fromRate) ||
+      !Number.isFinite(toRate) ||
+      fromRate <= 0 ||
+      toRate <= 0)
+  )
+    return null;
+  const crossRate = fixedRate ?? toRate! / fromRate!;
+
+  // If the rate is malformed this turn (e.g. a NaN cascade upstream), skip
+  // the order rather than filling at Infinity/NaN and poisoning the
+  // destination balance via $inc. It re-evaluates next turn.
+  if (!Number.isFinite(crossRate) || crossRate <= 0) return null;
+
+  // Buy: fill when cross rate >= limit (player gets at least as much toCurrency as expected)
+  // Sell: fill when cross rate <= limit (player gets at least as much fromCurrency as expected)
+  const isBuy = order.direction !== "sell";
+  const isFillable = isBuy ? crossRate >= order.limitRate : crossRate <= order.limitRate;
+
+  if (!isFillable) return null;
+
+  const remainingAmount = order.amount - order.filledAmount;
+  if (remainingAmount <= 0 || (fixedRate != null && Math.floor(remainingAmount * crossRate) <= 0))
+    return null;
+  return { remainingAmount, fromRate, fixedRate, crossRate };
+}
+
 /**
  * Scan open limit orders and fill any whose limit price is met by the
  * current exchange rate. Executes against the market maker at the
@@ -63,7 +118,12 @@ export async function processTriggeredLimitOrders(
   await recoverStaleFillClaims(db, now);
 
   // Load current rates into a map for quick lookup
-  const rates = await exchangeRatesCollection(db).find({}).toArray();
+  const rates = await exchangeRatesCollection(db)
+    .find(
+      {},
+      { projection: { currencyCode: 1, countryId: 1, rate: 1, buyVolume24: 1, sellVolume24: 1 } }
+    )
+    .toArray();
   const rateMap = new Map(rates.map((r) => [r.currencyCode, r.rate]));
 
   // Find open/partial limit orders, sorted by creation date (FIFO)
@@ -71,15 +131,24 @@ export async function processTriggeredLimitOrders(
     .find({
       type: "limit",
       status: { $in: ["open", "partial"] },
+      processingFillKey: { $exists: false },
     })
     .sort({ createdAt: 1 })
     .toArray();
+
+  const triggered = openOrders.filter((order) => executableQuote(order, rateMap, union));
+  if (triggered.length === 0) return { ordersFilled: 0, totalSpreadRevenue: 0, notifications: [] };
+  const owners = await charactersCollection(db)
+    .find({ _id: { $in: triggered.map((order) => order.characterId) } }, { projection: { _id: 1 } })
+    .toArray();
+  const ownerIds = new Set(owners.map((owner) => String(owner._id)));
 
   let ordersFilled = 0;
   let totalSpreadRevenue = 0;
   const notifications: FilledOrderNotification[] = [];
 
-  for (const candidate of openOrders) {
+  for (const candidate of triggered) {
+    if (!ownerIds.has(String(candidate.characterId))) continue;
     try {
       const filled = await withSessionDb(db, async (db) => {
         const order = await currencyOrdersCollection(db).findOne({
@@ -87,65 +156,10 @@ export async function processTriggeredLimitOrders(
           status: { $in: ["open", "partial"] },
           processingFillKey: { $exists: false },
         });
-        if (
-          !order ||
-          !Number.isFinite(order.amount) ||
-          !Number.isFinite(order.filledAmount) ||
-          order.amount <= 0 ||
-          order.filledAmount < 0 ||
-          order.filledAmount > order.amount
-        )
-          return null;
-        const recipient = await charactersCollection(db).findOne(
-          { _id: order.characterId },
-          { projection: { _id: 1 } }
-        );
-        if (!recipient) return null;
-
-        if (
-          order.limitRate === undefined ||
-          !Number.isFinite(order.limitRate) ||
-          order.limitRate <= 0
-        )
-          return null;
-
-        const fromRate = rateMap.get(order.fromCurrency);
-        const toRate = rateMap.get(order.toCurrency);
-
-        // Cross rate: how many toCurrency units per 1 fromCurrency unit
-        // Both rates are "local currency per 1 internal unit"
-        // crossRate = toRate / fromRate
-        const fixedRate = euroLedgerCrossRate(union, order.fromCurrency, order.toCurrency);
-        if (
-          fixedRate == null &&
-          (!fromRate ||
-            !toRate ||
-            !Number.isFinite(fromRate) ||
-            !Number.isFinite(toRate) ||
-            fromRate <= 0 ||
-            toRate <= 0)
-        )
-          return null;
-        const crossRate = fixedRate ?? toRate! / fromRate!;
-
-        // If the rate is malformed this turn (e.g. a NaN cascade upstream), skip
-        // the order rather than filling at Infinity/NaN and poisoning the
-        // destination balance via $inc. It re-evaluates next turn.
-        if (!Number.isFinite(crossRate) || crossRate <= 0) return null;
-
-        // Buy: fill when cross rate >= limit (player gets at least as much toCurrency as expected)
-        // Sell: fill when cross rate <= limit (player gets at least as much fromCurrency as expected)
-        const isBuy = order.direction !== "sell";
-        const isFillable = isBuy ? crossRate >= order.limitRate : crossRate <= order.limitRate;
-
-        if (!isFillable) return null;
-
-        const remainingAmount = order.amount - order.filledAmount;
-        if (
-          remainingAmount <= 0 ||
-          (fixedRate != null && Math.floor(remainingAmount * crossRate) <= 0)
-        )
-          return null;
+        if (!order || !ownerIds.has(String(order.characterId))) return null;
+        const quote = executableQuote(order, rateMap, union);
+        if (!quote) return null;
+        const { remainingAmount, fromRate, fixedRate, crossRate } = quote;
 
         // ── Atomic claim: open/partial → processing ───────────────────────────
         // This is the idempotency guard. If the process crashes after this point
@@ -217,38 +231,36 @@ export async function processTriggeredLimitOrders(
           const reserveBankId = toCountryEntry
             ? getBankId(toCountryEntry.countryId as Parameters<typeof getBankId>[0])
             : fromBankId;
-          const banks = centralBanksCollection(db);
-          if (reserveBankId === fromBankId) {
-            await banks.updateOne(
-              { _id: fromBankId },
-              {
-                $inc: {
-                  forexRevenue: toForexRevenue,
-                  [`spreadFeeReserveBalances.${order.fromCurrency}`]: toReserveBalance,
-                } as Record<string, number>,
+          const bankUpdates: AnyBulkWriteOperation<CentralBank>[] = [
+            {
+              updateOne: {
+                filter: { _id: fromBankId },
+                update: {
+                  $inc: {
+                    forexRevenue: toForexRevenue,
+                    ...(reserveBankId === fromBankId
+                      ? {
+                          [`spreadFeeReserveBalances.${order.fromCurrency}`]: toReserveBalance,
+                        }
+                      : {}),
+                  },
+                },
+                upsert: true,
               },
-              { upsert: true }
-            );
-          } else {
-            await Promise.all([
-              banks.updateOne(
-                { _id: fromBankId },
-                { $inc: { forexRevenue: toForexRevenue } as Record<string, number> },
-                { upsert: true }
-              ),
-              toReserveBalance > 0
-                ? banks.updateOne(
-                    { _id: reserveBankId },
-                    {
-                      $inc: {
-                        [`spreadFeeReserveBalances.${order.fromCurrency}`]: toReserveBalance,
-                      } as Record<string, number>,
-                    },
-                    { upsert: true }
-                  )
-                : Promise.resolve(),
-            ]);
+            },
+          ];
+          if (reserveBankId !== fromBankId && toReserveBalance > 0) {
+            bankUpdates.push({
+              updateOne: {
+                filter: { _id: reserveBankId },
+                update: {
+                  $inc: { [`spreadFeeReserveBalances.${order.fromCurrency}`]: toReserveBalance },
+                },
+                upsert: true,
+              },
+            });
           }
+          await centralBanksCollection(db).bulkWrite(bankUpdates, { ordered: false });
         }
 
         // Credit the purchased toCurrency to the character's personal balance.
@@ -436,12 +448,9 @@ export async function sendFillNotifications(
 ): Promise<void> {
   if (notifications.length === 0) return;
 
-  const uniqueOids = notifications
-    .filter(
-      (n, i, arr) =>
-        arr.findIndex((x) => x.characterId.toString() === n.characterId.toString()) === i
-    )
-    .map((n) => n.characterId);
+  const uniqueOids = [
+    ...new Map(notifications.map((note) => [String(note.characterId), note.characterId])).values(),
+  ];
 
   const chars = await (
     await getCharactersCollection(db)
@@ -454,9 +463,9 @@ export async function sendFillNotifications(
 
   const charMap = new Map(chars.map((c) => [c._id.toString(), c]));
 
-  for (const note of notifications) {
+  const messages = notifications.flatMap((note) => {
     const char = charMap.get(note.characterId.toString());
-    if (!char) continue;
+    if (!char) return [];
 
     const fromSym = CURRENCY_SYMBOLS[note.fromCurrency] ?? note.fromCurrency;
     const toSym = CURRENCY_SYMBOLS[note.toCurrency] ?? note.toCurrency;
@@ -464,13 +473,16 @@ export async function sendFillNotifications(
     const spent = note.spentAmount.toLocaleString("en-US", { maximumFractionDigits: 2 });
     const received = note.receivedAmount.toLocaleString("en-US", { maximumFractionDigits: 2 });
 
-    await sendSystemMail(db, {
-      toCharacterId: char._id,
-      toCharacterName: char.name,
-      toCharacterSequentialId: char.sequentialId ?? 0,
-      toUserId: char.userId,
-      subject: "Limit Order Filled",
-      body: `Your limit order to exchange ${fromSym}${spent} ${note.fromCurrency} → ${note.toCurrency} has filled at a rate of ${rate}. You received ${toSym}${received} ${note.toCurrency}.`,
-    });
-  }
+    return [
+      {
+        toCharacterId: char._id,
+        toCharacterName: char.name,
+        toCharacterSequentialId: char.sequentialId ?? 0,
+        toUserId: char.userId,
+        subject: "Limit Order Filled",
+        body: `Your limit order to exchange ${fromSym}${spent} ${note.fromCurrency} → ${note.toCurrency} has filled at a rate of ${rate}. You received ${toSym}${received} ${note.toCurrency}.`,
+      },
+    ];
+  });
+  await sendSystemMails(db, messages, { ordered: true });
 }

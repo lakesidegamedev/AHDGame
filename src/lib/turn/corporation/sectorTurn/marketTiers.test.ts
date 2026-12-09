@@ -6,7 +6,7 @@ import { getEffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
 import { revenuePerCapacityUnitForStrategy } from "@/lib/constants/capacityEconomy";
 import { retoolRescaleFields } from "@/lib/corporations/retoolRescale";
 import { retoolOperatingCapacityRatio } from "@/lib/corporations/retooling/rules";
-import { computeMarketTiers, type MarketTiersInput } from "./marketTiers";
+import { allInputsAvailable, computeMarketTiers, type MarketTiersInput } from "./marketTiers";
 
 const STANDARD_STOCK = 113;
 
@@ -200,5 +200,42 @@ describe("computeMarketTiers throughput input availability", () => {
     });
     expect(t.throughput).toBeCloseTo(0.9, 10);
     expect(t.bindingInput).toBe("construction_services");
+  });
+
+  it("matches the throughput gate for local, coordinated and state inputs", () => {
+    const cases = [
+      {
+        demand: { plastics: 1 },
+        wide: new Map([["plastics", { supply: 50, demand: 100 }]]),
+        local: new Map([["plastics", 1]]),
+      },
+      {
+        demand: { plastics: 1 },
+        wide: new Map([["plastics", { supply: 50, demand: 100 }]]),
+        local: new Map([["plastics", 0.6]]),
+        priority: new Map([["plastics", 0.9]]),
+      },
+      {
+        demand: { freight: 1 },
+        wide: new Map([["freight", { supply: 50, demand: 100 }]]),
+        state: new Map([["freight", { supply: 120, demand: 100 }]]),
+      },
+    ] as const;
+    for (const row of cases) {
+      const local = "local" in row ? (row.local as never) : undefined;
+      const priority = "priority" in row ? (row.priority as never) : undefined;
+      const state = "state" in row ? (row.state as never) : undefined;
+      const demand = row.demand as MarketTiersInput["strategyDemand"];
+      const wide = row.wide as MarketTiersInput["wideCommodityBalances"];
+      const available = allInputsAvailable(demand, wide, local, priority, state);
+      const throughput = throughputFor({
+        demand,
+        wide: row.wide as never,
+        ...(local ? { local: new Map([["CA", local]]) } : {}),
+        ...(priority ? { priority } : {}),
+        ...(state ? { stateBalances: state } : {}),
+      });
+      expect(available).toBe(throughput.throughput >= 1);
+    }
   });
 });

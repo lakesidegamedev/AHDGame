@@ -13,7 +13,7 @@ import { loadTurnLengthMinutes } from "@/lib/financialTxLog/expiresAt";
 import { financialTxLogCollection } from "@/lib/db/repositories/financialTxLog";
 export { settleFundedTreasuryCompensation } from "@/lib/nationalization/treasuryCompensation";
 import type { Db, ObjectId } from "mongodb";
-import type { FederalBudget } from "@/lib/db/types";
+import type { FederalBudget } from "@/lib/db/types/budget";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
@@ -496,17 +496,17 @@ export async function collectFundedCorporationPayment(
     context.treasuryCurrencies.get(input.countryId) ??
     COUNTRY_CURRENCY_MAP[input.countryId] ??
     "USD";
-  const corporationRate = context.rates.get(input.corpCurrency) ?? 1;
   const treasuryRate = treasuryAnchorValuation({
     countryId: input.countryId,
     currencyCode: treasuryCurrency,
     preset: context.preset,
     observedRate: context.rates.get(treasuryCurrency),
   }).anchorRate;
-  const treasuryAmount = roundSavingsAmount(
-    (amount / corporationRate) * treasuryRate,
-    treasuryCurrency
-  );
+  const corporationRate =
+    context.rates.get(input.corpCurrency) ??
+    (input.corpCurrency === treasuryCurrency ? treasuryRate : 1);
+  const treasuryAmount =
+    input.corpCurrency === treasuryCurrency ? amount : (amount / corporationRate) * treasuryRate;
   if (!(treasuryAmount > 0)) return 0;
   const treasury = await loadTreasuryAccount(db, input.countryId);
 

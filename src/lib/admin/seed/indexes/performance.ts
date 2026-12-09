@@ -1,9 +1,227 @@
 import { NATIONAL_PARTY_NPP_INDEX } from "@/lib/legislature/nationalPartyNppIndex";
 import { STATE_BILL_PARTY_NPP_INDEX } from "@/lib/legislature/stateBillPartyNppIndex";
-import type { Db } from "mongodb";
+import type { CreateIndexesOptions, Db, IndexSpecification } from "mongodb";
 import { ensureIndex } from "./helpers";
+import { seedConflictAndDefenceRecordsIndexes } from "./conflictAndDefenceRecords";
+import { seedElectionTransitionRecordsIndexes } from "./electionTransitionRecords";
+import { seedEventRecordsIndexes } from "./eventRecords";
+import { seedFederationRecordsIndexes } from "./federationRecords";
+import { seedGovernmentLifecycleRecordsIndexes } from "./governmentLifecycleRecords";
+import { seedGovernmentRecordsIndexes } from "./governmentRecords";
+import { seedLegacyCollectionIndexes } from "./legacyCollections";
+import { seedLegacyCollectionBatchTwoIndexes } from "./legacyCollectionsBatchTwo";
+import { seedMarketAndTreasuryRecordsIndexes } from "./marketAndTreasuryRecords";
+import { seedPartyAndDiplomacyRecordsIndexes } from "./partyAndDiplomacyRecords";
+import { seedRegionalRecordsIndexes } from "./regionalRecords";
+import { seedResetFinanceRecordsIndexes } from "./resetFinanceRecords";
+import { seedUnionRecordsIndexes } from "./unionRecords";
 
-// Compound indexes on hot read paths — bills list, notifications, election lookups,
+const HOT_LEGACY_INDEX_SPECS: readonly {
+  collection: string;
+  key: IndexSpecification;
+  options: CreateIndexesOptions & { name: string };
+}[] = [
+  // Use the same name and options as the achievement seeder.
+  { collection: "achievements", key: { slug: 1 }, options: { name: "slug_1", unique: true } },
+  { collection: "achievements", key: { order: 1 }, options: { name: "achievements_order" } },
+  {
+    collection: "centralBanks",
+    key: { countryId: 1 },
+    options: { name: "centralBanks_countryId" },
+  },
+  {
+    collection: "centralBanks",
+    key: { chairCharacterId: 1 },
+    options: { name: "centralBanks_chairCharacterId" },
+  },
+  {
+    collection: "centralBanks",
+    key: { "fomcBoard.characterId": 1 },
+    options: { name: "centralBanks_fomcBoard_characterId" },
+  },
+  {
+    collection: "confidenceVotes",
+    key: { countryId: 1, openedAt: -1 },
+    options: { name: "confidenceVotes_country_openedAt" },
+  },
+  {
+    collection: "fomcNominations",
+    key: { countryId: 1, status: 1, proposedAt: 1 },
+    options: { name: "fomcNominations_country_status_proposedAt" },
+  },
+  {
+    collection: "fomcNominations",
+    key: { bankId: 1, status: 1, seatId: 1 },
+    options: { name: "fomcNominations_bank_status_seat" },
+  },
+  {
+    collection: "fomcNominations",
+    key: { status: 1, votingEndsOnTurn: 1 },
+    options: { name: "fomcNominations_status_votingEndsOnTurn" },
+  },
+  {
+    collection: "gameConfig",
+    key: { commandEconomyEnabled: 1 },
+    options: { name: "gameConfig_commandEconomyEnabled", sparse: true },
+  },
+  {
+    collection: "houseLeadershipElections",
+    key: { status: 1 },
+    options: { name: "houseLeadershipElections_status" },
+  },
+  {
+    collection: "houseLeadershipNominations",
+    key: { role: 1, status: 1, updatedAt: 1 },
+    options: { name: "houseLeadershipNominations_role_status_updatedAt" },
+  },
+  {
+    collection: "houseLeadershipNominations",
+    key: { nomineeId: 1, status: 1 },
+    options: { name: "houseLeadershipNominations_nominee_status" },
+  },
+  {
+    collection: "legislationTypes",
+    key: { countryScope: 1, policyDomain: 1, subCategory: 1 },
+    options: { name: "legislationTypes_countryScope_domain_subCategory" },
+  },
+  {
+    collection: "noConfidenceVotes",
+    key: { countryId: 1, turnProposed: -1 },
+    options: { name: "noConfidenceVotes_country_turnProposed" },
+  },
+  {
+    collection: "noConfidenceVotes",
+    key: { status: 1, countryId: 1, closedAt: 1 },
+    options: { name: "noConfidenceVotes_status_country_closedAt" },
+  },
+  {
+    collection: "noConfidenceVotes",
+    key: { openedAt: -1 },
+    options: { name: "noConfidenceVotes_openedAt" },
+  },
+  {
+    collection: "partyBudget",
+    key: { countryId: 1, partyId: 1, scope: 1, stateId: 1 },
+    options: { name: "partyBudget_country_party_scope_state" },
+  },
+  {
+    collection: "partyBudget",
+    key: { countryId: 1, scope: 1, stateId: 1 },
+    options: { name: "partyBudget_country_scope_state" },
+  },
+  {
+    collection: "referendums",
+    key: { countryId: 1, status: 1, requestedTurn: 1 },
+    options: { name: "referendums_country_status_requestedTurn" },
+  },
+  {
+    collection: "referendums",
+    key: { regionId: 1, status: 1, updatedAt: -1 },
+    options: { name: "referendums_region_status_updatedAt" },
+  },
+  {
+    collection: "referendums",
+    key: { status: 1, updatedAt: -1 },
+    options: { name: "referendums_status_updatedAt" },
+  },
+  { collection: "referendums", key: { updatedAt: -1 }, options: { name: "referendums_updatedAt" } },
+  {
+    collection: "scotusNominations",
+    key: { countryId: 1, status: 1, proposedAt: -1 },
+    options: { name: "scotusNominations_country_status_proposedAt" },
+  },
+  {
+    collection: "scotusNominations",
+    key: { countryId: 1, seatNumber: 1, votingEndsOnTurn: 1 },
+    options: { name: "scotusNominations_country_seat_votingEndsOnTurn" },
+  },
+  {
+    collection: "scotusNominations",
+    key: { status: 1, votingEndsOnTurn: 1, votingEndsAt: 1 },
+    options: { name: "scotusNominations_status_votingEndsOnTurn_votingEndsAt" },
+  },
+  {
+    collection: "seats",
+    key: { countryId: 1, electionType: 1 },
+    options: { name: "seats_country_electionType" },
+  },
+  {
+    collection: "seats",
+    key: { countryId: 1, officeType: 1 },
+    options: { name: "seats_country_officeType" },
+  },
+  {
+    collection: "senateLeadershipElections",
+    key: { status: 1 },
+    options: { name: "senateLeadershipElections_status" },
+  },
+  {
+    collection: "senateLeadershipNominations",
+    key: { role: 1, status: 1, updatedAt: 1 },
+    options: { name: "senateLeadershipNominations_role_status_updatedAt" },
+  },
+  {
+    collection: "senateLeadershipNominations",
+    key: { nomineeId: 1, status: 1 },
+    options: { name: "senateLeadershipNominations_nominee_status" },
+  },
+  {
+    collection: "speakerNominations",
+    key: { status: 1, votesFor: -1, createdAt: 1 },
+    options: { name: "speakerNominations_status_votesFor_createdAt" },
+  },
+  {
+    collection: "speakerNominations",
+    key: { nomineeId: 1, status: 1 },
+    options: { name: "speakerNominations_nominee_status" },
+  },
+  {
+    collection: "statePolicies",
+    key: { stateId: 1, legislationTypeId: 1 },
+    options: { name: "statePolicies_state_legislationType" },
+  },
+  {
+    collection: "statePolicies",
+    key: { legislationTypeId: 1, scope: 1 },
+    options: { name: "statePolicies_legislationType_scope" },
+  },
+  {
+    collection: "stateResourceCapacity",
+    key: { stateId: 1, countryId: 1 },
+    options: { name: "stateResourceCapacity_state_country" },
+  },
+  {
+    collection: "stateResourceCapacity",
+    key: { countryId: 1, stateId: 1 },
+    options: { name: "stateResourceCapacity_country_state" },
+  },
+  {
+    collection: "stateSectorSpecializations",
+    key: { countryId: 1 },
+    options: { name: "stateSectorSpecializations_countryId" },
+  },
+  {
+    collection: "tariffs",
+    key: { countryId: 1, scopeType: 1, createdAt: 1 },
+    options: { name: "tariffs_country_scope_createdAt" },
+  },
+  {
+    collection: "tariffs",
+    key: { countryId: 1, updatedAt: -1, createdAt: -1 },
+    options: { name: "tariffs_country_updatedAt_createdAt" },
+  },
+  { collection: "tariffs", key: { sourceBillId: 1 }, options: { name: "tariffs_sourceBillId" } },
+  { collection: "ukBudgets", key: { fiscalYear: 1 }, options: { name: "ukBudgets_fiscalYear" } },
+  // Include rival unions while keeping the seeded-union unique index independent.
+  {
+    collection: "unions",
+    key: { countryId: 1, sectorType: 1, _id: 1 },
+    options: { name: "unions_country_sector_id" },
+  },
+  { collection: "unions", key: { ownerId: 1 }, options: { name: "unions_ownerId" } },
+];
+
+// Compound indexes on hot read paths: bills list, notifications, election lookups,
 // primary snapshots, politician sorts, and the unread-mail counter hit on every auth/me.
 export async function seedPerfIndexes(db: Db, log: (msg: string) => void) {
   log("Performance indexes:");
@@ -104,7 +322,7 @@ export async function seedPerfIndexes(db: Db, log: (msg: string) => void) {
     log
   );
 
-  // bills — list filters + sort
+  // bills: list filters + sort
   await ensureIndex(
     db,
     "bills",
@@ -121,7 +339,7 @@ export async function seedPerfIndexes(db: Db, log: (msg: string) => void) {
   );
   await ensureIndex(db, "bills", { proposedAt: -1 }, { name: "bills_proposedAt" }, log);
 
-  // stateBills — per-turn atomic lifecycle claims. Each query prefers the
+  // stateBills: per-turn atomic lifecycle claims. Each query prefers the
   // game-clock deadline and falls back to the wall-clock field for legacy rows.
   await ensureIndex(
     db,
@@ -145,7 +363,7 @@ export async function seedPerfIndexes(db: Db, log: (msg: string) => void) {
     log
   );
 
-  // notifications — per-user list + unread counter
+  // notifications: per-user list + unread counter
   await ensureIndex(
     db,
     "notifications",
@@ -161,7 +379,7 @@ export async function seedPerfIndexes(db: Db, log: (msg: string) => void) {
     log
   );
 
-  // elections — batch lookups by electionId
+  // elections: batch lookups by electionId
   await ensureIndex(
     db,
     "electionCandidates",
@@ -169,7 +387,7 @@ export async function seedPerfIndexes(db: Db, log: (msg: string) => void) {
     { name: "electionCandidates_electionId" },
     log
   );
-  // electionCandidates — a character's own candidacies (supportEvents.ts's
+  // electionCandidates: a character's own candidacies (supportEvents.ts's
   // applySupportDelta). Found missing while auditing scalability toward a
   // 30-50-country sim; every call was a full collection scan.
   await ensureIndex(
@@ -204,7 +422,7 @@ export async function seedPerfIndexes(db: Db, log: (msg: string) => void) {
     log
   );
 
-  // electedOfficials — lookup a character's offices
+  // electedOfficials: lookup a character's offices
   await ensureIndex(
     db,
     "electedOfficials",
@@ -213,10 +431,10 @@ export async function seedPerfIndexes(db: Db, log: (msg: string) => void) {
     log
   );
 
-  // electedOfficials — the NPP half of the same lookup. The seat-loss sweep
+  // electedOfficials: the NPP half of the same lookup. The seat-loss sweep
   // asks "does this leadership holder still sit in the chamber" as one $or over
   // characterId and nppId, and an $or is only served by an index when EVERY
-  // branch has one — otherwise the whole query falls back to a collection scan.
+  // branch has one: otherwise the whole query falls back to a collection scan.
   // That sweep runs each turn and on both congress leadership page loads.
   await ensureIndex(
     db,
@@ -226,7 +444,7 @@ export async function seedPerfIndexes(db: Db, log: (msg: string) => void) {
     log
   );
 
-  // electedOfficials — party presence by region, for the party growth frontier.
+  // electedOfficials: party presence by region, for the party growth frontier.
   // `getPartyPresenceStates` asks "which regions hold an office for this party"
   // on every party hub load, every recruitment/relocation picker, and every
   // join or recruit attempt. Without this the collection has no `party` index at
@@ -239,7 +457,7 @@ export async function seedPerfIndexes(db: Db, log: (msg: string) => void) {
     log
   );
 
-  // nppEndorsements — endorsements per election
+  // nppEndorsements: endorsements per election
   await ensureIndex(
     db,
     "nppEndorsements",
@@ -248,7 +466,7 @@ export async function seedPerfIndexes(db: Db, log: (msg: string) => void) {
     log
   );
 
-  // primarySnapshots — desc for latest/aggregation, asc for chronological history charts
+  // primarySnapshots: desc for latest/aggregation, asc for chronological history charts
   await ensureIndex(
     db,
     "primarySnapshots",
@@ -275,7 +493,7 @@ export async function seedPerfIndexes(db: Db, log: (msg: string) => void) {
     log
   );
 
-  // npps — active NPP filter
+  // npps: active NPP filter
   await ensureIndex(
     db,
     "npps",
@@ -283,11 +501,11 @@ export async function seedPerfIndexes(db: Db, log: (msg: string) => void) {
     { name: "npps_retiredAt_countryId" },
     log
   );
-  // npps — the main NPP action-processing loop's hot per-cycle query
+  // npps: the main NPP action-processing loop's hot per-cycle query
   // (nppActionProcessing.ts: retiredAt:null + actionPoints:{$gte:1}).
   // retiredAt alone is low-selectivity (most NPPs are non-retired at any
   // point), so this compound was needed for the query to actually narrow
-  // down instead of scanning most of the collection — found while auditing
+  // down instead of scanning most of the collection: found while auditing
   // scalability toward a 30-50-country sim (40-80K+ NPPs).
   await ensureIndex(
     db,
@@ -297,7 +515,7 @@ export async function seedPerfIndexes(db: Db, log: (msg: string) => void) {
     log
   );
 
-  // characters — politicians list sort
+  // characters: politicians list sort
   await ensureIndex(
     db,
     "characters",
@@ -305,7 +523,7 @@ export async function seedPerfIndexes(db: Db, log: (msg: string) => void) {
     { name: "characters_countryId_politicalInfluence" },
     log
   );
-  // characters — party roster filtering (politician list, party member pages)
+  // characters: party roster filtering (politician list, party member pages)
   await ensureIndex(
     db,
     "characters",
@@ -313,7 +531,7 @@ export async function seedPerfIndexes(db: Db, log: (msg: string) => void) {
     { name: "characters_party_countryId" },
     log
   );
-  // characters — office lookup for officials pages (sparse because most are null)
+  // characters: office lookup for officials pages (sparse because most are null)
   await ensureIndex(
     db,
     "characters",
@@ -322,9 +540,9 @@ export async function seedPerfIndexes(db: Db, log: (msg: string) => void) {
     log
   );
 
-  // npps — party roster filtering
+  // npps: party roster filtering
   await ensureIndex(db, "npps", { party: 1, countryId: 1 }, { name: "npps_party_countryId" }, log);
-  // npps — state-based filtering (regional council, landtag lookups)
+  // npps: state-based filtering (regional council, landtag lookups)
   await ensureIndex(
     db,
     "npps",
@@ -333,7 +551,7 @@ export async function seedPerfIndexes(db: Db, log: (msg: string) => void) {
     log
   );
 
-  // playerMail — unread mail count (hit on every auth/me)
+  // playerMail: unread mail count (hit on every auth/me)
   await ensureIndex(
     db,
     "playerMail",
@@ -342,7 +560,7 @@ export async function seedPerfIndexes(db: Db, log: (msg: string) => void) {
     log
   );
 
-  // playerContentReports — moderator queue by status, and the one-open-report
+  // playerContentReports: moderator queue by status, and the one-open-report
   // check per reporter and target
   await ensureIndex(
     db,
@@ -359,7 +577,7 @@ export async function seedPerfIndexes(db: Db, log: (msg: string) => void) {
     log
   );
 
-  // politicalParties — leadership lookups (chair, viceChair, treasurer)
+  // politicalParties: leadership lookups (chair, viceChair, treasurer)
   await ensureIndex(
     db,
     "politicalParties",
@@ -382,12 +600,12 @@ export async function seedPerfIndexes(db: Db, log: (msg: string) => void) {
     log
   );
 
-  // campaigns — candidate-side lookup hit by the InteractCard's media-sustain
+  // campaigns: candidate-side lookup hit by the InteractCard's media-sustain
   // detection on every GET /api/characters/[id]/influence when target is at
   // fav=100. Without this, the query degrades to a collection scan as the
   // historical campaigns archive grows.
   await ensureIndex(db, "campaigns", { candidateId: 1 }, { name: "campaigns_candidateId" }, log);
-  // electionCandidates — NPP lookups (admin delete, NPP profile queries)
+  // electionCandidates: NPP lookups (admin delete, NPP profile queries)
   await ensureIndex(
     db,
     "electionCandidates",
@@ -396,7 +614,7 @@ export async function seedPerfIndexes(db: Db, log: (msg: string) => void) {
     log
   );
 
-  // campaigns — election-scoped lookups (election page, resolution)
+  // campaigns: election-scoped lookups (election page, resolution)
   await ensureIndex(db, "campaigns", { electionId: 1 }, { name: "campaigns_electionId" }, log);
 
   // corporationHistory, commodityPriceHistory, actionLogs and
@@ -405,12 +623,12 @@ export async function seedPerfIndexes(db: Db, log: (msg: string) => void) {
   // module with byte-identical collection, key spec, name and
   // options, so each copy bought nothing and cost a no-op round trip per seed.
 
-  // bonds — bondTurn.ts scans active bonds via `find({matured:false})` multiple
+  // bonds: bondTurn.ts scans active bonds via `find({matured:false})` multiple
   // times per turn (Phase 1 and Phase 7 snapshots, plus stockExchangeSnapshot).
   // Existing compound indexes on (issuerType, countryId, matured) and
   // (holders.characterId, matured, defaulted) cover specific filter shapes,
   // but a leading-matured index supports the bare {matured:false} scan that
-  // dominates the turn loop. Currently 608 docs / 86 active in production —
+  // dominates the turn loop. Currently 608 docs / 86 active in production
   // adding ahead of growth, not as a hotfix.
   await ensureIndex(db, "bonds", { matured: 1, _id: 1 }, { name: "bonds_matured_id" }, log);
   // Creditor-side lookups: `{"holders.corporationId": id, matured: false}`. The
@@ -556,7 +774,7 @@ export async function seedPerfIndexes(db: Db, log: (msg: string) => void) {
     log
   );
 
-  // ipGeoCache — TTL index auto-removes expired IP lookups (30-day cache)
+  // ipGeoCache: TTL index auto-removes expired IP lookups (30-day cache)
   await ensureIndex(
     db,
     "ipGeoCache",
@@ -565,7 +783,7 @@ export async function seedPerfIndexes(db: Db, log: (msg: string) => void) {
     log
   );
 
-  // share + currency order books — every trade scans these collections, which
+  // share + currency order books: every trade scans these collections, which
   // grow with cumulative order volume. Keys derived from the actual query
   // predicates (equality on corp/character/type/status; currency reads add a
   // createdAt sort): see placeShareOrder/fillShareOrder/sellPublicShares and
@@ -661,7 +879,7 @@ export async function seedPerfIndexes(db: Db, log: (msg: string) => void) {
     log
   );
 
-  // orgRegLedger — region-page registration sparkline (getStateRegLedger.ts):
+  // orgRegLedger: region-page registration sparkline (getStateRegLedger.ts):
   // find({ countryId, stateId, partyId, metric }).sort({ turn: -1 }).limit(24 × rows/turn).
   // The collection grows every turn (regDriftDecay insertMany + build-org
   // inserts); with only the _id index this was a full collection scan.
@@ -673,7 +891,7 @@ export async function seedPerfIndexes(db: Db, log: (msg: string) => void) {
     log
   );
 
-  // manifestos — every read is on this exact triple: the point lookup behind
+  // manifestos: every read is on this exact triple: the point lookup behind
   // save/lock (getManifesto) and the `$in` batch behind the elections page
   // (getManifestosForElections). The collection shipped with only the _id
   // index, so all of them were collection scans, and the elections page issues
@@ -688,5 +906,22 @@ export async function seedPerfIndexes(db: Db, log: (msg: string) => void) {
     log
   );
 
+  for (const { collection, key, options } of HOT_LEGACY_INDEX_SPECS) {
+    await ensureIndex(db, collection, key, options, log);
+  }
+
+  await seedLegacyCollectionIndexes(db, log);
+  await seedLegacyCollectionBatchTwoIndexes(db, log);
+  await seedRegionalRecordsIndexes(db, log);
+  await seedGovernmentRecordsIndexes(db, log);
+  await seedMarketAndTreasuryRecordsIndexes(db, log);
+  await seedEventRecordsIndexes(db, log);
+  await seedUnionRecordsIndexes(db, log);
+  await seedElectionTransitionRecordsIndexes(db, log);
+  await seedFederationRecordsIndexes(db, log);
+  await seedResetFinanceRecordsIndexes(db, log);
+  await seedConflictAndDefenceRecordsIndexes(db, log);
+  await seedGovernmentLifecycleRecordsIndexes(db, log);
+  await seedPartyAndDiplomacyRecordsIndexes(db, log);
   log("Performance indexes ensured");
 }

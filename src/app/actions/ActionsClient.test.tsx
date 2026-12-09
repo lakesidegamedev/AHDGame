@@ -21,25 +21,29 @@ vi.mock("./useActionsController", async () => {
   };
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
 
 const initialHero: InitialActionsHero = {
-  imageUrl: "https://cdn.ahousedividedgame.com/static/actions/1953/US/hero.webp",
+  imageUrl: "https://cdn.ahousedividedgame.com/static/actions/1953/hero.webp",
   eraLabel: "1953",
   era: "1953",
-  countryId: "US",
 };
 
-it("uses the current artwork in the first document and respects an account's compact view", () => {
+it("uses public era artwork in the first document", () => {
   const cards = renderToStaticMarkup(<ActionsClient initialHero={initialHero} />);
-  expect(cards).toContain("/static/actions/1953/US/campaign.webp");
+  expect(cards).toContain("/static/actions/1953/campaign.webp");
   expect(cards).toContain('data-coach="action-campaign"');
+});
 
-  const compact = renderToStaticMarkup(
-    <ActionsClient initialHero={{ ...initialHero, viewMode: "compact" }} />
-  );
-  expect(compact).toContain('data-coach="action-campaign"');
-  expect(compact).not.toContain("/static/actions/1953/US/campaign.webp");
+it("loads compact cards when the browser has a saved preference", async () => {
+  localStorage.setItem("actionsViewMode", "compact");
+  const { container } = render(<ActionsClient initialHero={initialHero} />);
+  expect(await screen.findByRole("button", { name: "Campaign" })).toHaveProperty("disabled", true);
+  expect(screen.getByRole("button", { name: "Compact" }).getAttribute("aria-pressed")).toBe("true");
+  expect(container.querySelector('[data-image*="/campaign.webp"]')).toBeNull();
 });
 
 it("shows browsable, disabled operation cards while live costs are loading", () => {

@@ -46,6 +46,7 @@ export type BankingStage =
   | "householdBook"
   | "deadBankLoans"
   | "interbank"
+  | "iorb"
   | "bankTreasury"
   | "solvency"
   | "resolution"
@@ -70,13 +71,13 @@ interface BankingTelemetryBatch {
   increments: Record<string, number>;
 }
 
-declare global {
-  var _ahdBankingTelemetryBatch: AsyncLocalStorage<BankingTelemetryBatch> | undefined;
-}
+type GlobalWithBankingTelemetry = typeof globalThis & {
+  _ahdBankingTelemetryBatch?: AsyncLocalStorage<BankingTelemetryBatch>;
+};
 
-const bankingTelemetryBatch =
-  globalThis._ahdBankingTelemetryBatch ??
-  (globalThis._ahdBankingTelemetryBatch = new AsyncLocalStorage<BankingTelemetryBatch>());
+const bankingTelemetryBatch = ((
+  globalThis as GlobalWithBankingTelemetry
+)._ahdBankingTelemetryBatch ??= new AsyncLocalStorage<BankingTelemetryBatch>());
 
 function swallow(write: () => unknown, phase: string): void {
   try {

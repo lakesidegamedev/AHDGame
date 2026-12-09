@@ -201,7 +201,7 @@ export async function buildCountryTurnRows(
         fiscal: {
           hasBudget: true,
           fiscalYear: budget.fiscalYear,
-          revenue: budget.revenue as unknown as Record<string, unknown>,
+          revenue: { ...budget.revenue },
           spending: budget.spending,
           surplus: budget.surplus,
           treasuryBalance: budget.treasuryBalance,

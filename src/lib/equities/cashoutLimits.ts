@@ -4,7 +4,7 @@
  * records what the pool paid, and values a borrower's controlled holdings.
  */
 import type { Db, ObjectId } from "mongodb";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import type { BankLoan } from "@/lib/db/types/bank";
 import type { GameConfig } from "@/lib/db/types/gameConfig";
 import type { CurrencyCode } from "@/lib/constants/currencies";

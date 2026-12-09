@@ -6,16 +6,25 @@
 export const INFLATION_BAND_PCT: readonly [number, number] = [1, 4];
 export const INFLATION_SLOPE = 0.4;
 export const INFLATION_CAP = 3;
+export const STRONG_INFLATION_SLOPE = 0.6;
+export const STRONG_DEFLATION_SLOPE = 1.2;
+export const STRONG_INFLATION_CAP = 6;
 
 export interface InflationPenalty {
   excessPct: number;
   contributionPts: number;
 }
 
+export interface InflationPenaltyOptions {
+  /** Enables steeper election penalties for both high inflation and deflation. */
+  strongerPriceInstability?: boolean;
+}
+
 /** Calculate the portable inflation component from plain values. */
 export function calculateInflationPenalty(
   inflationRatePct: number,
-  inflationTargetPct?: number
+  inflationTargetPct?: number,
+  options?: InflationPenaltyOptions
 ): InflationPenalty {
   const targetIsValid =
     typeof inflationTargetPct === "number" && Number.isFinite(inflationTargetPct);
@@ -31,6 +40,30 @@ export function calculateInflationPenalty(
       : inflationRatePct < band[0]
         ? band[0] - inflationRatePct
         : 0;
+
+  if (options?.strongerPriceInstability === true) {
+    if (inflationRatePct > band[1]) {
+      const highExcess = inflationRatePct - band[1];
+      return {
+        excessPct: highExcess,
+        contributionPts: -Math.min(STRONG_INFLATION_CAP, STRONG_INFLATION_SLOPE * highExcess),
+      };
+    }
+    if (inflationRatePct < 0) {
+      const deflationDepth = -inflationRatePct;
+      return {
+        excessPct: band[0] - inflationRatePct,
+        contributionPts: -Math.min(STRONG_INFLATION_CAP, STRONG_DEFLATION_SLOPE * deflationDepth),
+      };
+    }
+    if (excessPct > 0) {
+      return {
+        excessPct,
+        contributionPts: -Math.min(STRONG_INFLATION_CAP, INFLATION_SLOPE * excessPct),
+      };
+    }
+    return { excessPct: 0, contributionPts: 0 };
+  }
 
   return {
     excessPct,

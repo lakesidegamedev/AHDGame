@@ -9,7 +9,7 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import type { Subsidy } from "@/lib/db/types";
+import type { Subsidy } from "@/lib/db/types/subsidy";
 import { ALL_COUNTRY_IDS, type CountryId } from "@/lib/constants/countries";
 import { subsidiesCollection } from "@/lib/db/repositories/subsidies";
 

@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { UnitDomain } from "@/lib/db/types/militaryUnit";
 
 /**
@@ -26,6 +26,26 @@ export interface DefenceContract {
   _id: ObjectId;
   /** Public tender whose winning bid created this contract; absent on existing contracts. */
   tenderId?: string;
+  /**
+   * The requirements-board posting this order was signed from, and the platform it named.
+   *
+   * Absent on tenders and on legacy awards. Present orders carry a delivery deadline and a
+   * late fee, which is the whole difference between a posted requirement and a negotiated
+   * contract: the board is buying against a shortage, so it needs the materiel by a date.
+   */
+  boardOfferId?: string;
+  programmeName?: string;
+  /** Turn this order must be fully delivered by. Absent means no deadline applies. */
+  dueTurn?: number;
+  /** Turns from signing to `dueTurn`, as posted, so the deadline is legible afterwards. */
+  deliveryWindowTurns?: number;
+  /** Turn the last outstanding lot was delivered, stamped once on completion. */
+  completedTurn?: number;
+  /** Late fee this order accrued at completion, and whether it was actually collected. */
+  lateFee?: number;
+  lateFeePaid?: boolean;
+  /** Set once the fee has been settled, so a later sweep cannot charge it again. */
+  lateFeeSettled?: boolean;
   /** The buying country. Equals the supplying corporation's `countryId` — see above. */
   countryId: CountryId;
   corporationId: ObjectId;
@@ -72,6 +92,14 @@ export interface DefenceContract {
   encumberedAmount?: number;
   /** Local currency actually paid to the supplier so far, across every delivery. */
   amountPaid?: number;
+  /**
+   * Bond (deposit) the supplier posted at signing, 10-20% of estimated build cost. Deducted
+   * from the corporation's liquidCapital at signing and refunded (proportionally) as lots
+   * are delivered. Forfeited on cancellation or termination.
+   */
+  bondAmount?: number;
+  /** How much of the bond has been refunded so far, across deliveries. */
+  bondRefunded?: number;
   /** Production cost the supplier has borne so far, so margin is legible on the order book. */
   productionCostPaid?: number;
   /**
@@ -188,6 +216,7 @@ export type DefenceCarryReason =
   | "no_output"
   | "supplier_cannot_fund_loss"
   | "turn_spend_cap"
+  | "minimum_term"
   | "already_settled_this_turn";
 
 /** One line of plain text per reason, shared by the ministerial and corporate order books. */
@@ -205,10 +234,14 @@ export const DEFENCE_CARRY_REASON_TEXT: Record<DefenceCarryReason, string> = {
     "The supplier cannot currently be paid from this appropriation, so nothing shipped.",
   no_output: "The plant produced nothing this turn, so nothing shipped.",
   supplier_cannot_fund_loss:
-    "Input prices have risen above the price this order was struck at, and the supplier does " +
-    "not have the cash to deliver at a loss. Nothing shipped.",
+    "Input prices have risen above the price this order was struck at. The company cant afford " +
+    "these losses with the current cash stockpile so you will take a bond to keep the company " +
+    "above its minimum limit to keep all sectors running. The company's cash is now below zero.",
   turn_spend_cap:
     "Lots are built and waiting. The appropriation is limited in how much it can pay out in a " +
     "single turn, so they ship over the next few turns rather than all at once.",
+  minimum_term:
+    "This board order is spread over at least ten turns. Lots built beyond this turn's share " +
+    "are banked and ship over the following turns.",
   already_settled_this_turn: "This contract has already been settled for this turn.",
 };

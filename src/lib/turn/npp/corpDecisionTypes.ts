@@ -3,7 +3,7 @@ import type { CorporationType, OperatingSectorType } from "@/lib/constants/corpo
 import type { CommodityType } from "@/lib/constants/commodities";
 import type { CommodityDominanceSector } from "@/lib/corporations/rules/commodityDominance";
 import type { Corporation, CorporateSector, SectorBuildOrder } from "@/lib/db/types";
-import type { CeoArchetypeModifiers } from "@/lib/turn/ceoArchetype";
+import type { CeoArchetypeModifiers } from "@/lib/npp/ceoArchetype";
 import type { NppStrategyState } from "./corpStrategy";
 import type { NppMarketEntryDiagnostic } from "./entryDiagnostics";
 import type { FrontierEntryTurnState } from "./frontierEntryCandidate";
@@ -37,6 +37,8 @@ export interface NppCorpDecisionContext {
   engineSix?: boolean;
   /** Net per-turn debt service in anchor currency; positive is a drag. */
   debtServiceAnchor?: number;
+  /** Current funded accounts in anchor currency per turn, with overhead already deducted. */
+  settledBudgetBasis?: { revenue: number; incomePreDividends: number };
   /** Persisted strategy memory; absent adopts the legacy expand behavior. */
   strategy?: NppStrategyState;
   strategyEligible?: boolean;
@@ -115,6 +117,11 @@ export interface NppCorpDecisionContext {
    * gate as the best per-product sell-through (rules/productFill). Absent = off.
    */
   productFillStage?: number;
+  /**
+   * gameConfig.producerCaptiveDeliveryStage: >= 1 counts own-site deliveries as
+   * offtake so captive suppliers are not mothballed on stale zero-sales streaks.
+   */
+  captiveDeliveryStage?: number;
   /** Player-appointed caretaker mandate. NPP-owned corporations are always active. */
   caretakerMandate?: "active" | "passive";
   /**

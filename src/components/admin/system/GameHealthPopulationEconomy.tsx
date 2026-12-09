@@ -1,6 +1,6 @@
 "use client";
 
-import type { GameHealthSnapshot } from "@/lib/db/types";
+import type { GameHealthSnapshot } from "@/lib/db/types/gameHealthSnapshot";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { COUNTRY_CURRENCY_MAP, CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
 

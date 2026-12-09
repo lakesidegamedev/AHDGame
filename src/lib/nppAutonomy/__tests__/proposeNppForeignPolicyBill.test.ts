@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { proposeNppForeignPolicyBill } from "../proposeNppForeignPolicyBill";
 

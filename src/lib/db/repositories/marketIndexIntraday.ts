@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { MarketIndexIntraday } from "../types";
+import type { MarketIndexIntraday } from "@/lib/db/types/marketIndexIntraday";
 import type { CollectionSource } from "./source";
 
 /**

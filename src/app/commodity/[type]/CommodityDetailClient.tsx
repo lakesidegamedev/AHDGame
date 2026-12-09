@@ -13,10 +13,7 @@ import type { MapMode } from "./components/CommodityMapModeToggle";
 import HeroPanel from "./components/HeroPanel";
 import PriceBreakdownPanel from "./components/PriceBreakdownPanel";
 import DemandDriverBanner from "./components/DemandDriverBanner";
-import HouseholdChannelPanel from "./components/HouseholdChannelPanel";
 import FreightMarketExplainer from "./components/FreightMarketExplainer";
-import SupplyDemandBar from "./components/SupplyDemandBar";
-import FlowLedgerStrip from "./components/FlowLedgerStrip";
 import CommodityChart from "./components/charts/CommodityChart";
 import TopProducersConsumers from "./components/TopProducersConsumers";
 import {
@@ -50,9 +47,6 @@ const CommodityCountryDrilldownView = dynamic(
   }
 );
 
-const DislocationPanel = dynamic(() => import("./components/DislocationPanel"), {
-  loading: () => null,
-});
 const RegionalBreakdown = dynamic(() => import("./components/RegionalBreakdown"), {
   ssr: false,
   loading: () => <Skeleton className="h-[320px] w-full rounded-xl" />,
@@ -217,6 +211,8 @@ export default function CommodityDetailClient({ initialData }: CommodityDetailCl
         <PriceBreakdownPanel
           breakdown={data.scarcityBreakdown}
           formatPrice={formatCurrencyPrecise}
+          flows={data.flows}
+          unit={data.unit}
         />
         {drillDownCountry && stateOptions.length > 0 && (
           <div className="mb-4 flex items-center gap-2">
@@ -242,70 +238,39 @@ export default function CommodityDetailClient({ initialData }: CommodityDetailCl
           </div>
         )}
         <DemandDriverBanner demandDriver={data.demandDriver} unit={data.unit} />
-        <HouseholdChannelPanel channel={data.householdChannel} unit={data.unit} />
         {data.commodity === "freight" && <FreightMarketExplainer />}
-        {data.commodity === "freight" && heavyLoaded && <FreightNetworkPanel data={data} />}
-        <div className="grid gap-x-6 lg:grid-cols-3">
-          <div className="min-w-0 lg:col-span-2">
-            <CommodityChart
-              history={data.history}
-              basePrice={data.basePrice}
-              unit={data.unit}
-              priceScale={
-                chartCurrency
-                  ? convertCommodityPrice(1, chartCurrency, forexEnabled, exchangeRates)
-                  : 1
-              }
-              formatValue={(value) =>
-                chartCurrency
-                  ? formatCommodityPrice(value, chartCurrency, false, exchangeRates)
-                  : formatCurrencyPrecise(value)
-              }
-              scopeLabel={marketScope.activeCountry ? "Global history" : marketScope.marketLabel}
-            />
-          </div>
-          <div className="min-w-0">
-            <SupplyDemandBar
-              supply={marketScope.supply}
-              demand={marketScope.demand}
-              unit={data.unit}
-              marketLabel={marketScope.marketLabel}
-              imports={marketScope.imports}
-              market={marketScope.fundedMarket}
-              world={!marketScope.activeCountry}
-            />
-            {data.politicalAdvertising
-              ?.filter((row) => !marketScope.activeCountry || row._id === marketScope.activeCountry)
-              .map((row) => (
-                <div key={row._id} className="mt-3 rounded-lg border p-3 text-body">
-                  <strong>
-                    {row._id} political advertising · Turn {data.turn}
-                  </strong>
-                  <p>
-                    {formatCount(row.orders)} settled {row.orders === 1 ? "order" : "orders"}.
-                    Requested {formatMoney(row.requested, { symbol: "AHD ", cents: true })}, spent{" "}
-                    {formatMoney(row.spent, { symbol: "AHD ", cents: true })} and refunded{" "}
-                    {formatMoney(row.refunded, { symbol: "AHD ", cents: true })}.
-                  </p>
-                </div>
-              ))}
-            {data.flows && <FlowLedgerStrip flows={data.flows} unit={data.unit} />}
-            {heavyLoaded && (
-              <DislocationPanel
-                statePrices={marketScope.statePrices}
-                stateSupply={marketScope.stateSupply}
-                stateDemand={marketScope.stateDemand}
-                stateCountryMap={marketScope.stateCountryMap}
-                basePrice={data.basePrice}
-                capacityByState={marketScope.capacityByState}
-                stateImports={marketScope.stateImports}
-                unit={data.unit}
-                forexEnabled={forexEnabled}
-                exchangeRates={exchangeRates}
-              />
-            )}
-          </div>
-        </div>
+        <CommodityChart
+          history={data.history}
+          basePrice={data.basePrice}
+          unit={data.unit}
+          priceScale={
+            chartCurrency ? convertCommodityPrice(1, chartCurrency, forexEnabled, exchangeRates) : 1
+          }
+          formatValue={(value) =>
+            chartCurrency
+              ? formatCommodityPrice(value, chartCurrency, false, exchangeRates)
+              : formatCurrencyPrecise(value)
+          }
+          scopeLabel={marketScope.activeCountry ? "Global history" : marketScope.marketLabel}
+        />
+        {data.politicalAdvertising
+          ?.filter((row) => !marketScope.activeCountry || row._id === marketScope.activeCountry)
+          .map((row) => (
+            <div
+              key={row._id}
+              className="mb-6 rounded-xl border border-card-border bg-card px-5 py-3 text-body"
+            >
+              <strong>
+                {row._id} political advertising · Turn {data.turn}
+              </strong>
+              <p className="text-body-sm text-muted">
+                {formatCount(row.orders)} settled {row.orders === 1 ? "order" : "orders"}. Requested{" "}
+                {formatMoney(row.requested, { symbol: "AHD ", cents: true })}, spent{" "}
+                {formatMoney(row.spent, { symbol: "AHD ", cents: true })} and refunded{" "}
+                {formatMoney(row.refunded, { symbol: "AHD ", cents: true })}.
+              </p>
+            </div>
+          ))}
         {data.capacityByState !== undefined && heavyLoaded && (
           <ResourceAvailabilityPanel
             unit={data.unit}
@@ -390,10 +355,11 @@ export default function CommodityDetailClient({ initialData }: CommodityDetailCl
             unit={data.unit}
             commodity={data.commodity}
             consumerNote={data.demandDriver?.consumerNote}
-            marketSupply={marketScope.supply}
             marketDemand={marketScope.demand}
             marketLabel={marketScope.marketLabel}
             market={marketScope.fundedMarket}
+            fundedCountryBooks={data.fundedCountryBooks}
+            activeCountry={marketScope.activeCountry}
             settled={data.volumeSource === "settled"}
           />
         ) : (
@@ -444,6 +410,8 @@ export default function CommodityDetailClient({ initialData }: CommodityDetailCl
         ) : (
           <Skeleton className="mb-6 h-[320px] w-full rounded-xl" />
         )}
+
+        {data.commodity === "freight" && heavyLoaded && <FreightNetworkPanel data={data} />}
 
         {heavyLoaded && showAdvancedSections ? (
           <ProductionFlow suppliers={data.suppliers} consumers={data.consumers} />

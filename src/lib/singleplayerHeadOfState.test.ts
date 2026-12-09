@@ -6,7 +6,7 @@ import {
   reconcileSingleplayerHeadOfState,
   seatSingleplayerHeadOfState,
 } from "./singleplayerHeadOfState";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { createMockDb } from "@/lib/test-utils/mockDb";
 
 vi.mock("@/lib/turn/parliamentaryGovernment", () => ({

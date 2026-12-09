@@ -1,5 +1,5 @@
 /** Canadian Commons timer repair preserves the scheduled term after a snap. */
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import { shiftedAnchorTurn } from "@/lib/elections/snapShift";
 import { DEFAULT_DURATIONS } from "@/lib/constants/electionDurations";
 

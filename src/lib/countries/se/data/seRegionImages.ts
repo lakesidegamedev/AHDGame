@@ -1,7 +1,7 @@
 /**
  * Representative hero images for Sweden's eight macro-regions (Wikimedia
  * Commons via the stable Special:FilePath redirect), keyed by region id
- * (= `states._id`, matching `src/lib/seeds/se/seRegions.ts` /
+ * (= `states._id`, matching `src/lib/countries/se/data/seRegions.ts` /
  * `seRegions1953.ts`).
  */
 const SE_REGION_IMAGES: Record<string, string> = {

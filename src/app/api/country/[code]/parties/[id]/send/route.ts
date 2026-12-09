@@ -111,9 +111,12 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     // Verify target character exists and is a party member in the same country
-    const targetCharacter = await charactersCollection(db).findOne({
-      _id: targetCharacterOid,
-    });
+    const targetCharacter = await charactersCollection(db).findOne(
+      {
+        _id: targetCharacterOid,
+      },
+      { projection: { _id: 1, party: 1, countryId: 1, name: 1 } }
+    );
 
     if (!targetCharacter) {
       return errorResponse(404, "Character not found");

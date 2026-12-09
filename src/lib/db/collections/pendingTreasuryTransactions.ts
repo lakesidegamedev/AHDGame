@@ -1,5 +1,5 @@
 import { getDb } from "@/lib/mongodb";
-import type { PendingTreasuryTransaction } from "../types";
+import type { PendingTreasuryTransaction } from "@/lib/db/types/pendingTreasuryTransaction";
 
 /**
  * Get the `pendingTreasuryTransactions` collection.

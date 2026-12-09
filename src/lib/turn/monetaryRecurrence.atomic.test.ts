@@ -78,7 +78,7 @@ const transitions = [
   {
     name: "full inflation",
     collection: "federalBudget",
-    op: "updateOne" as const,
+    op: "bulkWrite" as const,
     run: (db: Db) => runInflationRecalc(db, 100),
   },
 ];

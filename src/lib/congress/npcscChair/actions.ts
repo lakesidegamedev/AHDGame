@@ -15,7 +15,7 @@ import { getNpcComposition } from "@/lib/congress/npcComposition";
 import { getGameTime } from "@/lib/time/gameTime";
 import { isLeadershipElectionClosed } from "@/lib/congress/leadershipElections";
 import { resolveNpcscChairElection } from "./resolveElection";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import {
   buildChamberLeadershipContext,
   describeEligibility,

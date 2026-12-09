@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { MarketCapHistory } from "@/lib/db/types";
+import type { MarketCapHistory } from "@/lib/db/types/marketCapHistory";
 import { defect, removeUnlistedCaps } from "./AHD-private-market-cap-history";
 
 describe("AHD-private-market-cap-history remediation metadata", () => {

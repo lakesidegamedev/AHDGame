@@ -6,7 +6,7 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { z } from "zod";
 import { getCountryWebhookDescriptors } from "@/lib/discord/countryWebhooks";
 import { deploymentServiceSlug } from "@/lib/deploymentIdentity";
-import type { GameConfig } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 
 /** Top-level (non country-scoped) webhooks, keyed by their gameConfig field. */

@@ -3,12 +3,12 @@ import type { CountryId } from "@/lib/constants/countries";
 import { getStartingIncomeAnchor, incomeVintageStampsFor } from "@/lib/era/metricCatalog";
 import { loadSeededStateMetrics } from "@/lib/states/conditions/seedMetricsLoader";
 import { ngStateBaselines } from "@/lib/seeds/ng/ngStateBaselines";
-import { cnStateBaselines } from "@/lib/seeds/cn/cnStateBaselines";
+import { cnStateBaselines } from "@/lib/countries/cn/data/cnStateBaselines";
 import { trStateBaselines } from "@/lib/seeds/tr/trStateBaselines";
-import { ngStateMetrics } from "@/lib/seeds/ng/ngStateMetrics";
-import { cnStateMetrics } from "@/lib/seeds/cn/cnStateMetrics";
-import { trStateMetrics } from "@/lib/seeds/tr/trStateMetrics";
-import { applyEra1991BaselineAdjustments } from "@/lib/seeds/reference/stateBaselines1991";
+import { ngStateMetrics } from "@/lib/countries/ng/data/ngStateMetrics";
+import { cnStateMetrics } from "@/lib/countries/cn/data/cnStateMetrics";
+import { trStateMetrics } from "@/lib/countries/tr/data/trStateMetrics";
+import { applyEra1991BaselineAdjustments } from "@/lib/countries/us/data/usStateBaselines1991";
 import { NG_1991_NOMINAL_GDP_NGN } from "@/lib/countries/ng/data/ngGdp1991";
 import {
   INCOME_1991_REGIONAL,

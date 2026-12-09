@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { PlayerMail } from "../types";
+import type { PlayerMail } from "@/lib/db/types/playerMail";
 import type { CollectionSource } from "./source";
 
 /**

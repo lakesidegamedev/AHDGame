@@ -86,7 +86,7 @@ it("rolls back a partially inserted quote batch without publishing reservation c
   expect(f.memory.collection("indexFunds").docs[0].cashAnchor).toBe(100);
   expect(orders.docs).toHaveLength(0);
   expect(reserved.size).toBe(0);
-  expect((await placeFundQuotesBatch(f.db, f.fund, placements, reserved))?.results[0].bid.ok).toBe(
+  expect((await placeFundQuotesBatch(f.db, f.fund, placements, reserved))?.results[0].bid?.ok).toBe(
     true
   );
   expect(f.memory.collection("indexFunds").docs[0].cashAnchor).toBe(50);

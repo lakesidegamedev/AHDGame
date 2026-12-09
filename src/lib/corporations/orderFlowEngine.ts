@@ -1,10 +1,10 @@
 import { isOrderFlowPriceEligible } from "./marketExecution";
 
 /** Maximum absolute deviation from 1.0 for the order-flow multiplier. */
-export const ORDER_FLOW_CAP = 0.15;
+export const ORDER_FLOW_CAP = 0.3;
 
 /** Fraction of prior multiplier deviation retained each 15-minute interval. */
-export const ORDER_FLOW_MEAN_REVERSION = 0.8;
+export const ORDER_FLOW_MEAN_REVERSION = 0.9;
 
 /**
  * Computes the new order-flow multiplier for a corporation.

@@ -4,6 +4,7 @@ import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { errorResponse, handleRouteError } from "@/lib/api/errors";
 import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import { getDb } from "@/lib/mongodb";
+import { isBrowserRequestAbort } from "@/lib/observability/sentryFilters";
 import { withNoStore } from "@/lib/api/withNoStore";
 import {
   askDrawerBodyLimit,
@@ -40,7 +41,18 @@ async function forward(request: NextRequest, ctx: Ctx): Promise<Response> {
 
     let body: string | undefined;
     if (request.method === "POST") {
-      body = await request.text();
+      try {
+        body = await request.text();
+      } catch (error) {
+        // Body cancellation is expected only when the incoming request has disconnected.
+        if (
+          request.signal.aborted &&
+          (isBrowserRequestAbort(error) ||
+            (error instanceof Error && error.name === "Error" && error.message === "aborted"))
+        )
+          return new NextResponse(null, { status: 499 });
+        throw error;
+      }
       if (body.length > askDrawerBodyLimit(route)) return errorResponse(413, "Request too large.");
     }
 

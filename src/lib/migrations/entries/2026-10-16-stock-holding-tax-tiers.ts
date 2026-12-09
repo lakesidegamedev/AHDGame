@@ -3,17 +3,13 @@
  * or reconstructed costs. New capital-gains tier rates inherit current income tax.
  */
 import type { AnyBulkWriteOperation, Db } from "mongodb";
-import type {
-  Corporation,
-  ExchangeRate,
-  GameState,
-  LegislationType,
-  ShareListing,
-  ShareOrder,
-  Shareholder,
-  StateBudget,
-  StatePolicy,
-} from "@/lib/db/types";
+import type { StateBudget } from "@/lib/db/types/budget";
+import type { Corporation, ShareOrder, Shareholder } from "@/lib/db/types/corporation";
+import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { LegislationType } from "@/lib/db/types/legislation";
+import type { ShareListing } from "@/lib/db/types/shareListings";
+import type { StatePolicy } from "@/lib/db/types/statePolicy";
 import type { ShareTradeHistory } from "@/lib/db/types/shareTradeHistory";
 import { expandIncomeTaxTypes } from "@/lib/budget/incomeTaxCatalog";
 import {

@@ -1,5 +1,5 @@
 import type { Filter } from "mongodb";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import { authRevocationSnapshotFilter } from "@/lib/auth/sessionIssue";
 import { authMigrationFenceAbsentFilter } from "@/lib/auth/sourceFence";
 

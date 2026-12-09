@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { filterFundsForExchange } from "./fundExchangeFilter";
-import type { IndexFund } from "@/lib/db/types";
+import type { IndexFund } from "@/lib/db/types/indexFund";
 import { ObjectId } from "mongodb";
 
 function fund(partial: Partial<IndexFund>): IndexFund {

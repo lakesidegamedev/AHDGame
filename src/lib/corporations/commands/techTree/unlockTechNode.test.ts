@@ -5,9 +5,9 @@ vi.mock("@/lib/db/sessionDb", async (original) => ({
 import { describe, it, expect, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { unlockTechNode } from "./unlockTechNode";
-import { corpNodeId, sectorNodeId } from "@/lib/constants/techTree";
+import { corpNodeId, sectorNodeId } from "@/lib/constants/techTree/nodes";
 
 function makeCorp(overrides: Partial<Corporation> = {}): Corporation {
   return {

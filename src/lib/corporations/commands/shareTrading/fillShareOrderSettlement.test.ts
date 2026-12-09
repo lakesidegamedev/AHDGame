@@ -5,7 +5,7 @@ const createInMemoryDb = () => createTransactionalMemoryDb().memory;
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createMockDb, getAccessedCollections, type MockDb } from "@/lib/test-utils/mockDb";
-import type { Corporation, ShareOrder } from "@/lib/db/types";
+import type { Corporation, ShareOrder } from "@/lib/db/types/corporation";
 import {
   deriveLedgerEntries,
   fundMirrorAccount,

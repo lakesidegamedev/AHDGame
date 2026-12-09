@@ -96,7 +96,7 @@ export async function processCampaignTurn(turnNumber: number): Promise<CampaignT
         try {
           const healed = await selfHealMissingCampaigns(db, new Date());
           if (healed > 0) {
-            console.log(`[Campaign Turn] Self-healed ${healed} missing campaign(s)`);
+            logger.info("Campaign Turn", "Restored missing campaigns", { healed });
           }
         } catch (err) {
           logger.error("Campaign Turn", "Self-heal sweep failed", err);
@@ -477,9 +477,10 @@ export async function processCampaignTurn(turnNumber: number): Promise<CampaignT
             const candidate = candidateMap.get(campaign.candidateId.toString());
 
             if (!candidate) {
-              console.warn(
-                `[Campaign Turn] Candidate ${campaign.candidateId} not found for campaign ${campaign._id}, skipping`
-              );
+              logger.warn("Campaign Turn", "Skipping campaign with a missing candidate", {
+                campaignId: String(campaign._id),
+                candidateId: String(campaign.candidateId),
+              });
               continue;
             }
 
@@ -938,7 +939,7 @@ export async function processCampaignTurn(turnNumber: number): Promise<CampaignT
         // Apply passive effects using bulkWrite
         await applyPassiveEffectsBulk(passiveEffectsData, db, turnNumber, oppositionResearch);
 
-        console.log(`[Turn] Campaign turn: processed ${campaignsProcessed} campaign(s)`);
+        logger.info("Campaign Turn", "Processed campaigns", { campaignsProcessed });
 
         if (fundraiseTxEntries.length > 0) {
           const thresholds = await loadTxThresholds(db);

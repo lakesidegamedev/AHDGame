@@ -10,7 +10,11 @@ import { withSessionDb } from "@/lib/db/sessionDb";
  * Also folds enacted bills into policy-alignment inputs and consumes pending
  * purge events.
  */
-import { governmentLeaderReference, leaderStateId } from "@/lib/government/leaderReference";
+import {
+  governmentLeaderReference,
+  leaderStateId,
+  type LeaderReference,
+} from "@/lib/government/leaderReference";
 
 import type { Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
@@ -21,7 +25,10 @@ import {
   type CountryConfig,
   type CountryId,
 } from "@/lib/constants/countries";
-import type { PurgeEvent } from "@/lib/turn/rulingPartyPriorities";
+import {
+  type PurgeEvent,
+  DEFAULT_POLICY_AXIS_EFFECTS,
+} from "@/lib/onePartyState/rulingPartyPriorities";
 
 import { processRulingPartyConfidenceTurn } from "@/lib/turn/rulingPartyConfidenceTurn";
 import { ensureLeaderStateExists } from "@/lib/turn/rulingPartyConfidence";
@@ -40,7 +47,6 @@ import {
 } from "@/lib/turn/popularLegitimacyDriverCollectors";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
 import { getCountryLeaderStatesCollection } from "@/lib/db/collections/countryLeaderState";
-import { DEFAULT_POLICY_AXIS_EFFECTS } from "@/lib/turn/rulingPartyPriorities";
 import { INITIAL_POPULAR_LEGITIMACY } from "@/lib/turn/popularLegitimacy";
 import { getCountryState } from "@/lib/countryState";
 import { getCountryStateCollection } from "@/lib/db/collections/countryState";
@@ -207,7 +213,7 @@ export async function processOnePartyBillLifecycleForCountry(
     return { enacted: 0, failed: 0 };
   }
   // Era-resolved, not the flat table: legislature SHAPE is preset-dependent, and this
-  // config decides `upperKey` — and therefore `originChambers`, which every stage's
+  // config decides `upperKey` - and therefore `originChambers`, which every stage's
   // expired-filter scopes on.
   const config = getCountryConfig(countryId, preset);
   return processCountryBills(db, config, now, currentTurn, preset, context?.rng);
@@ -263,19 +269,6 @@ async function processCountryBills(
 ): Promise<{ enacted: number; failed: number }> {
   const countryId = config.id;
 
-  // Self-heal the ruling-party leader-state row up-front so the three
-  // drift / escalation calls below see a row to read. Without this,
-  // an admin-formed PM (governmentFormations set but no leader-state
-  // ever installed via installNewLeader) bypasses every regime tick
-  // silently. ensureLeaderStateExists is a no-op when the row exists.
-  const gov = await getGovernmentFormationsCollection(db).findOne({ _id: countryId });
-  const leader = governmentLeaderReference(gov);
-  if (leader) {
-    await ensureLeaderStateExists(db, countryId, leader, currentTurn).catch((err) =>
-      console.error(`${countryId} leader-state self-heal on per-turn tick failed:`, err)
-    );
-  }
-
   // Resolve expired lower-chamber bills via the unified engine and
   // return enacted categories for regime drift.
   const engineResult = await runBillLifecycle(
@@ -290,33 +283,52 @@ async function processCountryBills(
   const failed = engineResult.transitionedTo.failed ?? 0;
   const enactedCategories = engineResult.enactedCategories;
 
-  // ── Popular legitimacy drift ────────────────────────────────────────────
-  // Ticks BEFORE the ruling-party confidence drift so Phase 3's
-  // popular→party coupling reads a fresh popularLegitimacy value. No-op
-  // when the country lacks a popularMoodProfile (set on the one-party states
-  // — CN, RU and DD — today).
-  await applyCountryBillEffect(db, countryId, currentTurn, "popular", (tx) =>
-    processCountryPopularDrift(tx, config, currentTurn, enactedCategories)
-  );
-
-  // ── Ruling-party confidence drift ───────────────────────────────────────
-  // Fold this turn's enacted policy categories plus any unprocessed admin
-  // purge events into the country's leader confidence state. Mark the
-  // purges processed once consumed so drift is not double-counted next turn.
-  // The confidence turn reads the freshly-updated popularLegitimacy
-  // (from the popular drift above) for its coupling-bleed input.
-  await applyCountryBillEffect(db, countryId, currentTurn, "confidence", (tx) =>
-    processCountryConfidenceDrift(tx, countryId, currentTurn, enactedCategories)
-  );
-
-  // ── Regime escalation tick ──────────────────────────────────────────────
-  // Reads the post-drift popularLegitimacy + partyConfidence values to
-  // update dwell counters + advance stage transitions + offer decision
-  // events. Self-heals a "stable" row on first tick so existing CN games
-  // pick up the state machine without an explicit seed.
-  await applyCountryBillEffect(db, countryId, currentTurn, "escalation", (tx) =>
-    processCountryEscalation(tx, countryId, currentTurn)
-  );
+  const [gov, pendingPurges, economic, election, internalRepression] = await Promise.all([
+    getGovernmentFormationsCollection(db).findOne({ _id: countryId }),
+    rulingPartyPurgeEventsCollection<PurgeEvent>(db)
+      .find({ countryId, processed: false })
+      .toArray(),
+    collectEconomicSignalsForCountry(db, countryId),
+    collectElectionCredibilitySignals(db, countryId, currentTurn, {
+      opsMultiplier: null,
+      isElectionTurn: false,
+    }),
+    collectInternalRepressionSignals(db, countryId),
+  ]);
+  const leader = governmentLeaderReference(gov);
+  if (leader) {
+    await ensureLeaderStateExists(db, countryId, leader, currentTurn).catch((err) =>
+      console.error(`${countryId} leader-state self-heal on per-turn tick failed:`, err)
+    );
+  }
+  await applyCountryBillEffects(db, countryId, currentTurn, [
+    [
+      "popular",
+      async (tx) => {
+        if (!leader) return;
+        await processPopularLegitimacyTurn({
+          db: tx,
+          countryId,
+          leaderCharacterId: leader,
+          currentTurn,
+          economic,
+          purges: mapPurgeEventsToInput(pendingPurges),
+          enactedBills: mapEnactedBillsToInput(
+            enactedCategories,
+            config.policyAxisEffects ?? DEFAULT_POLICY_AXIS_EFFECTS
+          ),
+          election,
+          internalRepression,
+        });
+      },
+    ],
+    [
+      "confidence",
+      (tx) =>
+        processCountryConfidenceDrift(tx, countryId, currentTurn, enactedCategories, pendingPurges),
+    ],
+    ["escalation", (tx) => processCountryEscalation(tx, countryId, currentTurn, leader)],
+  ]);
 
   return { enacted, failed };
 }
@@ -332,10 +344,9 @@ async function processCountryBills(
 async function processCountryEscalation(
   db: Db,
   countryId: CountryId,
-  currentTurn: number
+  currentTurn: number,
+  leader: LeaderReference | null
 ): Promise<void> {
-  const gov = await getGovernmentFormationsCollection(db).findOne({ _id: countryId });
-  const leader = governmentLeaderReference(gov);
   if (!leader) return;
 
   const leaderState = await getCountryLeaderStatesCollection(db).findOne({
@@ -353,65 +364,14 @@ async function processCountryEscalation(
   });
 }
 
-/**
- * Per-turn popular-legitimacy drift. Gathers economic / repression /
- * policy / election-credibility inputs via the collectors, then delegates
- * to `processPopularLegitimacyTurn` for the math + persistence.
- *
- * Currently no-ops for countries without `popularMoodProfile` on their
- * CountryConfig (which means CN is the only consumer today). The
- * election-credibility hint is "no election this turn" for v1; Phase 6
- * wires the actual election-turn detection.
- */
-async function processCountryPopularDrift(
-  db: Db,
-  config: CountryConfig,
-  currentTurn: number,
-  enactedCategories: string[]
-): Promise<void> {
-  const countryId = config.id;
-
-  // Need the current leader to write the per-leader scalar
-  const gov = await getGovernmentFormationsCollection(db).findOne({ _id: countryId });
-  const leader = governmentLeaderReference(gov);
-  if (!leader) return;
-
-  const purgeColl = rulingPartyPurgeEventsCollection<PurgeEvent>(db);
-  const pendingPurges = await purgeColl.find({ countryId, processed: false }).toArray();
-
-  const [economic, election, internalRepression] = await Promise.all([
-    collectEconomicSignalsForCountry(db, countryId),
-    collectElectionCredibilitySignals(db, countryId, currentTurn, {
-      opsMultiplier: null,
-      isElectionTurn: false,
-    }),
-    collectInternalRepressionSignals(db, countryId),
-  ]);
-
-  await processPopularLegitimacyTurn({
-    db,
-    countryId,
-    leaderCharacterId: leader,
-    currentTurn,
-    economic,
-    purges: mapPurgeEventsToInput(pendingPurges),
-    enactedBills: mapEnactedBillsToInput(
-      enactedCategories,
-      config.policyAxisEffects ?? DEFAULT_POLICY_AXIS_EFFECTS
-    ),
-    election,
-    internalRepression,
-  });
-}
-
 async function processCountryConfidenceDrift(
   db: Db,
   countryId: CountryId,
   currentTurn: number,
-  policyCategories: string[]
+  policyCategories: string[],
+  pendingPurges: PurgeEvent[]
 ): Promise<void> {
   const purgeColl = rulingPartyPurgeEventsCollection<PurgeEvent>(db);
-  const pendingPurges = await purgeColl.find({ countryId, processed: false }).toArray();
 
   const result = await processRulingPartyConfidenceTurn(
     db,
@@ -442,10 +402,10 @@ export const processCNBillLifecycle = (now: Date, context?: BillLifecycleRuntime
   processOnePartyBillLifecycleForCountry("CN", now, context);
 
 /** Compatibility export; the Russian shell selects its active constitution. */
-export { processRUBillLifecycle } from "./ruBillLifecycle";
+export { processRUBillLifecycle } from "../countries/ru/billLifecycle";
 
 /**
- * DD registry binding — the GDR Volkskammer one-party lifecycle (unicameral,
+ * DD registry binding - the GDR Volkskammer one-party lifecycle (unicameral,
  * CN pattern; no upper-chamber crossover). Bound to DD so the per-country
  * registry entry stays single-country.
  */
@@ -479,24 +439,38 @@ export const processBLRBillLifecycle = (now: Date, context?: BillLifecycleRuntim
 export const processBALBillLifecycle = (now: Date, context?: BillLifecycleRuntimeContext) =>
   processOnePartyBillLifecycleForCountry("BAL", now, context);
 
+type CountryBillEffect = "popular" | "confidence" | "escalation";
+
 export async function applyCountryBillEffect(
   db: Db,
   countryId: CountryId,
   turn: number,
-  effect: "popular" | "confidence" | "escalation",
+  effect: CountryBillEffect,
   work: (tx: Db) => Promise<void>
 ): Promise<void> {
+  return applyCountryBillEffects(db, countryId, turn, [[effect, work]]);
+}
+
+async function applyCountryBillEffects(
+  db: Db,
+  countryId: CountryId,
+  turn: number,
+  effects: readonly (readonly [CountryBillEffect, (tx: Db) => Promise<void>])[]
+): Promise<void> {
   await withSessionDb(db, async (tx) => {
-    const state = await countryGameStatesCollection(tx).findOne(
+    const states = countryGameStatesCollection(tx);
+    const state = await states.findOne(
       { _id: countryId },
       { projection: { billPoliticalEffectTurns: 1 } }
     );
-    if ((state?.billPoliticalEffectTurns?.[effect] ?? -1) >= turn) return;
-    await work(tx);
-    await countryGameStatesCollection(tx).updateOne(
-      { _id: countryId },
-      { $set: { [`billPoliticalEffectTurns.${effect}`]: turn } },
-      { upsert: true }
-    );
+    const settled: Record<string, number> = {};
+    for (const [effect, work] of effects) {
+      if ((state?.billPoliticalEffectTurns?.[effect] ?? -1) >= turn) continue;
+      await work(tx);
+      settled[`billPoliticalEffectTurns.${effect}`] = turn;
+    }
+    if (Object.keys(settled).length) {
+      await states.updateOne({ _id: countryId }, { $set: settled }, { upsert: true });
+    }
   });
 }

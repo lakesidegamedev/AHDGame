@@ -18,7 +18,7 @@ import { FISCAL_YEAR_START_TURN_IN_YEAR } from "@/lib/budget/fiscalYear";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { z } from "zod";
 import type { FederalBudgetSnapshot } from "@/lib/db/types/budget";
-import type { GameState } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";

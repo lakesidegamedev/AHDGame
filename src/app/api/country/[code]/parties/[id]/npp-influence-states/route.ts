@@ -3,7 +3,7 @@ import { handleRouteError, forbidden, notFound, errorResponse } from "@/lib/api/
 import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { findPartyBySequentialId } from "@/lib/db/partyLookup";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";

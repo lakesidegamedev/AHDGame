@@ -492,20 +492,23 @@ export async function computeWarApproval(
   db: Db,
   countryId: CountryId,
   turn: number,
-  state: WarApprovalState | undefined
+  state: WarApprovalState | undefined,
+  conflicts?: readonly ConflictDoc[]
 ): Promise<WarApprovalResult> {
   const prevExhaustion = Number.isFinite(state?.exhaustion) ? state?.exhaustion : undefined;
   const prevConflictId = state?.conflictId ?? null;
 
   try {
-    const live = await listConflictsForCountry(db, countryId);
-    const recentResolved = await getConflictsCollection(db)
-      .find({
-        status: "resolved",
-        endTurn: { $gte: turn - (WAR_DEFEAT_WINDOW_TURNS - 1), $lte: turn },
-        $or: [{ "sideA.countries": countryId }, { "sideB.countries": countryId }],
-      })
-      .toArray();
+    const live = conflicts ?? (await listConflictsForCountry(db, countryId));
+    const recentResolved =
+      conflicts?.filter((conflict) => conflict.status === "resolved") ??
+      (await getConflictsCollection(db)
+        .find({
+          status: "resolved",
+          endTurn: { $gte: turn - (WAR_DEFEAT_WINDOW_TURNS - 1), $lte: turn },
+          $or: [{ "sideA.countries": countryId }, { "sideB.countries": countryId }],
+        })
+        .toArray());
     const defeat = Math.max(
       WAR_DEFEAT_PENALTY_CAP,
       recentResolved.reduce(

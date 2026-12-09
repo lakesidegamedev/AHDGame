@@ -15,6 +15,11 @@ vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 const { applyMultipliers } = vi.hoisted(() => ({ applyMultipliers: vi.fn() }));
 vi.mock("@/lib/corporations/applyPriceMultipliers", () => ({
   applyPriceMultipliers: applyMultipliers,
+  loadPriceMultiplierContext: vi.fn().mockResolvedValue({
+    pulses: [],
+    confidenceDocs: [],
+    activeFtaPairs: [],
+  }),
 }));
 
 function makeCursor(docs: unknown[]) {
@@ -54,7 +59,7 @@ describe("recomputeSharePricesAfterBondTurn", () => {
     updatedAt: new Date(),
   } as unknown as Corporation;
 
-  // Same-turn corporationHistory snapshot — the corp turn wrote this.
+  // Same-turn corporationHistory snapshot: the corp turn wrote this.
   // Note: sectorNPV/income basis carry over from corp turn unchanged.
   const histDoc: CorporationHistory = {
     _id: new ObjectId(),
@@ -78,7 +83,7 @@ describe("recomputeSharePricesAfterBondTurn", () => {
     createdAt: new Date(),
   };
 
-  // A bond Aurora HOLDS — bondTurn has bumped marketPrice from 0.5 to 1.0.
+  // A bond Aurora HOLDS: bondTurn has bumped marketPrice from 0.5 to 1.0.
   const heldBond: Bond = {
     _id: new ObjectId(),
     issuerType: "sovereign",
@@ -163,18 +168,25 @@ describe("recomputeSharePricesAfterBondTurn", () => {
     const histOps = histBulk.mock.calls[0][0] as Array<{
       updateOne: {
         filter: { corporationId: ObjectId; turn: number };
-        update: { $set: { sharePrice: number; marketCap: number; liquidCapital: number } };
+        update: {
+          $set: {
+            sharePrice: number;
+            marketCap: number;
+            liquidCapital: number;
+            cashSnapshotAt?: Date;
+          };
+        };
       };
     }>;
-    expect(histOps).toHaveLength(2);
+    expect(histOps).toHaveLength(1);
     expect(histOps[0].updateOne.filter.turn).toBe(turn);
     expect(histOps[0].updateOne.update.$set.sharePrice).toBe(newPrice);
     expect(histOps[0].updateOne.update.$set.marketCap).toBe(Math.round(newPrice * 1_000_000));
     // Critical: the persisted history liquidCapital must match the live corp
     // value (which already reflects bondTurn coupon flows), not the stale
     // pre-bondTurn snapshot the corp turn first wrote.
-    expect(histOps[1].updateOne.update.$set.liquidCapital).toBe(corp.liquidCapital);
-    expect(histOps[1].updateOne.filter).toMatchObject({ cashSnapshotAt: { $exists: false } });
+    expect(histOps[0].updateOne.update.$set.liquidCapital).toBe(corp.liquidCapital);
+    expect(histOps[0].updateOne.update.$set.cashSnapshotAt).toBeInstanceOf(Date);
   });
 
   it("does not stamp cash from a different currency into the frozen reporting basis", async () => {
@@ -196,6 +208,9 @@ describe("recomputeSharePricesAfterBondTurn", () => {
       const { recomputeSharePricesAfterBondTurn } = await import("./recomputeSharePrices");
       const saved: { cashSnapshotAt?: Date; liquidCapital?: number } = {};
       let failAfterSnapshot = interrupted;
+      db.collectionMocks.corporationHistory.find.mockImplementation(() =>
+        makeCursor([{ ...histDoc, ...saved }])
+      );
       db.collectionMocks.corporationHistory.bulkWrite.mockImplementation(
         async (
           ops: Array<{
@@ -206,7 +221,7 @@ describe("recomputeSharePricesAfterBondTurn", () => {
           }>
         ) => {
           for (const op of ops)
-            if (op.updateOne.filter.cashSnapshotAt && !saved.cashSnapshotAt)
+            if (op.updateOne.update.$set.cashSnapshotAt && !saved.cashSnapshotAt)
               Object.assign(saved, op.updateOne.update.$set);
           if (failAfterSnapshot) {
             failAfterSnapshot = false;
@@ -271,7 +286,7 @@ describe("recomputeSharePricesAfterBondTurn", () => {
     warnSpy.mockRestore();
   });
 
-  it("ignores shareEscrowBalance — a deeply negative escrow does not depress price", async () => {
+  it("ignores shareEscrowBalance: a deeply negative escrow does not depress price", async () => {
     // Regression for the BilliBilli (#125) crash: a large negative market-making
     // escrow must NOT drag the share price. tangibleBook is driven by liquid +
     // sectorNPV (+ held bonds) only; escrow is no longer a valuation input.
@@ -366,11 +381,8 @@ describe("recomputeSharePricesAfterBondTurn", () => {
       db.collectionMocks.corporations.find.mockReturnValue(makeCursor([growthCorp]));
       db.collectionMocks.bonds.find.mockReturnValue(makeCursor([]));
       const priors = npvs.map((npv, i) => priorAt(turn - npvs.length + i, npv));
-      db.collectionMocks.corporationHistory.find.mockImplementation(
-        (filter: { turn?: number | object } | undefined) => {
-          if (filter?.turn !== turn) return makeCursor(priors);
-          return makeCursor([currentHist]);
-        }
+      db.collectionMocks.corporationHistory.find.mockReturnValue(
+        makeCursor([...priors, currentHist])
       );
       const { recomputeSharePricesAfterBondTurn } = await import("./recomputeSharePrices");
       await recomputeSharePricesAfterBondTurn(turn, db as unknown as Db);
@@ -420,11 +432,8 @@ describe("recomputeSharePricesAfterBondTurn", () => {
         sectorNPV: p.npv,
         realOutputAnchor: p.real,
       }));
-      db.collectionMocks.corporationHistory.find.mockImplementation(
-        (filter: { turn?: number | object } | undefined) => {
-          if (filter?.turn !== turn) return makeCursor(priors);
-          return makeCursor([currentHist]);
-        }
+      db.collectionMocks.corporationHistory.find.mockReturnValue(
+        makeCursor([...priors, currentHist])
       );
       const { recomputeSharePricesAfterBondTurn } = await import("./recomputeSharePrices");
       await recomputeSharePricesAfterBondTurn(turn, db as unknown as Db);
@@ -503,14 +512,9 @@ describe("recomputeSharePricesAfterBondTurn", () => {
       createdAt: new Date(),
     };
     db.collectionMocks.corporations.find.mockReturnValue(makeCursor([splitCorp]));
-    db.collectionMocks.bonds.find.mockReturnValue(makeCursor([])); // no bonds — keep equity simple
-    db.collectionMocks.corporationHistory.find.mockImplementation(
-      (filter: { turn?: number | object } | undefined) => {
-        // The priors query is a { turn: { $gte, $lt } } range; the same-turn
-        // query is an exact match. Serve the pre-split doc for the range.
-        if (filter?.turn !== turn) return makeCursor([prevHistDoc]);
-        return makeCursor([splitHistDoc]);
-      }
+    db.collectionMocks.bonds.find.mockReturnValue(makeCursor([])); // no bonds: keep equity simple
+    db.collectionMocks.corporationHistory.find.mockReturnValue(
+      makeCursor([prevHistDoc, splitHistDoc])
     );
 
     const { recomputeSharePricesAfterBondTurn } = await import("./recomputeSharePrices");
@@ -520,7 +524,7 @@ describe("recomputeSharePricesAfterBondTurn", () => {
     }>;
     const priceInCooldown = cooldownOps[0].updateOne.update.$set.sharePrice;
 
-    // Same equity setup but no cooldown — the recompute would instead use
+    // Same equity setup but no cooldown: the recompute would instead use
     // prevHistDoc.sharePrice = 100 as prior with normal 0.15 weight, AND apply
     // 0.6 weight to BSP=$10. Result is dominated by BSP, much lower than the
     // cooldown run that anchors to corp.sharePrice = 1000.
@@ -533,11 +537,8 @@ describe("recomputeSharePricesAfterBondTurn", () => {
     } as unknown as Corporation;
     db.collectionMocks.corporations.find.mockReturnValue(makeCursor([noCooldownCorp]));
     db.collectionMocks.bonds.find.mockReturnValue(makeCursor([]));
-    db.collectionMocks.corporationHistory.find.mockImplementation(
-      (filter: { turn?: number | object } | undefined) => {
-        if (filter?.turn !== turn) return makeCursor([prevHistDoc]);
-        return makeCursor([splitHistDoc]);
-      }
+    db.collectionMocks.corporationHistory.find.mockReturnValue(
+      makeCursor([prevHistDoc, splitHistDoc])
     );
     await recomputeSharePricesAfterBondTurn(turn, db as unknown as Db);
     const noCooldownOps = db.collectionMocks.corporations.bulkWrite.mock.calls[0][0] as Array<{
@@ -622,19 +623,103 @@ describe("recomputeSharePricesAfterBondTurn", () => {
       applyMultipliers.mockResolvedValue({ updated: 1, pulseCount: 0 });
     });
 
-    it("applies investor sentiment on the same db after the fundamental recompute", async () => {
+    it("plans investor sentiment in the same corporation write", async () => {
       const { recomputeTurnSharePrices } = await import("./recomputeSharePrices");
       const result = await recomputeTurnSharePrices(turn, db as unknown as Db);
 
       // Phase telemetry/result shape is the recompute result, unchanged.
       expect(result).toEqual({ corpsRepriced: 1, corpsSkipped: 0 });
       expect(applyMultipliers).toHaveBeenCalledTimes(1);
-      expect(applyMultipliers).toHaveBeenCalledWith(db);
-      // The turn's exchange snapshot and live prices are built after this
-      // phase, so the multipliers must land after recompute wrote the raw price.
-      expect(applyMultipliers.mock.invocationCallOrder[0]).toBeGreaterThan(
-        db.collectionMocks.corporationHistory.bulkWrite.mock.invocationCallOrder[0]
+      expect(applyMultipliers).toHaveBeenCalledWith(
+        db,
+        expect.objectContaining({
+          preloadedSectors: expect.any(Array),
+          operations: expect.any(Array),
+          fundamentalPrices: expect.any(Map),
+        })
       );
+      expect(applyMultipliers.mock.invocationCallOrder[0]).toBeLessThan(
+        db.collectionMocks.corporations.bulkWrite.mock.invocationCallOrder[0]
+      );
+    });
+
+    it("guards and writes the fundamental price and multipliers in the same operation", async () => {
+      const actual = await vi.importActual<
+        typeof import("@/lib/corporations/applyPriceMultipliers")
+      >("@/lib/corporations/applyPriceMultipliers");
+      applyMultipliers.mockImplementationOnce(actual.applyPriceMultipliers);
+      const live = {
+        ...corp,
+        fundamentalSharePrice: 101.5,
+        priceMultiplierRevision: 7,
+        orderFlowWindowBuyValue: 5,
+        orderFlowWindowSellValue: 2,
+      };
+      db.collectionMocks.corporations.find.mockReturnValue(makeCursor([live]));
+      const { recomputeTurnSharePrices } = await import("./recomputeSharePrices");
+
+      expect(await recomputeTurnSharePrices(turn, db as unknown as Db)).toEqual({
+        corpsRepriced: 1,
+        corpsSkipped: 0,
+      });
+
+      const [historyOps] = db.collectionMocks.corporationHistory.bulkWrite.mock.calls[0];
+      const fundamentalPrice = historyOps[0].updateOne.update.$set.sharePrice;
+      expect(db.collectionMocks.corporations.bulkWrite).toHaveBeenCalledExactlyOnceWith(
+        [
+          {
+            updateOne: {
+              filter: {
+                _id: live._id,
+                fundamentalSharePrice: 101.5,
+                priceMultiplierRevision: 7,
+                sharePrice: live.sharePrice,
+                publicFloat: live.publicFloat,
+                totalShares: live.totalShares,
+              },
+              update: {
+                $inc: {
+                  priceMultiplierRevision: 1,
+                  orderFlowWindowBuyValue: -5,
+                  orderFlowWindowSellValue: -2,
+                },
+                $set: {
+                  fundamentalSharePrice: fundamentalPrice,
+                  sharePrice: expect.any(Number),
+                  orderFlowMultiplier: expect.any(Number),
+                  updatedAt: expect.any(Date),
+                },
+              },
+            },
+          },
+        ],
+        { ordered: false }
+      );
+    });
+
+    it("still plans a standalone multiplier write when the history snapshot is missing", async () => {
+      const actual = await vi.importActual<
+        typeof import("@/lib/corporations/applyPriceMultipliers")
+      >("@/lib/corporations/applyPriceMultipliers");
+      applyMultipliers.mockImplementationOnce(actual.applyPriceMultipliers);
+      const live = { ...corp, fundamentalSharePrice: 101.5 };
+      db.collectionMocks.corporations.find.mockReturnValue(makeCursor([live]));
+      db.collectionMocks.corporationHistory.find.mockReturnValue(makeCursor([]));
+      const { recomputeTurnSharePrices } = await import("./recomputeSharePrices");
+
+      expect(await recomputeTurnSharePrices(turn, db as unknown as Db)).toEqual({
+        corpsRepriced: 0,
+        corpsSkipped: 1,
+      });
+
+      expect(db.collectionMocks.corporations.bulkWrite).toHaveBeenCalledTimes(1);
+      const [ops] = db.collectionMocks.corporations.bulkWrite.mock.calls[0];
+      expect(ops[0].updateOne.filter).toMatchObject({
+        _id: live._id,
+        fundamentalSharePrice: live.fundamentalSharePrice,
+      });
+      expect(ops[0].updateOne.update.$set).not.toHaveProperty("fundamentalSharePrice");
+      expect(db.collectionMocks.corporationHistory.bulkWrite).not.toHaveBeenCalled();
     });
 
     it("leaves the raw formula price in corporationHistory", async () => {

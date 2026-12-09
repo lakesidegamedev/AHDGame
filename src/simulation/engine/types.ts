@@ -40,7 +40,11 @@ export interface TurnExecutionContext {
 }
 
 export interface TurnPhaseRuntime {
-  runPhase<T>(name: string, fn: () => Promise<T>): Promise<T | null>;
+  runPhase<T>(
+    name: string,
+    fn: () => Promise<T>,
+    options?: { checkpoint?: boolean }
+  ): Promise<T | null>;
   markPhaseSkipped(phase: string, reason: TurnPhaseSkipReason, message: string): Promise<void>;
   /**
    * Resolves once every phase that timed out has actually stopped. A timeout

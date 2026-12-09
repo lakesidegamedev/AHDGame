@@ -4,6 +4,8 @@ import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemor
 import { getDb } from "@/lib/mongodb";
 import { uploadFile } from "@/lib/r2";
 import { runRetention } from "./retention";
+import { BOUNDED_RETENTION_ROWS_PER_PASS } from "./policy";
+import { archiveDocs } from "./archive";
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/r2", () => ({ isR2Enabled: () => true, uploadFile: vi.fn(async () => "uploaded") }));
 function fixture() {
@@ -48,4 +50,69 @@ it("leaves all source receipts online when archive publication fails", async () 
   const result = await runRetention({ dryRun: false, collections: ["financialTxLog"] });
   expect(result.results[0].error).toMatch(/upload interrupted/);
   expect(f.memory.collection("financialTxLog").docs).toHaveLength(1);
+});
+
+it("removes old claims in capped commands and is a no-op on a second pass", async () => {
+  const f = fixture();
+  const id = (n: number) => "posthog-event:" + n.toString(16).padStart(64, "0");
+  const protectedRows = [
+    { _id: "player-wealth", value: 10 },
+    { _id: "character-activation:live:42", value: 10 },
+    { _id: id(102), value: 100000 - 2160 },
+    { _id: id(103), value: 0 },
+  ];
+  f.memory.seed("analyticsRecords", [
+    ...Array.from({ length: 101 }, (_, index) => ({ _id: id(index), value: 1 })),
+    ...protectedRows,
+  ]);
+  const col = f.memory.collection("analyticsRecords");
+  const remove = vi.spyOn(col, "deleteMany");
+  const count = vi.spyOn(col, "countDocuments");
+  const options = { dryRun: false, collections: ["analyticsRecords"], compact: true };
+  const result = await runRetention(options);
+  expect(result.results[0]).toMatchObject({
+    batchLimit: BOUNDED_RETENTION_ROWS_PER_PASS,
+    cutoff: 97840,
+    archivedCount: 101,
+    deletedCount: 101,
+  });
+  expect(result.results[0].compacted).toBeUndefined();
+  expect(count).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.objectContaining({ limit: BOUNDED_RETENTION_ROWS_PER_PASS })
+  );
+  expect(
+    remove.mock.calls.map(([filter]) => {
+      const andClauses = (filter as { $and?: Array<{ $or?: unknown[] }> }).$and;
+      return andClauses?.at(-1)?.$or?.length;
+    })
+  ).toEqual([100, 1]);
+  expect(col.docs).toEqual(protectedRows);
+  const retry = await runRetention(options);
+  expect(retry.results[0]).toMatchObject({ matchCount: 0, wouldDelete: 0 });
+  expect(remove).toHaveBeenCalledTimes(2);
+  expect(uploadFile).toHaveBeenCalledTimes(1);
+});
+
+it("limits selected rows before archiving", async () => {
+  const f = fixture();
+  f.memory.seed("financialTxLog", [
+    { _id: new ObjectId(), turn: 1 },
+    { _id: new ObjectId(), turn: 2 },
+    { _id: new ObjectId(), turn: 3 },
+  ]);
+  const onArchivedBatch = vi.fn(async () => {});
+  const result = await archiveDocs({
+    db: f.db,
+    dbName: "synthetic",
+    collection: "financialTxLog",
+    filter: { turn: { $lt: 4 } },
+    cutoff: 4,
+    stamp: "fixture",
+    maxRows: 2,
+    onArchivedBatch,
+  });
+  expect(result.archivedCount).toBe(2);
+  expect(onArchivedBatch).toHaveBeenCalledWith([expect.anything(), expect.anything()]);
+  expect(uploadFile).toHaveBeenCalledTimes(1);
 });

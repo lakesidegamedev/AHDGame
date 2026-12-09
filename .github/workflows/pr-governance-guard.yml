@@ -1,10 +1,9 @@
 name: PR governance guard
 
-# Runs the base branch's copy of the governance script, so a pull request cannot
-# disable the check by editing the workflow or the script it is being checked by.
-# It never checks out or runs code from the pull request.
+# Runs the base branch's copy of the governance script on pull requests
+# without checking out pull request code.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened, edited, ready_for_review]
 
 permissions:

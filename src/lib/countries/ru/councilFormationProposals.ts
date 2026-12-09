@@ -4,7 +4,9 @@
  * authorizeRussianCouncilFormation records only that revision's signed enactment.
  */
 import { ObjectId, type ClientSession, type Db } from "mongodb";
-import type { Bill, Character, CountryGameState } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { CountryGameState } from "@/lib/db/types/gameState";
+import type { Bill } from "@/lib/db/types/legislation";
 import { calendarTurn } from "@/lib/utils/gameDate";
 import { runRequiredTransaction } from "@/lib/db/runRequiredTransaction";
 import {

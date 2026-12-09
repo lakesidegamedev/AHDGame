@@ -32,13 +32,14 @@ import {
   SECTOR_SUPPLY,
   commodityMixWeight,
   embargoSupplyFactorFor,
-  extractionOutputScaleFor,
   plantsSupplyScaledUnits,
   type CommodityType,
   type ExtractableResource,
   type GdpGrowthData,
 } from "@/lib/constants/commodities";
-import { isPlannedEconomy } from "@/lib/constants/commandEconomy";
+import { effectiveExtractionOutputScale } from "@/lib/extraction/rules/extractionRebalance";
+import { effectiveExtractionResourceSupplyScale } from "@/lib/extraction/rules/extractionCapacityRebase";
+import { isPlannedEconomy } from "@/lib/economy/rules/commandEconomy";
 import { plannedEconomyMediaSupplyFactor } from "@/lib/constants/sectorStrategies";
 import { getEffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
 import type { CorporationType } from "@/lib/constants/corporations";
@@ -189,6 +190,7 @@ export function buildSectorRows(inputs: SectorRowInputs): SectorLedgerRow[] {
       embargoSupplyFactor,
       // Filled in after the extraction block (plants only).
       extractionRealizedFraction: null as number | null,
+      extractionRebalanceBasisAppliedTurn: s.extractionRebalanceBasisAppliedTurn ?? null,
     };
   });
 }
@@ -255,7 +257,9 @@ export function buildExtractionRevenueInputs(
   ledgerBasePrices: Record<CommodityType, number>,
   extractionOutputScaleEnabled: boolean,
   realizedFractionBySectorId: Map<string, number>,
-  plantsEnabled = false
+  plantsEnabled = false,
+  extractionRebalanceShare = 0,
+  extractionCapacityRebased = false
 ): ExtractionSectorInput[] {
   return extractionSectors.map((sector) => {
     const hasStrategy = sector.strategyId && sector.strategyId !== "standard";
@@ -311,7 +315,16 @@ export function buildExtractionRevenueInputs(
         // is computed against the boosted output (fills idle deposit capacity).
         const scale = realized
           ? 1
-          : extractionOutputScaleFor(resource, extractionOutputScaleEnabled);
+          : effectiveExtractionOutputScale(
+              resource,
+              extractionOutputScaleEnabled,
+              extractionRebalanceShare
+            ) *
+            effectiveExtractionResourceSupplyScale(
+              resource,
+              extractionRebalanceShare,
+              extractionCapacityRebased || sector.extractionRebalanceBasisAppliedTurn != null
+            );
         revenueBasedOutput[resource] = (sector.revenue * rate * scale) / ledgerBasePrices[resource];
       }
     }

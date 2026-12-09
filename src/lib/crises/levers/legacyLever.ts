@@ -1,4 +1,4 @@
-import type { ObjectId, Db } from "mongodb";
+import type { Db } from "mongodb";
 import { ApiError } from "@/lib/api/errors";
 import type { CountryId } from "@/lib/constants/countries";
 import { AID_DEFAULT_PCT_GDP } from "@/lib/constants/crises";
@@ -18,7 +18,7 @@ import {
 } from "@/lib/crises/rules/authorization";
 import type { LegacyLeverRef } from "@/lib/crises/v2/types";
 import { getCharactersCollection } from "@/lib/db/collections/characters";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import type { Crisis, CrisisInteraction } from "@/lib/db/types/crisis";
 import { optionsForGlobalResponder } from "@/lib/livingConflict/globalResponse";
 import { logger } from "@/lib/observability/logger";
@@ -99,8 +99,10 @@ async function pullLeverWithDecisionInTransaction(
   const option = ref.optionId ? nodeOptions?.find((o) => o.optionId === ref.optionId) : undefined;
   if (ref.kind !== "aid" && !option) return fail("not_found", "No such option on this decision");
   if (option?.requiredApproval) {
-    const approval = await governmentApprovalsCollection<{ approvalRating?: number }>(db).findOne({
-      _id: actor.countryId as unknown as ObjectId,
+    const approval = await governmentApprovalsCollection<{ _id: string; approvalRating?: number }>(
+      db
+    ).findOne({
+      _id: actor.countryId,
     });
     if ((approval?.approvalRating ?? 0) < option.requiredApproval) {
       return fail("rejected", `Insufficient approval. Required: ${option.requiredApproval}`);

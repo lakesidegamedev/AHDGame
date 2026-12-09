@@ -34,7 +34,7 @@ import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import { entityFlag, entityName } from "@/lib/constants/entityDisplay";
 import { resolveCountryIdentities } from "@/lib/country/countryIdentity";
 import { resolveOrgCategory } from "@/lib/constants/orgCategory";
-import type { GameState } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
 import type {
   PendingOrganizationWithdrawalMeasure,
   OrganizationLeadership,

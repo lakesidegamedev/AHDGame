@@ -5,7 +5,14 @@ import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireAuth: vi.fn() }));
 vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn() }));
+vi.mock("@/lib/api/headOfGovernment", () => ({
+  getHeadOfGovernmentCharacterId: vi.fn().mockResolvedValue("head"),
+}));
+vi.mock("@/lib/cabinet/directives/headFence", () => ({ fenceDirectiveHead: vi.fn() }));
 vi.mock("@/lib/countryAccess", () => ({ getEnabledCountryIds: vi.fn() }));
+vi.mock("@/lib/db/sessionDb", () => ({
+  withSessionDb: (_db: unknown, work: (db: unknown) => unknown) => work(_db),
+}));
 
 const { getDb } = await import("@/lib/mongodb");
 const { requireAuth } = await import("@/lib/api/requireAuth");
@@ -29,6 +36,12 @@ describe("POST /api/country/[code]/executive/cabinet/[positionId]/setting", () =
 
     db.collection("cabinetMembers");
     db.collection("cabinetSettings");
+    db.collection("cabinetDirectives");
+    db.collectionMocks.cabinetDirectives.findOne.mockResolvedValue({ _id: "active" });
+    db.collectionMocks.cabinetMembers.updateOne.mockResolvedValue({ matchedCount: 1 });
+    db.collectionMocks.cabinetDirectives.find.mockReturnValue({
+      limit: () => ({ toArray: async () => [] }),
+    });
     db.collectionMocks.cabinetMembers.findOne.mockResolvedValue({
       characterId: "char_1",
     });
@@ -241,5 +254,89 @@ describe("POST /api/country/[code]/executive/cabinet/[positionId]/setting", () =
       }),
       { upsert: true }
     );
+  });
+  it("completes an accepted directive only when its requested setting actually changes", async () => {
+    const { fenceDirectiveHead } = await import("@/lib/cabinet/directives/headFence");
+    const headOffice = { source: "president", officeId: "seat" };
+    vi.mocked(fenceDirectiveHead).mockResolvedValue(headOffice as never);
+    const directive = {
+      _id: "directive",
+      headCharacterId: "head",
+      headOffice,
+      action: { kind: "tier", value: "expansionary" },
+    };
+    db.collectionMocks.cabinetDirectives.find.mockReturnValue({
+      limit: () => ({ toArray: async () => [directive] }),
+    });
+    const { POST } =
+      await import("@/app/api/country/[code]/executive/cabinet/[positionId]/setting/route");
+    const request = () =>
+      new Request("http://localhost/setting", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tierSetting: "expansionary" }),
+      });
+    const params = { params: Promise.resolve({ code: "us", positionId: "secretary_of_treasury" }) };
+    expect((await POST(request(), params)).status).toBe(200);
+    expect(db.collectionMocks.cabinetDirectives.find).toHaveBeenCalledWith(
+      expect.objectContaining({ headCharacterId: "head", headOffice, status: "accepted" })
+    );
+    expect(db.collectionMocks.cabinetDirectives.updateOne).toHaveBeenCalledWith(
+      { _id: "directive", status: "accepted" },
+      { $set: expect.objectContaining({ status: "completed" }) }
+    );
+    db.collectionMocks.cabinetDirectives.updateOne.mockClear();
+    db.collectionMocks.cabinetSettings.findOne.mockResolvedValue({ tierSetting: "expansionary" });
+    expect((await POST(request(), params)).status).toBe(200);
+    expect(db.collectionMocks.cabinetDirectives.updateOne).not.toHaveBeenCalled();
+  });
+
+  it("does not complete a directive from a replaced government", async () => {
+    const { fenceDirectiveHead } = await import("@/lib/cabinet/directives/headFence");
+    vi.mocked(fenceDirectiveHead).mockResolvedValue(null);
+    db.collectionMocks.cabinetDirectives.find.mockReturnValue({
+      limit: () => ({
+        toArray: async () => [
+          {
+            _id: "old",
+            headCharacterId: "head",
+            headOffice: {},
+            action: { kind: "tier", value: "expansionary" },
+          },
+        ],
+      }),
+    });
+    const { POST } =
+      await import("@/app/api/country/[code]/executive/cabinet/[positionId]/setting/route");
+    const response = await POST(
+      new Request("http://localhost/setting", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tierSetting: "expansionary" }),
+      }),
+      { params: Promise.resolve({ code: "us", positionId: "secretary_of_treasury" }) }
+    );
+    expect(response.status).toBe(200);
+    expect(db.collectionMocks.cabinetDirectives.updateOne).not.toHaveBeenCalled();
+  });
+  it("rejects a focus region that has left the country before changing settings", async () => {
+    db.collection("states");
+    db.collectionMocks.states.updateOne.mockResolvedValue({ matchedCount: 0 });
+    const { POST } =
+      await import("@/app/api/country/[code]/executive/cabinet/[positionId]/setting/route");
+    const response = await POST(
+      new Request("http://localhost/setting", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ targetRegionId: "CA" }),
+      }),
+      { params: Promise.resolve({ code: "us", positionId: "secretary_of_health" }) }
+    );
+    expect(response.status).toBe(400);
+    expect(db.collectionMocks.states.updateOne).toHaveBeenCalledWith(
+      { _id: "CA", countryId: "US" },
+      { $inc: { cabinetFocusRevision: 1 } }
+    );
+    expect(db.collectionMocks.cabinetSettings.updateOne).not.toHaveBeenCalled();
   });
 });

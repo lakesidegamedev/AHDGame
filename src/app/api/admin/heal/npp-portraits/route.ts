@@ -6,7 +6,7 @@ import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/api/requireAdmin";
 import { handleRouteError } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import { inferGenderFromFirstName } from "@/lib/npp/nameGenerator";
 import { weightedRandomEthnicity, selectPoliticianImage } from "@/lib/npp/generator";
 import { getEraContext } from "@/lib/era/context";

@@ -249,11 +249,10 @@ export async function loadActiveCrisisBlameShifts(
   countryId: string,
   currentTurn: number
 ): Promise<CrisisBlameShift[]> {
-  const rows = await getCountryModifiersCollection(db)
-    .find(
+  return getCountryModifiersCollection(db)
+    .find<CrisisBlameShift>(
       { countryId, kind: "crisisBlame", expiresAtTurn: { $gt: currentTurn } },
       { projection: { partyId: 1, regionIds: 1, pct: 1, expiresAtTurn: 1 } }
     )
     .toArray();
-  return rows as unknown as CrisisBlameShift[];
 }

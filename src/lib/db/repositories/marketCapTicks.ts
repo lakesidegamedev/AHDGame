@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { MarketCapTick } from "../types";
+import type { MarketCapTick } from "@/lib/db/types/marketCapTick";
 import type { CollectionSource } from "./source";
 
 /**

@@ -13,7 +13,7 @@ import { describe, it, expect } from "vitest";
 import { ObjectId } from "mongodb";
 import { buildSectorPlantsSection } from "./sectorDetailSections";
 import { buildPolicyStackRows, readPlantsPnl } from "@/lib/corporations/plantsPnlBasis";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import { NEUTRAL_STAT } from "@/lib/stats/statsConstants";
 
 function sectorFixture(patch: Partial<CorporateSector> = {}): CorporateSector {

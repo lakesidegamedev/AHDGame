@@ -1,7 +1,7 @@
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
 import type { ScotusNomination, SupremeCourtSeat } from "@/lib/db/types/scotus";
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import { createNPP } from "@/lib/npp/generator";
 import { getGameTime } from "@/lib/time/gameTime";
 import { DISCORD_COLORS, sendCountryGameEvent } from "@/lib/discordWebhooks";

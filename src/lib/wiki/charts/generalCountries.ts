@@ -31,7 +31,7 @@ import {
   DD_VOLKSKAMMER_1953,
   DD_VOLKSKAMMER_1979,
   type HistoricalSeat,
-} from "@/lib/constants/historicalSeats";
+} from "@/lib/constants/historicalSeatsTables";
 
 const round4 = (n: number): number => Math.round(n * 10000) / 10000;
 const sum = (xs: number[]): number => xs.reduce((a, b) => a + b, 0);

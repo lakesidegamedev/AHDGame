@@ -27,12 +27,13 @@ import { isSeatActive } from "@/lib/cabinet/rosterEra";
 import { getLiveGameYear } from "@/lib/cabinet/liveGameYear";
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { Character, ElectedOfficial, CareerEvent } from "@/lib/db/types";
+import type { Character, CareerEvent } from "@/lib/db/types/character";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { isBannedParty } from "@/lib/turn/onePartyConstraints";
 import { getCountryState } from "@/lib/countryState";
 import { getGameTime } from "@/lib/time/gameTime";
 import type { OfficeType } from "@/lib/db/types/character";
-import { getUKCabinetCooldownsCollection } from "@/lib/db/collections/ukGovernment";
+import { getUKCabinetCooldownsCollection } from "@/lib/countries/uk/db/government";
 import { getCabinetMembersCollection } from "@/lib/db/collections/cabinetMembers";
 import { loadTurnLengthMinutes } from "@/lib/financialTxLog/expiresAt";
 import {

@@ -157,9 +157,10 @@ export function CorporationVoteCard({
 
   // One abortable mount load for all three reads: without it the responses land
   // on an unmounted card, and in tests they reject during happy-dom teardown.
-  useAbortableEffectFetch(async () => {
+  const run = useCallback(async () => {
     await Promise.all([fetchVote(), fetchIdentities(), fetchDirectableFunds()]);
   }, [fetchVote, fetchIdentities, fetchDirectableFunds]);
+  useAbortableEffectFetch(run);
 
   async function directFund(fundId: string, choice: "yes" | "no" | null) {
     setLoading(true);

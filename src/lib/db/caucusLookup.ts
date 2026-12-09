@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { Caucus, CaucusMembership, CaucusPolicyPosition } from "@/lib/db/types";
+import type { Caucus, CaucusMembership, CaucusPolicyPosition } from "@/lib/db/types/caucus";
 import type { CountryId } from "@/lib/constants/countries";
 import { caucusesCollection } from "@/lib/db/repositories/caucuses";
 import { caucusMembershipsCollection } from "@/lib/db/repositories/caucusMemberships";
@@ -134,17 +134,36 @@ export async function countCaucusMembers(
   db: Db,
   caucusId: import("mongodb").ObjectId
 ): Promise<{ players: number; npps: number; total: number }> {
+  const map = await countCaucusMembersByIds(db, [caucusId]);
+  return map.get(caucusId.toString()) ?? { players: 0, npps: 0, total: 0 };
+}
+
+/** Batch-count active memberships for multiple caucuses in a single aggregation. */
+export async function countCaucusMembersByIds(
+  db: Db,
+  caucusIds: import("mongodb").ObjectId[]
+): Promise<Map<string, { players: number; npps: number; total: number }>> {
+  const result = new Map<string, { players: number; npps: number; total: number }>();
+  if (caucusIds.length === 0) return result;
+  for (const id of caucusIds) {
+    result.set(id.toString(), { players: 0, npps: 0, total: 0 });
+  }
   const rows = await caucusMembershipsCollection(db)
-    .aggregate<{ _id: "character" | "npp"; count: number }>([
-      { $match: { caucusId, status: "active" } },
-      { $group: { _id: "$memberType", count: { $sum: 1 } } },
+    .aggregate<{
+      _id: { caucusId: import("mongodb").ObjectId; memberType: "character" | "npp" };
+      count: number;
+    }>([
+      { $match: { caucusId: { $in: caucusIds }, status: "active" } },
+      { $group: { _id: { caucusId: "$caucusId", memberType: "$memberType" }, count: { $sum: 1 } } },
     ])
     .toArray();
-  let players = 0;
-  let npps = 0;
   for (const row of rows) {
-    if (row._id === "character") players = row.count;
-    else if (row._id === "npp") npps = row.count;
+    const key = row._id.caucusId.toString();
+    const entry = result.get(key) ?? { players: 0, npps: 0, total: 0 };
+    if (row._id.memberType === "character") entry.players = row.count;
+    else if (row._id.memberType === "npp") entry.npps = row.count;
+    entry.total = entry.players + entry.npps;
+    result.set(key, entry);
   }
-  return { players, npps, total: players + npps };
+  return result;
 }

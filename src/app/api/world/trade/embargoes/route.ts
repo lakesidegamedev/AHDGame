@@ -11,7 +11,7 @@ import { ZOD_COUNTRY_ENUM, type CountryId } from "@/lib/constants/countries";
 import { COMMODITY_TYPES } from "@/lib/constants/commodities";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import type { TradeEmbargo } from "@/lib/db/types/tradeEmbargo";
-import type { Bill } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
 import { NATIONAL_TERMINAL_STATUSES } from "@/lib/congress/billProposalLimits";
 import { imposeEmbargo, liftEmbargo } from "@/lib/trade/commands/embargoCommands";
 import { resolveLegislatedEmbargoes } from "@/lib/trade/reconcileEmbargoes";

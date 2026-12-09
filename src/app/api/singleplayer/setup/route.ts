@@ -14,7 +14,7 @@ import {
   ensureSingleplayerUser,
   setSingleplayerConfig,
 } from "@/lib/singleplayerServer";
-import type { SingleplayerDifficulty, SingleplayerMode } from "@/lib/db/types";
+import type { SingleplayerDifficulty, SingleplayerMode } from "@/lib/db/types/gameState";
 import {
   noteSingleplayerSetupWork,
   setSingleplayerSetupProgress,

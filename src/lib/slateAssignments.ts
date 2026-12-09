@@ -1,4 +1,4 @@
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 
 const SLATE_NPP_LOYALTY_THRESHOLD = 40;
 const SLATE_NPP_STUBBORNNESS_THRESHOLD = 70;

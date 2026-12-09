@@ -1,4 +1,3 @@
-import { withAtomicResult } from "@/lib/db/withAtomicResult";
 import { controllerTransferBarrierError } from "./controllerTransferBarrier";
 import { referenceValuation, type ReferenceValuation } from "./referenceValuation";
 export {
@@ -7,19 +6,18 @@ export {
   type ReferenceValuation,
 } from "./referenceValuation";
 import { ObjectId, type Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type {
   AcquisitionOffer,
   AcquisitionOfferStatus,
   AcquisitionOutcome,
 } from "@/lib/db/types/acquisitionOffer";
+import type { MergerReview } from "@/lib/db/types/mergerReview";
 import { getControllingCorporateParent } from "@/lib/corporations/corporateOwnership";
 import { createNotification } from "@/lib/notifications";
 import { executeAgreedAcquisition } from "./executeAgreedAcquisition";
-import {
-  compensateAcquisitionSettlement,
-  loadAcquisitionSettlement,
-} from "./acquisitionSettlement";
+import { resolveAcquisitionOfferStatus } from "./resolveAcquisitionOfferStatus";
+export { resolveAcquisitionOfferStatus } from "./resolveAcquisitionOfferStatus";
 import { acquisitionsBarredByDivestiture } from "@/lib/corporations/mergerReview/gate";
 import { checkSubsidiaryAcquisition } from "./subsidiaryOutcome";
 import { acquisitionOutcomeOf } from "./rules/subsidiaryOutcome";
@@ -32,6 +30,7 @@ import {
 import { getGameStateCollection } from "@/lib/db/collections/gameState";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { acquisitionOffersCollection } from "@/lib/db/repositories/acquisitionOffers";
+import { mergerReviewsCollection } from "@/lib/db/repositories/mergerReviews";
 import { logger } from "@/lib/observability/logger";
 import { acquisitionSettlementsCollection } from "@/lib/db/repositories/acquisitionSettlements";
 
@@ -114,12 +113,31 @@ export async function proposeAcquisitionOffer(
     targetCorporationId: target._id,
     status: "pending",
   });
-  if (existing)
-    return {
-      ok: false,
-      error: "You already have a pending acquisition offer for this corporation.",
-      status: 409,
-    };
+  if (existing) {
+    if (typeof existing.expiresAtTurn === "number" && currentTurn > existing.expiresAtTurn) {
+      await resolveAcquisitionOfferStatus(db, existing, "expired", currentTurn);
+    } else {
+      // Close any pending offer stranded behind a blocked merger review so
+      // refiling is not wedged on a duplicate conflict.
+      const blockedReview = await mergerReviewsCollection<MergerReview>(db).findOne(
+        {
+          acquirerCorporationId: acquirer._id,
+          targetCorporationId: target._id,
+          status: "blocked",
+        },
+        { projection: { _id: 1 } }
+      );
+      if (blockedReview) {
+        await resolveAcquisitionOfferStatus(db, existing, "rejected", currentTurn);
+      } else {
+        return {
+          ok: false,
+          error: "You already have a pending acquisition offer for this corporation.",
+          status: 409,
+        };
+      }
+    }
+  }
 
   // Re-read the target: the caller's snapshot may predate a control change
   // (player caretaker appointed, CEO flipped, nationalization, deletion).
@@ -370,9 +388,17 @@ export async function acceptAcquisitionOffer(
     return { ok: false, error: result.error, status: result.status };
   }
   if (!result.ok) {
+    const reopenSet: Record<string, unknown> = { status: "pending", updatedAt: new Date() };
+    if (result.referredDecideByTurn != null) {
+      // Extend the offer past the review window so it cannot expire while awaiting clearance.
+      reopenSet.expiresAtTurn = Math.max(
+        offer.expiresAtTurn,
+        result.referredDecideByTurn + ACQUISITION_OFFER_DURATION_TURNS
+      );
+    }
     await offers.updateOne(
       { _id: offer._id, status: "accepted" },
-      { $set: { status: "pending", updatedAt: new Date() }, $unset: { resolvedAtTurn: "" } }
+      { $set: reopenSet, $unset: { resolvedAtTurn: "" } }
     );
     return result;
   }
@@ -463,9 +489,16 @@ export async function resumeStrandedAcceptedOffers(
         failed += 1;
       } else {
         // Refused before any money moved: reopen it for the accepting side.
+        const reopenSet: Record<string, unknown> = { status: "pending", updatedAt: new Date() };
+        if (result.referredDecideByTurn != null) {
+          reopenSet.expiresAtTurn = Math.max(
+            offer.expiresAtTurn,
+            result.referredDecideByTurn + ACQUISITION_OFFER_DURATION_TURNS
+          );
+        }
         await offers.updateOne(
           { _id: offer._id, status: "accepted" },
-          { $set: { status: "pending", updatedAt: new Date() }, $unset: { resolvedAtTurn: "" } }
+          { $set: reopenSet, $unset: { resolvedAtTurn: "" } }
         );
       }
     } catch (err) {
@@ -474,52 +507,6 @@ export async function resumeStrandedAcceptedOffers(
     }
   }
   return { resumed, failed };
-}
-
-export async function resolveAcquisitionOfferStatus(
-  db: Db,
-  offer: AcquisitionOffer,
-  status: Extract<AcquisitionOfferStatus, "rejected" | "withdrawn" | "expired">,
-  currentTurn: number
-): Promise<Result> {
-  return withAtomicResult(db, (db) =>
-    resolveAcquisitionOfferStatusInTransaction(db, offer, status, currentTurn)
-  );
-}
-
-async function resolveAcquisitionOfferStatusInTransaction(
-  db: Db,
-  offer: AcquisitionOffer,
-  status: Extract<AcquisitionOfferStatus, "rejected" | "withdrawn" | "expired">,
-  currentTurn: number
-): Promise<Result> {
-  if (offer.status !== "pending")
-    return { ok: false, error: "This offer is no longer open", status: 409 };
-  const claim = await acquisitionOffersCollection<AcquisitionOffer>(db).updateOne(
-    { _id: offer._id, status: "pending" },
-    { $set: { status, resolvedAtTurn: currentTurn, updatedAt: new Date() } }
-  );
-  if (claim.matchedCount === 0)
-    return { ok: false, error: "This offer is no longer open", status: 409 };
-  // A settlement may hold acquirer money while the offer sits pending (a
-  // failed attempt reset the claim for a resumable retry). Withdrawing or
-  // rejecting past it would strand the debit with no executor left to run, so
-  // compensate first: refund exactly the undelivered remainder, close the
-  // record, and release the target claim. Idempotent via the leg stamps.
-  const settlement = await loadAcquisitionSettlement(db, offer._id);
-  if (settlement && settlement.status === "in_progress") {
-    await compensateAcquisitionSettlement(db, settlement, {
-      targetHex: offer.targetCorporationId.toString(),
-      turn: currentTurn,
-      now: new Date(),
-      reason: `offer ${status} while a settlement held funds`,
-    });
-    await corporationsCollection(db).updateOne(
-      { _id: offer.targetCorporationId, acquisitionSettlementId: offer._id },
-      { $unset: { acquisitionSettlementId: "" }, $set: { updatedAt: new Date() } }
-    );
-  }
-  return { ok: true };
 }
 
 export interface DealSummary {

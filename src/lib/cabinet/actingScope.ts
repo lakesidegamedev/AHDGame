@@ -29,6 +29,7 @@ export const CABINET_ROUTE_SCOPES: Record<string, CabinetLeverScope | "operation
   "department-allocation": "operational",
   "reset-action": "operational",
 
+  directives: "operational",
   setting: "stance",
 
   generals: "personnel",
@@ -47,6 +48,7 @@ export const CABINET_ROUTE_SCOPES: Record<string, CabinetLeverScope | "operation
   "intelligence/operation": "stance",
 
   "defence-contracts": "procurement",
+  "defence-board": "procurement",
   "debt-operation": "treasury",
   "bond-profile": "treasury",
 

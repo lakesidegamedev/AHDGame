@@ -1,4 +1,4 @@
-import type { Campaign, CampaignOpsTree } from "@/lib/db/types";
+import type { Campaign, CampaignOpsTree } from "@/lib/db/types/campaign";
 import {
   getMaintenanceCost,
   getTreeMaintenanceCost,

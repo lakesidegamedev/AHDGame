@@ -5,7 +5,7 @@
  */
 import { subscriptionBatchNav } from "./rules/subscriptions";
 import { ObjectId, type Db } from "mongodb";
-import type { IndexFund } from "@/lib/db/types";
+import type { IndexFund } from "@/lib/db/types/indexFund";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { withSessionDb } from "@/lib/db/sessionDb";
 import { errorResponse, statusResponse } from "@/lib/api/errors";

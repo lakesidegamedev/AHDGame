@@ -3,19 +3,15 @@ import type { Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { COMMODITY_TYPES, type CommodityType } from "@/lib/constants/commodities";
 import { getAustria1953MacroCountry } from "@/lib/world/macro";
-import {
-  DEFAULT_SPHERE_BOUNDS,
-  applySphereRoutedMacroContributions,
-  assertValidSphereMembership,
-  computeSphereFlows,
-  explainSphereEffects,
-  getAustria1953SphereMembership,
-  recordSphereFlowLedger,
-  resolvePrimarySponsor,
-  routeMacroContributionThroughSpheres,
-  type SphereBounds,
-  type SphereMembership,
-} from "./index";
+import { DEFAULT_SPHERE_BOUNDS } from "./bounds";
+import { applySphereRoutedMacroContributions } from "./apply";
+import { assertValidSphereMembership, resolvePrimarySponsor } from "./relationships";
+import { computeSphereFlows } from "./flows";
+import { explainSphereEffects } from "./readModel";
+import { getAustria1953SphereMembership } from "./austria1953";
+import { recordSphereFlowLedger } from "./ledger";
+import { routeMacroContributionThroughSpheres } from "./marketRouting";
+import type { SphereBounds, SphereMembership } from "./types";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 

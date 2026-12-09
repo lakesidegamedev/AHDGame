@@ -1,6 +1,6 @@
 import type { CountryInstitutions } from "../contract";
-import { WAL_CABINET_POSITIONS } from "@/lib/constants/walCabinet";
-import { WAL_MINISTERIAL_ORDERS } from "@/lib/constants/walCabinet";
+import { WAL_CABINET_POSITIONS } from "@/lib/countries/wal/data/walCabinet";
+import { WAL_MINISTERIAL_ORDERS } from "@/lib/countries/wal/data/walCabinet";
 import {
   WAL_CABINET_SEAT_IDS,
   WAL_CONFIG,

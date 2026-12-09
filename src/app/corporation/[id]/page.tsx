@@ -20,7 +20,7 @@ import { Skeleton } from "@/components/ui";
 import { ErrorRef } from "@/components/ui/ErrorRef";
 import BackButton from "@/components/BackButton";
 import { useToast } from "@/contexts/ToastContext";
-import { getExchangeForCountry } from "@/lib/constants/exchangeRegistry";
+import { getExchangeForCountry } from "@/lib/stockExchange/rules/exchangeRegistry";
 import type { MoneyPeriod } from "@/lib/constants/moneyTimescale";
 
 import { useCorporationPageData } from "./useCorporationPageData";
@@ -36,6 +36,7 @@ import {
   CEO_TAB,
   DEALS_TAB,
   STRUCTURE_TAB,
+  BOARD_TAB,
 } from "@/components/corporation/CorporationPageConstants";
 import { resolveSuperTabs } from "@/components/nav/SuperTabNav";
 import {
@@ -930,6 +931,7 @@ function useCorporationDetailPageContext() {
     ...gatedTabs,
     ...(isCeo && !isNationalCorp && corporation.canManageAcquisitions ? [DEALS_TAB] : []),
     ...(showStructureTab ? [STRUCTURE_TAB] : []),
+    ...(!isNationalCorp ? [BOARD_TAB] : []),
     ...(isCeo && !isNationalCorp ? [CEO_TAB] : []),
   ];
   const bankVisible = showBankTab;

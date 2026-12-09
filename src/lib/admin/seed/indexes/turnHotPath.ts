@@ -1,4 +1,4 @@
-import type { Db, IndexSpecification } from "mongodb";
+import type { CreateIndexesOptions, Db, IndexSpecification } from "mongodb";
 import { ensureIndex } from "./helpers";
 
 // Equality/range prefixes used by turn queries. Keep these in bootstrap and
@@ -7,7 +7,46 @@ const TURN_HOT_PATH_INDEXES: ReadonlyArray<{
   collection: string;
   key: IndexSpecification;
   name: string;
+  partialFilterExpression?: CreateIndexesOptions["partialFilterExpression"];
 }> = [
+  { collection: "sourcingNetworkLoad", key: { turn: -1 }, name: "sourcingNetworkLoad_turn_desc" },
+  {
+    collection: "bills",
+    key: { status: 1, "provisions.type": 1, enactedAt: 1, updatedAt: 1, _id: 1 },
+    name: "bills_signed_provision_enactment",
+    partialFilterExpression: { status: "signed" },
+  },
+  {
+    collection: "bankLoans",
+    key: { borrowerType: 1, status: 1 },
+    name: "bankLoans_borrower_status",
+  },
+  {
+    collection: "extractionContracts",
+    key: { status: 1, revokedTurn: 1 },
+    name: "extractionContracts_status_revokedTurn",
+  },
+  {
+    collection: "resetMetricSnapshots",
+    key: { worldId: 1, countryId: 1 },
+    name: "resetMetricSnapshots_world_country",
+  },
+  {
+    collection: "manufacturingProductProjectsV2",
+    key: { activeCorporationId: 1 },
+    name: "manufacturingProductProjectsV2_activeCorporationId",
+    partialFilterExpression: { activeCorporationId: { $exists: true } },
+  },
+  {
+    collection: "mediaProductProjectsV1",
+    key: { stage: 1 },
+    name: "mediaProductProjectsV1_stage",
+  },
+  {
+    collection: "productAdvertisingPayables",
+    key: { family: 1, _id: 1 },
+    name: "productAdvertisingPayables_family_id",
+  },
   { collection: "corporationHistory", key: { turn: 1 }, name: "corporationHistory_turn" },
   { collection: "portfolioHistory", key: { characterId: 1 }, name: "portfolioHistory_characterId" },
   { collection: "bondHistory", key: { bondId: 1 }, name: "bondHistory_bondId" },
@@ -18,11 +57,28 @@ const TURN_HOT_PATH_INDEXES: ReadonlyArray<{
     name: "bondHistory_bondId_totalInterestPaid",
   },
   { collection: "shareOrders", key: { status: 1 }, name: "shareOrders_status" },
+  {
+    collection: "shareOrders",
+    key: { status: 1, updatedAt: -1 },
+    name: "shareOrders_status_updatedAt",
+  },
   // Serves the corporation turn's live-contract load and its expiry sweep.
   {
     collection: "supplyAgreements",
     key: { status: 1, expiresAtTurn: 1 },
     name: "supplyAgreements_status_expiresAtTurn",
+  },
+  {
+    collection: "supplyAgreements",
+    key: { transferPricingPendingAssessment: 1 },
+    name: "supplyAgreements_transferPricingPendingAssessment",
+    partialFilterExpression: { transferPricingPendingAssessment: { $exists: true } },
+  },
+  {
+    collection: "supplyAgreements",
+    key: { transferPricingExposureAnchor: 1 },
+    name: "supplyAgreements_transferPricingExposureAnchor",
+    partialFilterExpression: { transferPricingExposureAnchor: { $gte: 1 } },
   },
   {
     collection: "currencyOrders",
@@ -50,7 +106,13 @@ const TURN_HOT_PATH_INDEXES: ReadonlyArray<{
 ];
 
 export async function seedTurnHotPathIndexes(db: Db, log: (msg: string) => void) {
-  for (const { collection, key, name } of TURN_HOT_PATH_INDEXES) {
-    await ensureIndex(db, collection, key, { name }, log);
+  for (const { collection, key, name, partialFilterExpression } of TURN_HOT_PATH_INDEXES) {
+    await ensureIndex(
+      db,
+      collection,
+      key,
+      { name, ...(partialFilterExpression ? { partialFilterExpression } : {}) },
+      log
+    );
   }
 }

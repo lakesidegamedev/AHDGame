@@ -151,4 +151,28 @@ describe("CreditRatingTab", () => {
     const sector = screen.getByText("Sector average").closest("tr")!;
     expect(within(sector).getAllByText("n/a").length).toBeGreaterThan(0);
   });
+
+  it("reconciles corporate bond coupon breakdown with deflation credit spread when active", () => {
+    const deflated: BondInfo = {
+      ...rated,
+      creditRating: {
+        ...rated.creditRating,
+        primeRate: 3.0,
+        expectedInflation: -3.0,
+        deflationCreditSpreadPct: 1.0,
+        effectiveCouponRate: 8.0,
+        couponRatesByDuration: { 96: 8.0, 240: 8.5, 336: 9.0 },
+      },
+    };
+    render(
+      <CreditRatingTab
+        bondInfo={deflated}
+        bondLoading={false}
+        corporation={corporation}
+        corpId="c"
+      />
+    );
+    expect(screen.getAllByText("8.00%").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("prime 3.00 + 3.00 + 1.00 + 1.00 deflation")).toBeTruthy();
+  });
 });

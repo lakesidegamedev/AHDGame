@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import { cycleAnchorContextFromGameState } from "./cycleAnchorContext";
 import { planNextLowerChamberCycle, shiftedAnchorTurn, snapAnchorEndTime } from "./snapShift";
 

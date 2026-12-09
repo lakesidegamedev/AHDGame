@@ -1,5 +1,23 @@
 {
   "worldOrganizations": {
+    "cabinetDirectives": {
+      "title": "Kabinettsanweisungen",
+      "description": "Die Regierungsleitung kann eine bestimmte Einstellung anfordern. Angenommene Anweisungen werden abgeschlossen, wenn das zuständige Kabinettsmitglied die Einstellung auf den gewünschten Wert ändert. Anweisungen gehen nicht auf eine neue Regierung oder Amtsinhaber über.",
+      "setting": "Einstellung",
+      "value": "Gewünschter Wert",
+      "chooseSetting": "Einstellung wählen",
+      "chooseValue": "Wert wählen",
+      "issue": "Anweisung erteilen",
+      "accept": "Annehmen",
+      "proposed": "Vorgeschlagen",
+      "accepted": "Angenommen",
+      "cancel": "Zurückziehen",
+      "cancelled": "Zurückgezogen",
+      "completed": "Abgeschlossen",
+      "empty": "Noch keine Anweisungen.",
+      "error": "Die Anweisung konnte nicht aktualisiert werden. Bitte aktualisieren und erneut versuchen.",
+      "noRegion": "Kein Ziel"
+    },
     "cabinetActions": {
       "plantExpandHeading": "Kapazität erweitern",
       "plantExpandDescription": "Erhöhe die Erzeugungskapazität dieses Kraftwerks.",

@@ -56,6 +56,13 @@ export interface SectorLabourProductionEffects {
   staffingFactor: number;
 }
 
+const NEUTRAL_PRODUCTION_EFFECTS = Object.freeze({
+  strikeActive: false,
+  outputFactor: 1,
+  strikeMarginModifier: 0,
+  staffingFactor: 1,
+});
+
 /**
  * Resolve labour action effects once for every revenue path in sectorTurn.
  * The legacy revenue anchor and plants output are alternatives, so both consume
@@ -70,10 +77,9 @@ export function resolveSectorLabourProductionEffects(
   >,
   stateLabourTightness?: number,
   stateDemandWageIndex?: number,
-  sectorCountryId?: string
+  sectorCountryId?: string,
+  sectorId = sector._id.toHexString()
 ): SectorLabourProductionEffects {
-  const protectedByAgreement =
-    labour.noStrikeProtectedSectorIds?.has(sector._id.toString()) === true;
   const banned =
     sectorCountryId !== undefined && labour.unionsBannedByCountry?.has(sectorCountryId) === true;
   // Settlement takes effect before this turn's revenue is calculated. The
@@ -82,12 +88,23 @@ export function resolveSectorLabourProductionEffects(
   const strikeActive =
     labour.unionsEnabled === true &&
     sector.strikeStartedAtTurn != null &&
-    !protectedByAgreement &&
+    labour.noStrikeProtectedSectorIds?.has(sectorId) !== true &&
     !banned;
   const rawIndustrialActionFactor =
     labour.unionsEnabled === true
-      ? labour.industrialActionOutputFactorBySectorId?.get(sector._id.toString())
+      ? labour.industrialActionOutputFactorBySectorId?.get(sectorId)
       : undefined;
+  const priorStaffing = sector.labourStaffingFactor;
+  if (
+    !strikeActive &&
+    (rawIndustrialActionFactor === undefined || rawIndustrialActionFactor === 1) &&
+    !(banned && labour.fullEnabled) &&
+    (stateLabourTightness == null ||
+      !Number.isFinite(stateLabourTightness) ||
+      stateLabourTightness <= 1) &&
+    (priorStaffing == null || !Number.isFinite(priorStaffing) || priorStaffing >= 1)
+  )
+    return NEUTRAL_PRODUCTION_EFFECTS;
   const industrialActionFactor =
     typeof rawIndustrialActionFactor === "number" && Number.isFinite(rawIndustrialActionFactor)
       ? Math.max(0, Math.min(1, rawIndustrialActionFactor))
@@ -149,7 +166,7 @@ export function resolveSectorLabourProductionEffects(
  * off. Accumulation happens here, not in `resolveSectorLabourEconomics`, because
  * that function early-returns when `labour.wagesEnabled` is off.
  */
-export function resolveSectorHeadcount(args: {
+interface SectorHeadcountInput {
   revenue: number;
   stateId: string;
   rawWorkforceSkillByState: Map<string, number>;
@@ -171,16 +188,45 @@ export function resolveSectorHeadcount(args: {
   labourPerUnitFactor?: number;
   /** 2027 world: per-state workers automation no longer employs. */
   automationDisplacedByState?: Map<string, number>;
-}): { desiredWorkers: number; workers: number; referenceDesiredWorkers: number } {
+  /** Opt-in sliding labor scale multiplier (`<= 1`) bridging econ scale to real labor force. */
+  econWorkerScale?: number;
+}
+
+export function sectorReferenceWorkers(
+  args: Pick<
+    SectorHeadcountInput,
+    | "revenue"
+    | "stateId"
+    | "rawWorkforceSkillByState"
+    | "politicalBoard"
+    | "labourPerUnitFactor"
+    | "econWorkerScale"
+  >
+): number {
   const rawSkill =
     args.rawWorkforceSkillByState.get(args.stateId) ??
     args.politicalBoard?.["education.adultSkills"] ??
     null;
   const factor = args.labourPerUnitFactor ?? 1;
-  const conventionalWorkers = calculateWorkers(args.revenue, rawSkill);
+  const econScaleFactor =
+    typeof args.econWorkerScale === "number" &&
+    Number.isFinite(args.econWorkerScale) &&
+    args.econWorkerScale > 0 &&
+    args.econWorkerScale < 1
+      ? args.econWorkerScale
+      : 1;
+  const rawConventional = calculateWorkers(args.revenue, rawSkill);
+  const conventionalWorkers =
+    econScaleFactor < 1
+      ? Math.max(1, Math.round(rawConventional * econScaleFactor))
+      : rawConventional;
   // The method-adjusted crew, so a funded automated plant is compared like for like.
-  const referenceDesiredWorkers =
-    factor < 1 ? Math.max(1, Math.round(conventionalWorkers * factor)) : conventionalWorkers;
+  return factor < 1 ? Math.max(1, Math.round(conventionalWorkers * factor)) : conventionalWorkers;
+}
+
+export function resolveSectorHeadcount(args: SectorHeadcountInput) {
+  const referenceDesiredWorkers = sectorReferenceWorkers(args);
+  const factor = args.labourPerUnitFactor ?? 1;
   const desiredWorkers = args.fundedHeadcount
     ? args.fundedHeadcount.desiredWorkers
     : referenceDesiredWorkers;
@@ -224,9 +270,69 @@ export function fundedPayrollShare(args: {
   return Math.max(0, Math.min(1, args.fundedDesiredWorkers / args.referenceDesiredWorkers));
 }
 
+export function createSectorPayrollRates(
+  labour: LabourContext,
+  currentTurn: number,
+  currentYear?: number
+) {
+  const floors = new Map<string, Map<string, number>>();
+  const shares = new Map<string, Map<string | undefined, number>>();
+  const legacyShares = new Map<string, number>();
+  return {
+    floorFor(sectorType: string, countryId: string) {
+      let byType = floors.get(countryId);
+      if (!byType) floors.set(countryId, (byType = new Map()));
+      let floor = byType.get(sectorType);
+      if (floor === undefined) {
+        floor = minWageFloorMultiplier(
+          sectorType,
+          labour.minWageRatioByCountry?.get(countryId) ?? 0
+        );
+        byType.set(sectorType, floor);
+      }
+      return floor;
+    },
+    shareFor(sector: CorporateSector, plants: boolean | undefined) {
+      if (!plants) {
+        let share = legacyShares.get(sector.sectorType);
+        if (share === undefined) {
+          share = getSectorLaborShare(sector.sectorType, currentYear);
+          legacyShares.set(sector.sectorType, share);
+        }
+        return share;
+      }
+      if (sector.transitionFromStrategyId && sector.transitionStartTurn != null)
+        return plantLaborShare({
+          sectorType: sector.sectorType,
+          strategyId: sector.strategyId,
+          transitionFromStrategyId: sector.transitionFromStrategyId,
+          transitionStartTurn: sector.transitionStartTurn,
+          currentTurn,
+          year: currentYear,
+        });
+      let byStrategy = shares.get(sector.sectorType);
+      if (!byStrategy) shares.set(sector.sectorType, (byStrategy = new Map()));
+      let share = byStrategy.get(sector.strategyId);
+      if (share === undefined) {
+        share = plantLaborShare({
+          sectorType: sector.sectorType,
+          strategyId: sector.strategyId,
+          currentTurn,
+          year: currentYear,
+        });
+        byStrategy.set(sector.strategyId, share);
+      }
+      return share;
+    },
+  };
+}
+
 export interface SectorLabourEconomicsInput {
   labour: LabourContext;
+  payrollOnly?: boolean;
+  payrollRates?: ReturnType<typeof createSectorPayrollRates>;
   sector: CorporateSector;
+  sectorId?: string;
   sectorCountryId: string;
   currentTurn: number;
   currentYear?: number;
@@ -268,56 +374,58 @@ export interface SectorLabourEconomicsResult {
   newStrikeCooldownUntilTurn?: number | null;
 }
 
-/**
- * Own the complete wage, unionization, and strike state transition for one
- * sector. The caller supplies already-derived revenue and workforce inputs;
- * this module owns labour policy reads, indexes, and next-turn state.
- */
-export function resolveSectorLabourEconomics({
-  marketRecoveryStage,
-  labour,
-  sector,
-  sectorCountryId,
-  currentTurn,
-  currentYear,
-  hourlyRevenue,
-  grossMaintenance,
-  explicitPlantCostsEnabled,
-  computedWorkers,
-  techLaborCostMultiplier,
-  employerWageCostMultiplier = 1,
-  costOfLivingIndex,
-  unemploymentRate,
-  wageIndexByState,
-  automationIndexByState,
-  pendingStrikeEvents,
-}: SectorLabourEconomicsInput): SectorLabourEconomicsResult {
-  if (!labour.wagesEnabled) {
-    return { maintenance: grossMaintenance, sectorLaborCost: 0 };
-  }
+type SectorPayrollInput = Omit<
+  SectorLabourEconomicsInput,
+  "payrollOnly" | "costOfLivingIndex" | "unemploymentRate" | "pendingStrikeEvents"
+>;
 
-  // An active agreement is a floor UNDER the employer's own wage level for the
-  // life of the agreement, not a rewrite of it. Persisting the floor into
-  // `sector.wageLevel` would make every settlement permanent, nothing lowers
-  // the field again when the agreement expires, so the term length would
-  // carry no meaning and pay would only ever ratchet up.
-  const negotiatedWageFloor =
-    labour.collectiveAgreementWageFloorBySectorId?.get(sector._id.toString()) ?? WAGE_LEVEL_MIN;
-  const wageLevel = Math.max(clampWageLevel(sector.wageLevel ?? 1), negotiatedWageFloor);
-  const floorMultiplier = minWageFloorMultiplier(
-    sector.sectorType,
-    labour.minWageRatioByCountry?.get(sectorCountryId) ?? 0
+function sectorWageLevel(sector: CorporateSector, labour: LabourContext, sectorId: string) {
+  // A negotiated floor applies only for the life of the agreement.
+  return Math.max(
+    clampWageLevel(sector.wageLevel ?? 1),
+    labour.collectiveAgreementWageFloorBySectorId?.get(sectorId) ?? WAGE_LEVEL_MIN
   );
-  const unionsBanned =
-    labour.unionsEnabled && labour.unionsBannedByCountry?.has(sectorCountryId) === true;
-  const undergroundStrength =
-    unionsBanned && labour.fullEnabled
-      ? (labour.undergroundStrengthByCountrySector?.get(
-          undergroundSectorKey(sectorCountryId, sector.sectorType)
-        ) ?? 0)
-      : 0;
+}
+
+export function resolveSectorPayroll(
+  input: SectorPayrollInput,
+  wageLevel = sectorWageLevel(
+    input.sector,
+    input.labour,
+    input.sectorId ?? input.sector._id.toHexString()
+  ),
+  unionsBanned = input.labour.unionsEnabled &&
+    input.labour.unionsBannedByCountry?.has(input.sectorCountryId) === true
+): SectorLabourEconomicsResult {
+  const {
+    payrollRates,
+    marketRecoveryStage,
+    labour,
+    sector,
+    sectorCountryId,
+    currentTurn,
+    currentYear,
+    hourlyRevenue,
+    grossMaintenance,
+    explicitPlantCostsEnabled,
+    computedWorkers,
+    techLaborCostMultiplier,
+    employerWageCostMultiplier = 1,
+    wageIndexByState,
+    automationIndexByState,
+  } = input;
+  if (!labour.wagesEnabled) return { maintenance: grossMaintenance, sectorLaborCost: 0 };
+
+  const floorMultiplier =
+    payrollRates?.floorFor(sector.sectorType, sectorCountryId) ??
+    minWageFloorMultiplier(
+      sector.sectorType,
+      labour.minWageRatioByCountry?.get(sectorCountryId) ?? 0
+    );
   const unionPremiumPercent =
-    labour.unionsEnabled && !unionsBanned ? unionPremium(sector.unionization ?? 0) : 0;
+    labour.unionsEnabled && !unionsBanned && sector.unionization
+      ? unionPremium(sector.unionization)
+      : 0;
   const wageMultiplier =
     wageLevel *
     floorMultiplier *
@@ -345,21 +453,22 @@ export function resolveSectorLabourEconomics({
     // Explicit plants distinguish production methods; legacy modes keep the lane share.
     laborShare0: stagedLaborShare(
       sector.sectorType,
-      explicitPlantCostsEnabled
-        ? plantLaborShare({
-            sectorType: sector.sectorType,
-            strategyId: sector.strategyId,
-            transitionFromStrategyId: sector.transitionFromStrategyId,
-            transitionStartTurn: sector.transitionStartTurn,
-            currentTurn,
-            year: currentYear,
-          })
-        : getSectorLaborShare(sector.sectorType, currentYear),
+      payrollRates?.shareFor(sector, explicitPlantCostsEnabled) ??
+        (explicitPlantCostsEnabled
+          ? plantLaborShare({
+              sectorType: sector.sectorType,
+              strategyId: sector.strategyId,
+              transitionFromStrategyId: sector.transitionFromStrategyId,
+              transitionStartTurn: sector.transitionStartTurn,
+              currentTurn,
+              year: currentYear,
+            })
+          : getSectorLaborShare(sector.sectorType, currentYear)),
       marketRecoveryStage
     ),
     wageMultiplier,
   });
-  const result: SectorLabourEconomicsResult = {
+  return {
     maintenance: split.maintenance,
     sectorLaborCost: split.laborCost,
     // Per-worker daily pay, the basis union dues and services are priced
@@ -371,9 +480,36 @@ export function resolveSectorLabourEconomics({
         ? (split.laborCost / employerWageCostMultiplier / computedWorkers) * TURNS_PER_DAY
         : undefined,
   };
+}
 
-  if (!labour.unionsEnabled) return result;
+/** Resolve wages and the next union and strike state. */
+export function resolveSectorLabourEconomics(
+  input: SectorLabourEconomicsInput
+): SectorLabourEconomicsResult {
+  const {
+    payrollOnly,
+    labour,
+    sector,
+    sectorId = sector._id.toHexString(),
+    sectorCountryId,
+    currentTurn,
+    costOfLivingIndex,
+    unemploymentRate,
+    pendingStrikeEvents,
+  } = input;
+  if (!labour.wagesEnabled) return { maintenance: input.grossMaintenance, sectorLaborCost: 0 };
+  const wageLevel = sectorWageLevel(sector, labour, sectorId);
+  const unionsBanned =
+    labour.unionsEnabled && labour.unionsBannedByCountry?.has(sectorCountryId) === true;
+  const result = resolveSectorPayroll(input, wageLevel, unionsBanned);
+  if (payrollOnly || !labour.unionsEnabled) return result;
 
+  const undergroundStrength =
+    unionsBanned && labour.fullEnabled
+      ? (labour.undergroundStrengthByCountrySector?.get(
+          undergroundSectorKey(sectorCountryId, sector.sectorType)
+        ) ?? 0)
+      : 0;
   const unionLawBias = labour.fullEnabled
     ? labour.unionLawBiasByCountry?.get(sectorCountryId)
     : undefined;
@@ -399,6 +535,19 @@ export function resolveSectorLabourEconomics({
       );
   const realWage = realWageIndex(wageLevel, costOfLivingIndex);
   const newWorkerExpectationIndex = trendWorkerExpectation(sector.workerExpectationIndex, realWage);
+  const unionizationThreshold = lawAdjustedUnionizationThreshold(unionLawBias);
+  if (
+    (sector.unionization ?? 0) === 0 &&
+    !sector.transitionFromStrategyId &&
+    sector.strikeStartedAtTurn == null &&
+    (unionsBanned || newUnionization <= unionizationThreshold)
+  ) {
+    result.newUnionization = newUnionization;
+    result.newWorkerExpectationIndex = newWorkerExpectationIndex;
+    result.newStrikeStartedAtTurn = null;
+    result.newStrikeCooldownUntilTurn = sector.strikeCooldownUntilTurn ?? null;
+    return result;
+  }
   // Union dues v1: service programmes damp the strike trigger's gap for
   // sectors the running union represents. 0 when unrepresented or every
   // service is off, so an unheld sector's strike math is unchanged.
@@ -415,10 +564,10 @@ export function resolveSectorLabourEconomics({
       strikeCooldownUntilTurn: sector.strikeCooldownUntilTurn ?? null,
     },
     ...(unionLawBias !== undefined && {
-      unionizationThreshold: lawAdjustedUnionizationThreshold(unionLawBias),
+      unionizationThreshold,
     }),
     unionsBanned,
-    noStrikeProtected: labour.noStrikeProtectedSectorIds?.has(sector._id.toString()) === true,
+    noStrikeProtected: labour.noStrikeProtectedSectorIds?.has(sectorId) === true,
     strikeSoftening,
   });
   if (strikeStep.unionizationBump > 0) {
@@ -426,18 +575,16 @@ export function resolveSectorLabourEconomics({
   }
   if (strikeStep.event) {
     pendingStrikeEvents.push({
-      sectorId: sector._id.toString(),
+      sectorId: sectorId,
       sectorType: sector.sectorType,
       countryId: sectorCountryId,
       event: strikeStep.event,
     });
   }
 
-  return {
-    ...result,
-    newUnionization,
-    newWorkerExpectationIndex,
-    newStrikeStartedAtTurn: strikeStep.next.strikeStartedAtTurn,
-    newStrikeCooldownUntilTurn: strikeStep.next.strikeCooldownUntilTurn,
-  };
+  result.newUnionization = newUnionization;
+  result.newWorkerExpectationIndex = newWorkerExpectationIndex;
+  result.newStrikeStartedAtTurn = strikeStep.next.strikeStartedAtTurn;
+  result.newStrikeCooldownUntilTurn = strikeStep.next.strikeCooldownUntilTurn;
+  return result;
 }

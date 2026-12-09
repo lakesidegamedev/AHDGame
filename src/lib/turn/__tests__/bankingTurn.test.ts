@@ -416,6 +416,41 @@ function bankingScenarios(batchPerBankReads: boolean | undefined) {
     );
   });
 
+  if (batchPerBankReads !== false) {
+    it("starts cohort reads while the premium receipt read is pending", async () => {
+      let releasePremium!: () => void;
+      const premiumPending = new Promise<void>((resolve) => {
+        releasePremium = resolve;
+      });
+      const moneyMoves = persisted.collection("bankMoneyMoves");
+      const originalFind = moneyMoves.find.bind(moneyMoves);
+      db.collectionMocks.bankMoneyMoves!.find.mockImplementation(((
+        filter: Record<string, unknown>
+      ) => {
+        const cursor = originalFind(filter);
+        const keys = (filter as { _id?: { $in?: string[] } })._id?.$in;
+        if (!keys?.some((key) => key.startsWith("insurance-premium:"))) return cursor;
+        return {
+          toArray: async () => {
+            await premiumPending;
+            return cursor.toArray();
+          },
+        };
+      }) as never);
+
+      const turn = processBankingTurn(db as unknown as Db, TURN, { batchPerBankReads });
+      try {
+        await vi.waitFor(() => {
+          expect(db.collectionMocks.corporateSectors!.find).toHaveBeenCalledOnce();
+          expect(db.collectionMocks.bankLoans!.find).toHaveBeenCalled();
+        });
+      } finally {
+        releasePremium();
+      }
+      expect((await turn).banksProcessed).toBe(1);
+    });
+  }
+
   it("recovers paid underwriting receipts without running the bank pass when private banking is disabled", async () => {
     db.collectionMocks.gameConfig!.findOne.mockResolvedValue({
       _id: "default",
@@ -1155,7 +1190,7 @@ function bankingScenarios(batchPerBankReads: boolean | undefined) {
   });
 
   it("grandfathers player deposits above the ceiling: NPC target goes to zero", async () => {
-    // Tiny ceiling (1 unit × 0.5 × 1.2M = 600k); player holds 48k normally —
+    // Tiny ceiling (1 unit × 0.5 × 1.2M = 600k); player holds 48k normally,
     // bump player savings above the ceiling.
     db.collectionMocks.corporateSectors!.find.mockReturnValue(
       findCursor([{ corporationId: bankId, capitalStock: 1, sectorType: "financial", revenue: 0 }])

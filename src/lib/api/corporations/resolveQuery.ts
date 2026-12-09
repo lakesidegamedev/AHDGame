@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { ObjectId, type Db } from "mongodb";
 import type { Corporation } from "@/lib/db/types/corporation";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { errorResponse } from "@/lib/api/errors";
 import { directingParentCorporationId } from "@/lib/corporations/subsidiaries/authorization";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";

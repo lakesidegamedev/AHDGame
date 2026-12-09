@@ -1,5 +1,5 @@
 import type { Db, ObjectId } from "mongodb";
-import type { CorporationExitReason } from "@/lib/db/types";
+import type { CorporationExitReason } from "@/lib/db/types/corporationExit";
 import { recordCorporationExit } from "@/lib/corporations/exits/recordCorporationExit";
 import { snapshotCorporationCurrency } from "@/lib/ledger/balanceSnapshot";
 import { witnessTreasuryCash, type TreasuryCashOptions } from "./treasuryLedger";

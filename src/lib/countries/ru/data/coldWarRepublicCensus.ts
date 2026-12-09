@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import type { IntlRegionCensus } from "@/lib/seeds/regionCensusData";
 import { getUaModel } from "@/lib/seeds/international/ua";
 import { getBlrModel } from "@/lib/seeds/international/blr";

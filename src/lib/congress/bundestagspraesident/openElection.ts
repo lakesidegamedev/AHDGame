@@ -23,8 +23,8 @@ import type {
   BundestagspraesidentElection,
   BundestagspraesidentNomination,
   CongressLeader,
-  ElectedOfficial,
-} from "@/lib/db/types";
+} from "@/lib/db/types/leadership";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { congressLeadersCollection } from "@/lib/db/repositories/congressLeaders";

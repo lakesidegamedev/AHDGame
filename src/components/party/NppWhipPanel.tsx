@@ -10,7 +10,7 @@ import {
   getCountryClientConfig,
   getSubNationalLegislatureKey,
 } from "@/lib/constants/countryClientConfig";
-import type { PlayerWhipMode } from "@/lib/db/types";
+import type { PlayerWhipMode } from "@/lib/db/types/billWhip";
 import { regionApiSubUrl, partyApiUrl, legislatureUrl } from "@/lib/urls";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { WhipTabsLayout } from "./whipTabsLayout";
@@ -196,8 +196,8 @@ export function NppWhipPanel({
     const url = endpointConfig?.stateBillsUrlTemplate
       ? endpointConfig.stateBillsUrlTemplate.replace("{stateId}", encodeURIComponent(selectedState))
       : regionApiSubUrl(effectiveCountryId, selectedState, `party/${partyId}/whippable-bills`);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    fetchJson<any>(url, { feature: "npp-whip-state-bills" })
+
+    fetchJson<Record<string, BillWhipItem[]>>(url, { feature: "npp-whip-state-bills" })
       .then((data) => {
         if (cancelled) return;
         setBillsByChamber((prev) => ({
@@ -235,8 +235,7 @@ export function NppWhipPanel({
           : null;
     if (!url) return;
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    fetchJson<any>(url, { feature: "npp-whip-leadership" })
+    fetchJson<Record<string, LeadershipElectionItem[]>>(url, { feature: "npp-whip-leadership" })
       .then((data) => {
         if (cancelled) return;
         // National returns Record<chamberKey, items[]>; flatten.

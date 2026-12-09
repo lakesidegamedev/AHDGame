@@ -1,4 +1,4 @@
-import { findPartyBySequentialId } from "@/lib/db/partyLookup";
+import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import type { PoliticalParty } from "@/lib/db/types";
@@ -12,10 +12,7 @@ import {
   resolveSpenderScopeEligibility,
   type SpenderScopeEligibility,
 } from "@/lib/parties/access";
-import {
-  BUILD_ORG_BASE_PS_COST,
-  effectivePsCost,
-} from "@/lib/turn/politicalStrength/strengthConstants";
+import { BUILD_ORG_BASE_PS_COST, effectivePsCost } from "@/lib/politicalStrength/strengthConstants";
 import { orgBuildCashPrice, resolveOrgBuildFunding } from "@/lib/politicalStrength/buildOrgFunding";
 import { resolveOrgBuildSizeMultiplier } from "@/lib/politicalStrength/orgBuildStateSize";
 import { applyOrganizationBuild } from "@/lib/parties/rules/organizationBucket";
@@ -221,6 +218,23 @@ export async function computeBuildOrgPreview(
     };
   }
 
+  const dilutedRows = bucketResult.rows.filter((row) => row.id !== previewRowId && row.delta < 0);
+  const dilutedPartyIds = dilutedRows.map((row) => partyIdByRow.get(row.id) ?? row.id);
+  const dilutedSeqIds = dilutedPartyIds
+    .map((id) => Number(id))
+    .filter((n) => Number.isInteger(n) && n > 0);
+  const dilutedParties =
+    dilutedSeqIds.length > 0
+      ? await politicalPartiesCollection(db)
+          .find(
+            { countryId, sequentialId: { $in: dilutedSeqIds } },
+            { projection: { sequentialId: 1, name: 1, abbreviation: 1 } }
+          )
+          .toArray()
+          .catch(() => [])
+      : [];
+  const partyBySeqId = new Map(dilutedParties.map((p) => [String(p.sequentialId), p]));
+
   return {
     ok: true,
     effectiveCost,
@@ -233,19 +247,15 @@ export async function computeBuildOrgPreview(
     projectedOrganizationUnits: ownProjection.organizationUnits,
     projectedGain: ownProjection.delta,
     // Each diluted party carries its name, so the panel never shows "Party #1".
-    dilutions: await Promise.all(
-      bucketResult.rows
-        .filter((row) => row.id !== previewRowId && row.delta < 0)
-        .map(async (row) => {
-          const partyId = partyIdByRow.get(row.id) ?? row.id;
-          const party = await findPartyBySequentialId(db, partyId, countryId).catch(() => null);
-          return {
-            partyId,
-            loss: Math.abs(row.delta),
-            ...(party ? { partyName: party.name, abbreviation: party.abbreviation } : {}),
-          };
-        })
-    ),
+    dilutions: dilutedRows.map((row, idx) => {
+      const partyId = dilutedPartyIds[idx];
+      const party = partyBySeqId.get(String(partyId));
+      return {
+        partyId,
+        loss: Math.abs(row.delta),
+        ...(party ? { partyName: party.name, abbreviation: party.abbreviation } : {}),
+      };
+    }),
     scope,
     eligibleScopes,
   };

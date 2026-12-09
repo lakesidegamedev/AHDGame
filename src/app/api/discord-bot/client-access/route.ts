@@ -6,7 +6,7 @@ import { requireBotToken } from "@/lib/api/requireBotToken";
 import { checkRateLimit, rateLimitResponse, BOT_FINANCIAL_LIMITS } from "@/lib/api/rateLimit";
 import { parseJsonBody } from "@/lib/api/validate";
 import { createAdminLog } from "@/lib/adminLog";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { usersCollection } from "@/lib/db/repositories/users";
 
@@ -56,7 +56,10 @@ export async function POST(request: Request) {
       });
     }
 
-    const character = await charactersCollection(db).findOne({ userId: user._id });
+    const character = await charactersCollection(db).findOne(
+      { userId: user._id },
+      { projection: { _id: 1, name: 1 } }
+    );
 
     if (user.singleplayerEntitledAt) {
       return NextResponse.json({

@@ -31,7 +31,7 @@ import { calculateEnactedLawAnnualCost } from "./costs";
 import { COST_INCOME_ANCHORS } from "@/lib/politicalLegislation/costAnchors";
 import { countryFiscalBase, regionFiscalBase } from "@/lib/politicalLegislation/fiscalBase";
 import { getEraContext, type EraContext } from "@/lib/era/context";
-import { isPlannedEconomy } from "@/lib/constants/commandEconomy";
+import { isPlannedEconomy } from "@/lib/economy/rules/commandEconomy";
 import { isLegislationTypeActive } from "@/lib/era/legislationCatalog";
 import { getNationalDocId } from "@/lib/constants/nationalScope";
 import { keepLatestActiveLawPerType } from "./keepLatestActiveLawPerType";

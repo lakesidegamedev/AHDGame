@@ -1,4 +1,4 @@
-import { UK_LAWS } from "@/lib/politicalLegislation/laws/ukLaws";
+import { UK_LAWS } from "@/lib/countries/uk/data/ukLaws";
 
 /**
  * Pure validation for a UK Budget.

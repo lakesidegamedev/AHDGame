@@ -109,3 +109,18 @@ it("refuses injections while a turn is processing", async () => {
     0
   );
 });
+
+it("blocks capital injection while corporation actions are paused", async () => {
+  const f = setup();
+  await f.memory
+    .collection("gameState")
+    .updateOne({ _id: "current" }, { $set: { corporationActionsPaused: true } });
+  expect((await f.run()).status).toBe(403);
+  expect((await f.memory.collection("corporations").findOne({ _id: f.corp }))?.liquidCapital).toBe(
+    0
+  );
+  expect(
+    (await f.memory.collection("characters").findOne({ _id: f.ceo }))?.currencyBalances
+  ).toEqual({ personal: { CAD: 200 } });
+  expect(emitTx).not.toHaveBeenCalled();
+});

@@ -22,12 +22,10 @@ import { getDb } from "@/lib/mongodb";
 import { getGameStateCollection } from "@/lib/db/collections";
 
 import { invalidateGameStateCache } from "@/lib/gameState";
-import type {
-  TurnLog,
-  GameIteration,
-  TurnPhaseTelemetryMap,
-  GameHealthSummary,
-} from "@/lib/db/types";
+import type { GameHealthSummary } from "@/lib/db/types/gameHealthSnapshot";
+import type { GameIteration } from "@/lib/db/types/gameState";
+import type { TurnLog } from "@/lib/db/types/turnLog";
+import type { TurnPhaseTelemetryMap } from "@/lib/db/types/turnPhaseTelemetry";
 import { invalidateGameTimeCache, reconcileGameStateClock } from "@/lib/time/gameTime";
 import { emit } from "@/lib/events";
 
@@ -142,7 +140,7 @@ export function processTurn(
   // event loop and takes the site down for its whole duration (turn 372).
   const refusal = inProcessTurnRefusal(serverEnv());
   if (refusal) {
-    console.error(`[Turn System] Refused in-process turn: ${refusal}`);
+    logger.error("Turn System", `Refused in-process turn: ${refusal}`);
     return Promise.resolve({
       success: false,
       turn: 0,
@@ -243,7 +241,7 @@ async function processTurnImpl(
       );
       const residueRefusal = resetResidueTurnRefusal(turnConfig?.lastReset);
       if (residueRefusal) {
-        console.error(`[Turn System] Refused turn: ${residueRefusal}`);
+        logger.error("Turn System", `Refused turn: ${residueRefusal}`);
         return { success: false, turn: 0, message: residueRefusal, warnings, health: null };
       }
       if (preLockState) {
@@ -317,17 +315,16 @@ async function processTurnImpl(
           );
           invalidateGameStateCache();
           invalidateGameTimeCache();
-          Sentry.captureMessage("Cron auto-paused due to drift", {
-            level: "error",
-            extra: {
+          logger.error(
+            "Turn System",
+            `Auto-paused: no completed turn in ${formatDriftHours(cronDriftMs)}. Admin must investigate before resuming.`,
+            undefined,
+            {
               cronDriftMs,
               cronDriftHours: cronDriftMs / 3_600_000,
               lastTurnProcessed: preLockState.lastTurnProcessed,
               latestCompletedTurnRealTime: latestCronFire,
-            },
-          });
-          console.error(
-            `[Turn System] Auto-paused: no completed turn in ${formatDriftHours(cronDriftMs)}. Admin must investigate before resuming.`
+            }
           );
           return {
             success: false,
@@ -371,7 +368,7 @@ async function processTurnImpl(
       { returnDocument: "after" }
     );
     if (!lockResult) {
-      console.log("[Turn] Skipping - another turn is already processing");
+      logger.info("Turn", "Skipping - another turn is already processing");
       return {
         success: true,
         turn: 0,
@@ -413,7 +410,7 @@ async function processTurnImpl(
         `Resuming crashed turn ${crashedTurnRecovery.targetTurn}: skipping ` +
         `${crashedTurnRecovery.appliedPhases.size} phase(s) already applied by the previous ` +
         `holder, which died at phase "${crashedTurnRecovery.lastPhase}"`;
-      console.warn(`[Turn System] ${message}`);
+      logger.warn("Turn System", `${message}`);
       Sentry.captureMessage("Turn recovery: resuming after crash", {
         level: "warning",
         fingerprint: ["turn-crash-recovery"],
@@ -699,14 +696,6 @@ async function processTurnImpl(
     invalidateGameTimeCache();
     invalidateGameStateCache();
 
-    try {
-      const { reconcileFundsVoteSettlements } =
-        await import("@/lib/parties/reconcileFundsVoteSettlements");
-      await reconcileFundsVoteSettlements(db, context.newTurn);
-    } catch (error) {
-      logger.error("party-funds", "Could not retry approved funding votes after the turn", error);
-    }
-
     const turnLog: Omit<TurnLog, "_id"> = {
       turn: context.newTurn,
       year: context.currentYear,
@@ -743,7 +732,7 @@ async function processTurnImpl(
       void runContestsAfterTurn(db, context.newTurn);
       // Suggestions marked done by any tool get their Discord post here.
       void announcePendingSuggestionCompletions(db).catch((err) =>
-        console.warn("[post-turn] suggestion completion announcements failed", err)
+        logger.warn("post-turn", "suggestion completion announcements failed", { error: err })
       );
     }
 
@@ -766,7 +755,7 @@ async function processTurnImpl(
       // started after reporting because the suspect scan reads this turn's
       // portfolio history. Results land on the turn log under postTurnScans.
       void runPostTurnIntegrityScans(db, context.newTurn).catch((err) =>
-        console.warn("[post-turn] integrity scans failed to start", err)
+        logger.warn("post-turn", "integrity scans failed to start", { error: err })
       );
     }
 
@@ -786,7 +775,7 @@ async function processTurnImpl(
     // the thing that actually costs, not by local wall clock.
     const roundTripProfile = formatRoundTripReport();
     if (roundTripProfile) {
-      console.log(roundTripProfile);
+      logger.info("Turn System", roundTripProfile);
       // Singleplayer writes no turnLog, so under the profiler also print the
       // per-phase wall clock the log would have carried, slowest first.
       const timingRows = Object.entries(phaseStatuses)
@@ -803,19 +792,21 @@ async function processTurnImpl(
         )
         .sort((a, b) => b.ms - a.ms)
         .slice(0, 30);
-      console.log(
-        `[phase-timings] slowest phases this turn (ms, round trips):\n` +
+      logger.info(
+        "phase-timings",
+        `slowest phases this turn (ms, round trips):\n` +
           timingRows
             .map((r) => `  ${String(r.ms).padStart(7)} ${String(r.trips).padStart(6)}  ${r.phase}`)
             .join("\n")
       );
     }
-    console.log(
-      `[Turn] #${context.newTurn} - ${context.characters.length} chars, $${context.phaseResults.fundGeneration?.totalGenerated?.toLocaleString() ?? "?"} generated, ${context.phaseResults.partyActions?.totalActionsGenerated ?? "?"} party actions generated, ${context.phaseResults.campaignTurn?.campaignsProcessed ?? "?"} campaigns ($${context.phaseResults.campaignTurn?.totalFundsGenerated?.toLocaleString() ?? "?"} funds, ${context.phaseResults.campaignTurn?.totalActionsGenerated ?? "?"} actions), ${context.phaseResults.partyElections?.stateElectionsCompleted ?? "?"} state elections completed${nppSuffix}${warningsSuffix}`
+    logger.info(
+      "Turn",
+      `#${context.newTurn} - ${context.characters.length} chars, $${context.phaseResults.fundGeneration?.totalGenerated?.toLocaleString() ?? "?"} generated, ${context.phaseResults.partyActions?.totalActionsGenerated ?? "?"} party actions generated, ${context.phaseResults.campaignTurn?.campaignsProcessed ?? "?"} campaigns ($${context.phaseResults.campaignTurn?.totalFundsGenerated?.toLocaleString() ?? "?"} funds, ${context.phaseResults.campaignTurn?.totalActionsGenerated ?? "?"} actions), ${context.phaseResults.partyElections?.stateElectionsCompleted ?? "?"} state elections completed${nppSuffix}${warningsSuffix}`
     );
 
     const durationMs = Date.now() - startTime;
-    console.info("[Turn] Completed", {
+    logger.info("Turn", "Completed", {
       turn: context.newTurn,
       durationMs,
       mongoRoundTrips: totalRoundTrips(),
@@ -843,7 +834,7 @@ async function processTurnImpl(
           durationMs,
           phaseStatuses,
           errorCount: lastHealth?.errorCount ?? 0,
-        }).catch((error) => console.warn("[PostHog] Turn telemetry failed", error));
+        }).catch((error) => logger.warn("PostHog", "Turn telemetry failed", { error: error }));
       }
     }
 
@@ -859,8 +850,7 @@ async function processTurnImpl(
       health: lastHealth,
     };
   } catch (error) {
-    console.error("[Turn System] Critical error processing turn:", error);
-    Sentry.captureException(error, { level: "fatal", tags: { component: "turnSystem" } });
+    logger.fatal("turnSystem", "Critical error processing turn:", error);
     const failureTime = new Date();
     // Another process owns the turn now: write nothing about it, retry nothing.
     const lockLost = error instanceof TurnLockLostError;
@@ -1005,7 +995,7 @@ async function processTurnImpl(
           lastHealth = crashHealth.health;
           healthSnapshotWritten = crashHealth.snapshotWritten;
         } catch (snapshotError) {
-          console.warn("[Turn] Failed to persist crash health snapshot", snapshotError);
+          logger.warn("Turn", "Failed to persist crash health snapshot", { error: snapshotError });
           Sentry.captureException(snapshotError, {
             extra: { component: "turnCrashHealthSnapshot", turn: activeTurn },
           });
@@ -1054,9 +1044,11 @@ async function processTurnImpl(
       // A failed release is reclaimed by the 20-min stale takeover, but
       // surface it rather than swallow: a silently-stranded lock wedges turns.
       // Do NOT clear localTurnLock.held, so graceful shutdown can retry.
-      console.error("[Turn System] Failed to release lock after turn error:", releaseError);
-      Sentry.captureException(releaseError, {
-        tags: { component: "turnSystem", op: "lockReleaseAfterError" },
+      Sentry.withScope((scope) => {
+        scope.setTag("op", "lockReleaseAfterError");
+        logger.error("turnSystem", "Failed to release lock after turn error:", releaseError, {
+          op: "lockReleaseAfterError",
+        });
       });
     }
 
@@ -1141,14 +1133,16 @@ export async function startTurnSystem(): Promise<{ success: boolean; message: st
     );
 
     invalidateGameStateCache();
-    console.log(`[Turn System] Started. Next turn at ${nextHour.toISOString()}`);
+    logger.info("Turn System", `Started. Next turn at ${nextHour.toISOString()}`);
     return {
       success: true,
       message: `Turn system started. Next turn at ${nextHour.toLocaleTimeString()}.`,
     };
   } catch (error) {
-    console.error("[Turn System] Error starting:", error);
-    Sentry.captureException(error, { tags: { component: "turnSystem", op: "start" } });
+    Sentry.withScope((scope) => {
+      scope.setTag("op", "start");
+      logger.error("turnSystem", "Error starting:", error, { op: "start" });
+    });
     return {
       success: false,
       message: `Failed to start: ${error instanceof Error ? error.message : "Unknown error"}`,
@@ -1176,11 +1170,13 @@ export async function stopTurnSystem(): Promise<{ success: boolean; message: str
       }
     );
     invalidateGameStateCache();
-    console.log("[Turn System] Stopped at", now.toISOString());
+    logger.info("Turn System", "Stopped at", { stoppedAt: now.toISOString() });
     return { success: true, message: "Turn system stopped successfully. Election timers paused." };
   } catch (error) {
-    console.error("[Turn System] Error stopping:", error);
-    Sentry.captureException(error, { tags: { component: "turnSystem", op: "stop" } });
+    Sentry.withScope((scope) => {
+      scope.setTag("op", "stop");
+      logger.error("turnSystem", "Error stopping:", error, { op: "stop" });
+    });
     return {
       success: false,
       message: `Failed to stop: ${error instanceof Error ? error.message : "Unknown error"}`,

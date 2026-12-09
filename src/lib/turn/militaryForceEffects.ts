@@ -1,5 +1,6 @@
-import type { Db } from "mongodb";
+import type { AnyBulkWriteOperation, Db } from "mongodb";
 import type { MilitaryUnit, Posture } from "@/lib/db/types/militaryUnit";
+import type { CabinetSetting } from "@/lib/db/types";
 import type { CountryId } from "@/lib/constants/countries";
 import {
   FORCE_EFFECT,
@@ -59,15 +60,16 @@ export function computeForceMetricDeltas(
 
 /**
  * Move a unit's readiness one bounded step toward its posture baseline, as scaled by the
- * country's department-wide readiness `tier` (ticket #1140).
+ * country's department-wide readiness `tier`.
  */
 export function driftReadiness(
   current: number,
   posture: Posture,
   arrearsRatio = 0,
-  tier?: string | null
+  tier?: string | null,
+  arsenalSuppression = 0
 ): number {
-  const target = readinessBaselineOf(posture, arrearsRatio, tier);
+  const target = readinessBaselineOf(posture, arrearsRatio, tier, arsenalSuppression);
   if (current < target) return Math.min(target, current + READINESS_DRIFT_STEP);
   if (current > target) return Math.max(target, current - READINESS_DRIFT_STEP);
   return current;
@@ -79,7 +81,7 @@ export function driftReadiness(
  * existing capped mechanism). No-op for countries without a defense seat or with zero
  * units. Read-only on the federal budget.
  *
- * Readiness drift is NOT here — see `applyReadinessDrift`, which the appropriation sweep
+ * Readiness drift is NOT here - see `applyReadinessDrift`, which the appropriation sweep
  * runs for every country rather than only the seated ones.
  */
 export async function applyMilitaryForceEffects(
@@ -93,7 +95,8 @@ export async function applyMilitaryForceEffects(
    */
   preset: string,
   knownUnits?: MilitaryUnit[],
-  knownBudget?: DefenseLineSource | null
+  knownBudget?: DefenseLineSource | null,
+  preloaded?: { settings?: Pick<CabinetSetting, "tierSetting"> | null; seedRosterUpkeep?: number }
 ): Promise<void> {
   const positionId = DEFENSE_POSITION_BY_COUNTRY[countryId as CountryId];
   if (!positionId) return;
@@ -107,9 +110,10 @@ export async function applyMilitaryForceEffects(
       .toArray());
   if (units.length === 0) return;
 
-  const setting = await getCabinetSettingsCollection(db).findOne({
-    _id: `${countryId}_${positionId}`,
-  });
+  const setting =
+    preloaded?.settings !== undefined
+      ? preloaded.settings
+      : await getCabinetSettingsCollection(db).findOne({ _id: `${countryId}_${positionId}` });
   const tier = setting?.tierSetting ?? "standard";
 
   const agg = aggregateForce(units, countryId, tier);
@@ -120,9 +124,10 @@ export async function applyMilitaryForceEffects(
     knownBudget === undefined
       ? await resolveDefenseLine(db, countryId)
       : resolveDefenseLineFrom(knownBudget);
-  const seedRoster = await resolveSeedRosterUpkeep(db, preset, countryId);
+  const seedRoster =
+    preloaded?.seedRosterUpkeep ?? (await resolveSeedRosterUpkeep(db, preset, countryId));
   // ⚠️ The seed roster is checked HERE, not left to `upkeepPerTurn`. That function returns 0
-  // for an unmeasurable seed, and a 0 upkeep against a real accrual is a burden of 0 — the
+  // for an unmeasurable seed, and a 0 upkeep against a real accrual is a burden of 0 - the
   // MAXIMAL budget balance. A country whose order of battle cannot be measured (a new nation
   // added to the defence map before it has a seeded OOB) would silently be scored as running
   // a free army rather than contributing no signal.
@@ -154,16 +159,8 @@ export async function applyMilitaryForceEffects(
 }
 
 /**
- * Settle every unit's readiness toward its posture baseline, suppressed by
- * unpaid upkeep.
- *
- * Lives outside `applyMilitaryForceEffects`, which returns early for nations
- * without a defence seat; those nations still field units and would otherwise
- * accrue arrears nothing collects, running unfunded at full readiness. Called
- * by the appropriation sweep with its just-computed ratio so the drift always
- * sees this turn's arrears.
- *
- * `units` is passed in to avoid doubling the sweep's query count.
+ * Drift readiness after upkeep settlement so every roster uses this turn's
+ * arrears, including rosters in countries without a defence seat.
  */
 export async function applyReadinessDrift(
   db: Db,
@@ -173,16 +170,40 @@ export async function applyReadinessDrift(
    * The defence seat's department-wide readiness setting. Seatless nations have none and
    * pass null, which reads as "standard", the posture they actually run at.
    */
-  tier?: string | null
+  tier?: string | null,
+  /** Share of readiness the country's unmet materiel reserve costs, 0..1. */
+  arsenalSuppression = 0
 ): Promise<void> {
-  const ops = units
-    .map((u) => ({ u, next: driftReadiness(u.readiness, u.posture, arrearsRatio, tier) }))
-    .filter(({ u, next }) => next !== u.readiness)
-    .map(({ u, next }) => ({
-      updateOne: { filter: { _id: u._id }, update: { $set: { readiness: next } } },
-    }));
-  if (ops.length) await getMilitaryUnitsCollection(db).bulkWrite(ops);
-  for (const unit of units) {
-    unit.readiness = driftReadiness(unit.readiness, unit.posture, arrearsRatio, tier);
-  }
+  const drift = planReadinessDrift(units, arrearsRatio, tier, arsenalSuppression);
+  if (drift.ops.length) await getMilitaryUnitsCollection(db).bulkWrite(drift.ops);
+  drift.apply();
+}
+
+export function planReadinessDrift(
+  units: MilitaryUnit[],
+  arrearsRatio: number,
+  tier?: string | null,
+  arsenalSuppression = 0
+) {
+  const updates = units
+    .map((unit) => ({
+      unit,
+      readiness: driftReadiness(
+        unit.readiness,
+        unit.posture,
+        arrearsRatio,
+        tier,
+        arsenalSuppression
+      ),
+    }))
+    .filter(({ unit, readiness }) => unit.readiness !== readiness);
+  const ops: AnyBulkWriteOperation<MilitaryUnit>[] = updates.map(({ unit, readiness }) => ({
+    updateOne: { filter: { _id: unit._id }, update: { $set: { readiness } } },
+  }));
+  return {
+    ops,
+    apply() {
+      for (const { unit, readiness } of updates) unit.readiness = readiness;
+    },
+  };
 }

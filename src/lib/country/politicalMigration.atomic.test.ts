@@ -60,7 +60,7 @@ describe("political migration rollback and retries", () => {
     ]);
     const fault = withInjectedCrash(f.memory, {
       collection: "stateRegistrationPool",
-      op: "updateOne",
+      op: "bulkWrite",
       onCall: 1,
       afterWrite: true,
     });

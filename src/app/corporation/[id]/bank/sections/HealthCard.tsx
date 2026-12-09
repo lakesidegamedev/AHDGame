@@ -3,11 +3,8 @@
 import { Tooltip } from "@/components/ui";
 import { useTranslations } from "next-intl";
 import { formatBankMoney } from "@/components/banking/formatBankMoney";
-import {
-  assessCapital,
-  borrowingsFromCharter,
-  capitalShortfall,
-} from "@/lib/banking/capitalAdequacy";
+import { assessCapital, capitalShortfall } from "@/lib/banking/rules/capitalAdequacy";
+import { borrowingsFromCharter } from "@/lib/banking/rules/balanceSheet";
 import type { ConsolePayload } from "../types";
 import { charterLabel } from "../lib/helpers";
 

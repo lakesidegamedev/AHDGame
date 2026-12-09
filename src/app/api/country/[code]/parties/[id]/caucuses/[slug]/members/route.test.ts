@@ -168,7 +168,21 @@ describe("caucus membership recruitment route", () => {
     expect(db.collectionMocks["caucusMemberships"]!.insertOne).not.toHaveBeenCalled();
   });
 
-  it("lists recruitable NPPs with eligibility derived from relationship and cooldown", async () => {
+  const cooldownCases = [
+    { joinedAtTurn: undefined, currentTurn: 111, hoursAgo: 1, remaining: 0, blocked: true },
+    { joinedAtTurn: 100, currentTurn: 111, hoursAgo: 24, remaining: 1, blocked: true },
+    { joinedAtTurn: 100, currentTurn: 112, hoursAgo: 1, remaining: 0, blocked: false },
+  ];
+
+  async function checkRecruitmentList({
+    joinedAtTurn,
+    currentTurn,
+    hoursAgo,
+    remaining,
+    blocked,
+  }: (typeof cooldownCases)[number]) {
+    db.collection("gameState");
+    db.collectionMocks["gameState"]!.findOne.mockResolvedValue({ currentTurn });
     const secondNppId = new ObjectId();
     const thirdNppId = new ObjectId();
     const fourthNppId = new ObjectId();
@@ -286,7 +300,8 @@ describe("caucus membership recruitment route", () => {
           memberType: "npp",
           memberId: secondNppId,
           status: "left",
-          joinedAt: new Date(Date.now() - 1 * 60 * 60 * 1000),
+          joinedAt: new Date(Date.now() - hoursAgo * 60 * 60 * 1000),
+          joinedAtTurn,
           updatedAt: new Date(),
         },
         {
@@ -312,18 +327,23 @@ describe("caucus membership recruitment route", () => {
     expect(response.status).toBe(200);
     const data = (await response.json()) as {
       items: Array<{ id: string; eligible: boolean; status: string }>;
+      cooldownTurnsRemaining: number;
+      cooldownUntil: string | null;
     };
+    expect(data.cooldownTurnsRemaining).toBe(remaining);
+    if (joinedAtTurn !== undefined) expect(data.cooldownUntil).toBeNull();
+    else expect(data.cooldownUntil).toEqual(expect.any(String));
     expect(data.items).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           id: nppId.toString(),
-          eligible: false,
-          status: "cooldown",
+          eligible: !blocked,
+          status: blocked ? "cooldown" : "eligible",
         }),
         expect.objectContaining({
           id: cooldownNppId.toString(),
-          eligible: false,
-          status: "cooldown",
+          eligible: !blocked,
+          status: blocked ? "cooldown" : "eligible",
         }),
       ])
     );
@@ -331,5 +351,7 @@ describe("caucus membership recruitment route", () => {
     expect(data.items.some((item) => item.id === secondNppId.toString())).toBe(false);
     expect(data.items.some((item) => item.id === thirdNppId.toString())).toBe(false);
     expect(data.items.some((item) => item.id === fourthNppId.toString())).toBe(false);
-  });
+  }
+
+  it.each(cooldownCases)("lists recruitable NPPs at turn $currentTurn", checkRecruitmentList);
 });

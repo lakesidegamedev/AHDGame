@@ -44,18 +44,15 @@ import { allocateBlocListSeats } from "@/lib/elections/resolution/blocListAlloca
 import { MULTI_SEAT_TYPES } from "@/lib/utils/electionLabels";
 
 import { ObjectId } from "mongodb";
-import type {
-  Election,
-  Character,
-  NPP,
-  GameState,
-  NPPEndorsement,
-  PlayerEndorsement,
-  PrimarySnapshot,
-  Campaign,
-  StatePartyOrg,
-  State,
-} from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
+import type { Character } from "@/lib/db/types/character";
+import type { Election } from "@/lib/db/types/election";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { NPP } from "@/lib/db/types/npp";
+import type { NPPEndorsement, PlayerEndorsement } from "@/lib/db/types/nppInfluence";
+import type { PrimarySnapshot } from "@/lib/db/types/primarySnapshot";
+import type { State } from "@/lib/db/types/state";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { getPrimaryWinnersForElection, type CountryId } from "@/lib/constants/countries";
 import { getCountryClientConfig } from "@/lib/constants/countryClientConfig";
 import { hasReachedExecutiveTermLimit } from "@/lib/elections/executiveTermLimits";

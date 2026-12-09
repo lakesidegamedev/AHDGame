@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { withInjectedCrash } from "@/lib/test-utils/faultyDb";
 import { seedDemographics } from "./seedDemographics";
-import { stateCensusData2027 } from "@/lib/seeds/stateCensusData2027";
+import { stateCensusData2027 } from "@/lib/countries/us/data/usStateCensusData2027";
 import { generateStateDemographics } from "@/lib/seeds/stateDemographics";
 import { calculateStateLeanForCache } from "@/lib/demographics/cachedStateLean";
 vi.mock("@/lib/seeds/loadEraPositionOverride", () => ({ loadEraFullOverride: async () => null }));
