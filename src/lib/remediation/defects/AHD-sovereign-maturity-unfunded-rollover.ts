@@ -145,10 +145,15 @@ async function loadOverdue(db: Db, turn: number): Promise<OverdueBond[]> {
 }
 
 function holderKind(holder: NonNullable<Bond["holders"]>[number]): string {
-  const row = holder as unknown as Record<string, unknown>;
-  if (row.bankId) return "bank";
-  for (const key of ["characterId", "imperialCharacterId", "corporationId", "fundId", "nppId"])
-    if (row[key]) return key.replace(/Id$/, "");
+  if (holder.bankId) return "bank";
+  for (const key of [
+    "characterId",
+    "imperialCharacterId",
+    "corporationId",
+    "fundId",
+    "nppId",
+  ] as const)
+    if (holder[key]) return key.replace(/Id$/, "");
   return "other";
 }
 

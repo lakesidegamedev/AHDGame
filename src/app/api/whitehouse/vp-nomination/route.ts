@@ -2,7 +2,7 @@
  * POST /api/whitehouse/vp-nomination — President nominates a VP when the seat is vacant
  */
 import { NextResponse } from "next/server";
-import { ObjectId } from "mongodb";
+import { ObjectId, type OptionalId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
@@ -140,9 +140,8 @@ export async function POST(request: Request) {
       updatedAt: now,
     };
 
-    const result = await cabinetNominationsCollection(db).insertOne(
-      nomination as unknown as CabinetNomination
-    );
+    const result =
+      await cabinetNominationsCollection<OptionalId<CabinetNomination>>(db).insertOne(nomination);
 
     // Notify all US senators and representatives (player characters)
     const legislators = await electedOfficialsCollection(db)

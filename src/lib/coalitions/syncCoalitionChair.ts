@@ -45,8 +45,8 @@ export async function syncCoalitionChairsForParty(
   if (!party) return 0;
   const newChairId = party.chairId ?? null;
   const result = await coalitionsCollection(db).updateMany(
-    { chairPartyId: partyId, chairCharacterId: { $ne: newChairId } as unknown as ObjectId },
-    { $set: { chairCharacterId: newChairId as ObjectId, updatedAt: now } }
+    { chairPartyId: partyId, chairCharacterId: { $ne: newChairId } },
+    { $set: { chairCharacterId: newChairId, updatedAt: now } }
   );
   return result.modifiedCount;
 }
@@ -97,7 +97,7 @@ export async function reconcileAllCoalitionChairs(db: Db, now: Date = new Date()
       updateOne: {
         filter: { _id: c._id },
         update: {
-          $set: { chairCharacterId: expected as ObjectId, updatedAt: now },
+          $set: { chairCharacterId: expected, updatedAt: now },
         },
       },
     };

@@ -245,14 +245,10 @@ export const COUNTRY_CONFIGS: Record<CountryId, CountryConfig> = {
 export const ALL_COUNTRY_IDS: readonly CountryId[] = Object.keys(COUNTRY_CONFIGS) as CountryId[];
 
 /**
- * Tuple for Zod `z.enum()` validation — the full id universe (see ALL_COUNTRY_IDS).
+ * Full id universe for Zod `z.enum()` validation (see ALL_COUNTRY_IDS).
  * Iteration / display / gating use `getRegisteredCountryIds` + the access layer, not this.
  */
-export const ZOD_COUNTRY_ENUM = ALL_COUNTRY_IDS as unknown as [
-  CountryId,
-  CountryId,
-  ...CountryId[],
-];
+export const ZOD_COUNTRY_ENUM = ALL_COUNTRY_IDS;
 
 /** Default `countryId` when legacy documents omit it (historically US-only Congress). */
 export const DEFAULT_LEGACY_COUNTRY_ID = COUNTRY_CONFIGS.US.id;

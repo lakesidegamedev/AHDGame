@@ -102,7 +102,7 @@ export function majorityThreshold(seatedGovernorCount: number): number {
  * vote. Only a board with no seated governors is dead; in that case the chair
  * sets the rate directly.
  */
-export function boardCanCarryMotions(board: readonly FomcSeat[]): boolean {
+export function boardCanCarryMotions(board: readonly Pick<FomcSeat, "occupantType">[]): boolean {
   return seatedCount(board) > 0;
 }
 
@@ -148,7 +148,7 @@ export interface FomcTally {
  * could still outvote or uphold the motion.
  */
 export function tallyMeeting(
-  ballots: FomcBallot[],
+  ballots: readonly Pick<FomcBallot, "seatId" | "vote">[],
   motion: FomcVote,
   seatedGovernorCount: number,
   chairSeatId?: string | null

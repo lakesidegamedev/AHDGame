@@ -695,8 +695,8 @@ export async function runRegionDerivedStage(
   // `reference` so teardown does not sweep it, and a pin left from the previous world
   // would otherwise hold this one to the old world's numbers, which is a worse version
   // of the bug the pin exists to fix. See `seedRosterUpkeepPin.ts`.
-  await gameConfigCollection<Document>(db).updateOne(
-    { _id: "default" as unknown as never },
+  await gameConfigCollection(db).updateOne(
+    { _id: "default" },
     { $set: { seedRosterUpkeep: captureSeedRosterUpkeepPin(preset) } },
     { upsert: true }
   );
