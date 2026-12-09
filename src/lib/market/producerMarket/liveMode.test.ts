@@ -5,6 +5,8 @@ import {
   assertLegacyProducerPathClaim,
   claimProducerPath,
   loadProducerPath,
+  readCommodityPriceProducerPath,
+  resolveCommodityPriceProducerPath,
   resolveProducerPath,
 } from "./liveMode";
 
@@ -95,5 +97,66 @@ describe("producer path", () => {
     await assertLegacyProducerPathClaim(db, "w", 5);
     await claimProducerPath(db, { worldEpoch: "w", turn: 6, path: "funded", phase: "c" });
     await expect(assertLegacyProducerPathClaim(db, "w", 6)).rejects.toThrow(/legacy prices/);
+  });
+
+  it("never falls back to legacy commodity pricing on a funded or latched world when no turn claim exists", async () => {
+    expect(
+      resolveCommodityPriceProducerPath({
+        claim: "legacy",
+        turn: 515,
+        liveFromTurn: 100,
+        latched: true,
+      })
+    ).toBe("legacy");
+    expect(
+      resolveCommodityPriceProducerPath({
+        claim: null,
+        turn: 515,
+        liveFromTurn: 100,
+        latched: false,
+      })
+    ).toBe("funded");
+    expect(
+      resolveCommodityPriceProducerPath({
+        claim: null,
+        turn: 515,
+        liveFromTurn: null,
+        latched: true,
+      })
+    ).toBe("funded");
+    expect(
+      resolveCommodityPriceProducerPath({
+        claim: null,
+        turn: 515,
+        liveFromTurn: null,
+        latched: false,
+      })
+    ).toBeNull();
+
+    const memory = createInMemoryDb();
+    const db = memory as unknown as Db;
+    expect(
+      await readCommodityPriceProducerPath(db, {
+        worldEpoch: "w",
+        turn: 515,
+        liveFromTurn: null,
+      })
+    ).toBeNull();
+    expect(
+      await readCommodityPriceProducerPath(db, {
+        worldEpoch: "w",
+        turn: 515,
+        liveFromTurn: 100,
+      })
+    ).toBe("funded");
+
+    memory.seed("producerEconomyTurns", [{ _id: "x", worldEpoch: "w", turn: 514 }]);
+    expect(
+      await readCommodityPriceProducerPath(db, {
+        worldEpoch: "w",
+        turn: 515,
+        liveFromTurn: null,
+      })
+    ).toBe("funded");
   });
 });

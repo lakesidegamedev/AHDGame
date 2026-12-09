@@ -73,7 +73,7 @@ import { extractionContractsCollection } from "@/lib/db/repositories/extractionC
 import { stateResourceCapacityCollection } from "@/lib/db/repositories/stateResourceCapacity";
 import { loadCountryTiers } from "@/lib/country/countryTier";
 import type { CountryId } from "@/lib/constants/countries";
-import { readProducerPathClaim } from "@/lib/market/producerMarket/liveMode";
+import { readCommodityPriceProducerPath } from "@/lib/market/producerMarket/liveMode";
 
 import { applySphereRoutedMacroContributions } from "@/lib/world/spheres";
 
@@ -197,6 +197,7 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
         commodityScarcityDriftEnabled: 1,
         stockCoverCapEnabled: 1,
         producerFundedBookStage: 1,
+        producerMarketLiveFromTurn: 1,
         canonicalFreightBillingEnabled: 1,
         shortageResponsiveSourcingEnabled: 1,
         freightSettlementRampStartTurn: 1,
@@ -458,7 +459,11 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
       : undefined,
   ]).then(([result]) => result);
 
-  const producerPathRead = readProducerPathClaim(db, presetState?.worldEpochId, turn);
+  const producerPathRead = readCommodityPriceProducerPath(db, {
+    worldEpoch: presetState?.worldEpochId,
+    turn,
+    liveFromTurn: ledgerConfig?.producerMarketLiveFromTurn,
+  });
   const fundedOutcomeRead = Promise.allSettled([
     producerPathRead.then((path) =>
       path === "funded" ? loadFundedCommodityOutcomes(db, presetState?.worldEpochId, turn) : null

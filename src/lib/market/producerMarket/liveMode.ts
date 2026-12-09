@@ -138,3 +138,52 @@ export async function readProducerPathClaim(
   );
   return claim?.path ?? null;
 }
+
+/** Resolves the producer path commodity pricing must use, preventing legacy fallback on funded worlds. */
+export function resolveCommodityPriceProducerPath(input: {
+  claim: ProducerPath | null;
+  turn: number;
+  liveFromTurn: unknown;
+  latched: boolean;
+}): ProducerPath | null {
+  if (input.claim != null) return input.claim;
+  if (input.latched) return "funded";
+  if (
+    typeof input.liveFromTurn === "number" &&
+    Number.isSafeInteger(input.liveFromTurn) &&
+    input.turn >= input.liveFromTurn
+  ) {
+    return "funded";
+  }
+  return null;
+}
+
+/** Reads the turn's claim, falling back to config and the funded latch only when no claim exists. */
+export async function readCommodityPriceProducerPath(
+  db: Db,
+  input: {
+    worldEpoch: string | null | undefined;
+    turn: number;
+    liveFromTurn: unknown;
+  }
+): Promise<ProducerPath | null> {
+  const claim = await readProducerPathClaim(db, input.worldEpoch, input.turn);
+  if (claim != null || !input.worldEpoch) return claim;
+  const fromConfig = resolveCommodityPriceProducerPath({
+    claim: null,
+    turn: input.turn,
+    liveFromTurn: input.liveFromTurn,
+    latched: false,
+  });
+  if (fromConfig === "funded") return "funded";
+  const latch = await producerEconomyTurnsCollection<Document>(db).findOne(
+    { worldEpoch: input.worldEpoch },
+    { projection: { _id: 1 } }
+  );
+  return resolveCommodityPriceProducerPath({
+    claim: null,
+    turn: input.turn,
+    liveFromTurn: input.liveFromTurn,
+    latched: latch != null,
+  });
+}

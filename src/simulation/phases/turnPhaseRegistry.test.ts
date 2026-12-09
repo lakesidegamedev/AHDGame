@@ -535,10 +535,13 @@ describe("turn phase registry", () => {
   // during turn processing" promise true. runPhase is a recording stub that does
   // NOT invoke the phase body, so this isolates the gate decision.
   describe("resourceAndFinanceStart - corporationTurn pause gate", () => {
-    function makeContext(corporationActionsPaused: boolean) {
+    function makeContext(
+      corporationActionsPaused: boolean,
+      configOverrides: Record<string, unknown> = {}
+    ) {
       return {
         characters: [],
-        config: { baseActionsPerTurn: 4 },
+        config: { baseActionsPerTurn: 4, ...configOverrides },
         engine: resolveTurnEngine({}).engine,
         gameNow: new Date(),
         stateMap: new Map(),
@@ -549,7 +552,10 @@ describe("turn phase registry", () => {
       } as never;
     }
 
-    async function runGate(corporationActionsPaused: boolean) {
+    async function runGate(
+      corporationActionsPaused: boolean,
+      configOverrides: Record<string, unknown> = {}
+    ) {
       const adapter = getTurnPhaseRegistry().find((a) => a.key === "resourceAndFinanceStart");
       expect(adapter).toBeDefined();
       const ranPhases: string[] = [];
@@ -559,28 +565,39 @@ describe("turn phase registry", () => {
       });
       const markPhaseSkipped = vi.fn(async () => undefined);
       const runtime = { runPhase, markPhaseSkipped } as never;
-      await adapter!.execute(makeContext(corporationActionsPaused), runtime);
+      await adapter!.execute(makeContext(corporationActionsPaused, configOverrides), runtime);
       return { ranPhases, markPhaseSkipped };
     }
 
-    it("runs corporationTurn when corporation actions are NOT paused", async () => {
-      const { ranPhases, markPhaseSkipped } = await runGate(false);
+    it("runs corporationTurn and commodityPrices when corporation actions are NOT paused", async () => {
+      const { ranPhases, markPhaseSkipped } = await runGate(false, {
+        contractIssuanceEnabled: true,
+      });
       expect(ranPhases).toContain("corporationTurn");
+      expect(ranPhases).toContain("commodityPrices");
+      expect(ranPhases).toContain("contractSettlement");
       expect(markPhaseSkipped).not.toHaveBeenCalledWith(
         "corporationTurn",
         expect.anything(),
         expect.anything()
       );
+      expect(markPhaseSkipped).not.toHaveBeenCalledWith(
+        "commodityPrices",
+        expect.anything(),
+        expect.anything()
+      );
     });
 
-    it("skips corporationTurn and marks it manualPause when paused", async () => {
-      const { ranPhases, markPhaseSkipped } = await runGate(true);
+    it("skips corporationTurn, commodityPrices, and contractSettlement with manualPause when paused", async () => {
+      const { ranPhases, markPhaseSkipped } = await runGate(true, {
+        contractIssuanceEnabled: true,
+      });
       expect(ranPhases).not.toContain("corporationTurn");
-      expect(markPhaseSkipped).toHaveBeenCalledWith(
-        "corporationTurn",
-        "manualPause",
-        expect.any(String)
-      );
+      expect(ranPhases).not.toContain("commodityPrices");
+      expect(ranPhases).not.toContain("contractSettlement");
+      for (const phase of ["corporationTurn", "commodityPrices", "contractSettlement"]) {
+        expect(markPhaseSkipped).toHaveBeenCalledWith(phase, "manualPause", expect.any(String));
+      }
     });
     it("waits for funding siblings before exposing a failed market to recovery", async () => {
       const adapter = getTurnPhaseRegistry().find((a) => a.key === "resourceAndFinanceStart")!;
