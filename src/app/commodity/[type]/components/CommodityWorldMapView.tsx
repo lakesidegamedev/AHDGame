@@ -189,7 +189,8 @@ export default function CommodityWorldMapView({
   const [hoverPos, setHoverPos] = useState<{ x: number; y: number } | null>(null);
   const resolveCountryName = useCountryDisplayName();
   const [isAnimating, _setIsAnimating] = useState(false);
-  const [isLoaded, setIsLoaded] = useState(false);
+  const [features, setFeatures] = useState<Feature<Polygon | MultiPolygon>[] | null>(null);
+  const isLoaded = features !== null;
   const [isDragging, setIsDragging] = useState(false);
   const [paths, setPaths] = useState<Map<string, string | null>>(new Map());
   const [selectedCountry, setSelectedCountry] = useState<{
@@ -205,7 +206,6 @@ export default function CommodityWorldMapView({
   const sphereRef = useRef<SVGCircleElement>(null);
   const graticuleRef = useRef<SVGPathElement>(null);
 
-  const featuresRef = useRef<Feature<Polygon | MultiPolygon>[]>([]);
   const centroidsRef = useRef<Map<string, [number, number]>>(new Map());
 
   const graticuleDataRef = useRef<MultiLineString | null>(null);
@@ -223,9 +223,7 @@ export default function CommodityWorldMapView({
   const isDraggingRef = useRef(false);
   const lastPosRef = useRef<{ x: number; y: number } | null>(null);
   const isAnimatingRef = useRef(false);
-  const animFrameRef = useRef(0);
   const dragFrameRef = useRef(0);
-  const autoRotateRef = useRef(0);
   /** Once the player pans or zooms, data refreshes stop re-framing the map. */
   const userMovedRef = useRef(false);
 
@@ -284,7 +282,7 @@ export default function CommodityWorldMapView({
   // --- Imperative path update ---
   const imperativeUpdate = useCallback(() => {
     const d3 = d3Ref.current;
-    if (!d3 || !featuresRef.current.length) return;
+    if (!d3 || !features?.length) return;
 
     const z = zoomRef.current;
     let proj;
@@ -304,7 +302,7 @@ export default function CommodityWorldMapView({
     }
 
     const pathGen = d3.geoPath(proj);
-    for (const feature of featuresRef.current) {
+    for (const feature of features) {
       const id = String(feature.id);
       const el = pathRefsMap.current.get(id);
       if (!el) continue;
@@ -325,12 +323,12 @@ export default function CommodityWorldMapView({
     if (sphereRef.current && viewModeRef.current === "globe") {
       sphereRef.current.setAttribute("r", String(ORTHO_SCALE * z));
     }
-  }, []);
+  }, [features]);
 
   // --- Sync React paths state ---
   const syncPathsState = useCallback(() => {
     const d3 = d3Ref.current;
-    if (!d3 || !featuresRef.current.length) return;
+    if (!d3 || !features?.length) return;
 
     const z = zoomRef.current;
     let proj;
@@ -351,7 +349,7 @@ export default function CommodityWorldMapView({
 
     const pathGen = d3.geoPath(proj);
     const newPaths = new Map<string, string | null>();
-    for (const feature of featuresRef.current) {
+    for (const feature of features) {
       newPaths.set(String(feature.id), pathGen(feature));
     }
 
@@ -366,11 +364,11 @@ export default function CommodityWorldMapView({
       }
     }
     for (const [id, el] of pathRefsMap.current) {
-      if (el) el.style.opacity = newPaths.get(id) !== null ? "1" : "0";
+      el.style.setProperty("opacity", newPaths.get(id) !== null ? "1" : "0");
     }
 
     setPaths(newPaths);
-  }, []);
+  }, [features]);
 
   // --- Load geo data on mount ---
   useEffect(() => {
@@ -388,7 +386,6 @@ export default function CommodityWorldMapView({
       const geojson = topojson.feature(topo, topo.objects.countries) as FeatureCollection<
         Polygon | MultiPolygon
       >;
-      featuresRef.current = geojson.features;
 
       const centroids = new Map<string, [number, number]>();
       for (const f of geojson.features) {
@@ -411,23 +408,15 @@ export default function CommodityWorldMapView({
         initialPaths.set(String(f.id), pathGen(f));
       }
       setPaths(initialPaths);
-      setIsLoaded(true);
+      setFeatures(geojson.features);
     }
 
     load();
 
-    /* rAF handles live on refs and must be read at unmount; not DOM nodes. */
-    /* eslint-disable react-hooks/exhaustive-deps -- intentional ref.current reads in teardown */
     return () => {
       cancelled = true;
-      const animFrame = animFrameRef.current;
-      const dragFrame = dragFrameRef.current;
-      const autoRotate = autoRotateRef.current;
-      if (animFrame) cancelAnimationFrame(animFrame);
-      if (dragFrame) cancelAnimationFrame(dragFrame);
-      if (autoRotate) cancelAnimationFrame(autoRotate);
+      cancelAnimationFrame(dragFrameRef.current);
     };
-    /* eslint-enable react-hooks/exhaustive-deps */
   }, []);
 
   const railRows = useMemo(
@@ -466,12 +455,12 @@ export default function CommodityWorldMapView({
 
   useEffect(() => {
     const d3 = d3Ref.current;
-    if (!isLoaded || !d3 || userMovedRef.current || viewModeRef.current !== "map") return;
+    if (!features || !d3 || userMovedRef.current || viewModeRef.current !== "map") return;
     const active = new Set(activeIsoKey ? activeIsoKey.split(",") : []);
     if (active.size === 0) return;
 
     const shapes: ReturnType<typeof majorPolygons> = [];
-    for (const f of featuresRef.current) {
+    for (const f of features) {
       if (!active.has(String(f.id))) continue;
       shapes.push(...majorPolygons(f.geometry, (polygon) => d3.geoArea(polygon)));
     }
@@ -512,7 +501,7 @@ export default function CommodityWorldMapView({
     zoomRef.current = zoom;
     mapPanRef.current = [-(cx - TRANSLATE[0]) * zoom, -(cy - TRANSLATE[1]) * zoom];
     syncPathsState();
-  }, [activeIsoKey, isLoaded, syncPathsState]);
+  }, [activeIsoKey, features, syncPathsState]);
 
   const resetView = () => {
     userMovedRef.current = true;
@@ -531,7 +520,9 @@ export default function CommodityWorldMapView({
   useEffect(() => {
     if (!isLoaded) return;
 
-    const spin = () => {
+    let frame = requestAnimationFrame(spin);
+
+    function spin() {
       if (
         viewModeRef.current === "globe" &&
         !isDraggingRef.current &&
@@ -541,13 +532,10 @@ export default function CommodityWorldMapView({
         rotationRef.current = [rotationRef.current[0] + 0.12, rotationRef.current[1], 0];
         imperativeUpdate();
       }
-      autoRotateRef.current = requestAnimationFrame(spin);
-    };
+      frame = requestAnimationFrame(spin);
+    }
 
-    autoRotateRef.current = requestAnimationFrame(spin);
-    return () => {
-      if (autoRotateRef.current) cancelAnimationFrame(autoRotateRef.current);
-    };
+    return () => cancelAnimationFrame(frame);
   }, [isLoaded, imperativeUpdate]);
 
   // --- Wheel zoom ---
@@ -888,7 +876,7 @@ export default function CommodityWorldMapView({
           </div>
         )}
 
-        {isLoaded && (
+        {features && (
           <svg
             ref={svgRef}
             viewBox={`0 0 ${SVG_W} ${SVG_H}`}
@@ -922,7 +910,7 @@ export default function CommodityWorldMapView({
               style={{ opacity: 0, pointerEvents: "none" }}
             />
 
-            {featuresRef.current.map((feature, index) => {
+            {features.map((feature, index) => {
               const id = String(feature.id);
               const isHov = hovered === id && !isAnimating;
               const commodityFill = getCountryFill(id);

@@ -4,8 +4,6 @@ import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import { getOfficeTypeForChamber } from "@/lib/legislature/chamberOfficeType";
 import { seedFromSeats } from "@/lib/npp/seedHistorical";
 import type { HistoricalSeat } from "@/lib/constants/historicalSeatsTables";
-import type { GameState } from "@/lib/db/types/gameState";
-import type { State } from "@/lib/db/types/state";
 import {
   STATE_SENATE_SEATS,
   subNationalChamberSeats,
@@ -172,11 +170,9 @@ export async function backfillMissingSeats(
   // are eligible for federal seat backfill — see `isUsBackfillEligibleState`.
   // Read once and thread through so DC/pre-statehood AK/HI never enter the
   // population-proportional apportionment below.
-  const houseSeatsByState =
-    // eslint-disable-next-line local/no-country-literals -- DC/AK/HI federal apportionment quirks are a US-only structural concept, not config-driven
-    countryHasFeature("usTurn", countryId)
-      ? getHouseSeats((await gameStateCollection(db).findOne({ _id: "current" }))?.preset)
-      : null;
+  const houseSeatsByState = countryHasFeature("usTurn", countryId)
+    ? getHouseSeats((await gameStateCollection(db).findOne({ _id: "current" }))?.preset)
+    : null;
 
   const lower = legislature.lowerChamber
     ? await backfillChamber(

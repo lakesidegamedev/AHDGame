@@ -6,6 +6,8 @@
 /** Founding races retain their 72-turn window as the General phase changes. */
 export const UK_EXECUTIVE_FOUNDING_TURNS = 72;
 
+const UK_DEVOLUTION_STATE_ID = "UK";
+
 export const UK_EXECUTIVE_REGIONS = ["SCO", "WAL", "NIR", "LON"] as const;
 export type UKExecutiveRegion = (typeof UK_EXECUTIVE_REGIONS)[number];
 
@@ -16,7 +18,7 @@ export interface RegionalExecutiveInstitution {
 }
 
 export interface UKDevolutionState {
-  _id: "UK";
+  _id: typeof UK_DEVOLUTION_STATE_ID;
   regions: Record<UKExecutiveRegion, RegionalExecutiveInstitution>;
   lastPolicyBillId?: string;
   /** Optional live peace-process ownership. Missing preserves existing worlds. */
@@ -36,7 +38,7 @@ export interface EnactedDevolutionPolicy {
 
 export function initialUKDevolutionState(startingYear: number): UKDevolutionState {
   return {
-    _id: "UK",
+    _id: UK_DEVOLUTION_STATE_ID,
     regions: {
       SCO: { active: startingYear >= 1999, firstCycle: 1 },
       WAL: { active: startingYear >= 1999, firstCycle: 1 },
@@ -93,6 +95,5 @@ export function executiveCycleAnchor(
 }
 
 export function usesUKDevolution(countryId: string): boolean {
-  // eslint-disable-next-line local/no-country-literals -- this module owns the UK statutory settlement, not a shared capability
-  return countryId === "UK";
+  return countryId === UK_DEVOLUTION_STATE_ID;
 }

@@ -69,7 +69,7 @@ export function GlobalResponseCrisisStrip({
               id="global-response-heading"
               style={{
                 color: "#7fb3ff",
-                font: "700 10px 'IBM Plex Mono',monospace",
+                font: "700 10px var(--font-cold-war-mono, monospace)",
                 letterSpacing: ".18em",
               }}
             >
@@ -78,7 +78,7 @@ export function GlobalResponseCrisisStrip({
             <p
               style={{
                 color: "#8f9bb3",
-                font: "11px 'IBM Plex Mono',monospace",
+                font: "11px var(--font-cold-war-mono, monospace)",
                 lineHeight: 1.55,
                 margin: "6px 0 0",
                 maxWidth: 860,
@@ -92,7 +92,7 @@ export function GlobalResponseCrisisStrip({
             href="/world/crises"
             style={{
               color: "#9fc5ff",
-              font: "600 10px 'IBM Plex Mono',monospace",
+              font: "600 10px var(--font-cold-war-mono, monospace)",
               letterSpacing: ".1em",
               textDecoration: "none",
               paddingTop: 2,
@@ -139,7 +139,7 @@ export function GlobalResponseCrisisStrip({
                     title="Response scope: each eligible national government makes its own decision. Effects and the final outcome are international."
                     style={{
                       color: "#f0b35b",
-                      font: "700 9px 'IBM Plex Mono',monospace",
+                      font: "700 9px var(--font-cold-war-mono, monospace)",
                       letterSpacing: ".12em",
                     }}
                   >
@@ -147,7 +147,7 @@ export function GlobalResponseCrisisStrip({
                   </span>
                   <span
                     title="Elapsed turns since this crisis opened"
-                    style={{ color: "#9aa6bf", font: "10px 'IBM Plex Mono',monospace" }}
+                    style={{ color: "#9aa6bf", font: "10px var(--font-cold-war-mono, monospace)" }}
                   >
                     {turnProgress(crisis, currentTurn)}
                   </span>
@@ -166,7 +166,7 @@ export function GlobalResponseCrisisStrip({
                 <p
                   style={{
                     color: "#8f9bb3",
-                    font: "11px 'IBM Plex Mono',monospace",
+                    font: "11px var(--font-cold-war-mono, monospace)",
                     lineHeight: 1.45,
                     margin: "7px 0 12px",
                   }}
@@ -181,7 +181,7 @@ export function GlobalResponseCrisisStrip({
                     justifyContent: "space-between",
                     gap: 10,
                     color: "#74819a",
-                    font: "9px 'IBM Plex Mono',monospace",
+                    font: "9px var(--font-cold-war-mono, monospace)",
                   }}
                 >
                   <span

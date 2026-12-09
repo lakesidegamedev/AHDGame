@@ -11,8 +11,6 @@ import { NextResponse } from "next/server";
 import { handleRouteError } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
 import { requireAdmin } from "@/lib/api/requireAdmin";
-import type { StateDemographics } from "@/lib/db/types/demographics";
-import type { State } from "@/lib/db/types/state";
 import type { CountryId } from "@/lib/constants/countries";
 import { getStateLean } from "@/lib/utils/demographics";
 import { censusCachedStateLean } from "@/lib/demographics/cachedStateLean";
@@ -60,12 +58,14 @@ export async function GET(request: Request) {
     };
 
     if (!demographics) {
-      // eslint-disable-next-line local/no-uncoded-error-response -- diagnostic payload answered with 200, not an error response
-      return NextResponse.json({
-        ...debug,
-        error: "No demographics found for this state",
-        calculatedLeans: null,
-      });
+      return NextResponse.json(
+        {
+          ...debug,
+          error: "No demographics found for this state",
+          calculatedLeans: null,
+        },
+        { status: 200 }
+      );
     }
 
     const censusLean = censusCachedStateLean(demographics, {
