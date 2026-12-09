@@ -94,6 +94,9 @@ export interface Election {
   resolving?: boolean;
   /** When the current `resolving` claim was taken; a claim older than the lease cutoff can be retaken. */
   resolvingAt?: Date;
+  candidacyRevision?: number;
+  usDualNominationPending?: boolean;
+  usDualGeneralDurationTurns?: number;
   totalSeats?: number;
   startTime?: Date;
   endTime?: Date;
@@ -105,6 +108,14 @@ export interface Election {
   startTurn?: number;
   endTurn?: number;
   primaryEndTurn?: number;
+  usPrimaryNomination?: {
+    boundary: string;
+    winnerIds: string[];
+    resolutionByParty: Record<
+      string,
+      import("@/lib/elections/resolution/conventionResolution").NominationResolutionResult
+    >;
+  };
   durationHours?: number;
   primaryDurationHours?: number;
   /**
@@ -244,6 +255,10 @@ export interface ElectionCandidate {
   russianCouncilNomination?: { registrationOrder: number };
   /** Server-created nominee identity for an NPC profile representing a bounded slate. */
   boundedNpcNomineeId?: ObjectId;
+  /** Shared-candidacy guard for a US Senate or presidential primary race. */
+  candidacyException?: "us_senate" | "us_presidential_primary";
+  presidentialNomineeAt?: Date;
+  withdrawalReason?: "presidential_nomination";
   isNPP?: boolean;
   nppId?: ObjectId;
   enteredAt: Date;

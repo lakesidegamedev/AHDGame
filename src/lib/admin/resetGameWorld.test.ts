@@ -212,6 +212,8 @@ describe("resetGameWorld", () => {
     };
     expect(update.$set?.tradePolicyFence).toBe(0);
     expect(update.$set?.billConfidenceFence).toBe(0);
+    expect(update.$set?.candidacyAdmissionRevision).toBe(0);
+    expect(update.$set?.usDualCandidacyEnabled).toBe(false);
     const resetFields = new Set([
       ...Object.keys(update.$set ?? {}),
       ...Object.keys(update.$unset ?? {}),

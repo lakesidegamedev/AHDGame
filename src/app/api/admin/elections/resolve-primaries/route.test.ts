@@ -4,6 +4,12 @@ import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import type { Db } from "mongodb";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
+vi.mock("@/lib/countries/us/usNominationRecovery", () => ({
+  recoverUsNominationWindows: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock("@/lib/turn/primaryResolution", () => ({
+  resolvePrimariesIfNeeded: vi.fn().mockResolvedValue(undefined),
+}));
 vi.mock("@/lib/api/requireAdmin", () => ({ requireAdmin: vi.fn() }));
 vi.mock("@/lib/elections/engine/candidateEnrichment", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/elections/engine/candidateEnrichment")>()),
@@ -55,6 +61,86 @@ describe("POST /api/admin/elections/resolve-primaries", () => {
       ok: true,
       admin: { username: "admin" },
     } as never);
+  });
+
+  it("delegates a US presidential primary to the shared resolver", async () => {
+    const electionId = new ObjectId();
+    db.collection("elections");
+    db.collectionMocks.elections.find.mockReturnValue(
+      makeCursor([
+        {
+          _id: electionId,
+          countryId: "US",
+          electionType: "president",
+          status: "active",
+          usDualNominationPending: true,
+        },
+      ])
+    );
+    db.collection("electionCandidates");
+    db.collectionMocks.electionCandidates.find.mockReturnValue(makeCursor([]));
+    db.collectionMocks.electionCandidates.findOne.mockResolvedValue(null);
+    const { POST } = await import("./route");
+    expect((await POST()).status).toBe(200);
+    const { resolvePrimariesIfNeeded } = await import("@/lib/turn/primaryResolution");
+    expect(resolvePrimariesIfNeeded).toHaveBeenCalledWith(expect.any(Date), 100, {
+      electionIds: [electionId],
+    });
+  });
+
+  it("keeps unrelated UK resolution working beside an unmarked legacy US general tally", async () => {
+    const us = new ObjectId(),
+      uk = new ObjectId();
+    const elections = [
+      { _id: us, countryId: "US", electionType: "president", state: "US", status: "active" },
+      { _id: uk, countryId: "UK", electionType: "commons", state: "SWE", status: "active" },
+    ];
+    const candidates = [0, 1, 2, 3].map((i) => ({
+      _id: new ObjectId(),
+      electionId: uk,
+      characterId: new ObjectId(),
+      characterName: `C${i}`,
+      party: "1",
+      status: "active",
+      isNPP: false,
+    }));
+    candidates.push({
+      _id: new ObjectId(),
+      electionId: us,
+      characterId: new ObjectId(),
+      characterName: "President",
+      party: "1",
+      status: "active",
+      isNPP: false,
+    });
+    db.collection("elections");
+    db.collectionMocks.elections.find.mockReturnValue(makeCursor(elections));
+    db.collection("electionCandidates");
+    db.collectionMocks.electionCandidates.find.mockReturnValue(makeCursor(candidates));
+    db.collection("electionVoteTallies");
+    db.collectionMocks.electionVoteTallies.find.mockReturnValue(
+      makeCursor([{ electionId: us, totalVotes: { x: 100 } }])
+    );
+    db.collection("politicalParties");
+    db.collectionMocks.politicalParties.find.mockReturnValue(makeCursor([]));
+    const { fetchEnrichedCandidates } = await import("@/lib/elections/engine");
+    vi.mocked(fetchEnrichedCandidates).mockResolvedValue(
+      candidates.map((candidate) => ({
+        candidateId: candidate._id.toString(),
+        charEP: 0,
+        charSP: 0,
+        favorability: 50,
+        politicalInfluence: 50,
+      })) as never
+    );
+    const { calcPrimaryScore } = await import("@/lib/primaryScore");
+    vi.mocked(calcPrimaryScore).mockReturnValue(50);
+    const { POST } = await import("./route");
+    const response = await POST();
+    expect(response.status).toBe(200);
+    expect((await response.json()).eliminated).toBe(1);
+    const { resolvePrimariesIfNeeded } = await import("@/lib/turn/primaryResolution");
+    expect(resolvePrimariesIfNeeded).not.toHaveBeenCalled();
   });
 
   it("keeps top-3 UK commons candidates per party (not top-1)", async () => {

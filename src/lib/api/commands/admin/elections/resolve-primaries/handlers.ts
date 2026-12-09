@@ -1,4 +1,5 @@
 import { withAdminRoute } from "@/lib/api/withAdminAuth";
+import { errorResponse } from "@/lib/api/errors";
 /**
  * POST /api/admin/elections/resolve-primaries
  *
@@ -26,6 +27,12 @@ import {
   resolvePartyChairPrimaryRole,
 } from "@/lib/primaryScore";
 import { getPrimaryWinnersForElection, type CountryId } from "@/lib/constants/countries";
+import { resolvePrimariesIfNeeded } from "@/lib/turn/primaryResolution";
+import {
+  findUsPresidentialPairIds,
+  hasUnfinishedUsNominations,
+} from "@/lib/countries/us/usPresidentialNomination";
+import { recoverUsNominationWindows } from "@/lib/countries/us/usNominationRecovery";
 import type { Character } from "@/lib/db/types/character";
 import type { ElectionCandidate } from "@/lib/db/types/election";
 import { ObjectId } from "mongodb";
@@ -50,6 +57,7 @@ export const POST = withAdminRoute(async (_auth) => {
   const now = new Date();
   // Turn-first phase filter; `now` stays wall-clock for audit timestamps.
   const { currentTurn, effectiveNow } = await getGameTime();
+  await recoverUsNominationWindows(db, effectiveNow, currentTurn);
 
   // All elections whose primary window has closed but which are still running
   const pastPrimary = await electionsCollection(db)
@@ -70,6 +78,17 @@ export const POST = withAdminRoute(async (_auth) => {
       eliminated: 0,
       talliesCreated: 0,
     });
+  }
+  const usPresidentialIds = await findUsPresidentialPairIds(db, pastPrimary);
+  const delegated = new Set(usPresidentialIds.map((id) => id.toString()));
+  if (usPresidentialIds.length) {
+    await resolvePrimariesIfNeeded(effectiveNow, currentTurn, { electionIds: usPresidentialIds });
+    const unfinished = await hasUnfinishedUsNominations(db, usPresidentialIds);
+    if (unfinished)
+      return errorResponse(
+        409,
+        "Presidential nomination is awaiting election certification. Retry after certification."
+      );
   }
 
   // Use composite keys to avoid cross-country sequential ID collisions
@@ -117,6 +136,7 @@ export const POST = withAdminRoute(async (_auth) => {
 
   for (const election of pastPrimary) {
     scanned++;
+    if (delegated.has(election._id.toString())) continue;
     const electionId = election._id as ObjectId;
 
     const candidates = candidatesByElection.get(electionId.toString()) ?? [];

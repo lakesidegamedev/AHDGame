@@ -103,7 +103,11 @@ export async function GET(_request: Request, { params }: RouteParams) {
     const withdrew = existing
       ? false
       : (await findVoluntaryWithdrawals(db, character._id, [electionId])).size > 0;
-    const blocking = await findBlockingActiveCandidacy(db, character._id, electionId);
+    const blocking = await findBlockingActiveCandidacy(db, character._id, electionId, {
+      election,
+      currentTurn,
+      now,
+    });
     const heldOffice = character.currentOffice;
 
     const checks = evaluateEntryChecks({
