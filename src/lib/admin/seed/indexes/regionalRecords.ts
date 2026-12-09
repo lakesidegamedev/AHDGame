@@ -72,6 +72,45 @@ const REGIONAL_RECORDS_INDEXES: readonly {
     key: { stateId: 1 },
     options: { name: "stateRegistrationPool_stateId" },
   },
+  // Country election preloads and regional reseeds match these boards by country.
+  {
+    collection: "demographicDefaults",
+    key: { countryId: 1 },
+    options: { name: "demographicDefaults_countryId" },
+  },
+  {
+    collection: "macroMetrics",
+    key: { countryId: 1 },
+    options: { name: "macroMetrics_countryId" },
+  },
+  {
+    collection: "politicalMetrics",
+    key: { countryId: 1 },
+    options: { name: "politicalMetrics_countryId" },
+  },
+  {
+    collection: "stateMetrics",
+    key: { countryId: 1 },
+    options: { name: "stateMetrics_countryId" },
+  },
+  // Regional policy effects select baseline boards for the legacy country set.
+  {
+    collection: "stateBaselines",
+    key: { countryId: 1 },
+    options: { name: "stateBaselines_countryId" },
+  },
+  // Backup retention keeps the latest census snapshots for each country and era.
+  {
+    collection: "stateDemographicsBackup",
+    key: { countryId: 1, era: 1, snapshotAt: -1 },
+    options: { name: "stateDemographicsBackup_countryId_era_snapshotAt" },
+  },
+  // Campaign wire pages read a referendum's newest events and its count.
+  {
+    collection: "referendumWire",
+    key: { referendumId: 1, at: -1 },
+    options: { name: "referendumWire_referendumId_at" },
+  },
 ];
 
 export async function seedRegionalRecordsIndexes(db: Db, log: (msg: string) => void) {

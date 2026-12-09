@@ -2,13 +2,16 @@ import { NATIONAL_PARTY_NPP_INDEX } from "@/lib/legislature/nationalPartyNppInde
 import { STATE_BILL_PARTY_NPP_INDEX } from "@/lib/legislature/stateBillPartyNppIndex";
 import type { CreateIndexesOptions, Db, IndexSpecification } from "mongodb";
 import { ensureIndex } from "./helpers";
+import { seedConflictAndDefenceRecordsIndexes } from "./conflictAndDefenceRecords";
 import { seedElectionTransitionRecordsIndexes } from "./electionTransitionRecords";
 import { seedEventRecordsIndexes } from "./eventRecords";
 import { seedFederationRecordsIndexes } from "./federationRecords";
+import { seedGovernmentLifecycleRecordsIndexes } from "./governmentLifecycleRecords";
 import { seedGovernmentRecordsIndexes } from "./governmentRecords";
 import { seedLegacyCollectionIndexes } from "./legacyCollections";
 import { seedLegacyCollectionBatchTwoIndexes } from "./legacyCollectionsBatchTwo";
 import { seedMarketAndTreasuryRecordsIndexes } from "./marketAndTreasuryRecords";
+import { seedPartyAndDiplomacyRecordsIndexes } from "./partyAndDiplomacyRecords";
 import { seedRegionalRecordsIndexes } from "./regionalRecords";
 import { seedResetFinanceRecordsIndexes } from "./resetFinanceRecords";
 import { seedUnionRecordsIndexes } from "./unionRecords";
@@ -917,5 +920,8 @@ export async function seedPerfIndexes(db: Db, log: (msg: string) => void) {
   await seedElectionTransitionRecordsIndexes(db, log);
   await seedFederationRecordsIndexes(db, log);
   await seedResetFinanceRecordsIndexes(db, log);
+  await seedConflictAndDefenceRecordsIndexes(db, log);
+  await seedGovernmentLifecycleRecordsIndexes(db, log);
+  await seedPartyAndDiplomacyRecordsIndexes(db, log);
   log("Performance indexes ensured");
 }

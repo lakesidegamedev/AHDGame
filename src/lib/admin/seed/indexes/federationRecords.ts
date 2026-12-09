@@ -77,6 +77,12 @@ const FEDERATION_RECORDS_INDEXES: readonly {
       partialFilterExpression: { status: "applied" },
     },
   },
+  // Receipt replay loads all states for one application; the runtime also guards by preset.
+  {
+    collection: "worldEntityStates",
+    key: { applicationId: 1, presetId: 1 },
+    options: { name: "worldEntityStates_applicationId_presetId" },
+  },
 ];
 
 export async function seedFederationRecordsIndexes(db: Db, log: (msg: string) => void) {

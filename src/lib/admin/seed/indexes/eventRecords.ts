@@ -71,6 +71,35 @@ const EVENT_RECORDS_INDEXES: readonly {
     key: { worldEpochId: 1, serviceEndTurn: 1, destinationCountryId: 1 },
     options: { name: "refugee_services_world_country_expiry" },
   },
+  // Household demand looks back at recent fiscal stimulus actions.
+  {
+    collection: "financialCrisisFiscalActions",
+    key: { response: 1, turn: 1 },
+    options: { name: "financialCrisisFiscalActions_response_turn" },
+  },
+  // Prefer the expiry range so the alert feed sorts only current candidates.
+  {
+    collection: "globalAlerts",
+    key: { expiresAtRealtimeMs: 1 },
+    options: { name: "globalAlerts_expiresAtRealtimeMs" },
+  },
+  // Keep the news claim expiry index identical to the runtime installer.
+  {
+    collection: "sentNewsDedup",
+    key: { sentAt: 1 },
+    options: { name: "sentAt_1", expireAfterSeconds: 3600 },
+  },
+  // Diagnostic retention orders all reports; bootstrap checks select by mode and trigger.
+  {
+    collection: "seedDiagnostics",
+    key: { ranAt: -1 },
+    options: { name: "seedDiagnostics_ranAt" },
+  },
+  {
+    collection: "seedDiagnostics",
+    key: { mode: 1, trigger: 1, ranAt: -1 },
+    options: { name: "seedDiagnostics_mode_trigger_ranAt" },
+  },
 ];
 
 export async function seedEventRecordsIndexes(db: Db, log: (msg: string) => void) {
