@@ -708,7 +708,7 @@ export default function CrisisInteractionPanel({
               </span>
             </div>
             {crisisActive && (
-              <p className="mt-2 text-xs text-muted">
+              <p className="mt-2 text-caption text-muted">
                 The response window is closed. This event stays on the active list until its
                 scheduled end.
               </p>
