@@ -69,24 +69,24 @@ export default function StateFreightCard({
 
   const pillLabel =
     freightStatus?.status === "blocked"
-      ? "Blocked (150% cap)"
+      ? "Blocked 150%"
       : freightStatus?.status === "congested"
         ? `Congested +${Math.round(freightStatus.surcharge * 100)}%`
         : "Normal";
 
   return (
     <section
-      className="rounded-xl border border-card-border bg-card p-5 space-y-3.5"
+      className="space-y-3 rounded-xl border border-card-border bg-card p-4"
       aria-label="State freight"
     >
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
           <Truck className="h-4 w-4 shrink-0 text-muted" aria-hidden />
-          <h2 className="truncate text-heading font-bold text-foreground">State freight</h2>
+          <h2 className="text-body-lg font-bold text-foreground">State freight</h2>
           <InfoTooltip
             width={260}
             trigger={
-              <span className="cursor-help border-b border-dotted border-muted/50 text-caption text-muted">
+              <span className="cursor-help border-b border-dotted border-muted/50 text-body-sm text-muted">
                 ?
               </span>
             }
@@ -99,7 +99,7 @@ export default function StateFreightCard({
         </div>
         {freightStatus && (
           <span
-            className={`shrink-0 rounded-full border px-2 py-0.5 text-caption font-semibold ${pillTone}`}
+            className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-body-sm font-semibold ${pillTone}`}
           >
             {pillLabel}
           </span>
@@ -151,7 +151,7 @@ export default function StateFreightCard({
                 style={{ left: "66.6667%" }}
                 aria-hidden
               />
-              <div className="mt-1 flex justify-between text-caption tabular-nums text-muted">
+              <div className="mt-1 flex justify-between text-body-sm tabular-nums text-muted">
                 <span>0</span>
                 <span className="font-medium text-foreground">Cap: {compactTeu(cap)}</span>
                 <span>Max: {compactTeu(maxCap)}</span>
@@ -160,16 +160,16 @@ export default function StateFreightCard({
           )}
 
           <div className="grid grid-cols-2 gap-2">
-            <div className="rounded-lg border border-card-border bg-background/50 px-3 py-2">
-              <span className="block text-caption text-muted">Freight needed</span>
-              <span className="text-body-sm font-bold tabular-nums text-foreground">
-                {fmtUnits(load)} <span className="text-caption font-normal text-muted">TEU</span>
+            <div className="rounded-lg border border-card-border bg-background/50 px-2.5 py-2">
+              <span className="block text-body-sm text-muted">Freight needed</span>
+              <span className="text-body font-bold tabular-nums text-foreground">
+                {fmtUnits(load)} <span className="text-body-sm font-normal text-muted">TEU</span>
               </span>
             </div>
-            <div className="rounded-lg border border-card-border bg-background/50 px-3 py-2">
-              <span className="block text-caption text-muted">Available capacity</span>
-              <span className="text-body-sm font-bold tabular-nums text-foreground">
-                {fmtUnits(cap)} <span className="text-caption font-normal text-muted">TEU</span>
+            <div className="rounded-lg border border-card-border bg-background/50 px-2.5 py-2">
+              <span className="block text-body-sm text-muted">Available capacity</span>
+              <span className="text-body font-bold tabular-nums text-foreground">
+                {fmtUnits(cap)} <span className="text-body-sm font-normal text-muted">TEU</span>
               </span>
             </div>
           </div>

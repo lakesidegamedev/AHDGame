@@ -131,14 +131,14 @@ export default function UnionBustingPanel({
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-heading font-bold text-foreground">Union status &amp; actions</h2>
           <span
-            className={`rounded-full border px-2.5 py-0.5 text-caption font-semibold ${peaceStatus.cls}`}
+            className={`rounded-full border px-2.5 py-0.5 text-body-sm font-semibold ${peaceStatus.cls}`}
           >
             {peaceStatus.label}
           </span>
           <InfoTooltip
             width={280}
             trigger={
-              <span className="cursor-help border-b border-dotted border-muted/50 text-caption text-muted">
+              <span className="cursor-help border-b border-dotted border-muted/50 text-body-sm text-muted">
                 ?
               </span>
             }
@@ -154,12 +154,12 @@ export default function UnionBustingPanel({
         {sector.representingUnionId && sector.representingUnionName ? (
           <Link
             href={`/unions/${sector.representingUnionId}`}
-            className="rounded-full border border-primary/35 bg-primary/10 px-3 py-0.5 text-caption font-semibold text-primary hover:underline"
+            className="rounded-full border border-primary/35 bg-primary/10 px-3 py-0.5 text-body-sm font-semibold text-primary hover:underline"
           >
             {sector.representingUnionName}
           </Link>
         ) : (
-          <span className="rounded-full border border-card-border bg-background px-3 py-0.5 text-caption font-medium text-muted">
+          <span className="rounded-full border border-card-border bg-background px-3 py-0.5 text-body-sm font-medium text-muted">
             Unrepresented shop
           </span>
         )}
@@ -173,11 +173,11 @@ export default function UnionBustingPanel({
               {unionization.toFixed(1)}%
             </span>
             <span className="text-body-sm text-muted">organized</span>
-            <span className="rounded border border-card-border bg-card px-2 py-0.5 text-caption font-medium tabular-nums text-muted">
+            <span className="rounded border border-card-border bg-card px-2 py-0.5 text-body-sm font-medium tabular-nums text-muted">
               Target {driftPreview.currentUnionTarget.toFixed(1)}%
             </span>
           </div>
-          <div className="flex flex-wrap items-center gap-3 text-caption tabular-nums text-muted">
+          <div className="flex flex-wrap items-center gap-3 text-body-sm tabular-nums text-muted">
             <span>
               Standing wage premium:{" "}
               <strong className="text-warning">+{status.standingPremiumPct.toFixed(1)}%</strong>
@@ -214,7 +214,7 @@ export default function UnionBustingPanel({
               title={`Strike threshold: ${Math.round(status.strikeThreshold)}%`}
             />
           </div>
-          <div className="flex justify-between text-caption tabular-nums text-muted">
+          <div className="flex justify-between text-body-sm tabular-nums text-muted">
             <span>0%</span>
             <span className="text-error">
               {Math.round(status.strikeThreshold)}% Strike threshold
@@ -240,26 +240,26 @@ export default function UnionBustingPanel({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <h3 className="text-body-lg font-bold text-foreground">Union-busting</h3>
-              <span className="rounded border border-card-border bg-card px-2 py-0.5 text-caption font-medium text-muted">
+              <span className="rounded border border-card-border bg-card px-2 py-0.5 text-body-sm font-medium text-muted">
                 CEO action
               </span>
             </div>
             {inCooldown ? (
               <span
-                className="rounded-md bg-warning/15 px-2 py-0.5 text-caption font-medium text-warning"
+                className="rounded-md bg-warning/15 px-2 py-0.5 text-body-sm font-medium text-warning"
                 title="You recently attempted a bust here. You must wait until this turn before trying again."
               >
                 On cooldown until turn {sector.bustingCooldownUntilTurn}
               </span>
             ) : (
-              <span className="text-caption text-muted">
+              <span className="text-body-sm text-muted">
                 Ready · {BUSTING_COOLDOWN_TURNS}-turn cooldown after use
               </span>
             )}
           </div>
 
           {/* Split odds bar */}
-          <div className="space-y-1.5 text-caption">
+          <div className="space-y-1.5 text-body-sm">
             <div className="flex items-center justify-between font-semibold tabular-nums">
               <span className="text-success">{Math.round(status.bustSuccessChance)}% Success</span>
               <span className="text-error">{Math.round(status.bustBackfireChance)}% Backfire</span>
@@ -274,7 +274,7 @@ export default function UnionBustingPanel({
           </div>
 
           {/* 2-column outcome comparison */}
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 text-caption">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 text-body-sm">
             <div className="space-y-1 rounded-lg border border-success/35 bg-card p-3">
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-success">If it succeeds</span>
@@ -315,7 +315,7 @@ export default function UnionBustingPanel({
           {/* Formatted cash cost + action button */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-card-border pt-3">
             <div className="tabular-nums">
-              <span className="block text-caption text-muted">
+              <span className="block text-body-sm text-muted">
                 Up-front cash cost (50% of daily scale)
               </span>
               <span className="text-body font-bold text-foreground" data-testid="bust-cost-value">

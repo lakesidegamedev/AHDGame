@@ -322,7 +322,7 @@ export default function MarketMoneyPanel({
             Market and money
           </h2>
           {settlement && (
-            <span className="rounded-md border border-card-border bg-background px-2 py-0.5 text-caption tabular-nums text-muted">
+            <span className="rounded-md border border-card-border bg-background px-2 py-0.5 text-body-sm tabular-nums text-muted">
               Turn {settlement.turn}
             </span>
           )}
@@ -389,7 +389,7 @@ export default function MarketMoneyPanel({
               </InfoTooltip>
               {directMargin != null && (
                 <span
-                  className={`text-caption font-bold tabular-nums ${
+                  className={`shrink-0 whitespace-nowrap text-body-sm font-bold tabular-nums ${
                     directMargin >= 0 ? "text-success" : "text-error"
                   }`}
                 >
@@ -400,28 +400,28 @@ export default function MarketMoneyPanel({
             </div>
 
             {hasDirectBar ? (
-              <div className="space-y-1.5 text-caption">
+              <div className="space-y-1.5 text-body-sm">
                 <div className="flex items-center gap-2">
-                  <span className="w-16 shrink-0 text-muted">Sale price</span>
+                  <span className="w-20 shrink-0 whitespace-nowrap text-muted">Sale price</span>
                   <div className="h-2 flex-1 overflow-hidden rounded-full bg-track">
                     <div
                       className="h-full rounded-full bg-success"
                       style={{ width: `${Math.min(100, (runUnitPrice / directScale) * 100)}%` }}
                     />
                   </div>
-                  <span className="w-20 text-right font-semibold tabular-nums text-foreground">
+                  <span className="shrink-0 whitespace-nowrap text-right font-semibold tabular-nums text-foreground">
                     {unitMoney(runUnitPrice)}
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="w-16 shrink-0 text-muted">Direct cost</span>
+                  <span className="w-20 shrink-0 whitespace-nowrap text-muted">Direct cost</span>
                   <div className="h-2 flex-1 overflow-hidden rounded-full bg-track">
                     <div
                       className="h-full rounded-full bg-error/80"
                       style={{ width: `${Math.min(100, (directUnitCost / directScale) * 100)}%` }}
                     />
                   </div>
-                  <span className="w-20 text-right font-semibold tabular-nums text-error">
+                  <span className="shrink-0 whitespace-nowrap text-right font-semibold tabular-nums text-error">
                     {unitMoney(directUnitCost)}
                   </span>
                 </div>
@@ -447,13 +447,13 @@ export default function MarketMoneyPanel({
             {hasDirectBar &&
               truth?.receivedPerUnitAnchor != null &&
               truth?.costPerUnitAnchor != null && (
-                <p className="border-t border-card-border/70 pt-2 text-caption tabular-nums text-muted">
+                <p className="border-t border-card-border/70 pt-2 text-body-sm tabular-nums text-muted">
                   All-in per unit produced: revenue {unitMoney(truth.receivedPerUnitAnchor)}, cost{" "}
                   {unitMoney(truth.costPerUnitAnchor)}
                 </p>
               )}
             {!hasDirectBar && pnl.avgSalePriceAnchor != null && (
-              <p className="text-caption text-muted">
+              <p className="text-body-sm text-muted">
                 {outputCount != null && outputCount > 1
                   ? "Blended avg sale price: "
                   : "Avg sale price: "}
@@ -465,7 +465,7 @@ export default function MarketMoneyPanel({
           </div>
 
           {truth && (
-            <div className="flex flex-col justify-between space-y-2 rounded-lg border border-card-border bg-background/50 p-3.5">
+            <div className="space-y-2.5 rounded-lg border border-card-border bg-background/50 p-3.5">
               <div className="flex items-center justify-between gap-2">
                 <InfoTooltip
                   width={270}
@@ -481,7 +481,7 @@ export default function MarketMoneyPanel({
                   </p>
                 </InfoTooltip>
               </div>
-              <div>
+              <div className="space-y-1">
                 <p
                   className={`text-body-lg font-bold tabular-nums ${
                     truth.breakEven.status === "profitable_now"
@@ -497,12 +497,15 @@ export default function MarketMoneyPanel({
                       ? `${fmtUnits(paybackTurns)} ${paybackTurns === 1 ? "turn" : "turns"}`
                       : "Not at current fills"}
                 </p>
-                {paybackTurns != null && cipRemaining > 0 && pnl.profitAnchor > 0 && (
-                  <p className="mt-0.5 text-caption tabular-nums text-muted">
-                    {money(cipRemaining)} remaining /{" "}
-                    {money(pnl.profitAnchor * MONEY_PERIOD_FACTOR.turn)} per turn
-                  </p>
-                )}
+                <p className="text-body-sm tabular-nums text-muted">
+                  {paybackTurns != null && cipRemaining > 0 && pnl.profitAnchor > 0
+                    ? `${money(cipRemaining)} remaining / ${money(pnl.profitAnchor * MONEY_PERIOD_FACTOR.turn)} per turn`
+                    : truth.breakEven.status === "profitable_now"
+                      ? cipRemaining > 0
+                        ? "Operating profit covers active build spend"
+                        : "No unfinished build costs waiting to pay back"
+                      : "Current operating profit does not cover build spend"}
+                </p>
               </div>
               <div className="h-1.5 w-full overflow-hidden rounded-full bg-track">
                 <div
@@ -532,7 +535,7 @@ export default function MarketMoneyPanel({
       <div className="space-y-4">
         {/* Revenue band */}
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between border-b border-card-border pb-1 text-caption font-semibold uppercase tracking-wider text-muted">
+          <div className="flex items-center justify-between border-b border-card-border pb-1 text-body-sm font-semibold uppercase tracking-wider text-muted">
             <span>Revenue</span>
             <span>{perLabel}</span>
           </div>
@@ -578,7 +581,7 @@ export default function MarketMoneyPanel({
 
         {/* Operating costs band */}
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between border-b border-card-border pb-1 text-caption font-semibold uppercase tracking-wider text-muted">
+          <div className="flex items-center justify-between border-b border-card-border pb-1 text-body-sm font-semibold uppercase tracking-wider text-muted">
             <span>Operating costs</span>
             <span>{perLabel}</span>
           </div>
@@ -673,7 +676,7 @@ export default function MarketMoneyPanel({
                 </p>
               </InfoTooltip>
               {opMarginPct != null && (
-                <span className="text-caption font-semibold tabular-nums text-muted">
+                <span className="text-body-sm font-semibold tabular-nums text-muted">
                   {opMarginPct.toFixed(1)}% margin
                 </span>
               )}

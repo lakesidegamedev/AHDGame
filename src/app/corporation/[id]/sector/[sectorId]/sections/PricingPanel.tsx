@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { InfoTooltip } from "@/components/InfoTooltip";
+import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
 import { GOUGE_JUMP, CONSISTENCY_BAND } from "@/lib/market/brandLoyalty";
 import { projectPricingPosture } from "@/lib/corporations/rules/pricingProjection";
 import type { PlantsData, PricingData } from "../types";
@@ -277,7 +278,7 @@ export default function PricingPanel({
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-heading font-bold text-foreground">Pricing &amp; sales</h2>
             <span
-              className={`rounded-full border px-2.5 py-0.5 text-caption font-semibold ${
+              className={`rounded-full border px-2.5 py-0.5 text-body-sm font-semibold ${
                 pricingMode === "costPlus"
                   ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-400"
                   : "border-primary/40 bg-primary/15 text-primary"
@@ -290,7 +291,7 @@ export default function PricingPanel({
             <InfoTooltip
               width={290}
               trigger={
-                <span className="cursor-help border-b border-dotted border-muted/50 text-caption text-muted">
+                <span className="cursor-help border-b border-dotted border-muted/50 text-body-sm text-muted">
                   ?
                 </span>
               }
@@ -333,7 +334,7 @@ export default function PricingPanel({
 
         {showModeToggle && (
           <div
-            className="inline-flex shrink-0 items-center rounded-lg border border-card-border bg-background p-0.5"
+            className={`${PILL_TRACK} shrink-0 border border-card-border`}
             aria-label="Pricing basis"
           >
             <button
@@ -341,11 +342,7 @@ export default function PricingPanel({
               disabled={saving}
               onClick={() => void save(draft, "market")}
               aria-pressed={pricingMode === "market"}
-              className={`rounded-md px-3 py-1 text-caption font-semibold transition-colors disabled:opacity-50 ${
-                pricingMode === "market"
-                  ? "bg-primary text-primary-foreground shadow-sm"
-                  : "text-muted hover:text-foreground"
-              }`}
+              className={`px-2.5 py-0.5 text-body-sm disabled:opacity-50 ${pillClass(pricingMode === "market")}`}
             >
               {costPlusText("marketMode")}
             </button>
@@ -355,11 +352,7 @@ export default function PricingPanel({
                 disabled={saving}
                 onClick={() => void save(draft != null && draft > 0 ? draft : 0.1, "costPlus")}
                 aria-pressed={pricingMode === "costPlus"}
-                className={`rounded-md px-3 py-1 text-caption font-semibold transition-colors disabled:opacity-50 ${
-                  pricingMode === "costPlus"
-                    ? "bg-primary text-primary-foreground shadow-sm"
-                    : "text-muted hover:text-foreground"
-                }`}
+                className={`px-2.5 py-0.5 text-body-sm disabled:opacity-50 ${pillClass(pricingMode === "costPlus")}`}
               >
                 {costPlusText("costPlusMode")}
               </button>
@@ -394,7 +387,7 @@ export default function PricingPanel({
       {/* Posture / Markup buttons (Auto ALWAYS shown and highlighted when active!) */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-caption font-semibold uppercase tracking-wider text-muted">
+          <p className="text-body-sm font-semibold uppercase tracking-wider text-muted">
             {pricingMode === "costPlus" ? "Markup over last run's unit cost" : "Market posture"}
           </p>
           {message && (
@@ -415,7 +408,7 @@ export default function PricingPanel({
               aria-pressed={draft === null}
               onClick={() => void save(null, "market")}
               title="Let the sector position itself: narrow in on the clearing price up to 6% per turn."
-              className={`rounded-lg border px-3 py-1.5 text-body-sm font-semibold transition-colors disabled:opacity-50 ${
+              className={`rounded-md border px-2.5 py-1 text-body-sm font-semibold transition-colors disabled:opacity-50 ${
                 draft === null
                   ? "border-primary bg-primary text-primary-foreground"
                   : "border-card-border bg-background text-foreground hover:bg-card-elevated"
@@ -444,7 +437,7 @@ export default function PricingPanel({
                             ? "Premium: more revenue per unit sold, but rivals fill first so output can go unsold."
                             : "Sell at the market price."
                     }
-                    className={`rounded-lg border px-3 py-1.5 text-body-sm font-medium tabular-nums transition-colors disabled:opacity-50 ${
+                    className={`rounded-md border px-2.5 py-1 text-body-sm font-medium tabular-nums transition-colors disabled:opacity-50 ${
                       active
                         ? "border-primary bg-primary text-primary-foreground"
                         : "border-card-border bg-background text-foreground hover:bg-card-elevated"
@@ -475,7 +468,7 @@ export default function PricingPanel({
             data-testid="pricing-projection-summary"
           >
             <div className="space-y-0.5 rounded-lg border border-card-border bg-background/50 p-3">
-              <span className="block text-caption text-muted">Est. outside sales</span>
+              <span className="block text-body-sm text-muted">Est. outside sales</span>
               <p
                 className={`text-body font-bold tabular-nums ${
                   projection.totalFillPct >= 95
@@ -488,7 +481,7 @@ export default function PricingPanel({
                 {fmtUnits(projection.totalEstSold)} / {fmtUnits(projection.totalOffered)} u ·{" "}
                 {Math.round(projection.totalFillPct)}%
               </p>
-              <p className="text-caption tabular-nums text-muted">
+              <p className="text-body-sm tabular-nums text-muted">
                 {Math.abs(projection.unitsDiff) < 0.5
                   ? "Matches last turn"
                   : `${projection.unitsDiff > 0 ? "+" : ""}${fmtUnits(projection.unitsDiff)} u (${fmtPctSigned(projection.unitsDiffPct)})`}
@@ -496,7 +489,7 @@ export default function PricingPanel({
             </div>
 
             <div className="space-y-0.5 rounded-lg border border-card-border bg-background/50 p-3">
-              <div className="flex items-center gap-1 text-caption">
+              <div className="flex items-center gap-1 text-body-sm">
                 <span className="text-muted">
                   {projection.hasUnitCosts ? "Est. outside profit" : "Est. outside revenue"}
                 </span>
@@ -529,7 +522,7 @@ export default function PricingPanel({
                 /turn
               </p>
               <p
-                className={`text-caption tabular-nums ${
+                className={`text-body-sm tabular-nums ${
                   Math.abs(projection.hasUnitCosts ? projection.profitDiff : projection.revDiff) < 1
                     ? "text-muted"
                     : (projection.hasUnitCosts ? projection.profitDiff : projection.revDiff) > 0
@@ -546,9 +539,9 @@ export default function PricingPanel({
             </div>
 
             <div className="space-y-0.5 rounded-lg border border-card-border bg-background/50 p-3">
-              <span className="block text-caption text-muted">Queue &amp; brand loyalty</span>
+              <span className="block text-body-sm text-muted">Queue &amp; brand loyalty</span>
               <p className="text-body font-bold text-primary">{queueLoyaltyHeadline}</p>
-              <p className="text-caption text-muted">{queueLoyaltySub}</p>
+              <p className="text-body-sm text-muted">{queueLoyaltySub}</p>
             </div>
           </div>
         )}
@@ -591,7 +584,7 @@ export default function PricingPanel({
       {/* Per-output projection table (replaces lane-jargon ask list) */}
       {projection && projection.rows.length > 0 ? (
         <div className="space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-caption">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-body-sm">
             <span className="font-semibold uppercase tracking-wider text-muted">
               Projected price, sales &amp; profit by output
             </span>
@@ -599,7 +592,7 @@ export default function PricingPanel({
           </div>
           <div className="overflow-x-auto rounded-lg border border-card-border">
             <table
-              className="w-full min-w-[580px] border-collapse text-caption"
+              className="w-full min-w-[580px] border-collapse text-body-sm"
               aria-label="Projected pricing by output"
             >
               <thead>
@@ -773,7 +766,7 @@ export default function PricingPanel({
       {/* Folded Sales & supply rules footer */}
       {showRulesFooter && (
         <div className="space-y-3 border-t border-card-border pt-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-caption">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-body-sm">
             <span className="font-semibold uppercase tracking-wider text-muted">
               Sales &amp; supply rules
             </span>
@@ -793,7 +786,7 @@ export default function PricingPanel({
                     <span className="block text-body-sm font-semibold text-foreground">
                       {priorityText("label")}
                     </span>
-                    <span className="mt-0.5 block text-caption text-muted">
+                    <span className="mt-0.5 block text-body-sm text-muted">
                       {priorityText("help")}
                     </span>
                   </span>
@@ -807,7 +800,7 @@ export default function PricingPanel({
                   />
                 </label>
                 {outsideError && (
-                  <p role="alert" className="mt-1.5 text-caption text-error">
+                  <p role="alert" className="mt-1.5 text-body-sm text-error">
                     {outsideError}
                   </p>
                 )}
@@ -822,7 +815,7 @@ export default function PricingPanel({
                       <span className="block text-body-sm font-semibold text-foreground">
                         Run full &amp; stockpile unsold goods
                       </span>
-                      <span className="mt-0.5 block text-caption text-muted">
+                      <span className="mt-0.5 block text-body-sm text-muted">
                         Keep running active capacity in full even through gluts or losses and store
                         unsold storable output in your warehouse (pays carry and spoilage).
                       </span>
@@ -837,12 +830,12 @@ export default function PricingPanel({
                     />
                   </label>
                   {stockpileError && (
-                    <p role="alert" className="text-caption text-error">
+                    <p role="alert" className="text-body-sm text-error">
                       {stockpileError}
                     </p>
                   )}
                   {inventory.heldUnits > 0 && (
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-card-border bg-card/70 px-3 py-1.5 text-caption tabular-nums text-muted">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-card-border bg-card/70 px-3 py-1.5 text-body-sm tabular-nums text-muted">
                       <span>
                         Warehouse:{" "}
                         <strong className="text-foreground">
@@ -866,7 +859,7 @@ export default function PricingPanel({
                   )}
                 </div>
               ) : (
-                <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-caption text-muted">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-body-sm text-muted">
                   <span>
                     Stockpiling not applicable: {sectorLabel} produces services, which cannot be
                     warehoused.

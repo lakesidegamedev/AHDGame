@@ -151,11 +151,11 @@ export function OrganizeSectorAction({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-body-lg font-bold text-foreground">Union organizing</h3>
-          <span className="rounded border border-primary/40 bg-primary/10 px-2 py-0.5 text-caption font-semibold text-primary">
+          <span className="rounded border border-primary/40 bg-primary/10 px-2 py-0.5 text-body-sm font-semibold text-primary">
             {myUnion.name}
           </span>
         </div>
-        <span className="rounded border border-card-border bg-card px-2 py-0.5 text-caption font-semibold tabular-nums text-foreground">
+        <span className="rounded border border-card-border bg-card px-2 py-0.5 text-body-sm font-semibold tabular-nums text-foreground">
           Your union approval: {Math.round(myUnion.approval)}%
         </span>
       </div>
@@ -181,7 +181,7 @@ export function OrganizeSectorAction({
       {/* Deterministic Head-to-Head Raid Approval Contest */}
       {isRaid && representingUnionApproval != null && preview.approvalEdge != null && (
         <div
-          className="space-y-2.5 rounded-lg border border-card-border bg-card p-3.5 text-caption"
+          className="space-y-2.5 rounded-lg border border-card-border bg-card p-3.5 text-body-sm"
           data-testid="raid-contest-meter"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -235,10 +235,10 @@ export function OrganizeSectorAction({
       )}
 
       {/* 3-tile Organizing Outcome & Cost Summary */}
-      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 text-caption">
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 text-body-sm">
         <div className="space-y-0.5 rounded-lg border border-card-border bg-card p-3">
           <span className="block text-muted">Projected unionization</span>
-          <p className="text-body-sm font-bold tabular-nums text-success">
+          <p className="text-body font-bold tabular-nums text-success">
             {currentU.toFixed(1)}% → {preview.projectedUnionization.toFixed(1)}% (+
             {preview.unionizationGain.toFixed(1)}pp)
           </p>
@@ -247,7 +247,7 @@ export function OrganizeSectorAction({
 
         <div className="space-y-0.5 rounded-lg border border-card-border bg-card p-3">
           <span className="block text-muted">Representation &amp; drift</span>
-          <p className="text-body-sm font-bold text-primary">
+          <p className="text-body font-bold text-primary">
             {alreadyOurs
               ? "Reinforces held shop"
               : isRaid
@@ -272,7 +272,7 @@ export function OrganizeSectorAction({
 
       {/* Action footer */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-card-border pt-3">
-        <span className="text-caption text-muted">
+        <span className="text-body-sm text-muted">
           {workers != null && workers > 0
             ? `${workers.toLocaleString("en-US")} workers in this sector`
             : "Targeted sector drive"}

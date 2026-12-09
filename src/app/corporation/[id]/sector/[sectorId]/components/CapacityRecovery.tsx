@@ -6,8 +6,8 @@ import { PauseCircle, PlayCircle } from "lucide-react";
 import { TURNS_PER_DAY } from "@/lib/constants/corporationsClient";
 import { COLD_CAPACITY_UPKEEP_FRACTION } from "@/lib/corporations/investment/rules";
 import { InfoTooltip } from "@/components/InfoTooltip";
-import { Button } from "@/components/ui";
-import { pillClass } from "@/components/ui/selectedState";
+import { Button, Slider } from "@/components/ui";
+import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import type { PlantsData } from "../types";
 import type { PlantSizingSector } from "@/lib/constants/facilityQuantum";
@@ -75,7 +75,7 @@ export default function CapacityRecovery({
           <InfoTooltip
             width={260}
             trigger={
-              <span className="cursor-help border-b border-dotted border-muted/50 text-caption text-muted">
+              <span className="cursor-help border-b border-dotted border-muted/50 text-body-sm text-muted">
                 ?
               </span>
             }
@@ -97,26 +97,26 @@ export default function CapacityRecovery({
         </span>
       </div>
 
-      <input
+      <Slider
         id="active-capacity"
-        type="range"
         min={0}
         max={100}
         step={1}
         value={percent}
         onChange={(event) => setPercent(Number(event.target.value))}
         disabled={busy}
-        className="w-full cursor-pointer accent-primary"
+        variant="primary"
+        className="w-full"
       />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
           {!plants.mothballed && onMothball ? (
             <button
               type="button"
               disabled={busy}
               onClick={onMothball}
-              className="inline-flex items-center gap-1 rounded-md border border-warning/50 bg-warning/10 px-2.5 py-1 text-caption font-semibold text-warning transition-colors hover:bg-warning/20 disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-md border border-warning/50 bg-warning/10 px-2 py-0.5 text-body-sm font-semibold text-warning transition-colors hover:bg-warning/20 disabled:opacity-50"
             >
               <PauseCircle className="h-3.5 w-3.5" aria-hidden />
               Mothball (0%)
@@ -126,24 +126,30 @@ export default function CapacityRecovery({
               type="button"
               disabled={busy}
               onClick={onReactivate}
-              className="inline-flex items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-2.5 py-1 text-caption font-semibold text-primary transition-colors hover:bg-primary/20 disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-2 py-0.5 text-body-sm font-semibold text-primary transition-colors hover:bg-primary/20 disabled:opacity-50"
             >
               <PlayCircle className="h-3.5 w-3.5" aria-hidden />
               Reactivate (100%)
             </button>
           ) : null}
-          {CAPACITY_PRESETS.map((preset) => (
-            <button
-              key={preset}
-              type="button"
-              disabled={busy}
-              aria-pressed={percent === preset}
-              onClick={() => setPercent(preset)}
-              className={`px-2.5 py-1 text-caption tabular-nums disabled:opacity-50 ${pillClass(percent === preset)}`}
-            >
-              {preset}%
-            </button>
-          ))}
+          <div
+            className={`${PILL_TRACK} border border-card-border`}
+            role="group"
+            aria-label="Capacity presets"
+          >
+            {CAPACITY_PRESETS.map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                disabled={busy}
+                aria-pressed={percent === preset}
+                onClick={() => setPercent(preset)}
+                className={`px-2 py-0.5 text-body-sm tabular-nums disabled:opacity-50 ${pillClass(percent === preset)}`}
+              >
+                {preset}%
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">

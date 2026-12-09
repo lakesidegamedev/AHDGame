@@ -526,7 +526,7 @@ function Stat({
           width={260}
           trigger={
             <span
-              className="cursor-help border-b border-dotted border-muted/50 text-caption text-muted"
+              className="cursor-help border-b border-dotted border-muted/50 text-body-sm text-muted"
               aria-label={`About ${label}`}
             >
               ?
