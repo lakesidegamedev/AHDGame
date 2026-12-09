@@ -52,6 +52,8 @@ export interface BoardAgendaItem {
   yesVotes: number;
   noVotes: number;
   abstentions: number;
+  /** Proposed dividend rate (only for dividend_change items). */
+  rate?: number;
   resolvedTurn?: number;
 }
 

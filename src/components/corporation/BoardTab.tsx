@@ -826,7 +826,7 @@ export default function BoardTab({
                 disabled={submittingDividend}
                 className="rounded-lg bg-primary px-3 py-1.5 text-body-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
               >
-                {submittingDividend ? "Approving..." : "Approve"}
+                {submittingDividend ? "Proposing..." : "Propose for vote"}
               </button>
             </div>
           </div>

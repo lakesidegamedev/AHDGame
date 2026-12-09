@@ -12,6 +12,8 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import type { NewsPost } from "@/lib/db/types";
 import { newsPostsCollection } from "@/lib/db/repositories/newsPosts";
+import { usersCollection } from "@/lib/db/repositories/users";
+import { createNotifications } from "@/lib/notifications";
 import { validateOpinionDraft } from "@/lib/news/opinion/rules";
 
 const submitSchema = z.object({
@@ -105,6 +107,37 @@ export async function POST(request: Request) {
       updatedAt: now,
     };
     const inserted = await newsPostsCollection<Omit<NewsPost, "_id">>(db).insertOne(post);
+
+    // Notify admins and moderators that a new op-ed awaits their approval, so
+    // submissions do not sit in the pending queue unnoticed.
+    try {
+      const moderators = await usersCollection(db)
+        .find(
+          {
+            $or: [
+              { role: "moderator" },
+              { role: "admin" },
+              { isAdmin: true },
+              { isModerator: true },
+            ],
+          },
+          { projection: { _id: 1 } }
+        )
+        .toArray();
+      const inputs = moderators
+        .filter((m) => m._id && m._id.toString() !== "000000000000000000000000")
+        .map((m) => ({
+          userId: m._id,
+          type: "system" as const,
+          title: "Op-ed awaiting review",
+          message: `${character.name} submitted an op-ed for editorial review: ${validation.draft.title}`,
+          metadata: { newsPostId: inserted.insertedId.toHexString() },
+        }));
+      if (inputs.length > 0) await createNotifications(inputs, db);
+    } catch {
+      // Non-fatal: notification failure must not block submission.
+    }
+
     return NextResponse.json({ ok: true, id: inserted.insertedId.toHexString() });
   } catch (error) {
     return handleRouteError(error);
