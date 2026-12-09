@@ -1,7 +1,7 @@
 /**
  * Representative hero images for Nigeria's six geopolitical zones (Wikimedia
  * Commons via the stable Special:FilePath redirect), keyed by region id
- * (= `states._id`, matching `src/lib/seeds/ng/ngRegions.ts` and era variants
+ * (= `states._id`, matching `src/lib/countries/ng/data/ngRegions.ts` and era variants
  * — all presets share the same six zone codes).
  */
 const NG_REGION_IMAGES: Record<string, string> = {

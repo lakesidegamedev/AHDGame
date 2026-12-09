@@ -3,7 +3,7 @@ import { ieRegionCensusData1979 } from "@/lib/countries/ie/data/ieRegionCensusDa
 import { ieRegionCensusData1999 } from "@/lib/countries/ie/data/ieRegionCensusData1999";
 import { ieRegionCensusData2007 } from "@/lib/countries/ie/data/ieRegionCensusData2007";
 import { ieRegionCensusData2023 } from "@/lib/countries/ie/data/ieRegionCensusData2023";
-import { ieRegions } from "./ieRegions";
+import { ieRegions } from "../../countries/ie/data/ieRegions";
 
 const DIMS = {
   ethnicity: ["irish", "uk_british", "eu_other", "rest_of_world"],

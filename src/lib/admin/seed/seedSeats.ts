@@ -12,10 +12,10 @@ import {
   getJpSangiinSeats,
   getJpSangiinClassSeats,
 } from "@/lib/constants/states";
-import { brRegions } from "@/lib/seeds/br/brRegions";
-import { ngRegions } from "@/lib/seeds/ng/ngRegions";
-import { cnRegions } from "@/lib/seeds/cn/cnRegions";
-import { ieRegions } from "@/lib/seeds/ie/ieRegions";
+import { brRegions } from "@/lib/countries/br/data/brRegions";
+import { ngRegions } from "@/lib/countries/ng/data/ngRegions";
+import { cnRegions } from "@/lib/countries/cn/data/cnRegions";
+import { ieRegions } from "@/lib/countries/ie/data/ieRegions";
 import { TERRITORY_ADMISSIONS } from "@/lib/elections/statehoodAdmission";
 import { JP_GEOGRAPHY } from "@/lib/countries/jp/geography";
 import { UK_GEOGRAPHY } from "@/lib/countries/uk/geography";
@@ -364,7 +364,7 @@ export async function seedSeats(
   }
 
   // DE Landtag (one seat doc per Bundesland)
-  const { deRegions } = await import("@/lib/seeds/de/deRegions");
+  const { deRegions } = await import("@/lib/countries/de/data/deRegions");
   for (const region of deRegions) {
     seats.push({
       _id: buildSeatId("DE", "landtag", region._id),

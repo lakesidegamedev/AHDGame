@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { cnRegions, CN_DISTRICTS_PER_REGION } from "./cnRegions";
+import { cnRegions, CN_DISTRICTS_PER_REGION } from "../../countries/cn/data/cnRegions";
 
 const EXPECTED_NPC_TOTAL = 2_980;
 const EXPECTED_REGION_COUNT = 7;

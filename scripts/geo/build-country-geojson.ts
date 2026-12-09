@@ -2,8 +2,8 @@ import {
   SUCCESSOR_REGION_COUNCILS,
   SUCCESSOR_COUNCIL_SOURCE,
 } from "../../src/lib/countries/ukSuccessorRegions";
-import { scoRegions } from "../../src/lib/seeds/sco/scoRegions";
-import { walRegions } from "../../src/lib/seeds/wal/walRegions";
+import { scoRegions } from "../../src/lib/countries/sco/data/scoRegions";
+import { walRegions } from "../../src/lib/countries/wal/data/walRegions";
 /**
  * Builds simplified macro-region GeoJSON files for IE, CN (+ Scotland/Wales) and
  * writes them to /public/. Each output file is a FeatureCollection where each

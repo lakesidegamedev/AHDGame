@@ -5,8 +5,8 @@ import {
   HU_REGION_CODES,
   isHungaryRegion,
 } from "@/lib/countries/hu/data/huGeometry";
-import { huRegions } from "@/lib/seeds/hu/huRegions";
-import { huRegions1953 } from "@/lib/seeds/hu/huRegions1953";
+import { huRegions } from "@/lib/countries/hu/data/huRegions";
+import { huRegions1953 } from "@/lib/countries/hu/data/huRegions1953";
 
 describe("huGeometry", () => {
   it("codes exactly match the HU seed roster (both eras)", () => {

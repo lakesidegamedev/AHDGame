@@ -3,7 +3,7 @@
  *
  * Background:
  *   educationSpending, powerGridReliability, violentCrimeRate, and
- *   testPerformance were added to `src/lib/seeds/uk/ukStateMetrics.ts` after
+ *   testPerformance were added to `src/lib/countries/uk/data/ukStateMetrics.ts` after
  *   the UK regions had already been seeded. The seed isn't idempotent for new
  *   metric fields, so existing UK regions kept their fall-through default of
  *   `value: 100`. The metric system has no per-turn recalculator for these
@@ -26,7 +26,7 @@
  */
 
 import { connectDb, closeDb } from "../utils/db";
-import { ukStateMetrics } from "../../src/lib/seeds/uk/ukStateMetrics";
+import { ukStateMetrics } from "../../src/lib/countries/uk/data/ukStateMetrics";
 import { computeNationalMetrics } from "../../src/lib/nationalMetrics";
 import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 

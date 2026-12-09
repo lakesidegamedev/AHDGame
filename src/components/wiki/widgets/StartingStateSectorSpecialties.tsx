@@ -9,13 +9,13 @@ import {
 import type { State } from "@/lib/db/types/state";
 import { inferStateSectorSpecialization } from "@/lib/admin/seed/seedStateSectorSpecializations";
 import { getStateSectorWeights } from "@/lib/seeds/reference/sectorSeedWeights";
-import { states } from "@/lib/seeds/reference/states";
-import { ukRegions } from "@/lib/seeds/uk/ukRegions";
-import { deRegions } from "@/lib/seeds/de/deRegions";
+import { states } from "@/lib/countries/us/data/usStates";
+import { ukRegions } from "@/lib/countries/uk/data/ukRegions";
+import { deRegions } from "@/lib/countries/de/data/deRegions";
 import { jpRegions } from "@/lib/countries/jp/data/jpRegions";
-import { brRegions } from "@/lib/seeds/br/brRegions";
-import { cnRegions } from "@/lib/seeds/cn/cnRegions";
-import { ieRegions } from "@/lib/seeds/ie/ieRegions";
+import { brRegions } from "@/lib/countries/br/data/brRegions";
+import { cnRegions } from "@/lib/countries/cn/data/cnRegions";
+import { ieRegions } from "@/lib/countries/ie/data/ieRegions";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 

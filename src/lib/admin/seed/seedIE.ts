@@ -48,7 +48,7 @@ export async function seedIERegions(
 export async function seedIEParties(db: Db, log: (msg: string) => void, preset?: string) {
   const { isPartyValidForPreset, prunePresetMismatchedDefaultParties } =
     await import("@/lib/seeds/ensureDefaultParties");
-  const { ieParties } = await import("@/lib/seeds/ie/ieParties");
+  const { ieParties } = await import("@/lib/countries/ie/data/ieParties");
 
   let activePreset = preset;
   if (!activePreset) {
@@ -166,8 +166,8 @@ export async function seedIEStateMetrics(
       _id: { $in: IE_REGION_IDS } as never,
     });
   }
-  const { ieStateMetrics } = await import("@/lib/seeds/ie/ieStateMetrics");
-  const { applyEra1991Adjustments } = await import("@/lib/seeds/reference/stateMetrics1991");
+  const { ieStateMetrics } = await import("@/lib/countries/ie/data/ieStateMetrics");
+  const { applyEra1991Adjustments } = await import("@/lib/countries/us/data/usStateMetrics1991");
   const { getRegionMetricPresets, applyMetricPresetToMetrics } =
     await import("@/lib/seeds/metricPresets");
   const transformed =
@@ -207,13 +207,13 @@ export async function seedIEBaselines(
   const is1953 = preset === "1953-default";
   const is1979 = preset === "1979-default";
   const { applyEra1991BaselineAdjustments } = is1991
-    ? await import("@/lib/seeds/reference/stateBaselines1991")
+    ? await import("@/lib/countries/us/data/usStateBaselines1991")
     : { applyEra1991BaselineAdjustments: <T>(x: T): T => x };
   const { applyEra1953BaselineAdjustments } = is1953
-    ? await import("@/lib/seeds/reference/stateBaselines1953")
+    ? await import("@/lib/countries/us/data/usStateBaselines1953")
     : { applyEra1953BaselineAdjustments: <T>(x: T): T => x };
   const { applyEra1979BaselineAdjustments } = is1979
-    ? await import("@/lib/seeds/reference/stateBaselines1979")
+    ? await import("@/lib/countries/us/data/usStateBaselines1979")
     : { applyEra1979BaselineAdjustments: <T>(x: T): T => x };
   for (const raw of ieStateBaselines) {
     const adjusted = is1991

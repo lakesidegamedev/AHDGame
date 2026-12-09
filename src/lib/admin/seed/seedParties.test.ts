@@ -5,7 +5,7 @@ import { seedParties, seedStatePartyOrg } from "./seedParties";
 import { fillAbsentSeedFields } from "./fillAbsentSeedFields";
 import { politicalParties } from "@/lib/seeds/reference/politicalParties";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
-import { generateStatePartyOrg } from "@/lib/seeds/reference/statePartyOrg";
+import { generateStatePartyOrg } from "@/lib/countries/us/data/usStatePartyOrg";
 
 /**
  * A Democratic Party row as it looks in a world that has actually been played:

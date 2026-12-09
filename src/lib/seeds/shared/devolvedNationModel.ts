@@ -2,7 +2,7 @@ import { convertLayer1Census } from "@/lib/seeds/international/convertLayer1Cens
 import type { EraId } from "@/lib/seeds/presetSelector";
 import type { CountryLayer1Model } from "@/lib/seeds/international/types";
 import type { UKRegionLayer1 } from "@/lib/countries/uk/data/ukRegionCensusData";
-import { getUkModel } from "@/lib/seeds/international/uk";
+import { getUkModel } from "@/lib/countries/uk/layer1Model";
 
 /**
  * Layer-1 models for the UK's devolved nations.

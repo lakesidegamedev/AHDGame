@@ -5,7 +5,7 @@ import {
   RU_LABEL_OVERRIDES,
   isSovietRegion,
 } from "@/lib/countries/ru/data/ruGeometry";
-import { ruRegions } from "@/lib/seeds/ru/ruRegions";
+import { ruRegions } from "@/lib/countries/ru/data/ruRegions";
 
 describe("ruGeometry", () => {
   it("lists the 14 USSR macro-region codes (bare, no SU_ prefix)", () => {

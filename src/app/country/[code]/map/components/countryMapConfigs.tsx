@@ -19,10 +19,10 @@ import {
 } from "@/lib/countries/cn/data/chinaGeometry";
 import { JAPAN_GEO_URL, JP_REGION_CODES } from "@/lib/maps/japanGeometry";
 import { JP_REGIONS } from "@/lib/constants/japan";
-import { deRegions } from "@/lib/seeds/de/deRegions";
-import { cnRegions } from "@/lib/seeds/cn/cnRegions";
-import { brRegions } from "@/lib/seeds/br/brRegions";
-import { ngRegions } from "@/lib/seeds/ng/ngRegions";
+import { deRegions } from "@/lib/countries/de/data/deRegions";
+import { cnRegions } from "@/lib/countries/cn/data/cnRegions";
+import { brRegions } from "@/lib/countries/br/data/brRegions";
+import { ngRegions } from "@/lib/countries/ng/data/ngRegions";
 import { NIGERIA_GEO_URL, NG_REGION_CODES } from "@/lib/countries/ng/data/nigeriaGeometry";
 import { caRegions2027 } from "@/lib/countries/ca/data/caRegions2027";
 import { CANADA_GEO_URL, CA_REGION_CODES } from "@/lib/countries/ca/data/canadaGeometry";

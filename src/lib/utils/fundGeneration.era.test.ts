@@ -15,7 +15,7 @@ import {
   projectCharacterGeneration,
 } from "./fundGeneration";
 import { eraPriceLevelFor, resolveCampaignPriceLevel } from "@/lib/campaigns/rules/priceLevel";
-import { states1953 } from "@/lib/seeds/reference/states1953";
+import { states1953 } from "@/lib/countries/us/data/usStates1953";
 import type { OfficeType } from "@/lib/db/types/character";
 
 describe("getIncomeGdpScalar era parameter (issue #798)", () => {

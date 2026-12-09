@@ -2,14 +2,14 @@ import { describe, expect, it } from "vitest";
 import { getRegionPopulationAnchor, type PopulationAnchor } from "./populationAnchors";
 import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { State } from "@/lib/db/types/state";
-import { ieStateMetrics } from "@/lib/seeds/ie/ieStateMetrics";
-import { ieRegions1991 } from "@/lib/seeds/ie/ieRegions1991";
+import { ieStateMetrics } from "@/lib/countries/ie/data/ieStateMetrics";
+import { ieRegions1991 } from "@/lib/countries/ie/data/ieRegions1991";
 import {
   iePopulationAnchors2019,
   iePopulationAnchors1991,
 } from "@/lib/countries/ie/data/iePopulationAnchors";
-import { deStateMetrics } from "@/lib/seeds/de/deStateMetrics";
-import { deRegions1991 } from "@/lib/seeds/de/deRegions1991";
+import { deStateMetrics } from "@/lib/countries/de/data/deStateMetrics";
+import { deRegions1991 } from "@/lib/countries/de/data/deRegions1991";
 import {
   dePopulationAnchors2019,
   dePopulationAnchors1991,
@@ -20,25 +20,25 @@ import {
   jpPopulationAnchors2019,
   jpPopulationAnchors1991,
 } from "@/lib/countries/jp/data/jpPopulationAnchors";
-import { brStateMetrics } from "@/lib/seeds/br/brStateMetrics";
-import { brRegions1991 } from "@/lib/seeds/br/brRegions1991";
+import { brStateMetrics } from "@/lib/countries/br/data/brStateMetrics";
+import { brRegions1991 } from "@/lib/countries/br/data/brRegions1991";
 import {
   brPopulationAnchors2019,
   brPopulationAnchors1991,
 } from "@/lib/countries/br/data/brPopulationAnchors";
-import { cnStateMetrics } from "@/lib/seeds/cn/cnStateMetrics";
-import { cnRegions1991 } from "@/lib/seeds/cn/cnRegions1991";
+import { cnStateMetrics } from "@/lib/countries/cn/data/cnStateMetrics";
+import { cnRegions1991 } from "@/lib/countries/cn/data/cnRegions1991";
 import {
   cnPopulationAnchors2019,
   cnPopulationAnchors1991,
 } from "@/lib/countries/cn/data/cnPopulationAnchors";
-import { ukStateMetrics } from "@/lib/seeds/uk/ukStateMetrics";
-import { ukRegions1991 } from "@/lib/seeds/uk/ukRegions1991";
+import { ukStateMetrics } from "@/lib/countries/uk/data/ukStateMetrics";
+import { ukRegions1991 } from "@/lib/countries/uk/data/ukRegions1991";
 import {
   ukPopulationAnchors2019,
   ukPopulationAnchors1991,
 } from "@/lib/countries/uk/data/ukPopulationAnchors";
-import { stateMetrics as usStateMetrics } from "@/lib/seeds/reference/stateMetrics";
+import { stateMetrics as usStateMetrics } from "@/lib/countries/us/data/usStateMetrics";
 import {
   usPopulationAnchors2019,
   usPopulationAnchors1991,

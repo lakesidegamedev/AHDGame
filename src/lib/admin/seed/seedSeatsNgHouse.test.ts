@@ -4,7 +4,7 @@ import type { Seat } from "@/lib/db/types/seat";
 import { buildSeatId } from "@/lib/seats";
 import { createMockDb } from "@/lib/test-utils/mockDb";
 import { collectSeatIntegrity } from "@/lib/turn/gameHealthSnapshot";
-import { ngRegions } from "@/lib/seeds/ng/ngRegions";
+import { ngRegions } from "@/lib/countries/ng/data/ngRegions";
 import { seedSeats } from "./seedSeats";
 
 it.each(["1991-default", "2019-default"])(

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { applyEra1953Adjustments } from "./stateMetricsEra1953";
-import { ngStateMetrics } from "@/lib/seeds/ng/ngStateMetrics";
-import { ukStateMetrics } from "@/lib/seeds/uk/ukStateMetrics";
+import { applyEra1953Adjustments } from "../../countries/us/data/usStateMetricsEra1953";
+import { ngStateMetrics } from "@/lib/countries/ng/data/ngStateMetrics";
+import { ukStateMetrics } from "@/lib/countries/uk/data/ukStateMetrics";
 import { jpStateMetrics } from "@/lib/countries/jp/data/jpStateMetrics";
-import { brStateMetrics } from "@/lib/seeds/br/brStateMetrics";
+import { brStateMetrics } from "@/lib/countries/br/data/brStateMetrics";
 import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 
 describe("applyEra1953Adjustments — population demography bands", () => {

@@ -240,10 +240,10 @@ export async function seedJPStateMetrics(
     });
   }
   const { jpStateMetrics } = await import("@/lib/countries/jp/data/jpStateMetrics");
-  const { applyEra1991Adjustments } = await import("@/lib/seeds/reference/stateMetrics1991");
+  const { applyEra1991Adjustments } = await import("@/lib/countries/us/data/usStateMetrics1991");
   const { getRegionMetricPresets, applyMetricPresetToMetrics } =
     await import("@/lib/seeds/metricPresets");
-  const { applyEra1953Adjustments } = await import("@/lib/seeds/reference/stateMetricsEra1953");
+  const { applyEra1953Adjustments } = await import("@/lib/countries/us/data/usStateMetricsEra1953");
   const transformed =
     preset === "1991-default"
       ? jpStateMetrics.map(applyEra1991Adjustments)
@@ -292,13 +292,13 @@ export async function seedJPBaselines(
   const is1953 = preset === "1953-default";
   const is1979 = preset === "1979-default";
   const { applyEra1991BaselineAdjustments } = is1991
-    ? await import("@/lib/seeds/reference/stateBaselines1991")
+    ? await import("@/lib/countries/us/data/usStateBaselines1991")
     : { applyEra1991BaselineAdjustments: <T>(x: T): T => x };
   const { applyEra1953BaselineAdjustments } = is1953
-    ? await import("@/lib/seeds/reference/stateBaselines1953")
+    ? await import("@/lib/countries/us/data/usStateBaselines1953")
     : { applyEra1953BaselineAdjustments: <T>(x: T): T => x };
   const { applyEra1979BaselineAdjustments } = is1979
-    ? await import("@/lib/seeds/reference/stateBaselines1979")
+    ? await import("@/lib/countries/us/data/usStateBaselines1979")
     : { applyEra1979BaselineAdjustments: <T>(x: T): T => x };
   for (const raw of jpStateBaselines) {
     const adjusted = is1991

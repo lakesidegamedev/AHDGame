@@ -28,8 +28,8 @@ import { getBgSeedConfig } from "@/lib/countries/bg/data/bgSeed";
 import { getBlrSeedConfig } from "@/lib/countries/blr/data/blrSeed";
 import { getCsSeedConfig } from "@/lib/countries/cs/data/csSeed";
 import { getBalSeedConfig } from "@/lib/countries/bal/data/balSeed";
-import { ddStateMetrics1953 } from "@/lib/seeds/dd/ddStateMetrics1953";
-import { ddRegions1953 } from "@/lib/seeds/dd/ddRegions1953";
+import { ddStateMetrics1953 } from "@/lib/countries/dd/data/ddStateMetrics1953";
+import { ddRegions1953 } from "@/lib/countries/dd/data/ddRegions1953";
 
 const INCOME_TO_GDP_PER_CAPITA_MIN = 0.8;
 const INCOME_TO_GDP_PER_CAPITA_MAX = 2.6;

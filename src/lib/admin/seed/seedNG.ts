@@ -60,7 +60,7 @@ export async function seedNGRegions(
 export async function seedNGParties(db: Db, log: (msg: string) => void, preset?: string) {
   const { prunePresetMismatchedDefaultParties, selectPartyRosterForPreset } =
     await import("@/lib/seeds/ensureDefaultParties");
-  const { ngParties } = await import("@/lib/seeds/ng/ngParties");
+  const { ngParties } = await import("@/lib/countries/ng/data/ngParties");
 
   let activePreset = preset;
   if (!activePreset) {
@@ -177,11 +177,11 @@ export async function seedNGStateMetrics(
       _id: { $in: NG_REGION_IDS } as never,
     });
   }
-  const { ngStateMetrics } = await import("@/lib/seeds/ng/ngStateMetrics");
-  const { applyEra1991Adjustments } = await import("@/lib/seeds/reference/stateMetrics1991");
+  const { ngStateMetrics } = await import("@/lib/countries/ng/data/ngStateMetrics");
+  const { applyEra1991Adjustments } = await import("@/lib/countries/us/data/usStateMetrics1991");
   const { getRegionMetricPresets, applyMetricPresetToMetrics } =
     await import("@/lib/seeds/metricPresets");
-  const { applyEra1953Adjustments } = await import("@/lib/seeds/reference/stateMetricsEra1953");
+  const { applyEra1953Adjustments } = await import("@/lib/countries/us/data/usStateMetricsEra1953");
   const { apply1991IncomeVintage } = await import("@/lib/seeds/reference/income1991");
   const transformed =
     preset === "1991-default"
@@ -229,13 +229,13 @@ export async function seedNGBaselines(
   const is1953 = preset === "1953-default";
   const is1979 = preset === "1979-default";
   const { applyEra1991BaselineAdjustments } = is1991
-    ? await import("@/lib/seeds/reference/stateBaselines1991")
+    ? await import("@/lib/countries/us/data/usStateBaselines1991")
     : { applyEra1991BaselineAdjustments: <T>(x: T): T => x };
   const { applyEra1953BaselineAdjustments } = is1953
-    ? await import("@/lib/seeds/reference/stateBaselines1953")
+    ? await import("@/lib/countries/us/data/usStateBaselines1953")
     : { applyEra1953BaselineAdjustments: <T>(x: T): T => x };
   const { applyEra1979BaselineAdjustments } = is1979
-    ? await import("@/lib/seeds/reference/stateBaselines1979")
+    ? await import("@/lib/countries/us/data/usStateBaselines1979")
     : { applyEra1979BaselineAdjustments: <T>(x: T): T => x };
   const { apply1991IncomeVintageBaseline } = await import("@/lib/seeds/reference/income1991");
   for (const raw of ngStateBaselines) {

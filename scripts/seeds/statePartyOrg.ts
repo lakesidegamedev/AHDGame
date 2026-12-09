@@ -1,4 +1,4 @@
 /**
- * Re-export — canonical: `src/lib/seeds/reference/statePartyOrg.ts`.
+ * Re-export from `src/lib/countries/us/data/usStatePartyOrg.ts`.
  */
-export * from "../../src/lib/seeds/reference/statePartyOrg";
+export * from "../../src/lib/countries/us/data/usStatePartyOrg";

@@ -132,7 +132,7 @@ export const ALL_US_STATES: readonly string[] = US_STATES;
 
 /**
  * US Census Bureau Midwest region, as used by this project's 1953 state seed
- * data (`region: "Midwest"` in `src/lib/seeds/reference/states1953.ts`).
+ * data (`region: "Midwest"` in `src/lib/countries/us/data/usStates1953.ts`).
  * Reference geography for "midwestern" checkpoint targets.
  */
 export const MIDWEST_STATES = [

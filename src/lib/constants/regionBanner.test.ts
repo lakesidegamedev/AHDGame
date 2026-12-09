@@ -4,7 +4,7 @@ import { getIERegionImage } from "@/lib/countries/ie/data/ireland";
 import { getRURegionImage } from "@/lib/countries/ru/data/ruRegionImages";
 import { getDDRegionImage } from "@/lib/countries/dd/data/ddRegionImages";
 import { RU_REGION_CODES } from "@/lib/countries/ru/data/ruGeometry";
-import { ddRegions } from "../seeds/dd/ddRegions";
+import { ddRegions } from "../countries/dd/data/ddRegions";
 
 // The 8 playable IE NUTS-III regions (ids match lib/seeds/ie/ieRegions.ts).
 const IE_REGION_IDS = ["DUB", "KIL", "MID", "WEX", "LIM", "COR", "GAL", "DON"];

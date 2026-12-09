@@ -3,7 +3,7 @@
 import { US_STATES } from "@/lib/countries/us/usStateCodes";
 import { UK_REGIONS } from "@/lib/constants/uk";
 import { JP_REGIONS } from "@/lib/constants/japan";
-import { ieRegions } from "@/lib/seeds/ie/ieRegions";
+import { ieRegions } from "@/lib/countries/ie/data/ieRegions";
 import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
 import { useRegisteredCountries } from "@/contexts/RegisteredCountriesContext";
 import type {

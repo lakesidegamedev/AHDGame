@@ -25,13 +25,13 @@ import { getEraPositions, ERA_TURNOUT_RATES } from "@/lib/seeds/demographicCateg
 import { resolveEraBlend, ERA_ANCHOR_YEARS } from "@/lib/seeds/eraInterpolation";
 import { ERA_CHECKPOINTS } from "@/lib/demographics/eraCheckpoints";
 import type { EraId } from "@/lib/seeds/presetSelector";
-import { stateCensusData1953 } from "@/lib/seeds/stateCensusData1953";
-import { stateCensusData1979 } from "@/lib/seeds/stateCensusData1979";
-import { stateCensusData1991 } from "@/lib/seeds/stateCensusData1991";
-import { stateCensusData1999 } from "@/lib/seeds/stateCensusData1999";
-import { stateCensusData2007 } from "@/lib/seeds/stateCensusData2007";
-import { stateCensusData } from "@/lib/seeds/stateCensusData";
-import { stateCensusData2023 } from "@/lib/seeds/stateCensusData2023";
+import { stateCensusData1953 } from "@/lib/countries/us/data/usStateCensusData1953";
+import { stateCensusData1979 } from "@/lib/countries/us/data/usStateCensusData1979";
+import { stateCensusData1991 } from "@/lib/countries/us/data/usStateCensusData1991";
+import { stateCensusData1999 } from "@/lib/countries/us/data/usStateCensusData1999";
+import { stateCensusData2007 } from "@/lib/countries/us/data/usStateCensusData2007";
+import { stateCensusData } from "@/lib/countries/us/data/usStateCensusData";
+import { stateCensusData2023 } from "@/lib/countries/us/data/usStateCensusData2023";
 
 const ERAS: EraId[] = ["1953", "1979", "1991", "1999", "2007", "2019", "2023"];
 
@@ -46,13 +46,13 @@ const CENSUS: Record<string, Record<string, unknown>> = {
 };
 
 const CENSUS_SOURCE: Record<string, string> = {
-  "1953": "src/lib/seeds/stateCensusData1953.ts",
-  "1979": "src/lib/seeds/stateCensusData1979.ts",
-  "1991": "src/lib/seeds/stateCensusData1991.ts",
-  "1999": "src/lib/seeds/stateCensusData1999.ts",
-  "2007": "src/lib/seeds/stateCensusData2007.ts",
-  "2019": "src/lib/seeds/stateCensusData.ts",
-  "2023": "src/lib/seeds/stateCensusData2023.ts",
+  "1953": "src/lib/countries/us/data/usStateCensusData1953.ts",
+  "1979": "src/lib/countries/us/data/usStateCensusData1979.ts",
+  "1991": "src/lib/countries/us/data/usStateCensusData1991.ts",
+  "1999": "src/lib/countries/us/data/usStateCensusData1999.ts",
+  "2007": "src/lib/countries/us/data/usStateCensusData2007.ts",
+  "2019": "src/lib/countries/us/data/usStateCensusData.ts",
+  "2023": "src/lib/countries/us/data/usStateCensusData2023.ts",
 };
 
 type LeanRow = { economic: number; social: number; display: number };

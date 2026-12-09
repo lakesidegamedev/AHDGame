@@ -5,8 +5,8 @@ import {
   TR_REGION_CODES,
   isTurkeyRegion,
 } from "@/lib/countries/tr/data/trGeometry";
-import { trRegions } from "@/lib/seeds/tr/trRegions";
-import { trRegions1953 } from "@/lib/seeds/tr/trRegions1953";
+import { trRegions } from "@/lib/countries/tr/data/trRegions";
+import { trRegions1953 } from "@/lib/countries/tr/data/trRegions1953";
 
 describe("trGeometry", () => {
   it("codes exactly match the TR seed roster (both eras)", () => {

@@ -5,8 +5,8 @@ import {
   IT_REGION_CODES,
   isItalyRegion,
 } from "@/lib/countries/it/data/itGeometry";
-import { itRegions } from "@/lib/seeds/it/itRegions";
-import { itRegions1953 } from "@/lib/seeds/it/itRegions1953";
+import { itRegions } from "@/lib/countries/it/data/itRegions";
+import { itRegions1953 } from "@/lib/countries/it/data/itRegions1953";
 
 describe("itGeometry", () => {
   it("codes exactly match the IT seed roster (both eras)", () => {

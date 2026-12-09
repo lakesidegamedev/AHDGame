@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { deRegionCensusData } from "@/lib/countries/de/data/deRegionCensusData";
-import { deRegions } from "./deRegions";
+import { deRegions } from "../../countries/de/data/deRegions";
 
 describe("deRegionCensusData", () => {
   it("has one profile per Bundesland", () => {

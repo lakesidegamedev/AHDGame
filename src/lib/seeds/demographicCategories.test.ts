@@ -106,8 +106,8 @@ describe("1953 national aggregate lean (1952-vote calibration)", () => {
     // protect (this static aggregate also ignores turnout, which suppressed
     // the era's poor/Southern-Black D-leaning buckets).
     const { getEraPositions } = await import("./demographicCategories");
-    const { stateCensusData1953 } = await import("./stateCensusData1953");
-    const { states1979 } = await import("./reference/states1979");
+    const { stateCensusData1953 } = await import("../countries/us/data/usStateCensusData1953");
+    const { states1979 } = await import("../countries/us/data/usStates1979");
 
     const popByState = new Map<string, number>();
     for (const s of states1979) {

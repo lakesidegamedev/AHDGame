@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { brRegionCensusData } from "@/lib/countries/br/data/brRegionCensusData";
 import { brRegionCensusData1991 } from "@/lib/countries/br/data/brRegionCensusData1991";
-import { brRegions } from "./brRegions";
+import { brRegions } from "../../countries/br/data/brRegions";
 
 const DIMS = {
   ethnicity: ["branco", "pardo", "preto", "amarelo", "indigena"],

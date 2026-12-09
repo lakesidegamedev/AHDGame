@@ -4,14 +4,14 @@ import {
   groupConfigFromCountryModel,
   groupLeanGeneric,
 } from "./groupModelLeans";
-import { stateCensusData } from "@/lib/seeds/stateCensusData";
-import { stateCensusData1953 } from "@/lib/seeds/stateCensusData1953";
-import { stateCensusData1979 } from "@/lib/seeds/stateCensusData1979";
-import { stateCensusData1991 } from "@/lib/seeds/stateCensusData1991";
-import { stateCensusData1999 } from "@/lib/seeds/stateCensusData1999";
-import { stateCensusData2007 } from "@/lib/seeds/stateCensusData2007";
-import { stateCensusData2023 } from "@/lib/seeds/stateCensusData2023";
-import { stateCensusData2027 } from "@/lib/seeds/stateCensusData2027";
+import { stateCensusData } from "@/lib/countries/us/data/usStateCensusData";
+import { stateCensusData1953 } from "@/lib/countries/us/data/usStateCensusData1953";
+import { stateCensusData1979 } from "@/lib/countries/us/data/usStateCensusData1979";
+import { stateCensusData1991 } from "@/lib/countries/us/data/usStateCensusData1991";
+import { stateCensusData1999 } from "@/lib/countries/us/data/usStateCensusData1999";
+import { stateCensusData2007 } from "@/lib/countries/us/data/usStateCensusData2007";
+import { stateCensusData2023 } from "@/lib/countries/us/data/usStateCensusData2023";
+import { stateCensusData2027 } from "@/lib/countries/us/data/usStateCensusData2027";
 import { getCountryLayer1Model } from "@/lib/seeds/international";
 import type { Layer1Config } from "@/lib/seeds/stateDemographics";
 import type { EraId } from "@/lib/seeds/presetSelector";

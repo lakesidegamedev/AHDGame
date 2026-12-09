@@ -3,13 +3,13 @@ import { MongoClient, ObjectId, type Document } from "mongodb";
 import { expect, it } from "vitest";
 import { finalizeResetGameWorld } from "./finalizeResetGameWorld";
 import { selectPartyRosterForPreset } from "@/lib/seeds/ensureDefaultParties";
-import { frParties } from "@/lib/seeds/fr/frParties";
-import { itParties } from "@/lib/seeds/it/itParties";
-import { esParties } from "@/lib/seeds/es/esParties";
-import { seParties } from "@/lib/seeds/se/seParties";
-import { trParties } from "@/lib/seeds/tr/trParties";
+import { frParties } from "@/lib/countries/fr/data/frParties";
+import { itParties } from "@/lib/countries/it/data/itParties";
+import { esParties } from "@/lib/countries/es/data/esParties";
+import { seParties } from "@/lib/countries/se/data/seParties";
+import { trParties } from "@/lib/countries/tr/data/trParties";
 import { csParties } from "@/lib/countries/cs/data/csParties";
-import { ukParties } from "@/lib/seeds/uk/ukParties";
+import { ukParties } from "@/lib/countries/uk/data/ukParties";
 
 it.skipIf(process.env.AHD_PARTY_FINALIZER_REAL_MONGO !== "1")(
   "preserves selected fallback party identities through the real reset finalizer",

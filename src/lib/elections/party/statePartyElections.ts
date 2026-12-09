@@ -23,7 +23,7 @@ import {
 } from "@/lib/elections/defaultCycleAnchor";
 import { loadUsPoliticalStateIds } from "@/lib/elections/usPoliticalHome";
 import { TERRITORY_ADMISSIONS } from "@/lib/elections/statehoodAdmission";
-import { buildMajorPartyOrgsForState } from "@/lib/seeds/reference/statePartyOrg";
+import { buildMajorPartyOrgsForState } from "@/lib/countries/us/data/usStatePartyOrg";
 import { insertManyIgnoringDuplicateKey } from "@/lib/elections/duplicateKey";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { charactersCollection } from "@/lib/db/repositories/characters";
