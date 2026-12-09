@@ -238,7 +238,9 @@ export default function CommodityDetailClient({ initialData }: CommodityDetailCl
           </div>
         )}
         <DemandDriverBanner demandDriver={data.demandDriver} unit={data.unit} />
-        {data.commodity === "freight" && <FreightMarketExplainer />}
+        {data.commodity === "freight" && (
+          <FreightMarketExplainer funded={Boolean(data.worldMarket || data.fundedCountryBooks)} />
+        )}
         <CommodityChart
           history={data.history}
           basePrice={data.basePrice}

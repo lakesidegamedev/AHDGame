@@ -274,9 +274,16 @@ export async function getCommodityDetailData(
         _id: string;
         producerPriceMaxMove?: number;
         producerScarcityMaxMove?: number;
+        producerMarketLiveFromTurn?: number;
       }>(db).findOne(
         { _id: "default" },
-        { projection: { producerPriceMaxMove: 1, producerScarcityMaxMove: 1 } }
+        {
+          projection: {
+            producerPriceMaxMove: 1,
+            producerScarcityMaxMove: 1,
+            producerMarketLiveFromTurn: 1,
+          },
+        }
       ),
     ]);
     // Country views read the funded country book of the price row's turn when
@@ -743,7 +750,14 @@ export async function getCommodityDetailData(
       nonCorporateDemandShare =
         totalDemand > 0 ? Math.round((nonCorporateDemand / totalDemand) * 1000) / 10 : 0;
 
-      if (commodity === "freight") {
+      const isFundedWorld =
+        Boolean(worldMarket) ||
+        (typeof priceConfigDoc?.producerMarketLiveFromTurn === "number" &&
+          currentTurn >= priceConfigDoc.producerMarketLiveFromTurn);
+
+      // Legacy sourcing-network load is only active outside the funded producer
+      // market; on funded worlds freight clears on the country book shown above.
+      if (commodity === "freight" && !isFundedWorld) {
         const corporateOutputByState: Record<string, Record<string, number>> = {};
         const estimateSectors = realizedSectors.flatMap((sector) => {
           if (allowedStateIds && !allowedStateIds.has(sector.stateId)) return [];

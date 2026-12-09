@@ -153,17 +153,17 @@ describe("getCorporationSectorDetail", () => {
       toArray: vi.fn().mockResolvedValue([
         {
           commodity: "freight",
-          globalSupply: 75,
-          globalDemand: 50,
-          stateSupply: { CA: 75 },
-          stateDemand: { CA: 50 },
+          globalSupply: 75 * 24,
+          globalDemand: 50 * 24,
+          stateSupply: { CA: 75 * 24 },
+          stateDemand: { CA: 50 * 24 },
         },
       ]),
     });
     db.collection("sourcingNetworkLoad")
       .find()
       .toArray.mockResolvedValue([
-        { turn: 42, freightTeuByState: { CA: { bulk: 12, special: 3, grid: 0 } } },
+        { turn: 42, freightTeuByState: { CA: { bulk: 12 * 24, special: 3 * 24, grid: 0 } } },
       ]);
 
     const response = await getCorporationSectorDetail(
@@ -174,11 +174,91 @@ describe("getCorporationSectorDetail", () => {
 
     expect(response.status).toBe(200);
     expect(data.commodities.freightState).toEqual({
+      mode: "sourcing",
       observedLoad: 15,
       capacity: 75,
       turn: 42,
     });
     expect(db.collectionMocks.sourcingNetworkLoad.find).toHaveBeenCalledWith({});
+  });
+
+  it("returns reconciled per-turn funded state and national freight balances on funded worlds", async () => {
+    const corporationId = new ObjectId();
+    const sectorId = new ObjectId();
+    const ownerUserId = new ObjectId();
+    const { getAuthUser } = await import("@/lib/auth");
+    vi.mocked(getAuthUser).mockResolvedValueOnce({ userId: ownerUserId.toHexString() } as Awaited<
+      ReturnType<typeof getAuthUser>
+    >);
+    db.collectionMocks.corporations.findOne.mockResolvedValue({
+      _id: corporationId,
+      userId: ownerUserId,
+      sequentialId: 6,
+      name: "Pacific Hauling",
+      type: "logistics",
+      countryId: "US",
+      liquidCurrencyCode: "USD",
+    });
+    db.collectionMocks.corporateSectors.findOne.mockResolvedValue({
+      _id: sectorId,
+      corporationId,
+      stateId: "CA",
+      countryId: "US",
+      sectorType: "logistics",
+      strategyId: "standard",
+      revenue: 1_000_000,
+      producedUnits: 100,
+      soldUnits: 100,
+      operatingCapacityUnits: 120,
+      capitalStock: 120,
+    });
+    db.collection("gameState").findOne.mockResolvedValue({
+      _id: "current",
+      currentTurn: 534,
+      worldEpochId: "epoch-1",
+    });
+    db.collection("gameConfig").findOne.mockResolvedValue({
+      marketSystemMode: "plants",
+      producerMarketLiveFromTurn: 1,
+    });
+    db.collection("commodityPrices").find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([
+        {
+          commodity: "freight",
+          turn: 534,
+          globalSupply: 1_143_741,
+          globalDemand: 1_197_371,
+          stateSupply: { CA: 108_190.78 },
+          stateDemand: { CA: 33_184.59 },
+          nationalSupply: { US: 1_143_741 },
+          nationalDemand: { US: 1_197_371 },
+        },
+      ]),
+    });
+    db.collection("sourcingNetworkLoad")
+      .find()
+      .toArray.mockResolvedValue([
+        { turn: 534, freightTeuByState: { CA: { bulk: 162_286, special: 0, grid: 0 } } },
+      ]);
+    db.collectionMocks.sourcingNetworkLoad.find.mockClear();
+
+    const response = await getCorporationSectorDetail(
+      new Request(`http://localhost/api/corporations/6/sectors/${sectorId.toHexString()}`),
+      { params: Promise.resolve({ id: "6", sectorId: sectorId.toHexString() }) }
+    );
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.commodities.freightState).toEqual({
+      mode: "funded",
+      turn: 534,
+      stateSupply: 4_507.95,
+      stateDemand: 1_382.69,
+      countryId: "US",
+      countrySupply: 47_655.88,
+      countryDemand: 49_890.46,
+    });
+    expect(db.collectionMocks.sourcingNetworkLoad.find).not.toHaveBeenCalled();
   });
 
   it("lists advertising as an input once the world buys it on the funded turn", async () => {

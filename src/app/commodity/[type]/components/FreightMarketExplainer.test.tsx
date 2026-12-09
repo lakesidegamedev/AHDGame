@@ -17,4 +17,12 @@ describe("FreightMarketExplainer", () => {
       screen.getByText(/sector's sold percentage shows only the share captured/i)
     ).toBeTruthy();
   });
+
+  it("explains state-first clearing and national spillover on funded worlds", () => {
+    render(<FreightMarketExplainer funded />);
+
+    expect(screen.getByText(/local buyers filled in-state first/i)).toBeTruthy();
+    expect(screen.getByText(/spills into the national book/i)).toBeTruthy();
+    expect(screen.getByText(/total supply and demand per turn/i)).toBeTruthy();
+  });
 });

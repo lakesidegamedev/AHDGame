@@ -89,6 +89,17 @@ interface BookFields extends PricingFields {
   history: { supply: number; demand: number }[];
   syntheticDemandSources: { units: number; receivedUnits?: number }[];
   demandDriver: { sourceUnits?: number } | null;
+  freightNetwork?: {
+    turn: number | null;
+    states: Record<
+      string,
+      {
+        observedLoad: number;
+        capacity: number;
+        fullCapacityOneHopEstimate: number | null;
+      }
+    >;
+  };
 }
 
 /** The label every converted figure carries. */
@@ -121,8 +132,8 @@ function mapValues<T, U>(
 
 /**
  * A commodity page's data with every price-phase quantity per turn. Company
- * volumes, extraction capacity and freight network figures are already per
- * turn or on their own basis, and prices and ratios do not depend on the unit.
+ * volumes and extraction capacity are already per turn or on their own basis,
+ * and prices and ratios do not depend on the unit.
  */
 export function commodityDetailPerTurn<T extends BookFields>(detail: T): T {
   return {
@@ -180,6 +191,19 @@ export function commodityDetailPerTurn<T extends BookFields>(detail: T): T {
       detail.demandDriver && detail.demandDriver.sourceUnits != null
         ? { ...detail.demandDriver, sourceUnits: bookPerTurn(detail.demandDriver.sourceUnits) }
         : detail.demandDriver,
+    ...(detail.freightNetwork
+      ? {
+          freightNetwork: {
+            ...detail.freightNetwork,
+            states:
+              mapValues(detail.freightNetwork.states, (s) => ({
+                observedLoad: bookPerTurn(s.observedLoad),
+                capacity: bookPerTurn(s.capacity),
+                fullCapacityOneHopEstimate: bookPerTurn(s.fullCapacityOneHopEstimate),
+              })) ?? {},
+          },
+        }
+      : {}),
   } as T;
 }
 

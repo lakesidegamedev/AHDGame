@@ -23,11 +23,19 @@ const basePlants = {
 } as unknown as PlantsData;
 
 describe("StateFreightCard", () => {
-  it("shows needed vs available capacity, congestion pill, and one-hop TEU footprint", () => {
+  it("shows reconciled per-turn state and national balances on funded worlds without legacy blocking copy", () => {
     render(
       <StateFreightCard
         stateName="California"
-        freightState={{ observedLoad: 134_037, capacity: 89_359, turn: 529 }}
+        freightState={{
+          mode: "funded",
+          turn: 534,
+          stateSupply: 4_507.95,
+          stateDemand: 1_382.69,
+          countryId: "US",
+          countrySupply: 47_655.88,
+          countryDemand: 49_890.46,
+        }}
         plants={basePlants}
         marketSupplies={[
           {
@@ -36,7 +44,73 @@ describe("StateFreightCard", () => {
             icon: "CO",
             colors: "",
             unit: "units",
-            units: 1_500,
+            units: 36_000,
+            rate: 1,
+            basePrice: 1,
+            globalPrice: 1,
+            nationalPrice: 1,
+            regionalPrice: 1,
+            marketPrice: 1,
+            weight: 100,
+            priceImpact: 0,
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getByText("State freight")).toBeTruthy();
+    expect(screen.getByText("Surplus locally")).toBeTruthy();
+    expect(screen.getByText("California (T534)")).toBeTruthy();
+    // Displayed rows reconcile: 4,508 - 1,383 = +3,125 TEU/turn.
+    expect(screen.getByText("4,508")).toBeTruthy();
+    expect(screen.getByText("1,383")).toBeTruthy();
+    expect(screen.getByText("+3,125 TEU/turn")).toBeTruthy();
+    expect(screen.getByText("National book (US)")).toBeTruthy();
+    expect(screen.getByText("-2.2K TEU/turn")).toBeTruthy();
+    expect(screen.getByText(/47,656 supply \/ 49,890 demand TEU\/turn/)).toBeTruthy();
+    expect(screen.getByText(/sells into the tight US national book/)).toBeTruthy();
+    expect(screen.queryByText(/Blocked/)).toBeNull();
+    expect(screen.queryByText(/1-hop/)).toBeNull();
+  });
+
+  it("shows local shortage state on funded worlds when state demand exceeds state supply", () => {
+    render(
+      <StateFreightCard
+        stateName="Texas"
+        freightState={{
+          mode: "funded",
+          turn: 534,
+          stateSupply: 2_600,
+          stateDemand: 27_900,
+          countryId: "US",
+          countrySupply: 48_600,
+          countryDemand: 45_300,
+        }}
+        plants={basePlants}
+        marketSupplies={[]}
+      />
+    );
+
+    expect(screen.getByText("State short")).toBeTruthy();
+    expect(screen.getByText("-25,300 TEU/turn")).toBeTruthy();
+    expect(screen.getByText(/exceeds local supply/)).toBeTruthy();
+  });
+
+  it("shows per-turn needed vs available capacity, congestion pill, and one-hop TEU/turn footprint on legacy sourcing worlds", () => {
+    render(
+      <StateFreightCard
+        stateName="California"
+        freightState={{ mode: "sourcing", observedLoad: 5_585, capacity: 3_723, turn: 529 }}
+        plants={basePlants}
+        marketSupplies={[
+          {
+            commodity: "coal",
+            label: "Coal",
+            icon: "CO",
+            colors: "",
+            unit: "units",
+            // 36,000 daily coal units -> 1,500 per turn -> 80 TEU/turn at 2,000/1,500 capacity.
+            units: 36_000,
             rate: 1,
             basePrice: 1,
             globalPrice: 1,
@@ -52,17 +126,18 @@ describe("StateFreightCard", () => {
 
     expect(screen.getByText("State freight")).toBeTruthy();
     expect(screen.getByText("150%")).toBeTruthy();
-    expect(screen.getByText("134,037")).toBeTruthy();
-    expect(screen.getByText("89,359")).toBeTruthy();
-    expect(screen.getByText(/Congested/)).toBeTruthy();
-    expect(screen.getByText(/~80 TEU\/day \(1-hop\)/)).toBeTruthy();
+    expect(screen.getByText("5,585")).toBeTruthy();
+    expect(screen.getByText("3,723")).toBeTruthy();
+    expect(screen.getAllByText("TEU/turn")).toHaveLength(2);
+    expect(screen.getByText(/Blocked 150%/)).toBeTruthy();
+    expect(screen.getByText(/~80 TEU\/turn \(1-hop\)/)).toBeTruthy();
   });
 
-  it("shows wire/pipe label for zero-freight service sectors", () => {
+  it("shows wire/pipe label for zero-freight service sectors on legacy sourcing worlds", () => {
     render(
       <StateFreightCard
         stateName="California"
-        freightState={{ observedLoad: 40_000, capacity: 80_000, turn: 530 }}
+        freightState={{ mode: "sourcing", observedLoad: 1_667, capacity: 3_333, turn: 530 }}
         plants={basePlants}
         marketSupplies={[
           {
@@ -71,7 +146,7 @@ describe("StateFreightCard", () => {
             icon: "CS",
             colors: "",
             unit: "eng",
-            units: 1_500,
+            units: 36_000,
             rate: 1,
             basePrice: 1,
             globalPrice: 1,
