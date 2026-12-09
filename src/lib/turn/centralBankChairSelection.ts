@@ -460,11 +460,12 @@ export async function processCentralBankChairSelection(
         if (outcome.vacancy) result.vacanciesRemaining++;
         else if (outcome.isPoliticalPick) result.politicalPicks++;
         else result.economicPicks++;
-        console.log(
-          `[CentralBankChairSelection] ${countryId}: appointment for ${pending.characterName} lapsed after ${CHAIR_ACCEPTANCE_WINDOW_TURNS} turns; ${
-            outcome.vacancy ? "left vacant" : "re-selected"
-          }`
-        );
+        logger.info("CentralBankChairSelection", "Pending appointment lapsed", {
+          countryId,
+          characterName: pending.characterName,
+          acceptanceWindowTurns: CHAIR_ACCEPTANCE_WINDOW_TURNS,
+          vacancy: outcome.vacancy,
+        });
       }
       continue;
     }
@@ -540,9 +541,10 @@ export async function processCentralBankChairSelection(
     await persistPendingProposal(db, bank, proposal, gameNow, countryId, scope.intorgId);
     await captureOutgoingCentralBankChair(db, bank, countryId, currentTurn);
 
-    console.log(
-      `[CentralBankChairSelection] ${countryId}: pending ${picked.candidate.characterName} (nomination pool)`
-    );
+    logger.info("CentralBankChairSelection", "Pending appointment from nomination pool", {
+      countryId,
+      characterName: picked.candidate.characterName,
+    });
   }
 
   return result;

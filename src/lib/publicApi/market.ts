@@ -8,8 +8,9 @@ import type { CountryId } from "@/lib/constants/countries";
 import { fetchExchangeRateMap, getRateDoc, toInternalAmount } from "@/lib/world/forex";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
+import { runtimeConfig } from "@/lib/config/runtime";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://ahousedividedgame.com";
+const BASE_URL = runtimeConfig.publicBaseUrlOrDefault();
 
 /** Campaign balance with a legacy-`funds` fallback (matches the displayed value). */
 function effectiveFunds(c: Character): number {

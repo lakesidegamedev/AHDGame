@@ -26,8 +26,9 @@ import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParti
 import { billsCollection } from "@/lib/db/repositories/bills";
 import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameStates";
 import { stockExchangeSnapshotsCollection } from "@/lib/db/repositories/stockExchangeSnapshots";
+import { runtimeConfig } from "@/lib/config/runtime";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://ahousedividedgame.com";
+const BASE_URL = runtimeConfig.publicBaseUrlOrDefault();
 const HISTORY_CAP = 12;
 
 type ActivityBill = Omit<Bill, "status"> & {

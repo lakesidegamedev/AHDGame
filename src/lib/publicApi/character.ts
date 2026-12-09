@@ -24,8 +24,9 @@ import { achievementsCollection } from "@/lib/db/repositories/achievements";
 import { characterAchievementsCollection } from "@/lib/db/repositories/characterAchievements";
 import { earnedAsName } from "@/lib/achievements/earnedAs";
 import { investorRankingSnapshotsCollection } from "@/lib/db/repositories/investorRankingSnapshots";
+import { runtimeConfig } from "@/lib/config/runtime";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://ahousedividedgame.com";
+const BASE_URL = runtimeConfig.publicBaseUrlOrDefault();
 
 export interface PublicCharacter {
   id: string;

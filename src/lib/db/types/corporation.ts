@@ -328,6 +328,31 @@ export interface CorporationResolution {
   snapshotShares: Record<string, number>;
 }
 
+export interface QuarterlyReport {
+  id: string;
+  period: string;
+  publishedTurn: number;
+  publishedAt: Date;
+  publishedBy: string;
+  title: string;
+  summary: string;
+  revenue: number;
+  totalCosts: number;
+  netIncome: number;
+  liquidCapital: number;
+  totalAssets: number;
+  totalLiabilities: number;
+  equity: number;
+  sharePrice: number;
+  marketCap: number;
+  dividendRate: number;
+  dividendsPaid: number;
+  headcount: number;
+  highlights: string[];
+  risks: string[];
+  outlook: string;
+}
+
 export interface Corporation {
   /** Advisory shareholder resolutions; one open per corporation per quarter. */
   resolutions?: CorporationResolution[];
@@ -468,6 +493,8 @@ export interface Corporation {
   }>;
   /** Public media editorial position. Missing means neutral for legacy worlds. */
   editorialStance?: { economic: number; social: number };
+  /** CEO-published quarterly reports. */
+  quarterlyReports?: QuarterlyReport[];
   /** Funded sale proceeds held here until delivered to the matching charter or insurer. */
   bankTreasuryEscrows?: Record<
     string,
@@ -1105,6 +1132,7 @@ export interface Corporation {
     yesVotes: number;
     noVotes: number;
     abstentions: number;
+    rate?: number;
     resolvedTurn?: number;
   }>;
 

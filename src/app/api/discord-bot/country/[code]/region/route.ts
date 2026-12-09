@@ -9,8 +9,9 @@ import { officeLabel } from "@/lib/api/discordBotLabels";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
+import { runtimeConfig } from "@/lib/config/runtime";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://ahousedividedgame.com";
+const BASE_URL = runtimeConfig.publicBaseUrlOrDefault();
 
 // GET /api/discord-bot/country/[code]/region — Returns region/state info and current officials for the given country and region code.
 // Auth: requireAdminOrApiKey

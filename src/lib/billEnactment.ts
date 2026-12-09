@@ -97,6 +97,7 @@ import { legislationTypesCollection } from "@/lib/db/repositories/legislationTyp
 
 import { statePoliciesCollection } from "@/lib/db/repositories/statePolicies";
 import { governorExecutiveOrdersCollection } from "@/lib/db/repositories/governorExecutiveOrders";
+import { runtimeConfig } from "@/lib/config/runtime";
 
 type EnactableBill = Pick<
   Bill | StateBill,
@@ -602,7 +603,7 @@ export async function onBillEnacted(
     : undefined;
 
   // Build URL: national bills deep-link to shared bill page; subnational → state legislature hub
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://ahousedividedgame.com";
+  const baseUrl = runtimeConfig.publicBaseUrlOrDefault();
   const billUrl =
     nationalScopeCountry != null
       ? `${baseUrl}/congress/bills/${bill._id.toString()}`

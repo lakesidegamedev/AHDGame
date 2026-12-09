@@ -30,8 +30,9 @@ import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 import { playerEndorsementsCollection } from "@/lib/db/repositories/playerEndorsements";
 import { nppEndorsementsCollection } from "@/lib/db/repositories/nppEndorsements";
 import { primarySnapshotsCollection } from "@/lib/db/repositories/primarySnapshots";
+import { runtimeConfig } from "@/lib/config/runtime";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://ahousedividedgame.com";
+const BASE_URL = runtimeConfig.publicBaseUrlOrDefault();
 
 // GET /api/discord-bot/race — Returns detailed election race data including candidates, vote tallies, and phase information.
 // Auth: requireAdminOrApiKey
