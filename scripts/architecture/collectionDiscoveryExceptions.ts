@@ -257,14 +257,6 @@ export const LEGACY_DYNAMIC_COLLECTION_SITES: readonly LegacyDynamicCollectionSi
       "Reviewed acquisition legs pin the saved wallet currency and reject pending withholding and payables. The selector still targets only characters, imperialCharacters or corporations and inherits actor reset coverage. Typed collection handle replaces double cast with unchanged scope.",
   },
   {
-    file: "src/lib/corporations/commands/acquisitions/acquisitionSettlement.ts",
-    owner: "reconcileLandedLegs",
-    argument: "leg.collection",
-    scopeHash: "8cb1788acd11977d65439396a6d1d7c1cd72d502a7075271bbd5bc1bca881124",
-    count: 1,
-    reason: "The persisted transaction or recovery record carries its destination collection.",
-  },
-  {
     file: "src/lib/countries/jp/elections/shugiinFilingIndexes.ts",
     owner: "<anonymous-function>",
     argument: "collection",

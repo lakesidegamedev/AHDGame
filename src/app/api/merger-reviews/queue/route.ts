@@ -100,7 +100,9 @@ async function handleGET() {
         ? await getMechanicalLawLevel(db, authority.countryId as CountryId, "competition")
         : await getEnactedLevel(db, authority.countryId as LawCountryId, lawId);
     const enforcementLive = thresholdForLevel(level) != null;
-    if (!enforcementLive && pendingDocs.length === 0) return NextResponse.json({ applies: false });
+    const hasOverturnableBlock = decidedDocs.some((review) => review.status === "blocked");
+    if (!enforcementLive && pendingDocs.length === 0 && !hasOverturnableBlock)
+      return NextResponse.json({ applies: false });
 
     const toSummary = (review: MergerReview): MergerReviewSummary => ({
       id: review._id.toString(),
@@ -113,6 +115,7 @@ async function handleGET() {
       thresholdPercent: review.thresholdPercent,
       ...(review.reason ? { reason: review.reason } : {}),
       status: review.status,
+      ...(review.resolvedBy ? { resolvedBy: review.resolvedBy } : {}),
       openedAtTurn: review.openedAtTurn,
       decideByTurn: review.decideByTurn,
       defaultDecision: autoResolveDecision(review.combinedSharePercent, review.thresholdPercent),
