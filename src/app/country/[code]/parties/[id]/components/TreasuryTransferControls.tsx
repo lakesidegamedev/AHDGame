@@ -36,13 +36,43 @@ export function TreasuryTransferControls({
 }: TreasuryTransferControlsProps) {
   const countryConfig = getCountryClientConfig(countryId as CountryId);
 
+  const [fetchedRegions, setFetchedRegions] = useState<{
+    countryId: string;
+    rows: [string, string][];
+  } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch(
+          `/api/country/${encodeURIComponent(countryId.toLowerCase())}/states`
+        );
+        if (!res.ok) return;
+        const data = (await res.json()) as { states?: Array<{ id: string; name: string }> };
+        if (cancelled || !Array.isArray(data.states) || data.states.length === 0) return;
+        setFetchedRegions({
+          countryId,
+          rows: data.states.map((s) => [s.id, s.name]),
+        });
+      } catch {
+        // Fall back to static targets when available.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [countryId]);
+
   const regions = useMemo(
     () =>
       sortByRegionLabel(
-        getNationalPartyTransferTargets(countryId as CountryId),
+        fetchedRegions?.countryId === countryId
+          ? fetchedRegions.rows
+          : getNationalPartyTransferTargets(countryId as CountryId),
         ([, name]) => name
       ),
-    [countryId]
+    [countryId, fetchedRegions]
   );
 
   const regionLabel = countryConfig.regionLabel.toLowerCase();
