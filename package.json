@@ -201,6 +201,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/topojson-server": "^3.0.4",
+    "@typescript/native-preview": "7.0.0-dev.20260707.2",
     "@vitest/coverage-v8": "^5.1.1",
     "braces": "file:vendor/braces-depth-guard-3.0.3-ahd.1.tgz",
     "chrome-launcher": "^1.2.3",

@@ -1,32 +1,59 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { writeTypecheckConfigs } from "./typecheckPartition.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "../..");
 const tscBin = path.join(repoRoot, "node_modules/typescript/bin/tsc");
+const tsgoBin = path.join(repoRoot, "node_modules/@typescript/native-preview/bin/tsgo");
 
 const args = process.argv.slice(2);
 const clean = args.includes("--clean");
 const serial = args.includes("--serial");
 const force = args.includes("--force");
+const useLegacyTsc = args.includes("--tsc");
 const forwardedArgs = args.filter(
-  (arg) => arg !== "--clean" && arg !== "--serial" && arg !== "--force"
+  (arg) => arg !== "--clean" && arg !== "--serial" && arg !== "--force" && arg !== "--tsc"
 );
 
 const cacheDir = path.join(repoRoot, ".cache/typecheck");
-if (clean) {
-  fs.rmSync(cacheDir, { recursive: true, force: true });
-}
-
-const { partition, configPaths } = writeTypecheckConfigs(repoRoot);
-
 const fileHashesPath = path.join(cacheDir, "file-hashes.json");
 const stampsPath = path.join(cacheDir, "stamps.json");
+
+export function canRunTsgo(binPath = tsgoBin) {
+  // The launcher can exist even when npm omitted its optional native package.
+  if (!fs.existsSync(binPath)) return false;
+  return (
+    spawnSync(process.execPath, [binPath, "--version"], {
+      stdio: "ignore",
+      timeout: 5000,
+      windowsHide: true,
+    }).status === 0
+  );
+}
+
+export function resolveTypecheckEngine(options = {}) {
+  const { forceTscFlag = false, envEngine = process.env.AHD_TYPECHECK_ENGINE, hasTsgo } = options;
+  if (forceTscFlag || envEngine === "tsc" || !(hasTsgo ?? canRunTsgo())) {
+    return "tsc";
+  }
+  return "tsgo";
+}
+
+/**
+ * Decide whether the on-disk typecheck cache must be discarded before this run.
+ * A cache written by an older version of this script carries no `engine` field,
+ * so a missing value is treated as a mismatch rather than as a match. Otherwise
+ * stamps produced by `tsc` would be trusted by a `tsgo` run (and the reverse).
+ */
+export function shouldResetCache({ clean = false, stampsEngine, engine }) {
+  if (clean) return true;
+  return stampsEngine !== engine;
+}
 
 function loadJson(filePath) {
   if (!fs.existsSync(filePath)) return {};
@@ -38,8 +65,8 @@ function loadJson(filePath) {
   }
 }
 
-const prevFileHashes = loadJson(fileHashesPath);
-const nextFileHashes = { ...prevFileHashes };
+const nextFileHashes = {};
+let prevFileHashes = {};
 
 function getFileSha256(relPath) {
   const absPath = path.join(repoRoot, relPath);
@@ -99,15 +126,20 @@ function buildNodeOptions(heapMb) {
   return existing ? `${existing} --max-old-space-size=${heapMb}` : `--max-old-space-size=${heapMb}`;
 }
 
-function runTsc(label, configPath, heapMb) {
+function runCompiler(engine, label, configPath, heapMb) {
   return new Promise((resolve) => {
     const start = Date.now();
-    const child = spawn(process.execPath, [tscBin, "-p", configPath, ...forwardedArgs], {
+    const binPath = engine === "tsgo" ? tsgoBin : tscBin;
+    const env =
+      engine === "tsgo"
+        ? { ...process.env }
+        : {
+            ...process.env,
+            NODE_OPTIONS: buildNodeOptions(heapMb),
+          };
+    const child = spawn(process.execPath, [binPath, "-p", configPath, ...forwardedArgs], {
       cwd: repoRoot,
-      env: {
-        ...process.env,
-        NODE_OPTIONS: buildNodeOptions(heapMb),
-      },
+      env,
       stdio: ["ignore", "pipe", "pipe"],
     });
 
@@ -149,26 +181,44 @@ function printResult(result) {
   }
 }
 
-function computeTier2Concurrency() {
-  if (serial) return 1;
-  const override = Number(process.env.TYPECHECK_CONCURRENCY);
+/**
+ * Compute tier-2 partition worker count based on compiler engine and host resources.
+ * `tsgo` saturates cores internally, so keeping concurrency=1 below 32 GiB RAM caps
+ * peak RSS around ~4.1-5.0 GiB without giving up CPU parallelism.
+ */
+export function computeTier2Concurrency(options = {}) {
+  const {
+    engine = "tsgo",
+    serialFlag = serial,
+    envConcurrency = process.env.TYPECHECK_CONCURRENCY,
+    totalMemBytes = os.totalmem(),
+    cpuCount = os.cpus().length,
+  } = options;
+  if (serialFlag) return 1;
+  const override = Number(envConcurrency);
   if (Number.isInteger(override) && override > 0) return override;
-  const memGb = os.totalmem() / 1024 ** 3;
-  const cpuCap = Math.max(1, os.cpus().length - 1);
+  const memGb = totalMemBytes / 1024 ** 3;
+  if (engine === "tsgo") {
+    if (memGb < 32) return 1;
+    return Math.max(1, Math.min(2, Math.floor((memGb - 8) / 5)));
+  }
+  const cpuCap = Math.max(1, cpuCount - 1);
   const memCap = Math.max(1, Math.floor((memGb - 2) / 3.5));
   return Math.max(1, Math.min(4, cpuCap, memCap));
 }
 
-async function runPool(jobs, concurrency, onEachDone) {
+export async function runPool(jobs, concurrency, onEachDone) {
   let nextIdx = 0;
+  let failed = false;
   const results = new Array(jobs.length);
 
   async function worker() {
-    while (nextIdx < jobs.length) {
+    while (!failed && nextIdx < jobs.length) {
       const idx = nextIdx;
       nextIdx += 1;
       const job = jobs[idx];
       const result = await job.run();
+      if (result.code !== 0) failed = true;
       results[idx] = { job, result };
       await onEachDone(job, result);
     }
@@ -180,7 +230,20 @@ async function runPool(jobs, concurrency, onEachDone) {
 }
 
 async function main() {
-  const stamps = loadJson(stampsPath);
+  const engine = resolveTypecheckEngine({ forceTscFlag: useLegacyTsc });
+  // Always name the engine: a silent fallback to tsc and a real tsgo run look
+  // identical in the log otherwise, so a regression in the fast path is invisible.
+  process.stdout.write(`[typecheck] engine=${engine}\n`);
+  let stamps = clean ? {} : loadJson(stampsPath);
+  if (shouldResetCache({ clean, stampsEngine: stamps.engine, engine })) {
+    fs.rmSync(cacheDir, { recursive: true, force: true });
+    stamps = {};
+  }
+  prevFileHashes = loadJson(fileHashesPath);
+  Object.assign(nextFileHashes, prevFileHashes);
+  stamps.engine = engine;
+
+  const { partition, configPaths } = writeTypecheckConfigs(repoRoot);
   const useStamps = !force && forwardedArgs.length === 0;
 
   const baseFiles = [
@@ -214,7 +277,7 @@ async function main() {
     // never leaves stale declarations on disk behind an older hash.
     delete stamps.lib;
     saveState(stamps);
-    const libResult = await runTsc("lib", configPaths["tsconfig.lib.json"], 6144);
+    const libResult = await runCompiler(engine, "lib", configPaths["tsconfig.lib.json"], 6144);
     printResult(libResult);
     if (libResult.code !== 0) {
       saveState(stamps);
@@ -284,7 +347,7 @@ async function main() {
     } else {
       pendingJobs.push({
         spec,
-        run: () => runTsc(spec.name, spec.configPath, 6144),
+        run: () => runCompiler(engine, spec.name, spec.configPath, 6144),
       });
     }
   }
@@ -294,7 +357,7 @@ async function main() {
     return;
   }
 
-  const concurrency = computeTier2Concurrency();
+  const concurrency = computeTier2Concurrency({ engine });
   const outcomes = await runPool(pendingJobs, concurrency, async (job, result) => {
     printResult(result);
     if (result.code === 0) {
@@ -304,13 +367,18 @@ async function main() {
   });
 
   saveState(stamps);
-  const failed = outcomes.find((entry) => entry.result.code !== 0);
-  if (failed) {
-    process.exit(failed.result.code);
+  const failedOutcome = outcomes.find((entry) => entry && entry.result.code !== 0);
+  if (failedOutcome) {
+    process.exit(failedOutcome.result.code);
   }
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+const isMainEntry =
+  process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+
+if (isMainEntry) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}
