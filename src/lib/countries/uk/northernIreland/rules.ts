@@ -5,7 +5,7 @@
  */
 import type { LivingConflictState } from "@/lib/livingConflict/types";
 import type { PoliticalMetricId } from "@/lib/politicalMetrics/types";
-import type { UKDevolutionState } from "../devolution/rules";
+import { usesUKDevolution, type UKDevolutionState } from "../devolution/rules";
 
 export const NI_SECURITY_SPENDING_KEY = "northernIrelandSecurity";
 export type NorthernIrelandPosture = "unsettled" | "power_sharing" | "suspended";
@@ -59,8 +59,7 @@ export function northernIrelandPoliticalEffects(
 }
 
 export function northernIrelandRegion(countryId: string, regionId: string): boolean {
-  // eslint-disable-next-line local/no-country-literals -- this country-owned rule identifies the bilateral Northern Ireland settlement
-  return countryId === "UK" && regionId === "NIR";
+  return usesUKDevolution(countryId) && regionId === "NIR";
 }
 
 /** Preserve other regions and election anchors; restoration starts a new valid cycle. */

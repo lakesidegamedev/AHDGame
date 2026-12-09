@@ -4,20 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Feature, FeatureCollection, Geometry } from "geojson";
 import { fetchMapJson, reportMapLoadFailure } from "@/lib/maps/mapLoad";
 
-interface D3GeoProjection {
-  fitSize(size: [number, number], object: unknown): D3GeoProjection;
-}
-
-interface D3GeoPath {
-  (feature: unknown): string | null;
-  centroid(feature: unknown): [number, number];
-}
-
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const d3Geo = require("d3-geo") as {
-  geoMercator: () => D3GeoProjection;
-  geoPath: (projection: D3GeoProjection) => D3GeoPath;
-};
+import { geoMercator, geoPath, type GeoProjection } from "d3-geo";
 
 export interface RegionMapData {
   color: string;
@@ -63,7 +50,7 @@ function collectCoords(coords: unknown, out: [number, number][]): void {
 
 function labelCenter(
   feature: Feature,
-  proj: D3GeoProjection,
+  proj: GeoProjection,
   fallback: [number, number]
 ): [number, number] {
   const geom = feature.geometry;
@@ -132,8 +119,8 @@ export function RegionMapPaths({
     if (!geo?.features?.length) return [];
     const features = geo.features.map((f) => ({ id: getFeatureId(f), feature: f }));
     const fc: FeatureCollection = { type: "FeatureCollection", features: geo.features };
-    const projection = d3Geo.geoMercator().fitSize([width, height], fc);
-    const path = d3Geo.geoPath(projection);
+    const projection = geoMercator().fitSize([width, height], fc);
+    const path = geoPath(projection);
     const fallback: [number, number] = [width / 2, height / 2];
     const out: Shape[] = [];
     for (const { id, feature } of features) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
@@ -23,10 +23,8 @@ interface LocMeResponse {
 export function LocWalletStrip({ countryId }: { countryId: CountryId }) {
   const { formatAmount } = useCurrency();
   const [data, setData] = useState<LocMeResponse | null>(null);
-  const [loading, setLoading] = useState(true);
 
-  const load = useCallback(() => {
-    setLoading(true);
+  useEffect(() => {
     void fetch("/api/character/loc")
       .then(async (r) => {
         if (!r.ok) {
@@ -36,15 +34,10 @@ export function LocWalletStrip({ countryId }: { countryId: CountryId }) {
         const j = (await r.json()) as LocMeResponse;
         setData(j);
       })
-      .catch(() => setData(null))
-      .finally(() => setLoading(false));
+      .catch(() => setData(null));
   }, []);
 
-  useEffect(() => {
-    void load(); // eslint-disable-line react-hooks/set-state-in-effect -- initial fetch
-  }, [load]);
-
-  if (loading || !data) return null;
+  if (!data) return null;
 
   const ccy = COUNTRY_CURRENCY_MAP[countryId];
   const href = `${centralBankUrl(countryId)}?tab=loc`;

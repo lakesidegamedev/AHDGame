@@ -7,7 +7,7 @@ import { defconColor } from "./defcon";
 import { fmtN } from "./orgForces";
 import { useTranslations } from "next-intl";
 
-const mono = "'IBM Plex Mono',monospace";
+const mono = "var(--font-cold-war-mono, monospace)";
 const headingFont = "var(--font-geist-sans),system-ui,sans-serif";
 
 const BAND_COLOR: Record<TensionBand, string> = {
