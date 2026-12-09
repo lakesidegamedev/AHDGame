@@ -20,6 +20,17 @@ export async function seedIndexFundIndexes(db: Db, log: (msg: string) => void) {
     { name: "indexFundCommands_viewer_subscriptions", background: true },
     log
   );
+  // Settlement takes a bounded batch of the oldest queued subscriptions per fund.
+  await ensureIndex(
+    db,
+    "indexFundCommands",
+    { "subscription.fundId": 1, createdAt: 1, _id: 1 },
+    {
+      name: "indexFundCommands_queued_fund_createdAt",
+      partialFilterExpression: { "subscription.status": "queued" },
+    },
+    log
+  );
 
   // Fund detail pages and API routes look funds up by slug
   await ensureIndex(
