@@ -1,5 +1,49 @@
 /** New world collections need a bootstrap index plan or a reviewed primary-key policy. */
 export const PRIMARY_KEY_INDEX_POLICIES: Readonly<Record<string, string>> = {
+  cppccChairElections: "One chair election singleton, read and updated by the current _id.",
+  federationArchivedPoliticalRows:
+    "Append-only political archives use application, source collection and original row in _id. There are no application readers.",
+  federationArchivedPublicCorporations:
+    "Corporation snapshots are written and read by the application/corporation _id, with an application guard.",
+  federationCustodyRecords:
+    "Custody assignments are inserted by application/asset _id. There are no application readers.",
+  federationFacilityPaymentTurns:
+    "Each facility payment receipt is inserted and replayed by its application/turn _id.",
+  federationPrivateFirmHolds:
+    "Headquarters relocation reads and updates firm holds by application/corporation _id; conversion guards apply to that row.",
+  federationPublicCorporationRebases:
+    "Rebase receipts are inserted by application/corporation _id. There are no application readers.",
+  federationPublicationPreparations:
+    "The publication summary is upserted and recovered by application _id; prepared status is a guard on that row.",
+  federationRelocations:
+    "Individual relocations are read and written by application/subject _id, and publication verifies the exact ids it wrote.",
+  federationResidentHolds:
+    "Home selection reads and updates resident holds by application/character _id.",
+  federationSettlementIntents:
+    "Each staged intent is read and upserted by the settlement revision _id. Status guards apply to that row.",
+  hu1991AssemblyOfficeArchives:
+    "Departing officials are archived with receipt/official _ids and list replacements archive by replacement receipt. There are no application readers.",
+  hu1994ElectoralProposals:
+    "One threshold proposal is read and updated by fixed _id, with status and revision guards.",
+  hu2011AssemblyOfficeArchives:
+    "Departing officials are archived with receipt/official _ids. There are no application readers.",
+  hu2011ElectoralProposals:
+    "One electoral system proposal is read and updated by fixed _id, with status and revision guards.",
+  npcscChairElections: "One chair election singleton, read and updated by the current _id.",
+  resetLawEnactmentReceipts:
+    "Law enactment inserts and replays one receipt by its deterministic bill receipt _id.",
+  ro1992ElectoralProposals:
+    "One parliament proposal is read and updated by fixed _id, with status and revision guards.",
+  russianAssemblyOfficeArchives:
+    "Departing officials are archived with seating/official _ids. There are no application readers.",
+  russianCouncilCompositionSeatings:
+    "Seatings are inserted by receipt _id and read through the current mandate's receipt _id.",
+  russianDumaConvocations:
+    "Each convocation is written and read by the root cohort encoded in its _id.",
+  russianDumaLawProposals:
+    "One Duma electoral law proposal is read and updated by fixed _id, with status and revision guards.",
+  russianDumaRepeatOpenings:
+    "Repeat openings are inserted and read by root cohort/generation _id; resolution batches the exact opening ids.",
   depositInsuranceFunds:
     "One fund per currency, loaded by currency _id or a bounded batch of currency ids.",
   investorRankingSnapshots: "One global ranking is overwritten and read by the global _id.",

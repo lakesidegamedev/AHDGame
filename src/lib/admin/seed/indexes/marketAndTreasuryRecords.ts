@@ -44,6 +44,36 @@ const MARKET_AND_TREASURY_RECORDS_INDEXES: readonly {
       partialFilterExpression: { recoveryPending: true },
     },
   },
+  // The country register and a corporation's acquisitions are ordered newest first.
+  {
+    collection: "nationalizationLedger",
+    key: { countryId: 1, turn: -1, createdAt: -1 },
+    options: { name: "nationalizationLedger_country_turn_createdAt", background: true },
+  },
+  {
+    collection: "nationalizationLedger",
+    key: { nationalCorporationId: 1, kind: 1, turn: -1, createdAt: -1 },
+    options: { name: "nationalizationLedger_corporation_kind_turn_createdAt", background: true },
+  },
+  // Compensation looks up sector and whole-corporation takings separately.
+  {
+    collection: "nationalizationLedger",
+    key: { countryId: 1, sectorTypes: 1 },
+    options: {
+      name: "nationalizationLedger_country_sector_taking",
+      background: true,
+      partialFilterExpression: { kind: "nationalize_sector" },
+    },
+  },
+  {
+    collection: "nationalizationLedger",
+    key: { countryId: 1, formerCorpName: 1 },
+    options: {
+      name: "nationalizationLedger_country_corporation_taking",
+      background: true,
+      partialFilterExpression: { kind: "nationalize_whole" },
+    },
+  },
   // Contribution settlement and public finance read funds by organization.
   {
     collection: "organizationFunds",
