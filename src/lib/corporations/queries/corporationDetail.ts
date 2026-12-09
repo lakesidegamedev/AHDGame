@@ -67,6 +67,7 @@ import { buildShareholderList, loadShareholderContext } from "./corporationDetai
 import { buildPhysicalPnl } from "./corporationDetail/physicalPnl";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 import { unplacedIpoShares } from "@/lib/corporations/rules/dividendShares";
+import { nextBoardElectionTurn } from "@/lib/corporations/board/electionSchedule";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { shareOrdersCollection } from "@/lib/db/repositories/shareOrders";
 import { shareListingsCollection } from "@/lib/db/repositories/shareListings";
@@ -433,6 +434,7 @@ export async function loadCorporationDetailView(args: {
       superShareMultiplier: corporation.superShareMultiplier ?? undefined,
       superSharesAdoptedAtTurn: corporation.superSharesAdoptedAtTurn ?? undefined,
       dividendRate: corporation.dividendRate ?? 0,
+      nextBoardElectionTurn: nextBoardElectionTurn(corporation.boardOfDirectors),
       lastDividendChange: corporation.lastDividendChange ?? null,
       lastShareIssuance: corporation.lastShareIssuance ?? null,
       shareBuybackMode: corporation.shareBuybackMode ?? "instant",

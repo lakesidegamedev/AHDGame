@@ -10,6 +10,7 @@ import { useCorpLedger } from "../ledger/LedgerContext";
 import { ProportionBar } from "../ledger/ProportionBar";
 import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
 import { FILL_BAND_TEXT, fillBandSentence, fillBandShort, formatFillPercent } from "../fillBand";
+import { Tooltip } from "@/components/ui";
 
 /**
  * Shared building blocks for the corporation page's tabular layout.
@@ -25,6 +26,7 @@ export function DenseSection({
   id,
   title,
   meta,
+  help,
   actions,
   children,
   className = "",
@@ -33,6 +35,8 @@ export function DenseSection({
   title: ReactNode;
   /** Short muted text after the title (units, counts, period). */
   meta?: ReactNode;
+  /** Plain sentence behind the "?" next to the heading: what this shows and why it matters. */
+  help?: string;
   /** Right-aligned controls in the heading row. */
   actions?: ReactNode;
   children: ReactNode;
@@ -62,6 +66,12 @@ export function DenseSection({
           >
             {title}
           </h2>
+          {help != null && (
+            <Tooltip
+              content={help}
+              label={`About ${typeof title === "string" ? title.toLowerCase() : "this section"}`}
+            />
+          )}
           {meta != null && <span className="text-body-sm text-muted">{meta}</span>}
         </div>
         {actions != null && <div className="flex flex-wrap items-center gap-1.5">{actions}</div>}

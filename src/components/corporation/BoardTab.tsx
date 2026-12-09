@@ -6,6 +6,11 @@ import type { ToastVariant } from "@/components/ui/Toast";
 import type { CorporationDetail } from "./CorporationPageTypes";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { DenseSection } from "./dense/DenseKit";
+import BoardElectionsSection, {
+  type BoardBallot,
+  type BoardElectionHolder,
+} from "./board/BoardElectionsSection";
+import { BOARD_OVERVIEW_POINTS, boardHelp } from "@/lib/corporations/board/helpText";
 import { useBoardFormState } from "./useBoardFormState";
 import { formatCount, formatScore, formatPercent } from "@/lib/ui/numbers";
 
@@ -59,7 +64,11 @@ interface BoardData {
   seatCount: number;
   board: BoardSeat[];
   upForElection: number[];
+  openSeats: number[];
+  nextElectionTurn: number | null;
+  holders: BoardElectionHolder[];
   candidates: BoardCandidate[];
+  ballots: BoardBallot[];
   currentTurn: number;
   totalVotingPower: number;
   effectiveness: Effectiveness;
@@ -242,13 +251,13 @@ export default function BoardTab({
     }
   }
 
-  async function handleVote(candidateId: string) {
-    setVotingFor(candidateId);
+  async function handleVote(seat: number, candidateId: string) {
+    setVotingFor(`${seat}-${candidateId}`);
     try {
       const res = await fetch(`/api/corporations/${corpId}/board`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "vote", candidateId, seat: 0 }),
+        body: JSON.stringify({ action: "vote", candidateId, seat }),
       });
       const data = await res.json();
       if (res.ok) {
@@ -635,15 +644,23 @@ export default function BoardTab({
       {/* ── Board overview ──────────────────────────────────────────── */}
       <DenseSection
         title="Board of Directors"
+        help={boardHelp("seats")}
         meta={`${boardData.board.filter((s) => s.directorName).length} of ${boardData.seatCount} seats filled`}
       >
         <div className="space-y-3">
-          <p className="text-body text-muted">
-            The Board of Directors gives shareholders a voice in corporate governance. Directors are
-            elected by shareholder vote, with super-share holders carrying extra weight. Board
-            members oversee dividend policy, major acquisitions, CEO performance, and corporate
-            strategy.
-          </p>
+          <div className="rounded-lg border border-card-border bg-card p-3 space-y-2">
+            <p className="text-body font-medium text-foreground">What the board does</p>
+            <ul className="space-y-1">
+              {BOARD_OVERVIEW_POINTS.map((point) => (
+                <li key={point} className="flex gap-2 text-body-sm text-muted">
+                  <span aria-hidden className="text-primary">
+                    •
+                  </span>
+                  <span>{point}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
 
           {/* Effectiveness metrics */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -698,6 +715,11 @@ export default function BoardTab({
                   )}
                 </div>
                 <div className="text-body-sm text-muted">{seat.status}</div>
+                {seat.directorName && (
+                  <div className="text-body-sm text-muted">
+                    Term ends on turn T{seat.termEndTurn}
+                  </div>
+                )}
                 {seat.votesReceived > 0 && (
                   <div className="text-body-sm text-muted">
                     {formatCount(seat.votesReceived)} votes received
@@ -725,7 +747,11 @@ export default function BoardTab({
 
       {/* ── Committees ─────────────────────────────────────────────── */}
       {boardData.committees.length > 0 && (
-        <DenseSection title="Board Committees" meta={`${boardData.committees.length} active`}>
+        <DenseSection
+          title="Board Committees"
+          help={boardHelp("committees")}
+          meta={`${boardData.committees.length} active`}
+        >
           <div className="grid gap-3 sm:grid-cols-2">
             {boardData.committees.map((c) => (
               <div
@@ -747,91 +773,29 @@ export default function BoardTab({
 
       {/* ── Elections ──────────────────────────────────────────────── */}
       {isShareholder && (
-        <DenseSection
-          title="Board Elections"
-          meta={`${boardData.candidates.length} eligible candidates`}
-        >
-          <div className="space-y-3">
-            <p className="text-body text-muted">
-              Shareholders with at least one share may run for an open board seat. Voting power is
-              weighted by shares held, with super shares counting extra. Elections resolve at the
-              end of each turn.
-            </p>
-
-            {boardData.upForElection.length > 0 && (
-              <div className="space-y-2">
-                <h4 className="text-body-sm font-semibold text-muted uppercase tracking-wide">
-                  Run for a seat
-                </h4>
-                <div className="flex flex-wrap gap-2">
-                  {boardData.upForElection.map((seatIdx) => (
-                    <button
-                      key={seatIdx}
-                      type="button"
-                      onClick={() => handleRunForSeat(seatIdx)}
-                      disabled={runningFor === seatIdx}
-                      className="rounded-lg border border-primary/30 bg-primary/10 px-3 py-1.5 text-body-sm font-medium text-primary hover:bg-primary/20 transition-colors disabled:opacity-50"
-                    >
-                      {runningFor === seatIdx ? "Running..." : `Run for Seat ${seatIdx + 1}`}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {boardData.candidates.length > 0 && (
-              <div className="space-y-2">
-                <h4 className="text-body-sm font-semibold text-muted uppercase tracking-wide">
-                  Eligible candidates
-                </h4>
-                <div className="divide-y divide-card-border/60">
-                  {boardData.candidates.map((candidate) => (
-                    <div
-                      key={candidate.characterId}
-                      className="flex items-center justify-between py-2"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-body font-medium truncate">{candidate.name}</div>
-                        <div className="text-body-sm text-muted">
-                          {formatCount(candidate.shares)} shares
-                          {candidate.superShares > 0 && (
-                            <span className="ml-1 text-warning">
-                              ({candidate.superShares} super)
-                            </span>
-                          )}
-                          {" · "}
-                          {formatCount(candidate.votingPower)} voting power
-                        </div>
-                      </div>
-                      {boardData.upForElection.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => handleVote(candidate.characterId)}
-                          disabled={votingFor === candidate.characterId}
-                          className="rounded border border-card-border px-2 py-1 text-body-sm hover:bg-muted transition-colors disabled:opacity-50"
-                        >
-                          {votingFor === candidate.characterId ? "Voting..." : "Vote"}
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {boardData.candidates.length === 0 && (
-              <p className="text-body text-muted italic">
-                No eligible candidates yet. Shareholders must hold at least one share to run for the
-                board.
-              </p>
-            )}
-          </div>
-        </DenseSection>
+        <BoardElectionsSection
+          seats={boardData.board}
+          upForElection={boardData.upForElection}
+          openSeats={boardData.openSeats}
+          nextElectionTurn={boardData.nextElectionTurn}
+          currentTurn={boardData.currentTurn}
+          ballots={boardData.ballots}
+          holders={boardData.holders}
+          canVote
+          runningFor={runningFor}
+          votingFor={votingFor}
+          onRun={handleRunForSeat}
+          onVote={handleVote}
+        />
       )}
 
       {/* ── Dividend approval (directors only) ─────────────────────── */}
       {isDirector && (
-        <DenseSection title="Dividend Policy" meta="Board approval required">
+        <DenseSection
+          title="Dividend Policy"
+          help={boardHelp("dividendPolicy")}
+          meta="Board approval required"
+        >
           <div className="space-y-3">
             <p className="text-body text-muted">
               The board reviews and approves the corporation&apos;s dividend rate. Recommended rate
@@ -865,7 +829,11 @@ export default function BoardTab({
       )}
 
       {/* ── Agenda / Proposals ─────────────────────────────────────── */}
-      <DenseSection title="Board Agenda" meta={`${boardData.agenda.length} items`}>
+      <DenseSection
+        title="Board Agenda"
+        help={boardHelp("agenda")}
+        meta={`${boardData.agenda.length} items`}
+      >
         <div className="space-y-3">
           <p className="text-body text-muted">
             Directors and shareholders can propose agenda items for board discussion and voting.
@@ -1008,7 +976,11 @@ export default function BoardTab({
 
       {/* ── Investment threshold ───────────────────────────────────── */}
       {isDirector && (
-        <DenseSection title="Investment Authority" meta="Board-approved">
+        <DenseSection
+          title="Investment Authority"
+          help={boardHelp("investmentAuthority")}
+          meta="Board-approved"
+        >
           <p className="text-body text-muted">
             The board has approved investments up to{" "}
             <span className="font-medium text-foreground">
@@ -1021,7 +993,7 @@ export default function BoardTab({
       )}
 
       {/* ── Board powers ────────────────────────────────────────────── */}
-      <DenseSection title="Board Powers" meta="Governance">
+      <DenseSection title="Board Powers" help={boardHelp("powers")} meta="Governance">
         <ul className="space-y-1.5 text-body text-muted">
           <li className="flex items-start gap-2">
             <span className="mt-0.5 text-primary">•</span>
@@ -1072,6 +1044,7 @@ export default function BoardTab({
       {isDirector && (
         <DenseSection
           title="Board Chair"
+          help={boardHelp("chair")}
           meta={
             boardData.boardChairSeat !== null
               ? `Seat ${(boardData.boardChairSeat ?? 0) + 1}`
@@ -1108,6 +1081,7 @@ export default function BoardTab({
       {/* ── Shareholder Resolutions ─────────────────────────────────── */}
       <DenseSection
         title="Shareholder Resolutions"
+        help={boardHelp("resolutions")}
         meta={`${boardData.proposals.length} proposals`}
       >
         <div className="space-y-3">
@@ -1241,7 +1215,7 @@ export default function BoardTab({
 
       {/* ── Poison Pill & Golden Parachute ──────────────────────────── */}
       {isDirector && (
-        <DenseSection title="Defense Mechanisms" meta="Anti-takeover">
+        <DenseSection title="Defense Mechanisms" help={boardHelp("defense")} meta="Anti-takeover">
           <div className="space-y-3">
             <div className="flex items-center justify-between rounded-lg border border-card-border bg-card p-3">
               <div>
@@ -1279,7 +1253,11 @@ export default function BoardTab({
 
       {/* ── Board Observers ─────────────────────────────────────────── */}
       {isDirector && (
-        <DenseSection title="Board Observers" meta={`${boardData.observers.length} observers`}>
+        <DenseSection
+          title="Board Observers"
+          help={boardHelp("observers")}
+          meta={`${boardData.observers.length} observers`}
+        >
           <div className="space-y-3">
             <p className="text-body text-muted">
               Large shareholders (5%+) may be appointed as non-voting board observers with advisory
@@ -1340,7 +1318,11 @@ export default function BoardTab({
 
       {/* ── Director Recall ─────────────────────────────────────────── */}
       {isShareholder && (
-        <DenseSection title="Director Recall" meta="Shareholder accountability">
+        <DenseSection
+          title="Director Recall"
+          help={boardHelp("recall")}
+          meta="Shareholder accountability"
+        >
           <div className="space-y-3">
             <p className="text-body text-muted">
               Shareholders can petition to recall a director. Requires 10% of shares to petition,
@@ -1374,7 +1356,7 @@ export default function BoardTab({
 
       {/* ── CEO Compensation Review ─────────────────────────────────── */}
       {isDirector && (
-        <DenseSection title="CEO Compensation Review" meta="Say on Pay">
+        <DenseSection title="CEO Compensation Review" help={boardHelp("ceoPay")} meta="Say on Pay">
           <div className="space-y-3">
             <p className="text-body text-muted">
               Board-recommended CEO salary:{" "}
@@ -1410,6 +1392,7 @@ export default function BoardTab({
       {/* ── Audit Report ────────────────────────────────────────────── */}
       <DenseSection
         title="Audit Committee Report"
+        help={boardHelp("audit")}
         meta={`Score: ${boardData.auditScore} (${boardData.auditRiskLevel} risk)`}
       >
         <div className="space-y-2">
