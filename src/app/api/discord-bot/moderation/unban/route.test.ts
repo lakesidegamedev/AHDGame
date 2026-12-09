@@ -34,7 +34,7 @@ const payload = {
 const cursor = (rows: unknown[]) => ({ limit: () => cursor(rows), toArray: async () => rows });
 
 function request(body = payload, token = mocks.token) {
-  return new Request("https://game.example/api/moderator/users/andy-unban", {
+  return new Request("https://game.example/api/discord-bot/moderation/unban", {
     method: "POST",
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
     body: JSON.stringify(body),

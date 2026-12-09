@@ -2,10 +2,9 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { clearAccountBan } from "@/lib/account/clearAccountBan";
 import { errorResponse, handleRouteError } from "@/lib/api/errors";
-import { timingSafeCompare } from "@/lib/api/timingSafeCompare";
+import { requireBotToken } from "@/lib/api/requireBotToken";
 import { parseJsonBody } from "@/lib/api/validate";
 import { authMigrationFenceAbsentFilter } from "@/lib/auth/sourceFence";
-import { servicesConfig } from "@/lib/config/services";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { usersCollection } from "@/lib/db/repositories/users";
 import { createModAuditLog } from "@/lib/modAuditLog";
@@ -27,19 +26,12 @@ function exactName(value: string) {
   return new RegExp(`^${value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i");
 }
 
-// POST /api/moderator/users/andy-unban — Lift bans requested by a linked moderator in Discord.
-// Auth: dedicated Andy scope and current moderator account.
+// POST /api/discord-bot/moderation/unban — Lift bans requested by a linked moderator in Discord.
+// Auth: requireBotToken with the andy-unban scope and a current moderator account.
 // Errors: 400, 403
 export async function POST(request: Request) {
   try {
-    const secret = servicesConfig.andyUnbanToken();
-    const token = request.headers.get("authorization");
-    if (
-      !secret ||
-      !token ||
-      !/^Bearer [0-9a-f]{64}$/.test(token) ||
-      !timingSafeCompare(token, `Bearer ${secret}`)
-    ) {
+    if (!requireBotToken(request, "andy-unban")) {
       return errorResponse(403, "Andy moderation authorization required");
     }
     const parsed = await parseJsonBody(request, unbanRequest);
