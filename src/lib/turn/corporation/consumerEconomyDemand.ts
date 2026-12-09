@@ -127,8 +127,18 @@ function fxRateForCurrency(lookups: CorporationLookups, currencyCode: string): n
 function inflationByCountry(lookups: CorporationLookups): Map<string, number> {
   const out = new Map<string, number>();
   for (const b of lookups.federalBudgets) {
-    const inf = (b as { economicFactors?: { inflation?: number } }).economicFactors?.inflation;
+    const ef = b.economicFactors as { inflationRate?: number; inflation?: number } | undefined;
+    const inf = ef?.inflationRate ?? ef?.inflation;
     if (typeof inf === "number" && Number.isFinite(inf)) out.set(String(b.countryId), inf);
+  }
+  return out;
+}
+
+function expectedInflationByCountry(lookups: CorporationLookups): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const b of lookups.federalBudgets) {
+    const exp = b.economicFactors?.expectedInflation;
+    if (typeof exp === "number" && Number.isFinite(exp)) out.set(String(b.countryId), exp);
   }
   return out;
 }
@@ -619,6 +629,8 @@ export function buildTieredHouseholdOverlay(input: {
   const enableBankDeposits = input.enableBankDeposits !== false;
   const basket = input.basket ?? HOUSEHOLD_CONSUMER_BASKET;
   const inflByCountry = inflationByCountry(lookups);
+  const expInflByCountry = expectedInflationByCountry(lookups);
+  const consumerExpectationsEnabled = lookups.consumerInflationExpectationsEnabled === true;
   const tieredHouseholdSpecs: HouseholdSpec[] = [];
   const tieredHouseholdPlans: TieredHouseholdPlanResult[] = [];
   const householdBankTransfers: HouseholdBankTransferRow[] = [];
@@ -664,6 +676,8 @@ export function buildTieredHouseholdOverlay(input: {
       primeRatePct: typeof primeRate === "number" ? primeRate : NaN,
       eraYear: lookups.eraYear,
       currentInflationPct: inflByCountry.get(w.countryId),
+      consumerExpectationsEnabled,
+      expectedInflationPct: expInflByCountry.get(w.countryId) ?? inflByCountry.get(w.countryId),
       incomePopulationShares: incomeShares,
       povertyRatePct,
       privateHealthcareAccess: hcAccess,

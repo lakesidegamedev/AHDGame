@@ -61,6 +61,8 @@ import {
   PEGGED_MONEY_GROWTH_COEFF,
 } from "@/lib/budget/inflation";
 import type { InflationBreakdown } from "@/lib/budget/inflation";
+import { reconstructExpectedInflationHistory } from "@/lib/budget/rules/inflationExpectations";
+import { simulateBaselineInflationOutlook } from "@/lib/budget/rules/inflationOutlook";
 import { moneyGrowthCoefficient, resolveMonetaryRegime } from "@/lib/monetary/brettonWoods";
 import { nationalOutputGap } from "@/lib/metricEngine/outputTrend";
 import { calculateFxInflationPressure } from "@/lib/turn/rules/fxInflationPressure";
@@ -391,6 +393,7 @@ export async function loadCountryCentralBankDetail(params: {
           lineOfCreditEnabled: 1,
           moneySupplyEnabled: 1,
           inflationRegimeV2Enabled: 1,
+          consumerInflationExpectationsEnabled: 1,
         },
       }
     ),
@@ -503,6 +506,30 @@ export async function loadCountryCentralBankDetail(params: {
     nationalCostOfLivingBaseline
   );
 
+  const consumerExpectationsEnabled = gameConfig?.consumerInflationExpectationsEnabled === true;
+  const persistedInflation = budgetDoc?.economicFactors?.inflationRate ?? 2.5;
+  const reconstructedExpectedHistory = reconstructExpectedInflationHistory({
+    inflationHistory: bank.inflationHistory ?? [],
+    persistedExpectedHistory: bank.expectedInflationHistory ?? [],
+    targetInflation: breakdownTargetInflation,
+    chairInfamy: breakdownCentralBankScrutiny,
+    forwardGuidance: policyBank.forwardGuidance ?? "neutral",
+  });
+  const expectedInflationValue =
+    typeof budgetDoc?.economicFactors?.expectedInflation === "number" &&
+    Number.isFinite(budgetDoc.economicFactors.expectedInflation)
+      ? budgetDoc.economicFactors.expectedInflation
+      : (reconstructedExpectedHistory.at(-1)?.rate ?? persistedInflation);
+  const offTargetInflationStreakValue =
+    typeof budgetDoc?.economicFactors?.offTargetInflationStreak === "number" &&
+    Number.isFinite(budgetDoc.economicFactors.offTargetInflationStreak)
+      ? Math.trunc(budgetDoc.economicFactors.offTargetInflationStreak)
+      : 0;
+  const moneySupplyGrowthForBreakdown =
+    gameConfig?.moneySupplyEnabled === true
+      ? (currentMoneyGrowth(moneyForBreakdown) ?? breakdownGdpGrowth)
+      : breakdownGdpGrowth;
+
   const { rate: computedInflationRate, breakdown: computedInflationBreakdown } =
     calculateInflationWithBreakdown({
       targetInflation: breakdownTargetInflation,
@@ -517,15 +544,15 @@ export async function loadCountryCentralBankDetail(params: {
       commodityPressure: breakdownCommodityPressure,
       shortagePressure: breakdownShortagePressure,
       regimeV2Enabled: gameConfig?.inflationRegimeV2Enabled === true,
+      consumerExpectationsEnabled,
+      expectedInflation: expectedInflationValue,
+      offTargetInflationStreak: offTargetInflationStreakValue,
       forexPressure: breakdownForexPressure,
       savingsPressure: breakdownSavingsPressure,
       housingCostPressure: breakdownHousingCostPressure,
-      previousInflation: budgetDoc?.economicFactors?.inflationRate ?? 2.5,
+      previousInflation: persistedInflation,
       policyStancePressure: effectivePolicyStancePressure,
-      moneySupplyGrowthPct:
-        gameConfig?.moneySupplyEnabled === true
-          ? (currentMoneyGrowth(moneyForBreakdown) ?? breakdownGdpGrowth)
-          : breakdownGdpGrowth,
+      moneySupplyGrowthPct: moneySupplyGrowthForBreakdown,
       moneyGrowthCoeff: breakdownMoneyGrowthCoeff,
       centralBankScrutiny: breakdownCentralBankScrutiny,
       ...(measuredGap ? { outputGap: measuredGap.gap, outputGapWeight: measuredGap.weight } : {}),
@@ -538,6 +565,33 @@ export async function loadCountryCentralBankDetail(params: {
     displayRate: currentInflation,
     computedRate: computedInflationRate,
     breakdown: computedInflationBreakdown,
+  });
+  const consumerExpectationsOutlook = simulateBaselineInflationOutlook({
+    v2Inputs: {
+      targetInflation: breakdownTargetInflation,
+      neutralPrimeRate: breakdownNeutralPrimeRate,
+      unemployment: breakdownUnemployment,
+      gdpGrowth: breakdownGdpGrowth,
+      primeRate: policyBank.primeRate,
+      effectivePrimeRate: effectiveRate,
+      surplusToGdp,
+      tariffRate: breakdownTariffRate,
+      wageGrowth: budgetDoc?.economicFactors?.wageGrowth ?? 3.0,
+      commodityPressure: breakdownCommodityPressure,
+      shortagePressure: breakdownShortagePressure,
+      forexPressure: breakdownForexPressure,
+      savingsPressure: breakdownSavingsPressure,
+      previousInflation: displayInflation,
+      policyStancePressure: effectivePolicyStancePressure,
+      moneySupplyGrowthPct: moneySupplyGrowthForBreakdown,
+      moneyGrowthCoeff: breakdownMoneyGrowthCoeff,
+      centralBankScrutiny: breakdownCentralBankScrutiny,
+      ...(measuredGap ? { outputGap: measuredGap.gap, outputGapWeight: measuredGap.weight } : {}),
+    },
+    expectedInflation: expectedInflationValue,
+    offTargetInflationStreak: offTargetInflationStreakValue,
+    forwardGuidance: policyBank.forwardGuidance ?? "neutral",
+    horizonTurns: 6,
   });
 
   const nominationWindowOpen = isNominationWindowOpen(bank, currentTurn);
@@ -762,7 +816,11 @@ export async function loadCountryCentralBankDetail(params: {
       committeeDead: hasBoard && !boardCanCarryMotions(policyBank.fomcBoard ?? []),
       currentSavingsPressure: bank.currentSavingsPressure ?? 0,
       currentInflation: displayInflation,
+      expectedInflation: expectedInflationValue,
+      offTargetInflationStreak: offTargetInflationStreakValue,
+      consumerExpectationsOutlook,
       inflationRegimeV2Enabled: gameConfig?.inflationRegimeV2Enabled === true,
+      consumerInflationExpectationsEnabled: consumerExpectationsEnabled,
       inflationRegime: classifyInflationRegime(displayInflation, breakdownTargetInflation),
       targetInflation: breakdownTargetInflation,
       eraTargetInflation,
@@ -837,6 +895,7 @@ export async function loadCountryCentralBankDetail(params: {
       rateHistory: recentHistory,
       interestRateHistory: policyBank.interestRateHistory ?? [],
       inflationHistory: bank.inflationHistory ?? [],
+      expectedInflationHistory: reconstructedExpectedHistory,
       gdpGrowthHistory: bank.gdpGrowthHistory ?? [],
       savingsFlowHistory: bank.savingsFlowHistory ?? [],
       isChair,

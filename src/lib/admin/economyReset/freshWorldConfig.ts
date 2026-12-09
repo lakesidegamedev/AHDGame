@@ -241,6 +241,7 @@ export const CENTRAL_BANK_HISTORY_RESET: Readonly<Record<string, unknown>> = Obj
   rateHistory: [],
   interestRateHistory: [],
   inflationHistory: [],
+  expectedInflationHistory: [],
   gdpGrowthHistory: [],
   savingsFlowHistory: [],
   forexRevenue: 0,

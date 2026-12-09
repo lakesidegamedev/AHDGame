@@ -32,7 +32,15 @@ export async function snapshotInterestRateHistory(rootDb: Db, turn: number): Pro
       .toArray(),
     gameStateCollection(rootDb).findOne({ _id: "current" }, { projection: { currentYear: 1 } }),
     federalBudgetCollection(rootDb)
-      .find({ _id: { $in: BUDGET_IDS } }, { projection: { "economicFactors.inflationRate": 1 } })
+      .find(
+        { _id: { $in: BUDGET_IDS } },
+        {
+          projection: {
+            "economicFactors.inflationRate": 1,
+            "economicFactors.expectedInflation": 1,
+          },
+        }
+      )
       .toArray(),
     statesCollection(rootDb)
       .find({}, { projection: { countryId: 1, gdp: 1 } })
@@ -78,6 +86,7 @@ export async function snapshotInterestRateHistory(rootDb: Db, turn: number): Pro
     const budgetId = getNationalBudgetId(countryId);
     const budget = COUNTRY_CONFIGS[countryId] ? budgetById.get(budgetId) : undefined;
     const inflationRate = finiteOr(budget?.economicFactors?.inflationRate, 2.5);
+    const expectedInflation = finiteOr(budget?.economicFactors?.expectedInflation, inflationRate);
 
     const nationalDocId = getNationalDocId(countryId);
     const nationalMetricsDoc = nationalDocId ? metricsById.get(nationalDocId) : null;
@@ -90,6 +99,7 @@ export async function snapshotInterestRateHistory(rootDb: Db, turn: number): Pro
 
     const ratePoint: TurnSnapshot = { turn, rate: finiteOr(bank.primeRate, 0) };
     const inflationPoint: TurnSnapshot = { turn, rate: inflationRate };
+    const expectedInflationPoint: TurnSnapshot = { turn, rate: expectedInflation };
     const gdpPoint: TurnSnapshot = { turn, rate: gdpGrowth };
     const savingsPoint: TurnSnapshot = { turn, rate: finiteOr(bank.currentSavingsPressure, 0) };
 
@@ -101,6 +111,11 @@ export async function snapshotInterestRateHistory(rootDb: Db, turn: number): Pro
             $set: {
               interestRateHistory: appendTurnHistory("interestRateHistory", ratePoint, HISTORY_CAP),
               inflationHistory: appendTurnHistory("inflationHistory", inflationPoint, HISTORY_CAP),
+              expectedInflationHistory: appendTurnHistory(
+                "expectedInflationHistory",
+                expectedInflationPoint,
+                HISTORY_CAP
+              ),
               gdpGrowthHistory: appendTurnHistory("gdpGrowthHistory", gdpPoint, HISTORY_CAP),
               savingsFlowHistory: appendTurnHistory(
                 "savingsFlowHistory",

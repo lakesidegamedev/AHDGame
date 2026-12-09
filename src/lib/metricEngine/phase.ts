@@ -291,6 +291,7 @@ async function prepareRunMetricEngine(
           producerExtractionRebalanceStartTurn: 1,
           marketSystemMode: 1,
           outputBasis: 1,
+          consumerInflationExpectationsEnabled: 1,
         },
       }
     )
@@ -384,6 +385,8 @@ async function prepareRunMetricEngine(
     fiscalTradeInputsProvider(db, {
       federalBudgets: federalBudgetsPromise,
       exchangeRates: exchangeRatesPromise,
+      gameConfig: gameConfigPromise,
+      gameState: gameStatePromise,
     }),
     gameConfigPromise,
     politicalInputsPromise,

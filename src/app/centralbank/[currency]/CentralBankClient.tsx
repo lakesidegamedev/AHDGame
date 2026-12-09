@@ -36,6 +36,7 @@ import {
   InflationBreakdownPanel,
   InflationBreakdownTooltip,
 } from "./components/InflationBreakdownTooltip";
+import { ConsumerExpectationsOutlookPanel } from "./components/ConsumerExpectationsOutlookPanel";
 import { PolicyTargetGuidancePanel } from "./components/PolicyTargetGuidancePanel";
 import { ChairCard } from "./components/ChairCard";
 import { DismissChairPanel } from "./components/DismissChairPanel";
@@ -370,7 +371,9 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
   const isPolicyChair = (data.isPolicyChair ?? data.isChair) === true;
   const policyChairLocked = (data.policyChairControlsLocked ?? data.chairControlsLocked) === true;
   const canEditPolicyTools = data.isAdmin === true || (isPolicyChair && !policyChairLocked);
-  const regimeV2Enabled = data.inflationRegimeV2Enabled === true;
+  const regimeV2Enabled =
+    data.inflationRegimeV2Enabled === true || data.consumerInflationExpectationsEnabled === true;
+  const consumerExpectationsEnabled = data.consumerInflationExpectationsEnabled === true;
   const inflationRegimeHint = (() => {
     const targetText = `Target ${formatPercent(data.targetInflation ?? 2, 2)}`;
     if (!regimeV2Enabled) return targetText;
@@ -733,6 +736,7 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
                 inflationHistory={data.inflationHistory}
                 primeRate={primeRate}
                 currentInflation={inflation}
+                expectedInflation={data.expectedInflation}
                 neutralPrimeRate={data.neutralPrimeRate}
                 isSharedPolicyArea={data.isSharedPolicyArea ?? false}
               />
@@ -921,6 +925,7 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
                   inflationHistory={data.inflationHistory}
                   primeRate={primeRate}
                   currentInflation={inflation}
+                  expectedInflation={data.expectedInflation}
                   neutralPrimeRate={data.neutralPrimeRate}
                   isSharedPolicyArea={data.isSharedPolicyArea ?? false}
                 />
@@ -930,10 +935,20 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
                 <EconomicTrendsChart
                   interestRateHistory={data.interestRateHistory}
                   inflationHistory={data.inflationHistory}
+                  expectedInflationHistory={data.expectedInflationHistory}
                   gdpGrowthHistory={data.gdpGrowthHistory}
                   savingsFlowHistory={data.savingsFlowHistory}
+                  forecastTrajectory={data.consumerExpectationsOutlook?.trajectory}
+                  targetInflation={data.targetInflation ?? 2}
                 />
               </CentralBankSection>
+
+              {data.consumerExpectationsOutlook && (
+                <ConsumerExpectationsOutlookPanel
+                  outlook={data.consumerExpectationsOutlook}
+                  enabled={consumerExpectationsEnabled}
+                />
+              )}
 
               <CentralBankSection
                 title="Inflation drivers"
