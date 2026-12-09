@@ -26,7 +26,6 @@ import {
 } from "@/lib/nppAutonomy/caretakerMinister";
 import { getCabinetPositionById } from "@/lib/constants";
 import type { CountryId } from "@/lib/constants/countries";
-import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { Db } from "mongodb";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
@@ -53,7 +52,10 @@ async function requirePresident(
       response: errorResponse(400, "No President in office"),
     };
   }
-  const myCharacter = await charactersCollection(db).findOne({ userId: new ObjectId(userId) });
+  const myCharacter = await charactersCollection(db).findOne(
+    { userId: new ObjectId(userId) },
+    { projection: { _id: 1 } }
+  );
   if (!myCharacter || !presidentOfficial.characterId.equals(myCharacter._id)) {
     return {
       ok: false,

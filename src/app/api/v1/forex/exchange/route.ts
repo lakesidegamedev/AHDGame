@@ -18,10 +18,6 @@ import {
   nonConvertibleTradeCurrency,
 } from "@/lib/constants/commandEconomy";
 import type { CountryId } from "@/lib/constants/countries";
-import type { GameConfig } from "@/lib/db/types/gameConfig";
-import type { GameState } from "@/lib/db/types/gameState";
-import type { User } from "@/lib/db/types/user";
-import type { ImperialCharacter } from "@/lib/db/types/imperialCharacter";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { imperialCharactersCollection } from "@/lib/db/repositories/imperialCharacters";
@@ -112,7 +108,9 @@ export async function POST(request: Request) {
       const characterQuery = userDoc?.activeCharacterId
         ? { _id: userDoc.activeCharacterId, userId: new ObjectId(apiAuth.ownerUserId) }
         : { userId: new ObjectId(apiAuth.ownerUserId) };
-      const character = await charactersCollection(db).findOne(characterQuery);
+      const character = await charactersCollection(db).findOne(characterQuery, {
+        projection: { _id: 1, countryId: 1, name: 1 },
+      });
       if (!character) {
         return errorResponse(404, "Character not found");
       }

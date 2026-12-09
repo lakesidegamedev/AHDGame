@@ -73,9 +73,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       return errorResponse(409, "Voting has ended");
     }
 
-    const myCharacter = await charactersCollection(db).findOne({
-      userId: new ObjectId(authUser.userId),
-    });
+    const myCharacter = await charactersCollection(db).findOne(
+      { userId: new ObjectId(authUser.userId) },
+      { projection: { _id: 1 } }
+    );
     if (!myCharacter) {
       return errorResponse(400, "No character");
     }
