@@ -118,7 +118,10 @@ export const GET = withNoStore(async function GET(
       loadBankingPolicy(db),
       holderIsCentralBank || !holderId
         ? Promise.resolve(null)
-        : corporationsCollection(db).findOne({ _id: holderId }),
+        : corporationsCollection(db).findOne(
+            { _id: holderId },
+            { projection: { bankCharter: 1, name: 1 } }
+          ),
     ]);
     const validPrivateHolder = holdsPlayerSavings(holderBank?.bankCharter, nationalCurrency);
     let apyPercent = centralBankApyPercent;
