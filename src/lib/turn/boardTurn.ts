@@ -84,18 +84,40 @@ export async function processBoardTurn(
     const vacantSeats = board.filter((s) => s.directorName == null).map((s) => s.seat);
     const seatsToResolve = [...new Set([...seatsUpForElection, ...vacantSeats])];
 
+    // Track how NPP shareholders spread their votes across this election.
+    const nppStats = new Map<string, number>();
+
     for (const seat of seatsToResolve) {
       const seatCandidates = candidates.filter((c) => c.seat === seat);
       if (seatCandidates.length === 0) continue;
 
-      // Build a map of voter -> shares for vote weighting (character and corp)
+      // Build a map of voter -> shares for vote weighting (character, corp, npp)
       const shareholderByVoterId = new Map<string, number>();
       for (const sh of corp.shareholders ?? []) {
         if (sh.characterId) {
           shareholderByVoterId.set(sh.characterId.toString(), sh.shares ?? 0);
         } else if (sh.corporationId) {
           shareholderByVoterId.set(`corp:${sh.corporationId.toString()}`, sh.shares ?? 0);
+        } else if (sh.nppId) {
+          shareholderByVoterId.set(`npp:${sh.nppId.toString()}`, sh.shares ?? 0);
         }
+      }
+
+      // NPP shareholders vote automatically, spreading across candidates instead
+      // of piling onto a single one. Each NPP picks the next candidate in
+      // round-robin order so their power distributes across the ballot.
+      const seatVotes: Record<string, string> = { ...(votes[String(seat)] ?? {}) };
+      const nppShareholders = (corp.shareholders ?? []).filter((sh) => sh.nppId);
+      const candidateIds = seatCandidates.map((c) => c.characterId);
+      let nppIndex = 0;
+      for (const sh of nppShareholders) {
+        const key = `npp:${sh.nppId!.toString()}`;
+        if (seatVotes[key]) continue; // already cast this cycle
+        if (candidateIds.length === 0) continue;
+        const pick = candidateIds[nppIndex % candidateIds.length];
+        seatVotes[key] = pick;
+        nppIndex++;
+        nppStats.set(pick, (nppStats.get(pick) ?? 0) + (sh.shares ?? 0));
       }
 
       // Tally votes per candidate, weighted by voter's shares
@@ -104,7 +126,6 @@ export async function processBoardTurn(
         tally.set(c.characterId, 0);
       }
       // Votes are keyed by voter characterId -> candidate characterId
-      const seatVotes = votes[String(seat)] ?? {};
       for (const [voterId, candidateId] of Object.entries(seatVotes)) {
         if (!tally.has(candidateId)) continue;
         const voterShares = shareholderByVoterId.get(voterId) ?? 0;
@@ -324,17 +345,19 @@ export async function processBoardTurn(
       Object.keys(votes).length > 0 ||
       Object.keys(recallVotes).length > 0
     ) {
+      const clearSet: Record<string, unknown> = {
+        boardElectionCandidates: [],
+        boardElectionVotes: {},
+        boardRecallVotes: {},
+        updatedAt: new Date(),
+      };
+      if (nppStats.size > 0) {
+        clearSet.boardNppVoteStats = Object.fromEntries(nppStats);
+      }
       ops.push({
         updateOne: {
           filter: { _id: corp._id },
-          update: {
-            $set: {
-              boardElectionCandidates: [],
-              boardElectionVotes: {},
-              boardRecallVotes: {},
-              updatedAt: new Date(),
-            },
-          },
+          update: { $set: clearSet },
         },
       });
     }

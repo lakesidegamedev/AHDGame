@@ -2,8 +2,7 @@ import { z } from "zod";
 import { ObjectId } from "mongodb";
 import { NextResponse } from "next/server";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import { requireBasicAuth } from "@/lib/api/requireAuth";
-import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
+import { requireAuth, requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { getDb } from "@/lib/mongodb";
 import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
@@ -161,7 +160,7 @@ interface RouteParams {
 
 export async function GET(_request: Request, { params }: RouteParams) {
   try {
-    const auth = await requireBasicAuth();
+    const auth = await requireAuth();
     if (!auth.ok) return auth.response;
 
     const { id } = await params;
@@ -169,6 +168,8 @@ export async function GET(_request: Request, { params }: RouteParams) {
     const resolved = await resolveCorporation(db, id);
     if (!resolved.ok) return resolved.response;
     const { corporation } = resolved;
+
+    const character = auth.user.character ?? null;
 
     const gameState = await getGameState();
     const currentTurn = gameState?.currentTurn ?? 0;
@@ -207,6 +208,11 @@ export async function GET(_request: Request, { params }: RouteParams) {
     ].sort((a, b) => a - b);
 
     const holders = await loadBoardHolders(db, corporation);
+
+    const canVote =
+      character != null
+        ? (await findVoterIdentities(db, corporation, character._id)).length > 0
+        : false;
 
     const candidateHolders = holders
       .filter((holder) => holder.kind === "character")
@@ -371,6 +377,9 @@ export async function GET(_request: Request, { params }: RouteParams) {
       holders,
       candidates,
       ballots,
+      nppVoteStats:
+        (corporation as { boardNppVoteStats?: Record<string, number> }).boardNppVoteStats ?? {},
+      canVote,
       currentTurn,
       totalVotingPower: totalVotingPower(corporation),
       effectiveness,
@@ -521,12 +530,13 @@ export async function POST(request: Request, { params }: RouteParams) {
         seat,
         shares: shResult.shares,
       };
-      // Remove any existing candidacy for this character on this seat
+      // A candidate runs for one seat at a time: drop any earlier candidacy for
+      // this character on any seat before adding the new one.
       await corporationsCollection(db).updateOne(
         { _id: corporation._id },
         {
           $pull: {
-            boardElectionCandidates: { characterId: character._id.toString(), seat },
+            boardElectionCandidates: { characterId: character._id.toString() },
           } as never,
         }
       );
