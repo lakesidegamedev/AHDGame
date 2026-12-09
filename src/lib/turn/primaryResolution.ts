@@ -666,7 +666,12 @@ export async function resolvePrimariesIfNeeded(
                 .then(({ awardAchievement }) =>
                   awardAchievement(char.userId, "presidential_nominee", c.characterId)
                 )
-                .catch((e) => console.error("Achievement check failed:", e))
+                .catch((error) =>
+                  logger.error("Turn", "Presidential nominee achievement check failed", error, {
+                    electionId: String(election._id),
+                    characterId: String(c.characterId),
+                  })
+                )
             );
           }
         }
@@ -748,15 +753,15 @@ export async function resolvePrimariesIfNeeded(
 
       await capturePrimaryOutcome(db, election, candidates, primaryResultsByParty, currentTurn);
     } catch (error) {
-      console.error(
-        `[Turn] Primary resolution failed for election ${String(election._id)}:`,
-        error
-      );
+      logger.error("Turn", "Primary resolution failed", error, {
+        electionId: String(election._id),
+      });
     }
   }
 
-  if (totalEliminated > 0)
-    console.log(`[Turn] Primaries resolved: ${totalEliminated} candidate(s) eliminated`);
+  if (totalEliminated > 0) {
+    logger.info("Turn", "Primaries resolved", { totalEliminated });
+  }
 }
 
 /**

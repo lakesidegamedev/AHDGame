@@ -22,6 +22,7 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { billsCollection } from "@/lib/db/repositories/bills";
 import { billWhipsCollection } from "@/lib/db/repositories/billWhips";
+import { runtimeConfig } from "@/lib/config/runtime";
 
 const OVERRIDE_WINDOW_HOURS = 24;
 const OVERRIDE_WINDOW_MS = OVERRIDE_WINDOW_HOURS * 60 * 60 * 1000;
@@ -328,7 +329,7 @@ async function executePresidentialBillActionInTransaction(
       { _id: characterId },
       { projection: { name: 1 } }
     );
-    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://ahousedividedgame.com";
+    const baseUrl = runtimeConfig.publicBaseUrlOrDefault();
     const billUrl = `${baseUrl}/congress/bills/${bill._id.toString()}`;
     afterCommit(db, () =>
       sendCountryGameEvent(

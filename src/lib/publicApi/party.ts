@@ -10,8 +10,9 @@ import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficia
 import type { Document } from "mongodb";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { electionsCollection } from "@/lib/db/repositories/elections";
+import { runtimeConfig } from "@/lib/config/runtime";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://ahousedividedgame.com";
+const BASE_URL = runtimeConfig.publicBaseUrlOrDefault();
 
 export async function queryParty(
   db: Db,

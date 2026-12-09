@@ -1,7 +1,12 @@
 /** Session signing, sign-in providers and account gates. */
 
+function authSecret(): string | undefined {
+  return process.env.AUTH_SECRET;
+}
+
 export const authConfig = {
-  authSecret: () => process.env.AUTH_SECRET,
+  authSecret,
+  authSecretForTests: () => authSecret() ?? "test-secret-placeholder",
   adminRegistrationKey: () => process.env.ADMIN_REGISTRATION_KEY,
   testSecret: () => process.env.TEST_SECRET,
   turnstileSecretKey: () => process.env.TURNSTILE_SECRET_KEY,

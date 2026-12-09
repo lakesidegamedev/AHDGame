@@ -14,8 +14,9 @@ import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParti
 import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
 import type { Document } from "mongodb";
 import { congressLeadersCollection } from "@/lib/db/repositories/congressLeaders";
+import { runtimeConfig } from "@/lib/config/runtime";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://ahousedividedgame.com";
+const BASE_URL = runtimeConfig.publicBaseUrlOrDefault();
 
 export async function queryGovernment(db: Db, country: string) {
   const countryConfig = COUNTRY_CONFIGS[country as CountryId];
