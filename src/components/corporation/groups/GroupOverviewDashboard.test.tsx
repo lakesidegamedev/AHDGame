@@ -112,4 +112,43 @@ describe("Group overview dashboard", () => {
     mount(data, changed);
     expect(screen.queryByText("A1000")).toBeNull();
   });
+  it("shows Speed up and Cancel actions on active mergers and renders merge cooldowns on the roster", () => {
+    const value = structuredClone(data);
+    value.canManage = true;
+    value.members[1].mergeCooldownLeft = 30;
+    value.pendingTransitions = [
+      {
+        id: "merge-1",
+        kind: "merge",
+        fromCorpId: "b",
+        toCorpId: "a",
+        fromName: "Child",
+        toName: "Parent",
+        dealMode: "wholly_owned",
+        twoBanks: false,
+        startedTurn: 98,
+        endsTurn: 122,
+        totalTurns: 24,
+        baseTurns: 24,
+        baseIntegrationFeeAnchor: 10_000_000,
+        speedupFeeAnchor: 0,
+        marginPenaltyPts: -10,
+        upfrontFeeAnchor: 10_000_000,
+        buyoutPaidAnchor: 0,
+        advisoryPerTurnAnchor: 333_333,
+        advisorySchedules: [{ startTurn: 99, endTurn: 122, perTurnAnchor: 333_333 }],
+      },
+    ];
+    const onOpenModal = vi.fn();
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+        <GroupOverviewDashboard data={value} sheet={sheet} onOpenModal={onOpenModal} />
+      </NextIntlClientProvider>
+    );
+    expect(screen.getByText(/merge cooldown \(30t\)/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Speed up" }));
+    expect(onOpenModal).toHaveBeenCalledWith({ kind: "expedite_merge", transitionId: "merge-1" });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onOpenModal).toHaveBeenCalledWith({ kind: "cancel_merge", transitionId: "merge-1" });
+  });
 });
