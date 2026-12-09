@@ -127,7 +127,9 @@ export async function promoteEconomyToNational(
       gdp,
       gdpSmoothed,
       investorConfidence: ukBudget["investorConfidence"] as number | undefined,
-      imfBailoutActive: source ? (ukBudget["imfBailoutActive"] as boolean | undefined) : undefined,
+      imfBailoutActive: source
+        ? (ukBudget as typeof ukBudget & { imfBailoutActive?: boolean }).imfBailoutActive
+        : undefined,
       sovereignRiskAnchor: ukBudget["sovereignRiskAnchor"] as FederalBudget["sovereignRiskAnchor"],
     });
   const scoTerms = debtTermsFor(

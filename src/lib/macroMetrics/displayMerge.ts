@@ -58,7 +58,9 @@ function applyBoardProjection(
   if (!board) return merged;
   const projected = legacyPoliticalHalfFromBoard(board.values);
   if (!projected) return merged;
-  const base: Pick<StateMetrics, "_id" | "lastUpdated"> & Record<string, unknown> = merged
+  const base: Partial<StateMetrics> &
+    Pick<StateMetrics, "_id" | "lastUpdated"> &
+    Record<string, unknown> = merged
     ? { ...merged }
     : { _id: board._id, countryId: board.countryId, lastUpdated: board.lastUpdated };
   for (const [category, metrics] of Object.entries(projected)) {

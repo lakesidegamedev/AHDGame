@@ -70,7 +70,9 @@ export async function findMergedRegionMetricsMany(
 export function mergeRegionMetrics(macro: MacroMetricsDoc | null): StateMetrics | null {
   if (!macro) return null;
 
-  const base: Pick<StateMetrics, "_id" | "lastUpdated"> & Record<string, unknown> = {
+  const base: Partial<StateMetrics> &
+    Pick<StateMetrics, "_id" | "lastUpdated"> &
+    Record<string, unknown> = {
     _id: macro._id,
     lastUpdated: macro.lastUpdated,
   };
