@@ -6,7 +6,7 @@ import { isCeoActor } from "@/lib/corporations/ceoActor";
 import { assertSubsidiaryWithinCap } from "@/lib/mechanicalLaws/guards";
 import { isPrivateEnterpriseBlocked } from "@/lib/economy/queries/privateEnterpriseGate";
 import { ObjectId as Oid } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 
 import {
   CEO_INITIAL_SHARES,
@@ -17,7 +17,7 @@ import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currenc
 import { getNextSequentialId } from "@/lib/db/sequentialId";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { getEraFounderShares } from "@/lib/constants/sectorSeedEra";
-import { autoGrantedNodeIds } from "@/lib/constants/techTree";
+import { autoGrantedNodeIds } from "@/lib/techTree/rules/selectors";
 import { STARTING_YEAR } from "@/lib/constants/turnTime";
 import { resolveGameYear } from "@/lib/era/era";
 import { getGameState } from "@/lib/gameState";
@@ -27,6 +27,7 @@ import {
 } from "@/lib/corporations/tickerSymbol";
 import { openCeoTenure } from "@/lib/corporations/ceoHistory";
 import { randomBrandColor } from "@/lib/corporations/brandColor";
+import { boardSeatCount, initialBoardSeats } from "@/lib/corporations/board/rules";
 import { getDefaultLegalStructureId } from "@/lib/corporations/legalStructure";
 import {
   anchorToCorpLiquidCapital,
@@ -144,6 +145,17 @@ async function spinOffInTransaction(
   }
 
   if (!nameTrimmed) return fail("A corporation name is required.");
+
+  const requestedTicker = tickerSymbol?.trim().toUpperCase() || undefined;
+  if (requestedTicker) {
+    const existingTicker = await corporationsCollection(db).findOne(
+      { tickerSymbol: requestedTicker },
+      { projection: { _id: 1 } }
+    );
+    if (existingTicker) {
+      return fail(`Ticker symbol "${requestedTicker}" is already in use.`, 409);
+    }
+  }
 
   // The new company is headquartered in the parent's country.
   const capRejection = await assertSubsidiaryWithinCap(db, parent, parent.countryId);
@@ -271,7 +283,7 @@ async function spinOffInTransaction(
   const corpDoc: Omit<Corporation, "_id"> & { _id: ObjectId } = {
     _id: newCorpId,
     name: nameTrimmed,
-    tickerSymbol: tickerSymbol?.trim() || (await generateTickerSymbol(db, nameTrimmed)),
+    tickerSymbol: requestedTicker ?? (await generateTickerSymbol(db, nameTrimmed)),
     type: sectorType,
     ceoId,
     ceoType: ceoTypeResolved,
@@ -293,6 +305,8 @@ async function spinOffInTransaction(
     // would open a 1953 subsidiary at a modern-sized market cap (~70x its
     // era). Deflating the base keeps the opening cap era-correct.
     totalShares: subsidiaryShares,
+    boardSeatCount: boardSeatCount(subsidiaryShares),
+    boardOfDirectors: initialBoardSeats(boardSeatCount(subsidiaryShares), turn),
     sharePrice: DEFAULT_SHARE_PRICE,
     shareholders: [{ corporationId: parent._id, shares: subsidiaryShares }],
     publicFloat: 0,

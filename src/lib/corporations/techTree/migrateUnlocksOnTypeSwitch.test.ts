@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { corpNodeId, sectorNodeId } from "@/lib/constants/techTree";
+import { corpNodeId, sectorNodeId } from "@/lib/constants/techTree/nodes";
 import { migrateUnlockedTechOnPrimaryTypeSwitch } from "./migrateUnlocksOnTypeSwitch";
 
 describe("migrateUnlockedTechOnPrimaryTypeSwitch (ticket #1040)", () => {

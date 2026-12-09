@@ -5,7 +5,8 @@
  */
 import { ObjectId, type Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { Character, PoliticalParty } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { PartyTerritoryError } from "./territoryErrors";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";

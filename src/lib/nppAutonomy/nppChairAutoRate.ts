@@ -1,11 +1,11 @@
 import type { EuroPolicyIndicators } from "@/lib/currency/euro/rules";
-import type { Db, ObjectId } from "mongodb";
+import type { Db, ObjectId, UpdateFilter, UpdateOneModel } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CentralBank, RateChangeRecord } from "@/lib/db/types/centralBank";
 import { SYSTEM_RATE_ACTOR } from "@/lib/centralBank/rateHistory";
 
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
-import { isCommandEconomy } from "@/lib/constants/commandEconomy";
+import { isCommandEconomy } from "@/lib/economy/rules/commandEconomy";
 import { getEraMonetaryBaseline } from "@/lib/constants/monetaryEra";
 import { getInflationTarget } from "@/lib/budget/inflation";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
@@ -30,7 +30,7 @@ import { nationalOutputGap } from "@/lib/metricEngine/outputTrend";
 
 export { computeNppChairRateTarget } from "@/lib/nppAutonomy/rules/chairRateTarget";
 import { isBankGovernmentControlled } from "@/lib/centralBank/governance";
-import type { InterventionPolicy } from "@/lib/db/types/exchangeRate";
+import type { ExchangeRate, InterventionPolicy } from "@/lib/db/types/exchangeRate";
 import {
   INITIAL_RATES,
   INTERVENTION_POLICY_COOLDOWN_TURNS,
@@ -43,7 +43,11 @@ import {
   type DefenceAction,
 } from "@/lib/nppAutonomy/v6/rules/currencyDefence";
 import { NPP_ENGINE_LEVEL } from "@/lib/nppAutonomy/engineVersion";
-import { nppAutonomyAtLeast } from "@/lib/nppAutonomy/featureFlag";
+import {
+  nppAutonomyAtLeast,
+  nppAutonomyLevelAtLeast,
+  type NppAutonomyLevel,
+} from "@/lib/nppAutonomy/featureFlag";
 import {
   FX_LOOKBACK_TURNS,
   fxDepreciation,
@@ -55,6 +59,25 @@ import { statesCollection } from "@/lib/db/repositories/states";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
+
+import type { FederalBudget } from "@/lib/db/types/federalBudget";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
+
+export interface NppChairTurnInputs {
+  budget: Pick<FederalBudget, "economicFactors"> | undefined;
+  nationalMetrics: Pick<StateMetrics, "economic"> | null | undefined;
+  regions: Parameters<typeof nationalOutputGap>[0];
+  exchangeRate:
+    | Pick<
+        ExchangeRate,
+        "rate" | "baseRate" | "hardPeg" | "fxRegime" | "interventionPolicy" | "rateHistory"
+      >
+    | undefined;
+  autonomyLevel: NppAutonomyLevel;
+  chairName: string | undefined;
+  bankUpdates: UpdateOneModel<CentralBank>[];
+  exchangeRateUpdates: UpdateOneModel<ExchangeRate>[];
+}
 
 /**
  * Bounded step toward the target: 0.5x the gap, clamped to [-1.75, +0.75].
@@ -135,7 +158,8 @@ export async function processNppChairAutoRate(
    * explicitly rather than leaving it out.
    */
   startingYear: number | undefined,
-  commonIndicators?: EuroPolicyIndicators
+  commonIndicators?: EuroPolicyIndicators,
+  inputs?: NppChairTurnInputs
 ): Promise<void> {
   if (bank.chairMode !== "npp") return;
   // A government-controlled bank (e.g. the pre-1997 Bank of England) has no
@@ -168,7 +192,9 @@ export async function processNppChairAutoRate(
   const budgetId = getNationalBudgetId(countryId);
   const budget = commonIndicators
     ? null
-    : await federalBudgetCollection(db).findOne({ _id: budgetId });
+    : inputs
+      ? inputs.budget
+      : await federalBudgetCollection(db).findOne({ _id: budgetId });
   const inflationRate =
     commonIndicators?.inflationRate ??
     finiteOr(budget?.economicFactors?.inflationRate, targetInflation);
@@ -176,8 +202,9 @@ export async function processNppChairAutoRate(
   const nationalDocId = getNationalDocId(countryId);
   const nationalMetrics =
     !commonIndicators && nationalDocId
-      ? // SP5: national economic rollup lives on macroMetrics.
-        await macroMetricsCollection(db).findOne({ _id: nationalDocId })
+      ? inputs
+        ? inputs.nationalMetrics
+        : await macroMetricsCollection(db).findOne({ _id: nationalDocId })
       : null;
   const gdpGrowth =
     commonIndicators?.gdpGrowth ??
@@ -204,12 +231,14 @@ export async function processNppChairAutoRate(
       alignment: bank.chairAlignment,
     });
   } else {
-    const regions = await statesCollection(db)
-      .find(
-        { countryId },
-        { projection: { gdp: 1, outputGap: 1, outputTrendGrowth: 1, realOutputStartTurn: 1 } }
-      )
-      .toArray();
+    const regions =
+      inputs?.regions ??
+      (await statesCollection(db)
+        .find(
+          { countryId },
+          { projection: { gdp: 1, outputGap: 1, outputTrendGrowth: 1, realOutputStartTurn: 1 } }
+        )
+        .toArray());
     // Phased in with the measured-output blend, as the inflation model reads it.
     const measuredGap = nationalOutputGap(regions, currentTurn);
     const outputGap = measuredGap ? measuredGap.gap * measuredGap.weight : null;
@@ -235,18 +264,25 @@ export async function processNppChairAutoRate(
   // a peg or an admin hard peg has no national exchange rate to answer.
   let fxShift = 0;
   let fxMove: number | null = null;
-  if (!commonIndicators && (await nppAutonomyAtLeast(db, countryId, NPP_ENGINE_LEVEL))) {
-    const fx = await exchangeRatesCollection(db).findOne(
-      { _id: countryId },
-      {
-        projection: {
-          rate: 1,
-          hardPeg: 1,
-          fxRegime: 1,
-          rateHistory: { $slice: -(FX_LOOKBACK_TURNS * 2) },
-        },
-      }
-    );
+  if (
+    !commonIndicators &&
+    (inputs
+      ? nppAutonomyLevelAtLeast(inputs.autonomyLevel, NPP_ENGINE_LEVEL)
+      : await nppAutonomyAtLeast(db, countryId, NPP_ENGINE_LEVEL))
+  ) {
+    const fx = inputs
+      ? inputs.exchangeRate
+      : await exchangeRatesCollection(db).findOne(
+          { _id: countryId },
+          {
+            projection: {
+              rate: 1,
+              hardPeg: 1,
+              fxRegime: 1,
+              rateHistory: { $slice: -(FX_LOOKBACK_TURNS * 2) },
+            },
+          }
+        );
     const floating = fx && fx.hardPeg == null && (fx.fxRegime ?? "float") === "float";
     if (floating) {
       fxMove = fxDepreciation(fx.rateHistory, fx.rate, currentTurn);
@@ -280,14 +316,16 @@ export async function processNppChairAutoRate(
   // automated moves this way (`resolveMeetingInto`); the single chair now does
   // too. `$push` with `$slice` avoids having to read the array back.
   const now = new Date();
-  const chairName = bank.chairNppId
-    ? ((
-        await nppsCollection<{ _id: ObjectId; name?: string }>(db).findOne(
-          { _id: bank.chairNppId },
-          { projection: { name: 1 } }
-        )
-      )?.name ?? null)
-    : null;
+  const chairName = inputs
+    ? inputs.chairName
+    : bank.chairNppId
+      ? ((
+          await nppsCollection<{ _id: ObjectId; name?: string }>(db).findOne(
+            { _id: bank.chairNppId },
+            { projection: { name: 1 } }
+          )
+        )?.name ?? null)
+      : null;
   const fxNote =
     fxShift !== 0 && fxMove != null
       ? `, currency ${fxMove > 0 ? "down" : "up"} ${Math.abs(fxMove * 100).toFixed(0)}% over ${FX_LOOKBACK_TURNS} turns (${fxShift > 0 ? "+" : ""}${fxShift.toFixed(2)} pts)`
@@ -320,12 +358,14 @@ export async function processNppChairAutoRate(
     lastRateChangeTurn: bank.lastRateChangeTurn ?? null,
     lastStandingAdviceTurn: bank.lastStandingAdviceTurn ?? null,
   };
-  await centralBanksCollection(db).updateOne(unchangedBank, {
+  const update: UpdateFilter<CentralBank> = {
     $set: governmentControlled
       ? { primeRate: newRate, lastStandingAdviceTurn: currentTurn, updatedAt: now }
       : { primeRate: newRate, lastRateChangeTurn: currentTurn, updatedAt: now },
     $push: { rateHistory: { $each: [record], $slice: -RATE_HISTORY_MAX } },
-  });
+  };
+  if (inputs) inputs.bankUpdates.push({ filter: unchangedBank, update });
+  else await centralBanksCollection(db).updateOne(unchangedBank, update);
 }
 
 /**
@@ -361,25 +401,40 @@ export async function processNppCurrencyDefence(
   countryId: CountryId,
   currentTurn: number,
   startingYear: number | undefined,
-  commonIndicators?: EuroPolicyIndicators
+  commonIndicators?: EuroPolicyIndicators,
+  inputs?: NppChairTurnInputs
 ): Promise<DefenceAction> {
   if (bank.chairMode !== "npp" || commonIndicators || !bank.chairNppId) return "none";
   if (isBankGovernmentControlled(bank, countryId, startingYear)) return "none";
-  if (!(await nppAutonomyAtLeast(db, countryId, NPP_ENGINE_LEVEL))) return "none";
+  const enabled = inputs
+    ? nppAutonomyLevelAtLeast(inputs.autonomyLevel, NPP_ENGINE_LEVEL)
+    : await nppAutonomyAtLeast(db, countryId, NPP_ENGINE_LEVEL);
+  if (!enabled) return "none";
 
-  const fx = await exchangeRatesCollection(db).findOne(
-    { _id: countryId },
-    {
-      projection: {
-        rate: 1,
-        baseRate: 1,
-        hardPeg: 1,
-        fxRegime: 1,
-        interventionPolicy: 1,
-        rateHistory: { $slice: -(FX_LOOKBACK_TURNS * 2) },
-      },
-    }
-  );
+  const writeBand = async (
+    filter: UpdateOneModel<ExchangeRate>["filter"],
+    policy: InterventionPolicy | null
+  ) => {
+    const update = { $set: { interventionPolicy: policy, updatedAt: new Date() } };
+    if (inputs) inputs.exchangeRateUpdates.push({ filter, update });
+    else await exchangeRatesCollection(db).updateOne(filter, update);
+  };
+
+  const fx = inputs
+    ? inputs.exchangeRate
+    : await exchangeRatesCollection(db).findOne(
+        { _id: countryId },
+        {
+          projection: {
+            rate: 1,
+            baseRate: 1,
+            hardPeg: 1,
+            fxRegime: 1,
+            interventionPolicy: 1,
+            rateHistory: { $slice: -(FX_LOOKBACK_TURNS * 2) },
+          },
+        }
+      );
   if (!fx || fx.hardPeg != null || (fx.fxRegime ?? "float") !== "float") return "none";
 
   const band = fx.interventionPolicy ?? null;
@@ -390,13 +445,8 @@ export async function processNppCurrencyDefence(
     turnsSinceBandChange: band ? currentTurn - (band.lastAdjustedAtTurn ?? 0) : null,
     cooldownTurns: INTERVENTION_POLICY_COOLDOWN_TURNS,
   });
-  const now = new Date();
-
   if (action === "release" && band) {
-    await exchangeRatesCollection(db).updateOne(
-      { _id: countryId, "interventionPolicy.setAtTurn": band.setAtTurn },
-      { $set: { interventionPolicy: null, updatedAt: now } }
-    );
+    await writeBand({ _id: countryId, "interventionPolicy.setAtTurn": band.setAtTurn }, null);
     return action;
   }
   if (action !== "set") return "none";
@@ -408,10 +458,12 @@ export async function processNppCurrencyDefence(
     ceiling: baseRate * RATE_CEILING_MULTIPLIER,
   });
   if (!target) return "none";
-  const chair = await nppsCollection<{ _id: ObjectId; name?: string }>(db).findOne(
-    { _id: bank.chairNppId },
-    { projection: { name: 1 } }
-  );
+  const chair = inputs
+    ? { name: inputs.chairName }
+    : await nppsCollection<{ _id: ObjectId; name?: string }>(db).findOne(
+        { _id: bank.chairNppId },
+        { projection: { name: 1 } }
+      );
   const policy: InterventionPolicy = {
     floor: target.floor,
     ceiling: target.ceiling,
@@ -422,9 +474,6 @@ export async function processNppCurrencyDefence(
     recentInterventions: [],
   };
   // Only into an empty slot: a band a person set between the read and now wins.
-  await exchangeRatesCollection(db).updateOne(
-    { _id: countryId, interventionPolicy: null },
-    { $set: { interventionPolicy: policy, updatedAt: now } }
-  );
+  await writeBand({ _id: countryId, interventionPolicy: null }, policy);
   return action;
 }

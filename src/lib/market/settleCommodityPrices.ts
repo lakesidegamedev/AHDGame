@@ -1,9 +1,8 @@
 import { commodityPricingOpening } from "@/lib/turn/commodity/rules/pricingOpening";
 import type { CommodityPriceTurnResult } from "@/lib/turn/commodityPriceTurn";
-import { loadFinancialCrisisDemand } from "@/lib/livingConflict/financialDemand";
 
 import { buildDemandCapGaps } from "@/lib/market/rules/buildDemandCap";
-import type { CommodityPrice } from "@/lib/db/types";
+import type { CommodityPrice } from "@/lib/db/types/commodityPrice";
 
 import { COMMODITY_TYPES, type CommodityType } from "@/lib/constants/commodities";
 
@@ -68,19 +67,16 @@ import {
   buildOwnFreightCapacity,
   buildOwnMarketSupply,
   buildOwnRoutes,
-} from "@/lib/logistics/ownRoutes";
+} from "@/lib/logistics/rules/ownRoutes";
 import { stateHops } from "@/lib/logistics/stateDistance";
 import { ownRouteIdentity, resolveSupplyPolicies } from "@/lib/market/internalSupply/rules";
 import { persistTurnOutputs } from "@/lib/turn/commodity/persistence";
 import { loadBlockadeClosure } from "@/lib/turn/commodity/blockadeClosure";
 
-import { getGameStateCollection } from "@/lib/db/collections/gameState";
 import { TREATY_TRADE_DIRECTIVE_KEYS } from "@/lib/trade/rules/treatyTrade";
 
-import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
-
 import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices";
-import type { Document } from "mongodb";
+import type { Db, Document } from "mongodb";
 import { organizationMembershipsCollection } from "@/lib/db/repositories/organizationMemberships";
 import { tariffsCollection } from "@/lib/db/repositories/tariffs";
 import { tradeEmbargoesCollection } from "@/lib/db/repositories/tradeEmbargoes";
@@ -88,9 +84,51 @@ import { organizationLegislationCollection } from "@/lib/db/repositories/organiz
 import { producerMarketOutcomesCollection } from "@/lib/db/repositories/producerMarketOutcomes";
 import type { ProcessCommodityPriceTurnStageContext } from "@/lib/turn/commodityPriceTurn";
 
+export async function loadCommodityTradeContext(
+  db: Db,
+  turn: number,
+  initialReads: Promise<unknown>
+) {
+  return Promise.all([
+    loadActiveFtaPairs(db),
+    organizationMembershipsCollection(db)
+      .find({}, { projection: { countryId: 1, organizationId: 1 } })
+      .toArray(),
+    tariffsCollection(db).find({}).toArray(),
+    initialReads
+      .then(() => reconcileSignedEmbargoBills(db, turn))
+      .then(() =>
+        tradeEmbargoesCollection(db)
+          .find({ $or: [{ expiresTurn: { $exists: false } }, { expiresTurn: { $gte: turn } }] })
+          .toArray()
+      ),
+    organizationLegislationCollection<{ directiveKey?: string }>(db)
+      .find(
+        {
+          type: "directive",
+          status: "active",
+          directiveKey: { $in: Object.keys(TREATY_TRADE_DIRECTIVE_KEYS) },
+        } as never,
+        { projection: { directiveKey: 1 } }
+      )
+      .toArray(),
+    loadBlockadeClosure(db),
+  ] as const);
+}
+
+export function loadFundedCommodityOutcomes(db: Db, worldEpoch: string | undefined, turn: number) {
+  return producerMarketOutcomesCollection<{
+    _id: string;
+    rows: FundedLedgerRow[];
+    books?: FundedCountryBookRow[];
+    laneClearingPrices?: Record<string, number>;
+  }>(db).findOne({ _id: `${worldEpoch}:${turn}` });
+}
+
 export async function settleCommodityPrices(
   context: ProcessCommodityPriceTurnStageContext
 ): Promise<CommodityPriceTurnResult> {
+  const { financialDemandRead } = context;
   context = {
     ...context,
     existingPrices: context.existingPrices.flatMap((price) => {
@@ -144,21 +182,16 @@ export async function settleCommodityPrices(
     ])
   );
   let householdFinalDemandByState = new Map<string, Map<CommodityType, number>>();
-  if (context.householdConsumptionEnabled) {
-    // Optional per-world sizing override (sandbox tuning without a redeploy).
-    const pcCfg = await gameConfigCollection(context.db).findOne(
-      { _id: "default" },
-      { projection: { householdConsumptionPerCapita: 1 } }
-    );
+  if (financialDemandRead) {
+    const perCapita = context.ledgerConfig?.householdConsumptionPerCapita;
     const perCapitaOverride =
-      typeof pcCfg?.householdConsumptionPerCapita === "number" &&
-      pcCfg.householdConsumptionPerCapita > 0
-        ? pcCfg.householdConsumptionPerCapita
-        : undefined;
+      typeof perCapita === "number" && perCapita > 0 ? perCapita : undefined;
     const { metricsByState, priorGlobalPrice, priorGlobalSupply } = collectHouseholdSignals({
       allStateMetrics: context.allStateMetrics,
       existingPrices: context.existingPrices,
     });
+    const financialDemand = await financialDemandRead;
+    if (financialDemand.status === "rejected") throw financialDemand.reason;
     householdFinalDemandByState = applyHouseholdDemand(
       {
         eraUnitScale: context.ledgerEraUnitScale,
@@ -181,12 +214,7 @@ export async function settleCommodityPrices(
         metricsByState,
         priorGlobalPrice,
         perCapita: perCapitaOverride,
-        financialDemandByCountry: await loadFinancialCrisisDemand(
-          context.db,
-          context.turn,
-          context.allCorporations,
-          context.federalBudgets
-        ),
+        financialDemandByCountry: financialDemand.value,
         demandCalibration: context.demandCalibration,
       },
       context.global,
@@ -312,34 +340,11 @@ export async function settleCommodityPrices(
         })
       : undefined;
 
-  // ── Inter-country trade clearing + whole-market dampened convergence ──
-  // (Ordering and influence-lever notes live with the original; the WTO/FTA /
-  // embargo loads stay here, separate from the main parallel block to keep the
-  // positional test fetches stable.)
-  // Replay signed durable-embargo bills into legislation-origin embargo records
-  // before reading them (mirrors tariff-bill reconcile). Minister embargoes are
-  // untouched.
-  await reconcileSignedEmbargoBills(context.db, context.turn);
-  const [ftaPairs, orgMembershipDocs, tariffDocs, embargoDocs, treatyTermDocs] = await Promise.all([
-    loadActiveFtaPairs(context.db),
-    organizationMembershipsCollection(context.db)
-      .find({}, { projection: { countryId: 1, organizationId: 1 } })
-      .toArray(),
-    tariffsCollection(context.db).find({}).toArray(),
-    tradeEmbargoesCollection(context.db)
-      .find({ $or: [{ expiresTurn: { $exists: false } }, { expiresTurn: { $gte: context.turn } }] })
-      .toArray(),
-    organizationLegislationCollection<{ directiveKey?: string }>(context.db)
-      .find(
-        {
-          type: "directive",
-          status: "active",
-          directiveKey: { $in: Object.keys(TREATY_TRADE_DIRECTIVE_KEYS) },
-        } as never,
-        { projection: { directiveKey: 1 } }
-      )
-      .toArray(),
-  ]);
+  const [ftaPairs, orgMembershipDocs, tariffDocs, embargoDocs, treatyTermDocs, blockadeClosure] =
+    await context.tradeContextRead.then((result) => {
+      if (result.status === "rejected") throw result.reason;
+      return result.value;
+    });
   const activeTreaties = new Set(
     treatyTermDocs.flatMap((d) => {
       const org = d.directiveKey ? TREATY_TRADE_DIRECTIVE_KEYS[d.directiveKey] : undefined;
@@ -351,15 +356,6 @@ export async function settleCommodityPrices(
     context.ledgerCurrentYear,
     context.ledgerCommandEconomyEnabled
   );
-  // Naval blockade pressure, read fresh rather than from persisted navair state.
-  //
-  // `commodityPrices` runs EARLIER in the turn than `navairOperations`, so reading the
-  // persisted channels here would silently use last turn's dispositions: a blockade
-  // would take a turn to bite and nothing in the output would say so. The read is one
-  // indexed query (militaryUnits_domain) and returns an empty map whenever nobody is
-  // blockading anybody, which is the common case.
-  const blockadeClosure = await loadBlockadeClosure(context.db);
-
   const { affinityFor, capUnitsFor, importCostMultiplierFor } = buildTradeAffinity({
     ftaPairs,
     blocsByCountry,
@@ -424,42 +420,43 @@ export async function settleCommodityPrices(
     stateToCountry: context.stateToCountry,
     hops: stateHops,
   });
-  const ownFreightCapacityByState = buildOwnFreightCapacity({
+  const ownFreightStage = context.ledgerConfig?.ownFreightFirstStage ?? 0;
+  const ownFreightInputs = {
     sectors: ownRouteSectors,
     supplyBySector: context.sectorUnits.supplyBySector,
     policies: ownRoutePolicies,
-  });
+  };
 
   // ── Landed-price freight settlement ─────────────────────────────────────
-  const { freightSettlement, freightRampFraction } = await runFreightSettlementPhase(
-    context.db,
-    {
-      worldEpoch: context.presetState?.worldEpochId,
-      marketSystemMode: context.marketSystemMode,
-      allStates: context.allStates,
-      stateToCountry: context.stateToCountry,
-      roadConditionByState: context.roadConditionByState,
-      existingPriceMap,
-      ledgerBasePrices: context.LEDGER_BASE_PRICES,
-      ledgerEraUnitScale: context.ledgerEraUnitScale,
-      tariffDocs,
-      ftaPairs,
-      affinityFor,
-      demandUsesByState,
-      ownRoutes,
-      ownFreightCapacityByState,
-      ownFreightMarketSupply: buildOwnMarketSupply({
-        sectors: ownRouteSectors,
-        supplyBySector: context.sectorUnits.supplyBySector,
-        policies: ownRoutePolicies,
-      }),
-    },
-    context.turn,
-    context.now,
-    context.global,
-    context.byState,
-    byCountry
-  );
+  const { freightSettlement, freightRampFraction, persistSourcing } =
+    await runFreightSettlementPhase(
+      context.db,
+      {
+        electricityNetworkRead: context.electricityNetworkRead,
+        config: context.ledgerConfig,
+        marketSystemMode: context.marketSystemMode,
+        allStates: context.allStates,
+        stateToCountry: context.stateToCountry,
+        roadConditionByState: context.roadConditionByState,
+        existingPriceMap,
+        ledgerBasePrices: context.LEDGER_BASE_PRICES,
+        ledgerEraUnitScale: context.ledgerEraUnitScale,
+        tariffDocs,
+        ftaPairs,
+        affinityFor,
+        demandUsesByState,
+        ownRoutes,
+        ownFreightCapacityByState:
+          ownFreightStage >= 1 ? buildOwnFreightCapacity(ownFreightInputs) : undefined,
+        ownFreightMarketSupply:
+          ownFreightStage >= 2 ? buildOwnMarketSupply(ownFreightInputs) : undefined,
+      },
+      context.turn,
+      context.now,
+      context.global,
+      context.byState,
+      byCountry
+    );
 
   const tradeClearing = clearAllCommodities(
     context.countries,
@@ -484,12 +481,14 @@ export async function settleCommodityPrices(
     commodities: COMMODITY_TYPES,
     affinity: affinityFor,
   });
-  applyTradeConvergence(
-    context.countries,
-    byCountry,
-    shippedClearing,
-    tradeConvergenceK(context.ledgerConfig?.tradeConvergenceFullStartTurn, context.turn)
-  );
+  if (context.producerPath !== "funded") {
+    applyTradeConvergence(
+      context.countries,
+      byCountry,
+      shippedClearing,
+      tradeConvergenceK(context.ledgerConfig?.tradeConvergenceFullStartTurn, context.turn)
+    );
+  }
 
   // Build nudge map from the parallel-fetched nudge docs
   const nudgeMap = buildNudgeMap(context.nudgeDocs);
@@ -497,27 +496,12 @@ export async function settleCommodityPrices(
   // Scarcity drift (persistent-imbalance integrator): config-gated so it can
   // be flipped live without a deploy. When off, multipliers reset to 1 so the
   // economy returns to the memoryless baseline within one turn.
-  const marketFlagsConfig = await gameConfigCollection(context.db).findOne(
-    { _id: "default" } as Record<string, unknown>,
-    {
-      projection: {
-        commodityScarcityDriftEnabled: 1,
-        stockCoverCapEnabled: 1,
-        commandEconomyEnabled: 1,
-        producerFundedBookStage: 1,
-      },
-    }
-  );
+  const marketFlagsConfig = context.ledgerConfig;
   const scarcityDriftEnabled = marketFlagsConfig?.commodityScarcityDriftEnabled === true;
   // Administered pricing for planned economies (P2). Country-scoped to the
-  // NATIONAL leg only — never the shared global leg.
+  // The shared global leg already includes this demand.
   const commandEconomyEnabled = marketFlagsConfig?.commandEconomyEnabled === true;
-  const priceGameState = commandEconomyEnabled
-    ? await (
-        await getGameStateCollection(context.db)
-      ).findOne({ _id: "current" }, { projection: { currentYear: 1 } })
-    : null;
-  const priceCurrentYear = priceGameState?.currentYear ?? null;
+  const priceCurrentYear = commandEconomyEnabled ? context.ledgerCurrentYear : null;
   // Legacy-stockpile cover cap: accelerated spoilage on shadow stock above
   // STOCK_COVER_CAP_TURNS × demand. Config-gated so it can be flipped live.
   const stockCoverCapEnabled = marketFlagsConfig?.stockCoverCapEnabled === true;
@@ -546,12 +530,11 @@ export async function settleCommodityPrices(
   );
 
   let fundedBookRows: readonly FundedCountryBookRow[] | undefined;
+  let fundedLaneClearingPrices: Readonly<Record<string, number>> | undefined;
   if (context.producerPath === "funded") {
-    const outcomes = await producerMarketOutcomesCollection<{
-      _id: string;
-      rows: FundedLedgerRow[];
-      books?: FundedCountryBookRow[];
-    }>(context.db).findOne({ _id: `${context.presetState?.worldEpochId}:${context.turn}` });
+    const outcomeResult = await context.fundedOutcomeRead;
+    if (outcomeResult?.status === "rejected") throw outcomeResult.reason;
+    const outcomes = outcomeResult?.status === "fulfilled" ? outcomeResult.value : null;
     if (!outcomes) throw new Error(`Funded turn ${context.turn} has no settled supply and demand`);
     const funded = fundedLedgers(outcomes.rows);
     context.global.clear();
@@ -569,6 +552,7 @@ export async function settleCommodityPrices(
     ))
       byCountry.set(countryId, m);
     fundedBookRows = outcomes.books;
+    fundedLaneClearingPrices = outcomes.laneClearingPrices;
   }
   // The funded market already knows which country's buyers ordered and which
   // units actually crossed a border. Price from that measured book when the
@@ -587,8 +571,10 @@ export async function settleCommodityPrices(
     scarcityDriftEnabled,
     commodityFixStage: context.commodityFixStage,
     fundedPricing: context.producerPath === "funded",
+    laneClearingPrices: fundedLaneClearingPrices,
     fundedPricePace: {
       maxMove: context.fixStageCfg?.producerPriceMaxMove,
+      scarcityMaxMove: context.fixStageCfg?.producerScarcityMaxMove,
       maxMultiplier: context.fixStageCfg?.producerPriceMaxMultiplier,
       softCeiling: (context.fixStageCfg?.producerSoftPriceCeilingStage ?? 0) >= 1,
     },
@@ -600,17 +586,17 @@ export async function settleCommodityPrices(
     priceCurrentYear,
     freightRampFraction,
     ownRouteCorporationIds: (() => {
-      const byRoute = new Map<string, string[]>();
+      const byRoute = new Map<string, Set<string>>();
       for (const sector of ownRouteSectors) {
         const routeId = ownRouteIdentity(
           sector.corporationId,
           ownRoutePolicies.get(sector.corporationId)
         );
-        const list = byRoute.get(routeId) ?? [];
-        if (!list.includes(sector.corporationId)) list.push(sector.corporationId);
-        byRoute.set(routeId, list);
+        const ids = byRoute.get(routeId) ?? new Set<string>();
+        ids.add(sector.corporationId);
+        byRoute.set(routeId, ids);
       }
-      return byRoute;
+      return new Map([...byRoute].map(([routeId, ids]) => [routeId, [...ids]]));
     })(),
     freightSettlement,
     existingPriceMap,
@@ -644,41 +630,44 @@ export async function settleCommodityPrices(
     );
   }
 
-  if (ops.length > 0) {
-    await commodityPricesCollection<Document>(context.db).bulkWrite(ops);
-  }
-  await persistCommodityNominalIndex(context.db, context.commodityNominalPriceIndex, context.turn);
-
-  // ── Persistence tail: history, flow ledger, trade snapshot ────────────
-  const { tradeClearedVolume } = await persistTurnOutputs(
-    context.db,
-    {
-      marketSystemMode: context.marketSystemMode,
-      global: context.global,
-      byCountry,
-      corporationIds: context.allCorporations.map((corporation) => corporation._id),
-      supplyByCorporation: context.supplyByCorporation,
-      demandTruncated: context.demandTruncated,
-      appliedGlobalPrices,
-      appliedStatePrices,
-      appliedNationalPrices,
-      scarcityMultByCommodity,
-      ledgerBasePrices: context.LEDGER_BASE_PRICES,
-      commodityNominalPriceIndex: context.commodityNominalPriceIndex,
-      stockCoverCapEnabled,
-      coverCapTurnsFor: (commodity) =>
-        stockCoverCapTurnsForStage(context.commodityFixStage, commodity, STOCK_COVER_CAP_TURNS),
-      plantsUnitsByCommodity: context.plantsLedgerEnabled
-        ? context.plantsUnitsByCommodity
-        : undefined,
-      tradeClearing,
-      reachableBooks,
-      countries: context.countries,
-      tradeLanes: { affinityFor, importCostMultiplierFor },
-    },
-    context.turn,
-    context.now
-  );
+  const [, , { tradeClearedVolume }] = await Promise.all([
+    ops.length > 0
+      ? commodityPricesCollection<Document>(context.db).bulkWrite(ops, { ordered: false })
+      : Promise.resolve(),
+    persistCommodityNominalIndex(context.db, context.commodityNominalPriceIndex, context.turn),
+    persistTurnOutputs(
+      context.db,
+      {
+        marketSystemMode: context.marketSystemMode,
+        worldEpoch: context.presetState?.worldEpochId ?? null,
+        prevFlowsRead: context.prevFlowsRead,
+        global: context.global,
+        byCountry,
+        corporationIds: context.allCorporations.map((corporation) => corporation._id),
+        supplyByCorporation: context.supplyByCorporation,
+        demandTruncated: context.demandTruncated,
+        appliedGlobalPrices,
+        appliedStatePrices,
+        appliedNationalPrices,
+        scarcityMultByCommodity,
+        ledgerBasePrices: context.LEDGER_BASE_PRICES,
+        commodityNominalPriceIndex: context.commodityNominalPriceIndex,
+        stockCoverCapEnabled,
+        coverCapTurnsFor: (commodity) =>
+          stockCoverCapTurnsForStage(context.commodityFixStage, commodity, STOCK_COVER_CAP_TURNS),
+        plantsUnitsByCommodity: context.plantsLedgerEnabled
+          ? context.plantsUnitsByCommodity
+          : undefined,
+        tradeClearing,
+        reachableBooks,
+        countries: context.countries,
+        persistSourcing,
+        tradeLanes: { affinityFor, importCostMultiplierFor },
+      },
+      context.turn,
+      context.now
+    ),
+  ]);
 
   return {
     commoditiesUpdated: COMMODITY_TYPES.length,

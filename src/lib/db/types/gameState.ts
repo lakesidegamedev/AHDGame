@@ -1,6 +1,6 @@
 import type { EuroMonetaryUnion } from "@/lib/currency/euro/rules";
 import type { ObjectId } from "mongodb";
-import type { CountryId, CountryStatus } from "../../constants/countries";
+import type { CountryId, CountryStatus } from "@/lib/constants/countriesCoreTables";
 import type { TurnPhaseTelemetryMap } from "./turnPhaseTelemetry";
 import type { ResetSystem, ResetSystemSeedReceipt } from "../../resetVersions/rules";
 

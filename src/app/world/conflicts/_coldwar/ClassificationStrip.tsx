@@ -30,7 +30,7 @@ export function ClassificationStrip({
     >
       <span
         style={{
-          font: "600 10px 'IBM Plex Mono',monospace",
+          font: "600 10px var(--font-cold-war-mono, monospace)",
           letterSpacing: ".2em",
           color: leftColor,
         }}
@@ -39,7 +39,7 @@ export function ClassificationStrip({
       </span>
       <span
         style={{
-          font: "500 10px 'IBM Plex Mono',monospace",
+          font: "500 10px var(--font-cold-war-mono, monospace)",
           letterSpacing: ".15em",
           color: rightColor,
         }}

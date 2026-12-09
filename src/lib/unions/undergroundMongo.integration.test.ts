@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { MongoClient, ObjectId, type Db } from "mongodb";
-import type { Union } from "@/lib/db/types";
+import type { Union } from "@/lib/db/types/union";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";

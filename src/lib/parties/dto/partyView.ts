@@ -1,6 +1,6 @@
 import type { CountryId } from "@/lib/constants/countries";
 import type { PartyCommitteeTitles, PartyLeadershipTitles } from "@/lib/db/types/party";
-import type { NationalPartyElectionPosition } from "@/lib/db/types";
+import type { NationalPartyElectionPosition } from "@/lib/db/types/nationalPartyElection";
 import type { PositionShiftAxis, RetiredPositionShiftAxis } from "@/lib/db/types/committeeProposal";
 import type { TreasuryPresetId } from "@/lib/treasury/partyTreasuryPresets";
 
@@ -19,6 +19,8 @@ export interface PartyMember {
   currentOffice: { type: string; state?: string; seatsHeld?: number } | null;
   isNPP?: boolean;
   partyInfluence?: number;
+  economicPosition?: number | null;
+  socialPosition?: number | null;
   /** State party offices this person holds. */
   stateRoles?: { stateId: string; role: "chair" | "viceChair" | "treasurer" }[];
 }

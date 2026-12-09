@@ -253,9 +253,9 @@ describe("processExtractionAutoStrategy rails", () => {
         ])
       );
       db.collectionMocks.corporations.find.mockReturnValue(cursor([npcCorp(corpId, "FI")]));
-      db.collectionMocks.corporateSectors.find
-        .mockReturnValueOnce(cursor([]))
-        .mockReturnValueOnce(cursor(sectors.map((s) => ({ corporationId: corpId, ...s }))));
+      db.collectionMocks.corporateSectors.find.mockReturnValue(
+        cursor(sectors.map((s) => ({ corporationId: corpId, ...s })))
+      );
       db.collection("tradeFlowSnapshots").findOne.mockResolvedValue(null);
     }
 
@@ -329,10 +329,9 @@ describe("dead-deposit mothball for system-run state companies", () => {
         { stateId: "SU_NOR", countryId: "RU", resources: { coal: 50_000 } },
       ])
     );
-    // Honour the query the way Mongo would: NPC corps for the npp query, only
-    // vacant-CEO state companies for the state-company query.
+    // The combined query returns only the vacant state company in this fixture.
     db.collectionMocks.corporations.find.mockImplementation((filter: Record<string, unknown>) =>
-      cursor(filter.ceoVacant === true ? [soeVacant, soePlayerCeo].filter((c) => c.ceoVacant) : [])
+      cursor(filter.$or ? [soeVacant, soePlayerCeo].filter((c) => c.ceoVacant) : [])
     );
     db.collectionMocks.corporateSectors.find.mockImplementation(
       (filter: { corporationId?: { $in?: ObjectId[] } }) => {

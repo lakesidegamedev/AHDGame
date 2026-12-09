@@ -206,23 +206,33 @@ describe("ensureFederalBudgets", () => {
     expect(col.updateOne).not.toHaveBeenCalled();
   });
 
-  it("sends only the missing country through the single-country heal", async () => {
-    db.collection("federalBudget");
-    const col = db.collectionMocks["federalBudget"]!;
-    col.find = vi.fn().mockReturnValue({
-      toArray: vi.fn().mockResolvedValue([{ _id: "federal" }]),
-    });
-    let findOneCalls = 0;
-    col.findOne = vi.fn().mockImplementation(() => {
-      findOneCalls += 1;
-      return Promise.resolve(findOneCalls === 1 ? null : { _id: "UK", countryId: "UK" });
-    });
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-
+  it("batches missing budgets without overwriting existing countries or duplicating IDs", async () => {
+    const col = db.collection("federalBudget");
+    col.find.mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { ensureFederalBudgets } = await import("./ensureFederalBudget");
-    await ensureFederalBudgets(db as unknown as Db, ["US", "UK"], "1953-default");
-
-    expect(col.updateOne).toHaveBeenCalledTimes(1);
-    expect(col.updateOne.mock.calls[0]![0]).toEqual({ _id: "UK" });
+    await ensureFederalBudgets(db as unknown as Db, ["US", "UK", "US"], "1953-default");
+    expect(col.bulkWrite).toHaveBeenCalledExactlyOnceWith(
+      [
+        {
+          updateOne: {
+            filter: { _id: "federal" },
+            update: { $setOnInsert: { countryId: "US", updatedAt: expect.any(Date) } },
+            upsert: true,
+          },
+        },
+        {
+          updateOne: {
+            filter: { _id: "UK" },
+            update: { $setOnInsert: { countryId: "UK", updatedAt: expect.any(Date) } },
+            upsert: true,
+          },
+        },
+      ],
+      { ordered: false }
+    );
+    expect(col.findOne).not.toHaveBeenCalled();
+    expect(col.updateOne).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 });

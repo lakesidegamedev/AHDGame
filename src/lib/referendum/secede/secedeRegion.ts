@@ -1,31 +1,28 @@
 import { refundConversionConstruction } from "../refundConversionConstruction";
 import { updateParliamentaryGovernmentSeats } from "@/lib/turn/parliamentaryGovernment";
-import { withSessionDb, unboundDb, afterCommit } from "@/lib/db/sessionDb";
+import { withSessionDb, unboundDb } from "@/lib/db/sessionDb";
 /**
  * Atomic driver that stands a seceding region up as its registered successor
  * country (Scotland and Wales from the UK). Composes the SP2b + SP2c steps in dependency order,
  * recomputes both countries' national figures, and records a country-history
- * event for each side. Idempotent — re-firing on an already-seceded region is a
+ * event for each side. Idempotent - re-firing on an already-seceded region is a
  * no-op.
  *
  * Order matters:
- *   1. Activate   — register the country at runtime (SP2a; no COUNTRY_ORDER edit).
- *   2. Expand     — insert the sub-regions + fan the aggregate's data out, re-home
+ *   1. Activate   - register the country at runtime (SP2a; no COUNTRY_ORDER edit).
+ *   2. Expand     - insert the sub-regions + fan the aggregate's data out, re-home
  *                   residents/devolved artifacts to the capital (SP2b).
- *   3. Economy    — stand up the federal budget from the region's GDP share +
+ *   3. Economy    - stand up the federal budget from the region's GDP share +
  *                   split treasury/debt (SP2b).
- *   4. Parties    — reconcile region parties to the configured majors (SP2c).
- *   5. Officials  — retire departing mandates + retain FM as head of government (SP2c).
- *   6. Elections  — seed the standup chamber cycle (SP2c).
- *   7. Recompute  — national metrics for the parent + the new country.
- *   8. History    — record a secession event for both sides.
+ *   4. Parties    - reconcile region parties to the configured majors (SP2c).
+ *   5. Officials  - retire departing mandates + retain FM as head of government (SP2c).
+ *   6. Elections  - seed the standup chamber cycle (SP2c).
+ *   7. Recompute  - national metrics for the parent + the new country.
+ *   8. History    - record a secession event for both sides.
  */
 import { convertLawPrograms } from "../conversionPrograms";
 import { standupElections } from "./standupElections";
-import { ObjectId, type Db } from "mongodb";
-import { computeNationalMetrics } from "@/lib/nationalMetrics";
-import { recordCountryEvent } from "@/lib/turn/history/recordCountryEvent";
-import { organizationMembershipsCollection } from "@/lib/db/repositories/organizationMemberships";
+import type { Db, Document } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import { activateCountry } from "@/lib/country/registeredCountries";
 import { CAPITAL_SUBREGION, isResetV2Successor, isSecedingCountryId } from "./subRegions";
@@ -38,8 +35,10 @@ import { carryOverOfficials } from "./carryOverOfficials";
 import { promoteResetV2ForIndependence } from "./promoteResetV2";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { electionsCollection } from "@/lib/db/repositories/elections";
-import type { Document } from "mongodb";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
+import { finishSecession } from "./finishSecession";
+
+export { finishSecession } from "./finishSecession";
 
 export interface SecedeRegionArgs {
   regionId: string;
@@ -141,56 +140,4 @@ async function secedeRegionInTransaction(
       inserted: expanded.inserted,
     },
   };
-}
-
-/**
- * The steps every secession ends with: UN membership for the new country, a
- * national metrics recompute after commit, and history events on both sides.
- */
-export async function finishSecession(
-  db: Db,
-  originalDb: Db,
-  args: {
-    label: string;
-    title: string;
-    details: Record<string, unknown>;
-    fromCountryId: CountryId;
-    toCountryId: CountryId;
-    currentTurn: number;
-  }
-): Promise<void> {
-  const { label, title, details, fromCountryId, toCountryId, currentTurn } = args;
-  await organizationMembershipsCollection<Document>(db).updateOne(
-    { organizationId: "UN", countryId: toCountryId },
-    {
-      $setOnInsert: {
-        _id: new ObjectId(),
-        organizationId: "UN",
-        countryId: toCountryId,
-        status: "active",
-        joinedAt: new Date(),
-        joinedTurn: currentTurn,
-      },
-    },
-    { upsert: true }
-  );
-  await afterCommit(db, async () => {
-    await computeNationalMetrics(originalDb).catch((err) =>
-      console.error(`${label} secession national-metrics recompute failed:`, err)
-    );
-  });
-  await recordCountryEvent(db, {
-    countryId: fromCountryId,
-    turn: currentTurn,
-    eventType: "region_seceded",
-    title: `${title} secedes from ${fromCountryId}`,
-    details,
-  }).catch((err) => console.error(`${label} secession history (from) failed:`, err));
-  await recordCountryEvent(db, {
-    countryId: toCountryId,
-    turn: currentTurn,
-    eventType: "region_seceded",
-    title: `${title} becomes an independent country`,
-    details,
-  }).catch((err) => console.error(`${label} secession history (to) failed:`, err));
 }

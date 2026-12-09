@@ -4,7 +4,8 @@
  * Country-specific reset filters and seed steps retain their original ordering.
  */
 import type { Db } from "mongodb";
-import type { CorporateSector, State } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
+import type { State } from "@/lib/db/types/state";
 import type { EnactedLaw, StateBudget } from "@/lib/db/types/budget";
 import type { CountryId } from "@/lib/constants/countries";
 import type { generateStateBudgets } from "@/lib/seeds/reference/budgets";

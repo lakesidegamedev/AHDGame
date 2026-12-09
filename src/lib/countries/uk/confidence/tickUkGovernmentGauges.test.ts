@@ -24,7 +24,7 @@ vi.mock("@/lib/countries/uk/confidence/confidenceGaugeStore", () => ({
 vi.mock("@/lib/countries/uk/nhs/nhsStore", () => ({
   tickNhsFromBudget: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("@/lib/turn/snapElection", () => ({ triggerSnapElection: vi.fn() }));
+vi.mock("@/lib/elections/resolution/snapElection", () => ({ triggerSnapElection: vi.fn() }));
 vi.mock("@/lib/countries/uk/manifesto/deliveryMeter", () => ({
   loadUkBrokenPromiseMeter: vi.fn().mockResolvedValue(0.25),
 }));
@@ -103,7 +103,7 @@ describe("confidence collapse while an election is running", () => {
     });
     const { tickUkGovernmentGauges } = await import("@/lib/countries/uk/governmentFormation");
     await tickUkGovernmentGauges(db as unknown as Db, new Date("2026-10-29"));
-    const { triggerSnapElection } = await import("@/lib/turn/snapElection");
+    const { triggerSnapElection } = await import("@/lib/elections/resolution/snapElection");
     expect(triggerSnapElection).toHaveBeenCalledTimes(expected ? 1 : 0);
     const { tickNhsFromBudget } = await import("@/lib/countries/uk/nhs/nhsStore");
     expect(tickNhsFromBudget).toHaveBeenCalledTimes(1);

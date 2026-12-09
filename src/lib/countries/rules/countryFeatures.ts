@@ -16,6 +16,7 @@ export const COUNTRY_FEATURES = {
   /** Seeded Commons MPs can lead the official opposition without a player chair. */
   nppOppositionLeader: ["CA"],
   guidedUnionLaw: ["CA"],
+  guidedTariffs: ["US"],
   /** Seated lower-house members may independently nominate a prime minister. */
   pmNominationByLowerMember: ["JP"],
   /** The head of government must retain an elected lower-chamber seat. */

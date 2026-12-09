@@ -1,5 +1,5 @@
 import { getPartyRoleLabel } from "@/lib/parties/partyRoleLabels";
-import type { PartyData } from "./types";
+import type { PartyData } from "../../../../../../lib/parties/dto/partyView";
 
 /** Every national office a character holds, labelled the same way the overview labels them. */
 export function partyMemberOfficeLabels(

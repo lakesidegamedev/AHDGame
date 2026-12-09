@@ -12,10 +12,12 @@ import { createNotification } from "@/lib/notifications";
 import { notifyNewSuggestionDiscord } from "@/lib/discordWebhooks";
 import { resolveSuggestionReporterIdentity } from "@/lib/suggestions/reporterIdentity";
 import { getSuggestionsCollection } from "@/lib/db/collections/suggestions";
-import type { Suggestion, User } from "@/lib/db/types";
+import type { Suggestion } from "@/lib/db/types/suggestion";
+import type { User } from "@/lib/db/types/user";
 import type { SuggestionCategory, SuggestionGameSystem } from "@/lib/db/types/suggestion";
 import { servicesConfig } from "@/lib/config/services";
 import { usersCollection } from "@/lib/db/repositories/users";
+import { runtimeConfig } from "@/lib/config/runtime";
 
 const schema = z.object({
   title: z.string().min(1).max(200),
@@ -126,10 +128,7 @@ export async function POST(request: Request) {
 
     const now = new Date();
     const issueNumber = await getNextSuggestionNumber();
-    const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || "https://ahousedividedgame.com").replace(
-      /\/$/,
-      ""
-    );
+    const baseUrl = runtimeConfig.publicBaseUrlOrDefault().replace(/\/$/, "");
     const detailUrl = `${baseUrl}/feedback/${issueNumber}`;
 
     const doc: Omit<Suggestion, "_id"> = {

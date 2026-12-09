@@ -1,4 +1,4 @@
-import type { GameConfig } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 
 /**
  * Revenue follows placed output.

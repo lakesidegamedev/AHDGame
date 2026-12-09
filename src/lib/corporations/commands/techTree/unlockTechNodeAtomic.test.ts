@@ -1,8 +1,8 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
-import { corpNodeId } from "@/lib/constants/techTree";
+import { corpNodeId } from "@/lib/constants/techTree/nodes";
 import { emitTxStrict } from "@/lib/financialTxLog/emit";
 import { unlockTechNode } from "./unlockTechNode";
 vi.mock("@/lib/financialTxLog/emit", () => ({

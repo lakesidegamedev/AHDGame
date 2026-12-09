@@ -12,8 +12,8 @@ import { SECTOR_FX_SPREAD } from "@/lib/constants/currencies";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { SectorStrategy } from "@/lib/constants/sectorStrategies";
 import { STRATEGY_RETOOL_COST_FRACTION } from "@/lib/constants/sectorStrategies";
-import { sunsetRetoolCostMultiplier } from "@/lib/constants/techTree";
-import type { CorporateSector } from "@/lib/db/types";
+import { sunsetRetoolCostMultiplier } from "@/lib/constants/techTree/sunset";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import { readCorpEconomicAnchor } from "@/lib/currency/corpEconomyFields";
 import { methodAdoptionSurchargeFraction } from "@/lib/corporations/rules/methodAdoption";
 

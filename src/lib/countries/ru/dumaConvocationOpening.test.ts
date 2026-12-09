@@ -4,7 +4,7 @@ import { russianAssemblySeatingRuntimeScenario } from "./testing/assemblySeating
 import { materializeRussianAssemblySeating } from "./assemblySeating";
 import { materializeRussianDumaConvocationOpening as open } from "./dumaConvocationOpening";
 import { loadRussianDumaAuthority, loadCurrentRussianDumaClock } from "./dumaConvocationAuthority";
-import type { CountryGameState } from "@/lib/db/types";
+import type { CountryGameState } from "@/lib/db/types/gameState";
 import {
   materializeRussianDuma1995Proposal,
   authorizeRussianDuma1995Proposal,

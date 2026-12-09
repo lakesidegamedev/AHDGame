@@ -15,7 +15,8 @@
  */
 
 import type { Db, ObjectId } from "mongodb";
-import type { Bond, Corporation, CorporateSector } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { CorpCapitalCurrencyInfo } from "@/lib/currency/corporationCapital";
 import { corpCapitalToAnchor } from "@/lib/currency/corporationCapital";
@@ -95,6 +96,8 @@ export interface CorpExitEquityInput {
 export interface CorpExitEquity {
   /** The figure both the debt ceiling and the insolvency test compare against. */
   exitEquityAnchor: number;
+  /** Liquid capital less operating/tax cash arrears, in ₳. */
+  cashAfterLiabilitiesAnchor: number;
   sectorExitAnchor: number;
   /** Non-zero only below plants, where the sector basis does not already carry it. */
   constructionInProgressAnchor: number;
@@ -156,6 +159,7 @@ export function corpExitEquityAnchor(input: CorpExitEquityInput): CorpExitEquity
     exitEquityAnchor:
       totalEquityForBonds(cashAfterLiabilities, sectorExitAnchor, constructionInProgressAnchor) +
       heldBondFaceAnchor,
+    cashAfterLiabilitiesAnchor: cashAfterLiabilities,
     sectorExitAnchor,
     constructionInProgressAnchor,
     heldBondFaceAnchor,

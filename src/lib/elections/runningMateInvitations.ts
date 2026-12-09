@@ -9,7 +9,7 @@
  * agreeing to it.
  */
 import type { Db, ObjectId } from "mongodb";
-import type { ElectionCandidate } from "@/lib/db/types";
+import type { ElectionCandidate } from "@/lib/db/types/election";
 import { createNotifications } from "@/lib/notifications";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import { charactersCollection } from "@/lib/db/repositories/characters";

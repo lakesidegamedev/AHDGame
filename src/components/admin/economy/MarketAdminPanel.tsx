@@ -14,6 +14,7 @@ interface MarketFlags {
   supplyAgreementsEnabled: boolean;
   shortageResponsiveSourcingEnabled: boolean;
   extractionOutputScaleEnabled: boolean;
+  extractionRebalanceEnabled: boolean;
 }
 
 const FEATURE_TOGGLES: Array<{
@@ -97,6 +98,12 @@ const FEATURE_TOGGLES: Array<{
     description:
       "Structural extraction-shortage stabilizer (audit t873): lifts per-resource extraction supply (copper/rare earth 2.5×, gas 2×, iron 1.8×, timber 1.6×, oil 1.4×) to neutralize the chronic extractable shortage. Calibration stabilizer, not the durable fix. Copper's 2.5× predates the manual copper-titan boost — re-check EXTRACTION_OUTPUT_SCALE before enabling.",
   },
+  {
+    key: "extractionRebalanceEnabled",
+    label: "Extraction & econ-scale rebalance (24-turn ramp)",
+    description:
+      "Phases raw-material demand and extraction supply down together over 24 turns, removes raw iron and coal double-counting from construction and government procurement, fades out extraction output scale, scales seeded deposits and corporate worker pools automatically with economy size (+/- hot/cold market pressure), and enables geology-scaled prospecting.",
+  },
 ];
 
 export function MarketAdminPanel() {
@@ -124,6 +131,7 @@ export function MarketAdminPanel() {
           supplyAgreementsEnabled: data.supplyAgreementsEnabled === true,
           shortageResponsiveSourcingEnabled: data.shortageResponsiveSourcingEnabled === true,
           extractionOutputScaleEnabled: data.extractionOutputScaleEnabled === true,
+          extractionRebalanceEnabled: data.extractionRebalanceEnabled === true,
         });
         setError("");
       } else {

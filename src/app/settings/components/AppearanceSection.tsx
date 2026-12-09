@@ -5,15 +5,13 @@ import { useTranslations } from "next-intl";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { useTheme } from "@/contexts/ThemeContext";
 import type { InterfaceMode } from "@/contexts/InterfaceContext";
-import { type StatusBarLayout } from "@/components/StatusBar";
+import {
+  STATUS_BAR_LAYOUT_KEY,
+  useDeviceStatusBarLayout,
+  type StatusBarLayout,
+} from "@/components/statusbar/useStatusBarLayout";
 import { THEME_OPTIONS } from "@/lib/themes/themeOptions";
 import { LanguageSection } from "./LanguageSection";
-import {
-  useCorpOverviewMode,
-  type CorpOverviewMode,
-} from "@/components/corporation/useCorpOverviewMode";
-
-const CORP_OVERVIEW_MODES: readonly CorpOverviewMode[] = ["simple", "pro"];
 
 const VISIBLE = 4;
 const PAGES = Math.ceil(THEME_OPTIONS.length / VISIBLE);
@@ -31,27 +29,12 @@ export function AppearanceSection({
 }: Props) {
   const t = useTranslations("settings");
   const { theme, setTheme } = useTheme();
-  const { mode: corpOverviewMode, setMode: setCorpOverviewMode } = useCorpOverviewMode();
-  const [page, setPage] = useState(0);
-  const [statusBarLayout, setStatusBarLayout] = useState<StatusBarLayout>("standard");
+  const [selectedPage, setPage] = useState<number | null>(null);
+  const themeIndex = THEME_OPTIONS.findIndex((option) => option.value === theme);
+  const page = selectedPage ?? Math.floor(Math.max(0, themeIndex) / VISIBLE);
+  const statusBarLayout = useDeviceStatusBarLayout() ?? "standard";
   const trackRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
-
-  /* eslint-disable react-hooks/set-state-in-effect -- reading localStorage */
-  useEffect(() => {
-    const saved = localStorage.getItem("statusBarLayout");
-    if (saved === "corp" || saved === "elections" || saved === "full" || saved === "minimal")
-      setStatusBarLayout(saved);
-  }, []);
-  /* eslint-enable react-hooks/set-state-in-effect */
-
-  // Snap the carousel to the page containing the active theme on first render
-  /* eslint-disable react-hooks/set-state-in-effect, react-hooks/exhaustive-deps -- reading active theme from context to derive initial page index */
-  useEffect(() => {
-    const idx = THEME_OPTIONS.findIndex((t) => t.value === theme);
-    if (idx >= 0) setPage(Math.floor(idx / VISIBLE));
-  }, []);
-  /* eslint-enable react-hooks/set-state-in-effect, react-hooks/exhaustive-deps */
 
   const updateTrack = useCallback(() => {
     const viewport = viewportRef.current;
@@ -70,9 +53,10 @@ export function AppearanceSection({
   }, [updateTrack]);
 
   const handleLayoutChange = (layout: StatusBarLayout) => {
-    setStatusBarLayout(layout);
-    localStorage.setItem("statusBarLayout", layout);
-    window.dispatchEvent(new StorageEvent("storage", { key: "statusBarLayout", newValue: layout }));
+    localStorage.setItem(STATUS_BAR_LAYOUT_KEY, layout);
+    window.dispatchEvent(
+      new StorageEvent("storage", { key: STATUS_BAR_LAYOUT_KEY, newValue: layout })
+    );
     fetchJson("/api/settings/status-bar", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -102,7 +86,7 @@ export function AppearanceSection({
             type="button"
             aria-label={t("appearance.prevThemes")}
             disabled={page === 0}
-            onClick={() => setPage((p) => Math.max(0, p - 1))}
+            onClick={() => setPage(Math.max(0, page - 1))}
             className="absolute left-0 top-1/2 -translate-y-1/2 -translate-x-3 z-10 h-8 w-8 rounded-full border border-card-border bg-card flex items-center justify-center text-muted hover:border-primary/50 hover:text-foreground transition-all disabled:opacity-30 disabled:pointer-events-none"
           >
             <svg
@@ -208,7 +192,7 @@ export function AppearanceSection({
             type="button"
             aria-label={t("appearance.nextThemes")}
             disabled={page === PAGES - 1}
-            onClick={() => setPage((p) => Math.min(PAGES - 1, p + 1))}
+            onClick={() => setPage(Math.min(PAGES - 1, page + 1))}
             className="absolute right-0 top-1/2 -translate-y-1/2 translate-x-3 z-10 h-8 w-8 rounded-full border border-card-border bg-card flex items-center justify-center text-muted hover:border-primary/50 hover:text-foreground transition-all disabled:opacity-30 disabled:pointer-events-none"
           >
             <svg
@@ -300,57 +284,6 @@ export function AppearanceSection({
                 </span>
                 <span className="mt-1 block text-body-sm leading-relaxed text-muted">
                   {t(`appearance.${mode}UiHint`)}
-                </span>
-              </label>
-            );
-          })}
-        </fieldset>
-      </div>
-
-      {/* ── Corporation overview ───────────────────────────────────────── */}
-      <div className="border-t border-card-border pt-6">
-        <h3 className="mb-1 text-body-lg font-medium">{t("appearance.corpOverviewTitle")}</h3>
-        <p className="mb-3 text-body-sm text-muted">{t("appearance.corpOverviewHint")}</p>
-        <fieldset
-          className="grid gap-3 sm:grid-cols-2"
-          aria-label={t("appearance.corpOverviewTitle")}
-        >
-          {CORP_OVERVIEW_MODES.map((mode) => {
-            const selected = corpOverviewMode === mode;
-            return (
-              <label
-                key={mode}
-                data-corp-overview-option
-                data-selected={selected ? "true" : undefined}
-                className={`relative cursor-pointer rounded-xl border px-4 py-3 text-left transition-all ${
-                  selected
-                    ? "border-primary bg-primary/10 shadow-sm"
-                    : "border-card-border bg-card hover:border-primary/50 hover:bg-card-elevated"
-                } focus-within:outline-none focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2 focus-within:ring-offset-background`}
-              >
-                <input
-                  type="radio"
-                  name="corp-overview-mode"
-                  value={mode}
-                  checked={selected}
-                  onChange={() => setCorpOverviewMode(mode)}
-                  className="sr-only"
-                />
-                <span className="flex items-center justify-between gap-3 text-body font-semibold text-foreground">
-                  {t(`appearance.corpOverview.${mode}`)}
-                  <span
-                    aria-hidden
-                    className={`flex h-4 w-4 items-center justify-center rounded-full border text-body-sm ${
-                      selected
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-card-border text-transparent"
-                    }`}
-                  >
-                    ✓
-                  </span>
-                </span>
-                <span className="mt-1 block text-body-sm leading-relaxed text-muted">
-                  {t(`appearance.corpOverview.${mode}Hint`)}
                 </span>
               </label>
             );

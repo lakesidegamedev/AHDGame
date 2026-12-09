@@ -6,12 +6,9 @@
 import { electorateFromFixture } from "@/lib/demographics/electorateFixture";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
-import {
-  distributeVotesByGroupLevelAllocation,
-  calcStateTurnout,
-  turnVoteWeight,
-  type EnrichedCandidate,
-} from "@/lib/elections/engine";
+import { distributeVotesByGroupLevelAllocation } from "@/lib/elections/engine/voteDistribution";
+import { calcStateTurnout, turnVoteWeight } from "@/lib/elections/engine/voteCalculations";
+import type { EnrichedCandidate } from "@/lib/elections/engine/types";
 import {
   calcPresidentPrimaryScore,
   PRESIDENT_PRIMARY_PARTY_INFLUENCE_WEIGHT,
@@ -21,7 +18,7 @@ import {
 import { demographicCategories } from "@/lib/seeds/calibration/groupModelCategories";
 import { stateDemographics } from "@/lib/seeds/stateDemographics";
 import { ELECTORAL_VOTE_UNITS } from "@/lib/constants/states";
-import type { StateDemographics } from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 

@@ -62,38 +62,50 @@ describe("POST /api/country/[code]/coalitions/[id]/invite/accept", () => {
     } as never);
   });
 
-  it("rejects when the inviting party is already in another coalition", async () => {
-    // Coalition that has invited the party
-    db.collectionMocks["coalitions"]!.findOne.mockResolvedValue({
-      _id: targetCoalitionId,
-      sequentialId: targetCoalitionSeq,
-      countryId,
-      name: "The Workers Alliance",
-      chairCharacterId: new ObjectId(),
-      members: [],
-      pendingInvites: [{ partyId, invitedBy: new ObjectId(), invitedAt: new Date("2026-05-01") }],
-      joinRequests: [],
-    });
+  it.each([
+    { alreadyMember: false, status: 400 },
+    { alreadyMember: true, status: 200 },
+  ])(
+    "returns $status for an existing member (same coalition: $alreadyMember)",
+    async ({ alreadyMember, status }) => {
+      db.collectionMocks["coalitions"]!.findOne.mockResolvedValue({
+        _id: targetCoalitionId,
+        sequentialId: targetCoalitionSeq,
+        countryId,
+        name: "The Workers Alliance",
+        chairCharacterId: new ObjectId(),
+        members: alreadyMember ? [{ partyId: partyId }] : [],
+        pendingInvites: [{ partyId, invitedBy: new ObjectId(), invitedAt: new Date("2026-05-01") }],
+        joinRequests: [],
+      });
 
-    // Party already belongs to a *different* coalition
-    db.collectionMocks["politicalParties"]!.findOne.mockResolvedValue({
-      _id: partyId,
-      sequentialId: partySeqId,
-      countryId,
-      name: "Co-Operative Party",
-      chairId: chairCharacterId,
-      coalitionId: otherCoalitionId,
-    });
+      db.collectionMocks["politicalParties"]!.findOne.mockResolvedValue({
+        _id: partyId,
+        sequentialId: partySeqId,
+        countryId,
+        name: "Co-Operative Party",
+        chairId: chairCharacterId,
+        coalitionId: alreadyMember ? targetCoalitionId : otherCoalitionId,
+      });
 
-    const { POST } = await import("./route");
-    const response = await POST(makeRequest(), {
-      params: Promise.resolve({ code: "uk", id: String(targetCoalitionSeq) }),
-    });
+      const { POST } = await import("./route");
+      const response = await POST(makeRequest(), {
+        params: Promise.resolve({ code: "uk", id: String(targetCoalitionSeq) }),
+      });
 
-    expect(response.status).toBe(400);
-    const body = await response.json();
-    expect(body.error).toMatch(/already a member of (another )?coalition/i);
-    expect(db.collectionMocks["coalitions"]!.updateOne).not.toHaveBeenCalled();
-    expect(db.collectionMocks["politicalParties"]!.updateOne).not.toHaveBeenCalled();
-  });
+      expect(response.status).toBe(status);
+      if (alreadyMember) {
+        expect(db.collectionMocks["coalitions"]!.updateOne).toHaveBeenCalledExactlyOnceWith(
+          { _id: targetCoalitionId },
+          { $pull: { pendingInvites: { partyId: partyId } }, $set: { updatedAt: expect.any(Date) } }
+        );
+        expect(await response.json()).toMatchObject({ success: true });
+      } else {
+        const body = await response.json();
+        expect(body.error).toMatch(/already a member of (another )?coalition/i);
+        expect(db.collectionMocks["coalitions"]!.updateOne).not.toHaveBeenCalled();
+      }
+      expect(db.collectionMocks["politicalParties"]!.updateOne).not.toHaveBeenCalled();
+    }
+  );
 });

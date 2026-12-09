@@ -8,7 +8,7 @@ import {
   type MoneyFlowLeg,
   type MoneyFlowLegOutcome,
 } from "@/lib/db/nonAtomicMoneyFlow";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { runWithOptionalTransaction } from "@/lib/db/runWithOptionalTransaction";
 
 const CAMPAIGN_FUNDS_FIELDS = new Set(["funds", "currencyBalances.campaign"]);

@@ -6,7 +6,8 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
 import { createMockDb } from "@/lib/test-utils/mockDb";
-import type { Character, State } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { State } from "@/lib/db/types/state";
 
 vi.mock("@/lib/analytics/officeTransitionAnalytics", () => ({
   captureOfficeTransition: vi.fn().mockResolvedValue(undefined),

@@ -1,6 +1,6 @@
 import type { ClientSession, Collection, Db, ObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { FederalBudget } from "@/lib/db/types";
+import type { FederalBudget } from "@/lib/db/types/budget";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 import { treasuryAnchorValuation } from "@/lib/budget/rules/treasuryAccrual";

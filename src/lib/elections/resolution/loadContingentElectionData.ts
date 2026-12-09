@@ -1,13 +1,11 @@
 import { ObjectId } from "mongodb";
 import type { Db } from "@/lib/mongodb";
-import type {
-  Coalition,
-  ElectionCandidate,
-  ElectionVoteTally,
-  ElectedOfficial,
-  NPP,
-  PoliticalParty,
-} from "@/lib/db/types";
+import type { Coalition } from "@/lib/db/types/coalition";
+import type { ElectionCandidate } from "@/lib/db/types/election";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { type CountryId } from "@/lib/constants/countries";
 import {
   CONTINGENT_EXCLUDED_HOUSE_STATE,
@@ -18,7 +16,7 @@ import {
   type ContingentHouseDelegation,
   type ContingentVoterProfile,
   type ResolveContingentElectionInput,
-} from "@/lib/elections/resolution/contingentElection";
+} from "@/lib/elections/contingentElection";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";

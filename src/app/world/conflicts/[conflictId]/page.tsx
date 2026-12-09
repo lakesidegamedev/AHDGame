@@ -133,9 +133,13 @@ export default async function ConflictRecordPage({
   // A nation that cannot fund its upkeep settles toward a suppressed readiness baseline.
   // Every recovery figure below is quoted against it, so the record never promises a
   // recovery the turn processor will not deliver.
-  const viewerArrearsRatio = viewerCountry
-    ? (await getDefenseAppropriation(db, viewerCountry)).arrearsRatio
-    : 0;
+  const viewerAppropriation = viewerCountry
+    ? await getDefenseAppropriation(db, viewerCountry)
+    : null;
+  const viewerArrearsRatio = viewerAppropriation?.arrearsRatio ?? 0;
+  // Same reasoning, second component: an unmet materiel reserve suppresses the baseline
+  // too, so the record must quote it or promise a climb the tick will not deliver.
+  const viewerArsenalSuppression = viewerAppropriation?.arsenalSuppression ?? 0;
   // The department-wide readiness setting scales the SAME baseline (ticket #1140), so the
   // record has to quote against it for the same reason it quotes against the arrears.
   const viewerDefensePosition = viewerCountry
@@ -524,7 +528,12 @@ export default async function ConflictRecordPage({
       };
     }
     const own = unitsOf(countries);
-    const rdy = forceReadiness(own, viewerArrearsRatio, viewerReadinessTier);
+    const rdy = forceReadiness(
+      own,
+      viewerArrearsRatio,
+      viewerReadinessTier,
+      viewerArsenalSuppression
+    );
     return {
       divisions: own.length,
       personnel: own.reduce((s, u) => s + u.personnel, 0),
@@ -627,7 +636,12 @@ export default async function ConflictRecordPage({
   // Through the shared helper, not a second copy of its `?? 72` fallback: the baseline a
   // posture settles at is one rule, and this is the tick's own — including the arrears
   // suppression, without which this counts formations that will never actually climb.
-  const recovering = recoveringCount(ownAtFront, viewerArrearsRatio, viewerReadinessTier);
+  const recovering = recoveringCount(
+    ownAtFront,
+    viewerArrearsRatio,
+    viewerReadinessTier,
+    viewerArsenalSuppression
+  );
   if (recovering > 0) {
     pending.push({
       text: `${recovering} formation${recovering === 1 ? "" : "s"} recovering readiness`,
@@ -786,6 +800,7 @@ export default async function ConflictRecordPage({
     navalAir: extras.navalAir,
     arrearsRatio: viewerArrearsRatio,
     readinessTier: viewerReadinessTier,
+    arsenalSuppression: viewerArsenalSuppression,
   };
 
   return <ConflictRecord conflict={conflict} />;

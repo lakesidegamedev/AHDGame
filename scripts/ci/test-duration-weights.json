@@ -354,7 +354,6 @@
   "src/app/unions/[id]/organizeFeedback.test.tsx": 2900,
   "src/app/unions/[id]/unionPageLayout.test.tsx": 550,
   "src/app/world/conflicts/[conflictId]/ConflictRecord.test.tsx": 2000,
-  "src/app/world/conflicts/_coldwar/GlobalConflictsBoard.test.tsx": 950,
   "src/app/world/conflicts/combat/CombatCommandClient.test.tsx": 700,
   "src/app/world/conflicts/generals/GeneralProfileClient.test.tsx": 1050,
   "src/components/ExperimentalNavbar.desktop.test.tsx": 1200,

@@ -1,7 +1,11 @@
+import { fundedSupplySettlementSummary } from "./rules/contractFundedDeliveries";
+import type { CountryId } from "@/lib/constants/countriesCore";
+import type { CorporationProductReads } from "./buildLookupsLoad";
 import { logger } from "@/lib/observability/logger";
 import { configureGroupSupply } from "./groupSupplyTurn";
 import { claimProducerPath, loadProducerPath } from "@/lib/market/producerMarket/liveMode";
 import { producerStageEnv, runFundedProducerTurn } from "./fundedProducerTurn";
+import { registerFundedContractPairs } from "./settleFundedProducerTurn";
 import { TurnMustStopError } from "@/lib/turn/turnMustStop";
 import type { ProducerPhysicalEnv } from "./producerPhysicalPreparation";
 import { makeLabourDemandByState } from "@/lib/labour/labourMarket";
@@ -13,7 +17,21 @@ import { resolvePhaseLookups } from "./phaseLookups";
 import { CORPORATION_TURN_GAME_CONFIG_PROJECTION } from "./gameConfigProjection";
 
 import { getDb } from "@/lib/mongodb";
-import { buildCorporationLookups } from "./buildLookups";
+import { buildCorporationLookups, startCorporationTradeReconciliation } from "./buildLookups";
+import {
+  corporationExchangeRates,
+  loadCorporationExchangeRates,
+  loadCorporationFederalBudgets,
+} from "./buildLookupsLoad";
+import {
+  fundedProducerReadBasis,
+  startFundedProducerReads,
+  type FundedEntrantSites,
+} from "./fundedProducerReads";
+import { resolvePresetIdFromGameState } from "@/lib/world/presetId";
+import { getCurrentTurn } from "@/lib/turn/currentTurn";
+import { createSectorTurnSharedCache } from "./sectorTurnSharedCache";
+import { reconcileExtractionRebalanceCapacity } from "./reconcileExtractionRebalanceCapacity";
 import { buildFreightBillingBySector } from "./freightBillingTurn";
 import {
   runJournaledStep,
@@ -23,7 +41,11 @@ import {
 import { resilienceStageOf } from "./resume/rules";
 import { shedVacantCeoSectors } from "./vacantCeoSectorShed";
 import { shedInactiveCeoSectors } from "./inactiveCeoSectorShed";
-import { installCaretakersForVacantCorps } from "./autoCaretakerVacantCorps";
+import {
+  installCaretakersForVacantCorps,
+  isEligibleForAutoCaretaker,
+  isStrandedCaretaker,
+} from "./autoCaretakerVacantCorps";
 import { loadEngineSixCountries } from "./engineSixCountries";
 import { runNppCeoCareerPasses } from "./nppCeoPay";
 import { processSectors } from "./sectorCalculations";
@@ -39,10 +61,7 @@ import { loadAdvertisingEfficacyByCorp } from "@/lib/advertising/persistence";
 import type { CorporationTurnOptions } from "./corporationTurnOptions";
 import { transitionAnchorTurn } from "@/lib/market/producerMarket/transitionRules";
 import { getEffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
-import {
-  resumePendingSupplyProjections,
-  type SettleableSupplyAgreement,
-} from "./settleSupplyAgreements";
+import { resumePendingSupplyProjections } from "./settleSupplyAgreements";
 import type { CommodityType } from "@/lib/constants/commodities";
 import { loadSettleableSupplyAgreements } from "./loadSettleableSupplyAgreements";
 import { resolveMinWageRatioByCountry } from "@/lib/labour/minimumWageLaws";
@@ -66,10 +85,9 @@ import { placePendingShareIssuances } from "@/lib/equities/primaryMarket";
 import {
   loadPoliticalMediaOrdersForClearing,
   savePoliticalMediaSettlementPlans,
-  type PoliticalMediaOrderForClearing,
 } from "@/lib/politicalMedia/journal";
 import { applyMediaEditorialEffects } from "@/lib/mediaEditorial/applyEffects";
-import { loadVentureBoostBySectorId } from "@/lib/products/venture/turn";
+import { loadReleasedVentureBoosts, loadVentureBoostBySectorId } from "@/lib/products/venture/turn";
 import { ventureDomainsEnabled } from "@/lib/products/venture/access";
 import { resumeFoundingUnderwritingPlans } from "@/lib/banking/underwritingSettlement";
 import {
@@ -96,7 +114,18 @@ export { CORP_TURN_RNG_SALT } from "./corporationTurnPayouts";
 
 export async function processCorporationTurn(
   turn?: number,
-  options: CorporationTurnOptions = {}
+  _options: CorporationTurnOptions = {}
+): Promise<CorporationTurnResult> {
+  const pending: Promise<unknown>[] = [];
+  return processCorporationTurnWithProducts(turn, _options, pending).finally(() =>
+    Promise.all(pending)
+  );
+}
+
+async function processCorporationTurnWithProducts(
+  turn: number | undefined,
+  _options: CorporationTurnOptions,
+  pending: Promise<unknown>[]
 ): Promise<CorporationTurnResult> {
   const db = await getDb();
   const now = new Date();
@@ -115,12 +144,47 @@ export async function processCorporationTurn(
     gameConfigCollection(db).findOne(
       { _id: "default" },
       {
-        projection: CORPORATION_TURN_GAME_CONFIG_PROJECTION,
+        projection: {
+          ...CORPORATION_TURN_GAME_CONFIG_PROJECTION,
+          extractionOutputScaleEnabled: 1,
+          ledgerShadow: 1,
+        },
       }
     ),
-    getGameState(),
+    getGameState(db),
   ]);
   mark("preamble");
+  const producerTurn = turn ?? gameState?.currentTurn ?? 0;
+  const liveFromTurn = marketGovernorConfig?.producerMarketLiveFromTurn;
+  const fundedForLookups =
+    typeof liveFromTurn === "number" &&
+    Number.isSafeInteger(liveFromTurn) &&
+    producerTurn >= liveFromTurn;
+  const worldEpoch = gameState?.worldEpochId;
+  const fundedEnv = producerStageEnv(marketGovernorConfig);
+  const fundedBasis =
+    fundedForLookups && worldEpoch
+      ? Promise.withResolvers<ReturnType<typeof fundedProducerReadBasis>>()
+      : undefined;
+  const fundedCashReady = fundedBasis ? Promise.withResolvers<void>() : undefined;
+  const fundedEntrantSites = fundedBasis
+    ? Promise.withResolvers<FundedEntrantSites | undefined>()
+    : undefined;
+  const earlyReads =
+    fundedBasis && fundedCashReady && worldEpoch
+      ? startFundedProducerReads(
+          db,
+          {
+            worldEpoch,
+            turn: producerTurn,
+            env: fundedEnv,
+            preset: resolvePresetIdFromGameState(gameState),
+            entrantSites: fundedEntrantSites?.promise,
+          },
+          fundedBasis.promise,
+          fundedCashReady.promise
+        )
+      : undefined;
   // Stage 2 journals each whole-call write step so an interrupted turn skips what
   // finished and stops on what it cannot prove safe to repeat.
   const journal: JournalContext = {
@@ -129,22 +193,63 @@ export async function processCorporationTurn(
     turn: turn ?? gameState?.currentTurn ?? 0,
     worldEpoch: gameState?.worldEpochId,
   };
+  let supplyProjectionsResumed = false;
   try {
     await resumePendingSupplyProjections(db, thresholds, now);
+    supplyProjectionsResumed = true;
   } catch (error) {
     logger.error("corporationTurn", "Frozen supply receipt tail remains pending", error);
   }
-  if (marketGovernorConfig?.privateBankingEnabled === true) {
-    await runJournaledStep(journal, "foundingUnderwriting", "refuse", () =>
-      resumeFoundingUnderwritingPlans(db, now)
+  try {
+    if (marketGovernorConfig?.privateBankingEnabled === true) {
+      await runJournaledStep(journal, "foundingUnderwriting", "refuse", () =>
+        resumeFoundingUnderwritingPlans(db, now)
+      );
+    }
+  } catch (error) {
+    fundedEntrantSites?.reject(error);
+    fundedBasis?.reject(error);
+    fundedCashReady?.reject(error);
+    throw error;
+  }
+  const embargoTurnRead = Promise.resolve(gameState?.currentTurn ?? getCurrentTurn(db));
+  const tradeReconciliation = startCorporationTradeReconciliation(db, embargoTurnRead);
+  const tradeWrites = Promise.allSettled(Object.values(tradeReconciliation));
+  const equityPoolRead = (async () => {
+    try {
+      const pool = await runJournaledStepWithOutput(journal, "equityPoolTurn", "refuse", () =>
+        processEquityMarketPoolTurn(db, turn ?? gameState?.currentTurn ?? 0, now)
+      );
+      await runJournaledStep(journal, "pendingShareIssuances", "refuse", () =>
+        placePendingShareIssuances(db, turn ?? gameState?.currentTurn ?? 0, now)
+      );
+      return pool;
+    } catch (error) {
+      await tradeWrites;
+      throw error;
+    }
+  })();
+  const politicalMediaMarketEnabled = marketGovernorConfig?.politicalMediaMarketEnabled === true;
+  const exchangeRatesRead = fundedBasis ? loadCorporationExchangeRates(db) : undefined;
+  const federalBudgetsRead = equityPoolRead.then(() =>
+    loadCorporationFederalBudgets(db, politicalMediaMarketEnabled)
+  );
+  if (fundedBasis && exchangeRatesRead) {
+    fundedBasis.resolve(
+      Promise.all([exchangeRatesRead, federalBudgetsRead]).then(([rows, federalBudgets]) =>
+        fundedProducerReadBasis({
+          federalBudgets,
+          exchangeRatesByCurrency: corporationExchangeRates(
+            rows,
+            resolvePresetIdFromGameState(gameState)
+          ),
+        })
+      )
     );
   }
-  const equityPoolTurn = await runJournaledStepWithOutput(journal, "equityPoolTurn", "refuse", () =>
-    processEquityMarketPoolTurn(db, turn ?? gameState?.currentTurn ?? 0, now)
-  );
-  await runJournaledStep(journal, "pendingShareIssuances", "refuse", () =>
-    placePendingShareIssuances(db, turn ?? gameState?.currentTurn ?? 0, now)
-  );
+  fundedCashReady?.resolve(equityPoolRead.then(() => undefined));
+  void federalBudgetsRead.catch(() => {});
+  const equityPoolTurn = await equityPoolRead;
   mark("equityMarketPool");
   // SINGLE SOURCE OF TRUTH for this turn's market mode, both the market-share
   // basis just below and `buildMarketContext` further down consume it. Do not
@@ -155,6 +260,16 @@ export async function processCorporationTurn(
   // Market share (which drives the dominance growth-cost multiplier) switches
   // to the owned-capacity basis under the plants tier.
   const plantsEnabledForMarketShare = marketAtLeast(marketSystemMode, "plants");
+  const sectorReadReady =
+    plantsEnabledForMarketShare &&
+    !Number.isSafeInteger(marketGovernorConfig?.producerExtractionCapacityRebasedTurn)
+      ? reconcileExtractionRebalanceCapacity(db, {
+          plantsEnabled: true,
+          turn: turn ?? gameState?.currentTurn ?? 0,
+          now,
+          config: marketGovernorConfig,
+        })
+      : undefined;
   const interstateMoneyWiringEnabled =
     (marketGovernorConfig as { interstateMoneyWiringEnabled?: boolean } | null)
       ?.interstateMoneyWiringEnabled === true;
@@ -166,6 +281,16 @@ export async function processCorporationTurn(
       ?.canonicalFreightBillingEnabled === true;
   const mediaEditorialEnabled = marketGovernorConfig?.mediaEditorialEnabled === true;
   const mediaOperatingModelsEnabled = marketGovernorConfig?.mediaOperatingModelsEnabled === true;
+  const ventureDomainsRead = ventureDomainsEnabled(db);
+  const advertisingEfficacyRead = mediaOperatingModelsEnabled
+    ? loadAdvertisingEfficacyByCorp(db, (turn ?? gameState?.currentTurn ?? 0) - 1)
+    : new Map<string, { turn: number; factor: number }>();
+  const postLookupInputs = Promise.all([
+    ventureDomainsRead,
+    politicalMediaMarketEnabled ? loadPoliticalMediaOrdersForClearing(db, turn ?? 0) : [],
+    advertisingEfficacyRead,
+  ]);
+  const releasedVentures = loadReleasedVentureBoosts(db, turn ?? 1);
   const mediaProductSlatesEnabled =
     marketAtLeast(marketSystemMode, "clearing") &&
     mediaOperatingModelsEnabled &&
@@ -176,102 +301,213 @@ export async function processCorporationTurn(
   const mediaRegulationEnabled =
     marketAtLeast(marketSystemMode, "clearing") &&
     marketGovernorConfig?.mediaRegulationEnabled === true;
-  const [lookups, mediaRegulationPolicy] = await Promise.all([
-    buildCorporationLookups(db, {
-      plantsEnabled: plantsEnabledForMarketShare,
-      explicitPlantCostsEnabled:
-        plantsEnabledForMarketShare && marketGovernorConfig?.explicitPlantCostsEnabled === true,
-      productionTurn: turn,
-      moneyWiringEnabled: interstateMoneyWiringEnabled,
-      canonicalFreightBillingEnabled,
-      mediaEditorialEnabled:
-        mediaEditorialEnabled ||
-        (mediaRegulationEnabled &&
-          typeof gameState?.currentYear === "number" &&
-          gameState.currentYear <= 1986),
-      mediaProductSlatesEnabled,
-      politicalMediaMarketEnabled: marketGovernorConfig?.politicalMediaMarketEnabled === true,
-      productLinesV2Enabled:
-        plantsEnabledForMarketShare &&
-        (marketGovernorConfig as { productLinesV2Enabled?: boolean } | null)
-          ?.productLinesV2Enabled === true,
-    }),
+  const phaseLookups: Parameters<typeof resolvePhaseLookups>[3] = {};
+  const labourLawsRead = federalBudgetsRead.then(async (budgets) => {
+    const bannedUnionCountryIds = buildUnionsBannedByCountry(budgets);
+    const [undergroundStrengthByCountrySector, minWageRatioByCountry] = await Promise.all([
+      loadUndergroundStrengthByCountrySector(db, bannedUnionCountryIds),
+      resolveMinWageRatioByCountry(db, budgets, marketGovernorConfig?.minimumWageLawStage),
+    ]);
+    return { bannedUnionCountryIds, undergroundStrengthByCountrySector, minWageRatioByCountry };
+  });
+  const supplyAgreementsEnabled = marketGovernorConfig?.supplyAgreementsEnabled === true;
+  const supplyAgreementsRead = supplyAgreementsEnabled
+    ? loadSettleableSupplyAgreements({ db, turn: turn ?? 0, now })
+    : Promise.resolve(undefined);
+  const productLinesV2Enabled =
+    plantsEnabledForMarketShare && marketGovernorConfig?.productLinesV2Enabled === true;
+  let earlyProducts: ReturnType<typeof processProducts> | undefined;
+  const sectorQualityEnabled = marketGovernorConfig?.sectorQualityEnabled === true;
+  const commodityQualityRead =
+    sectorQualityEnabled || productLinesV2Enabled || mediaProductSlatesEnabled
+      ? commodityQualityCollection<Document>(db)
+          .find<{ commodity: CommodityType; quality: number }>(
+            {},
+            { projection: { commodity: 1, quality: 1 } }
+          )
+          .toArray()
+      : [];
+  pending.push(Promise.allSettled([releasedVentures, supplyAgreementsRead, commodityQualityRead]));
+  const engineSix = Promise.withResolvers<Set<string>>();
+  const lookupsRead = buildCorporationLookups(db, {
+    plantsEnabled: plantsEnabledForMarketShare,
+    funded: fundedForLookups,
+    explicitPlantCostsEnabled:
+      plantsEnabledForMarketShare && marketGovernorConfig?.explicitPlantCostsEnabled === true,
+    productionTurn: turn,
+    moneyWiringEnabled: interstateMoneyWiringEnabled,
+    canonicalFreightBillingEnabled,
+    mediaEditorialEnabled:
+      mediaEditorialEnabled ||
+      (mediaRegulationEnabled &&
+        typeof gameState?.currentYear === "number" &&
+        gameState.currentYear <= 1986),
+    mediaProductSlatesEnabled,
+    politicalMediaMarketEnabled: marketGovernorConfig?.politicalMediaMarketEnabled === true,
+    productLinesV2Enabled,
+    onProductInputs: (reads) => {
+      fundedEntrantSites?.resolve(
+        reads.sites.then(({ corporations, allSectors }) =>
+          allSectors ? { corporations, allSectors } : undefined
+        )
+      );
+      earlyProducts = processProducts(reads);
+    },
+    gameConfig: marketGovernorConfig,
+    extractionOutputScaleEnabled: marketGovernorConfig?.extractionOutputScaleEnabled === true,
+    gameState,
+    embargoTurnRead,
+    tradeReconciliation,
+    sectorReadReady,
+    exchangeRatesRead,
+    onCorporations: (corporations) => {
+      const candidates = new Map<CountryId, { countryId: CountryId; ceoType: "npp" }>();
+      for (const corp of corporations) {
+        if (corp.ceoType === "npp" || isEligibleForAutoCaretaker(corp) || isStrandedCaretaker(corp))
+          candidates.set(corp.countryId, { countryId: corp.countryId, ceoType: "npp" });
+      }
+      engineSix.resolve(loadEngineSixCountries(db, [...candidates.values()]));
+    },
+    federalBudgetsRead,
+  });
+  function processProducts(reads: CorporationProductReads) {
+    const currentYear = gameState?.currentYear;
+    const work = [
+      mediaProductSlatesEnabled && typeof currentYear === "number"
+        ? Promise.all([reads.sites, reads.media]).then(
+            ([{ corporations, sectorsByCorp }, projects]) =>
+              projects
+                ? runJournaledStepWithOutput(journal, "nppMediaProducts", "refuse", () =>
+                    startNppMediaProductsV1({
+                      db,
+                      corporations,
+                      sectorsByCorp,
+                      projectsByCorporationId: projects,
+                      currentYear,
+                      currentTurn: turn ?? 1,
+                    })
+                  )
+                : []
+          )
+        : [],
+      ventureDomainsRead.then(async (enabled) => {
+        if (!enabled.media && !enabled.manufacturing) return undefined;
+        const [sites, released] = await Promise.all([reads.sites, releasedVentures]);
+        return loadVentureBoostBySectorId(db, {
+          turn: turn ?? 1,
+          sectorsByCorp: sites.sectorsByCorp,
+          enabled,
+          released,
+        });
+      }),
+      productLinesV2Enabled
+        ? Promise.all([reads.sites, reads.manufacturing, advertisingEfficacyRead]).then(
+            ([{ corporations }, projects, advertisingEfficacyByCorpId]) =>
+              projects
+                ? runJournaledStep(journal, "manufacturingReceipts", "refuse", () =>
+                    consumeManufacturingDevelopmentReceiptsV2({
+                      db,
+                      corporations,
+                      projectsByCorporationId: projects,
+                      completedTurn: (turn ?? gameState?.currentTurn ?? 0) - 1,
+                      advertisingEfficacyByCorporationId: advertisingEfficacyByCorpId,
+                    })
+                  )
+                : undefined
+          )
+        : undefined,
+    ] as const;
+    const mediaReady = Promise.allSettled([work[0]]);
+    const settled = Promise.allSettled(work);
+    pending.push(settled);
+    return { mediaReady, settled };
+  }
+  const productsRead =
+    earlyProducts ??
+    processProducts({
+      sites: lookupsRead,
+      manufacturing: lookupsRead.then(
+        (lookups) => lookups.manufacturingProductByCorpId,
+        () => undefined
+      ),
+      media: lookupsRead.then(
+        (lookups) => lookups.mediaProductProjectsByCorpId,
+        () => undefined
+      ),
+    });
+  void lookupsRead.then(
+    () => fundedEntrantSites?.resolve(undefined),
+    (error: unknown) => {
+      fundedEntrantSites?.reject(error);
+      engineSix.reject(error);
+    }
+  );
+  const lookupWork = [
+    lookupsRead,
     mediaRegulationEnabled
       ? statePoliciesCollection(db).findOne(
           { legislationTypeId: "us_media_communications", stateId: "federal" },
           { projection: { policyOptionIndex: 1 } }
         )
       : Promise.resolve(null),
-  ]);
-  await resolvePhaseLookups(db, marketGovernorConfig, turn ?? gameState?.currentTurn ?? 0, lookups);
+    postLookupInputs,
+    buildUnionEffectsById(db, turn ?? gameState?.currentTurn ?? 0),
+    loadCollectiveAgreementEffects(db, turn ?? gameState?.currentTurn ?? 0),
+    loadIndustrialActionOutputFactors(db),
+    labourLawsRead,
+    engineSix.promise,
+    resolvePhaseLookups(
+      db,
+      marketGovernorConfig,
+      turn ?? gameState?.currentTurn ?? 0,
+      phaseLookups
+    ),
+  ] as const;
+  const [
+    lookups,
+    mediaRegulationPolicy,
+    [productVentureDomainsEnabled, politicalMediaOrders, advertisingEfficacyByCorpId],
+    unionsById,
+    collectiveAgreementEffects,
+    industrialActionOutputFactorBySectorId,
+    { bannedUnionCountryIds, undergroundStrengthByCountrySector, minWageRatioByCountry },
+    engineSixCountries,
+  ] = await Promise.all(lookupWork).catch(async (error: unknown) => {
+    // Every in-flight write must finish before recovery can retry the phase.
+    await Promise.allSettled([...lookupWork, sectorReadReady, tradeWrites]);
+    throw error;
+  });
+  Object.assign(lookups, phaseLookups);
   // Where an unstamped sector's build deliveries catch up from (#5169).
   lookups.worldBuildsSettledTurn = gameState?.buildDeliverySettledTurn;
-  if (
-    mediaProductSlatesEnabled &&
-    lookups.mediaProductProjectsByCorpId &&
-    typeof gameState?.currentYear === "number"
-  ) {
-    const mediaProjectsByCorporationId = lookups.mediaProductProjectsByCorpId;
-    const mediaCurrentYear = gameState.currentYear;
-    const startedNppProjects = await runJournaledStepWithOutput(
-      journal,
-      "nppMediaProducts",
-      "refuse",
-      () =>
-        startNppMediaProductsV1({
-          db,
-          corporations: lookups.corporations,
-          sectorsByCorp: lookups.sectorsByCorp,
-          projectsByCorporationId: mediaProjectsByCorporationId,
-          currentYear: mediaCurrentYear,
-          currentTurn: turn ?? 1,
-        })
-    );
-    for (const project of startedNppProjects) {
-      const development = lookups.mediaProductDevelopmentByCorpId ?? new Map();
-      development.set(project.corporationId, project);
-      lookups.mediaProductDevelopmentByCorpId = development;
-      const bySector = lookups.mediaProductProjectsBySectorId ?? new Map();
-      const sectorProjects = bySector.get(project.sectorId) ?? [];
-      sectorProjects.push(project);
-      bySector.set(project.sectorId, sectorProjects);
-      lookups.mediaProductProjectsBySectorId = bySector;
+  const applyStartedMediaProjects = (
+    startedNppProjects: Awaited<ReturnType<typeof startNppMediaProductsV1>>
+  ) => {
+    if (
+      mediaProductSlatesEnabled &&
+      lookups.mediaProductProjectsByCorpId &&
+      typeof gameState?.currentYear === "number"
+    ) {
+      for (const project of startedNppProjects) {
+        const development = lookups.mediaProductDevelopmentByCorpId ?? new Map();
+        development.set(project.corporationId, project);
+        lookups.mediaProductDevelopmentByCorpId = development;
+        const bySector = lookups.mediaProductProjectsBySectorId ?? new Map();
+        const sectorProjects = bySector.get(project.sectorId) ?? [];
+        sectorProjects.push(project);
+        bySector.set(project.sectorId, sectorProjects);
+        lookups.mediaProductProjectsBySectorId = bySector;
+      }
     }
-  }
-  // Product ventures reuse the existing product flags: media titles follow the
-  // slates flag, manufactured lines follow product lines v2. Read through the same helper the venture routes use. The governor
-  // projection above does not carry mediaProductSlatesEnabled, so reading it
-  // from there left every media venture unprocessed while players could start
-  // them.
-  const productVentureDomainsEnabled = await ventureDomainsEnabled(db);
-  if (productVentureDomainsEnabled.media || productVentureDomainsEnabled.manufacturing) {
-    lookups.productVentureBoostBySectorId = await loadVentureBoostBySectorId(db, {
-      turn: turn ?? 1,
-      sectorsByCorp: lookups.sectorsByCorp,
-      enabled: productVentureDomainsEnabled,
-    });
-  }
-  const politicalMediaMarketEnabled = marketGovernorConfig?.politicalMediaMarketEnabled === true;
-  const politicalMediaOrders: PoliticalMediaOrderForClearing[] = politicalMediaMarketEnabled
-    ? await loadPoliticalMediaOrdersForClearing(db, turn ?? 0)
-    : [];
-  // Coverage efficacy earned by last turn's advertising agreements. Empty when
-  // the gate is off, which leaves product brand formation neutral.
-  const advertisingEfficacyByCorpId = mediaOperatingModelsEnabled
-    ? await loadAdvertisingEfficacyByCorp(db, (turn ?? gameState?.currentTurn ?? 0) - 1)
-    : new Map<string, { turn: number; factor: number }>();
-  if (lookups.productLinesV2Enabled && lookups.manufacturingProductByCorpId) {
-    const manufacturingProjects = lookups.manufacturingProductByCorpId;
-    await runJournaledStep(journal, "manufacturingReceipts", "refuse", () =>
-      consumeManufacturingDevelopmentReceiptsV2({
-        db,
-        corporations: lookups.corporations,
-        projectsByCorporationId: manufacturingProjects,
-        completedTurn: (turn ?? gameState?.currentTurn ?? 0) - 1,
-        advertisingEfficacyByCorporationId: advertisingEfficacyByCorpId,
-      })
-    );
-  }
+  };
+  const applyProductLookups = async () => {
+    const [media, boosts, manufacturing] = await productsRead.settled;
+    if (media.status === "rejected") throw media.reason;
+    if (boosts.status === "rejected") throw boosts.reason;
+    if (manufacturing.status === "rejected") throw manufacturing.reason;
+    if (producerPath !== "funded") applyStartedMediaProjects(media.value);
+    if (boosts.value) lookups.productVentureBoostBySectorId = boosts.value;
+  };
   const currentYear = gameState?.currentYear;
   // Soft-budget gate for the turn path (see sectorTurn's affordability brake and
   // nppInsolvencyDissolution, which already exempts planned economies). Read off
@@ -283,31 +519,17 @@ export async function processCorporationTurn(
     (marketGovernorConfig as { privateBankingEnabled?: boolean } | null)?.privateBankingEnabled ===
     true;
   const treasuryCashLedgerEnabled = marketGovernorConfig?.treasuryCashLedgerEnabled === true;
+  lookups.consumerInflationExpectationsEnabled =
+    marketGovernorConfig?.consumerInflationExpectationsEnabled === true;
   mark("buildLookups+gameState");
 
   // Sector profit carves an explicit, per-sector/per-era labor cost out of
   // maintenance (resolved per sector inside processSectors from sectorType +
   // currentYear).
-  const bannedUnionCountryIds = buildUnionsBannedByCountry(lookups.federalBudgets);
-  const [
-    unionsById,
-    collectiveAgreementEffects,
-    industrialActionOutputFactorBySectorId,
-    undergroundStrengthByCountrySector,
-  ] = await Promise.all([
-    buildUnionEffectsById(db, turn ?? gameState?.currentTurn ?? 0),
-    loadCollectiveAgreementEffects(db, turn ?? gameState?.currentTurn ?? 0),
-    loadIndustrialActionOutputFactors(db),
-    loadUndergroundStrengthByCountrySector(db, bannedUnionCountryIds),
-  ]);
   const labour: LabourContext = {
     wagesEnabled: true,
     // minimumWageLawStage: the national minimum wage law in force sets the floor.
-    minWageRatioByCountry: await resolveMinWageRatioByCountry(
-      db,
-      lookups.federalBudgets,
-      marketGovernorConfig?.minimumWageLawStage
-    ),
+    minWageRatioByCountry,
     unionsEnabled: true,
     fullEnabled: true,
     unionLawBiasByCountry: withAutomationUnionBias(
@@ -326,12 +548,10 @@ export async function processCorporationTurn(
   mark("labourContext");
 
   const brandLoyaltyEnabled = marketGovernorConfig?.brandLoyaltyEnabled === true;
-  const sectorQualityEnabled = marketGovernorConfig?.sectorQualityEnabled === true;
   // Quality → premium coupling only bites when quality is actually computed AND
   // the Package-B gate is on (default off ⇒ clearing revenue unchanged).
   const qualityPremiumPricingEnabled =
     sectorQualityEnabled && marketGovernorConfig?.qualityPremiumPricingEnabled === true;
-  const supplyAgreementsEnabled = marketGovernorConfig?.supplyAgreementsEnabled === true;
 
   // Private supply agreements: contracted output per supplier corp per commodity.
   // A supply agreement reserves the contracted volume for the buyer (additive);
@@ -340,14 +560,18 @@ export async function processCorporationTurn(
   // the bare commodity for a corporation-wide agreement, `commodity@stateId`
   // for a state-scoped one (freight), so a state contract is reserved,
   // produced and settled against that one state's plants.
-  let contractedByCorpCommodity: Map<string, Map<string, number>> | undefined;
-  let settleableAgreements: SettleableSupplyAgreement[] | undefined;
+  const loadedSupplyAgreements = await supplyAgreementsRead;
+  let contractedByCorpCommodity = loadedSupplyAgreements
+    ? new Map<string, Map<string, number>>()
+    : undefined;
+  const settleableAgreements = loadedSupplyAgreements?.agreements;
   // Corporation-wide agreements have no state identity. A live LEGACY agreement
   // for a state-local commodity (one signed before contracts named their
   // state) must finish under the legacy national book rather than being
   // silently reinterpreted or broken mid-contract. New agreements for these
   // commodities must name a state at proposal time.
-  let stateLocalClearingBlockedByLegacyAgreement = false;
+  const stateLocalClearingBlockedByLegacyAgreement =
+    loadedSupplyAgreements?.legacyStateLocalAgreementLive ?? false;
   // Populated during clearing: supplier corpId → scope key → contracted units
   // that actually cleared this turn. Drives the post-clearing premium settlement.
   const contractSettlementByCorp = new Map<string, Map<string, number>>();
@@ -362,13 +586,6 @@ export async function processCorporationTurn(
   // inputs, throttled by a glutted market or struck is billed against what it
   // could have made, not against a nameplate it could never reach.
   const achievableByCorpCommodity = new Map<string, Map<string, number | null>>();
-  if (supplyAgreementsEnabled) {
-    contractedByCorpCommodity = new Map();
-    settleableAgreements = [];
-    const loaded = await loadSettleableSupplyAgreements({ db, turn: turn ?? 0, now });
-    settleableAgreements = loaded.agreements;
-    stateLocalClearingBlockedByLegacyAgreement = loaded.legacyStateLocalAgreementLive;
-  }
   // The slice (A2b) only bites when BOTH the master flag and the slice gate are
   // on, accrual can run shadow (A1/A2) with the slice still off.
   const brandLoyaltySliceEnabled =
@@ -412,20 +629,31 @@ export async function processCorporationTurn(
     market.freightBillingCreditBySectorId = billing.creditBySectorId;
   }
   // Resolve group ownership once before clearing and reuse it for NPP decisions.
-  const groupMembership = await configureGroupSupply(
-    db,
-    market,
-    marketGovernorConfig?.groupSupplyCoordinationEnabled === true
-  );
+  const [groupMembership, producerPath] = await Promise.all([
+    configureGroupSupply(db, market, marketGovernorConfig?.groupSupplyCoordinationEnabled === true),
+    loadProducerPath(db, {
+      turn: producerTurn,
+      worldEpoch: gameState?.worldEpochId,
+      liveFromTurn: marketGovernorConfig?.producerMarketLiveFromTurn,
+    }),
+  ]);
+  const fundedHistory =
+    producerPath === "funded"
+      ? producerEconomyTurnsCollection<Document>(db).findOne(
+          { worldEpoch, turn: { $lt: producerTurn } },
+          { projection: { _id: 1 } }
+        )
+      : undefined;
+  if (fundedHistory) pending.push(Promise.allSettled([fundedHistory]));
+  if (producerPath === "legacy") await applyProductLookups();
+  else if (mediaProductSlatesEnabled) {
+    const [media] = await productsRead.mediaReady;
+    if (media.status === "rejected") throw media.reason;
+    applyStartedMediaProjects(media.value);
+  }
   // The producer path is read here, before the clearing pre-pass, so a funded
   // turn can skip legacy-only clearing work. It is claimed below, before any
   // producer money moves.
-  const producerTurn = turn ?? gameState?.currentTurn ?? 0;
-  const producerPath = await loadProducerPath(db, {
-    turn: producerTurn,
-    worldEpoch: gameState?.worldEpochId,
-    liveFromTurn: marketGovernorConfig?.producerMarketLiveFromTurn,
-  });
   const {
     clearingInvariantBreaches,
     brandLoyaltyUpdates,
@@ -457,17 +685,30 @@ export async function processCorporationTurn(
       producerPath === "funded" ? (gameState?.worldEpochId ?? undefined) : undefined,
   });
   contractedByCorpCommodity = clearingContractedByCorpCommodity;
+  mark("marketContext");
+  if (producerPath === "funded") {
+    createSectorTurnSharedCache({
+      lookups,
+      currentTurn: producerTurn,
+      currentYear,
+      techTreesEnabled: true,
+      labour,
+      plantsEnabled: market.plantsEnabled,
+    });
+  }
+  let mediaEditorialTask: Promise<PromiseSettledResult<void>[]> = Promise.resolve([]);
   if (mediaEditorialEnabled && !mediaOperatingModelsEnabled && market.editorialOutletsByState) {
     const outletsByState = market.editorialOutletsByState;
-    await runJournaledStep(journal, "mediaEditorial", "refuse", () =>
-      applyMediaEditorialEffects({
-        db,
-        turn: turn ?? gameState?.currentTurn ?? 0,
-        outletsByState,
-      })
-    );
+    mediaEditorialTask = Promise.allSettled([
+      runJournaledStep(journal, "mediaEditorial", "refuse", () =>
+        applyMediaEditorialEffects({
+          db,
+          turn: turn ?? gameState?.currentTurn ?? 0,
+          outletsByState,
+        })
+      ),
+    ]);
   }
-  mark("marketContext");
 
   // Output quality (four pillars): compute per-sector quality → corp
   // averageQuality + per-commodity quality (propagates to next turn's inputs).
@@ -476,38 +717,45 @@ export async function processCorporationTurn(
   let newCommodityQuality: Map<CommodityType, number> | null = null;
   if (sectorQualityEnabled || lookups.productLinesV2Enabled || mediaProductSlatesEnabled) {
     const laggedQ = new Map<CommodityType, number>();
-    const qDocs = await commodityQualityCollection<Document>(db)
-      .find<{ commodity: CommodityType; quality: number }>(
-        {},
-        { projection: { commodity: 1, quality: 1 } }
-      )
-      .toArray();
-    for (const d of qDocs) {
+    for (const d of await commodityQualityRead) {
       if (typeof d.quality === "number") laggedQ.set(d.commodity, d.quality);
     }
+    const qTurn = turn ?? 0;
+    const qRatesCache = new Map<string, { outputs: CommodityType[]; inputs: CommodityType[] }>();
     const qCorps: import("./brandQualityTurn").QualityCorpInput[] = [];
     for (const [corpId, sectors] of lookups.sectorsByCorp) {
       const corp = lookups.corpById.get(corpId);
       const qSectors = sectors.map((sector) => {
-        const rates = getEffectiveStrategyRates(
-          sector.sectorType,
-          sector.strategyId ?? "standard",
-          sector.transitionFromStrategyId,
-          sector.transitionStartTurn,
-          turn ?? 0
-        );
-        const outputs = (Object.keys(rates.supply ?? {}) as CommodityType[]).filter(
-          (c) => (rates.supply?.[c] ?? 0) > 0
-        );
-        const inputs = (Object.keys(rates.demand ?? {}) as CommodityType[]).filter(
-          (c) => (rates.demand?.[c] ?? 0) > 0
-        );
+        const transitioning =
+          sector.transitionFromStrategyId != null && sector.transitionStartTurn != null;
+        const rateKey = transitioning
+          ? null
+          : `${sector.sectorType}|${sector.strategyId ?? "standard"}`;
+        let cached = rateKey ? qRatesCache.get(rateKey) : undefined;
+        if (!cached) {
+          const rates = getEffectiveStrategyRates(
+            sector.sectorType,
+            sector.strategyId ?? "standard",
+            sector.transitionFromStrategyId,
+            sector.transitionStartTurn,
+            qTurn
+          );
+          cached = {
+            outputs: (Object.keys(rates.supply ?? {}) as CommodityType[]).filter(
+              (c) => (rates.supply?.[c] ?? 0) > 0
+            ),
+            inputs: (Object.keys(rates.demand ?? {}) as CommodityType[]).filter(
+              (c) => (rates.demand?.[c] ?? 0) > 0
+            ),
+          };
+          if (rateKey) qRatesCache.set(rateKey, cached);
+        }
         return {
           sectorId: sector._id.toString(),
           revenueWeight: Math.max(0, sector.revenue),
           wageLevel: typeof sector.wageLevel === "number" ? sector.wageLevel : 1,
-          outputs,
-          inputs,
+          outputs: cached.outputs,
+          inputs: cached.inputs,
         };
       });
       qCorps.push({
@@ -534,6 +782,8 @@ export async function processCorporationTurn(
       }
     }
   }
+  const [mediaEditorialResult] = await mediaEditorialTask;
+  if (mediaEditorialResult?.status === "rejected") throw mediaEditorialResult.reason;
 
   if (mediaProductSlatesEnabled && lookups.mediaProductProjectsByCorpId) {
     const mediaProjects = lookups.mediaProductProjectsByCorpId;
@@ -612,14 +862,18 @@ export async function processCorporationTurn(
   mark("autoCaretaker");
 
   // NPP engine 6: NPP-run plants right-size structural overcapacity.
-  lookups.engineSixCountries = await loadEngineSixCountries(db, lookups.corporations);
-
   // NPP engine 6 bookkeeping: once a game day, fold each NPP CEO's margin
   // against sector peers into its CEO track record. Reads last turn's sector
   // results from the snapshot, before the sheds below mutate it. No decision
   // reads it below v6, so a failure only loses one sample.
   await runJournaledStep(journal, "nppCeoCareer", "refuse", () =>
     runNppCeoCareerPasses(db, lookups, turn ?? 0)
+  );
+  const seatedNppCountries = new Set<string>(
+    lookups.corporations.filter((corp) => corp.ceoType === "npp").map((corp) => corp.countryId)
+  );
+  lookups.engineSixCountries = new Set(
+    [...engineSixCountries].filter((countryId) => seatedNppCountries.has(countryId))
   );
   mark("nppCeoTrackRecord");
 
@@ -697,6 +951,7 @@ export async function processCorporationTurn(
     });
   let funded: Awaited<ReturnType<typeof runFundedProducerTurn>> | undefined;
   if (producerPath === "funded") {
+    if (settleableAgreements?.length) registerFundedContractPairs(lookups, settleableAgreements);
     if (market.marketRecoveryStage)
       throw new Error("marketRecoveryStage must be 0 on a funded producer turn");
     const worldEpoch = gameState!.worldEpochId!;
@@ -706,12 +961,6 @@ export async function processCorporationTurn(
         : undefined,
       marketGovernorConfig?.producerTransitionPackageEnabled
     );
-    const earlier = await producerEconomyTurnsCollection<Document>(db).findOne(
-      { worldEpoch, turn: { $lt: producerTurn } },
-      { projection: { _id: 1 } }
-    );
-    // A failed funded settlement must stop the turn: advancing would leave every
-    // plant a generation behind, so no later funded turn could reconcile.
     funded = await runFundedProducerTurn(db, {
       withholdCorporateTax: treasuryCashLedgerEnabled,
       turn: producerTurn,
@@ -729,23 +978,44 @@ export async function processCorporationTurn(
         pendingStrikeEvents: [],
         labourDemandByState: makeLabourDemandByState(),
         labourDemandWageIndexByState: new Map(),
-        privateBankingEnabled,
         advertisingInput: true,
-        ...producerStageEnv(marketGovernorConfig),
+        ...fundedEnv,
         transitionFirstFundedTurn: transitionAnchor,
-      } as unknown as ProducerPhysicalEnv,
-      seedHouseholds: earlier == null,
+      } satisfies ProducerPhysicalEnv,
+      seedHouseholds: (await fundedHistory) == null,
+      earlyReads,
+      advanceReferences: exchangeRatesRead
+        ? { gameConfig: marketGovernorConfig, exchangeRates: exchangeRatesRead }
+        : undefined,
       firstFundedTurn: transitionAnchor,
     }).catch((error: unknown) => {
       throw new TurnMustStopError("corporationTurn", error);
     });
     mark("fundedProducerMarket");
   }
+  const fundedSupplySummary =
+    producerPath === "funded" && settleableAgreements?.length
+      ? fundedSupplySettlementSummary(
+          funded?.tradeReceipt ?? {
+            turn: producerTurn,
+            offers: [],
+            orders: [],
+            fills: [],
+            tradeCount: 0,
+          },
+          settleableAgreements
+        )
+      : undefined;
+  if (funded) delete funded.tradeReceipt;
+  if (producerPath === "funded") await applyProductLookups();
   const politicalMediaSettlementPlans =
     funded && settleFundedAds ? settleFundedAds(funded.advertisingProducts) : legacyAdPlans;
-  await runJournaledStep(journal, "politicalMediaPlans", "refuse", () =>
-    savePoliticalMediaSettlementPlans(db, politicalMediaSettlementPlans)
-  );
+  if (politicalMediaSettlementPlans.length > 0) {
+    await runJournaledStep(journal, "politicalMediaPlans", "refuse", () =>
+      savePoliticalMediaSettlementPlans(db, politicalMediaSettlementPlans)
+    );
+  }
+  mark("politicalMediaPlans");
   const plannedPoliticalMediaOrders = new Map(
     politicalMediaSettlementPlans.map(({ orderId, plan }) => [orderId, plan])
   );
@@ -814,7 +1084,6 @@ export async function processCorporationTurn(
     groupMembership,
     corpSnapshots,
     treasuryCashLedgerEnabled,
-    options,
     mark,
     corpOps,
     market,
@@ -841,6 +1110,7 @@ export async function processCorporationTurn(
     plannedPoliticalMediaOrders,
     mediaEditorialEnabled,
     newCommodityQuality,
+    thresholds,
     sectorFxSpreadFees,
     strikeEvents,
   });
@@ -870,23 +1140,14 @@ export async function processCorporationTurn(
       corpDividendTaxedAtSourceAnchorByCorpId,
       thresholds,
       supplyAgreementsEnabled,
+      supplyProjectionsResumed,
       settleableAgreements,
       contractSettlementByCorp,
       buyerDemandByCorpCommodity,
       producedByCorpCommodity,
       achievableByCorpCommodity,
-      // A funded turn with no trade record settles no premium rather than
-      // falling back to the clearing pass's assumed deliveries.
-      fundedTradeReceipt:
-        producerPath === "funded"
-          ? (funded?.tradeReceipt ?? {
-              turn: producerTurn,
-              offers: [],
-              orders: [],
-              fills: [],
-              tradeCount: 0,
-            })
-          : undefined,
+      fundedSupplySummary,
+      groupMembership: lookups.formalizedGroupMembership,
       domesticIncomeByCountry,
       foreignIncomeByCountry,
       domesticIncomeByOperatingState,

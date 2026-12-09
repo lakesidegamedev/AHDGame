@@ -1,6 +1,6 @@
 "use client";
 
-import type { MetricCategoryId } from "@/lib/db/types";
+import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
 import { TIER_COLORS, TIER_LABELS, TIER_ORDER } from "@/components/landing/countryTiers";
 import { buildBlocPalette, type MapBlocStyle } from "../worldBlocs";
 

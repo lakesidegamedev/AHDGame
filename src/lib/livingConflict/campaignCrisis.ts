@@ -20,7 +20,7 @@ import {
   convertLivingConflictDef,
 } from "./rules/crisisV2";
 import type { LivingConflictDef, LivingConflictState } from "./types";
-import { vietnamWorldPressure, type ActiveWarSnapshot } from "./worldPressure";
+import { vietnamWorldPressure } from "./worldPressure";
 import { isLiveWorldSwitchOn } from "@/lib/gameConfig/liveWorldSwitches";
 import { crisesCollection } from "@/lib/db/repositories/crises";
 import { livingConflictsCollection } from "@/lib/db/repositories/livingConflicts";
@@ -67,10 +67,7 @@ export function ensureCampaignCrisisContent(): void {
         }),
         getConflictsCollection(ctx.db).find({ status: "active" }).toArray(),
       ]);
-      const pressure = vietnamWorldPressure(
-        tension?.value ?? 0,
-        wars as unknown as ActiveWarSnapshot[]
-      );
+      const pressure = vietnamWorldPressure(tension?.value ?? 0, wars);
       return new Map([...ctx.countryIds].map((id) => [id, pressure]));
     },
   });

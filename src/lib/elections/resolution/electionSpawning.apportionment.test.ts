@@ -5,7 +5,7 @@ import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 
 import { spawnHouseElection } from "./electionSpawning";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 
 /**
  * Ticket #1190. `spawnHouseElection` runs from `generalResolution` the instant a

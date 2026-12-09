@@ -10,7 +10,7 @@ import { checkRateLimit, rateLimitResponse, WIKI_REPORT_LIMITS } from "@/lib/api
 import { logRequest } from "@/lib/api/requestLog";
 import { clientIpFromRequest } from "@/lib/utils/network";
 import { getWikiReportsCollection } from "@/lib/db/collections";
-import type { WikiReport } from "@/lib/db/types";
+import type { WikiReport } from "@/lib/db/types/wikiReport";
 import { servicesConfig } from "@/lib/config/services";
 
 const RELAY_TIMEOUT_MS = 3000;

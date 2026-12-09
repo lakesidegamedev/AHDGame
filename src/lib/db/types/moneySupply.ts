@@ -1,6 +1,6 @@
-import type { CurrencyCode } from "@/lib/constants/currencies";
-import type { CountryId } from "@/lib/constants/countries";
-import type { MoneyAggregates } from "@/lib/moneySupply/calculate";
+import type { CurrencyCode } from "@/lib/constants/currencyCodes";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
+import type { MoneyAggregates } from "@/lib/moneySupply/rules/calculate";
 
 export interface MoneySupplySnapshot extends MoneyAggregates {
   /**
@@ -28,6 +28,8 @@ export interface MoneySupplySnapshot extends MoneyAggregates {
   /** The population-times-wage top-up (householdSpendingPowerRules), same terms. */
   householdSpendingPowerTurn?: number;
   householdSpendingPowerLifetime?: number;
+  /** Liquidity sterilized in the central bank's ON RRP facility (outside observed M2). */
+  overnightRepoBalance?: number;
   createdAt: Date;
 }
 
@@ -41,6 +43,10 @@ export interface MonetaryOperationRecord {
   reserveDelta: number;
   bondId?: string;
   units?: number;
+  /** Maturity bucket for auto-routed QE/QT operations. */
+  maturityBucket?: "short" | "medium" | "long" | "all";
+  /** Number of sovereign bond legs filled by a routed QE/QT operation. */
+  legsCount?: number;
   actorName: string;
   reason?: string;
   createdAt: Date;

@@ -25,7 +25,9 @@ import { getAuthUser } from "@/lib/auth";
 import { getAllCountryAccess, getEconomyVisibleCountryIds } from "@/lib/countryAccess";
 import type { CountryId } from "@/lib/constants/countries";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
-import type { CommodityPriceHistory, Corporation, CorporateSector, State } from "@/lib/db/types";
+import type { CommodityPriceHistory } from "@/lib/db/types/commodityPriceHistory";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
+import type { State } from "@/lib/db/types/state";
 import {
   COMMODITY_LABELS,
   COMMODITY_ICONS,
@@ -65,6 +67,7 @@ import type { CurrencyCode } from "@/lib/constants/currencies";
 import { loadWorldPreset } from "@/lib/currency/gdpAnchorRate";
 import { getEraUnitScale } from "@/lib/constants/sectorSeedEra";
 import { computeSectorCommodityUnits } from "@/lib/corporations/corpCommodityFlows";
+import { consumerEconomyShare } from "@/lib/market/producerMarket/consumerEconomyRules";
 import { estimateStateFullCapacityOneHopFreightTeu } from "@/lib/logistics/freightVisibility";
 import { SHIPPED_COMMODITIES } from "@/lib/logistics/freightClass";
 import {
@@ -93,6 +96,43 @@ import { commodityFlowsCollection } from "@/lib/db/repositories/commodityFlows";
 import { commodityPriceHistoryCollection } from "@/lib/db/repositories/commodityPriceHistory";
 import { sourcingNetworkLoadCollection } from "@/lib/db/repositories/sourcingNetworkLoad";
 import { loadFundedBuyerSources } from "@/lib/commodities/fundedBuyerSources";
+import {
+  depositMarketHeatMultiplier,
+  extractionRebalanceShare,
+  slidingDepositCapacity,
+} from "@/lib/extraction/rules/extractionRebalance";
+import {
+  getSeededStateResources,
+  loadSlidingDepositRuntimeInputs,
+} from "@/lib/extraction/slidingDepositContext";
+
+const COMMODITY_DETAIL_SECTOR_PROJECTION = {
+  _id: 0,
+  corporationId: 1,
+  countryId: 1,
+  stateId: 1,
+  sectorType: 1,
+  revenue: 1,
+  strategyId: 1,
+  transitionFromStrategyId: 1,
+  transitionStartTurn: 1,
+  clearingFactor: 1,
+  soldFraction: 1,
+  producedUnits: 1,
+  operatingCapacityUnits: 1,
+  capitalStock: 1,
+  mothballed: 1,
+  productionPolicyLevel: 1,
+  embargoSuspended: 1,
+  embargoExportExposure: 1,
+  militaryDivertedFraction: 1,
+  militaryDivertedTurn: 1,
+} satisfies Partial<Record<keyof CorporateSector, 0 | 1>>;
+
+type CommodityDetailSector = Pick<
+  CorporateSector,
+  Exclude<keyof typeof COMMODITY_DETAIL_SECTOR_PROJECTION, "_id">
+>;
 
 /** Sector-type flow rows for the Production Flow panel: base tables plus strategies that add commodities not present in the base map. */
 function buildSectorFlowRows(
@@ -230,9 +270,13 @@ export async function getCommodityDetailData(
             .limit(1)
             .toArray()
         : Promise.resolve([] as SourcingNetworkDoc[]),
-      gameConfigCollection<{ _id: string; producerPriceMaxMove?: number }>(db).findOne(
+      gameConfigCollection<{
+        _id: string;
+        producerPriceMaxMove?: number;
+        producerScarcityMaxMove?: number;
+      }>(db).findOne(
         { _id: "default" },
-        { projection: { producerPriceMaxMove: 1 } }
+        { projection: { producerPriceMaxMove: 1, producerScarcityMaxMove: 1 } }
       ),
     ]);
     // Country views read the funded country book of the price row's turn when
@@ -265,7 +309,7 @@ export async function getCommodityDetailData(
         })
       : null;
 
-    let allSectors: CorporateSector[] = [];
+    let allSectors: CommodityDetailSector[] = [];
     let allCorps: Pick<
       Corporation,
       | "_id"
@@ -282,7 +326,9 @@ export async function getCommodityDetailData(
     let allStates: State[] = [];
     if (includeHeavy) {
       [allSectors, allCorps, allStates] = await Promise.all([
-        corporateSectorsCollection(db).find({}).toArray(),
+        corporateSectorsCollection(db)
+          .find({}, { projection: COMMODITY_DETAIL_SECTOR_PROJECTION })
+          .toArray(),
         corporationsCollection(db)
           .find({})
           .project<
@@ -428,9 +474,22 @@ export async function getCommodityDetailData(
             _id: string;
             commandEconomyEnabled?: boolean;
             inputDemandRealPhaseStartTurn?: number;
+            producerExtractionRebalanceStage?: number;
+            producerExtractionRebalanceStartTurn?: number;
+            producerConsumerEconomyStage?: number;
+            producerConsumerEconomyStartTurn?: number;
           }>(db).findOne(
             { _id: "default" },
-            { projection: { commandEconomyEnabled: 1, inputDemandRealPhaseStartTurn: 1 } }
+            {
+              projection: {
+                commandEconomyEnabled: 1,
+                inputDemandRealPhaseStartTurn: 1,
+                producerExtractionRebalanceStage: 1,
+                producerExtractionRebalanceStartTurn: 1,
+                producerConsumerEconomyStage: 1,
+                producerConsumerEconomyStartTurn: 1,
+              },
+            }
           ),
           gameStateCollection<{
             _id: string;
@@ -624,6 +683,11 @@ export async function getCommodityDetailData(
           currentTurn
         ),
         commandEconomyEnabled: gameConfigDoc?.commandEconomyEnabled === true,
+        consumerShare: consumerEconomyShare(
+          gameConfigDoc?.producerConsumerEconomyStage,
+          gameConfigDoc?.producerConsumerEconomyStartTurn,
+          currentTurn
+        ),
         stateResourcesByState,
       };
       const realized = aggregateRealizedCommodityVolumes(
@@ -908,14 +972,42 @@ export async function getCommodityDetailData(
     let totalCapacity: number | undefined;
     if (includeHeavy && (EXTRACTABLE_RESOURCES as readonly string[]).includes(commodity)) {
       const resource = commodity as ExtractableResource;
+      const rebalanceShare = extractionRebalanceShare(
+        gameConfigDoc?.producerExtractionRebalanceStage,
+        gameConfigDoc?.producerExtractionRebalanceStartTurn,
+        currentTurn
+      );
+      const slidingRuntime =
+        rebalanceShare > 0
+          ? await loadSlidingDepositRuntimeInputs(db, worldPreset).catch(() => null)
+          : null;
+      const resourceHeat =
+        slidingRuntime?.marketHeatByResource[resource] ??
+        depositMarketHeatMultiplier(currentPrice?.globalDemand, currentPrice?.globalSupply);
       const capDocs = await stateResourceCapacityCollection(db)
-        .find({}, { projection: { stateId: 1, resources: 1 } })
+        .find({}, { projection: { stateId: 1, countryId: 1, resources: 1 } })
         .toArray();
       capacityByState = {};
       totalCapacity = 0;
       for (const doc of capDocs) {
         if (allowedStateIds && !allowedStateIds.has(doc.stateId)) continue;
-        const cap = doc.resources?.[resource] ?? 0;
+        const rawCap = doc.resources?.[resource] ?? 0;
+        const countryId = doc.countryId ?? stateCountryMap[doc.stateId];
+        const seededCap =
+          rebalanceShare > 0
+            ? getSeededStateResources(countryId, doc.stateId, worldPreset)?.[resource]
+            : undefined;
+        const cap =
+          rawCap > 0
+            ? slidingDepositCapacity({
+                storedCapacity: rawCap,
+                seededCapacity: seededCap,
+                resource,
+                rebalanceShare,
+                econScale: countryId ? (slidingRuntime?.econScaleByCountry.get(countryId) ?? 0) : 0,
+                marketHeatMultiplier: resourceHeat,
+              })
+            : 0;
         if (cap > 0) {
           capacityByState[doc.stateId] = cap;
           totalCapacity += cap;
@@ -1018,7 +1110,8 @@ export async function getCommodityDetailData(
         supply: currentPrice?.globalSupply ?? 0,
         demand: currentPrice?.globalDemand ?? 0,
         attribution: currentPrice?.priceAttribution ?? null,
-        configuredMaxMove: priceConfigDoc?.producerPriceMaxMove,
+        configuredMaxMove:
+          priceConfigDoc?.producerScarcityMaxMove ?? priceConfigDoc?.producerPriceMaxMove,
         ...(worldMarket ? { shownSupply: worldMarket.supply } : {}),
       }),
       priceChange:

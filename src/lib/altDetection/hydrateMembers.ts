@@ -7,7 +7,8 @@
 // and no tracking cookie — same split as the Users / dossier surfaces.
 
 import type { Db, ObjectId } from "mongodb";
-import type { Character, User } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { User } from "@/lib/db/types/user";
 import { discordCreatedAtFromSnowflake, getDiscordAvatarUrl } from "@/lib/discord";
 import { maskEmail, maskIp } from "@/lib/altDetection/signals";
 import { charactersCollection } from "@/lib/db/repositories/characters";

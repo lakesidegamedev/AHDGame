@@ -20,7 +20,7 @@ import { fenceEconomicTurn } from "@/lib/api/withAtomicEconomicCommand";
  */
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { unionApproval } from "@/lib/unions/unionDues";
 import { resolveOwnedUnion, type UnionActionResult } from "./unionActions";
 import {

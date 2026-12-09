@@ -5,7 +5,7 @@ import { RUSSIAN_COUNCIL_SUBJECTS_1993 } from "@/lib/countries/ru/data/councilSu
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import { huRegions1991 } from "@/lib/countries/hu/data/huRegions1991";
 import { resolveGeneralElections } from "./electionResolution";
 import { DEFAULT_DURATIONS } from "@/lib/elections/scheduling";

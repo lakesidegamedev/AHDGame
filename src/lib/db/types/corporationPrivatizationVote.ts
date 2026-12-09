@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CurrencyCode } from "../../constants/currencies";
+import type { CurrencyCode } from "@/lib/constants/currencyCodes";
 
 export interface PrivatizationVoteCast {
   /** Character holder, present for character-owned positions */

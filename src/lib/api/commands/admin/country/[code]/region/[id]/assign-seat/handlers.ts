@@ -18,7 +18,8 @@ import {
 } from "@/lib/constants/countries";
 import { subNationalChamberSeats } from "@/lib/constants/states";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";
-import type { ElectedOfficial, State } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { State } from "@/lib/db/types/state";
 import { errorResponse } from "@/lib/api/errors";
 import type { Db } from "mongodb";
 import { charactersCollection } from "@/lib/db/repositories/characters";

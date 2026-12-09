@@ -1,15 +1,23 @@
 /** @vitest-environment happy-dom */
 import { describe, expect, it, vi } from "vitest";
+import { useCallback } from "react";
 import { render, waitFor } from "@testing-library/react";
 import { useAbortableEffectFetch } from "../useAbortableEffectFetch";
 
-function Probe({ onSignal, dep = 1 }: { onSignal: (s: AbortSignal) => void; dep?: number }) {
-  useAbortableEffectFetch(
-    async (signal) => {
-      onSignal(signal);
+function Probe({
+  onSignal,
+  dep = 1,
+}: {
+  onSignal: (signal: AbortSignal, dep: number) => void;
+  dep?: number;
+}) {
+  const run = useCallback(
+    async (signal: AbortSignal) => {
+      onSignal(signal, dep);
     },
-    [dep]
+    [dep, onSignal]
   );
+  useAbortableEffectFetch(run);
   return null;
 }
 
@@ -28,25 +36,30 @@ describe("useAbortableEffectFetch", () => {
   });
 
   it("aborts the previous request when the deps change, so a slow first response cannot win", async () => {
-    const signals: AbortSignal[] = [];
-    const { rerender } = render(<Probe onSignal={(s) => signals.push(s)} dep={1} />);
-    await waitFor(() => expect(signals).toHaveLength(1));
+    const calls: { signal: AbortSignal; dep: number }[] = [];
+    const onSignal = (signal: AbortSignal, dep: number) => {
+      calls.push({ signal, dep });
+    };
+    const { rerender } = render(<Probe onSignal={onSignal} dep={1} />);
+    await waitFor(() => expect(calls).toHaveLength(1));
 
-    rerender(<Probe onSignal={(s) => signals.push(s)} dep={2} />);
-    await waitFor(() => expect(signals).toHaveLength(2));
+    rerender(<Probe onSignal={onSignal} dep={2} />);
+    await waitFor(() => expect(calls).toHaveLength(2));
 
-    expect(signals[0]!.aborted).toBe(true);
-    expect(signals[1]!.aborted).toBe(false);
+    expect(calls.map(({ dep }) => dep)).toEqual([1, 2]);
+    expect(calls[0]!.signal.aborted).toBe(true);
+    expect(calls[1]!.signal.aborted).toBe(false);
   });
 
   it("swallows AbortError and lets every other failure through", async () => {
     const onError = vi.fn();
     function Throwing({ which }: { which: "abort" | "real" }) {
-      useAbortableEffectFetch(async () => {
+      const run = useCallback(async () => {
         const error = new Error("boom");
         error.name = which === "abort" ? "AbortError" : "TypeError";
         throw error;
       }, [which]);
+      useAbortableEffectFetch(run);
       return null;
     }
 

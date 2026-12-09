@@ -1,16 +1,19 @@
+import { logger } from "@/lib/observability/logger";
+import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 /** Closing steps of the corporation turn: capacity notices, audits, dividends, payouts and subsidiary upkeep. */
 import { ObjectId, type AnyBulkWriteOperation } from "mongodb";
 import type { GameState } from "@/lib/db/types";
 import type { ActionAuditInput } from "@/lib/db/types/actionAuditLog";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import { type SettleableSupplyAgreement, settleSupplyAgreements } from "./settleSupplyAgreements";
 import {
-  fundedContractTradesOf,
-  fundedPairFlows,
-  realisedSupplierPrices,
-  fundedPairKeysOf,
-} from "./rules/contractFundedDeliveries";
-import type { ProducerTradeReceipt } from "@/lib/market/producerMarket/rules";
+  type SettleableSupplyAgreement,
+  type SettledPremium,
+  settleSupplyAgreements,
+} from "./settleSupplyAgreements";
+import { loadSupplyPlanParts, type SupplyCashPlanManifest } from "./supplyAgreementPlan";
+import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
+import type { fundedSupplySettlementSummary } from "./rules/contractFundedDeliveries";
+import { resolveGroupRows, type GroupMembership } from "@/lib/corporations/groups/groupMembership";
 import { COMMODITY_LABELS } from "@/lib/constants/commodities";
 import { getStateDisplayName } from "@/lib/commodity-map/commodityRegionMappings";
 import { createNotifications } from "@/lib/notifications";
@@ -18,6 +21,8 @@ import { USE_GROWTH_INCREMENT, businessAcumenGrowthMultiplier } from "@/lib/stat
 import { runSoeBackingSweep } from "./soeBackingSweep";
 import { processRdInnovations, seedDepositLookup } from "./rdInnovation";
 import { makeSeededRng } from "@/lib/events/substrate/rng";
+import { getCurrentTurn } from "@/lib/turn/currentTurn";
+import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 import { settleFundDividendAccruals } from "./settleFundDividendAccruals";
 import {
   creditCorpDividends,
@@ -29,8 +34,13 @@ import { processImfBailoutPayments } from "@/lib/turn/imfBailoutTurn";
 
 import { refreshNationalBudgetRevenue } from "@/lib/budget/revenue";
 import { loadExchangeRatesMap } from "@/lib/lineOfCredit/netWorth";
+import { eraRateForCurrency } from "@/lib/currency/rules/currencyRates";
 import { toInternalUnits } from "@/lib/lineOfCredit/locMath";
-import { type IncomeCredit, creditIncomeAfterTax } from "@/lib/budget/incomePayout";
+import {
+  type IncomeCredit,
+  creditIncomeAfterTax,
+  loadIncomePayoutReferenceContext,
+} from "@/lib/budget/incomePayout";
 import { taxableDistribution } from "@/lib/budget/rules/incomePayout";
 import { loadConversionQuoteContext } from "@/lib/currency/euro/quotes";
 import { getHomeCurrency } from "@/lib/currency/characterFunds";
@@ -40,7 +50,6 @@ import { processVoteAutoResolve, processVoteReminders } from "./voteReminders";
 import { processPendingNationalizations } from "@/lib/nationalization/pendingNationalizations";
 import { processNationalizationAuctions } from "@/lib/nationalization/privatizationAuction";
 import { trackFinancialDistress } from "./financialDistressTracking";
-import { logger } from "../../observability/logger";
 import { recordAuditBulk } from "@/lib/audit/recordAudit";
 import type { ExtractableResource } from "@/lib/constants/commodities";
 import type {
@@ -58,6 +67,8 @@ import { nppsCollection } from "@/lib/db/repositories/npps";
 import type { Document } from "mongodb";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { stateResourceCapacityCollection } from "@/lib/db/repositories/stateResourceCapacity";
+import { supplyAgreementsCollection } from "@/lib/db/repositories/supplyAgreements";
+import { TRANSFER_PRICING_AUDIT_THRESHOLD_ANCHOR } from "@/lib/corporations/groups/transferPricing";
 import {
   CorporationTurnStepRefusedError,
   runJournaledStep,
@@ -66,100 +77,176 @@ import {
   type JournalContext,
 } from "./resume/journal";
 import { resilienceStageOf } from "./resume/rules";
+import { runInLanes } from "@/lib/turn/settlementLanes";
+import { substepMarker } from "@/lib/observability/phaseSubsteps";
 
 // Optional sim-run salt, same convention as nppActionProcessing.ts's RNG.
 export const CORP_TURN_RNG_SALT = workerConfig.simRngSalt() ? `:${workerConfig.simRngSalt()}` : "";
 
+export async function insertNppNewSectors(
+  db: Db,
+  journal: JournalContext,
+  sectors: (Omit<CorporateSector, "_id"> & { _id: ObjectId })[]
+): Promise<void> {
+  if (sectors.length === 0) return;
+  await runJournaledStep(journal, "nppNewSectors", "refuse", () =>
+    corporateSectorsCollection<Document>(db)
+      .insertMany(sectors)
+      .then(() => undefined)
+  );
+}
+
+function prepareCorporationFundDividends(
+  db: Db,
+  accruals: FundDividendAccrual[],
+  turn: number | undefined,
+  lookups: CorporationLookups,
+  forexEnabled: boolean,
+  thresholds: TxThresholds
+) {
+  if (!accruals.length || workerConfig.batchFundDividends() === "off") return undefined;
+  return (async () => {
+    const { prepareIndexFundDividendsBatch } = await import("@/lib/indexFunds/dividendPassThrough");
+    const payoutTurn = turn ?? (await getCurrentTurn(db));
+    const work = await prepareIndexFundDividendsBatch(db, accruals, {
+      turn: payoutTurn,
+      forexEnabled,
+      thresholds,
+      exchangeRatesByCurrency: lookups.exchangeRatesByCurrency,
+      corpById: lookups.corpById,
+      loadHolderReferences: true,
+    });
+    return { payoutTurn, work };
+  })();
+}
+
 /** Sends capacity notices, writes audits, pays dividends and settles payouts; returns per-character currency income. */
-export async function settleCorporationTurnPayouts({
-  capacityBindingEvents,
-  lookups,
-  turn,
-  nppNewSectors,
-  db,
-  profitMarginByCorpId,
-  mark,
-  now,
-  gameState,
-  currentYear,
-  corpSnapshots,
-  corpAuditEntries,
-  market,
-  fundDividendAccruals,
-  corpDividendPaymentsAnchorByCorpId,
-  corpDividendPaymentsAnchorByCorpCurrency,
-  corpDividendTaxedAtSourceAnchorByCorpId,
-  thresholds,
-  supplyAgreementsEnabled,
-  settleableAgreements,
-  contractSettlementByCorp,
-  buyerDemandByCorpCommodity,
-  producedByCorpCommodity,
-  achievableByCorpCommodity,
-  fundedTradeReceipt,
-  domesticIncomeByCountry,
-  foreignIncomeByCountry,
-  domesticIncomeByOperatingState,
-  foreignIncomeByOperatingState,
-  growthInvestmentByOperatingState,
-  ceoSalaryPayments,
-  dividendPayments,
-  capitalDividendPayments,
-  passThroughTaxedDividendPayments,
-  forexEnabled,
-  resilienceStage,
-}: {
-  capacityBindingEvents: {
-    sectorId: string;
-    corporationId: string;
-    stateId: string;
-    bindingResource: ExtractableResource;
-    utilization: number;
-  }[];
-  lookups: CorporationLookups;
-  turn: number | undefined;
-  nppNewSectors: (Omit<CorporateSector, "_id"> & { _id: ObjectId })[];
-  db: Db;
-  profitMarginByCorpId: Map<string, number>;
-  mark: (label: string) => void;
-  now: Date;
-  gameState: GameState | null;
-  currentYear: number | undefined;
-  corpSnapshots: CorpSnapshot[];
-  corpAuditEntries: ActionAuditInput[];
-  market: MarketContext;
-  fundDividendAccruals: FundDividendAccrual[];
-  corpDividendPaymentsAnchorByCorpId: Map<string, number>;
-  corpDividendPaymentsAnchorByCorpCurrency: Map<string, Map<CurrencyCode, number>>;
-  corpDividendTaxedAtSourceAnchorByCorpId: Map<string, number>;
-  thresholds: TxThresholds;
-  supplyAgreementsEnabled: boolean;
-  settleableAgreements: SettleableSupplyAgreement[] | undefined;
-  contractSettlementByCorp: Map<string, Map<string, number>>;
-  buyerDemandByCorpCommodity: Map<string, Map<string, number>> | undefined;
-  producedByCorpCommodity: Map<string, Map<string, number>>;
-  achievableByCorpCommodity: Map<string, Map<string, number | null>>;
-  /** This turn's settled funded trades; present only on a funded producer turn. */
-  fundedTradeReceipt?: ProducerTradeReceipt;
-  domesticIncomeByCountry: Map<string, number>;
-  foreignIncomeByCountry: Map<string, number>;
-  domesticIncomeByOperatingState: Map<string, number>;
-  foreignIncomeByOperatingState: Map<string, number>;
-  growthInvestmentByOperatingState: Map<string, number>;
-  ceoSalaryPayments: Map<string, Map<CurrencyCode, number>>;
-  dividendPayments: Map<string, Map<CurrencyCode, number>>;
-  capitalDividendPayments: Map<string, Map<CurrencyCode, number>>;
-  passThroughTaxedDividendPayments: Map<string, Map<CurrencyCode, number>>;
-  forexEnabled: boolean;
-  resilienceStage?: number;
-}) {
+export async function settleCorporationTurnPayouts(
+  args: Parameters<typeof settleCorporationTurnPayoutsWork>[0]
+) {
+  const ledgerTasks: Promise<void>[] = [];
+  try {
+    const result = await settleCorporationTurnPayoutsWork(args, ledgerTasks);
+    await Promise.all(ledgerTasks);
+    return result;
+  } catch (error) {
+    await Promise.allSettled(ledgerTasks);
+    throw error;
+  }
+}
+
+async function settleCorporationTurnPayoutsWork(
+  {
+    capacityBindingEvents,
+    lookups,
+    turn,
+    nppNewSectors,
+    db,
+    profitMarginByCorpId,
+    mark,
+    now,
+    gameState,
+    currentYear,
+    corpSnapshots,
+    corpAuditEntries,
+    market,
+    fundDividendAccruals,
+    corpDividendPaymentsAnchorByCorpId,
+    corpDividendPaymentsAnchorByCorpCurrency,
+    corpDividendTaxedAtSourceAnchorByCorpId,
+    thresholds,
+    supplyAgreementsEnabled,
+    supplyProjectionsResumed,
+    settleableAgreements,
+    contractSettlementByCorp,
+    buyerDemandByCorpCommodity,
+    producedByCorpCommodity,
+    achievableByCorpCommodity,
+    fundedSupplySummary,
+    groupMembership,
+    domesticIncomeByCountry,
+    foreignIncomeByCountry,
+    domesticIncomeByOperatingState,
+    foreignIncomeByOperatingState,
+    growthInvestmentByOperatingState,
+    ceoSalaryPayments,
+    dividendPayments,
+    capitalDividendPayments,
+    passThroughTaxedDividendPayments,
+    forexEnabled,
+    resilienceStage,
+  }: {
+    capacityBindingEvents: {
+      sectorId: string;
+      corporationId: string;
+      stateId: string;
+      bindingResource: ExtractableResource;
+      utilization: number;
+    }[];
+    lookups: CorporationLookups;
+    turn: number | undefined;
+    nppNewSectors: (Omit<CorporateSector, "_id"> & { _id: ObjectId })[];
+    db: Db;
+    profitMarginByCorpId: Map<string, number>;
+    mark: (label: string) => void;
+    now: Date;
+    gameState: GameState | null;
+    currentYear: number | undefined;
+    corpSnapshots: CorpSnapshot[];
+    corpAuditEntries: ActionAuditInput[];
+    market: MarketContext;
+    fundDividendAccruals: FundDividendAccrual[];
+    corpDividendPaymentsAnchorByCorpId: Map<string, number>;
+    corpDividendPaymentsAnchorByCorpCurrency: Map<string, Map<CurrencyCode, number>>;
+    corpDividendTaxedAtSourceAnchorByCorpId: Map<string, number>;
+    thresholds: TxThresholds;
+    supplyAgreementsEnabled: boolean;
+    supplyProjectionsResumed?: boolean;
+    settleableAgreements: SettleableSupplyAgreement[] | undefined;
+    contractSettlementByCorp: Map<string, Map<string, number>>;
+    buyerDemandByCorpCommodity: Map<string, Map<string, number>> | undefined;
+    producedByCorpCommodity: Map<string, Map<string, number>>;
+    achievableByCorpCommodity: Map<string, Map<string, number | null>>;
+    /** Contract fills and supplier prices from funded settlement. */
+    fundedSupplySummary?: ReturnType<typeof fundedSupplySettlementSummary>;
+    groupMembership?: GroupMembership;
+    domesticIncomeByCountry: Map<string, number>;
+    foreignIncomeByCountry: Map<string, number>;
+    domesticIncomeByOperatingState: Map<string, number>;
+    foreignIncomeByOperatingState: Map<string, number>;
+    growthInvestmentByOperatingState: Map<string, number>;
+    ceoSalaryPayments: Map<string, Map<CurrencyCode, number>>;
+    dividendPayments: Map<string, Map<CurrencyCode, number>>;
+    capitalDividendPayments: Map<string, Map<CurrencyCode, number>>;
+    passThroughTaxedDividendPayments: Map<string, Map<CurrencyCode, number>>;
+    forexEnabled: boolean;
+    resilienceStage?: number;
+  },
+  ledgerTasks: Promise<void>[]
+) {
   const journal: JournalContext = {
     db,
     stage: resilienceStageOf({ turnResilienceStage: resilienceStage }),
     turn: turn ?? gameState?.currentTurn ?? 0,
     worldEpoch: gameState?.worldEpochId,
   };
-  if (capacityBindingEvents.length > 0) {
+  const preparedFundDividends = prepareCorporationFundDividends(
+    db,
+    fundDividendAccruals,
+    turn,
+    lookups,
+    forexEnabled,
+    thresholds
+  );
+  if (preparedFundDividends)
+    ledgerTasks.push(
+      preparedFundDividends.then(
+        () => undefined,
+        () => undefined
+      )
+    );
+  const capacityNotificationTask = (async () => {
+    if (capacityBindingEvents.length === 0) return;
     const capacityNotifications = capacityBindingEvents.flatMap((ev) => {
       const corp = lookups.corpById.get(ev.corporationId);
       if (!corp?.userId || corp.countryOwnerId) return [];
@@ -190,7 +277,7 @@ export async function settleCorporationTurnPayouts({
         createNotifications(capacityNotifications)
       );
     }
-  }
+  })();
 
   // Insert any new NPP sectors.
   //
@@ -201,13 +288,7 @@ export async function settleCorporationTurnPayouts({
   // restates `revenue` from capacity next tick. Below plants the nameplate is
   // the operative figure. The quantity that matters is written by the builder,
   // not here.
-  if (nppNewSectors.length > 0) {
-    await runJournaledStep(journal, "nppNewSectors", "refuse", () =>
-      corporateSectorsCollection<Document>(db)
-        .insertMany(nppNewSectors)
-        .then(() => undefined)
-    );
-  }
+  const newSectorsTask = insertNppNewSectors(db, journal, nppNewSectors);
 
   // Business Acumen use-growth: each turn, every active player CEO accrues
   // Business Acumen XP (flushed by the action-refresh phase). Mirrors how
@@ -226,7 +307,8 @@ export async function settleCorporationTurnPayouts({
       }
     }
   }
-  if (ceoBestMarginById.size > 0) {
+  const businessAcumenTask = (async () => {
+    if (ceoBestMarginById.size === 0) return;
     const acumenOps = [...ceoBestMarginById.values()].map(({ id, margin }) => ({
       updateOne: {
         filter: { _id: id, stats: { $exists: true } },
@@ -242,7 +324,8 @@ export async function settleCorporationTurnPayouts({
         .bulkWrite(acumenOps)
         .then(() => undefined)
     );
-  }
+  })();
+  await Promise.all([capacityNotificationTask, newSectorsTask, businessAcumenTask]);
 
   // Phase 3a/3a': SOE loss backing plus profit remittance (spec §11.1/§11.2,
   // spec P6g §5.1), folded into snapshots before history persistence. See
@@ -250,6 +333,43 @@ export async function settleCorporationTurnPayouts({
   // reflects this turn's result, within the corp turn so metric writes
   // precede the late state-metrics phase.
   mark("acumen+fxSpread+newSectors");
+  const fundCashReady = Promise.withResolvers<void>();
+  const startFundDividends = () => {
+    const task = runJournaledStep(journal, "fundDividends", "refuse", async () => {
+      let holderTxTask: Promise<void> | undefined;
+      const onTxTask = (task: Promise<void>) => {
+        holderTxTask = task;
+      };
+      try {
+        if (preparedFundDividends) {
+          const { payoutTurn, work } = await preparedFundDividends;
+          await withTurnValueSettlement(db, "fund-dividends", payoutTurn, (db) =>
+            work(db, onTxTask)
+          );
+        } else {
+          await settleFundDividendAccruals(db, fundDividendAccruals, turn, {
+            forexEnabled,
+            exchangeRatesByCurrency: lookups.exchangeRatesByCurrency,
+            corpById: lookups.corpById,
+            thresholds,
+            onNonCharacterTxTask: onTxTask,
+          });
+        }
+        // Let payouts consume the committed balances while the fund journal
+        // still waits for the remaining ledger entries.
+        fundCashReady.resolve();
+      } finally {
+        await holderTxTask;
+      }
+    });
+    ledgerTasks.push(task);
+    void task.catch(() => undefined);
+    return task;
+  };
+  // Corporate fund holders can receive cash needed by the SOE sweep.
+  const earlyFundDividends = lookups.corporations.some(isStateOwned)
+    ? undefined
+    : startFundDividends();
   const soeSweepAudit = await runSoeBackingSweep({
     db,
     now,
@@ -273,26 +393,26 @@ export async function settleCorporationTurnPayouts({
       market.plantsEnabled,
       seedDepositLookup(gameState?.preset)
     );
-    if (sectorBoostOps.length > 0) {
-      await runJournaledStep(journal, "rdSectorBoosts", "refuse", () =>
-        corporateSectorsCollection<Document>(db)
-          // bulkWrite op array type doesn't satisfy AnyBulkWriteOperation narrowing, runtime shape is valid
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          .bulkWrite(sectorBoostOps as any[])
-          .then(() => undefined)
-      );
-    }
-    if (capacityBoostOps.length > 0) {
-      await runJournaledStep(journal, "rdCapacityBoosts", "refuse", () =>
-        stateResourceCapacityCollection<Document>(db)
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          .bulkWrite(capacityBoostOps as any[])
-          .then(() => undefined)
-      );
-    }
+    await Promise.all([
+      sectorBoostOps.length > 0
+        ? runJournaledStep(journal, "rdSectorBoosts", "refuse", () =>
+            corporateSectorsCollection(db)
+              .bulkWrite(sectorBoostOps)
+              .then(() => undefined)
+          )
+        : Promise.resolve(),
+      capacityBoostOps.length > 0
+        ? runJournaledStep(journal, "rdCapacityBoosts", "refuse", () =>
+            stateResourceCapacityCollection(db)
+              .bulkWrite(capacityBoostOps)
+              .then(() => undefined)
+          )
+        : Promise.resolve(),
+    ]);
     if (innovationsTriggered > 0) {
-      console.log(
-        `[corp-turn] R&D innovations: ${innovationsTriggered} breakthrough(s) on turn ${turn}`
+      logger.info(
+        "corp-turn",
+        `R&D innovations: ${innovationsTriggered} breakthrough(s) on turn ${turn}`
       );
     }
   }
@@ -301,9 +421,8 @@ export async function settleCorporationTurnPayouts({
   // Grouped by fund and run concurrently; within a fund accruals stay sequential
   // because they touch the same fund cash/positions and ordering must be exact.
   mark("rdInnovations");
-  await runJournaledStep(journal, "fundDividends", "refuse", () =>
-    settleFundDividendAccruals(db, fundDividendAccruals, turn)
-  );
+  const fundDividendsTask = earlyFundDividends ?? startFundDividends();
+  await Promise.race([fundCashReady.promise, fundDividendsTask]);
   mark("fundDividends");
   // Phase 3c: Credit dividends to corporate shareholders, see
   // creditCorpDividends (FX spread skim, 50% dividend-received deduction tax,
@@ -325,180 +444,243 @@ export async function settleCorporationTurnPayouts({
     );
 
   mark("corpDividends");
-  // Phase 3c2: settle bilateral supply-agreement price premiums (contract-for-
-  // difference) after operating income is on liquidCapital. Conserves cash: the
-  // supplier is credited and the buyer debited the same ₳ premium delta.
-  if (supplyAgreementsEnabled && settleableAgreements && settleableAgreements.length > 0) {
-    try {
-      const legacyStep = (await readJournal(journal))?.phases?.supplyAgreementSettlement;
-      const { settledCount, settledPremiums } = await runJournaledStepWithOutput(
-        journal,
-        legacyStep ? "supplyAgreementSettlement" : "supplyAgreementSettlementV2",
-        legacyStep ? "refuse" : "rerun",
-        async () => {
-          const settled = await settleSupplyAgreements({
-            db,
-            lookups,
-            agreements: settleableAgreements,
-            contractSettlementByCorp,
-            buyerDemandByCorpCommodity,
-            producedByCorpCommodity: market.plantsEnabled ? producedByCorpCommodity : undefined,
-            achievableByCorpCommodity: market.plantsEnabled ? achievableByCorpCommodity : undefined,
-            plantsEnabled: market.plantsEnabled,
-            // A funded turn prices premiums on what each pair really traded.
-            fundedPairFlows: fundedTradeReceipt
-              ? fundedPairFlows(
-                  fundedContractTradesOf(fundedTradeReceipt),
-                  fundedPairKeysOf(settleableAgreements)
-                )
-              : undefined,
-            realisedSupplierPrices: fundedTradeReceipt
-              ? realisedSupplierPrices(fundedContractTradesOf(fundedTradeReceipt))
-              : undefined,
-            priceRatioByCommodity: lookups.priceRatioByCommodity,
-            turn: turn ?? 0,
-            now,
-            thresholds,
-          });
-          return { settledCount: settled.settledCount, settledPremiums: settled.settledPremiums };
-        }
-      );
-      if (settledCount > 0) {
-        console.log(`[corporationTurn] settled ${settledCount} supply-agreement premium(s)`);
-      }
-
-      // C5: intra-group cross-border pricing. Runs off the same settled premiums
-      // rather than re-deriving them, so what the tax authority sees is exactly
-      // what the contract priced. Best-effort.
-      {
-        try {
-          const { applyTransferPricingAudit } =
-            await import("@/lib/corporations/groups/applyTransferPricingAudit");
-          const tp = await applyTransferPricingAudit(
-            db,
-            settledPremiums,
-            lookups.domesticCorpTaxRateByCountry,
-            turn ?? 0,
-            now
-          );
-          if (tp.auditsAssessed > 0) {
-            console.log(
-              `[corporationTurn] transfer pricing: ${tp.auditsAssessed} assessment(s), ₳${Math.round(tp.totalAssessedAnchor).toLocaleString()} across ${tp.positionsTracked} tracked position(s)`
-            );
-            corpAuditEntries.push({
-              source: "turn",
-              category: "corp",
-              action: "corp.transfer_pricing_sweep",
-              phase: "corporationTurn",
-              subject: { type: "corpBatch", name: "transfer pricing sweep" },
-              outcome: "ok",
-              meta: {
-                positionsTracked: tp.positionsTracked,
-                auditsAssessed: tp.auditsAssessed,
-                assessedAnchor: Math.round(tp.totalAssessedAnchor),
-              },
+  const cashSettlements = (async () => {
+    const supplyStep = substepMarker();
+    // Phase 3c2: settle bilateral supply-agreement price premiums (contract-for-
+    // difference) after operating income is on liquidCapital. Conserves cash: the
+    // supplier is credited and the buyer debited the same ₳ premium delta.
+    if (supplyAgreementsEnabled && settleableAgreements && settleableAgreements.length > 0) {
+      try {
+        const legacyStep =
+          journal.stage >= 2 && (await readJournal(journal))?.phases?.supplyAgreementSettlement;
+        let freshSettledPremiums: SettledPremium[] | undefined;
+        const supplyOutput: {
+          settledCount: number;
+          settledPremiums?: SettledPremium[];
+          manifest?: SupplyCashPlanManifest;
+        } = await runJournaledStepWithOutput(
+          journal,
+          legacyStep ? "supplyAgreementSettlement" : "supplyAgreementSettlementV2",
+          legacyStep ? "refuse" : "rerun",
+          async () => {
+            const settled = await settleSupplyAgreements({
+              db,
+              lookups,
+              agreements: settleableAgreements,
+              contractSettlementByCorp,
+              buyerDemandByCorpCommodity,
+              producedByCorpCommodity: market.plantsEnabled ? producedByCorpCommodity : undefined,
+              achievableByCorpCommodity: market.plantsEnabled
+                ? achievableByCorpCommodity
+                : undefined,
+              plantsEnabled: market.plantsEnabled,
+              // A funded turn prices premiums on what each pair really traded.
+              fundedPairFlows: fundedSupplySummary?.pairFlows,
+              realisedSupplierPrices: fundedSupplySummary?.realisedPrices,
+              priceRatioByCommodity: lookups.priceRatioByCommodity,
+              turn: turn ?? 0,
+              now,
+              thresholds,
+              pendingProjectionsResumed: supplyProjectionsResumed,
+              defer: deferAfterTurn,
             });
+            supplyStep.mark("supply.settlement");
+            freshSettledPremiums = settled.settledPremiums;
+            return { settledCount: settled.settledCount, manifest: settled.manifest };
           }
-          if (tp.errors.length > 0) {
-            console.error("[corporationTurn] transfer pricing errors:", tp.errors.slice(0, 5));
-          }
-        } catch (err) {
-          console.error("[corporationTurn] transfer pricing audit failed:", err);
+        );
+        supplyStep.mark("supply.journalOutput");
+        if (!freshSettledPremiums && !supplyOutput.settledPremiums && !supplyOutput.manifest)
+          throw new Error("Supply settlement journal output is incomplete");
+        const settledCount = supplyOutput.settledCount;
+        const settledPremiums =
+          freshSettledPremiums ??
+          supplyOutput.settledPremiums ??
+          (supplyOutput.manifest
+            ? (await loadSupplyPlanParts(db, supplyOutput.manifest)).flatMap(
+                (part) => part.settledPremiums
+              )
+            : []);
+        if (settledCount > 0) {
+          logger.info("corporationTurn", `settled ${settledCount} supply-agreement premium(s)`);
         }
-      }
-    } catch (err) {
-      if (err instanceof CorporationTurnStepRefusedError) throw err;
-      console.error("[corporationTurn] supply-agreement settlement failed:", err);
-    }
-  }
-  mark("supplyAgreementSettlement");
-  // Phase 3d: IMF facility remittances (after operating income is written to liquidCapital).
-  // WHY: Payment cap uses the same per-turn `income` as corp snapshots; cash moves rescued → IMF (USD).
-  if (typeof turn === "number" && corpSnapshots.length > 0) {
-    // Its frozen payment receipts also restore snapshot balances when a completed payment is replayed.
-    await processImfBailoutPayments(db, turn, corpSnapshots, lookups.corporations);
-  }
-  mark("imfBailout");
 
-  // Phase 3e (C4): group loss relief. Runs AFTER tax has been charged and after
-  // IMF remittances, so it reads the same per-corp figures the treasury
-  // actually collected against. Implemented as a rebate rather than a
-  // consolidated recomputation, arithmetically identical for the turn, and
-  // additive instead of unpicking the per-corp tax the whole snapshot is
-  // derived from. Best-effort: a hiccup must not fail the turn.
-  if (typeof turn === "number" && corpSnapshots.length > 0) {
-    try {
-      const { applyGroupLossRelief } = await import("@/lib/corporations/groups/applyGroupRelief");
-      const relief = await runJournaledStepWithOutput(journal, "groupLossRelief", "refuse", () =>
-        applyGroupLossRelief(
-          db,
-          corpSnapshots.map((snap) => ({
-            corpId: snap.corpId,
-            incomePreDividends: snap.incomePreDividends,
-            federalTaxPaid: snap.federalTaxPaid,
-            stateTaxPaid: snap.stateTaxPaid,
-          })),
-          turn,
-          now
-        )
-      );
-      if (relief.corpsCredited > 0) {
-        console.log(
-          `[corporationTurn] group relief: ${relief.groupsRelieved} group(s), ${relief.corpsCredited} corp(s), ₳${Math.round(relief.totalReliefAnchor).toLocaleString()}`
-        );
-        corpAuditEntries.push({
-          source: "turn",
-          category: "corp",
-          action: "corp.group_loss_relief",
-          phase: "corporationTurn",
-          subject: { type: "corpBatch", name: "group loss relief" },
-          outcome: "ok",
-          meta: {
-            groups: relief.groupsRelieved,
-            corps: relief.corpsCredited,
-            reliefAnchor: Math.round(relief.totalReliefAnchor),
-          },
-        });
+        // C5: intra-group cross-border pricing. Runs off the same settled premiums
+        // rather than re-deriving them, so what the tax authority sees is exactly
+        // what the contract priced. Best-effort.
+        {
+          try {
+            const due =
+              settledPremiums.length === 0
+                ? await supplyAgreementsCollection(db).findOne(
+                    {
+                      $or: [
+                        { transferPricingPendingAssessment: { $exists: true } },
+                        {
+                          transferPricingExposureAnchor: {
+                            $gte: TRANSFER_PRICING_AUDIT_THRESHOLD_ANCHOR,
+                          },
+                          transferPricingClaim: { $exists: true },
+                        },
+                      ],
+                    },
+                    { projection: { _id: 1 } }
+                  )
+                : true;
+            if (due) {
+              const { applyTransferPricingAudit } =
+                await import("@/lib/corporations/groups/applyTransferPricingAudit");
+              const tp = await applyTransferPricingAudit(
+                db,
+                settledPremiums,
+                lookups.domesticCorpTaxRateByCountry,
+                turn ?? 0,
+                now,
+                {
+                  membership: resolveGroupRows(lookups.corporations),
+                  corporations: lookups.corpById,
+                  ratesByCurrency: lookups.exchangeRatesByCurrency,
+                }
+              );
+              supplyStep.mark("supply.transferPricingAudit");
+              if (tp.auditsAssessed > 0) {
+                logger.info(
+                  "corporationTurn",
+                  `transfer pricing: ${tp.auditsAssessed} assessment(s), ₳${Math.round(tp.totalAssessedAnchor).toLocaleString()} across ${tp.positionsTracked} tracked position(s)`
+                );
+                corpAuditEntries.push({
+                  source: "turn",
+                  category: "corp",
+                  action: "corp.transfer_pricing_sweep",
+                  phase: "corporationTurn",
+                  subject: { type: "corpBatch", name: "transfer pricing sweep" },
+                  outcome: "ok",
+                  meta: {
+                    positionsTracked: tp.positionsTracked,
+                    auditsAssessed: tp.auditsAssessed,
+                    assessedAnchor: Math.round(tp.totalAssessedAnchor),
+                  },
+                });
+              }
+              if (tp.errors.length > 0) {
+                logger.warn("corporationTurn", "transfer pricing errors", {
+                  errors: tp.errors.slice(0, 5),
+                });
+              }
+            }
+          } catch (err) {
+            logger.error("corporationTurn", "transfer pricing audit failed:", err);
+          }
+        }
+      } catch (err) {
+        if (err instanceof CorporationTurnStepRefusedError) throw err;
+        logger.error("corporationTurn", "supply-agreement settlement failed:", err);
       }
-      if (relief.errors.length > 0) {
-        console.error("[corporationTurn] group relief errors:", relief.errors.slice(0, 5));
-      }
-    } catch (err) {
-      if (err instanceof CorporationTurnStepRefusedError) throw err;
-      console.error("[corporationTurn] group loss relief failed:", err);
     }
-  }
-  mark("groupLossRelief");
+    mark("supplyAgreementSettlement");
+    // Phase 3d: IMF facility remittances (after operating income is written to liquidCapital).
+    // WHY: Payment cap uses the same per-turn `income` as corp snapshots; cash moves rescued → IMF (USD).
+    if (typeof turn === "number" && corpSnapshots.length > 0) {
+      // Its frozen payment receipts also restore snapshot balances when a completed payment is replayed.
+      await processImfBailoutPayments(db, turn, corpSnapshots, lookups.corporations);
+    }
+    mark("imfBailout");
 
-  // Phase 3f (C6): group operating synergies. A group's members converge toward
-  // its best marketing and logistics capability, upward only, so acquiring a
-  // weak subsidiary never drags a strong parent down. Best-effort.
-  if (typeof turn === "number") {
-    try {
-      const { applyGroupSynergies } = await import("@/lib/corporations/groups/applySynergies");
-      const synergies = await runJournaledStepWithOutput(journal, "groupSynergies", "rerun", () =>
-        applyGroupSynergies(db, turn)
-      );
-      if (synergies.corpsLifted > 0) {
-        console.log(
-          `[corporationTurn] group synergies: lifted ${synergies.corpsLifted} corp(s) across ${synergies.groupsProcessed} group(s)`
+    // Phase 3e (C4): group loss relief. Runs AFTER tax has been charged and after
+    // IMF remittances, so it reads the same per-corp figures the treasury
+    // actually collected against. Implemented as a rebate rather than a
+    // consolidated recomputation, arithmetically identical for the turn, and
+    // additive instead of unpicking the per-corp tax the whole snapshot is
+    // derived from. Best-effort: a hiccup must not fail the turn.
+    if (typeof turn === "number" && corpSnapshots.length > 0) {
+      try {
+        const { applyGroupLossRelief } = await import("@/lib/corporations/groups/applyGroupRelief");
+        const relief = await runJournaledStepWithOutput(journal, "groupLossRelief", "refuse", () =>
+          applyGroupLossRelief(
+            db,
+            corpSnapshots.map((snap) => ({
+              corpId: snap.corpId,
+              incomePreDividends: snap.incomePreDividends,
+              federalTaxPaid: snap.federalTaxPaid,
+              stateTaxPaid: snap.stateTaxPaid,
+            })),
+            turn,
+            now,
+            {
+              corporations: lookups.corporations,
+              exchangeRatesByCurrency: lookups.exchangeRatesByCurrency,
+              thresholds,
+            }
+          )
         );
+        if (relief.corpsCredited > 0) {
+          logger.info(
+            "corporationTurn",
+            `group relief: ${relief.groupsRelieved} group(s), ${relief.corpsCredited} corp(s), ₳${Math.round(relief.totalReliefAnchor).toLocaleString()}`
+          );
+          corpAuditEntries.push({
+            source: "turn",
+            category: "corp",
+            action: "corp.group_loss_relief",
+            phase: "corporationTurn",
+            subject: { type: "corpBatch", name: "group loss relief" },
+            outcome: "ok",
+            meta: {
+              groups: relief.groupsRelieved,
+              corps: relief.corpsCredited,
+              reliefAnchor: Math.round(relief.totalReliefAnchor),
+            },
+          });
+        }
+        if (relief.errors.length > 0) {
+          logger.error("corporationTurn", "group relief errors:", undefined, {
+            errors: relief.errors.slice(0, 5),
+          });
+        }
+      } catch (err) {
+        if (err instanceof CorporationTurnStepRefusedError) throw err;
+        logger.error("corporationTurn", "group loss relief failed:", err);
       }
-      if (synergies.errors.length > 0) {
-        console.error("[corporationTurn] group synergy errors:", synergies.errors.slice(0, 5));
-      }
-    } catch (err) {
-      if (err instanceof CorporationTurnStepRefusedError) throw err;
-      console.error("[corporationTurn] group synergies failed:", err);
     }
-  }
-  mark("groupSynergies");
+    mark("groupLossRelief");
+  })();
+  const groupSynergiesTask = (async () => {
+    // Phase 3f (C6): group operating synergies. A group's members converge toward
+    // its best marketing and logistics capability, upward only, so acquiring a
+    // weak subsidiary never drags a strong parent down. Best-effort.
+    if (typeof turn === "number") {
+      try {
+        const { applyGroupSynergies } = await import("@/lib/corporations/groups/applySynergies");
+        const synergies = await runJournaledStepWithOutput(journal, "groupSynergies", "rerun", () =>
+          applyGroupSynergies(db, turn, {
+            groupMembership,
+            strengthUpkeepStage: lookups.strengthUpkeepStage,
+          })
+        );
+        if (synergies.corpsLifted > 0) {
+          logger.info(
+            "corporationTurn",
+            `group synergies: lifted ${synergies.corpsLifted} corp(s) across ${synergies.groupsProcessed} group(s)`
+          );
+        }
+        if (synergies.errors.length > 0) {
+          logger.error("corporationTurn", "group synergy errors:", undefined, {
+            errors: synergies.errors.slice(0, 5),
+          });
+        }
+      } catch (err) {
+        if (err instanceof CorporationTurnStepRefusedError) throw err;
+        logger.error("corporationTurn", "group synergies failed:", err);
+      }
+    }
+    mark("groupSynergies");
+  })();
 
   // Phase 4 (+4b diagnostic): Update domestic/foreign corporate profits tax
   // bases (75% GDP-derived floor + 25% actual annualised corp income), see
   // updateCorporateTaxBases for the currency convention (v0.2.6 locked
   // decision #3) and the per-turn income-split diagnostic log.
-  await runJournaledStep(journal, "corporateTaxBases", "refuse", () =>
+  const corporateTaxBasesTask = runJournaledStep(journal, "corporateTaxBases", "refuse", () =>
     updateCorporateTaxBases({
       db,
       lookups,
@@ -512,7 +694,8 @@ export async function settleCorporationTurnPayouts({
   // O1c (design §5): persist paid growth investment per operating state, turn-
   // tagged so the metric engine only counts THIS turn's flow (fresh-or-zero).
   // Stored in ₳; the metric engine converts + caps.
-  if (growthInvestmentByOperatingState.size > 0) {
+  const growthInvestmentTask = (async () => {
+    if (growthInvestmentByOperatingState.size === 0) return;
     const investTurn = turn ?? 0;
     const stateInvestOps = Array.from(growthInvestmentByOperatingState, ([stateId, anchor]) => ({
       updateOne: {
@@ -527,12 +710,19 @@ export async function settleCorporationTurnPayouts({
         .bulkWrite(stateInvestOps)
         .then(() => undefined)
     );
-  }
-
-  mark("taxBases(fed+state)");
-  // Phase 5: Refresh national budget revenue (public-enterprise corps feed back into budgets)
-  await refreshNationalBudgetRevenue(db);
-  mark("refreshNationalBudget");
+  })();
+  const budgetRefresh = corporateTaxBasesTask.then(async () => {
+    mark("taxBases(fed+state)");
+    await refreshNationalBudgetRevenue(db);
+    mark("refreshNationalBudget");
+  });
+  const outcomes = await Promise.allSettled([
+    cashSettlements,
+    groupSynergiesTask,
+    budgetRefresh,
+    growthInvestmentTask,
+  ]);
+  for (const outcome of outcomes) if (outcome.status === "rejected") throw outcome.reason;
 
   // Phase 6: Pay CEO salaries + dividends to characters' personal balance
   // (in the corporation's country currency for proper forex support)
@@ -566,13 +756,29 @@ export async function settleCorporationTurnPayouts({
     currencyIncomeFaceByCharacterId.set(id, new Map(currMap));
   }
   mark("paymentAggregation");
-  const ratesForLoc = await loadExchangeRatesMap(db);
+  const payoutCurrencies = new Set<CurrencyCode>();
+  for (const amounts of charPayments.values()) {
+    for (const [currency, amount] of amounts) {
+      if (amount > 0) payoutCurrencies.add(currency);
+    }
+  }
+  const ambiguousLocCurrencies = new Set(
+    [...payoutCurrencies].filter((currency) => {
+      const rate = lookups.exchangeRatesByCurrency.get(currency);
+      return rate !== undefined && rate === eraRateForCurrency(currency, lookups.preset);
+    })
+  );
+  // LOC earnings use live quotes. The turn map can also contain an authored
+  // quote, distinguishable only by checking the live rows.
+  const liveLocRates = ambiguousLocCurrencies.size ? await loadExchangeRatesMap(db) : undefined;
   const currencyIncomeInternalByCharacterId = new Map<string, number>();
   for (const [charIdStr, currencyAmounts] of charPayments) {
     let internal = 0;
     for (const [currency, amount] of currencyAmounts) {
       if (amount <= 0) continue;
-      const rate = ratesForLoc[currency];
+      const rate = ambiguousLocCurrencies.has(currency)
+        ? liveLocRates?.[currency]
+        : lookups.exchangeRatesByCurrency.get(currency);
       if (!rate || rate <= 0) continue;
       internal += toInternalUnits(amount, rate);
     }
@@ -615,23 +821,14 @@ export async function settleCorporationTurnPayouts({
   }
   if (typeof turn !== "number" && payoutCredits.length)
     throw new Error("Income payout needs a turn identity");
-  const netCredits = await creditIncomeAfterTax(db, "corporation", turn ?? 0, now, payoutCredits, {
-    acceptAppliedReceipt: journal.stage >= 2,
-  });
-  for (const credit of netCredits) {
-    const id = credit.characterId.toHexString();
-    const payments = credit.ownerCollection === "characters" ? charPayments : imperialPayments;
-    payments.get(id)?.set(credit.currency, credit.net);
-    if (credit.ownerCollection === "characters") {
-      const dividend = dividendPayments.get(id)?.get(credit.currency);
-      if (dividend !== undefined)
-        dividendPayments
-          .get(id)!
-          .set(credit.currency, credit.gross > 0 ? (dividend * credit.net) / credit.gross : 0);
-    }
-  }
-  mark("tax+charPayments");
-
+  const characterPayouts = async () => {
+    if (!payoutCredits.length) return [];
+    const referenceContext = await loadIncomePayoutReferenceContext(db, payoutCredits, turn ?? 0);
+    return creditIncomeAfterTax(db, "corporation", turn ?? 0, now, payoutCredits, {
+      acceptAppliedReceipt: journal.stage >= 2,
+      referenceContext,
+    });
+  };
   // Phase 6b: Credit NPP CEO salaries and dividends to the NPP's PERSONAL wealth
   // (currencyBalances.personal, per corp currency), mirroring the player path in
   // Phase 6. Dividend/CEO income is OWNERSHIP income and belongs to personal net
@@ -640,7 +837,8 @@ export async function settleCorporationTurnPayouts({
   // excluded from wealth. Crediting `funds` would hide NPP ownership income
   // from the wealth measure. NPPs carry currencyBalances (npp.ts), processed by
   // the savings/portfolio phases.
-  if (nppPayments.size > 0) {
+  const nppPayouts = async () => {
+    if (!nppPayments.size) return;
     const nppOps: AnyBulkWriteOperation[] = [];
     for (const [nppIdStr, currencyAmounts] of nppPayments) {
       const inc: Record<string, number> = {};
@@ -665,8 +863,27 @@ export async function settleCorporationTurnPayouts({
           .then(() => undefined)
       );
     }
+    mark("imperial+nppPayments");
+  };
+
+  // Player and imperial withholding share one tax receipt and Treasury batch.
+  const [charactersPaid, nppsPaid] = await Promise.allSettled([characterPayouts(), nppPayouts()]);
+  if (charactersPaid.status === "rejected") throw charactersPaid.reason;
+  if (nppsPaid.status === "rejected") throw nppsPaid.reason;
+  const netCredits = charactersPaid.value;
+  for (const credit of netCredits) {
+    const id = credit.characterId.toHexString();
+    const payments = credit.ownerCollection === "characters" ? charPayments : imperialPayments;
+    payments.get(id)?.set(credit.currency, credit.net);
+    if (credit.ownerCollection === "characters") {
+      const dividend = dividendPayments.get(id)?.get(credit.currency);
+      if (dividend !== undefined)
+        dividendPayments
+          .get(id)!
+          .set(credit.currency, credit.gross > 0 ? (dividend * credit.net) / credit.gross : 0);
+    }
   }
-  mark("imperial+nppPayments");
+  mark("tax+charPayments");
 
   // Phase 6a: Auto-convert dividend income back to each holder's home currency.
   // One `executeMarketMakerTrade` per (character, foreign currency), dividends paid
@@ -677,22 +894,22 @@ export async function settleCorporationTurnPayouts({
   // "imperial:" prefix convention and were already separated into imperialPayments above.
   if (forexEnabled && dividendPayments.size > 0 && typeof turn === "number") {
     // Filter to only non-imperial, non-npp dividend entries
-    const divCharIds = [...dividendPayments.keys()]
-      .filter((id) => !id.startsWith("imperial:") && !id.startsWith("npp:"))
-      .map((id) => new ObjectId(id));
+    const regularDividendPayments = [...dividendPayments].filter(
+      ([id]) => !id.startsWith("imperial:") && !id.startsWith("npp:")
+    );
+    const divCharIds = regularDividendPayments.map(([id]) => new ObjectId(id));
     const divChars =
       divCharIds.length > 0
         ? await charactersCollection(db)
-            .find({ _id: { $in: divCharIds } })
+            .find({ _id: { $in: divCharIds } }, { projection: { countryId: 1 } })
             .toArray()
         : [];
     const charById = new Map(divChars.map((c) => [c._id.toString(), c]));
     const quoteContext = await loadConversionQuoteContext(db, gameState?.euroMonetaryUnion);
 
-    for (const [charIdStr, currMap] of dividendPayments) {
-      if (charIdStr.startsWith("imperial:") || charIdStr.startsWith("npp:")) continue;
+    await runInLanes(regularDividendPayments, 8, async ([charIdStr, currMap]) => {
       const char = charById.get(charIdStr);
-      if (!char) continue;
+      if (!char) return;
       const homeCurrency = getHomeCurrency(char);
       for (const [currency, amount] of currMap) {
         if (currency === homeCurrency || amount <= 0) continue;
@@ -707,10 +924,47 @@ export async function settleCorporationTurnPayouts({
           quoteContext,
         });
       }
-    }
+    });
   }
 
   mark("marketMakerDividendConv");
+  // Emit corp_revenue / corp_tax_paid (per corp), corp_salary / corp_dividend
+  // (per character) and gov_tax_revenue (per country) ledger rows, see
+  // emitCorporationTurnTx for the Phase-3 split rationale and tax fold-in.
+  // Ledger rows dedupe on their key, so a repeat after an interruption is safe.
+  let turnLedgerTask: Promise<void> | undefined;
+  const startTurnLedger = () => {
+    if (turnLedgerTask) return turnLedgerTask;
+    turnLedgerTask = runJournaledStep(journal, "emitTx", "rerun", () =>
+      emitCorporationTurnTx({
+        db,
+        lookups,
+        corpSnapshots,
+        ceoSalaryPayments,
+        dividendPayments: taxableDividendPayments,
+        passThroughTaxedDividendPayments,
+        dividendTaxPaidByCountry,
+        capitalDividendPayments:
+          lookups.stockHoldingTaxStartTurn !== undefined &&
+          (turn ?? 0) >= lookups.stockHoldingTaxStartTurn
+            ? capitalDividendPayments
+            : undefined,
+        turn,
+        now,
+        thresholds,
+        incomeTaxAtSource: true,
+      })
+    );
+    void turnLedgerTask.catch(() => undefined);
+    ledgerTasks.push(turnLedgerTask);
+    return turnLedgerTask;
+  };
+  const startMarketCapPublication = (label: string, publish: () => Promise<void>) => {
+    const publication = publish();
+    void publication.catch(() => undefined);
+    deferAfterTurn(label, () => publication);
+    ledgerTasks.push(publication.catch(() => undefined));
+  };
   await runJournaledStep(journal, "shareMarketTurn", "refuse", () =>
     settleShareMarketTurn({
       db,
@@ -722,33 +976,13 @@ export async function settleCorporationTurnPayouts({
       dividendTaxPaidByCountry,
       rng: makeSeededRng(`marketCapCandle:${turn}${CORP_TURN_RNG_SALT}`),
       mark,
+      afterOrders: startTurnLedger,
+      publishMarketCap: startMarketCapPublication,
     })
   );
 
-  // Emit corp_revenue / corp_tax_paid (per corp), corp_salary / corp_dividend
-  // (per character) and gov_tax_revenue (per country) ledger rows, see
-  // emitCorporationTurnTx for the Phase-3 split rationale and tax fold-in.
-  // Ledger rows dedupe on their key, so a repeat after an interruption is safe.
-  await runJournaledStep(journal, "emitTx", "rerun", () =>
-    emitCorporationTurnTx({
-      db,
-      lookups,
-      corpSnapshots,
-      ceoSalaryPayments,
-      dividendPayments: taxableDividendPayments,
-      passThroughTaxedDividendPayments,
-      dividendTaxPaidByCountry,
-      capitalDividendPayments:
-        lookups.stockHoldingTaxStartTurn !== undefined &&
-        (turn ?? 0) >= lookups.stockHoldingTaxStartTurn
-          ? capitalDividendPayments
-          : undefined,
-      turn,
-      now,
-      thresholds,
-      incomeTaxAtSource: true,
-    })
-  );
+  // Dissolution votes and nationalizations stamp the existing transaction rows.
+  await Promise.all([startTurnLedger(), fundDividendsTask]);
   mark("emitTx(revenue/salary/tax)");
 
   // Phase 9: Auto-finalize due/certain shareholder votes, then send closing reminders.
@@ -763,7 +997,7 @@ export async function settleCorporationTurnPayouts({
       )
     );
     void processVoteReminders(db, turn).catch((error: unknown) =>
-      console.error("[corporationTurn] vote reminder sweep failed:", error)
+      logger.error("corporationTurn", "vote reminder sweep failed:", error)
     );
     mark("voteAutoResolve");
     // Resolve nationalizations whose notice window has elapsed (spec §14): cure-cancel
@@ -803,7 +1037,7 @@ export async function settleCorporationTurnPayouts({
         cleanupZombieSubsidiaries(db, lookups.corporations, now)
       );
       if (cleared > 0) {
-        console.log(`[corporationTurn] cleared ${cleared} zombie subsidiary marker(s)/floor(s)`);
+        logger.info("corporationTurn", `cleared ${cleared} zombie subsidiary marker(s)/floor(s)`);
         corpAuditEntries.push({
           source: "turn",
           category: "corp",
@@ -816,7 +1050,45 @@ export async function settleCorporationTurnPayouts({
       }
     } catch (err) {
       if (err instanceof CorporationTurnStepRefusedError) throw err;
-      console.error("[corporationTurn] subsidiary cleanup failed:", err);
+      logger.error("corporationTurn", "subsidiary cleanup failed:", err);
+    }
+
+    // Complete due timed subsidiary mergers and sector transfers, and prune
+    // expired financial_services advisory schedules.
+    try {
+      const { settleDueGroupTransitions } =
+        await import("@/lib/corporations/subsidiaries/commands/groupRestructuringSettle");
+      const settled = await runJournaledStepWithOutput(
+        journal,
+        "groupRestructuring",
+        "refuse",
+        () => settleDueGroupTransitions(db, lookups.corporations, turn, now)
+      );
+      if (
+        settled.mergesCompleted > 0 ||
+        settled.transfersCompleted > 0 ||
+        settled.aborted > 0 ||
+        settled.failed > 0
+      ) {
+        if (settled.aborted > 0 || settled.failed > 0) {
+          logger.warn("corporationTurn", "group restructuring settlements had aborts or failures", {
+            turn,
+            ...settled,
+          });
+        }
+        corpAuditEntries.push({
+          source: "turn",
+          category: "corp",
+          action: "corp.group_restructuring_settled",
+          phase: "corporationTurn",
+          subject: { type: "corpBatch", name: "subsidiary group restructuring" },
+          outcome: settled.failed > 0 ? "error" : "ok",
+          meta: settled,
+        });
+      }
+    } catch (err) {
+      if (err instanceof CorporationTurnStepRefusedError) throw err;
+      logger.error("corporationTurn", "group restructuring settlement failed", err);
     }
 
     // Merger review (C3): decide every referral whose deadline has passed on the
@@ -846,8 +1118,9 @@ export async function settleCorporationTurnPayouts({
         }
       );
       if (resolved > 0 || fined > 0) {
-        console.log(
-          `[corporationTurn] merger review: ${resolved} referral(s) resolved on deadline, ${fined} overdue divestiture(s) fined`
+        logger.info(
+          "corporationTurn",
+          `merger review: ${resolved} referral(s) resolved on deadline, ${fined} overdue divestiture(s) fined`
         );
         corpAuditEntries.push({
           source: "turn",
@@ -861,7 +1134,7 @@ export async function settleCorporationTurnPayouts({
       }
     } catch (err) {
       if (err instanceof CorporationTurnStepRefusedError) throw err;
-      console.error("[corporationTurn] merger review sweep failed:", err);
+      logger.error("corporationTurn", "merger review sweep failed:", err);
     }
 
     // NPP-corp bankruptcy exit: player corps get nationalized/dissolved when
@@ -880,8 +1153,9 @@ export async function settleCorporationTurnPayouts({
         () => processNppInsolventCorpDissolution(db, turn)
       );
       if (dissolveResult.dissolved > 0) {
-        console.log(
-          `[corporationTurn] auto-dissolved ${dissolveResult.dissolved}/${dissolveResult.candidates} terminally-insolvent NPP corp(s)`
+        logger.info(
+          "corporationTurn",
+          `auto-dissolved ${dissolveResult.dissolved}/${dissolveResult.candidates} terminally-insolvent NPP corp(s)`
         );
       }
     } catch (err) {

@@ -4,7 +4,7 @@ import { ObjectId } from "mongodb";
 import { randomBytes } from "crypto";
 import { getAuthUser, getOAuthStateCookieOptions, verifyAuth } from "@/lib/auth";
 import { getDb } from "@/lib/mongodb";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import { credentialSessionIsCurrent } from "@/lib/auth/credentialSession";
 import {
   PROVIDER_LINK_CONTEXT_TTL_SECONDS,

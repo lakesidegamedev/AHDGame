@@ -1,52 +1,109 @@
-/**
- * Support-mutation hooks for discrete events: scandals, endorsements,
- * debate outcomes. Each applies a calibrated delta to `support` for every
- * active candidate row of a character, clamping to [0, 100] post-write.
- *
- * Not idempotent: calling twice applies the bump twice. Callers must
- * rate-limit / dedupe at their level (e.g. an endorsement only fires once
- * per landing).
- */
-
-import type { Db, ObjectId } from "mongodb";
-import type { ElectionCandidate } from "@/lib/db/types";
+import { ObjectId, type Db, type Document } from "mongodb";
+import type { ElectionCandidate } from "@/lib/db/types/election";
+import type { PlayerEndorsement } from "@/lib/db/types/nppInfluence";
+import { boundSession } from "@/lib/db/sessionDb";
 import { SUPPORT_ENDORSEMENT_BUMP } from "@/lib/elections/engine/electionFormulaFactors";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
+import { playerEndorsementsCollection } from "@/lib/db/repositories/playerEndorsements";
 
-/**
- * Apply a `delta` Support change to every active candidate row of the
- * given character, clamping to [0, 100]. Returns the count of rows
- * updated. Skips silently when no active candidate rows exist (e.g. the
- * character isn't currently running for anything).
- */
-async function applySupportDelta(db: Db, characterId: ObjectId, delta: number): Promise<number> {
-  if (delta === 0) return 0;
+export function clampedSupportDelta(delta: number): Document {
+  return {
+    $min: [100, { $max: [0, { $add: [{ $ifNull: ["$support", 50] }, delta] }] }],
+  };
+}
+
+export async function applyEndorsementSupportBump(
+  db: Db,
+  characterId: ObjectId,
+  revoking = false
+): Promise<number> {
+  const delta = revoking ? -SUPPORT_ENDORSEMENT_BUMP : SUPPORT_ENDORSEMENT_BUMP;
   const result = await electionCandidatesCollection(db).updateMany(
     { characterId, status: "active" },
-    [
-      {
-        $set: {
-          support: {
-            $min: [100, { $max: [0, { $add: [{ $ifNull: ["$support", 50] }, delta] }] }],
-          },
-        },
-      },
-    ]
+    [{ $set: { support: clampedSupportDelta(delta) } }]
   );
   return result.modifiedCount;
 }
 
-/**
- * Apply the endorsement Support bump to all active candidate rows for
- * the endorsed character. Pass `revoking: true` to apply the negative
- * form (revocation cleanly reverses the bump from the original
- * landing).
- */
-export async function applyEndorsementSupportBump(
+interface EndorsementWithSupport extends PlayerEndorsement {
+  supportDeltas?: { candidateId: ObjectId; delta: number }[];
+}
+
+export async function transitionPlayerEndorsement(
   db: Db,
-  characterId: ObjectId,
-  revoking: boolean = false
-): Promise<number> {
-  const delta = revoking ? -SUPPORT_ENDORSEMENT_BUMP : SUPPORT_ENDORSEMENT_BUMP;
-  return applySupportDelta(db, characterId, delta);
+  args: {
+    characterId: ObjectId;
+    characterName: string;
+    electionId: ObjectId;
+    candidate?: Pick<ElectionCandidate, "_id" | "characterId" | "characterName" | "isNPP">;
+    now: Date;
+  }
+) {
+  if (!boundSession(db)) throw new Error("Player endorsement changes require a transaction.");
+
+  const { characterId, characterName, electionId, candidate, now } = args;
+  const endorsements = playerEndorsementsCollection<EndorsementWithSupport>(db);
+  const candidates = electionCandidatesCollection(db);
+  const active = await endorsements.find({ characterId, electionId, isActive: true }).toArray();
+  if (candidate && active.length === 1 && active[0].candidateId.equals(candidate._id)) {
+    return { endorsement: active[0], withdrawn: [] };
+  }
+
+  if (active.length > 0) {
+    await endorsements.updateMany(
+      { _id: { $in: active.map((prior) => prior._id) }, isActive: true },
+      { $set: { isActive: false, withdrawnAt: now } }
+    );
+    // A row without a ledger has no provable credit to reverse.
+    const reverseOps = active.flatMap((prior) =>
+      (prior.supportDeltas ?? []).map(({ candidateId, delta }) => ({
+        updateOne: {
+          filter: { _id: candidateId },
+          update: [{ $set: { support: clampedSupportDelta(-delta) } }],
+        },
+      }))
+    );
+    if (reverseOps.length > 0) {
+      await candidates.bulkWrite(reverseOps);
+    }
+  }
+
+  if (!candidate) return { endorsement: null, withdrawn: active };
+
+  const supportDeltas: NonNullable<EndorsementWithSupport["supportDeltas"]> = [];
+  if (!candidate.isNPP && candidate.characterId) {
+    const rows = await candidates
+      .find(
+        { characterId: candidate.characterId, status: "active" },
+        { projection: { support: 1 } }
+      )
+      .toArray();
+    const grantIds: ObjectId[] = [];
+    for (const row of rows) {
+      const current = row.support ?? 50;
+      const delta = Math.min(100, Math.max(0, current + SUPPORT_ENDORSEMENT_BUMP)) - current;
+      if (delta === 0) continue;
+      grantIds.push(row._id);
+      supportDeltas.push({ candidateId: row._id, delta });
+    }
+    if (grantIds.length > 0) {
+      await candidates.updateMany({ _id: { $in: grantIds } }, [
+        { $set: { support: clampedSupportDelta(SUPPORT_ENDORSEMENT_BUMP) } },
+      ]);
+    }
+  }
+
+  const endorsement: EndorsementWithSupport = {
+    _id: new ObjectId(),
+    characterId,
+    characterName,
+    electionId,
+    candidateId: candidate._id,
+    candidateName: candidate.characterName,
+    isActive: true,
+    createdAt: now,
+    supportDeltas,
+  };
+  await endorsements.insertOne(endorsement);
+  return { endorsement, withdrawn: active };
 }

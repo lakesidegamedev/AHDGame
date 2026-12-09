@@ -1,7 +1,7 @@
 import type { CrisisEffect } from "@/lib/db/types/crisis";
 import { METRIC_DEFS_BY_CATEGORY } from "@/lib/constants/metricDefinitions";
 import type { MetricDefinition } from "@/lib/constants/metricDefinitionsTables";
-import type { MetricCategoryId } from "@/lib/db/types";
+import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
 import { formatCrisisEffectTarget, formatCrisisEffectValue } from "@/lib/crises/effectLabels";
 
 export type EffectTone = "bad" | "good" | "neutral";

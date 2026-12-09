@@ -19,7 +19,8 @@ import { recordAudit } from "@/lib/audit/recordAudit";
 import { checkRateLimit, ELECTION_LIMITS, rateLimitResponse } from "@/lib/api/rateLimit";
 import { logRequest } from "@/lib/api/requestLog";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
-import type { Character, ElectionCandidate } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { ElectionCandidate } from "@/lib/db/types/election";
 import {
   canFieldExecutiveCandidate,
   canFieldLegislativeCandidate,

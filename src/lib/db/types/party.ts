@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "../../constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
 export type PartyLeadershipTitleKey = "chair" | "viceChair" | "treasurer";
 export type PartyLeadershipTitles = Partial<Record<PartyLeadershipTitleKey, string | null>>;
@@ -27,6 +27,7 @@ export interface ShadowCabinetAppointment {
 }
 
 export interface PoliticalParty {
+  stateProxyBuildRevision?: number;
   _id: ObjectId;
   /** Sequential ID for URLs - unique per country (e.g., /parties/1?country=us) */
   sequentialId: number;

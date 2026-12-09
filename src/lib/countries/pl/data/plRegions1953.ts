@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 /** Poland 1953 — Bierut Stalinist era. Pop ~25.5M; GDP in millions of złoty.
  *  Nowa Huta steelworks near Kraków just completed; Silesian coal dominant export;

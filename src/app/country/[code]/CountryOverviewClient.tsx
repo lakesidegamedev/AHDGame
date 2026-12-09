@@ -221,17 +221,25 @@ function useCountryLeadershipData(countryId: CountryId): {
     }
     void Promise.all(fetches).then(([metricsData, secondData, thirdData, fourthData]) => {
       if (cancelled) return;
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const m = metricsData as any;
+
+      const m = metricsData as { governmentApproval?: number; modifiers?: ActiveModifier[] } | null;
       // secondData: whitehouse (US) OR country executive (NG president / non-presidential head of state).
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const d = secondData as any;
+
+      const d = secondData as {
+        president?: LeaderInfo | null;
+        headOfState?: LeaderInfo | null;
+        primeMinister?: LeaderInfo | null;
+      } | null;
       // thirdData: US senate-leadership OR country presiding-officers ({ speaker, senatePresident }).
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const third = thirdData as any;
+
+      const third = thirdData as {
+        majorityLeader?: { current?: SenateLeaderDisplay | null };
+        senatePresident?: SenateLeaderDisplay | null;
+        speaker?: SpeakerDisplay | null;
+      } | null;
       // fourthData: US speaker route (US only).
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const fourth = fourthData as any;
+
+      const fourth = fourthData as { currentSpeaker?: SpeakerDisplay | null } | null;
       const isUSPresidential = isPresidential && isUS;
       setData({
         president: isPresidential ? (d?.president ?? null) : null,

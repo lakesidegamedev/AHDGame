@@ -72,44 +72,45 @@ export async function prepareExchangeSnapshots(currentTurn: number, db?: Db) {
     .map((c) => c.ceoId);
   const nppCeoIds = corporations.filter((c) => c.ceoType === "npp" && c.ceoId).map((c) => c.ceoId);
 
-  const [characters, imperialChars, nppChars] = await Promise.all([
-    regularCeoIds.length > 0
-      ? charactersCollection(database)
-          .find({ _id: { $in: regularCeoIds } })
-          .project<{ _id: ObjectId; name: string; avatarUrl?: string; sequentialId?: number }>({
-            _id: 1,
-            name: 1,
-            avatarUrl: 1,
-            sequentialId: 1,
-          })
-          .toArray()
-      : Promise.resolve([]),
-    imperialCeoIds.length > 0
-      ? imperialCharactersCollection<Document>(database)
-          .find({ _id: { $in: imperialCeoIds } })
-          .project<{ _id: ObjectId; name: string; avatarUrl?: string; sequentialId?: number }>({
-            _id: 1,
-            name: 1,
-            avatarUrl: 1,
-            sequentialId: 1,
-          })
-          .toArray()
-      : Promise.resolve([]),
-    nppCeoIds.length > 0
-      ? nppsCollection<Document>(database)
-          .find({ _id: { $in: nppCeoIds } })
-          .project<{ _id: ObjectId; name: string; avatarUrl?: string; sequentialId?: number }>({
-            _id: 1,
-            name: 1,
-            avatarUrl: 1,
-            sequentialId: 1,
-          })
-          .toArray()
-      : Promise.resolve([]),
-  ]);
-  const ceoMap = new Map(
-    [...characters, ...imperialChars, ...nppChars].map((c) => [c._id.toString(), c])
-  );
+  const loadCeoMap = () =>
+    Promise.all([
+      regularCeoIds.length > 0
+        ? charactersCollection(database)
+            .find({ _id: { $in: regularCeoIds } })
+            .project<{ _id: ObjectId; name: string; avatarUrl?: string; sequentialId?: number }>({
+              _id: 1,
+              name: 1,
+              avatarUrl: 1,
+              sequentialId: 1,
+            })
+            .toArray()
+        : Promise.resolve([]),
+      imperialCeoIds.length > 0
+        ? imperialCharactersCollection<Document>(database)
+            .find({ _id: { $in: imperialCeoIds } })
+            .project<{ _id: ObjectId; name: string; avatarUrl?: string; sequentialId?: number }>({
+              _id: 1,
+              name: 1,
+              avatarUrl: 1,
+              sequentialId: 1,
+            })
+            .toArray()
+        : Promise.resolve([]),
+      nppCeoIds.length > 0
+        ? nppsCollection<Document>(database)
+            .find({ _id: { $in: nppCeoIds } })
+            .project<{ _id: ObjectId; name: string; avatarUrl?: string; sequentialId?: number }>({
+              _id: 1,
+              name: 1,
+              avatarUrl: 1,
+              sequentialId: 1,
+            })
+            .toArray()
+        : Promise.resolve([]),
+    ]).then(
+      ([characters, imperialChars, nppChars]) =>
+        new Map([...characters, ...imperialChars, ...nppChars].map((c) => [c._id.toString(), c]))
+    );
 
   // Fetch sectors and multi-timeframe price history (1h, 24h, 48h)
   const corpIds = corporations.map((c) => c._id);
@@ -178,8 +179,8 @@ export async function prepareExchangeSnapshots(currentTurn: number, db?: Db) {
   // corporation that needs the fallback for any target has no row at or
   // before turn48Ago, so every row it owns is inside the window and its
   // oldest row in the window is its oldest row.
-  const earliestBranch = () => [
-    { $match: { corporationId: { $in: corpIds }, turn: { $gte: turn48Ago } } },
+  const earliestBranch = (fallbackCorpIds: ObjectId[] = corpIds) => [
+    { $match: { corporationId: { $in: fallbackCorpIds }, turn: { $gte: turn48Ago } } },
     // Exact reverse of { corporationId: 1, turn: -1 } so the index is walked
     // backwards as a DISTINCT_SCAN. { corporationId: 1, turn: 1 } matches
     // neither direction and sorts the whole window in memory.
@@ -235,7 +236,7 @@ export async function prepareExchangeSnapshots(currentTurn: number, db?: Db) {
     kind: "context" as const,
     context: {
       atOrBeforeBranch,
-      ceoMap,
+      loadCeoMap,
       corpIds,
       corporations,
       currentTurn,

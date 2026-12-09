@@ -1,5 +1,6 @@
 import type { AnyBulkWriteOperation, Db, Document } from "mongodb";
-import type { CorporateSector, State } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
+import type { State } from "@/lib/db/types/state";
 import type { EnactedLaw, StateBudget } from "@/lib/db/types/budget";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";

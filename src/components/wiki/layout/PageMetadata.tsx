@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getCategoryById } from "@/lib/wiki/categories";
-import type { WikiPageContentType, WikiPageDifficulty } from "@/lib/db/types";
+import type { WikiPageContentType, WikiPageDifficulty } from "@/lib/db/types/wikiPage";
 import { getDesignDocUrl } from "@/lib/siteMetadata";
 import { WikiReportButton } from "@/components/wiki/WikiReportButton";
 

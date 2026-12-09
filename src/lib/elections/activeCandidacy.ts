@@ -1,6 +1,6 @@
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import type { AnyBulkWriteOperation, Db, Document, ObjectId } from "mongodb";
-import type { Election, ElectionCandidate } from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import { electionVoteTalliesCollection } from "@/lib/db/repositories/electionVoteTallies";

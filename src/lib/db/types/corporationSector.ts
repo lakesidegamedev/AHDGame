@@ -518,6 +518,12 @@ export interface CorporateSector {
    */
   stockpileUnsold?: boolean;
   /**
+   * CEO opt-in on storable sectors: keep active capacity running at 100% even
+   * through gluts or losses to build warehouse stock. Separate from
+   * `stockpileUnsold` so existing stockpiling sectors keep normal run limits.
+   */
+  runFullToStockpile?: boolean;
+  /**
    * Inventory pile, units per storable output commodity (daily unit basis,
    * same as producedUnits). Spoils per COMMODITY_SPOILAGE_PER_TURN, carries a
    * flat per-turn cost, and sells down when the fresh offer fully clears -
@@ -849,6 +855,12 @@ export interface CorporateSector {
    * the boundary and only needs the opex-anchor heal.
    */
   retoolRescaleApplied?: boolean;
+  /**
+   * Turn on which this extraction sector's capacity stock and nameplate were
+   * permanently rebased onto the post-extraction-rebalance 100% basis. Guards
+   * crash recovery from ever rebasing a sector twice.
+   */
+  extractionRebalanceBasisAppliedTurn?: number;
   /** Turn after which a new strategy change is allowed (transition end + cooldown) */
   transitionCooldownUntilTurn?: number | null;
   /**

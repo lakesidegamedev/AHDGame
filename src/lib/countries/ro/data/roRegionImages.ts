@@ -1,7 +1,7 @@
 /**
  * Representative hero images for Romania's seven historic provinces (Wikimedia
  * Commons via the stable Special:FilePath redirect), keyed by region id
- * (= `states._id`, matching `src/lib/seeds/ro/roRegions.ts` /
+ * (= `states._id`, matching `src/lib/countries/ro/data/roRegions.ts` /
  * `roRegions1953.ts`).
  */
 const RO_REGION_IMAGES: Record<string, string> = {

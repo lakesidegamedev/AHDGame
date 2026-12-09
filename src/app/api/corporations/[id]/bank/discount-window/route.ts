@@ -10,7 +10,10 @@ import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
-import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
+import {
+  resolveCorporation,
+  requireCeoOrDirectingParent,
+} from "@/lib/api/corporations/resolveQuery";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { isPrivateBankingEnabled } from "@/lib/banking/featureFlag";
 import {
@@ -18,7 +21,7 @@ import {
   quoteWindowForCorp,
   repayDiscountWindow,
 } from "@/lib/banking/discountWindowCommands";
-import { DISCOUNT_WINDOW_STIGMA, discountWindowStigma } from "@/lib/banking/discountWindow";
+import { DISCOUNT_WINDOW_STIGMA, discountWindowStigma } from "@/lib/banking/rules/discountWindow";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -38,8 +41,8 @@ export async function GET(_request: Request, { params }: RouteParams) {
     const db = await getDb();
     const resolved = await resolveCorporation(db, id);
     if (!resolved.ok) return resolved.response;
-    const ceoCheck = requireCeo(resolved.corporation, auth.user);
-    if (ceoCheck) return ceoCheck;
+    const ceoAuth = await requireCeoOrDirectingParent(db, resolved.corporation, auth.user);
+    if (!ceoAuth.ok) return ceoAuth.response;
 
     const quote = await quoteWindowForCorp(db, resolved.corporation);
     return NextResponse.json({
@@ -72,8 +75,8 @@ export async function POST(request: Request, { params }: RouteParams) {
     const db = await getDb();
     const resolved = await resolveCorporation(db, id);
     if (!resolved.ok) return resolved.response;
-    const ceoCheck = requireCeo(resolved.corporation, auth.user);
-    if (ceoCheck) return ceoCheck;
+    const ceoAuth = await requireCeoOrDirectingParent(db, resolved.corporation, auth.user);
+    if (!ceoAuth.ok) return ceoAuth.response;
 
     const parsed = await parseJsonBody(request, schema);
     if (!parsed.success) return errorResponse(parsed.status, parsed.error);

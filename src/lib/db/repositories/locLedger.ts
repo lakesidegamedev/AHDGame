@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { LocLedgerEntry } from "../types";
+import type { LocLedgerEntry } from "@/lib/db/types/locLedger";
 import type { CollectionSource } from "./source";
 
 /**

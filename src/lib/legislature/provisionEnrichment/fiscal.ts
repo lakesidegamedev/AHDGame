@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { LegislationType } from "@/lib/db/types";
+import type { LegislationType } from "@/lib/db/types/legislation";
 import type { StateBudget } from "@/lib/db/types/budget";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";

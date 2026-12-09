@@ -107,12 +107,12 @@ export function loadLiveCrisis(db: Db, crisisId: ObjectId): Promise<LiveCrisis |
 }
 
 export function loadLiveCrises(db: Db, crisisIds: ObjectId[]): Promise<LiveCrisis[]> {
-  return crisesCollection(db)
+  return crisesCollection<LiveCrisis>(db)
     .find(
       { _id: { $in: crisisIds }, status: "active", "v2.definitionId": { $exists: true } },
       { projection: { scope: 1, countryIds: 1, regionIds: 1, v2: 1 } }
     )
-    .toArray() as unknown as Promise<LiveCrisis[]>;
+    .toArray();
 }
 
 class LeverTransactionRefused extends Error {

@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import {
   IMF_BAILOUT_DEFAULT_INCOME_CAPTURE_FRACTION,
   IMF_BAILOUT_INCOME_FRACTION_CAP,

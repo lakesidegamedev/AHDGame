@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
-import type { Bond, CorporateSector } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { corpExitEquityAnchor, sumHeldBondFaceAnchor } from "./corpExitEquity";
 

@@ -1,16 +1,11 @@
+import { logger } from "@/lib/observability/logger";
 import { CAMPAIGN_RULES_VERSION } from "@/lib/campaignTargeting/rules";
 import { AsyncLocalStorage } from "async_hooks";
 import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { getCountryAccessFromDb, withCountryAccessSnapshot } from "@/lib/countryAccess";
-import type {
-  Election,
-  ElectionCandidate,
-  ElectionStatus,
-  GameState,
-  Seat,
-  State,
-} from "@/lib/db/types";
+import type { Election, ElectionStatus } from "@/lib/db/types/election";
+import type { State } from "@/lib/db/types/state";
 import { archiveCampaignsForCandidates } from "@/lib/campaigns/archiveWithdrawnCampaigns";
 import { CURRENT_PRESIDENTIAL_RULESET_VERSION } from "@/lib/elections/presidentialRuleset";
 import { US_STATE_FILTER } from "@/lib/utils/electionLabels";
@@ -35,7 +30,7 @@ import {
 } from "@/lib/discordWebhooks";
 import { ELECTION_TYPE_SHORT_LABEL } from "@/lib/utils/electionLabels";
 import { electionToLarpYear } from "@/lib/utils/formatters";
-import { getSeatIdFromElection } from "@/lib/seats";
+import { getSeatIdFromElection } from "@/lib/seats/seatId";
 import type { GameTimeContext } from "@/lib/time/gameTime";
 import { hasElectionStarted, isElectionEnded } from "@/lib/elections/phases";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
@@ -94,33 +89,14 @@ export function justResolvedInSameTurn(
 
 export type TurnAndCtx = { currentTurn: number; currentYear: number; ctx: CycleAnchorContext };
 
-/**
- * Dynamically-scoped snapshot of the one GameState read every `ensure*` spawner
- * makes. See {@link withElectionGameStateSnapshot}.
- *
- * ⚠️ Deliberately AsyncLocalStorage and NOT a module-level cache. A module-level
- * cache would outlive the scope that created it and serve a stale `currentTurn`
- * to the next turn's spawners — and the reset writes `gameState` mid-run
- * (`isActive: false` at the seal, `preset` at `stampInitialGameClock`), so a
- * cache filled before those writes would hand out a pre-stamp preset. That is
- * exactly the failure that nearly shipped the A6 fix as a silent no-op. Here the
- * store exists only for the dynamic extent of one callback and cannot leak.
- */
-declare global {
-  var __ahdElectionGameStateSnapshot: AsyncLocalStorage<TurnAndCtx> | undefined;
-}
+type GlobalWithElectionGameStateSnapshot = typeof globalThis & {
+  __ahdElectionGameStateSnapshot?: AsyncLocalStorage<TurnAndCtx>;
+};
 
-/**
- * Pinned to `globalThis` because the store only works if there is exactly one
- * of it. Country schedulers live in sibling modules, and a Next build that
- * emits this file into more than one bundle would give the reader a
- * different AsyncLocalStorage than the writer, so every spawner would
- * silently miss the snapshot and fall back to its own findOne. Same
- * globalThis guard the other cross-bundle singletons use.
- */
-export const electionGameStateSnapshot: AsyncLocalStorage<TurnAndCtx> =
-  globalThis.__ahdElectionGameStateSnapshot ??
-  (globalThis.__ahdElectionGameStateSnapshot = new AsyncLocalStorage<TurnAndCtx>());
+// Share the scoped snapshot across bundles so country spawners can reuse one GameState read.
+export const electionGameStateSnapshot: AsyncLocalStorage<TurnAndCtx> = ((
+  globalThis as GlobalWithElectionGameStateSnapshot
+).__ahdElectionGameStateSnapshot ??= new AsyncLocalStorage<TurnAndCtx>());
 
 /**
  * Read GameState ONCE and serve it to every `ensure*` spawner called inside
@@ -309,7 +285,7 @@ export async function advanceElectionTimers(
 
   if (ops.length > 0) {
     await electionsCollection(db).bulkWrite(ops);
-    console.log(`[Turn] Advanced timers for ${ops.length} election(s)`);
+    logger.info("Turn", `Advanced timers for ${ops.length} election(s)`, { count: ops.length });
   }
 
   await resolvePrimaries(now);
@@ -365,8 +341,10 @@ export async function cleanupDuplicateElections(
     const duplicates = elections.filter((election) => !keeperIds.has(election._id.toString()));
     if (duplicates.length > 0) {
       toCancel.push(...duplicates.map((election) => election._id));
-      console.log(
-        `[Turn] Found ${elections.length} duplicate ${key} elections, keeping ${keepers.length}`
+      logger.info(
+        "Turn",
+        `Found ${elections.length} duplicate ${key} elections, keeping ${keepers.length}`,
+        { key, count: elections.length, kept: keepers.length }
       );
     }
   }
@@ -397,7 +375,9 @@ export async function cleanupDuplicateElections(
       },
       { $set: { status: "cancelled" as ElectionStatus, updatedAt: now } }
     );
-    console.log(`[Turn] Cancelled ${toCancel.length} duplicate election(s)`);
+    logger.info("Turn", `Cancelled ${toCancel.length} duplicate election(s)`, {
+      count: toCancel.length,
+    });
   }
 }
 
@@ -720,8 +700,10 @@ export async function ensurePerpetualElections(now: Date, currentTurn?: number):
   const houseSeatHealOps = buildHouseSeatHealOps(liveElections, liveHouseSeats, now);
   if (houseSeatHealOps.length > 0) {
     await electionsCollection(db).bulkWrite(houseSeatHealOps);
-    console.log(
-      `[Turn] ensurePerpetualElections: healed totalSeats on ${houseSeatHealOps.length} live US House race(s)`
+    logger.info(
+      "Turn",
+      `ensurePerpetualElections: healed totalSeats on ${houseSeatHealOps.length} live US House race(s)`,
+      { count: houseSeatHealOps.length }
     );
   }
 
@@ -777,12 +759,16 @@ export async function ensurePerpetualElections(now: Date, currentTurn?: number):
         const isPerStateInit = !isBootstrap && !stateHasSomeSenate && stateInRoster;
         if (!isBootstrap && !stateHasSomeSenate && !isPerStateInit) continue;
         if (!isBootstrap && stateHasSomeSenate) {
-          console.warn(
-            `[Turn] ensurePerpetualElections: senate class ${cls} missing for ${stateId} — re-seeding for recovery`
+          logger.warn(
+            "Turn",
+            `ensurePerpetualElections: senate class ${cls} missing for ${stateId} — re-seeding for recovery`,
+            { stateId, senateClass: cls }
           );
         } else if (isPerStateInit) {
-          console.warn(
-            `[Turn] ensurePerpetualElections: no senate history for ${stateId} — seeding initial classes (per-state init)`
+          logger.warn(
+            "Turn",
+            `ensurePerpetualElections: no senate history for ${stateId} — seeding initial classes (per-state init)`,
+            { stateId }
           );
         }
       }
@@ -924,8 +910,10 @@ export async function ensurePerpetualElections(now: Date, currentTurn?: number):
 
   if (toActuallyInsert.length > 0) {
     await electionsCollection(db).insertMany(toActuallyInsert as Election[]);
-    console.log(
-      `[Turn] ensurePerpetualElections: spawned ${toActuallyInsert.length} missing election(s)`
+    logger.info(
+      "Turn",
+      `ensurePerpetualElections: spawned ${toActuallyInsert.length} missing election(s)`,
+      { count: toActuallyInsert.length }
     );
 
     // Discord: notify about newly opened elections (batched by type)
@@ -1005,8 +993,10 @@ export async function cleanupStaleElectionCandidates(now: Date): Promise<void> {
   });
 
   if (result.modifiedCount > 0) {
-    console.log(
-      `[Turn] Cleaned up ${result.modifiedCount} stale candidate(s) from completed elections`
+    logger.info(
+      "Turn",
+      `Cleaned up ${result.modifiedCount} stale candidate(s) from completed elections`,
+      { count: result.modifiedCount }
     );
   }
 }

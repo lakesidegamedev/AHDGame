@@ -50,7 +50,13 @@ export async function processMacroCountryTurn(
 ): Promise<MacroCountryTurnResult> {
   const collection = await getMacroCountriesCollection(db);
   const tickBucket = (turn - 1) % MACRO_TICK_INTERVAL;
-  const countries = await collection.find({ tickBucket, ...ACTIVE_MACRO_COUNTRY_FILTER }).toArray();
+  const countries = await collection
+    .find(
+      { tickBucket, ...ACTIVE_MACRO_COUNTRY_FILTER },
+      // The contribution is recomputed; brief history belongs to country briefings.
+      { projection: { contribution: 0, briefMemory: 0 } }
+    )
+    .toArray();
   const updatedEntityIds: string[] = [];
   const nationalElections: string[] = [];
   let foreignPolicy: MacroCountryTurnResult["foreignPolicy"];
@@ -67,43 +73,53 @@ export async function processMacroCountryTurn(
     (country) => isActiveMacroCountry(country) && isMacroTickTurn(turn, country.entityId)
   );
   if (due.length > 0) {
-    const config = await gameStateCollection<Document>(db).findOne(
-      { _id: "current" as never },
-      { projection: { currentYear: 1, resetWorldId: 1 } }
-    );
-    // 2027 background countries: national politics, budget state and index (#5702).
-    const nationContext = await loadBackgroundNationContext(db, due, {
-      year: config?.currentYear,
-      worldSeed: String(config?.resetWorldId ?? "world"),
-      turnsPerYear: MACRO_TURNS_PER_YEAR,
-    });
+    const backgroundDue = due.filter(isBackgroundNation);
+    const [config, crisis, nationReads, foreignContext] = await Promise.all([
+      gameStateCollection<Document>(db).findOne(
+        { _id: "current" as never },
+        { projection: { currentYear: 1, resetWorldId: 1 } }
+      ),
+      livingConflictsCollection<LivingConflictState>(db)
+        .find(
+          {
+            defKey: {
+              $in: ["yugoslav_dissolution", "russia_ukraine_security", "arab_uprisings"],
+            },
+          },
+          {
+            projection: {
+              defKey: 1,
+              hasOpened: 1,
+              status: 1,
+              tracks: 1,
+              representedActors: 1,
+              arabRegional: 1,
+              realizedInfrastructureDamage: 1,
+            },
+          }
+        )
+        .toArray(),
+      loadBackgroundNationContext(db, due, {
+        year: null,
+        worldSeed: "",
+        turnsPerYear: MACRO_TURNS_PER_YEAR,
+      }),
+      loadBackgroundForeignContext(db, backgroundDue, turn),
+    ]);
+    const nationContext = nationReads
+      ? {
+          ...nationReads,
+          year:
+            typeof config?.currentYear === "number" && Number.isFinite(config.currentYear)
+              ? config.currentYear
+              : 2027,
+          worldSeed: String(config?.resetWorldId ?? "world"),
+        }
+      : null;
     const indexMarks: NationalIndexMark[] = [];
     // Scripted foreign policy for the same countries (#5702 section 5).
-    const foreignContext = nationContext
-      ? await loadBackgroundForeignContext(db, due.filter(isBackgroundNation), turn)
-      : null;
     const foreignPlans: ForeignPolicyPlan[] = [];
-    const crisis = await livingConflictsCollection<LivingConflictState>(db)
-      .find(
-        {
-          defKey: {
-            $in: ["yugoslav_dissolution", "russia_ukraine_security", "arab_uprisings"],
-          },
-        },
-        {
-          projection: {
-            defKey: 1,
-            hasOpened: 1,
-            status: 1,
-            tracks: 1,
-            representedActors: 1,
-            arabRegional: 1,
-            realizedInfrastructureDamage: 1,
-          },
-        }
-      )
-      .toArray();
-    await collection.bulkWrite(
+    const countryWrite = collection.bulkWrite(
       due.map((country) => {
         const exposure = crisisEconomicExposure(
           crisis,
@@ -199,7 +215,7 @@ export async function processMacroCountryTurn(
       }),
       { ordered: false }
     );
-    await markNationalIndexFunds(db, indexMarks, turn, now);
+    await Promise.all([countryWrite, markNationalIndexFunds(db, indexMarks, turn, now)]);
     if (foreignContext && foreignPlans.length > 0) {
       foreignPolicy = await applyBackgroundForeignPolicy(
         db,

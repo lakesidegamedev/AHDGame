@@ -1,7 +1,7 @@
 /** Explicit synthetic actors against retained banking context, never a live database. */
 import assert from "node:assert/strict";
 import { ObjectId, type Db } from "mongodb";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { processBankingTurn } from "@/lib/turn/bankingTurn";
 import { processBankSolvencyTurn } from "@/lib/turn/bankSolvencyTurn";
 import { processFomcMeetings } from "@/lib/turn/fomcMeetingTurn";

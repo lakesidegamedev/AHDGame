@@ -16,6 +16,7 @@ import {
 } from "@/lib/centralBankChairEvents";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
+import { logger } from "@/lib/observability/logger";
 
 const schema = z.object({
   locked: z.boolean(),
@@ -74,11 +75,11 @@ export async function POST(request: Request, context: RouteContext) {
 
     if (parsed.data.locked) {
       notifyImfMonetarySupervisionDiscord(countryId).catch((err) =>
-        console.error("[chair-controls] IMF supervision webhook failed:", err)
+        logger.error("chair-controls", "IMF supervision webhook failed", err)
       );
     } else {
       notifyImfMonetarySupervisionLiftedDiscord(countryId).catch((err) =>
-        console.error("[chair-controls] IMF supervision lifted webhook failed:", err)
+        logger.error("chair-controls", "IMF supervision lifted webhook failed", err)
       );
     }
 

@@ -252,8 +252,15 @@ describe("No Parties character creation", () => {
     const panel = screen.getByRole("region", { name: "Party" });
     fireEvent.click(await screen.findByRole("radio", { name: /California/ }));
     const party = await within(panel).findByRole("button", { name: /Synthetic Existing Party/ });
-    expect(within(panel).getByRole("button", { name: /Independent/ })).toBeTruthy();
+    const independent = within(panel).getByRole("button", { name: /Independent/ });
+    expect(independent.getAttribute("aria-pressed")).toBe("false");
+    expect(within(panel).queryByText("Done")).toBeNull();
+    fireEvent.click(independent);
+    expect(independent.getAttribute("aria-pressed")).toBe("true");
+    expect(within(panel).getByText("Done")).toBeTruthy();
     fireEvent.click(party);
+    expect(independent.getAttribute("aria-pressed")).toBe("false");
+    expect(party.getAttribute("aria-pressed")).toBe("true");
     expect(within(panel).getByText("Done")).toBeTruthy();
   });
 });

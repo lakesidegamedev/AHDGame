@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import type { Feedback, User } from "@/lib/db/types";
+import type { Feedback } from "@/lib/db/types/feedback";
+import type { User } from "@/lib/db/types/user";
 import { usersCollection } from "@/lib/db/repositories/users";
 import { feedbackCollection } from "@/lib/db/repositories/feedback";
 

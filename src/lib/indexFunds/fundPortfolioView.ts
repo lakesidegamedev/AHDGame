@@ -1,5 +1,5 @@
 import { fundPositionValue } from "./rules/portfolioValue";
-import type { IndexFund, IndexFundPosition } from "@/lib/db/types";
+import type { IndexFund, IndexFundPosition } from "@/lib/db/types/indexFund";
 
 /** One held fund as a portfolio page renders it. */
 export interface FundPortfolioPositionView {

@@ -1,4 +1,4 @@
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import type { ActionStateEconomics } from "@/lib/actions";
 import type { ActionImageSlug } from "@/lib/images/actionImages";
 import type { CurrencyCode } from "@/lib/constants/currencies";

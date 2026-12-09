@@ -45,6 +45,11 @@ import { statesCollection } from "@/lib/db/repositories/states";
 import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameStates";
 import { crisesCollection } from "@/lib/db/repositories/crises";
 import { stateMetricsCollection } from "@/lib/db/repositories/stateMetrics";
+import { boundedParallelMap } from "@/lib/indexFunds/boundedParallelMap";
+
+type DisasterFiscalLoss = Pick<Crisis, "_id" | "countryIds" | "autoDisasterFiscalCost"> &
+  Partial<Pick<Crisis, "autoDisasterFiscalPaidLocal" | "autoDisasterFiscalUnfundedCost">>;
+type ExistingDisaster = DisasterFiscalLoss & Pick<Crisis, "templateKey" | "startTurn">;
 
 interface ResilienceRow {
   _id: string;
@@ -52,15 +57,24 @@ interface ResilienceRow {
 }
 
 /** Accrue the whole loss once; only actually funded payments leave spendable cash. */
-export async function chargeDisasterFiscalLoss(db: Db, crisis: Crisis): Promise<void> {
+export async function chargeDisasterFiscalLoss(
+  db: Db,
+  crisis: DisasterFiscalLoss,
+  treasuryCashLedgerEnabled?: boolean,
+  preloadedBudget?: { treasuryCashLocal?: number; disasterFiscalReceipts?: string[] }
+): Promise<void> {
   const amount = crisis.autoDisasterFiscalCost;
   if (!amount || amount <= 0) return;
   if (!Number.isFinite(amount)) throw new Error("Invalid disaster fiscal loss");
-  const config = await gameConfigCollection(db).findOne(
-    { _id: "default" },
-    { projection: { treasuryCashLedgerEnabled: 1 } }
-  );
-  if (config?.treasuryCashLedgerEnabled !== true) {
+  const ledgerEnabled =
+    treasuryCashLedgerEnabled ??
+    (
+      await gameConfigCollection(db).findOne(
+        { _id: "default" },
+        { projection: { treasuryCashLedgerEnabled: 1 } }
+      )
+    )?.treasuryCashLedgerEnabled;
+  if (ledgerEnabled !== true) {
     await federalBudgetCollection(db).updateOne(
       {
         countryId: crisis.countryIds[0] as FederalBudget["countryId"],
@@ -73,6 +87,16 @@ export async function chargeDisasterFiscalLoss(db: Db, crisis: Crisis): Promise<
     );
     return;
   }
+  const remainingBeforeTransaction = Math.max(
+    0,
+    amount - (crisis.autoDisasterFiscalPaidLocal ?? 0)
+  );
+  if (remainingBeforeTransaction <= 0) return;
+  if (
+    preloadedBudget?.disasterFiscalReceipts?.includes(String(crisis._id)) &&
+    (preloadedBudget.treasuryCashLocal ?? 0) <= 0
+  )
+    return;
   await withSessionDb(db, async (tx) => {
     const fresh = await crisesCollection(tx).findOne({ _id: crisis._id });
     if (!fresh) return;
@@ -83,10 +107,11 @@ export async function chargeDisasterFiscalLoss(db: Db, crisis: Crisis): Promise<
       countryId: fresh.countryIds[0] as FederalBudget["countryId"],
     });
     if (!budget) {
-      await crisesCollection(tx).updateOne(
-        { _id: fresh._id },
-        { $set: { autoDisasterFiscalUnfundedCost: remaining } }
-      );
+      if (fresh.autoDisasterFiscalUnfundedCost !== remaining)
+        await crisesCollection(tx).updateOne(
+          { _id: fresh._id },
+          { $set: { autoDisasterFiscalUnfundedCost: remaining } }
+        );
       return;
     }
     const rawCurrency =
@@ -118,6 +143,8 @@ export async function chargeDisasterFiscalLoss(db: Db, crisis: Crisis): Promise<
       scale = toRate / fromRate;
     }
     const payment = Math.min(remaining * scale, available);
+    if (payment === 0 && accrualRecorded && fresh.autoDisasterFiscalUnfundedCost === remaining)
+      return;
     const paidSource = payment / scale;
     if (payment > 0) {
       const state = await gameStateCollection(tx).findOne(
@@ -178,18 +205,66 @@ export async function chargeDisasterFiscalLoss(db: Db, crisis: Crisis): Promise<
   });
 }
 
-export async function settlePendingDisasterFiscalLosses(db: Db): Promise<void> {
+export async function settlePendingDisasterFiscalLosses(
+  db: Db,
+  treasuryCashLedgerEnabled?: boolean
+): Promise<void> {
   const pending = await crisesCollection(db)
     .find(
       { autoDisasterFiscalUnfundedCost: { $gt: 0 } },
-      { projection: { countryIds: 1, autoDisasterFiscalCost: 1 } }
+      {
+        projection: {
+          countryIds: 1,
+          autoDisasterFiscalCost: 1,
+          autoDisasterFiscalPaidLocal: 1,
+          autoDisasterFiscalUnfundedCost: 1,
+        },
+      }
     )
     .limit(64)
     .toArray();
-  for (const crisis of pending) await chargeDisasterFiscalLoss(db, crisis);
+  if (pending.length === 0) return;
+  const countryIds = [...new Set(pending.flatMap((crisis) => crisis.countryIds))];
+  const [config, budgets] = await Promise.all([
+    treasuryCashLedgerEnabled === undefined
+      ? gameConfigCollection(db).findOne(
+          { _id: "default" },
+          { projection: { treasuryCashLedgerEnabled: 1 } }
+        )
+      : { treasuryCashLedgerEnabled },
+    federalBudgetCollection(db)
+      .find(
+        { countryId: { $in: countryIds as CountryId[] } },
+        { projection: { countryId: 1, treasuryCashLocal: 1, disasterFiscalReceipts: 1 } }
+      )
+      .toArray(),
+  ]);
+  const budgetByCountry = new Map(budgets.map((budget) => [String(budget.countryId), budget]));
+  const pendingByCountry = new Map<string, typeof pending>();
+  for (const crisis of pending) {
+    const countryId = String(crisis.countryIds[0]);
+    if (
+      config?.treasuryCashLedgerEnabled === true &&
+      (budgetByCountry.get(countryId)?.treasuryCashLocal ?? 0) <= 0
+    )
+      continue;
+    const group = pendingByCountry.get(countryId) ?? [];
+    group.push(crisis);
+    pendingByCountry.set(countryId, group);
+  }
+  await boundedParallelMap([...pendingByCountry.values()], 8, async (group) => {
+    for (const crisis of group) {
+      await chargeDisasterFiscalLoss(
+        db,
+        crisis,
+        config?.treasuryCashLedgerEnabled === true,
+        budgetByCountry.get(String(crisis.countryIds[0]))
+      );
+    }
+  });
 }
 
-function chooseCandidate<T extends { key: string; region: State }>(
+function chooseCandidate<T extends { key: string; region: Pick<State, "_id"> }>(
   candidates: readonly T[],
   seed: number,
   pressure: number,
@@ -273,6 +348,60 @@ export function buildRegionalDisasterEffects(template: CrisisTemplate): CrisisEf
   return [...nonMarginEffects, ...marginEffects];
 }
 
+export function disasterSpawnCadence(
+  lastTurn: number | undefined,
+  turn: number,
+  countryId: CountryId,
+  climatePressure: number
+): { baselineDue: boolean; weatherDue: boolean } {
+  const pressure = Math.max(0, Math.min(1, climatePressure));
+  return {
+    baselineDue: shouldSpawn(lastTurn, turn, countryId),
+    weatherDue: shouldSpawn(
+      lastTurn,
+      turn,
+      countryId,
+      weatherDisasterCadence(AUTO_DISASTER_CADENCE_TURNS, pressure)
+    ),
+  };
+}
+
+/** An ambiguous legacy overlap is resolved by the original per-country lookup. */
+export async function loadExistingAutoDisasters(
+  db: Db,
+  countryIds: CountryId[],
+  currentTurn: number
+): Promise<Map<string, ExistingDisaster | undefined>> {
+  const rows = await crisesCollection(db)
+    .find<ExistingDisaster>(
+      {
+        autoSource: "disaster",
+        countryIds: { $in: countryIds },
+        $or: [{ status: "active" }, { startTurn: currentTurn }],
+      },
+      {
+        projection: {
+          countryIds: 1,
+          autoDisasterFiscalCost: 1,
+          autoDisasterFiscalPaidLocal: 1,
+          autoDisasterFiscalUnfundedCost: 1,
+          templateKey: 1,
+          startTurn: 1,
+        },
+      }
+    )
+    .toArray();
+  const due = new Set<string>(countryIds);
+  const byCountry = new Map<string, ExistingDisaster | undefined>();
+  for (const row of rows) {
+    for (const countryId of row.countryIds) {
+      if (!due.has(countryId)) continue;
+      byCountry.set(countryId, byCountry.has(countryId) ? undefined : row);
+    }
+  }
+  return byCountry;
+}
+
 export async function processAutoDisasterSpawn(
   db: Db,
   countryId: CountryId,
@@ -280,41 +409,59 @@ export async function processAutoDisasterSpawn(
   opts?: {
     enabled?: boolean;
     climatePressure?: number;
+    cadence?: ReturnType<typeof disasterSpawnCadence>;
+    existing?: ExistingDisaster | null;
     /**
      * Budget for concurrent crises. When given, a disaster the budget refuses
      * stays due and lands on the first turn it fits.
      */
     director?: SpawnDirector;
+    beforeReserve?: () => Promise<void>;
+    treasuryCashLedgerEnabled?: boolean;
+    fiscalBudget?: {
+      gdp?: number;
+      gdpSmoothed?: number;
+      treasuryCashLocal?: number;
+      disasterFiscalReceipts?: string[];
+    } | null;
   }
 ): Promise<void> {
   if (opts?.enabled !== true) return;
 
   const pressure = Math.max(0, Math.min(1, opts.climatePressure ?? 0));
 
-  const cgs = await countryGameStatesCollection(db).findOne({ _id: countryId });
-
-  const baselineDue = shouldSpawn(
-    cgs?.lastDisasterTurn as number | undefined,
-    currentTurn,
-    countryId
-  );
-  const weatherDue = shouldSpawn(
-    cgs?.lastDisasterTurn as number | undefined,
-    currentTurn,
-    countryId,
-    weatherDisasterCadence(AUTO_DISASTER_CADENCE_TURNS, pressure)
-  );
+  const { baselineDue, weatherDue } =
+    opts.cadence ??
+    disasterSpawnCadence(
+      (
+        await countryGameStatesCollection(db).findOne(
+          { _id: countryId },
+          { projection: { lastDisasterTurn: 1 } }
+        )
+      )?.lastDisasterTurn,
+      currentTurn,
+      countryId,
+      pressure
+    );
   if (!baselineDue && !weatherDue) {
     return;
   }
 
-  const existing = await crisesCollection(db).findOne({
-    autoSource: "disaster",
-    countryIds: countryId,
-    $or: [{ status: "active" }, { startTurn: currentTurn }],
-  });
+  const existing =
+    opts.existing !== undefined
+      ? opts.existing
+      : await crisesCollection(db).findOne({
+          autoSource: "disaster",
+          countryIds: countryId,
+          $or: [{ status: "active" }, { startTurn: currentTurn }],
+        });
   if (existing) {
-    await chargeDisasterFiscalLoss(db, existing);
+    await chargeDisasterFiscalLoss(
+      db,
+      existing,
+      opts?.treasuryCashLedgerEnabled,
+      opts?.fiscalBudget ?? undefined
+    );
     if (existing.templateKey) {
       const existingCooldowns = await loadCooldownMap(db);
       await stampCooldown(
@@ -339,7 +486,10 @@ export async function processAutoDisasterSpawn(
   // are sub-regional (e.g. single UK seats) and too small to host a
   // nation-scale natural disaster; "nation" is the country-level pseudo-region.
   const regions = await statesCollection(db)
-    .find({ countryId, regionType: { $nin: [null, "nation", "constituency"] } } as never)
+    .find<Pick<State, "_id" | "name">>(
+      { countryId, regionType: { $nin: [null, "nation", "constituency"] } } as never,
+      { projection: { _id: 1, name: 1 } }
+    )
     .toArray();
   if (regions.length === 0) return;
 
@@ -357,7 +507,11 @@ export async function processAutoDisasterSpawn(
   const eligibleTemplates = disasterTemplatesForCountry(countryId).filter(({ template }) =>
     isTemplateAllowedInYear(template, currentYear)
   );
-  const candidates: Array<{ region: State; key: string; template: CrisisTemplate }> = [];
+  const candidates: Array<{
+    region: Pick<State, "_id" | "name">;
+    key: string;
+    template: CrisisTemplate;
+  }> = [];
   for (const region of regions) {
     for (const { key, template } of eligibleTemplates) {
       if (!regionMatchesTags(countryId, region._id, template.geo?.requiresRegionTags)) continue;
@@ -386,6 +540,7 @@ export async function processAutoDisasterSpawn(
     }
   }
   const { region, key, template } = chooseCandidate(candidates, seed, pressure, resilienceByRegion);
+  await opts?.beforeReserve?.();
   if (
     opts.director &&
     !opts.director.allow({
@@ -414,10 +569,13 @@ export async function processAutoDisasterSpawn(
 
   let fiscalCost = 0;
   if (WEATHER_DISASTER_KEYS.has(key)) {
-    const budget = await federalBudgetCollection(db).findOne(
-      { countryId },
-      { projection: { gdp: 1, gdpSmoothed: 1 } }
-    );
+    const budget =
+      opts?.fiscalBudget !== undefined
+        ? opts.fiscalBudget
+        : await federalBudgetCollection(db).findOne(
+            { countryId },
+            { projection: { gdp: 1, gdpSmoothed: 1 } }
+          );
     const gdp = budget?.gdpSmoothed && budget.gdpSmoothed > 0 ? budget.gdpSmoothed : budget?.gdp;
     // Worlds with broader climate effects also shift uninsured loss onto the
     // budget as insurers retreat from exposed regions.
@@ -473,7 +631,12 @@ export async function processAutoDisasterSpawn(
   };
 
   await crisesCollection(db).insertOne(crisis);
-  await chargeDisasterFiscalLoss(db, crisis);
+  await chargeDisasterFiscalLoss(
+    db,
+    crisis,
+    opts?.treasuryCashLedgerEnabled,
+    opts?.fiscalBudget ?? undefined
+  );
   await stampCooldown(db, cooldowns, key, countryId, currentTurn);
   await countryGameStatesCollection(db).updateOne(
     { _id: countryId },

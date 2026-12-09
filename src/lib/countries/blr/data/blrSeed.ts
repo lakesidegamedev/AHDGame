@@ -1,7 +1,7 @@
 import type { EasternBlocSeedConfig } from "@/lib/seeds/shared/easternBlocSeedTypes";
-import { blrRegions } from "@/lib/seeds/blr/blrRegions";
-import { blrRegions1953 } from "@/lib/seeds/blr/blrRegions1953";
-import { blrParties } from "@/lib/seeds/blr/blrParties";
+import { blrRegions } from "@/lib/countries/blr/data/blrRegions";
+import { blrRegions1953 } from "@/lib/countries/blr/data/blrRegions1953";
+import { blrParties } from "@/lib/countries/blr/data/blrParties";
 import {
   makeEasternBlocStateMetrics,
   makeEasternBlocBaselines,

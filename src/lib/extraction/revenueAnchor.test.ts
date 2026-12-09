@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { ObjectId } from "mongodb";
 import { extractionRevenueAnchorOf } from "./revenueAnchor";
 import { computeExtractionHeadroomByStateResource } from "@/lib/turn/nppExtractionOpportunity";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 
 const yenCorp = new ObjectId();

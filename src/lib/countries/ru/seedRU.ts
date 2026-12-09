@@ -1,5 +1,8 @@
 import { ObjectId, type Db } from "mongodb";
-import type { State, PoliticalParty, StateDemographics, StateMetrics } from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { StateMetricBaseline } from "@/lib/db/types/statePolicy";
 import type { PartySeed } from "@/lib/seeds/reference/politicalParties";
 import { getNextSequentialId } from "@/lib/db/sequentialId";
@@ -55,7 +58,7 @@ export async function seedRUParties(
   // minor-tier AP/PS caps until partyTierTurn self-corrected from Org.
   preset: string
 ) {
-  const { ruParties } = await import("@/lib/seeds/ru/ruParties");
+  const { ruParties } = await import("@/lib/countries/ru/data/ruParties");
   const now = new Date();
   for (const party of ruParties as PartySeed[]) {
     const { seedOrder: _seedOrder, validForPresets: _validForPresets, ...partyData } = party;
@@ -125,7 +128,7 @@ export async function seedRUDemographics(
   // Turnout modifier rows (spec §5.1) — one per region, all modifiers 0.
   // The reset branch above already clears them; this fills the gap where they
   // were deleted but never re-seeded.
-  const { ruDemographicTurnout } = await import("@/lib/seeds/ru/ruDemographicTurnout");
+  const { ruDemographicTurnout } = await import("@/lib/countries/ru/data/ruDemographicTurnout");
   for (const turnout of ruDemographicTurnout) {
     const { _id, ...turnoutData } = turnout;
     await stateDemographicTurnoutCollection<Document>(db).updateOne(
@@ -190,7 +193,7 @@ export async function seedRUStateMetrics(
       purgeRetiredRuRegionDocs(db),
     ]);
   }
-  const { ruStateMetrics } = await import("@/lib/seeds/ru/ruStateMetrics");
+  const { ruStateMetrics } = await import("@/lib/countries/ru/data/ruStateMetrics");
   const { getRegionMetricPresets, applyMetricPresetToMetrics } =
     await import("@/lib/seeds/metricPresets");
   const { writeSplitMetrics } = await import("@/lib/macroMetrics/split");
@@ -223,16 +226,16 @@ export async function seedRUBaselines(
       _id: { $in: RU_REGION_IDS } as never,
     });
   }
-  const { ruStateBaselines } = await import("@/lib/seeds/ru/ruStateBaselines");
+  const { ruStateBaselines } = await import("@/lib/countries/ru/data/ruStateBaselines");
   const { getRegionMetricPresets, applyMetricPresetToBaseline } =
     await import("@/lib/seeds/metricPresets");
   const is1953 = preset === "1953-default";
   const is1979 = preset === "1979-default";
   const { applyEra1953BaselineAdjustments } = is1953
-    ? await import("@/lib/seeds/reference/stateBaselines1953")
+    ? await import("@/lib/countries/us/data/usStateBaselines1953")
     : { applyEra1953BaselineAdjustments: <T>(x: T): T => x };
   const { applyEra1979BaselineAdjustments } = is1979
-    ? await import("@/lib/seeds/reference/stateBaselines1979")
+    ? await import("@/lib/countries/us/data/usStateBaselines1979")
     : { applyEra1979BaselineAdjustments: <T>(x: T): T => x };
   for (const raw of ruStateBaselines) {
     const adjusted = is1953
@@ -268,7 +271,8 @@ export async function seedRUGovernmentFormation(
   log: (msg: string) => void,
   preset: string
 ) {
-  const { buildRuGovernmentFormation } = await import("@/lib/seeds/ru/ruGovernmentFormation");
+  const { buildRuGovernmentFormation } =
+    await import("@/lib/countries/ru/data/ruGovernmentFormation");
   const now = new Date();
   const doc = await buildRuGovernmentFormation(db, now, preset);
   if (!doc) {

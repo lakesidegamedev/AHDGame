@@ -15,7 +15,7 @@ import {
   orgBuildingBudgetSchema,
   suppressionBudgetSchema,
 } from "@/lib/api/schemas/settings";
-import type { StatePartyOrg } from "@/lib/db/types";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 import { adminLogsCollection } from "@/lib/db/repositories/adminLogs";

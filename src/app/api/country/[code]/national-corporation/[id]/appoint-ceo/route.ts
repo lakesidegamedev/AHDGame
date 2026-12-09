@@ -70,13 +70,19 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     const corps = corporationsCollection(db);
-    const target = await corps.findOne({ ...idQuery, countryOwnerId: countryId });
+    const target = await corps.findOne(
+      { ...idQuery, countryOwnerId: countryId },
+      { projection: { _id: 1, name: 1, countryOwnerId: 1, ownershipState: 1 } }
+    );
     if (!target || !isStateOwned(target)) {
       return errorResponse(404, "National Corporation not found for this country.");
     }
 
     // Nominee must exist and reside in this country (country-wide appointment).
-    const nominee = await charactersCollection(db).findOne({ _id: nomineeId });
+    const nominee = await charactersCollection(db).findOne(
+      { _id: nomineeId },
+      { projection: { countryId: 1, name: 1, userId: 1 } }
+    );
     if (!nominee) {
       return errorResponse(404, "Nominee not found");
     }
@@ -86,7 +92,10 @@ export async function POST(request: Request, { params }: RouteParams) {
 
     // Eligibility: nominee must not currently be CEO of any corporation
     // (player or national) — the same rule the accept route enforces.
-    const existingCeo = await corps.findOne({ ceoId: nomineeId, ceoVacant: { $ne: true } });
+    const existingCeo = await corps.findOne(
+      { ceoId: nomineeId, ceoVacant: { $ne: true } },
+      { projection: { name: 1 } }
+    );
     if (existingCeo) {
       return errorResponse(409, `${nominee.name} is already CEO of ${existingCeo.name}.`);
     }

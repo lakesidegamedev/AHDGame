@@ -3,14 +3,11 @@ import { fenceEconomicTurn } from "@/lib/api/withAtomicEconomicCommand";
 import { ObjectId, type Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type {
-  NPPInfluenceAttempt,
-  InfluenceOutcome,
-  StatePartyOrg,
-  PoliticalParty,
-  State,
-} from "@/lib/db/types";
-import type { Election } from "@/lib/db/types";
+import type { NPPInfluenceAttempt, InfluenceOutcome } from "@/lib/db/types/nppInfluence";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
+import type { Election } from "@/lib/db/types/election";
 import { rollInfluence } from "./calculator";
 import {
   calculatePartyInfluenceChance,

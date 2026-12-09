@@ -1,7 +1,7 @@
 /**
  * Representative hero images for Byelorussia's six oblasts (Wikimedia Commons
  * via the stable Special:FilePath redirect), keyed by region id
- * (= `states._id`, matching `src/lib/seeds/blr/blrRegions.ts` /
+ * (= `states._id`, matching `src/lib/countries/blr/data/blrRegions.ts` /
  * `blrRegions1953.ts`).
  *
  * One image per oblast: sharing a single national image across six regions

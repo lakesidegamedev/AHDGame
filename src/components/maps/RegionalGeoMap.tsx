@@ -373,13 +373,24 @@ export function RegionalGeoMap({
   const [localZoom, setLocalZoom] = useState(1);
   const zoom = controlledZoom ?? localZoom;
   const [panCenter, setPanCenter] = useState<[number, number] | null>(null);
+  const [previousResetKey, setPreviousResetKey] = useState(resetKey);
+  if (previousResetKey !== resetKey) {
+    setPreviousResetKey(resetKey);
+    setPanCenter(null);
+  }
   const containerRef = useRef<HTMLDivElement>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
   const [tooltipHeight, setTooltipHeight] = useState(300);
   const [geojson, setGeojson] = useState<GeoFC | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
   const [tooltipContent, setTooltipContent] = useState<string[]>([]);
-  const [tooltipPos, setTooltipPos] = useState<{ x: number; y: number } | null>(null);
+  const [tooltipPos, setTooltipPos] = useState<{
+    x: number;
+    y: number;
+    mapWidth: number;
+    visibleTop: number;
+    visibleBottom: number;
+  } | null>(null);
   const [gradients, setGradients] = useState<
     Record<string, { x1: number; y1: number; x2: number; y2: number }>
   >({});
@@ -405,7 +416,7 @@ export function RegionalGeoMap({
   const rosterKey = regionCodes.join(",");
   const sourceFeatures = features ?? geojson?.features;
   const shown = useMemo<GeoFC>(() => {
-    const codeSet = new Set(regionCodes);
+    const codeSet = new Set(rosterKey ? rosterKey.split(",") : []);
     return {
       type: "FeatureCollection",
       features:
@@ -419,7 +430,6 @@ export function RegionalGeoMap({
           .map(dropDegenerateRings)
           .filter((f): f is GeoFeature => f !== null) ?? [],
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sourceFeatures, rosterKey]);
   const fit = useMemo(() => computeFitProjection(shown, width, height), [shown, width, height]);
   // Non-Mercator projections (AlbersUsa) position themselves — use the given
@@ -454,10 +464,6 @@ export function RegionalGeoMap({
     return () => el.removeEventListener("dblclick", stop, true);
   }, [zoomable]);
 
-  useEffect(() => {
-    setPanCenter(null);
-  }, [resetKey]);
-
   const handleMoveEnd = useCallback(
     ({ coordinates, zoom: nextZoom }: { coordinates: [number, number]; zoom: number }) => {
       setPanCenter(coordinates);
@@ -470,19 +476,18 @@ export function RegionalGeoMap({
   const handleMouseMove = (e: React.MouseEvent) => {
     const rect = containerRef.current?.getBoundingClientRect();
     if (rect) {
-      const y = e.clientY - rect.top;
-      setTooltipPos({ x: e.clientX - rect.left, y });
+      setTooltipPos({
+        x: e.clientX - rect.left,
+        y: e.clientY - rect.top,
+        mapWidth: rect.width,
+        visibleTop: Math.max(8, -rect.top + 8),
+        visibleBottom: Math.min(rect.height, window.innerHeight - rect.top) - 8,
+      });
     }
   };
   useLayoutEffect(() => {
     if (hovered && tooltipRef.current) setTooltipHeight(tooltipRef.current.offsetHeight);
   }, [hovered, tooltipContent, renderTooltip]);
-  const mapBounds = containerRef.current?.getBoundingClientRect();
-  const visibleTop = Math.max(8, -(mapBounds?.top ?? 0) + 8);
-  const visibleBottom =
-    mapBounds && typeof window !== "undefined"
-      ? Math.min(mapBounds.height, window.innerHeight - mapBounds.top) - 8
-      : height - 8;
 
   const geoLayers = (
     <Geographies geography={shown}>
@@ -525,6 +530,10 @@ export function RegionalGeoMap({
                     setTooltipPos({
                       x: box.left - container.left + box.width / 2,
                       y: box.top - container.top,
+                      mapWidth: container.width,
+                      visibleTop: Math.max(8, -container.top + 8),
+                      visibleBottom:
+                        Math.min(container.height, window.innerHeight - container.top) - 8,
                     });
                   setTooltipContent([data?.label ?? code, ...(data?.tooltip ?? [])]);
                 }}
@@ -720,11 +729,11 @@ export function RegionalGeoMap({
           role="tooltip"
           className={`pointer-events-none absolute z-10 w-[260px] max-w-full rounded-xl border p-3 text-body-sm ${renderTooltip ? "border-card-border bg-card text-foreground shadow-panel" : "border-slate-600 bg-slate-950/95 shadow-2xl backdrop-blur"}`}
           style={{
-            left: Math.max(
-              0,
-              Math.min(tooltipPos.x + 12, (containerRef.current?.clientWidth ?? 280) - 272)
+            left: Math.max(0, Math.min(tooltipPos.x + 12, tooltipPos.mapWidth - 272)),
+            top: Math.max(
+              tooltipPos.visibleTop,
+              Math.min(tooltipPos.y + 12, tooltipPos.visibleBottom - tooltipHeight)
             ),
-            top: Math.max(visibleTop, Math.min(tooltipPos.y + 12, visibleBottom - tooltipHeight)),
           }}
         >
           {renderTooltip ? (

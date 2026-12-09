@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CurrencyCode } from "@/lib/constants/currencies";
+import type { CurrencyCode } from "@/lib/constants/currencyCodes";
 
 /**
  * Why the trade was created. Drives Transaction History UI grouping and

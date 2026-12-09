@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 
@@ -80,34 +80,37 @@ function banner() {
 }
 const context = () => ({ params: Promise.resolve({ id: sub.toHexString() }) });
 
+let renamePost: typeof import("@/app/api/corporations/[id]/rename/route").POST;
+let headerPost: typeof import("@/app/api/upload/corporation-header/route").POST;
+let updateCorpSettings: typeof import("@/lib/corporations/commands/capitalOperations/updateCorporationSettings").updateCorporationSettings;
+
+beforeAll(async () => {
+  [{ POST: renamePost }, { POST: headerPost }, { updateCorporationSettings: updateCorpSettings }] =
+    await Promise.all([
+      import("@/app/api/corporations/[id]/rename/route"),
+      import("@/app/api/upload/corporation-header/route"),
+      import("@/lib/corporations/commands/capitalOperations/updateCorporationSettings"),
+    ]);
+}, 30_000);
+
 describe("parent subsidiary branding routes", () => {
   it("renames with the standard charge and cooldown", async () => {
-    const { POST } = await import("@/app/api/corporations/[id]/rename/route");
-    expect((await POST(json({ name: "New name" }), context())).status).toBe(200);
+    expect((await renamePost(json({ name: "New name" }), context())).status).toBe(200);
     expect(await f.memory.collection("corporations").findOne({ _id: sub })).toMatchObject({
       name: "New name",
       liquidCapital: 4_500_000,
       marketingStrength: 75,
       lastRenameTurn: 100,
     });
-    expect((await POST(json({ name: "Another name" }), context())).status).toBe(400);
+    expect((await renamePost(json({ name: "Another name" }), context())).status).toBe(400);
   });
   it("allows banner upload and removal but rejects other settings", async () => {
-    const { POST } = await import("@/app/api/upload/corporation-header/route");
-    expect((await POST(banner())).status).toBe(200);
-    const { updateCorporationSettings } =
-      await import("@/lib/corporations/commands/capitalOperations/updateCorporationSettings");
+    expect((await headerPost(banner())).status).toBe(200);
     expect(
-      (
-        await updateCorporationSettings(
-          json({ headerImageUrl: null, primaryType: "energy" }),
-          context()
-        )
-      ).status
+      (await updateCorpSettings(json({ headerImageUrl: null, primaryType: "energy" }), context()))
+        .status
     ).toBe(403);
-    expect(
-      (await updateCorporationSettings(json({ headerImageUrl: null }), context())).status
-    ).toBe(200);
+    expect((await updateCorpSettings(json({ headerImageUrl: null }), context())).status).toBe(200);
   });
   it("refuses a player CEO and rechecks after image processing", async () => {
     const { optimizeImage } = await import("@/lib/imageOptimize");
@@ -117,9 +120,8 @@ describe("parent subsidiary branding routes", () => {
         .updateOne({ _id: sub }, { $set: { ceoType: "character", ceoVacant: false } });
       return { buffer: Buffer.from("image"), ext: "webp" } as never;
     });
-    const { POST } = await import("@/app/api/upload/corporation-header/route");
-    expect((await POST(banner())).status).toBe(409);
-    expect((await POST(banner())).status).toBe(403);
+    expect((await headerPost(banner())).status).toBe(409);
+    expect((await headerPost(banner())).status).toBe(403);
     expect(
       (await f.memory.collection("corporations").findOne({ _id: sub }))?.headerImageUrl
     ).toBeUndefined();

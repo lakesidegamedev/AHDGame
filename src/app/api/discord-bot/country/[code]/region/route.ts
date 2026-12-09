@@ -9,8 +9,9 @@ import { officeLabel } from "@/lib/api/discordBotLabels";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
+import { runtimeConfig } from "@/lib/config/runtime";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://ahousedividedgame.com";
+const BASE_URL = runtimeConfig.publicBaseUrlOrDefault();
 
 // GET /api/discord-bot/country/[code]/region — Returns region/state info and current officials for the given country and region code.
 // Auth: requireAdminOrApiKey
@@ -45,10 +46,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
 
     const db = await getDb();
 
-    const state = await statesCollection(db).findOne({
-      _id: { $in: [stateId, `${countryId}_${stateId}`] },
-      countryId,
-    });
+    const state = await statesCollection(db).findOne(
+      { _id: { $in: [stateId, `${countryId}_${stateId}`] }, countryId },
+      { projection: { _id: 1, name: 1, region: 1, population: 1, votingSystem: 1 } }
+    );
 
     if (!state) {
       return NextResponse.json({ found: false });
@@ -63,7 +64,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
     ];
     const partySeqIds = partyIds.map(Number).filter(Boolean);
     const parties = await politicalPartiesCollection(db)
-      .find({ sequentialId: { $in: partySeqIds }, countryId })
+      .find(
+        { sequentialId: { $in: partySeqIds }, countryId },
+        { projection: { sequentialId: 1, name: 1, color: 1 } }
+      )
       .toArray();
     const partyMap = new Map(parties.map((p) => [String(p.sequentialId), p]));
 

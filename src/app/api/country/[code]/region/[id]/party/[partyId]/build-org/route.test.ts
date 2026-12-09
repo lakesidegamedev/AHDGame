@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
-import { BUILD_ORG_BASE_PS_COST } from "@/lib/turn/politicalStrength/strengthConstants";
+import { BUILD_ORG_BASE_PS_COST } from "@/lib/politicalStrength/strengthConstants";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireAuthWithCharacter: vi.fn() }));
@@ -623,6 +623,76 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
     );
   });
 
+  it("a national chair explicitly spending a vacant state pool fences membership and vacancies", async () => {
+    const nationalChair = new ObjectId();
+    const { requireAuthWithCharacter } = await import("@/lib/api/requireAuth");
+    vi.mocked(requireAuthWithCharacter).mockResolvedValue({
+      ok: true,
+      user: {
+        userId: new ObjectId().toString(),
+        username: "chair",
+        isAdmin: false,
+        character: { _id: nationalChair, name: "Chair", party: "1", countryId: "US" },
+      },
+    } as never);
+    const { findPartyBySequentialId } = await import("@/lib/db/partyLookup");
+    vi.mocked(findPartyBySequentialId).mockResolvedValue({
+      _id: new ObjectId(),
+      sequentialId: 1,
+      treasury: 50_000_000,
+      countryId: "US",
+      chairId: nationalChair,
+    } as never);
+    db.collectionMocks["statePartyOrg"]!.findOne.mockResolvedValue({
+      _id: spenderRowId,
+      stateId,
+      partyId,
+      countryId: "US",
+      organization: 20,
+      politicalStrength: 10,
+      treasury: 10_000_000,
+      chairId: null,
+      viceChairId: null,
+      treasurerId: null,
+      campaignerId: new ObjectId(),
+    });
+    const { POST } = await import("./route");
+    const response = await POST(makeRequestWithBody({ psPool: "state" }), {
+      params: Promise.resolve({ code: "us", id: stateId, partyId }),
+    });
+    expect(response.status).toBe(200);
+    const { spendPoliticalStrength } =
+      await import("@/lib/parties/commands/spendPoliticalStrength");
+    expect(spendPoliticalStrength).toHaveBeenCalledWith(
+      expect.objectContaining({ scope: "state", requireVacantStateOffices: true }),
+      expect.anything()
+    );
+    expect(db.collection("characters").updateOne).toHaveBeenCalledWith(
+      expect.objectContaining({ _id: nationalChair, party: "1", countryId: "US" }),
+      { $inc: { stateProxyBuildRevision: 1 } }
+    );
+    vi.mocked(spendPoliticalStrength)
+      .mockResolvedValueOnce({
+        ok: true,
+        effectiveCost: 2,
+        newPoliticalStrength: 8,
+        newPressure: 1,
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        reason: "vacancy-changed",
+        effectiveCost: 3,
+        currentPoliticalStrength: 8,
+      });
+    const batch = await POST(makeRequestWithBody({ psPool: "state", count: 2 }), {
+      params: Promise.resolve({ code: "us", id: stateId, partyId }),
+    });
+    expect(await batch.json()).toMatchObject({
+      completed: 1,
+      stopReason: expect.stringMatching(/officer has taken office/),
+    });
+  });
+
   it("state-only chair requesting psPool 'national' is rejected with 403", async () => {
     const { POST } = await import("./route");
     const response = await POST(makeRequestWithBody({ psPool: "national" }), {
@@ -837,6 +907,10 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
       ],
     } as never);
 
+    db.collectionMocks["politicalParties"]!.find.mockReturnValue({
+      toArray: async () => [{ sequentialId: 2, name: "Rival Party", abbreviation: "RP" }],
+    });
+
     const { POST } = await import("./route");
     const response = await POST(makeRequest(), {
       params: Promise.resolve({ code: "us", id: stateId, partyId }),
@@ -849,6 +923,13 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
     expect(body.dilutions).toHaveLength(2);
     const a = body.dilutions.find((p: { partyId: string }) => p.partyId === "2");
     const b = body.dilutions.find((p: { partyId: string }) => p.partyId === "3");
+    expect(db.collectionMocks["politicalParties"]!.find).toHaveBeenCalledTimes(2);
+    expect(db.collectionMocks["politicalParties"]!.find).toHaveBeenCalledWith(
+      { countryId: "US", sequentialId: { $in: [2, 3] } },
+      { projection: { _id: 0, sequentialId: 1, name: 1, abbreviation: 1 } }
+    );
+    expect(a).toMatchObject({ partyName: "Rival Party", abbreviation: "RP" });
+    expect(b).not.toHaveProperty("partyName");
     expect(b.loss).toBeCloseTo(a.loss, 6);
     // Part of the gain also comes from diluting the permanent Unaffiliated
     // stake, so it is larger than the two rival losses alone.

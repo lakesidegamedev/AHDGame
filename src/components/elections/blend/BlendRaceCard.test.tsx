@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { buildBlendRegionCards } from "@/lib/elections/blendRegionViewModel";
-import type { ElectionDisplay } from "@/lib/db/types";
+import type { ElectionDisplay } from "@/lib/db/types/display";
 import { BlendRaceCard } from "./BlendRaceCard";
 
 const parties = {

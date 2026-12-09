@@ -1,4 +1,4 @@
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { isCeoActor } from "@/lib/corporations/ceoActor";
 
 /**

@@ -1,5 +1,5 @@
 /** Country config selectors over the registry in constants/countriesTables. */
-import { RU_NATIONALITIES_SEATS } from "@/lib/constants/ruSeats";
+import { RU_NATIONALITIES_SEATS } from "@/lib/countries/ru/data/ruSeats";
 import {
   getRegionalExecutiveOfficeKey,
   getSubNationalLegislatureKey,

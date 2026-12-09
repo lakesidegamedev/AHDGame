@@ -179,6 +179,9 @@ describe("processStateBillTimers — auto-sign path runs the gate", () => {
   it("auto-sign (governor deadline expired) rejects an unfundable bill", async () => {
     vi.mocked(validateStateBudgetImpact).mockResolvedValue(REJECTED);
     const bill = makeStateBill({ governorActionDeadlineOnTurn: 5 });
+    db.collectionMocks.stateBills!.find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([bill]),
+    });
 
     // findOneAndUpdate: return the claimed bill for the "passed" (auto-sign)
     // query once; null for everything else (active-vote and override loops).

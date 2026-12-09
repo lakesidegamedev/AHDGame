@@ -1,6 +1,6 @@
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { ModAuditLogEntry } from "@/lib/db/types";
+import type { ModAuditLogEntry } from "@/lib/db/types/modAuditLog";
 import { recordAudit } from "@/lib/audit/recordAudit";
 import { modAuditLogCollection } from "@/lib/db/repositories/modAuditLog";
 

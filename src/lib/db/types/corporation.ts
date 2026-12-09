@@ -17,8 +17,8 @@ import type {
   MediaProductDevelopmentReceipt,
 } from "@/lib/products/mediaProduct";
 import type { CorporationType } from "../../constants/corporations";
-import type { CountryId } from "../../constants/countries";
-import type { CurrencyCode } from "../../constants/currencies";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
+import type { CurrencyCode } from "@/lib/constants/currencyCodes";
 import type { ProductAdvertisingDenominationWitness } from "@/lib/products/rules/productAdvertising";
 
 export interface Shareholder {
@@ -209,7 +209,7 @@ export interface SoeState {
   };
 }
 
-import type { NppStrategyState } from "@/lib/turn/npp/corpStrategy";
+import type { NppStrategyState } from "./turnShapeMirrors";
 
 /** A move autopilot recommends but leaves to the owner. */
 export type CorpAutopilotAdvisoryKind = "pivot" | "debt" | "distress" | "losers" | "tech";
@@ -310,7 +310,52 @@ export interface CorporationCeoPay {
   };
 }
 
+/** One advisory shareholder resolution. Votes are weighted by shares held at the snapshot. */
+export interface CorporationResolution {
+  id: string;
+  title: string;
+  kind: "dividend" | "buyback" | "disclosure" | "ceo_pay";
+  proposerCharacterId: ObjectId;
+  proposerName: string;
+  openedTurn: number;
+  closesTurn: number;
+  status: "open" | "passed" | "failed";
+  /** Character id -> yes/no. Weight comes from the shareholder snapshot, never from this map. */
+  votes: Record<string, "yes" | "no">;
+  /** Shares eligible at the snapshot, so a later transfer cannot double-vote. */
+  snapshotTotalShares: number;
+  /** Character id -> shares at the snapshot; the only source of vote weight. */
+  snapshotShares: Record<string, number>;
+}
+
+export interface QuarterlyReport {
+  id: string;
+  period: string;
+  publishedTurn: number;
+  publishedAt: Date;
+  publishedBy: string;
+  title: string;
+  summary: string;
+  revenue: number;
+  totalCosts: number;
+  netIncome: number;
+  liquidCapital: number;
+  totalAssets: number;
+  totalLiabilities: number;
+  equity: number;
+  sharePrice: number;
+  marketCap: number;
+  dividendRate: number;
+  dividendsPaid: number;
+  headcount: number;
+  highlights: string[];
+  risks: string[];
+  outlook: string;
+}
+
 export interface Corporation {
+  /** Advisory shareholder resolutions; one open per corporation per quarter. */
+  resolutions?: CorporationResolution[];
   /** Explicit direct counterparties this company will not newly trade with. */
   blockedTradeCorporationIds?: string[];
   /** Policy frozen before the first edit during this in-flight turn. */
@@ -448,6 +493,8 @@ export interface Corporation {
   }>;
   /** Public media editorial position. Missing means neutral for legacy worlds. */
   editorialStance?: { economic: number; social: number };
+  /** CEO-published quarterly reports. */
+  quarterlyReports?: QuarterlyReport[];
   /** Funded sale proceeds held here until delivered to the matching charter or insurer. */
   bankTreasuryEscrows?: Record<
     string,
@@ -1040,6 +1087,135 @@ export interface Corporation {
    * single-class, one share one vote. See lib/corporations/superShares.
    */
   superShareMultiplier?: number;
+  /**
+   * Board of Directors seat count. Derived from corporation size (total shares /
+   * market cap tier). Absent ⇒ 3 seats (default). Governs how many directors
+   * shareholders may elect.
+   */
+  boardSeatCount?: number;
+
+  /**
+   * Board of Directors roster. Each seat is held by a character (or vacant).
+   * Directors are elected by shareholders in weighted votes; super shares count
+   * extra. Directors gain board-level powers (dividend approval, major-deal
+   * veto, CEO review) for the duration of their term.
+   */
+  boardOfDirectors?: Array<{
+    /** Seat index (0-based). */
+    seat: number;
+    /** Character holding this seat, or null when vacant. */
+    directorCharacterId?: ObjectId | null;
+    /** Denormalized director display name. */
+    directorName?: string | null;
+    /** Turn the director's term began. */
+    termStartTurn: number;
+    /** Turn the director's term ends (exclusive). */
+    termEndTurn: number;
+    /** Votes received in the election that seated them. */
+    votesReceived?: number;
+    /** Whether this seat is up for re-election this turn. */
+    upForElection?: boolean;
+  }>;
+
+  /**
+   * Board meeting agenda items. Proposed by shareholders/directors,
+   * voted on by the board, resolved at turn end.
+   */
+  boardAgenda?: Array<{
+    id: string;
+    type: string;
+    title: string;
+    description: string;
+    proposedBy: string;
+    proposedTurn: number;
+    status: string;
+    yesVotes: number;
+    noVotes: number;
+    abstentions: number;
+    rate?: number;
+    resolvedTurn?: number;
+  }>;
+
+  /** Number of board meetings held. */
+  boardMeetingsHeld?: number;
+  /** Number of board decisions approved. */
+  boardDecisionsApproved?: number;
+  /** Number of board decisions rejected. */
+  boardDecisionsRejected?: number;
+  /** Shareholder approval percentage (0-100). */
+  shareholderApprovalPct?: number;
+  /** Board chair seat index (null if no chair elected). */
+  boardChairSeat?: number | null;
+  /** Number of board meetings held this fiscal year. */
+  boardMeetingsThisYear?: number;
+  /** Board reputation score (0-100). */
+  boardReputation?: number;
+  /** Board governance rating (A-F). */
+  governanceRating?: string;
+  /** Board diversity score (0-100). */
+  boardDiversityScore?: number;
+  /** Board independence score (0-100). */
+  boardIndependenceScore?: number;
+  /** Number of board scandals. */
+  boardScandals?: number;
+  /** Board evaluation score (0-100). */
+  boardEvaluationScore?: number;
+  /** Poison pill defense active. */
+  poisonPillActive?: boolean;
+  /** Golden parachute enabled for CEO. */
+  goldenParachuteEnabled?: boolean;
+  /** D&O insurance coverage amount. */
+  doInsuranceCoverage?: number;
+  /** Board observers (large shareholders). */
+  boardObservers?: Array<{
+    characterId: string;
+    name: string;
+    shares: number;
+    ownershipPct: number;
+    influence: number;
+    joinedTurn: number;
+  }>;
+  /** Candidates running for board seats in the current election cycle. */
+  boardElectionCandidates?: Array<{
+    characterId: string;
+    name: string;
+    seat: number;
+    shares: number;
+  }>;
+  /** Votes cast in the current board election cycle, keyed by seat index then voter characterId. */
+  boardElectionVotes?: Record<string, Record<string, string>>;
+  /** Last board election's NPP voting distribution: candidate characterId -> NPP voting power. */
+  boardNppVoteStats?: Record<string, number>;
+  /** Recall votes for board directors, keyed by seat index then voter characterId. */
+  boardRecallVotes?: Record<string, Record<string, string>>;
+  /** Shareholder proposals. */
+  shareholderProposals?: Array<{
+    id: string;
+    title: string;
+    description: string;
+    category: string;
+    proposerId: string;
+    proposerName: string;
+    proposedTurn: number;
+    closesTurn: number;
+    status: string;
+    yesVotes: number;
+    noVotes: number;
+    abstentions: number;
+    snapshotTotalShares: number;
+    binding: boolean;
+  }>;
+  /** Board meeting minutes history. */
+  boardMeetingMinutes?: Array<{
+    turn: number;
+    attendees: number[];
+    decisions: string[];
+    quorumMet: boolean;
+  }>;
+  /** CEO compensation (annual). */
+  ceoCompensation?: number;
+  /** Say-on-pay approval percentage. */
+  sayOnPayApproval?: number;
   /** Turn the dual-class supershare structure was adopted. */
   superSharesAdoptedAtTurn?: number;
   /**
@@ -1115,6 +1291,78 @@ export interface Corporation {
   parentDividendFloorSetByCorpId?: ObjectId;
   /** Cooldown anchor for spin-offs initiated BY this corp (Phase 2). */
   lastSpinOffTurn?: number;
+  /** Cooldown anchor for group subsidiary mergers completed on this corp. */
+  lastGroupMergeTurn?: number;
+  /** Cooldown anchor for timed group sector transfers on this corp (separate from spin-offs). */
+  lastGroupTransferTurn?: number;
+  /** Active restructuring margin-drag windows on this corporation (read in O(1) by marginStack). */
+  groupRestructuringPenalty?: {
+    mergeUntilTurn?: number;
+    transferUntilTurn?: number;
+  };
+  /** Timed subsidiary mergers and bidirectional sector transfers initiated by this parent corp. */
+  pendingGroupTransitions?: Array<
+    | {
+        id: string;
+        kind: "merge";
+        fromCorpId: string;
+        toCorpId: string;
+        fromName: string;
+        toName: string;
+        dealMode: "wholly_owned" | "stock" | "cash";
+        twoBanks: boolean;
+        startedTurn: number;
+        endsTurn: number;
+        totalTurns: number;
+        /** Un-expedited duration (24t normal, 36t two-bank) for convex speedup quotes. */
+        baseTurns?: number;
+        /** Un-expedited base integration fee (anchor) for convex speedup quotes. */
+        baseIntegrationFeeAnchor?: number;
+        /** Cumulative speedup advisory surcharge paid so far (anchor). */
+        speedupFeeAnchor?: number;
+        marginPenaltyPts: number;
+        upfrontFeeAnchor: number;
+        buyoutPaidAnchor: number;
+        advisoryPerTurnAnchor: number;
+        failedAttempts?: number;
+        design?: {
+          name: string;
+          isPrivate: boolean;
+          tickerSymbol?: string | null;
+          brandColor?: string;
+          primaryType: OperatingSectorType;
+          secondaryType: OperatingSectorType | null;
+          ceoSource: "to" | "from";
+          dividendFloorPct: number;
+          directiveSource: "to" | "from";
+        };
+      }
+    | {
+        id: string;
+        kind: "transfer";
+        fromCorpId: string;
+        toCorpId: string;
+        fromName: string;
+        toName: string;
+        sectorIds: string[];
+        startedTurn: number;
+        endsTurn: number;
+        totalTurns: number;
+        marginPenaltyPts: number;
+        upfrontFeeAnchor: number;
+        advisoryPerTurnAnchor: number;
+        failedAttempts?: number;
+      }
+  >;
+  /** Conserved financial-services advisory purchase schedules funded by upfront restructuring fees. */
+  groupAdvisorySchedules?: Array<{
+    id: string;
+    countryId: string;
+    startTurn: number;
+    endTurn: number;
+    perTurnAnchor: number;
+    source: "merge" | "transfer" | "focus" | "spinoff";
+  }>;
   /** Pending parent proposal to move specified sites into this subsidiary. */
   subsidiarySectorTransfer?: {
     id: ObjectId;

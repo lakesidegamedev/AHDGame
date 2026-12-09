@@ -7,8 +7,10 @@ import {
   historyIncomeBase,
 } from "@/lib/corporations/rules/historyFinancials";
 import { buildCountryStatements } from "./countryStatements";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import { MAX_DIVIDEND_RATE, TURNS_PER_DAY } from "@/lib/constants/corporations";
+import { buildDividendPerShare } from "@/lib/corporations/rules/dividendPerShare";
+import { dividendShareBasis } from "@/lib/corporations/rules/dividendShares";
 import { getLegalStructureForCorp } from "@/lib/corporations/legalStructure";
 import type { IncomeStatementResult } from "./incomeStatement";
 import type { SectorFinancialTotals } from "./sectorRows";
@@ -94,6 +96,16 @@ export function buildFinancials(inputs: FinancialsInputs) {
     activeFloorPct,
     inc.income
   );
+  const dividendDistribution = Math.round(dividend.dividendDistribution);
+  const realizedDividendPaid = Math.round(
+    Math.max(0, latestCorpIncomeRow?.dividendPaidPerTurn ?? 0) * TURNS_PER_DAY
+  );
+  // The turn's own entitlement denominator, so the per-share figure matches the payout.
+  const { denominator: dividendDenominator } = dividendShareBasis(
+    corporation,
+    (corporation.shareholders ?? []).map((holder) => holder.shares),
+    inc.totalShares
+  );
 
   return {
     historicalIncomeUnavailable:
@@ -134,6 +146,7 @@ export function buildFinancials(inputs: FinancialsInputs) {
     byCountry: buildCountryStatements(totals.byCountry, inc.sectorTaxByCountry),
     bondInterestCost: Math.round(inc.dailyInterestLocal),
     bankLoanInterestCost: Math.round(inc.dailyBankLoanInterestLocal ?? 0),
+    bankLoanPrincipalCost: Math.round(inc.dailyBankLoanPrincipalLocal ?? 0),
     bondCouponIncome: Math.round(inc.dailyCouponIncomeLocal),
     dividendIncomeReceived: portfolio.dividendIncomeReceivedDaily,
     governmentBondSubsidy: Math.round(inc.governmentBondSubsidyLocal),
@@ -179,9 +192,7 @@ export function buildFinancials(inputs: FinancialsInputs) {
           // net of this, so surfaces must NOT subtract `dividendDistribution`
           // from it again. Exposing the realized payout lets them reconstruct
           // the pre-dividend headline instead.
-          realizedDividendPaid: Math.round(
-            Math.max(0, latestCorpIncomeRow.dividendPaidPerTurn ?? 0) * TURNS_PER_DAY
-          ),
+          realizedDividendPaid,
           ...(typeof latestCorpIncomeRow.turn === "number"
             ? { realizedIncomeTurn: latestCorpIncomeRow.turn }
             : {}),
@@ -190,7 +201,13 @@ export function buildFinancials(inputs: FinancialsInputs) {
     dividendRate: corporation.dividendRate ?? 0,
     effectiveDividendRate: dividend.effectiveDividendRate,
     dividendPolicyRate: dividend.policyDividendRate,
-    dividendDistribution: Math.round(dividend.dividendDistribution),
+    dividendDistribution,
+    // Same pool and day unit as `dividendDistribution`; the UI rescales it.
+    dividendPerShare: buildDividendPerShare({
+      payoutPoolPerDay: dividendDistribution,
+      paidLastTurnPerDay: realizedDividendPaid,
+      denominator: dividendDenominator,
+    }),
     // Realized revenue growth under plants; below plants (or with too little
     // history to annualize honestly) the legacy sector average still applies.
     currentGrowthRate:

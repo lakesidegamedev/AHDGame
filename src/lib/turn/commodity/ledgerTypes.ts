@@ -51,6 +51,7 @@ export interface SectorLedgerRow {
   mothballed?: boolean;
   embargoSupplyFactor?: number | null;
   extractionRealizedFraction?: number | null;
+  extractionRebalanceBasisAppliedTurn?: number | null;
 }
 
 /** Produced/sold unit totals per commodity for the plants inventory advance. */

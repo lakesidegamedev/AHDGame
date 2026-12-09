@@ -125,6 +125,7 @@ function getDefaultBank(
     lobbyingPool: [],
     interestRateHistory: [],
     inflationHistory: [],
+    expectedInflationHistory: [],
     gdpGrowthHistory: [],
     createdAt: now,
     updatedAt: now,

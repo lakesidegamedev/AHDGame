@@ -174,8 +174,7 @@ export async function existingPrimarySettlementKeys(
   return new Set(rows.map((row) => String(row._id)));
 }
 
-export async function commitSovereignPrimary(
-  db: Db,
+export function buildSovereignPrimaryTransition(
   input: SovereignPrimaryFunding & { countryId: string; now: Date },
   projections: TransitionProjection[],
   accounting: PrimaryAccountingContext,
@@ -187,7 +186,7 @@ export async function commitSovereignPrimary(
    * debit cash that already exists, never the proceeds themselves.
    */
   route?: { routedLocal: number; legs: TransitionLeg[]; kind: "bank" | "holders" }
-): Promise<void> {
+) {
   const transition = sovereignPrimaryTransition({
     ...input,
     treasuryCashLedgerEnabled: accounting.treasuryCashLedgerEnabled === true,
@@ -315,6 +314,24 @@ export async function commitSovereignPrimary(
       },
     });
   }
+  return transition;
+}
+
+export async function commitSovereignPrimary(
+  db: Db,
+  input: SovereignPrimaryFunding & { countryId: string; now: Date },
+  projections: TransitionProjection[],
+  accounting: PrimaryAccountingContext,
+  /**
+   * Proceeds paid straight on to a claim in the same receipt instead of into
+   * Treasury cash (a refunding issue funding a bank claim escrow). The
+   * issuer's cash credit shrinks by `routedLocal` and `legs` are appended.
+   * The journal applies every debit before any credit, so a leg here may only
+   * debit cash that already exists, never the proceeds themselves.
+   */
+  route?: { routedLocal: number; legs: TransitionLeg[]; kind: "bank" | "holders" }
+): Promise<void> {
+  const transition = buildSovereignPrimaryTransition(input, projections, accounting, route);
   const result = await settleTransition(db, transition);
   if (result.status === "partial" || result.status === "rejected" || result.error) {
     throw new Error(result.error ?? `Sovereign placement ${input.key} is incomplete`);

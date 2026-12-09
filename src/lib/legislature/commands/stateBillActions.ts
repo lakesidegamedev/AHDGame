@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { withSessionDb, afterCommit } from "@/lib/db/sessionDb";
 import { applyV2BillVotePolicyShift } from "@/lib/legislature/v2VotePolicyShift";
 import { billVotePositions } from "@/lib/legislature/votePositions";
@@ -163,7 +164,10 @@ export async function castStateBillVote(
         ledgerEntry,
       });
     } catch (error) {
-      console.warn("[policyShift] Failed to apply policy shift from state vote:", error);
+      logger.warn("policyShift", "Failed to apply policy shift from state vote", {
+        error,
+        billId: bill._id.toString(),
+      });
       if (bill.provisions?.some((p) => p.type === "reset_law"))
         return {
           status: 503,
@@ -283,7 +287,10 @@ export async function castStateBillOverrideVote(
         "overrideVotes"
       );
     } catch (error) {
-      console.warn("[policyShift] Failed to apply policy shift from override vote:", error);
+      logger.warn("policyShift", "Failed to apply policy shift from override vote", {
+        error,
+        billId: bill._id.toString(),
+      });
       if (bill.provisions?.some((p) => p.type === "reset_law"))
         return {
           status: 503,
@@ -484,7 +491,11 @@ async function takeStateBillGovernorActionInTransaction(
         "Unknown")
       : (bill.sponsorName ?? "Unknown");
     afterCommit(db, () => generateBillSignedNews(bill.title, sponsorName, "state", stateId)).catch(
-      (error) => console.error("[News] Failed to generate state bill news:", error)
+      (error) =>
+        logger.error("News", "Failed to generate state bill news", error, {
+          billId: bill._id.toString(),
+          stateId,
+        })
     );
 
     return { status: 200, body: { success: true, action: "signed", statusText: "enacted" } };
@@ -552,7 +563,11 @@ async function takeStateBillGovernorActionInTransaction(
   }
 
   afterCommit(db, () => generateBillVetoedNews(bill.title, "state", stateId, countryId)).catch(
-    (error) => console.error("[News] Failed to generate state veto news:", error)
+    (error) =>
+      logger.error("News", "Failed to generate state veto news", error, {
+        billId: bill._id.toString(),
+        stateId,
+      })
   );
 
   return {

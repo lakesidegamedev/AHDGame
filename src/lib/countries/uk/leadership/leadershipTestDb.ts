@@ -83,6 +83,8 @@ function matches(doc: Doc, query: Doc): boolean {
             ? docVal.some((v) => valuesEqual(v, arg))
             : valuesEqual(docVal, arg);
           if (hit) return false;
+        } else if (op === "$lt") {
+          if (!((docVal as number) < (arg as number))) return false;
         } else if (op === "$lte") {
           if (!((docVal as number) <= (arg as number))) return false;
         } else if (op === "$gte") {
@@ -188,7 +190,17 @@ function applyUpdate(doc: Doc, update: Doc): void {
       for (const [path, value] of Object.entries(fields)) {
         const arr = getPath(doc, path) as unknown[];
         if (!Array.isArray(arr)) throw new Error(`fakeDb: $push target ${path} is not an array`);
-        arr.push(value);
+        if (value && typeof value === "object" && "$each" in value) {
+          const { $each, $slice } = value as { $each: unknown[]; $slice?: number };
+          const next = [...arr, ...$each];
+          setPath(
+            doc,
+            path,
+            $slice === undefined ? next : $slice < 0 ? next.slice($slice) : next.slice(0, $slice)
+          );
+        } else {
+          arr.push(value);
+        }
       }
     } else if (op === "$pull") {
       for (const [path, cond] of Object.entries(fields)) {
@@ -322,53 +334,72 @@ export function createFakeLeadershipDb(seed: FakeLeadershipSeed = {}): Db {
     return cursor;
   };
 
-  const makeCollection = (name: string) => ({
-    find: (query: Doc = {}) => makeCursor(docsOf(name).filter((d) => matches(d, query))),
-    findOne: async (query: Doc = {}) => docsOf(name).find((d) => matches(d, query)) ?? null,
-    insertOne: async (doc: Doc) => {
-      docsOf(name).push({ ...doc });
-      return { insertedId: doc._id };
-    },
-    updateOne: async (query: Doc, update: Doc | Doc[], _opts?: unknown) => {
-      const doc = docsOf(name).find((d) => matches(d, query));
-      if (!doc) {
-        const opts = _opts as { upsert?: boolean } | undefined;
-        if (opts?.upsert && !Array.isArray(update)) {
-          const created: Doc = {};
-          for (const [k, v] of Object.entries(query)) {
-            if (typeof v !== "object" || v instanceof ObjectId || v instanceof Date)
-              setPath(created, k, v);
+  const makeCollection = (name: string) => {
+    const collection = {
+      find: (query: Doc = {}) => makeCursor(docsOf(name).filter((d) => matches(d, query))),
+      findOne: async (query: Doc = {}) => docsOf(name).find((d) => matches(d, query)) ?? null,
+      insertOne: async (doc: Doc) => {
+        docsOf(name).push({ ...doc });
+        return { insertedId: doc._id };
+      },
+      updateOne: async (query: Doc, update: Doc | Doc[], _opts?: unknown) => {
+        const doc = docsOf(name).find((d) => matches(d, query));
+        if (!doc) {
+          const opts = _opts as { upsert?: boolean } | undefined;
+          if (opts?.upsert && !Array.isArray(update)) {
+            const created: Doc = {};
+            for (const [k, v] of Object.entries(query)) {
+              if (typeof v !== "object" || v instanceof ObjectId || v instanceof Date)
+                setPath(created, k, v);
+            }
+            const setOnInsert = (update as Doc).$setOnInsert as Doc | undefined;
+            if (setOnInsert) {
+              for (const [path, value] of Object.entries(setOnInsert))
+                setPath(created, path, value);
+            }
+            const rest = { ...(update as Doc) };
+            delete rest.$setOnInsert;
+            applyUpdate(created, rest);
+            docsOf(name).push(created);
+            return { matchedCount: 0, modifiedCount: 0, upsertedCount: 1 };
           }
-          const setOnInsert = (update as Doc).$setOnInsert as Doc | undefined;
-          if (setOnInsert) {
-            for (const [path, value] of Object.entries(setOnInsert)) setPath(created, path, value);
-          }
-          const rest = { ...(update as Doc) };
-          delete rest.$setOnInsert;
-          applyUpdate(created, rest);
-          docsOf(name).push(created);
-          return { matchedCount: 0, modifiedCount: 0, upsertedCount: 1 };
+          return { matchedCount: 0, modifiedCount: 0 };
         }
-        return { matchedCount: 0, modifiedCount: 0 };
-      }
-      if (Array.isArray(update)) applyPipeline(doc, update);
-      else applyUpdate(doc, update);
-      return { matchedCount: 1, modifiedCount: 1 };
-    },
-    findOneAndUpdate: async (query: Doc, update: Doc, opts?: { returnDocument?: string }) => {
-      const doc = docsOf(name).find((d) => matches(d, query));
-      if (!doc) return null;
-      applyUpdate(doc, update);
-      return opts?.returnDocument === "after" ? { ...doc } : { ...doc };
-    },
-    deleteOne: async (query: Doc) => {
-      const idx = docsOf(name).findIndex((d) => matches(d, query));
-      if (idx < 0) return { deletedCount: 0 };
-      docsOf(name).splice(idx, 1);
-      return { deletedCount: 1 };
-    },
-    countDocuments: async (query: Doc = {}) => docsOf(name).filter((d) => matches(d, query)).length,
-  });
+        if (Array.isArray(update)) applyPipeline(doc, update);
+        else applyUpdate(doc, update);
+        return { matchedCount: 1, modifiedCount: 1 };
+      },
+      findOneAndUpdate: async (query: Doc, update: Doc, opts?: { returnDocument?: string }) => {
+        const doc = docsOf(name).find((d) => matches(d, query));
+        if (!doc) return null;
+        applyUpdate(doc, update);
+        return opts?.returnDocument === "after" ? { ...doc } : { ...doc };
+      },
+      deleteOne: async (query: Doc) => {
+        const idx = docsOf(name).findIndex((d) => matches(d, query));
+        if (idx < 0) return { deletedCount: 0 };
+        docsOf(name).splice(idx, 1);
+        return { deletedCount: 1 };
+      },
+      countDocuments: async (query: Doc = {}) =>
+        docsOf(name).filter((d) => matches(d, query)).length,
+    };
+    return {
+      ...collection,
+      bulkWrite: async (ops: { updateOne: { filter: Doc; update: Doc; upsert?: boolean } }[]) => {
+        let upsertedCount = 0;
+        let modifiedCount = 0;
+        for (const {
+          updateOne: { filter, update, upsert },
+        } of ops) {
+          const result = await collection.updateOne(filter, update, { upsert });
+          upsertedCount += result.upsertedCount ?? 0;
+          modifiedCount += result.modifiedCount;
+        }
+        return { upsertedCount, modifiedCount };
+      },
+    };
+  };
 
   return { collection: (name: string) => makeCollection(name) } as unknown as Db;
 }

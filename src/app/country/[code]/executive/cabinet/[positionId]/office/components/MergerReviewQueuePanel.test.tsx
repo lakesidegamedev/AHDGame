@@ -99,4 +99,68 @@ describe("MergerReviewQueuePanel", () => {
     expect(await screen.findByText(/Northern Steel to Clyde Foundry/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Block$/ })).toBeNull();
   });
+
+  it("lets the seated authority overturn a deadline-blocked review in Already decided", async () => {
+    const blockedReview = {
+      ...pendingReview,
+      id: "r2",
+      acquirerName: "Umbrella Technologies",
+      targetName: "Pacific Robotics",
+      status: "blocked" as const,
+      resolvedBy: "deadline" as const,
+    };
+    const clearedReview = {
+      ...pendingReview,
+      id: "r3",
+      acquirerName: "Alpha Works",
+      targetName: "Beta Mills",
+      status: "cleared" as const,
+      resolvedBy: "authority" as const,
+    };
+    const fetchMock = mockFetch({
+      ...holderPayload,
+      pending: [],
+      decided: [blockedReview, clearedReview],
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<Harness />);
+
+    expect(await screen.findByText(/Umbrella Technologies to Pacific Robotics/)).toBeTruthy();
+    expect(screen.getByText("Blocked at deadline")).toBeTruthy();
+    expect(screen.getByText(/You can overturn this block/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Block$/ })).toBeNull();
+    expect(screen.getAllByRole("button", { name: /^Clear$/ })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /^Clear with conditions$/ })).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: /^Clear$/ }));
+    await waitFor(() => {
+      expect(
+        fetchMock.mock.calls.some(
+          (c) =>
+            c[0] === "/api/merger-reviews/r2" &&
+            c[1]?.method === "POST" &&
+            JSON.parse(c[1]?.body ?? "{}").decision === "cleared"
+        )
+      ).toBe(true);
+    });
+  });
+
+  it("hides overturn controls on blocked reviews when the seat cannot act", async () => {
+    vi.stubGlobal(
+      "fetch",
+      mockFetch({
+        ...holderPayload,
+        pending: [],
+        decided: [{ ...pendingReview, id: "r2", status: "blocked", resolvedBy: "deadline" }],
+      })
+    );
+    function ReadOnlyHarness() {
+      const { data, refetch } = useMergerReviewQueue(true);
+      return <MergerReviewQueuePanel data={data} canAct={false} onDecided={refetch} />;
+    }
+    render(<ReadOnlyHarness />);
+
+    expect(await screen.findByText("Blocked at deadline")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Clear$/ })).toBeNull();
+  });
 });

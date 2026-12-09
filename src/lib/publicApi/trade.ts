@@ -1,5 +1,6 @@
 import { ObjectId, type Db, type Filter } from "mongodb";
-import type { Bill, Tariff } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
+import type { Tariff } from "@/lib/db/types/tariff";
 import type { TradeEmbargo } from "@/lib/db/types/tradeEmbargo";
 import type { TariffScopeType } from "@/lib/db/types/tariff";
 import type { CountryId } from "@/lib/constants/countries";

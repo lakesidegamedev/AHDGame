@@ -18,7 +18,7 @@
  * its interest would let a corp raise its dividends and share price by defaulting.
  */
 
-import type { Bond } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import {
   BOND_UNIT_FACE_VALUE,

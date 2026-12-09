@@ -11,10 +11,11 @@ vi.mock("@/lib/turn/primaryResolution", () => ({
   resolvePrimariesIfNeeded: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@/lib/api/requireAdmin", () => ({ requireAdmin: vi.fn() }));
-vi.mock("@/lib/elections/engine", () => ({
+vi.mock("@/lib/elections/engine/candidateEnrichment", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/elections/engine/candidateEnrichment")>()),
   fetchEnrichedCandidates: vi.fn(),
-  initElectionVoteTally: vi.fn(),
 }));
+vi.mock("@/lib/elections/engine/tallyInitialization", () => ({ initElectionVoteTally: vi.fn() }));
 vi.mock("@/lib/elections/presidential/presidentialElectionEngine", () => ({
   initPresidentVoteTally: vi.fn(),
 }));
@@ -175,7 +176,7 @@ describe("POST /api/admin/elections/resolve-primaries", () => {
     db.collectionMocks["electionVoteTallies"].find.mockReturnValue(makeCursor([]));
     db.collectionMocks["electionVoteTallies"].findOne.mockResolvedValue(null);
 
-    const { fetchEnrichedCandidates } = await import("@/lib/elections/engine");
+    const { fetchEnrichedCandidates } = await import("@/lib/elections/engine/candidateEnrichment");
     vi.mocked(fetchEnrichedCandidates).mockResolvedValue(
       candidates.map((c) => ({
         candidateId: c._id.toString(),
@@ -259,7 +260,7 @@ describe("POST /api/admin/elections/resolve-primaries", () => {
     db.collectionMocks["electionVoteTallies"].find.mockReturnValue(makeCursor([]));
     db.collectionMocks["electionVoteTallies"].findOne.mockResolvedValue(null);
 
-    const { fetchEnrichedCandidates } = await import("@/lib/elections/engine");
+    const { fetchEnrichedCandidates } = await import("@/lib/elections/engine/candidateEnrichment");
     vi.mocked(fetchEnrichedCandidates).mockResolvedValue(
       candidates.map((c) => ({
         candidateId: c._id.toString(),
@@ -329,7 +330,7 @@ describe("POST /api/admin/elections/resolve-primaries", () => {
     db.collectionMocks["electionVoteTallies"].find.mockReturnValue(makeCursor([]));
     db.collectionMocks["electionVoteTallies"].findOne.mockResolvedValue(null);
 
-    const { fetchEnrichedCandidates } = await import("@/lib/elections/engine");
+    const { fetchEnrichedCandidates } = await import("@/lib/elections/engine/candidateEnrichment");
     vi.mocked(fetchEnrichedCandidates).mockResolvedValue(
       candidates.map((c) => ({
         candidateId: c._id.toString(),
@@ -398,7 +399,7 @@ describe("POST /api/admin/elections/resolve-primaries", () => {
     expect(data.eliminated).toBe(0);
     expect(data.talliesCreated).toBe(0);
     expect(db.collectionMocks["electionCandidates"].updateMany).not.toHaveBeenCalled();
-    const { initElectionVoteTally } = await import("@/lib/elections/engine");
+    const { initElectionVoteTally } = await import("@/lib/elections/engine/tallyInitialization");
     expect(initElectionVoteTally).not.toHaveBeenCalled();
   });
 });

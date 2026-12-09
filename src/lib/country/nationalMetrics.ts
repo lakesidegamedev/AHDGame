@@ -5,7 +5,7 @@ import { getActiveFairnessGapModifiers } from "@/lib/redistricting/fairnessAppro
 import { loadNationalApproval } from "./nationalApproval";
 import { getDb } from "@/lib/mongodb";
 import { findMergedRegionMetricsMany } from "@/lib/macroMetrics/merge";
-import type { MetricCategoryId } from "@/lib/db/types";
+import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
 import {
   calculateStateApproval,
   computeStateApprovalBase,
@@ -35,7 +35,7 @@ import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
 
-interface MetricSummary {
+export interface MetricSummary {
   average: number;
   populationWeightedAverage: number;
   /** Population-weighted national trend (% change), aggregated from state trends. */
@@ -44,11 +44,11 @@ interface MetricSummary {
   max: { value: number; stateId: string; stateName: string };
 }
 
-interface CategorySummary {
+export interface CategorySummary {
   [metricId: string]: MetricSummary;
 }
 
-interface NationalMetricsResponse {
+export interface NationalMetricsResponse {
   categories: {
     [categoryId: string]: CategorySummary;
   };

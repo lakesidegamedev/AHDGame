@@ -6,7 +6,8 @@ import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/api/requireAdmin";
 import { handleRouteError } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
-import type { StatePartyOrg, NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 

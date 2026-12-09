@@ -1,10 +1,10 @@
 /** The plants section of the sector detail view. */
 import { storeLedgerView } from "@/lib/stores/rules/storeLedgerView";
 import type { PlantIdleCause, SectorPlantsSection, PlantBuildOrderView } from "./sectorPlantsTypes";
-import type { CorporateSector, SectorBuildOrder } from "@/lib/db/types";
+import type { CorporateSector, SectorBuildOrder } from "@/lib/db/types/corporation";
 import { COMMODITY_LABELS } from "@/lib/constants/commoditiesCore";
 import type { CommodityType } from "@/lib/constants/commodities";
-import { SOLD_OUT_FILL } from "@/lib/turn/corporation/demandThrottle";
+import { SOLD_OUT_FILL } from "@/lib/turn/corporation/rules/demandThrottle";
 import { type OperatingSectorType, TURNS_PER_DAY } from "@/lib/constants/corporations";
 import {
   type GovernorGlide,
@@ -131,6 +131,8 @@ export function buildSectorPlantsSection(args: {
   autopilotEnabled?: boolean;
   /** True when this extraction sector is clamped by its state's deposits. */
   depositBound: boolean;
+  /** True when at least one output produced by this sector is storable in warehouse inventory. */
+  hasStorableOutput?: boolean;
   /**
    * C9: `SECTOR_FX_SPREAD` when the corp's currency differs from the host
    * country's, else 0. Resolved by the caller (which knows both currencies) and
@@ -813,19 +815,40 @@ export function buildSectorPlantsSection(args: {
         soldShare: soldFraction,
       }),
       sellOutsideFirst: sector.sellOutsideFirst === true,
-      inventory: {
-        stockpileUnsold: sector.stockpileUnsold === true,
-        heldUnits: Object.values(sector.inventoryUnits ?? {}).reduce<number>(
-          (s, u) => s + (typeof u === "number" && Number.isFinite(u) ? u : 0),
-          0
-        ),
-        heldValueAnchor: num(sector.inventoryValueAnchor) ?? 0,
-        byCommodity: Object.entries(sector.inventoryUnits ?? {})
-          .filter((e): e is [string, number] => typeof e[1] === "number" && e[1] > 0)
-          .map(([commodity, units]) => ({ commodity, units })),
-        drainedUnits: num(sector.inventoryDrainedUnits) ?? 0,
-        spoiledUnits: num(sector.inventorySpoiledUnits) ?? 0,
-      },
+      inventory: (() => {
+        const fundedStock = (sector.producerInventory?.outputStock ?? []).filter(
+          (row) => typeof row.units === "number" && row.units > 0
+        );
+        const byCommodity =
+          fundedStock.length > 0
+            ? [
+                ...fundedStock.reduce((m, row) => {
+                  m.set(row.commodity, (m.get(row.commodity) ?? 0) + row.units);
+                  return m;
+                }, new Map<string, number>()),
+              ].map(([commodity, units]) => ({ commodity, units }))
+            : Object.entries(sector.inventoryUnits ?? {})
+                .filter((e): e is [string, number] => typeof e[1] === "number" && e[1] > 0)
+                .map(([commodity, units]) => ({ commodity, units }));
+        const heldUnits = byCommodity.reduce((sum, row) => sum + row.units, 0);
+        const heldValueAnchor =
+          fundedStock.length > 0
+            ? fundedStock.reduce(
+                (sum, row) => sum + row.units * Math.max(0, row.quoteUnitCost ?? 0),
+                0
+              )
+            : (num(sector.inventoryValueAnchor) ?? 0);
+        return {
+          stockpileUnsold: sector.stockpileUnsold === true,
+          runFullToStockpile: sector.runFullToStockpile === true,
+          hasStorableOutput: args.hasStorableOutput ?? true,
+          heldUnits,
+          heldValueAnchor,
+          byCommodity,
+          drainedUnits: num(sector.inventoryDrainedUnits) ?? 0,
+          spoiledUnits: num(sector.inventorySpoiledUnits) ?? 0,
+        };
+      })(),
       receivedPerUnitAnchor,
       costPerUnitAnchor,
       fillAdjustedMarginPct,

@@ -26,6 +26,7 @@ export interface MergerReviewSummary {
   /** Concentration (Competition Act) or a foreign takeover (Foreign Investment Act screening). */
   reason?: "concentration" | "foreignScreening";
   status: "pending" | "cleared" | "clearedWithRemedy" | "blocked";
+  resolvedBy?: "authority" | "deadline";
   openedAtTurn: number;
   decideByTurn: number;
   defaultDecision: string;
@@ -60,6 +61,15 @@ interface Props {
 
 export function MergerReviewCard({ review, onDecide, busy = false }: Props) {
   const [note, setNote] = useState("");
+  const isDeadlineBlock = review.status === "blocked" && review.resolvedBy === "deadline";
+  const statusLabel = isDeadlineBlock ? "Blocked at deadline" : MERGER_STATUS_LABEL[review.status];
+  const canDecideCard = Boolean(
+    onDecide && (review.status === "pending" || review.status === "blocked")
+  );
+  const availableDecisions: readonly MergerDecision[] =
+    review.status === "blocked"
+      ? ["cleared", "clearedWithRemedy"]
+      : ["cleared", "clearedWithRemedy", "blocked"];
 
   return (
     <li className="rounded-lg border border-card-border bg-card p-3">
@@ -67,7 +77,7 @@ export function MergerReviewCard({ review, onDecide, busy = false }: Props) {
         <span className="text-body font-semibold text-foreground">
           {review.acquirerName} to {review.targetName}
         </span>
-        <span className="text-body-sm text-muted">{MERGER_STATUS_LABEL[review.status]}</span>
+        <span className="text-body-sm text-muted">{statusLabel}</span>
       </div>
       <p className="mt-1 text-body-sm text-muted">
         {review.reason === "foreignScreening" ? (
@@ -102,8 +112,19 @@ export function MergerReviewCard({ review, onDecide, busy = false }: Props) {
       {review.decisionNote && (
         <p className="mt-1 text-body-sm italic text-muted">&ldquo;{review.decisionNote}&rdquo;</p>
       )}
-      {onDecide && review.status === "pending" && (
+      {isDeadlineBlock && !onDecide && (
+        <p className="mt-1 text-body-sm text-muted">
+          Blocked automatically when the review deadline passed without a ruling. You can resubmit
+          the deal for a new review, or ask the {review.seatName} to clear it.
+        </p>
+      )}
+      {canDecideCard && onDecide && (
         <div className="mt-3 space-y-2">
+          {review.status === "blocked" && (
+            <p className="text-body-sm text-muted">
+              You can overturn this block by clearing the merger below.
+            </p>
+          )}
           <input
             type="text"
             value={note}
@@ -113,7 +134,7 @@ export function MergerReviewCard({ review, onDecide, busy = false }: Props) {
             className="w-full rounded-lg border border-card-border bg-card px-3 py-2 text-body-sm text-foreground placeholder:text-muted focus:border-primary focus:outline-none"
           />
           <div className="flex flex-wrap gap-2">
-            {(["cleared", "clearedWithRemedy", "blocked"] as const).map((decision) => (
+            {availableDecisions.map((decision) => (
               <button
                 key={decision}
                 type="button"

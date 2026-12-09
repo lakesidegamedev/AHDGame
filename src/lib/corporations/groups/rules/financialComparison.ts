@@ -1,9 +1,9 @@
-import { TURNS_PER_DAY } from "@/lib/constants/corporations";
+import { GROWTH_RATE_TURNS_PER_YEAR, TURNS_PER_DAY } from "@/lib/constants/corporations";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import { combineGroupLatest, type groupHistoryInAnchor } from "./financialHistory";
 export type ComparisonPoint = NonNullable<ReturnType<typeof groupHistoryInAnchor>>;
 export type ComparisonMetric = "revenue" | "income" | "cash";
-export type FinancialBasis = "turn" | "day";
+export type FinancialBasis = "turn" | "day" | "annual";
 export interface ComparisonMember {
   id: string;
   name: string;
@@ -12,7 +12,7 @@ export interface ComparisonMember {
   debt: number | null;
 }
 export function comparisonFlowFactor(basis: FinancialBasis) {
-  return basis === "day" ? TURNS_PER_DAY : 1;
+  return basis === "annual" ? GROWTH_RATE_TURNS_PER_YEAR : basis === "day" ? TURNS_PER_DAY : 1;
 }
 export function selectedFinancialSummary(members: readonly ComparisonMember[]) {
   const combined = combineGroupLatest(members.map((m) => m.history?.[0]));

@@ -7,7 +7,7 @@ import type { CommodityType } from "@/lib/constants/commodities";
 import { COMMODITY_BASE_PRICES, computeMarketPrice } from "@/lib/constants/commodities";
 import { CAPACITY_ANCHOR_YEAR } from "@/lib/constants/capacityEconomy";
 import { updateScarcityMultiplier } from "@/lib/market/scarcityDrift";
-import { ceoArchetypeModifiers } from "./ceoArchetype";
+import { ceoArchetypeModifiers } from "../npp/ceoArchetype";
 import { makeNppCorpDecision, type NppPlantsContext } from "./nppCorporationBehavior";
 
 const plants: NppPlantsContext = {

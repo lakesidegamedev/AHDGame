@@ -4,7 +4,7 @@ import {
   getSubNationalLegislatureKey,
   type CountryId,
 } from "@/lib/constants/countries";
-import type { ElectedOfficial } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { officialsCountryScope } from "@/lib/db/electedOfficialScope";
 import type { ImpeachmentVoteValue } from "@/lib/db/types/impeachment";
 import {

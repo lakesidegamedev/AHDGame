@@ -1,4 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { logger } from "@/lib/observability/logger";
+
+vi.mock("@/lib/observability/logger", () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+}));
 
 // startHeapWatchdog must fire a Sentry event and exit the process *before* V8
 // OOM aborts via SIGABRT, so we get telemetry on memory pressure. The 2026-05-24
@@ -276,7 +281,7 @@ describe("RSS-based trip threshold", () => {
     // died before topConstructors finished writing. We removed the snapshot
     // entirely — keep RSS/heap thresholds + light dumps. Constructor data
     // comes from a heap profiler invoked manually, not from the watchdog.
-    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const loggerErrorSpy = vi.spyOn(logger, "error").mockImplementation(() => {});
     const { checkHeapAndMaybeTrip } = await import("./heapWatchdog");
     await checkHeapAndMaybeTrip({
       thresholdPct: 0.5,
@@ -291,25 +296,25 @@ describe("RSS-based trip threshold", () => {
       getHeapStatistics: () => ({ heap_size_limit: 100 }),
       getUptimeSec: () => 1,
     });
-    const topConstructorsCall = consoleErrorSpy.mock.calls.find((args) =>
+    const topConstructorsCall = loggerErrorSpy.mock.calls.find((args) =>
       args.some((a) => typeof a === "string" && a.includes("top constructors"))
     );
     expect(topConstructorsCall).toBeUndefined();
-    consoleErrorSpy.mockRestore();
+    loggerErrorSpy.mockRestore();
   });
 
-  it("emits the TRIP log line to stderr BEFORE invoking Sentry.captureMessage", async () => {
+  it("logs the TRIP before invoking the explicit Sentry.captureMessage", async () => {
     // If Sentry's transport is what's broken, we still need the trip recorded
     // in Railway logs. captureMessage is async send (non-blocking) but flush
     // can hang; either way, stderr should win the race.
-    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const loggerErrorSpy = vi.spyOn(logger, "error").mockImplementation(() => {});
     let captureMessageCalledAt = -1;
     let firstStderrTripAt = -1;
     let counter = 0;
     captureMessage.mockImplementation(() => {
       captureMessageCalledAt = ++counter;
     });
-    consoleErrorSpy.mockImplementation((...args: unknown[]) => {
+    loggerErrorSpy.mockImplementation((...args: unknown[]) => {
       if (firstStderrTripAt < 0 && args.some((a) => typeof a === "string" && a.includes("TRIP"))) {
         firstStderrTripAt = ++counter;
       }
@@ -334,7 +339,7 @@ describe("RSS-based trip threshold", () => {
     expect(firstStderrTripAt).toBeGreaterThan(0);
     expect(captureMessageCalledAt).toBeGreaterThan(0);
     expect(firstStderrTripAt).toBeLessThan(captureMessageCalledAt);
-    consoleErrorSpy.mockRestore();
+    loggerErrorSpy.mockRestore();
   });
 });
 
@@ -484,7 +489,7 @@ describe("startHeapWatchdog", () => {
     // crashCapture and exiting the process with `source: unhandledRejection`
     // tagging instead of `source: heapWatchdog`. Catch in the wrapper so the
     // failure stays observable as a heap-watchdog problem.
-    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const loggerErrorSpy = vi.spyOn(logger, "error").mockImplementation(() => {});
     const onCriticalThatThrows = vi.fn().mockRejectedValue(new Error("sentry blew up"));
     let capturedFn: (() => unknown) | null = null;
     const fakeSetInterval = ((fn: () => unknown) => {
@@ -515,18 +520,15 @@ describe("startHeapWatchdog", () => {
     await new Promise((resolve) => setImmediate(resolve));
 
     expect(onCriticalThatThrows).toHaveBeenCalled();
-    expect(consoleErrorSpy).toHaveBeenCalledWith(
-      expect.stringContaining("[heapWatchdog]"),
-      expect.any(Error)
-    );
+    expect(loggerErrorSpy).toHaveBeenCalledWith("heapWatchdog", "check failed:", expect.any(Error));
 
-    consoleErrorSpy.mockRestore();
+    loggerErrorSpy.mockRestore();
   });
 
   it("logs a periodic heap sample line each tick even when the threshold is not crossed", async () => {
     // Continuous timeline in Railway logs lets us see growth velocity without
     // waiting for the trip — essential for the leak hunt.
-    const consoleLogSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const loggerInfoSpy = vi.spyOn(logger, "info").mockImplementation(() => {});
     let capturedFn: (() => unknown) | null = null;
     const fakeSetInterval = ((fn: () => unknown) => {
       capturedFn = fn;
@@ -553,12 +555,12 @@ describe("startHeapWatchdog", () => {
     capturedFn!();
     await new Promise((resolve) => setImmediate(resolve));
 
-    const sampleLogs = consoleLogSpy.mock.calls.filter((args) =>
-      args.some((a) => typeof a === "string" && a.includes("[heapWatchdog] sample"))
+    const sampleLogs = loggerInfoSpy.mock.calls.filter((args) =>
+      args.some((a) => typeof a === "string" && a.includes("sample:"))
     );
     expect(sampleLogs.length).toBeGreaterThan(0);
 
-    consoleLogSpy.mockRestore();
+    loggerInfoSpy.mockRestore();
   });
 
   it("throttles the sample log so a faster interval (10s checks) still only logs every N ticks", async () => {
@@ -568,7 +570,7 @@ describe("startHeapWatchdog", () => {
     // between 60-second windows.
     const mod = await import("./heapWatchdog");
     mod.__resetSampleTickCounterForTest();
-    const consoleLogSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const loggerInfoSpy = vi.spyOn(logger, "info").mockImplementation(() => {});
     let capturedFn: (() => unknown) | null = null;
     const fakeSetInterval = ((fn: () => unknown) => {
       capturedFn = fn;
@@ -596,12 +598,12 @@ describe("startHeapWatchdog", () => {
       capturedFn!();
       await new Promise((r) => setImmediate(r));
     }
-    const sampleLogs = consoleLogSpy.mock.calls.filter((args) =>
-      args.some((a) => typeof a === "string" && a.includes("[heapWatchdog] sample"))
+    const sampleLogs = loggerInfoSpy.mock.calls.filter((args) =>
+      args.some((a) => typeof a === "string" && a.includes("sample:"))
     );
     expect(sampleLogs).toHaveLength(2);
 
-    consoleLogSpy.mockRestore();
+    loggerInfoSpy.mockRestore();
   });
 
   it("schedules the heap check at the given interval and returns the timer handle", async () => {

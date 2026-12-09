@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { BSON } from "mongodb";
 import { archivedDeletionFilter } from "./rules/archivedDeletionFilter";
 /**
@@ -11,11 +12,13 @@ import { archivedDeletionFilter } from "./rules/archivedDeletionFilter";
  *  - GUARD rows (each corp's latest / each character's earliest) are excluded
  *    from both archive and delete, so derived balances/cost-basis stay intact.
  */
-import type { Db, Document } from "mongodb";
+import type { Collection, Db, Document } from "mongodb";
+import type { GameIteration } from "@/lib/db/types/gameState";
 import { getDb } from "@/lib/mongodb";
 import { isR2Enabled } from "@/lib/r2";
 import { loadTurnLengthMinutes } from "@/lib/financialTxLog/expiresAt";
-import { archiveDocs } from "./archive";
+import { archiveDocs, ARCHIVE_DELETE_BATCH_SIZE } from "./archive";
+import { boundedHistoryFilter } from "./historyPruneFilter";
 import {
   RETENTION_POLICIES,
   RetentionMode,
@@ -23,6 +26,8 @@ import {
   type RetentionPolicy,
 } from "./policy";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
+
+const CANDIDATE_COUNT_LIMIT_MS = 15_000;
 
 export interface CollectionResult {
   collection: string;
@@ -37,6 +42,8 @@ export interface CollectionResult {
   deletedCount?: number;
   archiveKeys?: string[];
   compacted?: boolean;
+  batchLimit?: number;
+  skipped?: "turn-processing";
   error?: string;
 }
 
@@ -114,6 +121,13 @@ function deleteFilter(
   }
 }
 
+function countBoundedCandidates(collection: Collection, filter: Document, batchLimit: number) {
+  return collection.countDocuments(filter, {
+    limit: batchLimit,
+    maxTimeMS: CANDIDATE_COUNT_LIMIT_MS,
+  });
+}
+
 export async function runRetention(
   opts: { dryRun?: boolean; collections?: string[]; compact?: boolean } = {}
 ): Promise<RetentionSummary> {
@@ -124,6 +138,8 @@ export async function runRetention(
   const gs = (await gameStateCollection<Document>(db).findOne({ _id: "current" as never })) as {
     currentTurn?: number;
     turn?: number;
+    iteration?: GameIteration;
+    isProcessing?: boolean;
   } | null;
   const currentTurn = gs?.currentTurn ?? gs?.turn ?? 0;
   const msPerTurn = (await loadTurnLengthMinutes(db)) * 60_000;
@@ -136,6 +152,7 @@ export async function runRetention(
   const results: CollectionResult[] = [];
   for (const policy of policies) {
     const cutoff = currentTurn - policy.windowTurns;
+    const { batchLimit } = policy;
     const res: CollectionResult = {
       collection: policy.collection,
       mode: policy.mode,
@@ -145,17 +162,34 @@ export async function runRetention(
       wouldArchive: 0,
       wouldDelete: 0,
       wouldKeep: 0,
+      ...(batchLimit ? { batchLimit } : {}),
     };
     try {
+      if (batchLimit && !dryRun && gs?.isProcessing) {
+        res.skipped = "turn-processing";
+        results.push(res);
+        continue;
+      }
+
       const col = db.collection(policy.collection);
-      const base = oldFilter(policy, cutoff, now, msPerTurn);
-      const matchCount = await col.countDocuments(base);
+      const base = batchLimit
+        ? await boundedHistoryFilter(db, policy.collection, cutoff, now, {
+            iteration: gs?.iteration,
+          })
+        : oldFilter(policy, cutoff, now, msPerTurn);
+      const matchCount = batchLimit
+        ? await countBoundedCandidates(col, base, batchLimit)
+        : await col.countDocuments(base);
       res.matchCount = matchCount;
 
       const guards = policy.guard ? await guardIds(db, policy) : [];
       const del = deleteFilter(policy, base, cutoff, guards);
       const wouldDelete =
-        policy.mode === RetentionMode.ARCHIVE_ONLY_NO_DELETE ? 0 : await col.countDocuments(del);
+        policy.mode === RetentionMode.ARCHIVE_DELETE
+          ? matchCount
+          : policy.mode === RetentionMode.ARCHIVE_ONLY_NO_DELETE
+            ? 0
+            : await col.countDocuments(del);
 
       // For downsample we archive the FULL old window (full granular preserved);
       // otherwise the archived set is exactly the deleted set.
@@ -170,18 +204,18 @@ export async function runRetention(
       res.wouldKeep = matchCount - wouldDelete;
       res.guardProtectedCount = policy.guard ? matchCount - wouldDelete : 0;
 
-      if (dryRun) {
+      if (dryRun || (batchLimit && matchCount === 0)) {
         results.push(res);
         continue;
       }
 
       if (!r2Enabled) {
-        res.error = "R2 not configured — refusing to delete without an archive";
+        res.error = "R2 not configured. Refusing to delete without an archive";
         results.push(res);
         continue;
       }
 
-      const stamp = new Date(now).toISOString().replace(/[:.]/g, "-");
+      const stamp = `${new Date(now).toISOString().replace(/[:.]/g, "-")}-${randomUUID()}`;
       const archiveSet =
         policy.mode === RetentionMode.DOWNSAMPLE ||
         policy.mode === RetentionMode.ARCHIVE_ONLY_NO_DELETE
@@ -204,7 +238,9 @@ export async function runRetention(
           const size = BSON.calculateObjectSize(snapshot) + 200;
           // A large document remains online rather than exceeding Mongo's command limit.
           if (size > 4_000_000) continue;
-          if (bytes + size > 4_000_000) await removeGroup();
+          if (group.length === ARCHIVE_DELETE_BATCH_SIZE || bytes + size > 4_000_000) {
+            await removeGroup();
+          }
           group.push(snapshot);
           bytes += size;
         }
@@ -217,6 +253,7 @@ export async function runRetention(
         filter: archiveSet,
         cutoff,
         stamp,
+        ...(batchLimit ? { maxRows: batchLimit } : {}),
         ...(policy.mode !== RetentionMode.ARCHIVE_ONLY_NO_DELETE
           ? { onArchivedBatch: removeArchived }
           : {}),
@@ -226,7 +263,7 @@ export async function runRetention(
 
       if (policy.mode !== RetentionMode.ARCHIVE_ONLY_NO_DELETE) {
         res.deletedCount = deletedCount;
-        if (opts.compact) {
+        if (opts.compact && !batchLimit) {
           await db.command({ compact: policy.collection }).catch(() => {});
           res.compacted = true;
         }

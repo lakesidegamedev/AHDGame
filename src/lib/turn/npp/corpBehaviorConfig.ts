@@ -3,16 +3,15 @@ import type { Corporation } from "@/lib/db/types";
 import {
   canUnlock,
   getTreeForType,
-  sumStrengthGrants,
-  techNodeCashCost,
-  type TechPlantBasis,
-  type TechTreeNode,
-} from "@/lib/constants/techTree";
+  getSectorTechEffectBreakdown,
+} from "@/lib/techTree/rules/selectors";
+import { sumStrengthGrants } from "@/lib/constants/techTree/effects";
+import { techNodeCashCost, type TechPlantBasis } from "@/lib/constants/techTree/costs";
+import type { TechTreeNode } from "@/lib/constants/techTree/nodes";
 import { resolveCorpLiquidCurrencyCode } from "@/lib/currency/corporationCapital";
 import type { TechUnlockLedgerInput } from "@/lib/corporations/techTree/techUnlockLedger";
 import { frontierResearchInc } from "@/lib/corporations/techTree/frontierResearch";
 import type { LegacyTechContext } from "@/lib/techTree/rules/legacyTech";
-import { getSectorTechEffectBreakdown } from "@/lib/techTree/rules/selectors";
 import { inputEfficiencyHeadroom } from "@/lib/techTree/rules/inputEfficiencyHeadroom";
 
 /**

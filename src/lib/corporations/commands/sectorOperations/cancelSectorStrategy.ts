@@ -9,7 +9,7 @@ import {
   resolveCorporation,
   requireCeoOrDirectingParent,
 } from "@/lib/api/corporations/resolveQuery";
-import type { SectorBuildOrder } from "@/lib/db/types";
+import type { SectorBuildOrder } from "@/lib/db/types/corporation";
 import type { CorporationType } from "@/lib/constants/corporations";
 import {
   capacityRescaleRatio,

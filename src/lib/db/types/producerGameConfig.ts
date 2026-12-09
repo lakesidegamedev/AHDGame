@@ -84,6 +84,23 @@ export interface ProducerGameConfig {
   /** First turn of the consumer-economy phase-in; absent = fully on while the stage is on. */
   producerConsumerEconomyStartTurn?: number;
 
+  /**
+   * Opt-in extraction intensity rebalance, deposit headroom uplift, and
+   * geology-scaled prospecting. `>= 1` phases in over 24 turns; `0` or absent = off.
+   */
+  producerExtractionRebalanceStage?: number;
+
+  /** First turn of the 24-turn extraction rebalance phase-in; stamped on activation. */
+  producerExtractionRebalanceStartTurn?: number;
+
+  /**
+   * Turn on which pre-rebalance extraction sectors were permanently rebased
+   * onto the proportional 100% capacity basis (ending the temporary
+   * `operatingRecipeRatio` supply cap). Absent until the 24-turn ramp finishes
+   * and the one-time rebase completes; cleared on reset.
+   */
+  producerExtractionCapacityRebasedTurn?: number;
+
   /** >= 1 splits multi-product plant joint costs by relative sales value instead of unit count. 0 or absent = off. */
   producerJointValueCostStage?: number;
 
@@ -104,6 +121,42 @@ export interface ProducerGameConfig {
 
   /** >= 1 (opt-in, off by default) settles whole purchases per household and commodity. */
   producerWholeUnitOrdersStage?: number;
+
+  /**
+   * >= 1 (opt-in, off by default) models public transit (`freight`) vs. private
+   * automobiles (`vehicles`) and highways: splits household mobility by transit
+   * vs. highway scores/laws, routes state transport budgets to local transit and
+   * road mixes (only while public purchases are minted, since state budgets hold
+   * no Treasury cash), and reallocates a slice of federal infrastructure without
+   * double-counting.
+   */
+  producerPublicTransitStage?: number;
+
+  /**
+   * Ultra-safe M4 milestone-plateau demand-scale ramp:
+   * - `0` or absent: OFF (hard kill switch, legacy rules unchanged).
+   * - `1`: MEASURE only (records per-country telemetry & tripwires, changes no demand or money).
+   * - `2`: ACTIVE (unifies plantShare, conserved household spending power from
+   *   `centralBanks.externalBroadMoney`, automatic household bank deposits,
+   *   capacity-backed fiscalScale, and tapering residual wideEconomy).
+   */
+  producerDemandScaleRampStage?: number;
+  /** Soft freeze kill switch: freezes demandScale flat & halts plateau unlocks while keeping cooling brakes armed. */
+  producerDemandScaleRampPaused?: boolean;
+  /** Maximum fraction of macro book GDP the ramp may reach (0.001..1.0; default 0.25). */
+  producerDemandScaleRampMax?: number;
+  /** Consecutive green stability turns required at each plateau before unlocking next (default 12). */
+  producerDemandScaleRampHoldTurns?: number;
+  /** Custom ascending GDP-share milestone plateaus (default `[0.01, 0.05, 0.1, 0.25]`). */
+  producerDemandScaleRampPlateaus?: number[];
+  /** When true (default), household spending-power top-ups transfer from externalBroadMoney (delta M2 = 0). */
+  producerDemandScaleRampConserveM2?: boolean;
+  /** Maximum per-turn relative rise of demandScale (0.005..0.25; default 0.035). */
+  producerDemandScaleRampMaxRise?: number;
+  /** Maximum lead premium above active capacity for capacityTarget (0..1.0; default 0.14). */
+  producerDemandScaleRampMaxLead?: number;
+  /** Optional glide blend toward active plateau ceiling (0..1.0; default 0). Supersedes maxLead only while brakeHeat === 0; snaps immediately back to capacityTarget on any brake heat or pause. */
+  producerDemandScaleRampGlideShare?: number;
 
   /**
    * Funded producer market: > 0 makes a seller mark its ask down as carried stock
@@ -388,8 +441,16 @@ export interface ProducerGameConfig {
    */
   producerShortageBuildFactor?: number;
 
-  /** Funded-turn price pace: largest per-turn move of a scarcity multiplier. Absent = 0.06. */
+  /** Funded-turn published price pace: largest per-turn move of published prices. Absent = 0.06. */
   producerPriceMaxMove?: number;
+
+  /**
+   * Funded-turn scarcity memory pace: largest per-turn move of the scarcity
+   * multiplier. Decoupled from `producerPriceMaxMove` so spot prices can react
+   * faster to shocks without ratcheting persistent scarcity memory as hard.
+   * Absent = falls back to `producerPriceMaxMove` (or 0.06).
+   */
+  producerScarcityMaxMove?: number;
 
   /** Funded-turn price ceiling: largest scarcity multiplier. Absent = 10. */
   producerPriceMaxMultiplier?: number;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
 import { summarizePlayerWhips } from "./playerWhipSummary";
-import type { BillWhip } from "@/lib/db/types";
+import type { BillWhip } from "@/lib/db/types/billWhip";
 
 describe("summarizePlayerWhips", () => {
   const chairId = new ObjectId();

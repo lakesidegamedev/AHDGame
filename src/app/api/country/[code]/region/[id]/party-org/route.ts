@@ -2,7 +2,9 @@ import { NextResponse } from "next/server";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { StatePartyOrg, PoliticalParty, State } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { getPartyHex } from "@/lib/utils/politics";
 import { getPartyIdString } from "@/lib/db/partyLookup";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -28,7 +30,10 @@ export async function GET(_request: Request, { params }: RouteParams) {
     const db = await getDb();
 
     // Verify state exists
-    const state = await statesCollection(db).findOne({ _id: stateId, countryId });
+    const state = await statesCollection(db).findOne(
+      { _id: stateId, countryId },
+      { projection: { name: 1 } }
+    );
     if (!state) {
       return errorResponse(404, "State not found");
     }
@@ -37,7 +42,10 @@ export async function GET(_request: Request, { params }: RouteParams) {
     // collisions. Exclude defunct (merged-away) parties — their tombstone is
     // retained for history but must not appear as an active org-building party.
     const parties = await politicalPartiesCollection(db)
-      .find({ countryId, isDefunct: { $ne: true } })
+      .find(
+        { countryId, isDefunct: { $ne: true } },
+        { projection: { sequentialId: 1, name: 1, abbreviation: 1, color: 1 } }
+      )
       .sort({ isDefault: -1, memberCount: -1, name: 1 })
       .toArray();
 

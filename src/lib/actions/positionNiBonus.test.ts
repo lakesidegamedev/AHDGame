@@ -3,7 +3,7 @@ import {
   partyChairNiBonus,
   resolveLeadershipActionBonus,
   resolvePositionNiBonus,
-} from "./positionNiBonus";
+} from "./positionNiBonus/rules";
 
 describe("resolvePositionNiBonus", () => {
   it("uses the Speaker tier instead of the ordinary House tier", () => {

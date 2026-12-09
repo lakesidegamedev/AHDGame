@@ -6,7 +6,7 @@ import { requireAdmin } from "@/lib/api/requireAdmin";
 import { parseJsonBody } from "@/lib/api/validate";
 import { createAdminLog } from "@/lib/adminLog";
 import { z } from "zod";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import { GRANTABLE_STAFF_ROLES } from "@/lib/staff/rules";
 import { planRevoke, staffRoleLabel } from "@/lib/staff/grantRules";
 import { usersCollection } from "@/lib/db/repositories/users";

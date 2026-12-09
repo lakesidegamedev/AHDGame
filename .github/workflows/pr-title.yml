@@ -4,7 +4,7 @@ name: PR Title
 # on a permanent branch. Husky commitlint only guards local commits, not the
 # squash title, so enforce Conventional Commits format on the title here.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, synchronize, reopened]
 
 permissions:

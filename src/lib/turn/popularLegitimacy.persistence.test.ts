@@ -21,7 +21,7 @@ import {
   MIN_POPULAR_LEGITIMACY,
 } from "@/lib/turn/popularLegitimacy";
 import { computePopularTurnDrift } from "@/lib/turn/popularLegitimacyTurn";
-import { CN_POPULAR_MOOD_PROFILE } from "@/lib/constants/popularMoodProfiles";
+import { CN_POPULAR_MOOD_PROFILE } from "@/lib/countries/cn/data/popularMoodProfiles";
 import type { CountryLeaderState } from "@/lib/db/types/countryLeaderState";
 
 function makeMockDb() {

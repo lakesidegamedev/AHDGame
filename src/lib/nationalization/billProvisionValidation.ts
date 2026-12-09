@@ -4,7 +4,7 @@ import type {
   NationalizeProvision,
   PrivatizeProvision,
   DesignateStrategicSectorProvision,
-} from "@/lib/db/types";
+} from "@/lib/db/types/legislation";
 import type { CountryId } from "@/lib/constants/countries";
 import { OPERATING_SECTOR_TYPES, type OperatingSectorType } from "@/lib/constants/corporations";
 import { CARVE_FRACTION_MIN, CARVE_FRACTION_MAX } from "./constants";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ElectionDisplay } from "@/lib/db/types";
+import type { ElectionDisplay } from "@/lib/db/types/display";
 import {
   buildOfficeSections,
   defaultOpenSections,

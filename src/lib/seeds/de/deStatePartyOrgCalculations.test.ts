@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
-import { calculateDEStatePartyOrgs } from "./deStatePartyOrgCalculations";
-import { deParties } from "./deParties";
-import { deRegions1953 } from "./deRegions1953";
-import { ddRegions1953 } from "../dd/ddRegions1953";
+import { calculateDEStatePartyOrgs } from "../../countries/de/data/deStatePartyOrgCalculations";
+import { deParties } from "../../countries/de/data/deParties";
+import { deRegions1953 } from "../../countries/de/data/deRegions1953";
+import { ddRegions1953 } from "../../countries/dd/data/ddRegions1953";
 
 let db: MockDb;
 

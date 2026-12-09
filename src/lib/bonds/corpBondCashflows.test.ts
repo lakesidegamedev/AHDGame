@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { Bond } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import {
   netPerTurnDebtServiceAnchor,

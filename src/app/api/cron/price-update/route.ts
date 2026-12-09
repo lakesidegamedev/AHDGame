@@ -4,6 +4,7 @@ import { logRequest } from "@/lib/api/requestLog";
 import { requireCron } from "@/lib/api/requireCron";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { applyPriceMultipliers } from "@/lib/corporations/applyPriceMultipliers";
+import { logger } from "@/lib/observability/logger";
 import { getProcessingLockState } from "@/lib/turn/processingLock";
 
 // GET /api/cron/price-update
@@ -28,21 +29,19 @@ export async function GET(req: Request) {
       if (!lockState.isStale) {
         return NextResponse.json({ skipped: true, message: "Turn in progress" });
       }
-      console.warn(
-        `[cron/price-update] Stale processing lock detected (lastTouch=${
-          lockState.lastTouch?.toISOString() ?? "none"
-        }); proceeding.`
-      );
+      logger.warn("cron/price-update", "Stale processing lock detected. Proceeding with refresh.", {
+        lastTouch: lockState.lastTouch?.toISOString() ?? null,
+      });
     }
 
     const { updated, pulseCount } = await applyPriceMultipliers();
 
     const durationMs = Date.now() - start;
     logRequest("GET", "/api/cron/price-update", 200, durationMs);
-    console.info("[cron/price-update] Updated prices", { updated, pulseCount, durationMs });
+    logger.info("cron/price-update", "Updated prices", { updated, pulseCount, durationMs });
     return NextResponse.json({ updated, pulseCount });
   } catch (error) {
-    console.error("[cron/price-update] Failed", {
+    logger.warn("cron/price-update", "Failed", {
       error: error instanceof Error ? error.message : String(error),
     });
     return handleRouteError(error);

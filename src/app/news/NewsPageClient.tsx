@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useEffect, useCallback, useRef, type ReactNode } from "react";
 import { NewsTab } from "@/components/news/NewsTab";
 import { NewsComposer } from "@/components/news/NewsComposer";
@@ -7,7 +8,7 @@ import { BannerAdComposer } from "@/components/news/BannerAdComposer";
 import BackButton from "@/components/BackButton";
 import { HeroImage } from "@/components/HeroImage";
 import type { SerializedPost } from "@/components/news/NewsPost";
-import type { NewsFeedType } from "@/lib/db/types";
+import type { NewsFeedType } from "@/lib/db/types/newsPost";
 import { useAuthMe } from "@/contexts/AuthDataContext";
 import { pillClass } from "@/components/ui/selectedState";
 
@@ -81,44 +82,52 @@ export function NewsPageClient({
             <div className="absolute inset-0 flex flex-col justify-between px-5 py-4 sm:px-6 sm:py-5">
               <div className="flex items-center justify-between gap-2">
                 <BackButton iconOnly fallbackLabel="Back" fallbackHref="/dashboard" />
-                {!userLoading && currentUser && !authorId && (
-                  <div className="flex flex-wrap justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setComposerMode("text");
-                        setComposerFeedType("article");
-                      }}
-                      className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-body font-semibold text-primary-foreground shadow-md ring-1 ring-primary/30 transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-black/40"
-                    >
-                      <svg
-                        className="h-4 w-4 shrink-0"
-                        fill="none"
-                        viewBox="0 0 24 24"
-                        stroke="currentColor"
-                        strokeWidth={2}
-                        aria-hidden
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Link
+                    href="/news/opinion"
+                    className="flex items-center gap-1.5 rounded-lg border border-white/30 bg-white/10 px-3 py-2 text-body font-semibold text-white shadow-md transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black/40"
+                  >
+                    Opinion desk
+                  </Link>
+                  {!userLoading && currentUser && !authorId && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setComposerMode("text");
+                          setComposerFeedType("article");
+                        }}
+                        className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-body font-semibold text-primary-foreground shadow-md ring-1 ring-primary/30 transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-black/40"
                       >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
-                        />
-                      </svg>
-                      Post news
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setComposerMode("text");
-                        setComposerFeedType("advertisement");
-                      }}
-                      className="flex items-center gap-1.5 rounded-lg border border-amber-400/50 bg-amber-500/15 px-3 py-2 text-body font-semibold text-amber-100 shadow-md transition-colors hover:bg-amber-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-black/40"
-                    >
-                      Place ad
-                    </button>
-                  </div>
-                )}
+                        <svg
+                          className="h-4 w-4 shrink-0"
+                          fill="none"
+                          viewBox="0 0 24 24"
+                          stroke="currentColor"
+                          strokeWidth={2}
+                          aria-hidden
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
+                          />
+                        </svg>
+                        Post news
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setComposerMode("text");
+                          setComposerFeedType("advertisement");
+                        }}
+                        className="flex items-center gap-1.5 rounded-lg border border-amber-400/50 bg-amber-500/15 px-3 py-2 text-body font-semibold text-amber-100 shadow-md transition-colors hover:bg-amber-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-black/40"
+                      >
+                        Place ad
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
 
               <div className="min-w-0">

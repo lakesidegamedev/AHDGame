@@ -1,3 +1,4 @@
+import { CORPORATION_PORTFOLIO_CHART_ROWS } from "@/lib/retention/rules/historyWindows";
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 import { loadCorporationFundPortfolio } from "@/lib/indexFunds/corporationPortfolio";
 import { NextResponse } from "next/server";
@@ -10,7 +11,7 @@ import {
   loadReservedPositionsPlacedBy,
   shouldRedactCorporationForViewer,
 } from "@/lib/corporations/reservedCorporateHoldings";
-import type { Shareholder } from "@/lib/db/types";
+import type { Shareholder } from "@/lib/db/types/corporation";
 import { BOND_UNIT_FACE_VALUE, BOND_MATURITY_LABELS } from "@/lib/db/types/bond";
 import type { BondMaturityTurns } from "@/lib/db/types/bond";
 import { perTurnCouponPayment } from "@/lib/constants/bonds";
@@ -342,7 +343,7 @@ export async function GET(request: Request, { params }: RouteParams) {
     const historyDescending = await corporationPortfolioHistoryCollection(db)
       .find({ corporationId: corporation._id })
       .sort({ turn: -1 })
-      .limit(500)
+      .limit(CORPORATION_PORTFOLIO_CHART_ROWS)
       .project({
         _id: 0,
         turn: 1,

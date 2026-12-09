@@ -4,12 +4,10 @@ import { requireAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { findPartyBySequentialId } from "@/lib/db/partyLookup";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { State } from "@/lib/db/types";
-import {
-  buildPartyDisciplineAnalytics,
-  buildPartySlateAnalytics,
-  buildStatePartyOrgAnalytics,
-} from "@/lib/partyAnalytics";
+import type { State } from "@/lib/db/types/state";
+import { buildPartyDisciplineAnalytics } from "@/lib/partyAnalytics/discipline";
+import { buildPartySlateAnalytics } from "@/lib/partyAnalytics/slate";
+import { buildStatePartyOrgAnalytics } from "@/lib/partyAnalytics/org";
 import { regionPartyUrl } from "@/lib/urls";
 import { statesCollection } from "@/lib/db/repositories/states";
 
@@ -32,7 +30,7 @@ export async function GET(
 
     const db = await getDb();
     const [state, party] = await Promise.all([
-      statesCollection(db).findOne({ _id: id, countryId }),
+      statesCollection(db).findOne({ _id: id, countryId }, { projection: { _id: 1, name: 1 } }),
       findPartyBySequentialId(db, partyId, countryId),
     ]);
 

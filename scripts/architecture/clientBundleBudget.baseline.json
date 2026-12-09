@@ -1,0 +1,4 @@
+{
+  "note": "Pinned direct client imports of large JSON and database repositories. Remove entries when the imports are resolved.",
+  "staticLeaks": []
+}

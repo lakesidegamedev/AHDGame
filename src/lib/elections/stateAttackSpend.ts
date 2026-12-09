@@ -11,7 +11,8 @@ import {
   type MoneyFlowStepRef,
 } from "@/lib/db/nonAtomicMoneyFlow";
 import { runWithOptionalTransaction } from "@/lib/db/runWithOptionalTransaction";
-import type { Campaign, PrimaryStateAction } from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
+import type { PrimaryStateAction } from "@/lib/db/types/primaryStateAction";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { campaignsCollection } from "@/lib/db/repositories/campaigns";
 import { primaryStateActionsCollection } from "@/lib/db/repositories/primaryStateActions";

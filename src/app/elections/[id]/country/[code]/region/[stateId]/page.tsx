@@ -18,7 +18,7 @@ import { useGameEvents, useGameTurnStatus } from "@/hooks/useGameEvents";
 import { useAuthMe } from "@/contexts/AuthDataContext";
 import { DEFAULT_CYCLE_ANCHOR_CONTEXT } from "@/lib/elections/cycleAnchorContext";
 import { UK_REGION_NAMES, RU_REGION_NAMES } from "@/lib/constants/states";
-import { US_STATE_AND_DC_NAMES } from "@/lib/constants/usStateNames";
+import { US_STATE_AND_DC_NAMES } from "@/lib/countries/us/data/usStateNames";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 
 interface Election {
@@ -138,15 +138,15 @@ function VoteDonut({
   const r = 60;
   const innerR = 38;
 
-  let cumAngle = -Math.PI / 2;
-  const slices = candidates.map(([cid, votes]) => {
+  let startAngle = -Math.PI / 2;
+  const slices = [];
+  for (const [cid, votes] of candidates) {
     const frac = totalVotes > 0 ? votes / totalVotes : 0;
     const angle = frac * 2 * Math.PI;
-    const start = cumAngle;
-    // eslint-disable-next-line react-hooks/immutability
-    cumAngle += angle;
-    return { cid, votes, frac, startAngle: start, endAngle: cumAngle };
-  });
+    const endAngle = startAngle + angle;
+    slices.push({ cid, votes, frac, startAngle, endAngle });
+    startAngle = endAngle;
+  }
 
   function arcPath(startAngle: number, endAngle: number, outerR: number, innerR: number) {
     const x1 = cx + outerR * Math.cos(startAngle);

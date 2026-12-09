@@ -4,6 +4,8 @@ import {
   COST_PLUS_MIN_UTILISATION,
   costPlusAsk,
   costPlusUnitCosts,
+  fundedReceiptUnitCostByCommodity,
+  hasFundedCostPlusReceipt,
   inputBasketCostIndex,
   recordCostPlusBasis,
 } from "./rules";
@@ -313,6 +315,61 @@ describe("cost-plus unit cost and ask", () => {
     ).toEqual({ ask: 3000, basis: "cost", capped: true });
   });
 
+  it("never caps a cost-plus ask below actual unit cost when the market ceiling is depressed", () => {
+    const ask = costPlusAsk({
+      unitCost: 6187,
+      markup: 0.05,
+      marketUnitPrice: 2918,
+      ceilingUnitPrice: 4444,
+    });
+    expect(ask.ask).toBeCloseTo(6187 * 1.05, 6);
+    expect(ask).toMatchObject({ basis: "cost", capped: false });
+  });
+
+  it("includes minorInputPremium and extraFixedCost in costPlusUnitCosts", () => {
+    const costs = costPlusUnitCosts({
+      receipt: {
+        capacityUnits: 100,
+        inputsConsumed: 200,
+        minorInputPremium: 50,
+        labourPaid: 100,
+        otherOperatingPaid: 50,
+        products: [{ commodity: "freight", book: "state:CA_ON", producedUnits: 10 }],
+      },
+      extraFixedCost: 100,
+      outputs: [
+        {
+          commodity: "freight",
+          book: "state:CA_ON",
+          unitsPerOutput: 1,
+          referenceUnitPrice: 30,
+        },
+      ],
+    });
+    // (200 + 50 + 100 + 50 + 100) / 10 = 50
+    expect(costs["freight|state:CA_ON"]).toBeCloseTo(50, 6);
+  });
+
+  it("matches country-booked freight and construction receipts against state-scoped plan outputs", () => {
+    const costs = costPlusUnitCosts({
+      receipt: {
+        capacityUnits: 100,
+        inputsConsumed: 400,
+        labourPaid: 100,
+        products: [{ commodity: "freight", book: "country:CA", producedUnits: 10 }],
+      },
+      outputs: [
+        {
+          commodity: "freight",
+          book: "state:CA_ON",
+          unitsPerOutput: 1,
+          referenceUnitPrice: 30,
+        },
+      ],
+    });
+    expect(costs["freight|state:CA_ON"]).toBeCloseTo(50, 6);
+  });
+
   it("asks the market price without a cost history", () => {
     expect(
       costPlusAsk({
@@ -322,5 +379,41 @@ describe("cost-plus unit cost and ask", () => {
         ceilingUnitPrice: 3000,
       })
     ).toEqual({ ask: 2000, basis: "market", capped: false });
+  });
+
+  it("recognizes funded receipts with positive output and operating cost as cost-plus ready", () => {
+    expect(hasFundedCostPlusReceipt(null)).toBe(false);
+    expect(hasFundedCostPlusReceipt({ producedUnits: 0, inputsConsumed: 500 })).toBe(false);
+    expect(hasFundedCostPlusReceipt({ producedUnits: 100, inputsConsumed: 0, labourPaid: 0 })).toBe(
+      false
+    );
+    expect(
+      hasFundedCostPlusReceipt({
+        producedUnits: 100,
+        inputsConsumed: 500,
+        labourPaid: 200,
+      })
+    ).toBe(true);
+  });
+
+  it("derives per-commodity unit costs from funded receipts even while in market mode", () => {
+    const costs = fundedReceiptUnitCostByCommodity(
+      {
+        inputsConsumed: 3000,
+        labourPaid: 1000,
+        products: [
+          { commodity: "freight", book: "country:US", producedUnits: 10, askingUnitPrice: 100 },
+          {
+            commodity: "consulting_services",
+            book: "country:US",
+            producedUnits: 1,
+            askingUnitPrice: 1000,
+          },
+        ],
+      },
+      { "freight|country:US": 100, "consulting_services|country:US": 1000 }
+    );
+    expect(costs.get("freight")).toBeCloseTo(200, 6);
+    expect(costs.get("consulting_services")).toBeCloseTo(2000, 6);
   });
 });

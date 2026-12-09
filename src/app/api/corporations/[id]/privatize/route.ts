@@ -54,7 +54,10 @@ export async function POST(_request: Request, { params }: RouteParams) {
     const ceoCheck = requireCeo(corporation, auth.user);
     if (ceoCheck) return ceoCheck;
 
-    const character = await charactersCollection(db).findOne({ _id: corporation.ceoId });
+    const character = await charactersCollection(db).findOne(
+      { _id: corporation.ceoId },
+      { projection: { _id: 1, countryId: 1 } }
+    );
     if (!character) {
       return errorResponse(404, "CEO character not found");
     }
@@ -125,7 +128,10 @@ export async function GET(_request: Request, { params }: RouteParams) {
     const ceoCheck = requireCeo(corporation, auth.user);
     if (ceoCheck) return ceoCheck;
 
-    const character = await charactersCollection(db).findOne({ _id: corporation.ceoId });
+    const character = await charactersCollection(db).findOne(
+      { _id: corporation.ceoId },
+      { projection: { countryId: 1, cashOnHand: 1, "currencyBalances.personal": 1 } }
+    );
     if (!character) return errorResponse(404, "CEO character not found");
 
     const ceoShares =

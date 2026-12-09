@@ -2,6 +2,7 @@
 
 import { quoteOrganizationBatch } from "@/lib/parties/rules/repeatedOrganization";
 import { useState } from "react";
+import { useFormatter, useTranslations } from "next-intl";
 import { regionPartyApiUrl } from "@/lib/urls";
 import { useToast } from "@/contexts/ToastContext";
 import { Tooltip } from "@/components/ui";
@@ -99,6 +100,8 @@ export function BuildOrgPanel({
   effectiveCap = STATE_PS_CAP_DEFAULT,
 }: BuildOrgPanelProps) {
   const { showToast } = useToast();
+  const translate = useTranslations("parties.buildOrganization");
+  const format = useFormatter();
   const [busy, setBusy] = useState(false);
   const [count, setCount] = useState(1);
   const [bumpKey, setBumpKey] = useState(0);
@@ -119,6 +122,10 @@ export function BuildOrgPanel({
   const { preview, loading: previewLoading } = useActionPreview<BuildOrgPreview>(
     `${apiUrl}/build-org/preview`,
     { enabled: true, refetchKey: bumpKey }
+  );
+  const { preview: statePreview } = useActionPreview<BuildOrgPreview>(
+    `${apiUrl}/build-org/preview?psPool=state`,
+    { enabled: !!eligibleScopes?.state && !!eligibleScopes?.national, refetchKey: bumpKey }
   );
 
   const handleClick = async (psPool?: "state" | "national") => {
@@ -163,7 +170,12 @@ export function BuildOrgPanel({
   // click above the remaining reserve while the base check still passes.
   // Before the preview resolves, fall back to the base cost so the buttons
   // do not all disable on a slow network.
-  const nextPsCost = preview?.ok === true ? preview.effectiveCost : BUILD_ORG_BASE_PS_COST;
+  const nextPsCost =
+    preview?.ok === true
+      ? preview.effectiveCost
+      : statePreview?.ok === true
+        ? statePreview.effectiveCost
+        : BUILD_ORG_BASE_PS_COST;
   const insufficientPs = !paysFromNationalPool && ps < nextPsCost;
   const noPresence = !hasPresence;
 
@@ -181,7 +193,7 @@ export function BuildOrgPanel({
   const headerCapLabel = paysFromNationalPool ? null : String(effectiveCap);
   const headerPoolLabel = paysFromNationalPool ? "National party PS" : "State party PS";
   const headerPoolTooltip = paysFromNationalPool
-    ? "The national party's Political Strength (PS). Building organization from a national officer role spends this reserve, not the state party's."
+    ? translate(eligibleScopes?.state ? "nationalPoolWithState" : "nationalPoolDefault")
     : "This state party's Political Strength (PS), out of its maximum. Building organization spends it (or the national party's PS if you hold a national role).";
 
   /**
@@ -297,6 +309,22 @@ export function BuildOrgPanel({
         buttonAnim={buttonAnim}
         onSpend={handleClick}
       />
+      {eligibleScopes?.state && eligibleScopes?.national && statePreview && (
+        <p className="text-body-sm text-muted">
+          {statePreview.ok && statePreview.cashPrice != null
+            ? translate("stateQuote", {
+                strength: statePreview.effectiveCost,
+                cash: format.number(Math.round(statePreview.cashPrice), {
+                  style: "currency",
+                  currency: currencyCode,
+                  maximumFractionDigits: 0,
+                }),
+              })
+            : statePreview.ok
+              ? translate("stateQuoteUnavailable")
+              : translate("stateQuoteError", { error: statePreview.message })}
+        </p>
+      )}
     </div>
   );
 

@@ -5,7 +5,7 @@ import { computeDissolutionSectorSalvageAnchor } from "@/lib/corporations/dissol
 import { sumSectorBookValueAnchor } from "@/lib/corporations/sectorProfitBasis";
 import { loadWorldEraUnitScale } from "@/lib/currency/gdpAnchorRate";
 import { DISSOLUTION_SECTOR_SALVAGE_FRACTION } from "@/lib/constants/corporations";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 
 const CORP_ID = new ObjectId();
 

@@ -7,14 +7,14 @@
  */
 import { describe, expect, it } from "vitest";
 import { isPartyValidForPreset } from "@/lib/seeds/ensureDefaultParties";
-import { huParties } from "@/lib/seeds/hu/huParties";
-import { roParties } from "@/lib/seeds/ro/roParties";
-import { deParties } from "@/lib/seeds/de/deParties";
+import { huParties } from "@/lib/countries/hu/data/huParties";
+import { roParties } from "@/lib/countries/ro/data/roParties";
+import { deParties } from "@/lib/countries/de/data/deParties";
 import { jpParties } from "@/lib/countries/jp/data/jpParties";
-import { esParties } from "@/lib/seeds/es/esParties";
-import { trParties } from "@/lib/seeds/tr/trParties";
-import { seParties } from "@/lib/seeds/se/seParties";
-import { brParties } from "@/lib/seeds/br/brParties";
+import { esParties } from "@/lib/countries/es/data/esParties";
+import { trParties } from "@/lib/countries/tr/data/trParties";
+import { seParties } from "@/lib/countries/se/data/seParties";
+import { brParties } from "@/lib/countries/br/data/brParties";
 import { getCountryConfig } from "@/lib/constants/countries";
 import type { PartySeed } from "@/lib/seeds/reference/politicalParties";
 

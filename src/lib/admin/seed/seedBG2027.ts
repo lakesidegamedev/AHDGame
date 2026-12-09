@@ -1,5 +1,7 @@
 import { ObjectId, type Db } from "mongodb";
-import type { PoliticalParty, State, StatePartyOrg } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
 import { getNextSequentialId } from "@/lib/db/sequentialId";
 import { resolveSeedPartyTier } from "@/lib/seeds/defaultPartyTiers";

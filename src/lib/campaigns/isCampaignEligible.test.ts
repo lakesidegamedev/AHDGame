@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import { isCampaignEligibleElection } from "./isCampaignEligible";
 
 describe("isCampaignEligibleElection: presidential only", () => {

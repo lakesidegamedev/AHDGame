@@ -16,7 +16,8 @@ import { errorResponse } from "@/lib/api/errors";
 
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
-import { fetchEnrichedCandidates, initElectionVoteTally } from "@/lib/elections/engine";
+import { fetchEnrichedCandidates } from "@/lib/elections/engine/candidateEnrichment";
+import { initElectionVoteTally } from "@/lib/elections/engine/tallyInitialization";
 import { initPresidentVoteTally } from "@/lib/elections/presidential/presidentialElectionEngine";
 import {
   calcPrimaryScore,
@@ -32,7 +33,8 @@ import {
   hasUnfinishedUsNominations,
 } from "@/lib/countries/us/usPresidentialNomination";
 import { recoverUsNominationWindows } from "@/lib/countries/us/usNominationRecovery";
-import type { ElectionCandidate, Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { ElectionCandidate } from "@/lib/db/types/election";
 import { ObjectId } from "mongodb";
 import { parseSeatId } from "@/lib/seats/seatId";
 import { getGameTime } from "@/lib/time/gameTime";

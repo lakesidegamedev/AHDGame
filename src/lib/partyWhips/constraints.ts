@@ -4,13 +4,10 @@ import {
   getSubNationalLegislatureKey,
   type CountryId,
 } from "@/lib/constants/countries";
-import type {
-  BillWhip,
-  CabinetNomination,
-  ConfidenceVote,
-  CongressLeader,
-  WhipIssuerRole,
-} from "@/lib/db/types";
+import type { BillWhip, WhipIssuerRole } from "@/lib/db/types/billWhip";
+import type { CabinetNomination } from "@/lib/db/types/cabinet";
+import type { CongressLeader } from "@/lib/db/types/leadership";
+import type { ConfidenceVote } from "@/lib/db/types/parliamentaryGovernment";
 import { congressLeadersCollection } from "@/lib/db/repositories/congressLeaders";
 
 export type WhipChamber = BillWhip["chamber"];

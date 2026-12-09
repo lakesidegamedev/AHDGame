@@ -923,12 +923,26 @@ describe("commodity cost-push is a rate, not a level", () => {
     expect(breakdown.commodity).toBeCloseTo(3.0, 6);
   });
 
-  it("clamps a collapsing basket to -1.5pp", () => {
+  it("clamps a collapsing basket to -2.0pp without breaking the deflation guardrail", () => {
     const { breakdown } = calculateInflationWithBreakdown({
       ...base,
       commodityPressure: -0.9,
     });
-    expect(breakdown.commodity).toBeCloseTo(-1.5, 6);
+    expect(breakdown.commodity).toBeCloseTo(-2.0, 6);
+
+    // Even a severe -40%/yr commodity crash combined with recession settles
+    // cleanly above the -2.0% deflation floor at neutral prime rate.
+    let rate = 2.0;
+    for (let i = 0; i < 48; i++) {
+      rate = calculateInflation({
+        ...base,
+        unemployment: 8.5,
+        gdpGrowth: -1.5,
+        commodityPressure: -0.4,
+        previousInflation: rate,
+      });
+    }
+    expect(rate).toBeGreaterThan(-1.5);
   });
 
   it("lets CPI settle at target once commodity prices stop moving", () => {

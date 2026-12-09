@@ -85,6 +85,7 @@ describe("GET /api/country/[code]/central-bank/savings", () => {
     const data = await res.json();
 
     expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toContain("no-store");
     expect(data.savingsHistory).toHaveLength(500);
     expect(data.savingsHistory[0].turn).toBe(101);
     expect(data.savingsHistory[data.savingsHistory.length - 1].turn).toBe(600);

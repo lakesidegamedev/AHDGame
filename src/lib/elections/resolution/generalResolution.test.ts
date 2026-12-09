@@ -11,7 +11,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
 import { resolveOneGeneralElection } from "./generalResolution";
 import type { Db } from "mongodb";
-import type { Election, ElectionVoteTally, ElectionCandidate, NPP } from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import type { NPPContext } from "@/lib/turn/npp/context";
 import { createNotifications } from "@/lib/notifications";
@@ -38,7 +40,7 @@ vi.mock("@/lib/elections/resolution/electionSpawning", () => ({
   spawnHouseElection: vi.fn().mockResolvedValue(undefined),
   spawnCommonsElection: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("@/lib/turn/partyOrg", () => ({
+vi.mock("@/lib/turn/partyOrg/presence", () => ({
   updatePartyPresence: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@/lib/achievements", () => ({
@@ -49,7 +51,7 @@ vi.mock("@/lib/achievements/triggers", () => ({
   checkElectionWinAchievements: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock("@/lib/turn/ruConvocation", () => ({
+vi.mock("@/lib/countries/ru/ruConvocation", () => ({
   handleRuConvocationReset: vi.fn().mockResolvedValue(undefined),
 }));
 
@@ -1937,7 +1939,7 @@ describe("resolveOneGeneralElection", () => {
     });
     db.collectionMocks.elections!.countDocuments.mockResolvedValue(0);
     await resolveBulgarianElection(db as unknown as Db, election, tally, CURRENT_TURN, NOW);
-    const { handleRuConvocationReset } = await import("@/lib/turn/ruConvocation");
+    const { handleRuConvocationReset } = await import("@/lib/countries/ru/ruConvocation");
     expect(handleRuConvocationReset).toHaveBeenCalledWith(db, 4, NOW, electionType);
     expect(db.collectionMocks.elections!.countDocuments).toHaveBeenCalledWith(
       expect.objectContaining({

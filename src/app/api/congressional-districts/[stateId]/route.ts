@@ -5,7 +5,10 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
 import { getGameState } from "@/lib/gameState";
 import { buildDistrictSquareViews } from "@/lib/redistricting/districtSquareResponse";
-import type { CongressionalDistrict, Character, NPP, PoliticalParty } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { CongressionalDistrict } from "@/lib/db/types/congressionalDistrict";
+import type { NPP } from "@/lib/db/types/npp";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { usCongressionalGeometryDirectory } from "@/lib/countries/us/congressionalGeometry";
 
 /**
@@ -63,14 +66,14 @@ export async function GET(_req: Request, { params }: { params: Promise<{ stateId
       const holderNames: Record<string, string> = {};
       if (holderIds.length > 0) {
         const chars = (await charactersCollection(db)
-          .find({ _id: { $in: holderIds } })
+          .find({ _id: { $in: holderIds } }, { projection: { _id: 1, name: 1 } })
           .toArray()) as Character[];
         for (const c of chars) holderNames[String(c._id)] = c.name;
       }
       // NPP holders live in a separate collection, keyed by holderNppId.
       if (holderNppIds.length > 0) {
         const npps = (await nppsCollection(db)
-          .find({ _id: { $in: holderNppIds } })
+          .find({ _id: { $in: holderNppIds } }, { projection: { _id: 1, name: 1 } })
           .toArray()) as NPP[];
         for (const n of npps) holderNames[String(n._id)] = n.name;
       }

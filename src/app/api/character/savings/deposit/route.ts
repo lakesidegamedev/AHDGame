@@ -147,7 +147,10 @@ export async function POST(request: Request) {
         }
 
         const turn = await getCurrentTurn(db);
-        const after = await charactersCollection(db).findOne({ _id: character._id });
+        const after = await charactersCollection(db).findOne(
+          { _id: character._id },
+          { projection: { countryId: 1, savingsOnHand: 1, currencyBalances: 1 } }
+        );
         if (!after) throw new Error("Savings owner disappeared before the command receipt");
         {
           await insertSavingsLedgerEntry(db, {

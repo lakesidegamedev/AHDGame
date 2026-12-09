@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 /**
  * Czechoslovakia regions (1979; Husák "normalization") — four regions: Prague
  * plus the three historic lands (Bohemia and Moravia — together the Czech

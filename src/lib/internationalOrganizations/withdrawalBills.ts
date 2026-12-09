@@ -6,7 +6,8 @@ import {
   getOrganizationLegislationCollection,
   getOrganizationMembershipsCollection,
 } from "@/lib/db/collections";
-import type { Bill, BillInternationalAction, OrganizationLegislation } from "@/lib/db/types";
+import type { OrganizationLegislation } from "@/lib/db/types/internationalOrganization";
+import type { Bill, BillInternationalAction } from "@/lib/db/types/legislation";
 import { recordOrgHistoryEvent } from "@/lib/internationalOrganizations/service";
 import { recordOrganizationWithdrawal } from "@/lib/internationalOrganizations/withdrawalTombstone";
 import { fireFtaRescissionSentiment } from "@/lib/tariffs/tariffEffects";

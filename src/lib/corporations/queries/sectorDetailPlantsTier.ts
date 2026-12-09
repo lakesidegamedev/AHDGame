@@ -1,13 +1,10 @@
 /** The plants-tier panels of the sector detail view. */
-import type {
-  Corporation,
-  CorporateSector,
-  GameConfig,
-  State,
-  CommodityPrice,
-  Character,
-  GameState,
-} from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { CommodityPrice } from "@/lib/db/types/commodityPrice";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { State } from "@/lib/db/types/state";
 import type { CountryId } from "@/lib/constants/countries";
 import {
   type StateMetricValues,
@@ -32,10 +29,19 @@ import {
 } from "@/lib/corporations/marketShare";
 import { isStrategyBuildSite } from "@/lib/corporations/sectorLocation";
 import { buildMarketContext } from "@/lib/market/marketContext";
-import { supportsCostPlusPricing, validCostPlusBasis } from "@/lib/market/costPlusPricing/rules";
+import {
+  hasFundedCostPlusReceipt,
+  supportsCostPlusPricing,
+  validCostPlusBasis,
+} from "@/lib/market/costPlusPricing/rules";
+import { isStorable } from "@/lib/market/inventory";
 import { resolveCountryPrimeRate } from "@/lib/corporations/sectorGrowthCost";
 import { NEUTRAL_STAT } from "@/lib/stats/statsConstants";
-import { getSectorTechEffects, getStrategyAvailability } from "@/lib/constants/techTree";
+import { getSectorTechEffects } from "@/lib/techTree/rules/selectors";
+import {
+  getStrategyAvailability,
+  type StrategyAvailabilityWorld,
+} from "@/lib/constants/techTree/strategyAvailability";
 import { upkeptDominanceShield } from "@/lib/corporations/strengthUpkeep";
 import { loadReachableBooks, bookFor } from "@/lib/trade/queries/loadReachableBooks";
 import { sectorDemandGapUnits } from "@/lib/market/sectorDemandGap";
@@ -80,11 +86,8 @@ import { loadInvestmentBondReference } from "@/lib/corporations/investment/bondR
 import type { Db, Document, WithId } from "mongodb";
 import type { CommodityPriceAttribution } from "@/lib/market/priceAttribution";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import type {
-  LegacyTechContext,
-  StrategyAvailabilityWorld,
-  TechCorpView,
-} from "@/lib/constants/techTree";
+import type { LegacyTechContext } from "@/lib/techTree/rules/legacyTech";
+import type { TechCorpView } from "@/lib/constants/techTree/selectorsTables";
 import type { EffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
 import type { StateMetricMarginContribution } from "@/lib/corporations/stateMetricMarginTypes";
 import type { OwnershipMarginTerms } from "@/lib/nationalization/ownershipMarginTerms";
@@ -485,13 +488,18 @@ export async function buildSectorDetailPlantsTier({
       glideMode: governorConfig?.marketGovernorGlideMode,
       glideFloor: governorConfig?.marketGovernorGlideFloor,
     });
+    const isFundedWorld =
+      typeof governorConfig?.producerMarketLiveFromTurn === "number" &&
+      currentTurn >= governorConfig.producerMarketLiveFromTurn;
     if (
       pricing &&
-      governorConfig?.explicitPlantCostsEnabled === true &&
+      (governorConfig?.explicitPlantCostsEnabled === true || isFundedWorld) &&
       supportsCostPlusPricing(sector.sectorType)
     ) {
       pricing.costPlusEnabled = true;
-      pricing.costPlusReady = validCostPlusBasis(sector.costPlusCostBasis);
+      pricing.costPlusReady =
+        validCostPlusBasis(sector.costPlusCostBasis) ||
+        hasFundedCostPlusReceipt(sector.producerSettlement);
       pricing.pricingMode = sector.pricingMode === "costPlus" ? "costPlus" : "market";
     }
     const primeRate = await resolveCountryPrimeRate(db, sectorCountryId);
@@ -962,6 +970,9 @@ export async function buildSectorDetailPlantsTier({
       depositBound:
         sectorType === "extraction" &&
         Object.values(thisSectorMultipliers).some((m) => typeof m === "number" && m < 0.999),
+      hasStorableOutput: Object.entries(effectiveSupply).some(
+        ([commodity, rate]) => (rate ?? 0) > 0 && isStorable(commodity as CommodityType)
+      ),
     });
     plants.buildQuote.runningBillsAnchor = runFlows.bills;
     plants.buildQuote.runRevenueAnchor = runFlows.revenue;

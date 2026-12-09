@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import type { CorpSnapshot } from "@/lib/turn/corporation/types";
 import {
   processSoeOperations,

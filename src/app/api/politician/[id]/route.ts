@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { NPP, State, PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { charactersCollection } from "@/lib/db/repositories/characters";
@@ -43,21 +43,46 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     const db = await getDb();
     const objectId = new ObjectId(id);
 
-    const character = await charactersCollection(db).findOne({ _id: objectId });
+    const character = await charactersCollection(db).findOne(
+      { _id: objectId },
+      {
+        projection: {
+          _id: 1,
+          name: 1,
+          avatarUrl: 1,
+          party: 1,
+          homeState: 1,
+          countryId: 1,
+          currentOffice: 1,
+          politicalInfluence: 1,
+          nationalInfluence: 1,
+          favorability: 1,
+          infamy: 1,
+          policies: 1,
+          bio: 1,
+        },
+      }
+    );
     if (character) {
-      const homeState = await statesCollection(db).findOne({
-        _id: character.homeState,
-        countryId: character.countryId,
-      });
+      const homeState = await statesCollection(db).findOne(
+        {
+          _id: character.homeState,
+          countryId: character.countryId,
+        },
+        { projection: { name: 1 } }
+      );
       let party: PoliticalParty | null = null;
       if (character.party && character.party !== "independent") {
         const partySeqId = parseInt(character.party, 10);
         const charCountry = character.countryId ?? "US";
         if (!isNaN(partySeqId)) {
-          party = await politicalPartiesCollection(db).findOne({
-            sequentialId: partySeqId,
-            countryId: charCountry,
-          });
+          party = await politicalPartiesCollection(db).findOne(
+            {
+              sequentialId: partySeqId,
+              countryId: charCountry,
+            },
+            { projection: { name: 1 } }
+          );
         }
       }
       return NextResponse.json({
@@ -80,21 +105,43 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       } satisfies PoliticianProfileData);
     }
 
-    const npp = await nppsCollection(db).findOne({ _id: objectId });
+    const npp = await nppsCollection(db).findOne(
+      { _id: objectId },
+      {
+        projection: {
+          _id: 1,
+          name: 1,
+          avatarUrl: 1,
+          party: 1,
+          homeState: 1,
+          countryId: 1,
+          currentOffice: 1,
+          politicalInfluence: 1,
+          favorability: 1,
+          policies: 1,
+        },
+      }
+    );
     if (npp) {
-      const homeState = await statesCollection(db).findOne({
-        _id: npp.homeState,
-        countryId: npp.countryId,
-      });
+      const homeState = await statesCollection(db).findOne(
+        {
+          _id: npp.homeState,
+          countryId: npp.countryId,
+        },
+        { projection: { name: 1 } }
+      );
       let party: PoliticalParty | null = null;
       if (npp.party && npp.party !== "independent") {
         const partySeqId = parseInt(npp.party, 10);
         const nppCountry = npp.countryId ?? "US";
         if (!isNaN(partySeqId)) {
-          party = await politicalPartiesCollection(db).findOne({
-            sequentialId: partySeqId,
-            countryId: nppCountry,
-          });
+          party = await politicalPartiesCollection(db).findOne(
+            {
+              sequentialId: partySeqId,
+              countryId: nppCountry,
+            },
+            { projection: { name: 1 } }
+          );
         }
       }
       return NextResponse.json({

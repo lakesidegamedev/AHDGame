@@ -11,7 +11,7 @@
  * riverine towns. Income tiers are era-neutral.
  */
 
-import type { BRRegionLayer1 } from "@/lib/seeds/br/brRegionCensusData";
+import type { BRRegionLayer1 } from "@/lib/countries/br/data/brRegionCensusData";
 
 export const brRegionCensusData1953: Record<string, BRRegionLayer1> = {
   // Norte — Amazon river towns; sparse; near-zero formal economy.

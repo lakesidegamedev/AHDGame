@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getNationalPartyTransferTargets } from "./transferTargets";
+import { getNationalPartyTransferTargets } from "@/lib/countries/ie/data/transferTargets";
 import { COUNTRY_CONFIGS } from "./countries";
 
 describe("getNationalPartyTransferTargets", () => {

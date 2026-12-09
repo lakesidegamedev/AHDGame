@@ -16,7 +16,13 @@ import {
   runCorporationProducerMarket,
   type ProducerWalletScope,
 } from "./producerMarketPhase";
-import { planFundedClose, readProducerOpeningTurn } from "./fundedProducerTurn";
+import {
+  planFundedClose,
+  readProducerOpeningTurn,
+  runFundedProducerTurn,
+} from "./fundedProducerTurn";
+import * as demandBuilder from "./producerTurnDemand";
+import * as backgroundTraders from "./backgroundTraders";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 
@@ -479,5 +485,172 @@ describe("store with leftover output stock", () => {
     const after = memory.collection("corporateSectors").docs[0];
     expect((after.producerInventory as { outputStock: unknown[] }).outputStock).toEqual([]);
     expect((after.producerSettlement as { turn: number }).turn).toBe(1);
+  });
+});
+
+describe("captive supplier coalesced zero-sales streak and decommissioning", () => {
+  it("resets stale zero-sales streaks and skips decommissioning grants when internal deliveries clear output", async () => {
+    const turn = 60;
+    const { memory, corp, scopes, household, operating, db } = world(turn);
+    corp.ceoType = "character";
+    const mine = {
+      _id: new ObjectId(),
+      corporationId: corp._id,
+      countryId: "US",
+      stateId: "US_WY",
+      sectorType: "extraction" as const,
+      capitalStock: (10 * TURNS_PER_DAY) / (1 - CAPITAL_DEPRECIATION_PER_TURN),
+      capacityBookAnchor: 100,
+      buildQueue: [],
+      producerZeroSalesTurns: 20,
+      producerCapacity: { worldEpoch: "world", turn: turn - 1 },
+      producerInventory: { worldEpoch: "world", turn: turn - 1, inputStock: [], outputStock: [] },
+      producerQuotes: { coal: { kind: "manual" as const, unitPrice: 2 } },
+      producerSettlement: {
+        worldEpoch: "world",
+        turn: turn - 1,
+        activeUnits: 10,
+        producedUnits: 10,
+        offeredUnits: 10,
+        soldUnits: 0,
+        revenue: 0,
+        inputsConsumed: 0,
+        products: [{ commodity: "coal", internalDeliveredUnits: 10 }],
+      },
+    };
+    const mill = {
+      _id: new ObjectId(),
+      corporationId: corp._id,
+      countryId: "US",
+      stateId: "US_IN",
+      sectorType: "manufacturing" as const,
+      capitalStock: (10 * TURNS_PER_DAY) / (1 - CAPITAL_DEPRECIATION_PER_TURN),
+      capacityBookAnchor: 100,
+      buildQueue: [],
+      producerCapacity: { worldEpoch: "world", turn: turn - 1 },
+      producerInventory: { worldEpoch: "world", turn: turn - 1, inputStock: [], outputStock: [] },
+      producerQuotes: { steel: { kind: "manual" as const, unitPrice: 5 } },
+    };
+    memory.collection("corporations").docs.splice(0, 1, {
+      ...corp,
+      producerPayables: { worldEpoch: "world", turn: turn - 1, claims: [] },
+    });
+    memory.collection("corporateSectors").docs.splice(0, 1, mine, mill);
+    memory.collection(PRODUCER_ACCOUNTS).docs.splice(0, 1, {
+      _id: household,
+      worldEpoch: "world",
+      ...scopes[0],
+      cash: 500,
+    });
+    const markets: Parameters<typeof prepareProducerSector>[0]["markets"] = new Map([
+      ["coal", { book: "world", referenceUnitPrice: 2, maximumInputUnitPrice: 3 }],
+      ["steel", { book: "world", referenceUnitPrice: 5, maximumInputUnitPrice: 6 }],
+    ]);
+    const preparedSectors = [
+      prepareProducerSector({
+        worldEpoch: "world",
+        turn,
+        sector: { ...mine },
+        recipe: { supply: { coal: 1 }, demand: {}, eraUnitScale: 1 },
+        markets,
+        outputMultiplier: 1,
+        operatingRecipeRatio: 1,
+        recessionCapacityFactor: 1,
+        labourCost: 2,
+        otherOperatingCost: 1,
+        labourRecipientAccountId: household,
+        operatingRecipientAccountId: operating,
+      }),
+      prepareProducerSector({
+        worldEpoch: "world",
+        turn,
+        sector: { ...mill },
+        recipe: { supply: { steel: 1 }, demand: { coal: 1 }, eraUnitScale: 1 },
+        markets,
+        outputMultiplier: 1,
+        operatingRecipeRatio: 1,
+        recessionCapacityFactor: 1,
+        labourCost: 2,
+        otherOperatingCost: 1,
+        labourRecipientAccountId: household,
+        operatingRecipientAccountId: operating,
+      }),
+    ];
+    const traderSpy = vi
+      .spyOn(backgroundTraders, "loadBackgroundTraders")
+      .mockResolvedValue({ traders: [], warnings: [] });
+    const demandSpy = vi.spyOn(demandBuilder, "buildProducerTurnDemand").mockResolvedValue({
+      preparedSectors,
+      walletScopes: scopes,
+      funding: [{ countryId: "US", fundingLocal: 100 }],
+      investmentFunding: [],
+      skippedSectors: [],
+      planSector: new Map([
+        [String(mine._id), String(mine._id)],
+        [String(mill._id), String(mill._id)],
+      ]),
+      publicBuyerOrders: [],
+      investmentBuyerOrders: [],
+      backgroundOrders: [],
+      backgroundOffers: [],
+      wideEconomyOrders: [],
+      householdTransfers: [],
+      households: [
+        {
+          accountId: household,
+          spendFraction: 1,
+          products: [{ commodity: "steel", book: "world", maximumUnitPrice: 5, weight: 1 }],
+        },
+      ],
+      ownerKindByCompany: new Map([[String(corp._id), "player"]]),
+      firstWalletByCorp: new Map([
+        [String(corp._id), { sectorId: String(mine._id), wallet: household }],
+      ]),
+      householdForPayee: new Map([[operating, household]]),
+      planCountry: new Map([
+        [String(mine._id), "US"],
+        [String(mill._id), "US"],
+      ]),
+      headcountBySectorId: new Map([
+        [String(mine._id), { desiredWorkers: 10, workers: 10 }],
+        [String(mill._id), { desiredWorkers: 10, workers: 10 }],
+      ]),
+      householdSource: null,
+    } as unknown as Awaited<ReturnType<typeof demandBuilder.buildProducerTurnDemand>>);
+    try {
+      await runFundedProducerTurn(db, {
+        turn,
+        worldEpoch: "world",
+        firstFundedTurn: 1,
+        lookups: {
+          corporations: [
+            { ...corp, producerPayables: { worldEpoch: "world", turn: turn - 1, claims: [] } },
+          ],
+          sectorsByCorp: new Map([[String(corp._id), [mine, mill]]]),
+          exchangeRatesByCurrency: new Map([["USD", RATE]]),
+          federalBudgets: [{ _id: new ObjectId(), countryId: "US", currencyCode: "USD" }],
+        },
+        env: {
+          ownSitesFirst: true,
+          captiveDeliveryStage: 1,
+          idleRetireStage: 1,
+        },
+        seedHouseholds: false,
+      } as unknown as Parameters<typeof runFundedProducerTurn>[1]);
+    } finally {
+      demandSpy.mockRestore();
+      traderSpy.mockRestore();
+    }
+    const mineAfter = memory
+      .collection("corporateSectors")
+      .docs.find((d) => String(d._id) === String(mine._id)) as Record<string, unknown>;
+    const settlement = mineAfter.producerSettlement as {
+      soldUnits: number;
+      products: { internalDeliveredUnits: number }[];
+    };
+    expect(settlement.soldUnits).toBe(0);
+    expect(settlement.products[0].internalDeliveredUnits).toBeGreaterThan(0);
+    expect(mineAfter.producerZeroSalesTurns).toBe(0);
+    expect(mineAfter.lastDecommission).toBeUndefined();
   });
 });

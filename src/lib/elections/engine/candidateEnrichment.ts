@@ -6,7 +6,10 @@ import { combinedAds } from "@/lib/campaignTargeting/rules";
 
 import { ObjectId, type Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { Character, ElectionCandidate, NPP, PoliticalParty } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { ElectionCandidate } from "@/lib/db/types/election";
+import type { NPP } from "@/lib/db/types/npp";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { CountryState } from "@/lib/db/types/countryState";
 import { type CountryId, type CountryConfig } from "@/lib/constants/countries";
 import { resolveRegimeMultiplier } from "@/lib/turn/onePartyConstraints";
@@ -51,6 +54,32 @@ export interface EnrichmentParty {
   socialPosition: number;
   chairId?: ObjectId | null;
   regimeStatus?: PoliticalParty["regimeStatus"];
+}
+
+const ENRICHMENT_PARTY_PROJECTION = {
+  sequentialId: 1,
+  countryId: 1,
+  abbreviation: 1,
+  economicPosition: 1,
+  socialPosition: 1,
+  chairId: 1,
+  regimeStatus: 1,
+} as const;
+
+/** Load the party table once for every country sharing a vote sweep. */
+export async function preloadEnrichmentParties(
+  db: Db,
+  countryIds: readonly CountryId[]
+): Promise<Map<string, Promise<EnrichmentParty[]>>> {
+  if (countryIds.length === 0) return new Map();
+  const parties = await politicalPartiesCollection<EnrichmentParty>(db)
+    .find({ countryId: { $in: countryIds } }, { projection: ENRICHMENT_PARTY_PROJECTION })
+    .toArray();
+  const byCountry = new Map<string, EnrichmentParty[]>(countryIds.map((id) => [id, []]));
+  for (const party of parties) {
+    if (party.countryId) byCountry.get(party.countryId)?.push(party);
+  }
+  return new Map([...byCountry].map(([id, rows]) => [id, Promise.resolve(rows)]));
 }
 
 export interface CandidateEnrichmentPreload {
@@ -114,15 +143,35 @@ export async function loadCandidateEnrichmentPreload(
         .map((candidate) => [candidate.characterId.toString(), candidate.characterId])
     ).values(),
   ];
+  const positionProjection = {
+    "policies.economic": 1,
+    "policies.social": 1,
+    homeState: 1,
+    favorability: 1,
+    politicalInfluence: 1,
+    bucketApprovals: 1,
+  } as const;
   const [characters, npps, statePartyChairRows, endorsements] = await Promise.all([
     characterIds.length
       ? charactersCollection(db)
-          .find({ _id: { $in: characterIds } })
+          .find(
+            { _id: { $in: characterIds } },
+            {
+              projection: {
+                ...positionProjection,
+                userId: 1,
+                targetedAds: 1,
+                nationalInfluence: 1,
+                partyInfluence: 1,
+                infamy: 1,
+              },
+            }
+          )
           .toArray()
       : Promise.resolve([]),
     nppIds.length
       ? nppsCollection(db)
-          .find({ _id: { $in: nppIds } }, { projection: { "policies.domainPositions": 0 } })
+          .find({ _id: { $in: nppIds } }, { projection: positionProjection })
           .toArray()
       : Promise.resolve([]),
     preloadedStatePartyChairRows
@@ -138,7 +187,8 @@ export async function loadCandidateEnrichmentPreload(
             buildActiveVisibleNppEndorsementFilter({
               electionId: { $in: electionIds },
               candidateId: { $in: candidateTargetIds },
-            })
+            }),
+            { projection: { electionId: 1, candidateId: 1 } }
           )
           .toArray()
       : Promise.resolve([]),
@@ -164,7 +214,7 @@ export async function loadCandidateEnrichmentPreload(
  */
 async function loadEnrichmentParties(db: Db, countryId?: CountryId): Promise<EnrichmentParty[]> {
   return politicalPartiesCollection<EnrichmentParty>(db)
-    .find(countryId ? { countryId } : {})
+    .find(countryId ? { countryId } : {}, { projection: ENRICHMENT_PARTY_PROJECTION })
     .toArray();
 }
 

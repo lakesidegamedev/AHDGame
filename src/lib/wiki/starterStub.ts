@@ -1,7 +1,7 @@
 import { unstable_cache } from "next/cache";
 import type { Filter } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { WikiPage } from "@/lib/db/types";
+import type { WikiPage } from "@/lib/db/types/wikiPage";
 import { playerWikiStarter, partyWikiStarter, corporationWikiStarter } from "./playerPages";
 import { wikiPagesCollection } from "@/lib/db/repositories/wikiPages";
 

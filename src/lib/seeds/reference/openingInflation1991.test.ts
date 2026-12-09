@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "mongodb";
 import { ALL_COUNTRY_IDS } from "@/lib/constants/countries";
-import type { FederalBudget } from "@/lib/db/types";
+import type { FederalBudget } from "@/lib/db/types/budget";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { calculateCountryInflation, MAX_INFLATION, MIN_INFLATION } from "@/lib/budget/inflation";
 import { applyPerTurnGrowthToFederalBases } from "@/lib/budget/revenue";

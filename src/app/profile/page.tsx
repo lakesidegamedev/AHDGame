@@ -27,20 +27,18 @@ import { resolveGameYear } from "@/lib/era/era";
 import { fundraiseYieldLocal, makeFundsFormatter, quoteCampaignAction } from "@/lib/actions";
 import { resolveStartingCountryId } from "@/lib/utils/profileDemographics";
 import type { CountryId } from "@/lib/constants/countries";
-import type {
-  Character,
-  State,
-  PoliticalParty,
-  StatePartyOrg,
-  GameConfig,
-  User,
-  ImperialCharacter,
-  GameState,
-  ExchangeRate,
-  CongressLeader,
-  SupremeCourtSeat,
-  ElectedOfficial,
-} from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { ImperialCharacter } from "@/lib/db/types/imperialCharacter";
+import type { CongressLeader } from "@/lib/db/types/leadership";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { SupremeCourtSeat } from "@/lib/db/types/scotus";
+import type { State } from "@/lib/db/types/state";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
+import type { User } from "@/lib/db/types/user";
 import { getAuthUser } from "@/lib/auth";
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
 import { gameDateAnchorFromState } from "@/lib/utils/gameDate";
@@ -65,7 +63,7 @@ import {
   computeTurnGain,
   computeBonusActions,
   loadLeadershipBonusOptions,
-} from "@/lib/parties/influenceQueries";
+} from "@/lib/turn/partyInfluenceTurn";
 import { PolicyDemographicsCard } from "./components/PolicyDemographicsCard";
 import { CharacterStatsPanel } from "./components/CharacterStatsPanel";
 import type { CompassMarker } from "@/components/PoliticalCompass";
@@ -122,7 +120,7 @@ import { getNationalNpiOrdinalRank } from "@/lib/character/nationalNpiOrdinalRan
 import { getFinancialData } from "@/lib/character/financialData";
 import { unionContributionIncomePerTurn } from "@/lib/unions/unionContributionIncome";
 import { ACTION_HOARDING_THRESHOLD } from "@/lib/actions/recommendationsConstants";
-import { isPatreonActive } from "@/lib/db/types";
+import { isPatreonActive } from "@/lib/db/types/patreon";
 import { resolveMemberSince } from "@/lib/character/memberSince";
 import { isAdditionalCharacter } from "@/lib/character/additionalCharacter";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";

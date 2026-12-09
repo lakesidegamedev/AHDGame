@@ -5,7 +5,8 @@ import { useTranslations } from "next-intl";
 import { Tooltip } from "@/components/ui";
 import { formatBankMoney, formatRatePercent } from "@/components/banking/formatBankMoney";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
-import { assessCapital, borrowingsFromCharter } from "@/lib/banking/capitalAdequacy";
+import { assessCapital } from "@/lib/banking/rules/capitalAdequacy";
+import { borrowingsFromCharter } from "@/lib/banking/rules/balanceSheet";
 import { Segmented } from "@/components/corporation/dense/DenseKit";
 import { BankPanel } from "../components/BankSection";
 import type { BankTab, ConsolePayload, ShowToast } from "../types";
@@ -123,7 +124,10 @@ function EarningsBreakdown({
   const sovereignCouponIncome = charter.lastBankingSovereignCouponIncome ?? 0;
   const treasuryRealizedGain = charter.lastBankingTreasuryRealizedGain ?? 0;
   const fees = charter.lastBankingLoanOriginationFees ?? 0;
+  const namedFees = charter.lastBankingNamedLoanOriginationFees ?? 0;
+  const householdFees = Math.max(0, fees - namedFees);
   const underwritingFees = charter.lastBankingUnderwritingFees ?? 0;
+  const showUnderwritingRow = charter.type !== "retail" || underwritingFees > 0;
   const ibPaid = charter.lastBankingInterbankInterestPaid ?? 0;
   const ibReceived = charter.lastBankingInterbankInterestReceived ?? 0;
   const facility = charter.lastBankingFacilityInterest ?? 0;
@@ -207,20 +211,26 @@ function EarningsBreakdown({
           />
           <EarningsRow
             label={t("originationFees")}
-            detail={t("originationFeesDetail", {
-              lifetime: formatBankMoney(charter.loanOriginationFeesLifetime ?? 0, currency),
-            })}
+            detail={
+              namedFees > 0
+                ? `named ${formatBankMoney(namedFees, currency)}, household ${formatBankMoney(householdFees, currency)}; all loans since charter ${formatBankMoney(charter.loanOriginationFeesLifetime ?? 0, currency)}`
+                : t("originationFeesDetail", {
+                    lifetime: formatBankMoney(charter.loanOriginationFeesLifetime ?? 0, currency),
+                  })
+            }
             value={formatBankMoney(fees, currency)}
             tooltip={t("originationFeesTooltip")}
             aboutLabel={t("about", { label: t("originationFees") })}
           />
-          <EarningsRow
-            label="Underwriting fees"
-            detail="Funded IPO and corporate bond placements"
-            value={formatBankMoney(underwritingFees, currency)}
-            tooltip="Fees are counted only for proceeds funded by completed market fills."
-            aboutLabel="Underwriting fees"
-          />
+          {showUnderwritingRow && (
+            <EarningsRow
+              label="Underwriting fees"
+              detail="Funded IPO and corporate bond placements"
+              value={formatBankMoney(underwritingFees, currency)}
+              tooltip="Fees are counted only for proceeds funded by completed market fills."
+              aboutLabel="Underwriting fees"
+            />
+          )}
           <EarningsRow
             label="Bottom line"
             detail={t("feeBottomLine")}
@@ -350,8 +360,74 @@ export function ActiveCharterPanel({
   ];
 
   if (!canMutate) {
+    const namedLoansTotal = data.loans
+      .filter(
+        (loan) => loan.borrowerType !== "npcBulk" && ["current", "arrears"].includes(loan.status)
+      )
+      .reduce((sum, loan) => sum + loan.outstanding, 0);
+    const householdLoansTotal = data.householdBook?.total ?? 0;
     return (
       <div className="space-y-4">
+        <HealthCard data={data} />
+        <BankPanel kind="monitor" title="Bank position">
+          <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-6">
+            <StatCell
+              label="Bank cash"
+              value={formatBankMoney(charter.cashReserves, charter.currency)}
+              sub={
+                depositTaking
+                  ? `required ${formatBankMoney(charter.requiredReserves, charter.currency)}`
+                  : "no reserve floor"
+              }
+            />
+            <StatCell
+              label="Deposits"
+              value={formatBankMoney(charter.totalDeposits, charter.currency)}
+              sub={
+                depositTaking && data.rates
+                  ? `pays ${formatRatePercent(data.rates.depositRatePercent)}`
+                  : "non-deposit charter"
+              }
+            />
+            <StatCell
+              label="Loan book"
+              value={formatBankMoney(charter.totalLoans, charter.currency)}
+              sub={
+                data.rates
+                  ? `charges ${formatRatePercent(data.rates.lendingRatePercent)}`
+                  : undefined
+              }
+            />
+            <StatCell
+              label="Loan mix"
+              value={formatBankMoney(namedLoansTotal, charter.currency)}
+              sub={`named · household ${formatBankMoney(householdLoansTotal, charter.currency)}`}
+            />
+            <StatCell
+              label="Capital ratio"
+              value={
+                charter.capitalRatio != null ? `${(charter.capitalRatio * 100).toFixed(1)}%` : "—"
+              }
+              sub={charter.capitalStanding ?? "adequate"}
+              tone={
+                charter.capitalStanding === "undercapitalized"
+                  ? "text-error"
+                  : charter.capitalStanding === "stressed"
+                    ? "text-warning"
+                    : "text-success"
+              }
+            />
+            <StatCell
+              label="Book equity"
+              value={
+                charter.bookEquity != null
+                  ? formatBankMoney(charter.bookEquity, charter.currency)
+                  : "—"
+              }
+              sub={`posted ${formatBankMoney(charter.postedCapital, charter.currency)}`}
+            />
+          </div>
+        </BankPanel>
         {!data.privateBankingEnabled ? (
           <p className="text-body-sm text-muted">
             Banking is paused, so this bank cannot accept new deposits or loans.
@@ -620,6 +696,7 @@ export function ActiveCharterPanel({
             totalLoans={charter.totalLoans}
             propBookMarkValue={charter.propBookMarkValue}
             borrowings={borrowingsFromCharter(charter)}
+            autoUpstreamPercent={charter.autoUpstreamPercent ?? 0}
             canMutate={canMutate}
             onChanged={onChanged}
             showToast={showToast}

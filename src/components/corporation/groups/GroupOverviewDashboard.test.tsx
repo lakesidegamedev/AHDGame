@@ -64,12 +64,36 @@ describe("Group overview dashboard", () => {
   });
   it("changes the real history window with the range buttons", () => {
     mount();
-    const table = screen.getByRole("table", { hidden: true });
+    const table = screen.getByRole("table", { name: "Revenue trend", hidden: true });
     expect(within(table).getAllByRole("row", { hidden: true })).toHaveLength(25);
-    fireEvent.click(screen.getByRole("button", { name: "12 turns" }));
+    fireEvent.click(screen.getByRole("radio", { name: "12 turns" }));
     expect(within(table).getAllByRole("row", { hidden: true })).toHaveLength(13);
-    fireEvent.click(screen.getByRole("button", { name: "48 turns" }));
+    fireEvent.click(screen.getByRole("radio", { name: "48 turns" }));
     expect(within(table).getAllByRole("row", { hidden: true })).toHaveLength(49);
+  });
+  it("shows unformalized controlled subsidiaries with a Formalize action and restructuring buttons for owners", () => {
+    const value = structuredClone(data);
+    value.canManage = true;
+    value.members[1].isFormalized = false;
+    value.members[1].parentControl = { corporationId: "a", votingPercent: 55.2 };
+    const onFormalize = vi.fn();
+    const onOpenModal = vi.fn();
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+        <GroupOverviewDashboard
+          data={value}
+          sheet={sheet}
+          onFormalize={onFormalize}
+          onOpenModal={onOpenModal}
+        />
+      </NextIntlClientProvider>
+    );
+    expect(screen.getByText("Unformalized")).toBeTruthy();
+    const childRow = screen.getByRole("link", { name: "Child" }).closest("tr")!;
+    fireEvent.click(within(childRow).getByRole("button", { name: "Formalize" }));
+    expect(onFormalize).toHaveBeenCalledWith("b");
+    fireEvent.click(within(childRow).getByRole("button", { name: "Merge" }));
+    expect(onOpenModal).toHaveBeenCalledWith({ kind: "merge", fromId: "b" });
   });
   it("preserves privacy and does not derive missing private totals by subtraction", () => {
     const value = structuredClone(data);
@@ -87,5 +111,44 @@ describe("Group overview dashboard", () => {
     changed.members.pop();
     mount(data, changed);
     expect(screen.queryByText("A1000")).toBeNull();
+  });
+  it("shows Speed up and Cancel actions on active mergers and renders merge cooldowns on the roster", () => {
+    const value = structuredClone(data);
+    value.canManage = true;
+    value.members[1].mergeCooldownLeft = 30;
+    value.pendingTransitions = [
+      {
+        id: "merge-1",
+        kind: "merge",
+        fromCorpId: "b",
+        toCorpId: "a",
+        fromName: "Child",
+        toName: "Parent",
+        dealMode: "wholly_owned",
+        twoBanks: false,
+        startedTurn: 98,
+        endsTurn: 122,
+        totalTurns: 24,
+        baseTurns: 24,
+        baseIntegrationFeeAnchor: 10_000_000,
+        speedupFeeAnchor: 0,
+        marginPenaltyPts: -10,
+        upfrontFeeAnchor: 10_000_000,
+        buyoutPaidAnchor: 0,
+        advisoryPerTurnAnchor: 333_333,
+        advisorySchedules: [{ startTurn: 99, endTurn: 122, perTurnAnchor: 333_333 }],
+      },
+    ];
+    const onOpenModal = vi.fn();
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+        <GroupOverviewDashboard data={value} sheet={sheet} onOpenModal={onOpenModal} />
+      </NextIntlClientProvider>
+    );
+    expect(screen.getByText(/merge cooldown \(30t\)/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Speed up" }));
+    expect(onOpenModal).toHaveBeenCalledWith({ kind: "expedite_merge", transitionId: "merge-1" });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onOpenModal).toHaveBeenCalledWith({ kind: "cancel_merge", transitionId: "merge-1" });
   });
 });

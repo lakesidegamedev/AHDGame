@@ -3,7 +3,7 @@ import { getDb } from "@/lib/mongodb";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { shareHistoryQuerySchema } from "@/lib/api/schemas/shareHistory";
 import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
-import type { ShareTradeHistory } from "@/lib/db/types";
+import type { ShareTradeHistory } from "@/lib/db/types/shareTradeHistory";
 import { shareTradeHistoryCollection } from "@/lib/db/repositories/shareTradeHistory";
 
 interface RouteParams {

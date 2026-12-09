@@ -65,6 +65,25 @@ function fakeDb() {
           rows(name).push(inserted);
           return { insertedId: inserted._id };
         },
+        async bulkWrite(
+          ops: Array<{
+            updateOne: {
+              filter: Record<string, unknown>;
+              update: { $set?: Record<string, unknown> };
+              upsert?: boolean;
+            };
+          }>
+        ) {
+          for (const { updateOne } of ops) {
+            let row = rows(name).find((candidate) => matches(candidate, updateOne.filter));
+            if (!row && updateOne.upsert) {
+              row = { ...updateOne.filter };
+              rows(name).push(row);
+            }
+            if (row) Object.assign(row, updateOne.update.$set ?? {});
+          }
+          return { modifiedCount: ops.length };
+        },
         async updateOne(
           query: Record<string, unknown>,
           update: { $set?: Record<string, unknown> },
@@ -92,6 +111,7 @@ describe("living-conflict turn integration", () => {
     const { db, stores } = fakeDb();
     const first = await processLivingConflictsTurn(db, 97, 1955);
     expect(first.eventsOpened).toBe(1);
+    expect(first.vietnam).toMatchObject({ hasOpened: true, level: 1, warTurns: 0 });
 
     const crisis = stores.get("crises")?.[0] as unknown as Crisis;
     expect(crisis.livingConflictEventId).toBe("vietnam:advisors:97:advisors_entry");

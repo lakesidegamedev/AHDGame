@@ -4,7 +4,7 @@
  * flow through `CommitteeProposal.positionShift`, not through amendments.
  */
 
-import type { PartyCharterPlatform } from "@/lib/db/types";
+import type { PartyCharterPlatform } from "@/lib/db/types/partyCharter";
 
 /** Lower bound for any platform axis. */
 export const PLATFORM_AXIS_MIN = -60 as const;

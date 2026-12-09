@@ -6,7 +6,7 @@ import bcrypt from "bcryptjs";
 import { verifyAuth } from "@/lib/auth";
 import { credentialSessionIsCurrent } from "@/lib/auth/credentialSession";
 import { isPlaceholderEmail } from "@/lib/auth/placeholderEmail";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
@@ -18,6 +18,7 @@ import { createEmailChange } from "@/lib/emailChange";
 import { sendEmail } from "@/lib/email";
 import { renderBrandedEmail } from "@/lib/emailTemplate";
 import { usersCollection } from "@/lib/db/repositories/users";
+import { runtimeConfig } from "@/lib/config/runtime";
 
 /** Per-account mail limit: 3 links per hour, so the route cannot be used to spam an inbox. */
 const SEND_LIMITS = { maxRequests: 3, windowMs: 60 * 60 * 1000 };
@@ -97,7 +98,7 @@ export async function POST(request: Request) {
     if (!sendLimit.ok) return rateLimitResponse(sendLimit.retryAfter);
 
     const { rawToken } = await createEmailChange(user._id, user.email, newEmail);
-    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://ahousedividedgame.com";
+    const baseUrl = runtimeConfig.publicBaseUrlOrDefault();
     const url = `${baseUrl}/confirm-email?token=${rawToken}`;
     const { html, text } = confirmEmailContent(url, baseUrl);
     const result = await sendEmail({

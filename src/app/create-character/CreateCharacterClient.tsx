@@ -17,7 +17,7 @@ import {
 import { useRouter } from "next/navigation";
 
 import { partiesApiUrl } from "@/lib/urls";
-import { JP_REGIONS } from "@/lib/constants/japan";
+import { JP_REGIONS } from "@/lib/countries/jp/data/jpRegionDirectory";
 
 import { formatLocalAmountFull } from "@/lib/utils/formatters";
 import {
@@ -28,7 +28,7 @@ import {
   type WealthLevel,
 } from "@/lib/constants/characterWealth";
 import { nearestParty, type CompassPoint } from "@/lib/registration/alignment";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 import type { PartyOption, CountryCreationInfo } from "../register/components/registerTypes";
 

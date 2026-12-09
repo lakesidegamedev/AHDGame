@@ -6,7 +6,11 @@ import { PartyRegimeBadge } from "@/components/parties/PartyRegimeBadge";
 import { getMessageStyle } from "@/lib/utils/formatters";
 import { partyApiUrl } from "@/lib/urls";
 import { getPartyRoleLabel } from "@/lib/parties/partyRoleLabels";
-import type { CommitteeData, PartyData, PartyMember } from "./types";
+import type {
+  CommitteeData,
+  PartyData,
+  PartyMember,
+} from "../../../../../../lib/parties/dto/partyView";
 import { UPLOAD_IMAGE_HINTS } from "@/lib/constants/uploadImageHints";
 import { normalizeDiscordInviteUrl } from "@/lib/discord/invite";
 import { PARTY_PURGE_ENABLED, PURGE_COOLDOWN_TURNS } from "@/lib/constants/partyActions";

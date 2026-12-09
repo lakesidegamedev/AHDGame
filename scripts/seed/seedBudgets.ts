@@ -4,7 +4,8 @@ import {
   generateCountryOwnedSeedData,
   generateStateBudgets,
 } from "../seeds/budgets";
-import type { Corporation, CorporateSector, Counter } from "../../src/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
+import type { Counter } from "@/lib/db/types/counter";
 import type { FederalBudget, StateBudget } from "../../src/lib/db/types/budget";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 

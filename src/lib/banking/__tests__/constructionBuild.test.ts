@@ -283,6 +283,25 @@ describe("reserved construction funding", () => {
     });
   });
 
+  it("uses the admission already acquired by batch publication", async () => {
+    const { memory, bank } = reservedWorld();
+    const db: Db = memory as never;
+    const sectorDoc = memory.collection("corporateSectors").docs[0] as {
+      constructionFinancing: { admissionToken?: string };
+    };
+    sectorDoc.constructionFinancing.admissionToken = "batch-token";
+    const request = { db, enabled: true, sectorId, bank, borrower };
+    expect(await settleReservedConstruction(request)).toEqual({
+      ok: false,
+      error: "Construction cash admission is disabled or closing",
+    });
+    expect(
+      await settleReservedConstruction({ ...request, admissionAlreadyAcquired: true })
+    ).toEqual({
+      ok: true,
+    });
+  });
+
   it("returns a delivered contribution if the bank fails before its debit", async () => {
     const { memory, bank } = reservedWorld();
     const db = memory as unknown as Db;

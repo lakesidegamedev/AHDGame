@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildOwnFreightCapacity, buildOwnMarketSupply, buildOwnRoutes } from "./ownRoutes";
+import { buildOwnFreightCapacity, buildOwnMarketSupply, buildOwnRoutes } from "./rules/ownRoutes";
 import type { CommodityType } from "@/lib/constants/commodities";
 import {
   resolveSupplyPolicies,

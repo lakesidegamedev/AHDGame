@@ -5,7 +5,8 @@
  */
 import { createHmac, randomUUID } from "node:crypto";
 import type { AnyBulkWriteOperation, Db, Document } from "mongodb";
-import type { PatreonTier, User } from "@/lib/db/types";
+import type { PatreonTier } from "@/lib/db/types/patreon";
+import type { User } from "@/lib/db/types/user";
 import { listPatreonMembers, type PatreonMemberRecord } from "@/lib/patreon/members";
 import {
   applyPatreonStatus,

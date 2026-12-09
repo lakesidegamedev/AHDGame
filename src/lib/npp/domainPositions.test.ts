@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { LegislationType } from "@/lib/db/types";
+import type { LegislationType } from "@/lib/db/types/legislation";
 import { deriveDomainPositions, deriveDomainStance } from "./domainPositions";
 
 function makeType(overrides: Partial<LegislationType> = {}): LegislationType {

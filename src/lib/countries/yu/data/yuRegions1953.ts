@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 /** Yugoslavia 1953 — Tito's independent path. Pop ~16.9M; GDP in millions of dinar.
  *  Uniquely, Tito abandoned Soviet-style collectivization in 1953, returning land to

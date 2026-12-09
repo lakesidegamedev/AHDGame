@@ -1,6 +1,6 @@
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { getCountryClientConfig } from "@/lib/constants/countryClientConfig";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 
 /**
  * Term snapshot for anyone who can run for the executive. Player characters

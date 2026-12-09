@@ -10,7 +10,7 @@
  * multinational-inflated), and the **160-seat** Dáil distribution from the 2020
  * election. `stateSenateSeats` (Seanad, 60) is structural.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const ieRegions2023: State[] = [
   {

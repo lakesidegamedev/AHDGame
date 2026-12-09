@@ -8,6 +8,14 @@ import type { Document } from "mongodb";
 export async function seedCabinetIndexes(db: Db, log: (msg: string) => void) {
   log("Cabinet indexes:");
 
+  await ensureIndex(
+    db,
+    "cabinetDirectives",
+    { countryId: 1, positionId: 1, memberId: 1, status: 1, createdAt: -1 },
+    { name: "cabinetDirectives_office_status" },
+    log
+  );
+
   // Departed heads of government and their legacies: read per country, newest first.
   await ensureIndex(
     db,

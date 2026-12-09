@@ -2,7 +2,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import type { NPPDisplaySimple } from "../StatePageTabsTypes";
 import { NPPsList } from "./NPPsList";
 

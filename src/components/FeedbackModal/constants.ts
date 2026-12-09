@@ -1,4 +1,4 @@
-import type { SuggestionCategory, SuggestionGameSystem } from "@/lib/db/types";
+import type { SuggestionCategory, SuggestionGameSystem } from "@/lib/db/types/suggestion";
 
 export const inputBase =
   "w-full rounded-lg border border-card-border bg-background px-4 py-2.5 text-body placeholder:text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors duration-150";

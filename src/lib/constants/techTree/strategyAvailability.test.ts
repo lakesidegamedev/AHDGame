@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { getStrategyAvailability } from "./strategyAvailability";
 import { sectorNodeId } from "./nodes";
-import type { TechCorpView } from "./selectors";
+import type { TechCorpView } from "./selectorsTables";
 import { getStrategy } from "../sectorStrategies";
 
 const baseCorp: TechCorpView = { type: "energy", unlockedTechNodeIds: [] };

@@ -1,6 +1,6 @@
 import { ObjectId, type Db } from "mongodb";
 import { describe, expect, it } from "vitest";
-import type { CampaignFieldOffice } from "@/lib/db/types";
+import type { CampaignFieldOffice } from "@/lib/db/types/campaignFieldOffice";
 import {
   buildFieldOfficeMultiplier,
   loadFieldOfficesForElection,

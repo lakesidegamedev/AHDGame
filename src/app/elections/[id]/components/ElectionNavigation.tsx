@@ -45,17 +45,25 @@ export function ElectionNavigation({ election, showLiveLink }: ElectionNavigatio
         <BackButton fallbackLabel="Back to Elections" fallbackHref={fallbackElectionsHref} />
         <span className="text-card-border">/</span>
         <span className="min-w-0 truncate font-medium">{scopeText}</span>
-        {showLiveResults && (
+        <div className="ml-auto flex shrink-0 items-center gap-2">
           <Link
-            href={`/elections/${election.id}/results`}
-            className="ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-body-sm font-medium text-primary transition-colors hover:bg-primary/20"
+            href={`/elections/${election.id}/forecast`}
+            className="inline-flex shrink-0 items-center rounded-full border border-card-border bg-card px-3 py-1 text-body-sm font-medium text-muted transition-colors hover:bg-card-elevated hover:text-foreground"
           >
-            {election.status === "active" && (
-              <span className="h-1.5 w-1.5 rounded-full bg-primary" />
-            )}
-            Live results
+            Forecast league
           </Link>
-        )}
+          {showLiveResults && (
+            <Link
+              href={`/elections/${election.id}/results`}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-body-sm font-medium text-primary transition-colors hover:bg-primary/20"
+            >
+              {election.status === "active" && (
+                <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+              )}
+              Live results
+            </Link>
+          )}
+        </div>
       </div>
 
       {(election.prevElectionId || election.nextElectionId) && (

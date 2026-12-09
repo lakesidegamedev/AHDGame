@@ -1,8 +1,8 @@
 import type { IncomeTaxBatchReceipt } from "./incomeTax";
 import type { IncomeTier } from "@/lib/budget/rules/incomeTaxTiers";
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "../../constants/countries";
-import type { CurrencyCode } from "../../constants/currencies";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
+import type { CurrencyCode } from "@/lib/constants/currencyCodes";
 import type { CharacterStats, StatXp } from "../../stats/statsConstants";
 import type {
   TutorialExperience,
@@ -332,6 +332,8 @@ export interface Character {
   /** When true, insufficient foreign currency auto-converts from home currency */
   autoConvertEnabled?: boolean;
   actions: number;
+  stateBillProposalRevision?: number;
+  stateProxyBuildRevision?: number;
   /** Admin-granted credits that waive all costs for one policy-position shift. */
   positionUpdateVouchers?: number;
   /** Last turn this character ran any underground union drive, across all unions. */

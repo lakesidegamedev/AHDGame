@@ -21,7 +21,7 @@
  *   London and the South East, near flat in Scotland and Wales).
  * - GDP: 2022 regional GVA carried to 2026 nominal at about 15% cumulative.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const ukRegions2027: State[] = [
   // ── England (543 Westminster seats, 2024 boundaries) ──────────────────────

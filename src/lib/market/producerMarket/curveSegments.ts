@@ -27,6 +27,23 @@ export interface CurveSegment {
  * and the caller keeps its cheapest-first pass, which then gives the same
  * result as today.
  */
+const preferenceFactorsEmptyCache = new WeakMap<Readonly<Record<string, number>>, boolean>();
+
+function hasPreferenceFactors(factors: Readonly<Record<string, number>>): boolean {
+  let has = preferenceFactorsEmptyCache.get(factors);
+  if (has === undefined) {
+    has = false;
+    for (const key in factors) {
+      if (Object.prototype.hasOwnProperty.call(factors, key)) {
+        has = true;
+        break;
+      }
+    }
+    preferenceFactorsEmptyCache.set(factors, has);
+  }
+  return has;
+}
+
 export function curveSegments(input: {
   pools: readonly (readonly [number, ProducerSupplyPool])[];
   offersByPool: ReadonlyMap<ProducerSupplyPool, readonly ProducerOffer[]>;
@@ -40,45 +57,59 @@ export function curveSegments(input: {
 }): CurveSegment[] | null {
   if (!(input.wanted > 0) || !(input.budget > 0)) return null;
   const factors = input.curve.preferenceByAccount;
-  const perOffer = input.reachable !== undefined || Object.keys(factors).length > 0;
+  const perOffer = input.reachable !== undefined || hasPreferenceFactors(factors);
   type Group = Omit<CurveSegment, "units" | "total" | "offers"> & {
     offers: ProducerOffer[] | readonly ProducerOffer[];
     factor: number;
     remaining: number;
   };
   const groups: Group[] = [];
-  for (const [price, pool] of input.pools) {
+  for (let pi = 0; pi < input.pools.length; pi++) {
+    const [price, pool] = input.pools[pi];
     if (price > input.maximumUnitPrice) break;
+    if (!(pool.total > 1e-11)) continue;
     const offers = input.offersByPool.get(pool) ?? [];
     if (!perOffer) {
       // Every seller weighs the same at one price: the pool is the group.
-      if (pool.total > 0)
-        groups.push({ price, pool, offers, wholePool: true, factor: 1, remaining: pool.total });
+      groups.push({ price, pool, offers, wholePool: true, factor: 1, remaining: pool.total });
       continue;
     }
     const byFactor = new Map<number, Group & { offers: ProducerOffer[] }>();
     let live = 0;
-    for (const offer of offers) {
+    for (let oi = 0; oi < offers.length; oi++) {
+      const offer = offers[oi];
       const units = input.remaining.get(offer.id);
       if (!(units > 0)) continue;
       live++;
       if (input.reachable && !input.reachable(offer)) continue;
       const factor = factors[offer.accountId] ?? 1;
-      const group = byFactor.get(factor) ?? {
-        price,
-        pool,
-        offers: [],
-        wholePool: false,
-        factor,
-        remaining: 0,
-      };
+      let group = byFactor.get(factor);
+      if (!group) {
+        group = {
+          price,
+          pool,
+          offers: [],
+          wholePool: false,
+          factor,
+          remaining: 0,
+        };
+        byFactor.set(factor, group);
+      }
       group.offers.push(offer);
       group.remaining += units;
-      byFactor.set(factor, group);
     }
-    for (const group of [...byFactor.values()].sort((a, b) => a.factor - b.factor)) {
-      group.wholePool = group.offers.length === live;
-      groups.push(group);
+    if (byFactor.size === 1) {
+      for (const group of byFactor.values()) {
+        group.wholePool = group.offers.length === live;
+        groups.push(group);
+      }
+    } else if (byFactor.size > 1) {
+      const sorted = [...byFactor.values()].sort((a, b) => a.factor - b.factor);
+      for (let gi = 0; gi < sorted.length; gi++) {
+        const group = sorted[gi];
+        group.wholePool = group.offers.length === live;
+        groups.push(group);
+      }
     }
   }
   if (groups.length < 2) return null;
@@ -94,7 +125,7 @@ export function curveSegments(input: {
   });
   if (!units) return null;
   return groups.flatMap((group, i) =>
-    units[i] > 0
+    units[i] > 1e-11
       ? [
           {
             price: group.price,

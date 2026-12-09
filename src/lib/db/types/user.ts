@@ -5,7 +5,7 @@ import type { WatchItem } from "@/lib/sidebarWidgets/watchlist";
 import type { KeirPetState } from "@/lib/sidebarWidgets/keirPet";
 import type { NavCustomization } from "@/lib/navigation/navCustomization";
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { NotificationPreferences } from "./notifications";
 import type { PatreonTier, ProfileBorderKey, SupporterProvider } from "./patreon";
 import type { StoredFingerprintComponents } from "@/lib/utils/fingerprint";
@@ -87,6 +87,7 @@ export interface User {
   activeImperialCharacterId?: ObjectId;
   activeCharacterType?: "character" | "imperial";
   activeCharacterCount?: number;
+  walletStimulusClaims?: import("@/lib/walletStimulus/rules").WalletStimulusStageId[];
   /** Turn this user's most recent corporation ended; gates refounding cooldown (legacy field name, Bug #0728). */
   lastCorporationFoundedTurn?: number;
   createdAt: Date;

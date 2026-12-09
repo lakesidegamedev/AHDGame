@@ -362,7 +362,11 @@ export function renderStateEconomyView(context: StateEconomyViewContext): ReactN
             </Tooltip>
             <span
               className="text-body font-bold text-foreground tabular-nums"
-              title={`${formatUnits(sector.roomToBuildUnits)} ${CAPACITY_UNIT_LABEL} of unmet demand`}
+              title={
+                sector.roomToBuildUnits == null
+                  ? undefined
+                  : `Room for ${formatUnits(sector.roomToBuildUnits)} ${CAPACITY_UNIT_LABEL} of new capacity`
+              }
             >
               {roomInPlantsLabel(sector.roomToBuildUnits, { sectorType: sector.type })}
             </span>
@@ -743,7 +747,7 @@ export function renderStateEconomyView(context: StateEconomyViewContext): ReactN
                 </div>
                 <div
                   className="text-body-sm font-medium text-muted mt-0.5"
-                  title={`${formatUnits(sector.roomToBuildUnits)} ${CAPACITY_UNIT_LABEL} of unmet demand`}
+                  title={`Room for ${formatUnits(sector.roomToBuildUnits)} ${CAPACITY_UNIT_LABEL} of new capacity`}
                 >
                   {`new ${facilityPlural(sector.type)}`}
                 </div>
@@ -753,8 +757,8 @@ export function renderStateEconomyView(context: StateEconomyViewContext): ReactN
             {data.plantsMode && (
               <p className="px-4 pb-3 text-body-sm leading-snug text-muted">
                 {sector.roomToBuildScope === "country"
-                  ? `Buyers across this country want more than they are getting, enough to keep ${roomInPlantsLabel(sector.roomToBuildUnits, { sectorType: sector.type })} busy, after plants already under construction. Every state in the country shares this figure.`
-                  : `Buyers in ${data.stateName} want more than they are getting, enough to keep ${roomInPlantsLabel(sector.roomToBuildUnits, { sectorType: sector.type })} busy, after plants already under construction.`}
+                  ? "This estimate allows for unused capacity and queued builds. Every state in the country shares this figure."
+                  : `This estimate uses the market in ${data.stateName} and allows for unused capacity and queued builds.`}
               </p>
             )}
 
@@ -784,9 +788,11 @@ export function renderStateEconomyView(context: StateEconomyViewContext): ReactN
             <div className="rounded-xl border border-card-border bg-card px-4 py-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <h4 className="text-body font-semibold text-foreground">No untapped demand</h4>
+                  <h4 className="text-body font-semibold text-foreground">
+                    No measured room to build
+                  </h4>
                   <p className="mt-1 text-body-sm text-muted">
-                    A new plant here would compete with current producers for sales.
+                    A new plant here may need to win sales from current producers.
                   </p>
                 </div>
                 <Link

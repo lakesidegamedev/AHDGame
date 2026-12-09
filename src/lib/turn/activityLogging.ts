@@ -4,7 +4,7 @@
 // Wrapped in runPhase — errors log to Sentry but do not halt turn processing.
 
 import { ObjectId, type Db } from "mongodb";
-import type { ActionLog, GameConfig } from "@/lib/db/types";
+import type { ActionLog, GameConfig, State } from "@/lib/db/types";
 import type { ActivityAction, ActivityLogTurnSummary } from "@/lib/db/types/activityLog";
 import { getCharactersCollection } from "@/lib/db/collections/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -73,11 +73,9 @@ export async function processActivityLogging(
   ];
   const stateNameMap = new Map<string, string>();
   if (targetStateIds.length > 0) {
-    // State _id values are strings (e.g. "CA", "TX"), not ObjectIds
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const states = (await (statesCollection<Document>(db) as any)
+    const states = await statesCollection<Pick<State, "_id" | "name">>(db)
       .find({ _id: { $in: targetStateIds } }, { projection: { _id: 1, name: 1 } })
-      .toArray()) as Array<{ _id: string; name: string }>;
+      .toArray();
     for (const s of states) {
       stateNameMap.set(s._id, s.name);
     }

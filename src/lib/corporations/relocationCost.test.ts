@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { computeCorpRelocationCost } from "./relocationCost";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 
 function makeCorp(overrides: Partial<Corporation> = {}): Corporation {
   return {

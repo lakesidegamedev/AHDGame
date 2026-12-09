@@ -1,17 +1,14 @@
 import type { CampaignCell } from "@/lib/campaignTargeting/rules";
-import type {
-  ElectionCandidate,
-  Character,
-  NPP,
-  PoliticalParty,
-  NPPEndorsement,
-  PlayerEndorsement,
-  PrimarySnapshot,
-  Campaign,
-  StatePartyOrg,
-  ElectionVoteTally,
-  State,
-} from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
+import type { Character } from "@/lib/db/types/character";
+import type { ElectionCandidate } from "@/lib/db/types/election";
+import type { NPP } from "@/lib/db/types/npp";
+import type { NPPEndorsement, PlayerEndorsement } from "@/lib/db/types/nppInfluence";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { PrimarySnapshot } from "@/lib/db/types/primarySnapshot";
+import type { State } from "@/lib/db/types/state";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import type { Apportionment } from "./apportionment";
 import type { CountryId } from "@/lib/constants/countries";
 import type {

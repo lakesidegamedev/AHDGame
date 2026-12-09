@@ -58,6 +58,9 @@ it("retains independent band controls for an ordinary band", () => {
   );
   expect(screen.getByRole("button", { name: "Cancel band" })).toBeTruthy();
   expect(screen.getByLabelText("Floor")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel band" }));
+  expect(screen.getByRole("button", { name: /Confirm cancel/i })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Keep band" })).toBeTruthy();
 });
 const data: InterventionData = {
   currencyCode: "GBP",

@@ -33,6 +33,7 @@ import {
   isVpnGateAllowedWritePath,
   shouldBlockVpnRequest,
 } from "@/lib/vpn/gate";
+import { logger } from "@/lib/observability/logger";
 
 // Well-known root files that must never be rewritten under /wiki on the
 // subdomain — /robots.txt would otherwise hit the wiki [slug] route and serve
@@ -98,7 +99,7 @@ async function handleApiReadGate(request: NextRequest): Promise<NextResponse> {
   try {
     publicViewing = await getCachedPublicViewingMode();
   } catch (err) {
-    console.warn("[proxy] public-viewing lookup failed; allowing read", err);
+    logger.warn("proxy", "Public-viewing lookup failed. Allowing read.", { error: err });
     return apiPassthrough(request);
   }
   if (publicViewing) return apiPassthrough(request);
@@ -113,7 +114,7 @@ async function handleApiReadGate(request: NextRequest): Promise<NextResponse> {
   try {
     if (await getSessionUser(request)) return apiPassthrough(request);
   } catch {
-    console.warn("[proxy] session lookup failed; failing closed");
+    logger.warn("proxy", "Session lookup failed. Denying request.");
     return errorResponse(503, "Authentication service unavailable. Try again.", {
       headers: { "Cache-Control": "private, no-store" },
     });
@@ -394,7 +395,7 @@ export async function proxy(request: NextRequest) {
       const maintenance = await getCachedMaintenanceStatus();
       maintenanceMode = maintenance.mode;
     } catch (err) {
-      console.warn("[proxy] maintenance lookup failed; passing through", err);
+      logger.warn("proxy", "Maintenance lookup failed. Allowing request.", { error: err });
     }
     if (maintenanceMode === "full") {
       // Staff bypass reflects the current account record, not stale token
@@ -404,7 +405,7 @@ export async function proxy(request: NextRequest) {
       try {
         isAdmin = await requestIsAdmin(request);
       } catch {
-        console.warn("[proxy] session lookup failed during maintenance gate; failing closed");
+        logger.warn("proxy", "Maintenance gate session lookup failed. Denying request.");
         return errorResponse(503, "Authentication service unavailable. Try again.", {
           headers: { "Cache-Control": "private, no-store" },
         });

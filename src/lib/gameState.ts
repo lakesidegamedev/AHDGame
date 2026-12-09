@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import { getGameStateCollection } from "@/lib/db/collections";
-import type { GameState } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
 
 /** Pass `db` when already connected to avoid an extra collection-resolution round trip. */
 export async function getGameState(db?: Db): Promise<GameState | null> {
@@ -8,8 +8,11 @@ export async function getGameState(db?: Db): Promise<GameState | null> {
   return collection.findOne({ _id: "current" });
 }
 
-/** The three world-level scalars nearly every page needs, without the rest of the document. */
-export type GameStateCore = Pick<GameState, "_id" | "currentTurn" | "currentYear" | "preset">;
+/** The world-level clock/preset scalars nearly every page needs, without the rest of the document. */
+export type GameStateCore = Pick<
+  GameState,
+  "_id" | "currentTurn" | "currentYear" | "startingYear" | "preset"
+>;
 
 /**
  * Projected read of the fields a page needs to render its clock/preset.
@@ -24,7 +27,7 @@ export async function getGameStateCore(db?: Db): Promise<GameStateCore | null> {
   const collection = await getGameStateCollection(db);
   return collection.findOne(
     { _id: "current" },
-    { projection: { _id: 1, currentTurn: 1, currentYear: 1, preset: 1 } }
+    { projection: { _id: 1, currentTurn: 1, currentYear: 1, startingYear: 1, preset: 1 } }
   );
 }
 

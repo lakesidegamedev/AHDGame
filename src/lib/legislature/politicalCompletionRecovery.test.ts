@@ -26,17 +26,32 @@ vi.mock("@/lib/discordWebhooks", () => ({
   sendCountryGameEvent: vi.fn(async () => {}),
   DISCORD_COLORS: {},
 }));
-vi.mock("@/lib/congress/governmentVoteBreakdown", () => ({
-  computeCongressLeadershipTally: async () => ({ votesFor: 435 }),
-  computeParliamentaryGovernmentTally: async () => ({ votesFor: 1, votesAgainst: 0 }),
-  computeCabinetNominationTally: async () => ({
+vi.mock("@/lib/congress/governmentVoteBreakdown", () => {
+  const computeCabinetNominationTally = async () => ({
     votesFor: 1,
     votesAgainst: 0,
     votesAbstain: 0,
     houseVotesFor: 1,
     houseVotesAgainst: 0,
-  }),
-}));
+  });
+  return {
+    computeCongressLeadershipTally: async () => ({ votesFor: 435 }),
+    computeParliamentaryGovernmentTally: async () => ({ votesFor: 1, votesAgainst: 0 }),
+    computeCabinetNominationTally,
+    computeCabinetNominationTallies: async (
+      _db: unknown,
+      _countryId: string,
+      nominations: Array<{ _id: { toString(): string } }>
+    ) =>
+      new Map(
+        await Promise.all(
+          nominations.map(
+            async (nom) => [nom._id.toString(), await computeCabinetNominationTally()] as const
+          )
+        )
+      ),
+  };
+});
 vi.mock("@/lib/turn/parliamentaryGovernment", () => ({
   autoAyeNPPsForParliamentaryAppointment: vi.fn(),
 }));

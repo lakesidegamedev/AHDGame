@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { isDuplicateKeyError } from "@/lib/api/errors";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 

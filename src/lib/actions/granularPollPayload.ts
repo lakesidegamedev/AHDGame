@@ -241,7 +241,6 @@ export function buildGranularElectorateForState({
   const resolvedEra =
     era ?? (year != null ? eraIdForYear(year) : eraForPreset(preset ?? DEFAULT_SEED_PRESET));
 
-  // eslint-disable-next-line local/no-country-literals -- US census path is separate from international models
   if (countryHasFeature("usLib", countryId)) {
     // Year-driven when the era clock is live. A poll that reported a different
     // electorate from the one the vote engines are counting would be worse

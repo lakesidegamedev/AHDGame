@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CurrencyCode } from "@/lib/constants/currencies";
+import type { CurrencyCode } from "@/lib/constants/currencyCodes";
 import type { BondHolder } from "@/lib/db/types/bond";
 
 export type BankTreasuryHolderSnapshot = Omit<
@@ -38,6 +38,14 @@ export interface BankCharter {
   charteredTurn: number;
   /** CEO may sweep vault cash above the funded-liquidity floor into short sovereign bills. */
   sovereignTreasuryAutoSweep?: boolean;
+  /**
+   * Optional CEO setting (0..100): share of positive net banking income to
+   * automatically upstream to the holding company at the end of each banking
+   * turn, strictly capped by distributable surplus reserves & capital adequacy.
+   */
+  autoUpstreamPercent?: number;
+  /** Idempotency guard for the end-of-turn auto-upstream sweep. */
+  lastAutoUpstreamTurn?: number;
   /** Conservative executable-bid mark for this charter epoch's sovereign treasury book. */
   sovereignTreasuryMarkValue?: number;
   /** Turn the executable-bid treasury mark was last refreshed. */
@@ -83,7 +91,7 @@ export interface BankCharter {
    * originate into from now on; it never re-prices or re-rates a loan already
    * on the book. See `banking/creditBands.ts`.
    */
-  lendingProfile?: import("@/lib/banking/creditBands").LendingProfileId;
+  lendingProfile?: import("@/lib/banking/rules/creditBands").LendingProfileId;
   /** Turn the charter type was last switched. Absent = never switched. */
   charterSwitchTurn?: number;
   /** Charter type is locked until this turn. See `CHARTER_SWITCH_COOLDOWN_TURNS`. */
@@ -179,8 +187,14 @@ export interface BankCharter {
   lastBankingDepositInterest?: number;
   /** Loan interest collected from the named + household books (income). */
   lastBankingLoanInterest?: number;
-  /** Fees earned on new household principal in this banking pass. */
+  /** Fees earned on new household + named principal in this banking pass. */
   lastBankingLoanOriginationFees?: number;
+  /** Named-loan origination fees booked in this banking pass (subset of lastBankingLoanOriginationFees). */
+  lastBankingNamedLoanOriginationFees?: number;
+  /** Lifetime named-loan origination fees withheld at disbursement. */
+  namedLoanOriginationFeesPaidLifetime?: number;
+  /** Lifetime named-loan origination fees consumed into published banking income. */
+  namedLoanOriginationFeesBookedLifetime?: number;
   /** Named and household origination fees earned by this charter epoch. */
   loanOriginationFeesLifetime?: number;
   /** Interbank interest paid as borrower (expense). Landed after the main pass. */
@@ -189,6 +203,12 @@ export interface BankCharter {
   lastBankingInterbankInterestReceived?: number;
   /** CB margin + discount-window interest due this pass (expense). */
   lastBankingFacilityInterest?: number;
+  /** Interest on Reserve Balances (IORB) earned from the central bank this pass (income). */
+  lastBankingIorbIncome?: number;
+  /** Turn idempotency stamp for IORB payout. */
+  lastIorbTurn?: number;
+  /** Active Prompt Corrective Action restrictions imposed by the central bank supervisor. */
+  supervisoryOrder?: import("@/lib/banking/rules/supervision").SupervisoryOrder | null;
   /** Deposit-insurance premium paid this pass (expense). */
   lastBankingInsurancePremium?: number;
   /** Loan principal written off as defaults this pass (charge). */
@@ -256,7 +276,7 @@ export interface BankCharter {
 
   // ── B7 supervision ──────────────────────────────────────────────────
   /** Capital standing at the last supervisory pass. Absent = never assessed. */
-  capitalStanding?: import("@/lib/banking/capitalAdequacy").CapitalStanding;
+  capitalStanding?: import("@/lib/banking/rules/capitalAdequacy").CapitalStanding;
   /** Capital / risk assets at the last pass, rounded to 4dp for display. */
   capitalRatio?: number;
   /** The same ratio after the published supervisory shock. */
@@ -294,7 +314,7 @@ export interface BankTreasuryTradeReceipt {
   side: "buy" | "sell";
   /** Primary offers reserve unissued units and pay the government directly. */
   primary?: {
-    countryId: import("@/lib/constants/countries").CountryId;
+    countryId: import("@/lib/constants/countriesCoreTables").CountryId;
     budgetId: string;
     annualCoupon: number;
     markPerUnitLocal: number;
@@ -356,7 +376,7 @@ export interface BankLoan {
    * books originated before the split, which are reported under
    * `creditBands.LEGACY_BAND`.
    */
-  creditBand?: import("@/lib/banking/creditBands").CreditBandId;
+  creditBand?: import("@/lib/banking/rules/creditBands").CreditBandId;
   principal: number;
   /** Quoted fee withheld from named-loan proceeds. Absent legacy requests pay no fee. */
   originationFee?: number;
@@ -382,12 +402,16 @@ export interface BankLoan {
   rejectedReason?: string;
   /** Consecutive shortfall turns while in arrears; defaults at ARREARS_DEFAULT_TURNS. */
   arrearsTurns?: number;
+  /** Unpaid interest accrued during delinquent turns; settled before principal on future payments. */
+  unpaidInterest?: number;
   /** Idempotency key for turn processing — standalone Mongo has no transactions. */
   lastProcessedTurn?: number;
   /** Lender decision lock for a reserved construction claim, before any cash moves. */
   constructionDecision?: "approve" | "reject";
   /** One stable cash receipt owns debt quoting until its projections finish. */
   constructionSettlementOwner?: string;
+  /** Timestamp when an in-flight voluntary early repayment acquired the loan lock. */
+  repaymentLockAt?: Date;
   /** Sector pledge attached to a paid build, with principal capped by new construction cost. */
   constructionCollateral?: {
     claimId: string;

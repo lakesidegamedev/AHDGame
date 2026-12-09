@@ -2,7 +2,7 @@ import type { AnyBulkWriteOperation } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import { DEFAULT_DURATIONS } from "@/lib/constants/electionDurations";
 import type { CycleAnchorContext, CycleAnchors } from "@/lib/elections/cycleAnchorContext";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 
 /** What a region without a seat value gets: one seat, or an error that stops the phase. */
 export type ChamberMissingSeats = "oneSeat" | "throw";

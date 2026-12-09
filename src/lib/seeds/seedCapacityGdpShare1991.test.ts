@@ -18,7 +18,7 @@ import {
   STATE_GDP_ANCHOR_PHASE_TURNS,
   stateGdpAnchorBlend,
 } from "@/lib/turn/commodity/sectorLedger";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 const PRESET = "1991-default";
 const MAJORS: CountryId[] = ["US", "JP", "DE", "UK", "CN"];

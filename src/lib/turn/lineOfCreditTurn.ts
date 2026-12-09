@@ -17,9 +17,10 @@ import {
 } from "@/lib/lineOfCredit/netWorth";
 import {
   settleLocPlan,
-  loadLocSettlement,
+  loadLocSettlements,
   resumeLoadedLocSettlement,
   recoverPendingLoc,
+  type LocPlan,
 } from "@/lib/lineOfCredit/settlement";
 import {
   getHomeCurrency,
@@ -34,7 +35,9 @@ import { getCorporationsCollection } from "@/lib/db/collections/corporations";
 import { getCharactersCollection } from "@/lib/db/collections/characters";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
-import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
+
+import { savingsAccountsCollection } from "@/lib/db/repositories/savingsAccounts";
+import { KeyedQueue, runInLanes } from "./settlementLanes";
 
 const DEFAULT_PRIME = 2.5;
 
@@ -158,93 +161,135 @@ export async function processLineOfCreditTurn(
   let newlyUnfrozen = 0;
   let distressedAfterTurn = 0;
   const now = new Date();
-  // Which characters already have this turn's service record (a crashed or
-  // retried pass), in one read: the per-character check ran before the
-  // activity filter, so every credit-line holder paid a lookup that almost
-  // always found nothing. settleLocPlan still claims each key itself.
-  const startedKeys = new Set(
-    (
-      await bankMoneyMovesCollection<{ _id: string; kind: string }>(db)
-        .find(
-          {
-            _id: { $in: chars.map((char) => `loc:service:${turn}:${char._id}`) },
-            kind: "line_of_credit",
-          },
-          { projection: { _id: 1 } }
-        )
-        .toArray()
-    ).map((doc) => doc._id)
+  const started = await loadLocSettlements(
+    db,
+    chars.map((char) => `loc:service:${turn}:${char._id}`)
   );
   const composites = await loadCeoComposites(
     db,
     chars.filter(
       (char) =>
-        !startedKeys.has(`loc:service:${turn}:${char._id}`) &&
+        !started.has(`loc:service:${turn}:${char._id}`) &&
         char.lineOfCredit &&
         hasLocActivity(char.lineOfCredit)
     )
   );
-  for (const char of chars) {
+  const authoritative = FOREX_ACTIVE_CURRENCIES.filter((currency) =>
+    savingsReadsAuthoritative(bankingPolicy, currency)
+  );
+  const savingsCurrencies = [
+    ...new Set([
+      ...authoritative,
+      ...[...started.values()].flatMap(
+        ({ locSettlement }) => locSettlement.service?.authoritative ?? []
+      ),
+    ]),
+  ];
+  const savingsHolders = new Map(
+    savingsCurrencies.length && chars.length
+      ? (
+          await savingsAccountsCollection(db)
+            .find(
+              {
+                ownerType: "character",
+                ownerId: { $in: chars.map(({ _id }) => _id) },
+                currency: { $in: savingsCurrencies },
+              },
+              { projection: { ownerId: 1, currency: 1, holder: 1 } }
+            )
+            .toArray()
+        ).map((row) => [`${row.ownerId}:${row.currency}`, row.holder])
+      : []
+  );
+  // LOC book admissions and reserve credits also claim shared central bank documents.
+  const bankQueue = new KeyedQueue();
+  const bankKeys = (
+    char: Character,
+    loc: NonNullable<Character["lineOfCredit"]>,
+    savings: Partial<Record<CurrencyCode, number>>,
+    savingsCurrencies: readonly CurrencyCode[]
+  ) => {
+    const keys = FOREX_ACTIVE_CURRENCIES.filter(
+      (currency) => (loc.balances?.[currency] ?? 0) > 0 || (loc.arrears?.[currency] ?? 0) > 0
+    ).map((currency) => `centralBank:${getBankId(getCountryIdForCurrency(currency))}`);
+    for (const currency of savingsCurrencies) {
+      if (!(Number(savings[currency]) > 0)) continue;
+      const holder =
+        savingsHolders.get(`${char._id}:${currency}`) ??
+        char.currencyBalances?.savingsHolder?.[currency];
+      if (holder && holder !== "centralBank") keys.push(`privateBank:${holder}`);
+      keys.push(`centralBank:${getBankId(getCountryIdForCurrency(currency))}`);
+    }
+    return keys;
+  };
+  await runInLanes(chars, 12, async (char) => {
     const serviceKey = `loc:service:${turn}:${char._id}`;
-    const existing = startedKeys.has(serviceKey) ? await loadLocSettlement(db, serviceKey) : null;
+    const existing = started.get(serviceKey);
     if (existing) {
-      const resumed = await resumeLoadedLocSettlement(db, existing._id, existing);
-      if (resumed.error) continue;
+      const plan = existing.locSettlement;
+      const keys = plan.service
+        ? bankKeys(
+            char,
+            plan.service.input.loc,
+            plan.service.input.savings,
+            plan.service.authoritative
+          )
+        : [];
+      keys.push(...plan.effect.reserves.map(({ bankId }) => `centralBank:${bankId}`));
+      const resumed = await bankQueue.run(keys, () =>
+        resumeLoadedLocSettlement(db, serviceKey, existing)
+      );
+      if (resumed.error) return;
       charactersProcessed += Number(resumed.result.charactersProcessed ?? 0);
       paymentsInternal += Number(resumed.result.paymentsInternal ?? 0);
-      continue;
+      return;
     }
     const loc = char.lineOfCredit;
-    if (!loc || !hasLocActivity(loc)) continue;
+    if (!loc || !hasLocActivity(loc)) return;
 
-    const incomeInternal = currencyIncomeInternalByCharacterId.get(char._id.toString()) ?? 0;
-
-    const home = getHomeCurrency(char, gameState?.preset);
-    const rateHome = rates[home] ?? 1;
-    const incomeHomeFace = fromInternalUnits(incomeInternal, rateHome);
-    const incomeScore = incomeScoreFromPerTurnCurrency(incomeHomeFace);
-
-    const {
-      grossInternal,
-      locDebtInternal: locDebtForScore,
-      netInternal,
-    } = await computePlayerGrossNetLocInternal(db, char, true, rates);
-    const debtToAssetsRatio =
-      grossInternal > 0 ? locDebtForScore / grossInternal : locDebtForScore > 0 ? 1 : 0;
-    const nwScore = netWorthScoreFromInternal(netInternal);
-
-    const corp = composites.has(char._id.toHexString())
-      ? composites.get(char._id.toHexString())
-      : await corporationsCollection(db).findOne(
-          { ceoId: char._id, countryId: char.countryId },
-          { projection: { creditCompositeSnapshot: 1 } }
-        );
-
-    const primeHome = resolvePrime(home);
-
-    const composite = computeLocBorrowerComposite({
-      corpComposite: corp?.creditCompositeSnapshot ?? null,
-      incomeScore,
-      netWorthScore: nwScore,
-      debtToAssetsRatio,
-      homePrimePercent: primeHome,
-    });
-    const spread = spreadPercentPointsFromComposite(composite);
-
-    const key = `loc:service:${turn}:${char._id}`;
     const personal = Object.fromEntries(
       FOREX_ACTIVE_CURRENCIES.map((c) => [c, getPersonalBalance(char, c, forexEnabled)])
     );
     const savings = Object.fromEntries(
       FOREX_ACTIVE_CURRENCIES.map((c) => [c, getSavingsBalance(char, c, forexEnabled)])
     );
-    // Either the batch read above or the per-key load found no record for
-    // this key, and this pass writes no other character's key.
-    const settled = await settleLocPlan(
-      db,
-      key,
-      turn,
-      {
+    // Prepare borrower quotes in parallel while enqueueing shared bank writes in cursor order.
+    const planTask = (async (): Promise<LocPlan> => {
+      const incomeInternal = currencyIncomeInternalByCharacterId.get(char._id.toString()) ?? 0;
+
+      const home = getHomeCurrency(char, gameState?.preset);
+      const rateHome = rates[home] ?? 1;
+      const incomeHomeFace = fromInternalUnits(incomeInternal, rateHome);
+      const incomeScore = incomeScoreFromPerTurnCurrency(incomeHomeFace);
+
+      const {
+        grossInternal,
+        locDebtInternal: locDebtForScore,
+        netInternal,
+      } = await computePlayerGrossNetLocInternal(db, char, true, rates);
+      const debtToAssetsRatio =
+        grossInternal > 0 ? locDebtForScore / grossInternal : locDebtForScore > 0 ? 1 : 0;
+      const nwScore = netWorthScoreFromInternal(netInternal);
+
+      const corp = composites.has(char._id.toHexString())
+        ? composites.get(char._id.toHexString())
+        : await corporationsCollection(db).findOne(
+            { ceoId: char._id, countryId: char.countryId },
+            { projection: { creditCompositeSnapshot: 1 } }
+          );
+
+      const primeHome = resolvePrime(home);
+
+      const composite = computeLocBorrowerComposite({
+        corpComposite: corp?.creditCompositeSnapshot ?? null,
+        incomeScore,
+        netWorthScore: nwScore,
+        debtToAssetsRatio,
+        homePrimePercent: primeHome,
+      });
+      const spread = spreadPercentPointsFromComposite(composite);
+
+      return {
         characterId: char._id,
         expectedLoc: loc,
         expectedRevision:
@@ -262,9 +307,7 @@ export async function processLineOfCreditTurn(
             centralBankSpread: centralBankPricing.spreadHikePercentPoints,
             incomeInternal,
           },
-          authoritative: FOREX_ACTIVE_CURRENCIES.filter((c) =>
-            savingsReadsAuthoritative(bankingPolicy, c)
-          ),
+          authoritative,
           home,
           characterName: char.name,
         },
@@ -276,17 +319,20 @@ export async function processLineOfCreditTurn(
           flows: [],
           result: {},
         },
-      },
-      { knownAbsent: true }
+      };
+    })();
+    void planTask.catch(() => undefined);
+    const settled = await bankQueue.run(bankKeys(char, loc, savings, authoritative), async () =>
+      settleLocPlan(db, serviceKey, turn, await planTask, { knownAbsent: true })
     );
-    if (settled.error) continue;
+    if (settled.error) return;
     charactersProcessed += Number(settled.result.charactersProcessed ?? 0);
     paymentsInternal += Number(settled.result.paymentsInternal ?? 0);
     totalInterestAccruedInternal += Number(settled.result.interestAccruedInternal ?? 0);
     if (settled.result.distress) distressedAfterTurn += 1;
     if (settled.result.distress && !loc.drawFrozen) newlyFrozen += 1;
     if (!settled.result.distress && loc.drawFrozen) newlyUnfrozen += 1;
-  }
+  });
 
   if (charactersProcessed > 0) {
     console.log(

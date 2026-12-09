@@ -15,7 +15,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
-import type { IndexFund, IndexFundRedemptionQueueEntry } from "@/lib/db/types";
+import type { IndexFund, IndexFundRedemptionQueueEntry } from "@/lib/db/types/indexFund";
 import { prepareQueuedRedemptionPass, processQueuedRedemptions } from "./processQueuedRedemptions";
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 
@@ -141,6 +141,19 @@ describe("queued redemption pass rate lookup", () => {
     const row = await queueRow(db, w.entry._id);
     expect(row!.status).toBe("paid");
     expect(row!.updatedAt!.getTime()).toBeGreaterThan(w.entry.createdAt!.getTime());
+  });
+
+  it("uses the pass rate without reading exchangeRates again", async () => {
+    const w = world([]);
+    const context = await prepareQueuedRedemptionPass(
+      projectingDb(w.db),
+      [w.fund],
+      true,
+      [w.entry],
+      undefined,
+      { EUR: 0.9 }
+    );
+    expect(context.fxRateByCurrency.get("EUR")).toEqual({ rate: 0.9, ok: true });
   });
 
   it("still defers when no rate row covers the fund's currency", async () => {

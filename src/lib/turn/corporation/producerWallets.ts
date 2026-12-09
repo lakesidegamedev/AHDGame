@@ -33,3 +33,30 @@ export function producerWalletId(worldEpoch: string, scope: ProducerWalletScope)
     scope.currency,
   ]);
 }
+
+/**
+ * Extracts `stateId` from a serialized canonical household wallet id
+ * (`[worldEpoch, "households", countryId, stateId, currency]`) when replaying
+ * a move whose currency or scope no longer appears in the current turn's map.
+ */
+export function parseHouseholdWalletStateId(
+  walletId: string,
+  expectedWorldEpoch?: string
+): string | undefined {
+  if (!walletId.startsWith("[")) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(walletId);
+    if (
+      !Array.isArray(parsed) ||
+      parsed.length !== 5 ||
+      parsed[1] !== "households" ||
+      typeof parsed[3] !== "string" ||
+      parsed[3].length === 0
+    )
+      return undefined;
+    if (expectedWorldEpoch !== undefined && parsed[0] !== expectedWorldEpoch) return undefined;
+    return parsed[3];
+  } catch {
+    return undefined;
+  }
+}

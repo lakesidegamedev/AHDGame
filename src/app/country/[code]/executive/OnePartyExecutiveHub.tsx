@@ -16,7 +16,10 @@ import { SectionLabel } from "@/components/ui";
 import { OfficePlaques } from "./components/OfficePlaques";
 import { getExecutiveIdentity } from "@/lib/constants/institutionIdentity";
 import { OfficeholderPortrait } from "@/components/OfficeholderPortrait";
-import type { Character, CongressLeader, ElectedOfficial, PoliticalParty } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { CongressLeader } from "@/lib/db/types/leadership";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import {
   type CountryId,
   getCountryConfig,
@@ -30,12 +33,12 @@ import { ExecutiveTabsClient } from "./ExecutiveTabsClient";
 import { ExecutiveStatusBanner } from "@/app/whitehouse/ExecutiveStatusBanner";
 import { executiveStatusPayload } from "@/lib/elections/rules/successionFill";
 import { formationTurnToLarpDate } from "@/lib/government/formationDate";
+import { checkAppointmentEligibility } from "@/lib/turn/parliamentary/appointmentEligibility";
 import {
-  checkAppointmentEligibility,
   processParliamentaryGovernmentVotes,
   resolveGoverningPartyIdsFromDocuments,
-  resolveOppositionLeader,
-} from "@/lib/parliament/queries";
+} from "@/lib/turn/parliamentaryGovernment";
+import { resolveOppositionLeader } from "@/lib/turn/parliamentary/oppositionLeader";
 import { computeParliamentaryGovernmentTally } from "@/lib/congress/governmentVoteBreakdown";
 import { getGameTime } from "@/lib/time/gameTime";
 import { getCountryLeaderStatesCollection } from "@/lib/db/collections/countryLeaderState";

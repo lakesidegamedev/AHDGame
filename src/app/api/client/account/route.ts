@@ -3,7 +3,7 @@ import { clientAvatarUrl } from "@/lib/client/avatarUrl";
 import { NextResponse } from "next/server";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { getDb } from "@/lib/mongodb";
-import { isPatreonActive, tierIncludesSingleplayer } from "@/lib/db/types";
+import { isPatreonActive, tierIncludesSingleplayer } from "@/lib/db/types/patreon";
 import { ObjectId } from "mongodb";
 import { cookies } from "next/headers";
 import { getAuthUserFromToken } from "@/lib/auth";

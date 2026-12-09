@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { SUCCESSOR_NOMINAL_GDP_1991 } from "./successorGdp1991";
 import { allocateRegionalGdp } from "./rules/allocateRegionalGdp";
-import { YU_1989_GSP_USD_PER_PERSON, YU_1991_ESTIMATED_REGION_GDP_YUD } from "./yuRegionalGdp1991";
+import {
+  YU_1989_GSP_USD_PER_PERSON,
+  YU_1991_ESTIMATED_REGION_GDP_YUD,
+} from "@/lib/countries/yu/data/yuRegionalGdp1991";
 
 describe("1991 Yugoslav regional GDP reconstruction", () => {
   it("preserves the observed output ranking and national nominal total", () => {

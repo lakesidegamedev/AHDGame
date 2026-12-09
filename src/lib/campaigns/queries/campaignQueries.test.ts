@@ -2,7 +2,9 @@ import { describe, expect, it, beforeEach, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import type { AuthUserWithCharacter } from "@/lib/auth";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
-import type { Campaign, Character, Election } from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
+import type { Character } from "@/lib/db/types/character";
+import type { Election } from "@/lib/db/types/election";
 
 // getCampaignDetail reads game time via getGameTime to detect the general-phase
 // upgrade surcharge; stub it (keep real hasGameTimePassed for the Date fallback).

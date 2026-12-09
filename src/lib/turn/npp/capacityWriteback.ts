@@ -112,7 +112,7 @@ export function buildNppFoundedSectorInserts(args: {
 }
 
 /**
- * Prepare cash-history intents, then persist entry and capacity diagnostics.
+ * Prepare cash-history intents and persist independent cohort diagnostics.
  * The authoritative corporation writer publishes accepted capex after cash lands.
  */
 export async function flushNppCapacityWriteback(
@@ -128,14 +128,16 @@ export async function flushNppCapacityWriteback(
     operatorObservations: readonly NppOperatorObservation[];
   }
 ): Promise<NppReinvestmentCashWitness[]> {
-  const pending = await prepareNppReinvestmentCashWitnesses(
-    db,
-    args.capexRows,
-    args.cashOperations,
-    args.shadowEnabled
-  );
-  await persistNppMarketEntryFunnelBestEffort(db, args.turn, args.now, args.entryDiagnostics);
-  await recordCapacityDecisionBulkBestEffort(db, args.turn, args.capacityObservations);
-  await recordNppOperatorObservationsBestEffort(db, args.turn, args.now, args.operatorObservations);
+  const [pending] = await Promise.all([
+    prepareNppReinvestmentCashWitnesses(
+      db,
+      args.capexRows,
+      args.cashOperations,
+      args.shadowEnabled
+    ),
+    persistNppMarketEntryFunnelBestEffort(db, args.turn, args.now, args.entryDiagnostics),
+    recordCapacityDecisionBulkBestEffort(db, args.turn, args.capacityObservations),
+    recordNppOperatorObservationsBestEffort(db, args.turn, args.now, args.operatorObservations),
+  ]);
   return pending;
 }

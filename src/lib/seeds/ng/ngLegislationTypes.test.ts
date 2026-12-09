@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ngLegislationTypes } from "./ngLegislationTypes";
+import { ngLegislationTypes } from "@/lib/countries/ng/data/ngLegislationTypes";
 import { COUNTRY_POLICY_CONFIGS } from "@/lib/seeds/reference/basePolicies";
 
 // Sub-phase 5a — Nigeria tax dials. Each maps to a real `taxRateChange.taxType`

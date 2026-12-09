@@ -1,5 +1,5 @@
-import { deStateMetrics } from "@/lib/seeds/de/deStateMetrics";
-import type { PopulationAnchor } from "@/lib/seeds/ie/iePopulationAnchors";
+import { deStateMetrics } from "@/lib/countries/de/data/deStateMetrics";
+import type { PopulationAnchor } from "@/lib/countries/ie/data/iePopulationAnchors";
 
 /**
  * Per-region population pyramid drivers (medianAge + birthRate) for Germany, by reset

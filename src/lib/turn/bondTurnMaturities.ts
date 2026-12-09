@@ -54,6 +54,7 @@ export function resolveBondMaturitiesAndDefaults({
   sovereignMaturityCandidateIds,
   bondsMatured,
   cbByCountry,
+  expectedInflationByCountry,
   activeCorporateBondsByIssuer,
   fxByCurrency,
   natcorpIds,
@@ -73,17 +74,25 @@ export function resolveBondMaturitiesAndDefaults({
   config:
     | (Pick<
         GameConfig,
-        "treasuryCashLedgerEnabled" | "fiscalScaleStage" | "sovereignRolloverConsolidationEnabled"
+        | "treasuryCashLedgerEnabled"
+        | "fiscalScaleStage"
+        | "sovereignRolloverConsolidationEnabled"
+        | "consumerInflationExpectationsEnabled"
       > & { captureSovereignCashProceeds?: boolean })
     | undefined;
   sovereignMaturityCandidateIds: Set<string>;
   bondsMatured: number;
   cbByCountry: Map<CountryId, Pick<CentralBank, "_id" | "countryId" | "primeRate">>;
+  expectedInflationByCountry?: ReadonlyMap<CountryId, number>;
   activeCorporateBondsByIssuer: Map<string, Bond[]>;
   fxByCurrency: Map<CurrencyCode, number>;
   natcorpIds: Set<string>;
   notifications: NotificationInput[];
 }) {
+  // Memoize corporate credit-rating effective rate per (corpId, primeRate) so
+  // issuers with multiple active bonds compute credit score once per turn.
+  const corpEffectiveRateCache = new Map<string, number>();
+
   for (const bond of activeBonds) {
     const corpIdStr = bond.corporationId.toString();
     const corp = isCorporateBond(bond) ? corpMap.get(corpIdStr) : undefined;
@@ -171,69 +180,79 @@ export function resolveBondMaturitiesAndDefaults({
 
       let currentRate = primeRate;
       if (isCorporateBond(bond)) {
-        // Get corp's current credit rating for effective rate
-        const corpBonds = activeCorporateBondsByIssuer.get(corpIdStr) ?? [];
+        const expectedInflation = expectedInflationByCountry?.get(countryId);
+        const rateCacheKey = `${corpIdStr}:${primeRate}:${expectedInflation ?? ""}`;
+        const cachedRate = corpEffectiveRateCache.get(rateCacheKey);
+        if (cachedRate !== undefined) {
+          currentRate = cachedRate;
+        } else {
+          // Get corp's current credit rating for effective rate
+          const corpBonds = activeCorporateBondsByIssuer.get(corpIdStr) ?? [];
 
-        // Credit math runs in ₳. Every input (liquidCapital, sharePrice × shares,
-        // totalDebt, annualInterest) must be normalized to the same unit or the
-        // debt/equity and interest-coverage ratios compare incoherent currencies.
-        // Post-v0.2.6: bond.totalIssued is in bond.currencyCode; corp.sharePrice
-        // and corp.liquidCapital are in corp.liquidCurrencyCode. Resolve each per
-        // entity (bonds may straddle currencies in edge cases) and anchor-normalize.
-        let totalDebt = 0;
-        let annualInterest = 0;
-        for (const candidate of corpBonds) {
-          const bondCcy = (candidate.currencyCode ??
-            (candidate.countryId && candidate.countryId in COUNTRY_CURRENCY_MAP
-              ? COUNTRY_CURRENCY_MAP[candidate.countryId as keyof typeof COUNTRY_CURRENCY_MAP]
-              : undefined)) as CurrencyCode | undefined;
-          const bondRate = bondCcy ? (fxByCurrency.get(bondCcy) ?? 1) : 1;
-          totalDebt += corpCapitalToAnchor(candidate.totalIssued, bondCcy, bondRate);
-          annualInterest += corpCapitalToAnchor(
-            (candidate.couponRate / 100) * candidate.totalIssued,
-            bondCcy,
-            bondRate
-          );
-        }
-
-        const corpData = corpMap.get(corpIdStr);
-        const corpCode = corpData ? resolveCorpLiquidCurrencyCode(corpData) : undefined;
-        const corpRate = corpData ? fxRateForCorpFromMap(corpData, fxByCurrency) : 1;
-        const corpLiquidAnchor = corpData
-          ? corpCapitalToAnchor(corpData.liquidCapital, corpCode, corpRate)
-          : 0;
-        const sharePriceAnchor = corpData
-          ? corpCapitalToAnchor(corpData.sharePrice, corpCode, corpRate)
-          : 0;
-        const totalEquity = corpData
-          ? corpLiquidAnchor + sharePriceAnchor * (corpData.totalShares ?? 10_000_000) * 0.1
-          : 1;
-
-        const penaltyActive =
-          corpData != null &&
-          corpData.bondDefaultCreditPenaltyUntilTurn != null &&
-          turn < corpData.bondDefaultCreditPenaltyUntilTurn;
-
-        const creditResult = calculateCreditScore(
-          corpLiquidAnchor,
-          totalDebt,
-          0, // We don't have per-turn income here, use 0 for conservative estimate
-          annualInterest,
-          totalEquity,
-          {
-            bondDefaultCreditPenaltyActive: !!penaltyActive,
-            nearTermLiquidityScore:
-              corporateBondMaturityLiquidity({
-                bonds: corpBonds,
-                liquidCapitalAnchor: corpLiquidAnchor,
-                incomePerTurn: 0,
-                annualCouponObligations: annualInterest,
-                currentTurn: turn,
-                fxByCurrency,
-              }).liquidityScore ?? undefined,
+          // Credit math runs in anchor units. Every input (liquidCapital, sharePrice x shares,
+          // totalDebt, annualInterest) must be normalized to the same unit or the
+          // debt/equity and interest-coverage ratios compare incoherent currencies.
+          let totalDebt = 0;
+          let annualInterest = 0;
+          for (const candidate of corpBonds) {
+            const bondCcy = (candidate.currencyCode ??
+              (candidate.countryId && candidate.countryId in COUNTRY_CURRENCY_MAP
+                ? COUNTRY_CURRENCY_MAP[candidate.countryId as keyof typeof COUNTRY_CURRENCY_MAP]
+                : undefined)) as CurrencyCode | undefined;
+            const bondRate = bondCcy ? (fxByCurrency.get(bondCcy) ?? 1) : 1;
+            totalDebt += corpCapitalToAnchor(candidate.totalIssued, bondCcy, bondRate);
+            annualInterest += corpCapitalToAnchor(
+              (candidate.couponRate / 100) * candidate.totalIssued,
+              bondCcy,
+              bondRate
+            );
           }
-        );
-        currentRate = getBondCouponRate(primeRate, creditResult.rating);
+
+          const corpData = corpMap.get(corpIdStr);
+          const corpCode = corpData ? resolveCorpLiquidCurrencyCode(corpData) : undefined;
+          const corpRate = corpData ? fxRateForCorpFromMap(corpData, fxByCurrency) : 1;
+          const corpLiquidAnchor = corpData
+            ? corpCapitalToAnchor(corpData.liquidCapital, corpCode, corpRate)
+            : 0;
+          const sharePriceAnchor = corpData
+            ? corpCapitalToAnchor(corpData.sharePrice, corpCode, corpRate)
+            : 0;
+          const totalEquity = corpData
+            ? corpLiquidAnchor + sharePriceAnchor * (corpData.totalShares ?? 10_000_000) * 0.1
+            : 1;
+
+          const penaltyActive =
+            corpData != null &&
+            corpData.bondDefaultCreditPenaltyUntilTurn != null &&
+            turn < corpData.bondDefaultCreditPenaltyUntilTurn;
+
+          const creditResult = calculateCreditScore(
+            corpLiquidAnchor,
+            totalDebt,
+            0, // We don't have per-turn income here, use 0 for conservative estimate
+            annualInterest,
+            totalEquity,
+            {
+              bondDefaultCreditPenaltyActive: !!penaltyActive,
+              nearTermLiquidityScore:
+                corporateBondMaturityLiquidity({
+                  bonds: corpBonds,
+                  liquidCapitalAnchor: corpLiquidAnchor,
+                  incomePerTurn: 0,
+                  annualCouponObligations: annualInterest,
+                  currentTurn: turn,
+                  fxByCurrency,
+                }).liquidityScore ?? undefined,
+            }
+          );
+          currentRate = getBondCouponRate(
+            primeRate,
+            creditResult.rating,
+            undefined,
+            expectedInflation
+          );
+          corpEffectiveRateCache.set(rateCacheKey, currentRate);
+        }
       }
 
       const turnsRemaining = bond.maturityTurn - turn;
@@ -270,12 +289,13 @@ export function resolveBondMaturitiesAndDefaults({
         bond.qeSupportRatio ?? 0
       );
 
-      bondOps.push({
-        updateOne: {
-          filter: { _id: bond._id },
-          update: { $set: { marketPrice: newPrice, updatedAt: now } },
-        },
-      });
+      if (newPrice !== bond.marketPrice)
+        bondOps.push({
+          updateOne: {
+            filter: { _id: bond._id },
+            update: { $set: { marketPrice: newPrice, updatedAt: now } },
+          },
+        });
     }
   }
   return { bondsDefaulted, bondsMatured };

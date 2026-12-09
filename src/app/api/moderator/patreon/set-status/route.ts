@@ -7,7 +7,8 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { withAuditedGrant } from "@/lib/audit/grants/recordGrant";
 import { createModAuditLog } from "@/lib/modAuditLog";
-import type { PatreonTier, User } from "@/lib/db/types";
+import type { PatreonTier } from "@/lib/db/types/patreon";
+import type { User } from "@/lib/db/types/user";
 import { applyPatreonStatus } from "@/lib/patreon/service";
 import { usersCollection } from "@/lib/db/repositories/users";
 

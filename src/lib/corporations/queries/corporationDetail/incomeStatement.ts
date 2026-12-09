@@ -2,10 +2,11 @@ import { consolidatedTaxScale } from "@/lib/corporations/rules/sectorTaxes";
 import type { CountryTax } from "./countryStatements";
 import type { Db } from "mongodb";
 import { applyLossCarryforward } from "@/lib/corporations/rules/lossCarryforward";
-import type { Corporation, FederalBudget } from "@/lib/db/types";
+import type { FederalBudget } from "@/lib/db/types/budget";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { TurnReferenceData } from "@/lib/corporations/turnReferenceData";
-import type { GameState } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
 import type { SectorCurrencyRestatement } from "./currencyRestatement";
 import type { SectorDetailsResult, SectorDetailRow } from "./sectorRows";
 import type { PortfolioHoldings } from "./portfolioHoldings";
@@ -102,6 +103,7 @@ export interface IncomeStatementResult {
   bankingIncomeTurn: number | undefined;
   dailyInterestLocal: number;
   dailyBankLoanInterestLocal: number;
+  dailyBankLoanPrincipalLocal?: number;
   dailyCouponIncomeLocal: number;
   totalDebtLocal: number;
   totalCostsLocal: number;
@@ -159,7 +161,10 @@ export interface IncomeStatementResult {
       totalDebt: number;
       debtBreakdown?: Record<string, number>;
       dailyInterestCost: number;
+      dailyBankLoanInterestCost?: number;
+      dailyBankLoanPrincipalCost?: number;
       bondCount: number;
+      bankLoanCount?: number;
     };
     equity: {
       totalEquity: number;
@@ -300,11 +305,18 @@ export async function computeIncomeStatement(
     corpCurrency,
     corpFxRate
   );
-  // Interest paid on the corporation's own bonds is deductible, apportioned by
-  // revenue share like other overhead (as the turn charges it). National
-  // enterprises have their issuer interest waived, so they deduct nothing.
+  const dailyBankLoanPrincipalLocal = anchorToCorpCapital(
+    portfolio.dailyBankLoanPrincipalAnchor ?? 0,
+    corpCurrency,
+    corpFxRate
+  );
+  // Interest paid on the corporation's own bonds and bank loans is deductible,
+  // apportioned by revenue share like other overhead (matching the turn engine).
+  // National enterprises have issuer bond interest waived, but still pay and
+  // deduct bank-loan interest when borrowing from private banks.
   const deductibleBondInterestLocal = corporation.countryOwnerId ? 0 : dailyInterestLocal;
-  const corpLevelTaxCosts = corpLevelCosts + deductibleBondInterestLocal;
+  const corpLevelTaxCosts =
+    corpLevelCosts + deductibleBondInterestLocal + dailyBankLoanInterestLocal;
   let consolidatedTaxableNet = 0;
 
   let displayFederalTax = 0;
@@ -607,7 +619,10 @@ export async function computeIncomeStatement(
         ])
       ),
       dailyInterestCost: Math.round(dailyInterestLocal),
+      dailyBankLoanInterestCost: Math.round(dailyBankLoanInterestLocal),
+      dailyBankLoanPrincipalCost: Math.round(dailyBankLoanPrincipalLocal),
       bondCount: outstandingBonds.length,
+      bankLoanCount: portfolio.activeBankLoanCount ?? 0,
     },
     equity: {
       totalEquity:
@@ -649,6 +664,7 @@ export async function computeIncomeStatement(
     bankingIncomeTurn: activeBankCharter?.lastBankingIncomeTurn ?? undefined,
     dailyInterestLocal,
     dailyBankLoanInterestLocal,
+    dailyBankLoanPrincipalLocal,
     dailyCouponIncomeLocal,
     totalDebtLocal,
     totalCostsLocal,

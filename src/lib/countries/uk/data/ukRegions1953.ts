@@ -5,7 +5,7 @@
  * NOTE: `stateSenateSeats` keeps modern devolved counts, none of which
  * existed in 1953; era-invariant per the 1979 seed convention.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const ukRegions1953: State[] = [
   // ── England (506 Westminster seats) ──────────────────────────────────────

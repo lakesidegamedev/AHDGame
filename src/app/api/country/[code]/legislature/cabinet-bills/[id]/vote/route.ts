@@ -10,7 +10,7 @@ import { COUNTRY_CONFIGS, getCountryConfig, type CountryId } from "@/lib/constan
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
 import { checkLegislationFreeze } from "@/lib/api/parliamentaryFreeze";
 import { ObjectId } from "mongodb";
-import type { Bill } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
 import { z } from "zod";
 import { billsCollection } from "@/lib/db/repositories/bills";
 import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";

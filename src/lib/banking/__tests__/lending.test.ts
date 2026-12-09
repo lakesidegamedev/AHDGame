@@ -1,9 +1,17 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
-import { createInMemoryDb, type InMemoryDb } from "@/lib/test-utils/inMemoryDb";
+import type { InMemoryDb } from "@/lib/test-utils/inMemoryDb";
+import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
+import {
+  REAL_MONGO_ENABLED,
+  sleep,
+  startIsolatedMongod,
+  stopIsolatedMongod,
+  type IsolatedMongod,
+} from "@/lib/test-utils/realMongoFixture";
 import type { BankCharter } from "@/lib/db/types/bank";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { resetCorpFxRateCacheForTests } from "@/lib/currency/corporationCapital";
 import { estimatePerTurnCurrencyIncomeHomeFace } from "@/lib/lineOfCredit/currencyIncomeEstimate";
 import {
@@ -189,7 +197,7 @@ describe("banking lending", () => {
         borrowerCurrency?: string;
       } = {}
     ) {
-      const memory = createInMemoryDb();
+      const { memory } = createTransactionalMemoryDb();
       const bank = makeBankCorp(makeActiveRetailCharter(charterOverrides));
       memory.seed("gameConfig", [
         { _id: "default", privateBankingEnabled: options.privateBanking ?? true },
@@ -250,6 +258,82 @@ describe("banking lending", () => {
       return originateLoan(memory as unknown as Db, bank._id, borrower, principal, termTurns);
     }
 
+    describe.skipIf(!REAL_MONGO_ENABLED)(
+      "cross-lender affordability on a Mongo replica set",
+      () => {
+        let mongo: IsolatedMongod | undefined;
+
+        beforeAll(async () => {
+          mongo = await startIsolatedMongod("ahd-loan-affordability-", {
+            replicaSet: "affordability",
+          });
+          const admin = mongo.client.db("admin");
+          await admin.command({
+            replSetInitiate: {
+              _id: "affordability",
+              members: [{ _id: 0, host: new URL(mongo.uri).host }],
+            },
+          });
+          const deadline = Date.now() + 30_000;
+          while (Date.now() < deadline && !(await admin.command({ hello: 1 })).isWritablePrimary) {
+            await sleep(100);
+          }
+          expect((await admin.command({ hello: 1 })).isWritablePrimary).toBe(true);
+        }, 60_000);
+
+        afterAll(async () => {
+          await stopIsolatedMongod(mongo ?? null);
+        }, 30_000);
+
+        it.each([false, true])(
+          "admits only one of two individually affordable requests (pending %s)",
+          async (requireApproval) => {
+            const { memory, bank } = world({ requireApproval });
+            const otherBank = makeBankCorp(makeActiveRetailCharter({ requireApproval }));
+            const db = mongo!.db;
+            await db.dropDatabase();
+            for (const [name, collection] of memory.collections) {
+              if (collection.docs.length > 0) await db.collection(name).insertMany(collection.docs);
+            }
+            await db.collection("corporations").insertOne(otherBank);
+            await db.createCollection("bankLoans");
+            await db.createCollection("bankMoneyMoves");
+            const { getDb } = await import("@/lib/mongodb");
+            vi.mocked(getDb).mockResolvedValue(db);
+
+            const bothReadBorrower = Promise.withResolvers<void>();
+            let estimates = 0;
+            vi.mocked(estimatePerTurnCurrencyIncomeHomeFace).mockImplementation(async () => {
+              if (++estimates === 2) bothReadBorrower.resolve();
+              await bothReadBorrower.promise;
+              return 10_000;
+            });
+            const borrower = { type: "character" as const, id: BORROWER_CHAR };
+            const { originateLoan } = await importLending();
+            const results = await Promise.all(
+              [bank._id, otherBank._id].map((id) => originateLoan(db, id, borrower, 8_000, 4))
+            );
+
+            expect(estimates).toBeGreaterThanOrEqual(3);
+            expect(results.filter((result) => result.ok)).toHaveLength(1);
+            expect(results).toContainEqual({
+              ok: false,
+              error: expect.stringContaining("exceeds borrower income limit"),
+            });
+            const booked = await db
+              .collection("bankLoans")
+              .find({ borrowerId: borrower.id })
+              .toArray();
+            expect(booked).toHaveLength(1);
+            expect(booked[0]).toMatchObject({ status: requireApproval ? "pending" : "current" });
+            const character = await db.collection("characters").findOne({ _id: borrower.id });
+            expect(character?.currencyBalances.personal.USD).toBe(requireApproval ? 1_000 : 8_920);
+          },
+          20_000
+        );
+      }
+    );
+
     it("rejects when private banking is off", async () => {
       const { memory, bank } = world({}, { privateBanking: false });
       const result = await originate(
@@ -298,8 +382,20 @@ describe("banking lending", () => {
     });
 
     it("rejects principal over lendable headroom and names the cap", async () => {
-      // headroom = 1M x 0.9 - 0 = 900k; cash 10M does not bind.
+      // headroom = 1M x 0.9 - 0 = 900k; cash 10M does not bind; seed sector assets so equity does not bind.
       const { memory, bank } = world();
+      memory.seed("corporateSectors", [
+        {
+          _id: new ObjectId(),
+          corporationId: BORROWER_CORP,
+          countryId: "US",
+          stateId: "CA",
+          sectorType: "manufacturing",
+          revenue: 5_000_000,
+          profit: 1_000_000,
+          capitalStock: 50,
+        },
+      ]);
       const result = await originate(
         memory,
         bank,
@@ -312,8 +408,43 @@ describe("banking lending", () => {
       });
     });
 
-    it("rejects principal over the bank's cash reserves, not the holding company's treasury", async () => {
-      const { memory, bank } = world({ cashReserves: 100_000, npcDeposits: 5_000_000 });
+    it("rejects principal over the credit-tiered corporate leverage limit (Cap 4)", async () => {
+      // Borrower has $250k net equity (no sectors) and unrated 1.25x cap -> max $312,500.
+      const { memory, bank } = world();
+      const result = await originate(
+        memory,
+        bank,
+        { type: "corporation", id: BORROWER_CORP },
+        500_000
+      );
+      expect(result).toEqual({
+        ok: false,
+        error: "Principal exceeds corporate leverage limit (max 312500)",
+      });
+    });
+
+    it("applies credit-tiered spread to rated corporate borrowers and counts corporate bond interest in DTI", async () => {
+      const { memory, bank } = world();
+      const borrowerDoc = memory
+        .collection("corporations")
+        .docs.find((d) => (d._id as ObjectId).equals(BORROWER_CORP))!;
+      borrowerDoc.creditRatingSnapshot = "BB";
+      borrowerDoc.liquidCapital = 2_000_000;
+      const result = await originate(
+        memory,
+        bank,
+        { type: "corporation", id: BORROWER_CORP },
+        100_000
+      );
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      // Prime 5 + offset 1 + BB spread 1.5 = 7.5%
+      expect(result.loan.ratePercent).toBe(7.5);
+    });
+
+    it("rejects principal over the bank's free cash reserves above required reserves, not the holding company's treasury", async () => {
+      // Required reserves = 5M * 0.1 = 500k; 600k cash leaves 100k free to lend.
+      const { memory, bank } = world({ cashReserves: 600_000, npcDeposits: 5_000_000 });
       const result = await originate(
         memory,
         bank,
@@ -610,7 +741,7 @@ describe("banking lending", () => {
       });
 
       const query = db.collectionMocks.bankLoans!.find.mock.calls[0][0];
-      expect(query.status).toEqual({ $in: ["current", "arrears", "defaulted"] });
+      expect(query.status).toEqual({ $in: ["pending", "current", "arrears", "defaulted"] });
 
       expect(rows).toHaveLength(2);
       expect(rows[0]).toMatchObject({

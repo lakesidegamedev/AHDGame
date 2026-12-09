@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { campaignAnchorToLocal } from "@/lib/campaigns/rules/currency";
 import { useCurrency } from "@/contexts/CurrencyContext";
@@ -17,7 +18,9 @@ const NEUTRAL_BUTTON =
   "rounded-md border border-card-border bg-card-elevated text-foreground transition-colors hover:bg-card-muted";
 import type { ActionCardProps, LoadingActionCardProps } from "../actionsTypes";
 import { FUND_LINE_TERMS, fundLineKind } from "../actionsConstants";
-import ActionExecuteRow from "./ActionExecuteRow";
+const ActionExecuteRow = dynamic(() => import("./ActionExecuteRow"), {
+  loading: () => <div className="h-8 w-24 animate-pulse rounded bg-card-elevated" aria-hidden />,
+});
 
 const ROW_COLUMNS = "grid grid-cols-1 gap-3 px-3 py-3 sm:grid-cols-[1fr_auto] sm:gap-4 sm:px-4";
 
@@ -217,7 +220,6 @@ const ActionCardCompact = memo(function ActionCardCompact(
           </div>
         </div>
 
-        {/* Right column: button row — always right aligned */}
         <div className="flex items-center justify-start sm:justify-end">
           {(card.type === "canvass" || card.type === "targetedAds") && onOpenCampaignAction ? (
             <button

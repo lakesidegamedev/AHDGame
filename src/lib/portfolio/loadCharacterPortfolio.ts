@@ -12,7 +12,8 @@ import { loadCharacterFundPortfolio } from "@/lib/indexFunds/corporationPortfoli
 import { ObjectId, type Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { getCharacterByUserId } from "@/lib/db/characterLookup";
-import type { PortfolioHistory, Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { PortfolioHistory } from "@/lib/db/types/portfolioHistory";
 import { BOND_UNIT_FACE_VALUE, BOND_MATURITY_LABELS } from "@/lib/db/types/bond";
 import type { BondMaturityTurns } from "@/lib/db/types/bond";
 import { getGameState } from "@/lib/gameState";

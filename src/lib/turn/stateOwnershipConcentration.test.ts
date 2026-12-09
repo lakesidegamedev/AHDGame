@@ -8,8 +8,7 @@ vi.mock("@/lib/currency/corporationCapital", async (orig) => {
   return { ...actual, loadFxRatesByCurrency: vi.fn().mockResolvedValue(new Map()) };
 });
 vi.mock("@/lib/nationalization/concentration", () => ({
-  computeCountryStateOwnershipConcentration: vi.fn(),
-  writeStateOwnershipConcentration: vi.fn().mockResolvedValue(undefined),
+  computeStateOwnershipConcentrations: vi.fn(),
 }));
 
 function cursor<T>(rows: T[]) {
@@ -36,27 +35,50 @@ describe("processStateOwnershipConcentration", () => {
     db.collectionMocks.federalBudget.find.mockReturnValue(
       cursor([{ countryId: "CN" }, { countryId: "US" }])
     );
-    const { computeCountryStateOwnershipConcentration, writeStateOwnershipConcentration } =
+    const { computeStateOwnershipConcentrations } =
       await import("@/lib/nationalization/concentration");
-    vi.mocked(computeCountryStateOwnershipConcentration)
-      .mockResolvedValueOnce(40)
-      .mockResolvedValueOnce(0);
+    vi.mocked(computeStateOwnershipConcentrations).mockResolvedValue(
+      new Map([
+        ["CN", 40],
+        ["US", 0],
+      ])
+    );
 
     const { processStateOwnershipConcentration } = await import("./stateOwnershipConcentration");
     const result = await processStateOwnershipConcentration(601);
 
     expect(result.countriesUpdated).toBe(2);
-    expect(vi.mocked(writeStateOwnershipConcentration)).toHaveBeenCalledWith(
+    expect(vi.mocked(computeStateOwnershipConcentrations)).toHaveBeenCalledWith(
       expect.anything(),
-      "CN",
-      40,
-      601
+      ["CN", "US"],
+      expect.any(Map)
     );
-    expect(vi.mocked(writeStateOwnershipConcentration)).toHaveBeenCalledWith(
-      expect.anything(),
-      "US",
-      0,
-      601
+    expect(db.collectionMocks.federalBudget.bulkWrite).toHaveBeenCalledWith(
+      [
+        {
+          updateOne: {
+            filter: { countryId: "CN" },
+            update: {
+              $set: {
+                stateOwnershipConcentration: 40,
+                stateOwnershipConcentrationUpdatedAtTurn: 601,
+              },
+            },
+          },
+        },
+        {
+          updateOne: {
+            filter: { countryId: "US" },
+            update: {
+              $set: {
+                stateOwnershipConcentration: 0,
+                stateOwnershipConcentrationUpdatedAtTurn: 601,
+              },
+            },
+          },
+        },
+      ],
+      { ordered: false }
     );
   });
 });

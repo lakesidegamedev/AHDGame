@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import { computeStateMetricMarginModifier } from "./sectorMetricMarginProfiles";
 
 /**

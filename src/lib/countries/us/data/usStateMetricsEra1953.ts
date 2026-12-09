@@ -8,7 +8,7 @@
  * economic ratios so metrics and decay targets agree.
  */
 import { clamp } from "@/lib/numeric/rules";
-import type { StateMetrics, StateMetricValue } from "@/lib/db/types";
+import type { StateMetrics, StateMetricValue } from "@/lib/db/types/stateMetrics";
 import { getIncomeAnchor } from "@/lib/era/metricCatalog";
 
 /**

@@ -2,7 +2,10 @@ import { ObjectId, type Db } from "mongodb";
 import { getHomeCurrency, loadCharacterFxRate } from "@/lib/currency/characterFunds";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { CURRENCY_SYMBOLS } from "@/lib/constants/currencies";
-import type { Character, Election, ElectionCandidate, NPP, NPPRelationship } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { NPP } from "@/lib/db/types/npp";
+import type { NPPRelationship } from "@/lib/db/types/nppInfluence";
 import { CAPITAL_ACTIONS } from "@/lib/capital/actions";
 import {
   getRequestedEndorsementLikelihood,

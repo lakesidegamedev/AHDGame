@@ -7,7 +7,10 @@ type BooleanDefaultKey = {
 }[keyof typeof DEFAULT_GAME_STATE_FLAGS];
 export type SingleplayerFeatureFlagKey = Exclude<
   BooleanDefaultKey,
-  "nppAutonomyEnabled" | "frontierEntryExperimentEnabled" | "stateGdpAnchoredDemand"
+  | "nppAutonomyEnabled"
+  | "frontierEntryExperimentEnabled"
+  | "stateGdpAnchoredDemand"
+  | "usDualCandidacyEnabled"
 >;
 
 export interface SingleplayerFeatureFlagOption {
@@ -66,7 +69,8 @@ export const SINGLEPLAYER_FEATURE_FLAGS: readonly SingleplayerFeatureFlagOption[
       entry[0] !== "nppAutonomyEnabled" &&
       entry[0] !== "frontierEntryExperimentEnabled" &&
       // A unit correction, not a player-facing feature, so it is not a toggle.
-      entry[0] !== "stateGdpAnchoredDemand"
+      entry[0] !== "stateGdpAnchoredDemand" &&
+      entry[0] !== "usDualCandidacyEnabled"
   )
   .map(([key, defaultEnabled]) => ({
     key,

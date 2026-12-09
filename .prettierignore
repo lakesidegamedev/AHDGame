@@ -2,6 +2,7 @@
 out
 build
 node_modules
+.cache
 public
 *.min.js
 package-lock.json
@@ -13,3 +14,4 @@ src/data/
 # not reformatted. Mirrors the eslint globalIgnores entry.
 docs/design-handoffs/
 src/lib/turn/npp/__fixtures__/strategyCadence.golden.json
+rust/producer-market-wasm/pkg/

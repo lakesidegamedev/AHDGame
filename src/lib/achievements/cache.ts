@@ -3,7 +3,7 @@
  * TTL: 5 min for definitions, 2 min for rarity.
  * Invalidated on grant, revoke, bulk-grant, create, update.
  */
-import type { Achievement } from "@/lib/db/types";
+import type { Achievement } from "@/lib/db/types/achievement";
 
 const DEFS_TTL_MS = 5 * 60 * 1000;
 const RARITY_TTL_MS = 2 * 60 * 1000;

@@ -1,7 +1,7 @@
 import { ObjectId, type Db, type Filter } from "mongodb";
 import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 import type { AuthUserWithCharacter } from "@/lib/auth";
-import type { BillDiscussion, BillDiscussionReaction } from "@/lib/db/types";
+import type { BillDiscussion, BillDiscussionReaction } from "@/lib/db/types/billDiscussion";
 import { canPostBillDiscussion } from "./discussionEligibility";
 import { serializeBillDiscussion } from "./dto/discussionView";
 import {

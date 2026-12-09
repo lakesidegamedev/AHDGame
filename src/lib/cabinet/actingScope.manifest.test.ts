@@ -33,6 +33,9 @@ const GATED_BY_SHARED_HELPER = new Set([
   "intelligence/cyber",
   "intelligence/network",
   "intelligence/operation",
+  // Manual board posting delegates to the procurement handler guard, which applies
+  // the scope once for the route.
+  "defence-board",
 ]);
 
 /** Every route.ts under the cabinet position tree, keyed as the manifest keys it. */

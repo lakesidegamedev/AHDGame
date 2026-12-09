@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { getPlModel } from "./pl";
-import { getRoModel } from "./ro";
+import { getPlModel } from "@/lib/countries/pl/layer1";
+import { getRoModel } from "@/lib/countries/ro/layer1";
 import { getCountryLayer1Model } from "./index";
 import { EASTERN_BLOC_GROUP_IDS } from "@/lib/seeds/shared/easternBlocModel";
 

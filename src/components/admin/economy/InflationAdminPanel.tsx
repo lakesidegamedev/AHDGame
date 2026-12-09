@@ -12,8 +12,11 @@ interface InflationBreakdown {
   tariff: number;
   wage: number;
   commodity: number;
+  shortage?: number;
   forex: number;
   savings: number;
+  moneySupply?: number;
+  expectations?: number;
   policy: number;
   inertia: number;
 }
@@ -71,8 +74,11 @@ const DRIVER_KEYS: { key: keyof InflationBreakdown; label: string }[] = [
   { key: "tariff", label: "Tariff" },
   { key: "wage", label: "Wage" },
   { key: "commodity", label: "Commodity" },
+  { key: "shortage", label: "Shortage" },
   { key: "forex", label: "FX" },
   { key: "savings", label: "Savings" },
+  { key: "moneySupply", label: "M2" },
+  { key: "expectations", label: "Expect." },
   { key: "policy", label: "Stance" },
   { key: "inertia", label: "Inertia" },
 ];
@@ -220,24 +226,57 @@ export function InflationAdminPanel() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [v2Enabled, setV2Enabled] = useState<boolean | null>(null);
+  const [togglingV2, setTogglingV2] = useState(false);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/admin/inflation", { cache: "no-store" });
+      const [res, regimeRes] = await Promise.all([
+        fetch("/api/admin/inflation", { cache: "no-store" }),
+        fetch("/api/admin/config/inflation-regime", { cache: "no-store" }),
+      ]);
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as { error?: string };
         throw new Error(apiErrorText(body, `HTTP ${res.status}`));
       }
       const payload = (await res.json()) as DiagnosticsPayload;
       setData(payload);
+      if (regimeRes.ok) {
+        const regimeJson = (await regimeRes.json().catch(() => ({}))) as { enabled?: boolean };
+        setV2Enabled(regimeJson.enabled === true);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load");
     } finally {
       setLoading(false);
     }
   }, []);
+
+  const toggleInflationRegimeV2 = useCallback(async () => {
+    if (v2Enabled === null) return;
+    const next = !v2Enabled;
+    setTogglingV2(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/admin/config/inflation-regime", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: next }),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(apiErrorText(body, `HTTP ${res.status}`));
+      }
+      setV2Enabled(next);
+      await fetchData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update inflation regime");
+    } finally {
+      setTogglingV2(false);
+    }
+  }, [v2Enabled, fetchData]);
 
   useEffect(() => {
     fetchData();
@@ -272,13 +311,33 @@ export function InflationAdminPanel() {
             driver. Use to identify which channel is pushing a country to the floor.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={fetchData}
-          className="rounded-md border border-card-border bg-card-elevated px-3 py-1.5 text-body-sm font-medium hover:bg-card"
-        >
-          {loading ? "Refreshing…" : "Refresh"}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {v2Enabled !== null && (
+            <button
+              type="button"
+              disabled={togglingV2}
+              onClick={() => void toggleInflationRegimeV2()}
+              className={`rounded-md border px-3 py-1.5 text-body-sm font-semibold transition-colors disabled:opacity-50 ${
+                v2Enabled
+                  ? "border-amber-500/50 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25"
+                  : "border-card-border bg-card-elevated text-foreground hover:bg-card"
+              }`}
+            >
+              {togglingV2
+                ? "Switching..."
+                : v2Enabled
+                  ? "Inflation V2 + Hyperinflation: ON (Switch to V1)"
+                  : "Inflation V2 + Hyperinflation: OFF (Enable V2)"}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={fetchData}
+            className="rounded-md border border-card-border bg-card-elevated px-3 py-1.5 text-body-sm font-medium hover:bg-card"
+          >
+            {loading ? "Refreshing..." : "Refresh"}
+          </button>
+        </div>
       </div>
 
       {error && (

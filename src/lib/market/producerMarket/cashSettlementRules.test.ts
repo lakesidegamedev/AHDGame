@@ -40,6 +40,48 @@ const args = () => ({
 });
 
 describe("closed producer cash settlement", () => {
+  it("groups debit and credit legs by collection", () => {
+    const accounts = [
+      { id: "a-economy", cash: 20 },
+      { id: "b-corporation", cash: 20 },
+      { id: "c-economy", cash: 20 },
+      { id: "d-corporation", cash: 20 },
+    ];
+    const receipt = producerCashTransition({
+      ...args(),
+      bindings: accounts.map((account, index): ProducerCashBinding =>
+        index % 2 === 0
+          ? {
+              accountId: account.id,
+              kind: "economyAccount",
+              economyAccountId: account.id,
+              currency: "USD",
+              localPerAnchor: 1,
+              openingCashLocal: 20,
+            }
+          : {
+              accountId: account.id,
+              kind: "corporation",
+              corporationId: index === 1 ? "aaaaaaaaaaaaaaaaaaaaaaaa" : "bbbbbbbbbbbbbbbbbbbbbbbb",
+              currency: "USD",
+              localPerAnchor: 1,
+              openingCashLocal: 20,
+            }
+      ),
+      opening: accounts,
+      closing: accounts.map((account, index) => ({
+        ...account,
+        cash: account.cash + (index < 2 ? -5 : 5),
+      })),
+    });
+    expect(receipt.legs.map((leg) => [leg.kind, leg.collection])).toEqual([
+      ["debit", "corporations"],
+      ["debit", "producerEconomyAccounts"],
+      ["credit", "corporations"],
+      ["credit", "producerEconomyAccounts"],
+    ]);
+  });
+
   it("debits and credits native balances at frozen rates without a mint or a bank-vault target", () => {
     const receipt = producerCashTransition(args());
     expect(receipt.legs.map((leg) => [leg.kind, leg.amount, leg.path])).toEqual([

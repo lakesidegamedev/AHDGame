@@ -6,8 +6,8 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { states } from "./states";
-import { states1991 } from "./states1991";
+import { states } from "../../countries/us/data/usStates";
+import { states1991 } from "../../countries/us/data/usStates1991";
 import {
   getNationalBudgetSeedConfigsForPreset,
   getInitialNationalBudgetsForPreset,
@@ -15,18 +15,21 @@ import {
 import { selectPresetBundle } from "@/lib/seeds/presetSelector";
 import { HOUSE_SEATS_1991, ELECTORAL_VOTES_1991 } from "@/lib/constants/states";
 import { getStateSectorWeights } from "./sectorSeedWeights";
-import { getPresetSeats } from "@/lib/constants/historicalSeats";
-import { stateMetrics1991, applyEra1991Adjustments } from "./stateMetrics1991";
-import { stateMetrics } from "./stateMetrics";
-import { ukRegions1991 } from "@/lib/seeds/uk/ukRegions1991";
+import { getPresetSeats } from "@/lib/seats/rules/historicalSeats";
+import {
+  stateMetrics1991,
+  applyEra1991Adjustments,
+} from "../../countries/us/data/usStateMetrics1991";
+import { stateMetrics } from "../../countries/us/data/usStateMetrics";
+import { ukRegions1991 } from "@/lib/countries/uk/data/ukRegions1991";
 import { jpRegions1991 } from "@/lib/countries/jp/data/jpRegions1991";
-import { deRegions1991 } from "@/lib/seeds/de/deRegions1991";
-import { brRegions1991 } from "@/lib/seeds/br/brRegions1991";
-import { cnRegions1991 } from "@/lib/seeds/cn/cnRegions1991";
-import { ieRegions1991 } from "@/lib/seeds/ie/ieRegions1991";
-import { ieRegions } from "@/lib/seeds/ie/ieRegions";
-import { ngRegions1991 } from "@/lib/seeds/ng/ngRegions1991";
-import { ngRegions } from "@/lib/seeds/ng/ngRegions";
+import { deRegions1991 } from "@/lib/countries/de/data/deRegions1991";
+import { brRegions1991 } from "@/lib/countries/br/data/brRegions1991";
+import { cnRegions1991 } from "@/lib/countries/cn/data/cnRegions1991";
+import { ieRegions1991 } from "@/lib/countries/ie/data/ieRegions1991";
+import { ieRegions } from "@/lib/countries/ie/data/ieRegions";
+import { ngRegions1991 } from "@/lib/countries/ng/data/ngRegions1991";
+import { ngRegions } from "@/lib/countries/ng/data/ngRegions";
 
 describe("1991-default seed bundles — coverage", () => {
   it("US states bundle includes all 50 states + DC for 1991", () => {
@@ -471,8 +474,9 @@ describe("applyEra1991DemographicAdjustments (Gap #2)", () => {
 
 describe("applyEra1991BaselineAdjustments (Gap #3)", () => {
   it("zeros infrastructure.broadbandAccess on a UK region baseline", async () => {
-    const { applyEra1991BaselineAdjustments } = await import("./stateBaselines1991");
-    const { ukStateBaselines } = await import("@/lib/seeds/uk/ukStateBaselines");
+    const { applyEra1991BaselineAdjustments } =
+      await import("../../countries/us/data/usStateBaselines1991");
+    const { ukStateBaselines } = await import("@/lib/countries/uk/data/ukStateBaselines");
     const lon = ukStateBaselines.find((b) => b._id === "LON");
     if (!lon) throw new Error("LON baseline fixture missing");
     const adj = applyEra1991BaselineAdjustments(lon);
@@ -483,8 +487,9 @@ describe("applyEra1991BaselineAdjustments (Gap #3)", () => {
   });
 
   it("scales economic.medianIncome down on a UK region baseline (1991 nominal)", async () => {
-    const { applyEra1991BaselineAdjustments } = await import("./stateBaselines1991");
-    const { ukStateBaselines } = await import("@/lib/seeds/uk/ukStateBaselines");
+    const { applyEra1991BaselineAdjustments } =
+      await import("../../countries/us/data/usStateBaselines1991");
+    const { ukStateBaselines } = await import("@/lib/countries/uk/data/ukStateBaselines");
     const lon = ukStateBaselines.find((b) => b._id === "LON");
     if (!lon) throw new Error("LON baseline fixture missing");
     const before = (lon.baselines as Record<string, Record<string, number>> | undefined)?.[
@@ -500,7 +505,8 @@ describe("applyEra1991BaselineAdjustments (Gap #3)", () => {
   });
 
   it("clamps mediaInformation.mediaPolarization to 35", async () => {
-    const { applyEra1991BaselineAdjustments } = await import("./stateBaselines1991");
+    const { applyEra1991BaselineAdjustments } =
+      await import("../../countries/us/data/usStateBaselines1991");
     const sample = {
       _id: "X",
       baselines: { mediaInformation: { mediaPolarization: 90 } },
@@ -513,7 +519,8 @@ describe("applyEra1991BaselineAdjustments (Gap #3)", () => {
   });
 
   it("returns input unchanged when baselines payload is missing", async () => {
-    const { applyEra1991BaselineAdjustments } = await import("./stateBaselines1991");
+    const { applyEra1991BaselineAdjustments } =
+      await import("../../countries/us/data/usStateBaselines1991");
     const sample = { _id: "Y" } as never;
     const adj = applyEra1991BaselineAdjustments(sample);
     expect(adj).toEqual(sample);

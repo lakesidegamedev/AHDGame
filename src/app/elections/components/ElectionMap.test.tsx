@@ -4,7 +4,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { render as rtlRender, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import type { ElectionDisplay } from "@/lib/db/types";
+import type { ElectionDisplay } from "@/lib/db/types/display";
 import { ElectionMap } from "./ElectionMap";
 import enElections from "../../../../messages/en/elections.json";
 

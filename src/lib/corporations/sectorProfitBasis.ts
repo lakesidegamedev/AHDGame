@@ -15,7 +15,7 @@ import { calculateDailyGrowthCost, GROWTH_RATE_TURNS_PER_YEAR } from "@/lib/cons
 import { capacityPricePerUnit } from "@/lib/constants/capacityEconomy";
 import type { CorporationType } from "@/lib/constants/corporations";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import type { SectorBuildOrder } from "@/lib/db/types";
+import type { SectorBuildOrder } from "@/lib/db/types/corporation";
 import { readCorpEconomicAnchor } from "@/lib/currency/corpEconomyFields";
 import { queueUndeliveredCost } from "@/lib/corporations/buildDelivery";
 import { sectorEconomicRevenue } from "@/lib/corporations/sectorRevenueBasis";

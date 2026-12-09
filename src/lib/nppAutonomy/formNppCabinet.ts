@@ -25,7 +25,7 @@
 import type { Db } from "mongodb";
 import type { ObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import type { NPPPersonality } from "@/lib/db/types/npp";
 import type { CabinetPositionMechanics } from "@/lib/constants/cabinetMechanicsTypes";
 import { getCabinetPositions, getCabinetMechanics } from "@/lib/constants/cabinetMechanics";

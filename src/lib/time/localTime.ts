@@ -31,6 +31,12 @@ export function formatStableUtc(value: TimeValue, options?: Intl.DateTimeFormatO
   });
 }
 
+/** Format a browser-loaded timestamp for localized string interpolation. */
+export function formatLocalDateTime(value: TimeValue, locale: string): string {
+  const date = value instanceof Date ? value : new Date(value);
+  return date.toLocaleString(locale);
+}
+
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;

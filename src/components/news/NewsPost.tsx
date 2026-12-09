@@ -9,7 +9,8 @@ import { SubscribeButton } from "@/components/SubscribeButton";
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
 import { getPartyColor } from "@/lib/utils/politics";
 import { GameMonthTime } from "@/components/time/GameMonthTime";
-import type { NewsCategory, NewsFeedType, ProfileBorderKey } from "@/lib/db/types";
+import type { NewsCategory, NewsFeedType } from "@/lib/db/types/newsPost";
+import type { ProfileBorderKey } from "@/lib/db/types/patreon";
 
 export interface SerializedPost {
   _id: string;

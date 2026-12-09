@@ -45,7 +45,7 @@ import { resolveRussianCouncilGenerations } from "@/lib/countries/ru/councilReso
 import { certifyRussianDumaRepeat } from "@/lib/countries/ru/dumaRepeatResult";
 import { type RussianDumaRepeatOpeningRecord } from "@/lib/countries/ru/dumaRepeatOpening";
 import { certifyRussianDumaElection } from "@/lib/countries/ru/dumaElectionResult";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import { generateElectionNews } from "@/lib/news";
 import { HOUSE_SEATS, UK_COMMONS_SEATS } from "@/lib/constants";
 import {
@@ -730,10 +730,11 @@ export async function resolveGeneralElections(
             );
             return { election, result };
           } catch (err) {
-            console.error(
-              `[Turn] Failed to resolve election ${election._id} (${election.electionType}/${election.state ?? "?"}) — skipping to avoid aborting remaining elections:`,
-              err
-            );
+            logger.error("Turn", "Skipped election after resolution failed", err, {
+              electionId: String(election._id),
+              electionType: election.electionType,
+              state: election.state,
+            });
             return { election, result: null };
           }
         })
@@ -892,7 +893,7 @@ export async function resolveGeneralElections(
   }
 
   if (resolved > 0) {
-    console.log(`[Turn] Resolved ${resolved} general election(s)`);
+    logger.info("Turn", "Resolved general elections", { electionCount: resolved });
     generateElectionNews(allNewsOutcomes).catch((err) =>
       logger.error("Turn", "Failed to generate election news", err)
     );

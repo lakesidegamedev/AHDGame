@@ -9,13 +9,9 @@
  * auto-grant baseline.
  */
 import type { OperatingSectorType } from "@/lib/constants/corporations";
-import {
-  autoGrantedNodeIds,
-  getNodeById,
-  getResearchableDecades,
-  getTreeForType,
-  sumStrengthGrants,
-} from "@/lib/constants/techTree";
+import { autoGrantedNodeIds, getNodeById, getTreeForType } from "@/lib/techTree/rules/selectors";
+import { getResearchableDecades } from "@/lib/constants/techTree/decades";
+import { sumStrengthGrants } from "@/lib/constants/techTree/effects";
 
 export interface PrimaryTypeSwitchTechMigration {
   unlockedTechNodeIds: string[];

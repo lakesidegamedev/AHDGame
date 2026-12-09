@@ -12,6 +12,7 @@ import type { Character } from "@/lib/db/types";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import { getEraMonetaryBaseline } from "@/lib/constants/monetaryEra";
 import { getInflationTarget } from "@/lib/budget/inflation";
+import { resolveEffectiveInflationTarget } from "@/lib/centralBank/rules/policyTarget";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { isBankGovernmentControlledLive } from "@/lib/centralBank/governance";
 import { createNotifications, type NotificationInput } from "@/lib/notifications";
@@ -43,28 +44,64 @@ function finiteOr(value: unknown, fallback: number): number {
 /** Load the macro inputs every seat reasons over for one meeting. Mirrors nppChairAutoRate. */
 async function loadMacroContext(
   db: Db,
-  bank: Pick<CentralBank, "primeRate">,
+  bank: Pick<CentralBank, "primeRate" | "targetInflationOverride">,
   countryId: CountryId,
   currentYear: number | null | undefined
 ): Promise<FomcMacroContext> {
-  const targetInflation = getInflationTarget(countryId, currentYear);
-
-  const budget = await (
-    await getFederalBudgetCollection(db)
-  ).findOne({ _id: getNationalBudgetId(countryId) });
-  const inflationRate = finiteOr(budget?.economicFactors?.inflationRate, targetInflation);
+  const targetInflation = resolveEffectiveInflationTarget(
+    getInflationTarget(countryId, currentYear),
+    bank.targetInflationOverride
+  );
 
   const nationalDocId = getNationalDocId(countryId);
-  const nationalMetrics = nationalDocId
-    ? await macroMetricsCollection(db).findOne({ _id: nationalDocId })
-    : null;
+  const [budget, nationalMetrics, gc] = await Promise.all([
+    getFederalBudgetCollection(db).then((col) =>
+      col.findOne(
+        { _id: getNationalBudgetId(countryId) },
+        {
+          projection: {
+            "economicFactors.inflationRate": 1,
+            "economicFactors.expectedInflation": 1,
+          },
+        }
+      )
+    ),
+    nationalDocId
+      ? macroMetricsCollection(db).findOne(
+          { _id: nationalDocId },
+          { projection: { "economic.gdpGrowth.value": 1, "economic.unemploymentRate.value": 1 } }
+        )
+      : Promise.resolve(null),
+    gameConfigCollection(db).findOne(
+      { _id: "default" },
+      { projection: { consumerInflationExpectationsEnabled: 1 } }
+    ),
+  ]);
+  const inflationRate = finiteOr(budget?.economicFactors?.inflationRate, targetInflation);
   const gdpGrowth = finiteOr(nationalMetrics?.economic?.gdpGrowth?.value, NPP_CHAIR_TARGET_GROWTH);
+  const expectationsOn = gc?.consumerInflationExpectationsEnabled === true;
+  const expectedInflation = expectationsOn
+    ? finiteOr(budget?.economicFactors?.expectedInflation, inflationRate)
+    : undefined;
+  const unemploymentRate = nationalMetrics?.economic?.unemploymentRate?.value;
+  const activity =
+    expectationsOn && typeof unemploymentRate === "number" && Number.isFinite(unemploymentRate)
+      ? { outputGap: null, unemploymentRate }
+      : undefined;
 
   const neutralRate =
     getEraMonetaryBaseline(countryId, currentYear)?.neutralPrimeRate ??
     COUNTRY_CONFIGS[countryId].centralBank.defaultPrimeRate;
 
-  return { neutralRate, inflationRate, targetInflation, gdpGrowth, currentRate: bank.primeRate };
+  return {
+    neutralRate,
+    inflationRate,
+    targetInflation,
+    gdpGrowth,
+    currentRate: bank.primeRate,
+    ...(expectedInflation !== undefined ? { expectedInflation } : {}),
+    ...(activity ? { activity } : {}),
+  };
 }
 
 /**

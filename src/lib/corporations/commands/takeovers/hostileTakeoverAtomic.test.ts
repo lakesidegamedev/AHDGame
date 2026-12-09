@@ -4,6 +4,8 @@ import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemor
 import { withInjectedCrash } from "@/lib/test-utils/faultyDb";
 import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
+import { assertMergerClearance } from "@/lib/corporations/mergerReview/gate";
+import type { MergerReview } from "@/lib/db/types/mergerReview";
 import { runHostileTakeover } from "./hostileTakeover";
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireBasicAuth: vi.fn() }));
@@ -121,3 +123,34 @@ it.each([false, true])(
     expect(f.memory.collection("corporations").docs).toHaveLength(1);
   }
 );
+
+it("persists a new referral while refusing to execute the takeover", async () => {
+  const f = fixture();
+  vi.mocked(getDb).mockResolvedValue(f.db);
+  const review = {
+    _id: new ObjectId(),
+    acquirerCorporationId: f.parentId,
+    targetCorporationId: f.targetId,
+    status: "pending",
+  } satisfies Partial<MergerReview>;
+  vi.mocked(assertMergerClearance).mockImplementationOnce(async (db) => {
+    await db.collection("mergerReviews").insertOne(review);
+    return {
+      ok: false,
+      status: 409,
+      error: "Referred for review",
+      review: review as MergerReview,
+      referred: true,
+    };
+  });
+
+  const response = await runHostileTakeover(f.request(), { params: Promise.resolve({ id: "1" }) });
+  expect(response.status).toBe(409);
+  expect(f.memory.collection("mergerReviews").docs).toEqual([review]);
+  expect(f.memory.collection("corporations").docs.map((corp) => corp.liquidCapital)).toEqual([
+    10000, 1000,
+  ]);
+  expect(f.memory.collection("characters").docs.map((character) => character.cashOnHand)).toEqual([
+    0, 0,
+  ]);
+});

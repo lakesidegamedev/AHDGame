@@ -10,7 +10,8 @@ import { resolveCorpLiquidCurrencyCode } from "@/lib/currency/corporationCapital
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { boundSession } from "@/lib/db/sessionDb";
-import type { BankLoan, Corporation } from "@/lib/db/types";
+import type { BankLoan } from "@/lib/db/types/bank";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { emitTxStrict } from "@/lib/financialTxLog/emit";
 import { dissolutionLoanPayoffTotal, fullLoanPayoff } from "./rules/dissolutionLoanPayoff";
 

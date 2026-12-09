@@ -13,7 +13,10 @@ import { parseJsonBody, schemas } from "@/lib/api/validate";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { z } from "zod";
-import type { Election, ElectionCandidate, Character, ElectedOfficial, User } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { User } from "@/lib/db/types/user";
 import { isHexObjectIdString } from "@/lib/utils/objectIdHex";
 import { COUNTRY_CONFIGS, getCountryConfig, type CountryId } from "@/lib/constants/countries";
 import { getExecutiveOfficialFilter } from "@/lib/elections/executiveOfficeFilters";
@@ -160,7 +163,20 @@ export async function POST(request: Request, { params }: RouteParams) {
       return errorResponse(400, "The current President cannot be a running mate");
     }
 
-    const runningMateChar = await charactersCollection(db).findOne({ _id: runningMateObjectId });
+    const runningMateChar = await charactersCollection(db).findOne(
+      { _id: runningMateObjectId },
+      {
+        projection: {
+          _id: 1,
+          userId: 1,
+          name: 1,
+          countryId: 1,
+          federationPendingResidenceId: 1,
+          careerHistory: 1,
+          executiveTermsServed: 1,
+        },
+      }
+    );
     if (!runningMateChar) {
       return errorResponse(404, "Running mate character not found");
     }

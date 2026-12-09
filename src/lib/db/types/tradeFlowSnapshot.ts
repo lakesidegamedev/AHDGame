@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { CommodityType } from "@/lib/constants/commodities";
 import type { ReachableBooksDoc } from "@/lib/trade/reachableBook";
 import type { ArbitrageShadowEntry } from "@/lib/trade/rules/arbitrageShadow";
