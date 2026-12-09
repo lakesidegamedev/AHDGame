@@ -4,7 +4,7 @@ import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import {
   PS_INVESTMENT_MAX_TIERS,
   psInvestmentRate,
-} from "@/lib/turn/politicalStrength/strengthConstants";
+} from "@/lib/politicalStrength/strengthConstants";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireAuthWithCharacter: vi.fn() }));

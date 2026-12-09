@@ -10,11 +10,11 @@ import { UK_REGIONAL_COUNCIL_SEATS } from "@/lib/constants";
 import { getUkCommonsSeats } from "@/lib/constants/states";
 import { DEFAULT_DURATIONS } from "@/lib/constants/electionDurations";
 import { pickNextCanonicalCycle, turnToWallClock } from "@/lib/elections/canonicalCycle";
-import { getSeatIdFromElection } from "@/lib/seats";
+import { getSeatIdFromElection } from "@/lib/seats/seatId";
 import {
   getUKRegionalCouncilCycle1EndTurn,
   getUKRegionalCouncilElectionYear,
-} from "@/lib/elections/ukRegionalCouncilStagger";
+} from "@/lib/countries/uk/elections/regionalCouncilStagger";
 import { snapElectionResolutionYear } from "@/lib/turn/rules/snapElection";
 import { planNextLowerChamberCycle, shiftedAnchorTurn } from "@/lib/elections/snapShift";
 import {

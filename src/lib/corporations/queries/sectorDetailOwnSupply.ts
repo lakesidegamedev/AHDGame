@@ -7,7 +7,7 @@
 import type { Db } from "mongodb";
 import type { CorporateSector, Corporation } from "@/lib/db/types/corporation";
 import type { SupplyAgreement } from "@/lib/db/types/supplyAgreement";
-import type { SourcingOwnRoute } from "@/lib/logistics/ownRoutes";
+import type { SourcingOwnRoute } from "@/lib/logistics/rules/ownRoutes";
 import type { CommodityType } from "@/lib/constants/commodities";
 import { FREIGHT_CLASS_BY_COMMODITY } from "@/lib/logistics/freightClass";
 import { TURNS_PER_DAY } from "@/lib/constants/corporations";

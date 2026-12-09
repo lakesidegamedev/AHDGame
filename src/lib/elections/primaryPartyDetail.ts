@@ -31,7 +31,7 @@ import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { projectPrimaryByState, type ProjectionResult } from "@/lib/primaryProjection";
 import { loadRegionalBonusMaps } from "@/lib/primaryRegionalBonusLoader";
-import { fetchEnrichedCandidates } from "@/lib/elections/engine";
+import { fetchEnrichedCandidates } from "@/lib/elections/engine/candidateEnrichment";
 import { getTravelActionCost } from "@/lib/constants/states";
 import {
   TRAVEL_STATE_IDS,

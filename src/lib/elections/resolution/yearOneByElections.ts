@@ -9,7 +9,7 @@ import type { Db } from "@/lib/mongodb";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { officialsCountryScope } from "@/lib/db/electedOfficialScope";
 import { getElectedOfficialsCollection } from "@/lib/db/collections/electedOfficials";
-import { getUkCommonsVacanciesCollection } from "@/lib/db/collections/ukByElection";
+import { getUkCommonsVacanciesCollection } from "@/lib/countries/uk/db/ukByElection";
 import { vacateCommonsSeat } from "@/lib/countries/uk/elections/commonsVacancyShell";
 import {
   YEAR_ONE_BY_ELECTION_PRESET,

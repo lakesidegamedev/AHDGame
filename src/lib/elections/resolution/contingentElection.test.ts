@@ -13,7 +13,7 @@ import {
   type ContingentCandidateProfile,
   type ContingentHouseDelegation,
   type ContingentVoterProfile,
-} from "./contingentElection";
+} from "../contingentElection";
 
 const demPresident: ContingentCandidateProfile = {
   id: "dem",

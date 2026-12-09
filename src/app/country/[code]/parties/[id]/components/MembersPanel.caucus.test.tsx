@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { NextIntlClientProvider } from "next-intl";
 import messages from "@/../messages/en/parties.json";
 import { MembersPanel } from "./MembersPanel";
-import type { PartyData } from "./types";
+import type { PartyData } from "../../../../../../lib/parties/dto/partyView";
 
 afterEach(() => {
   cleanup();

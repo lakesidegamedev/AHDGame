@@ -16,7 +16,7 @@ import { ZOD_ACTIVE_CURRENCY_ENUM } from "@/lib/constants/currencies";
 import {
   nonConvertibleCurrencyMessage,
   nonConvertibleTradeCurrency,
-} from "@/lib/constants/commandEconomy";
+} from "@/lib/economy/rules/commandEconomy";
 import type { CountryId } from "@/lib/constants/countries";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";

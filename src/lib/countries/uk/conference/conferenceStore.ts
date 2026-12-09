@@ -1,7 +1,7 @@
 import type { Db, UpdateOneModel } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import type { PoliticalParty } from "@/lib/db/types/party";
-import { getUKPartyConferencesCollection } from "@/lib/db/collections/ukPartyConferences";
+import { getUKPartyConferencesCollection } from "@/lib/countries/uk/db/ukPartyConferences";
 import { CONFERENCE_HISTORY_CAP } from "@/lib/countries/uk/conference/rules";
 import type {
   ConferenceHistoryEntry,

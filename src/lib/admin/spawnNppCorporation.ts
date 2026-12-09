@@ -24,7 +24,7 @@ import {
 } from "@/lib/economy/queries/privateEnterpriseGate";
 import { loadWorldEraUnitScale, loadWorldPreset } from "@/lib/currency/gdpAnchorRate";
 import { getEraFounderShares, getEraNominalScale } from "@/lib/constants/sectorSeedEra";
-import { autoGrantedNodeIds } from "@/lib/constants/techTree";
+import { autoGrantedNodeIds } from "@/lib/techTree/rules/selectors";
 import { resolveGameYear } from "@/lib/era/era";
 import { getStartingYearForPreset } from "@/lib/constants/turnTime";
 import {

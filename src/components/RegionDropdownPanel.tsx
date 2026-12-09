@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { UK_NATIONS } from "@/lib/constants/uk";
+import { UK_NATIONS } from "@/lib/countries/uk/data/ukRegionDirectory";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { getCountryClientConfig } from "@/lib/constants/countryClientConfig";
 import {

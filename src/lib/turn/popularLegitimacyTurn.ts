@@ -15,7 +15,7 @@ import { leaderStateIdentity, type LeaderReference } from "@/lib/government/lead
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
-import type { PopularMoodAxisProfile } from "@/lib/constants/popularMoodProfiles";
+import type { PopularMoodAxisProfile } from "@/lib/countries/cn/data/popularMoodProfiles";
 import { adjustPopularLegitimacy, INITIAL_POPULAR_LEGITIMACY } from "./popularLegitimacy";
 import { getCountryLeaderStatesCollection } from "@/lib/db/collections/countryLeaderState";
 import { getCountryState, updateCountryState } from "@/lib/countryState";

@@ -60,7 +60,7 @@ export type {
  */
 
 import type { CommodityType } from "@/lib/constants/commodities";
-import type { SourcingOwnRoute } from "./ownRoutes";
+import type { SourcingOwnRoute } from "./rules/ownRoutes";
 import { ownRouteBudgets } from "./rules/ownPriority";
 import type { CountryId } from "@/lib/constants/countries";
 import {

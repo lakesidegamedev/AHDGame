@@ -1,9 +1,9 @@
 import type { CountryId } from "@/lib/constants/countries";
-import { UK_CABINET_POSITIONS } from "@/lib/constants/ukCabinet";
+import { UK_CABINET_POSITIONS } from "@/lib/countries/uk/cabinet/positions";
 import { DE_CABINET_POSITIONS } from "@/lib/countries/de/cabinet/deCabinet";
 import { JP_CABINET_POSITIONS } from "@/lib/countries/jp/cabinet/positions";
 import { IE_CABINET_POSITIONS } from "@/lib/countries/ie/cabinet/ieCabinet";
-import { CN_CABINET_POSITIONS } from "@/lib/constants/cnCabinet";
+import { CN_CABINET_POSITIONS } from "@/lib/countries/cn/cabinet/cnCabinet";
 import { RU_CABINET_POSITIONS } from "@/lib/countries/ru/cabinet/ruCabinet";
 import { DD_CABINET_POSITIONS } from "@/lib/countries/dd/cabinet/ddCabinet";
 import { SCO_CABINET_POSITIONS } from "@/lib/constants/scoCabinet";

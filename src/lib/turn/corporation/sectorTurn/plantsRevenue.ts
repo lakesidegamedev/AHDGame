@@ -25,7 +25,7 @@ import { computePriceRealization } from "@/lib/market/priceRealization";
 import { TRADE_EMBARGO_EXPORT_LOSS_SHARE } from "@/lib/trade/constants";
 import { computeExportExposure } from "@/lib/trade/exportPremium";
 import { freshMilitaryDiversion } from "@/lib/military/arsenal";
-import type { getSectorTechEffects } from "@/lib/constants/techTree";
+import type { getSectorTechEffects } from "@/lib/techTree/rules/selectors";
 import type { CorporateSector, Corporation } from "@/lib/db/types";
 import type { MarketContext } from "@/lib/market/marketContext";
 import type { SectorClearingResult } from "@/lib/market/clearing";
@@ -40,7 +40,7 @@ import {
   throttleSoldUnits,
   withEditorialAvailabilityRestored,
   withRegulationBlockedFill,
-} from "../demandThrottle";
+} from "../rules/demandThrottle";
 
 export interface PlantsRevenueInput {
   /** Share of the market run kept by a plant that keeps losing money (rules/lossRun). */

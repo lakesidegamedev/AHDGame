@@ -17,7 +17,7 @@ import {
   convertFaceBetweenCurrencies,
   namedLoanPaymentDue,
   remainingLoanTurns,
-} from "@/lib/banking/lendingMath";
+} from "@/lib/banking/rules/lendingMath";
 import {
   loadFxRatesByCurrency,
   resolveCorpLiquidCurrencyCode,

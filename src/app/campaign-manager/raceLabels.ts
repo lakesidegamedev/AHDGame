@@ -2,7 +2,7 @@ import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 import type { useTranslations } from "next-intl";
 import type { CountryId } from "@/lib/constants/countries";
 import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
-import type { CmRace } from "@/lib/campaignManager/rules";
+import type { CmRace } from "@/lib/campaignManager/rules/raceIndex";
 
 type T = ReturnType<typeof useTranslations<"elections.campaignManager">>;
 

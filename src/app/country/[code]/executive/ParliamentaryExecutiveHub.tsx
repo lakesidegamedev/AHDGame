@@ -35,10 +35,8 @@ import { ExecutiveTabsClient } from "./ExecutiveTabsClient";
 import { isCaretakerActive } from "@/lib/elections/rules/caretaker";
 import { formationTurnToLarpDate } from "@/lib/government/formationDate";
 import { fetchImperialPossessive } from "@/lib/imperial";
-import {
-  checkAppointmentEligibility,
-  processParliamentaryGovernmentVotes,
-} from "@/lib/parliament/queries";
+import { checkAppointmentEligibility } from "@/lib/turn/parliamentary/appointmentEligibility";
+import { processParliamentaryGovernmentVotes } from "@/lib/turn/parliamentaryGovernment";
 import { resolveOppositionLeaderFromState } from "@/lib/parliament/oppositionLeader";
 import { computeParliamentaryGovernmentTally } from "@/lib/congress/governmentVoteBreakdown";
 import { getGameTime } from "@/lib/time/gameTime";

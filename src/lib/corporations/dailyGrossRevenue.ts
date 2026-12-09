@@ -9,7 +9,7 @@ import {
   type TechPlantBasis,
   type TechPlantBasisSlice,
 } from "@/lib/constants/techTree/costs";
-import { isPrimaryTechSector } from "@/lib/constants/techTree/selectors";
+import { isPrimaryTechSector } from "@/lib/techTree/rules/selectors";
 import { TURNS_PER_DAY } from "@/lib/constants/corporations";
 import type { OperatingSectorType } from "@/lib/constants/corporations";
 import {

@@ -25,13 +25,13 @@ import type {
 import type { PoliticalParty } from "@/lib/db/types/party";
 import { isPolicyProvision } from "@/lib/db/types/legislation";
 import { effectTargetLabelFromMetricId } from "@/lib/legislature/metricLabels";
+import { directionLabel } from "@/lib/legislature/provisionEnrichment/optionLabel";
 import {
-  directionLabel,
   loadLiveCurrentPolicies,
-  resolvePolicyProvision,
-  type ProvisionDisplay,
   type SnapshottedProvision,
-} from "@/lib/legislature/provisionEnrichment";
+} from "@/lib/legislature/provisionEnrichment/currentLaw";
+import { resolvePolicyProvision } from "@/lib/legislature/provisionEnrichment/resolvePolicyProvision";
+import type { ProvisionDisplay } from "@/lib/legislature/provisionEnrichment/types";
 import { formatEmbargoProvisionLabel } from "@/lib/legislature/embargoProvisionLabel";
 import {
   canonicalizeLegislationTypeId,

@@ -5,8 +5,8 @@ import {
   JP_REGIONAL_COUNCIL_1991,
   DE_LANDTAG_1990,
   DE_LANDTAG_2020,
-  getPresetSeats,
-} from "./historicalSeats";
+} from "./historicalSeatsTables";
+import { getPresetSeats } from "../seats/rules/historicalSeats";
 import { states } from "@/lib/countries/us/data/usStates";
 import { ukRegions } from "@/lib/countries/uk/data/ukRegions";
 import { jpRegions } from "@/lib/countries/jp/data/jpRegions";

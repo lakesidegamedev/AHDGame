@@ -8,7 +8,7 @@ import { useParams, useSearchParams, useRouter } from "next/navigation";
 import { Button, EmptyState, Skeleton } from "@/components/ui";
 import { useToast } from "@/contexts/ToastContext";
 import { Party, UserData, OrgParty, PartyTrendPoint } from "./partiesTypes";
-import type { CoalitionListItem } from "./coalitionTypes";
+import type { CoalitionListItem } from "../../../../lib/coalitions/types";
 import { partiesApiUrl, coalitionsApiUrl } from "@/lib/urls";
 import { PartiesHeader } from "./components/PartiesHeader";
 import { PartyCard } from "./components/PartyCard";

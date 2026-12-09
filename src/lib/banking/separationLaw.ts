@@ -3,7 +3,7 @@ import type { CountryId } from "@/lib/constants/countries";
 import type { GameConfig } from "@/lib/db/types/gameConfig";
 import type { GameState } from "@/lib/db/types/gameState";
 import type { BankCharterType } from "@/lib/db/types/bank";
-import { isCommandEconomy } from "@/lib/constants/commandEconomy";
+import { isCommandEconomy } from "@/lib/economy/rules/commandEconomy";
 import { getEraUnitScale } from "@/lib/constants/sectorSeedEra";
 import {
   bankingSeparationDefault,

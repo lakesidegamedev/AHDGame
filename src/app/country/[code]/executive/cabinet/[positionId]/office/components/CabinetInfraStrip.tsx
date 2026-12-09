@@ -1,7 +1,7 @@
 "use client";
 
 import type { InfraSummaryView } from "../useCabinetOffice";
-import { Tile } from "./dossier";
+import { Tile } from "./dossier/Tile";
 import { fmtMoneyM, fmtMoneyAbs } from "./infra/infraUi";
 
 /** Masthead stat strip for a transportation seat — replaces the metric strip with pipeline aggregates. */

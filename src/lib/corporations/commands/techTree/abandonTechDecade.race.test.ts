@@ -4,7 +4,7 @@ import type { Corporation } from "@/lib/db/types/corporation";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { withInjectedCrash } from "@/lib/test-utils/faultyDb";
 import { abandonTechDecade } from "./abandonTechDecade";
-import { sectorNodeId } from "@/lib/constants/techTree";
+import { sectorNodeId } from "@/lib/constants/techTree/nodes";
 function fixture() {
   const memory = createInMemoryDb();
   const corporation = {

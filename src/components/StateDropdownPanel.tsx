@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { UK_NATIONS, UK_REGIONS } from "@/lib/constants/uk";
+import { UK_NATIONS, UK_REGIONS } from "@/lib/countries/uk/data/ukRegionDirectory";
 import { regionUrl, regionPartyUrl, regionLegislatureUrl, regionElectionsUrl } from "@/lib/urls";
 import { campaignManagerHref } from "@/lib/campaignManager/links";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";

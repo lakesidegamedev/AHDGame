@@ -3,7 +3,7 @@ import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import type { State } from "@/lib/db/types/state";
 import type { GameConfig } from "@/lib/db/types/gameConfig";
 import type { CountryId } from "@/lib/constants/countries";
-import { commandEconomySoeSectors, isCommandEconomy } from "@/lib/constants/commandEconomy";
+import { commandEconomySoeSectors, isCommandEconomy } from "@/lib/economy/rules/commandEconomy";
 import { getStartingYearForPreset } from "@/lib/constants/turnTime";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { statesCollection } from "@/lib/db/repositories/states";

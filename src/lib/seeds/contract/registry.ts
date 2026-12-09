@@ -14,7 +14,7 @@
 import { SEED_PRESET_IDS, type SeedPresetId } from "@/lib/constants/turnTime";
 import { AUTHORED_ALIGNMENT } from "@/lib/constants/alignmentSeeds";
 import { INITIAL_RATES_BY_PRESET } from "@/lib/constants/currencies";
-import { seatGroupsFor } from "@/lib/constants/historicalSeats";
+import { seatGroupsFor } from "@/lib/seats/rules/historicalSeats";
 import { CANONICAL_REAL_ELECTION_YEARS_BY_PRESET } from "@/lib/elections/cycleAnchorContext";
 import {
   getNationalBudgetSeedConfigsForPreset,

@@ -5,7 +5,7 @@ import type { OperatingSectorType } from "@/lib/constants/corporations";
 import type { CountryId } from "@/lib/constants/countries";
 import { getSectorStrategies } from "@/lib/constants/sectorStrategies";
 import { getMediaOperatingModel } from "@/lib/mediaOperatingModels/catalog";
-import { getStrategyAvailability } from "@/lib/constants/techTree";
+import { getStrategyAvailability } from "@/lib/constants/techTree/strategyAvailability";
 import { resolvePresetIdFromGameState } from "@/lib/world/presetId";
 import {
   loadPrerequisiteLaneResearch,

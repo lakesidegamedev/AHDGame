@@ -2,7 +2,7 @@ import { aggregateByCountry } from "@/lib/commodity-map/commodityAggregation";
 import { getStateDisplayName } from "@/lib/commodity-map/commodityRegionMappings";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { COUNTRY_DISPLAY_LABELS } from "@/lib/constants/countryDisplayLabels";
-import { isStateRegister } from "@/lib/constants/exchangeRegistry";
+import { isStateRegister } from "@/lib/stockExchange/rules/exchangeRegistry";
 import { importCoverage, stateImportsShare } from "@/lib/trade/postImportGap";
 import type { CommodityDetail, CorpVolume, SyntheticDemandSource } from "../types";
 import type { FundedCountryMarket } from "@/lib/market/producerMarket/fundedCountryViewRules";

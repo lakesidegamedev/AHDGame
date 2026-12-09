@@ -4,7 +4,8 @@ import type { CongressionalDistrict } from "@/lib/db/types/congressionalDistrict
 import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { PoliticalParty } from "@/lib/db/types/party";
 import { openingDistrictHolderPlan } from "./rules/openingHolders";
-import { seatGroupsFor, US_HOUSE_2020 } from "@/lib/constants/historicalSeats";
+import { seatGroupsFor } from "@/lib/seats/rules/historicalSeats";
+import { US_HOUSE_2020 } from "@/lib/constants/historicalSeatsTables";
 import snapshot from "@/lib/countries/us/data/us2026ResultsSnapshot.json";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 

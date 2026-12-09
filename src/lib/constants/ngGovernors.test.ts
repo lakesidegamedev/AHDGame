@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NG_GOVERNORS_2019, NG_GOVERNORS_1991, NG_GOVERNORS_1953 } from "./historicalSeats";
+import { NG_GOVERNORS_2019, NG_GOVERNORS_1991, NG_GOVERNORS_1953 } from "./historicalSeatsTables";
 import { SLUG_TO_NAME } from "@/lib/npp/seedHistorical";
 
 const ZONES = [

@@ -15,7 +15,7 @@ import {
   getRegionalExecutiveOfficeKey,
   type CountryId,
 } from "@/lib/constants/countries";
-import { UK_REGIONS, UK_NATIONS } from "@/lib/constants/uk";
+import { UK_REGIONS, UK_NATIONS } from "@/lib/countries/uk/data/ukRegionDirectory";
 import { getAuthUserWithCharacter } from "@/lib/auth";
 import { isOnboardingDismissed } from "@/lib/onboarding/checklist";
 import { OnboardingStepTracker } from "@/components/onboarding/OnboardingStepTracker";

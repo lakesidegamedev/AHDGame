@@ -86,7 +86,7 @@ import { createSectorPayrollRates } from "./sectorLabour";
 export { applyOversupplyCut } from "./producerOversupplyCut";
 import { gdpToAnchor } from "@/lib/currency/gdpAnchorRate";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
-import { isPlannedEconomy } from "@/lib/constants/commandEconomy";
+import { isPlannedEconomy } from "@/lib/economy/rules/commandEconomy";
 import {
   createProducerPhysicalScratch,
   prepareProducerPhysicalSector,

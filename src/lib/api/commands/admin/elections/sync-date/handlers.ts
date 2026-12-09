@@ -24,7 +24,7 @@ import {
   getCnNpcSeats,
   getCnPeoplesCongressSeats,
 } from "@/lib/constants/states";
-import { RU_NATIONALITIES_SEATS } from "@/lib/constants/ruSeats";
+import { RU_NATIONALITIES_SEATS } from "@/lib/countries/ru/data/ruSeats";
 import type { CountryId } from "@/lib/constants/countries";
 import { getCountryAccessFromDb } from "@/lib/countryAccess";
 import { getLandtagAnchor } from "@/lib/countries/de/data/deLandtag";

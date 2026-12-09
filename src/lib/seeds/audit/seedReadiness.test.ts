@@ -10,7 +10,7 @@ import {
   type ReconstructionResult,
 } from "../calibration/electionBaselines";
 import type { EraId } from "@/lib/seeds/presetSelector";
-import { getPresetSeats } from "@/lib/constants/historicalSeats";
+import { getPresetSeats } from "@/lib/seats/rules/historicalSeats";
 import { getNationalBudgetSeedConfigsForPreset } from "@/lib/seeds/reference/budgets";
 import { generateStatePartyOrg } from "@/lib/countries/us/data/usStatePartyOrg";
 // Vote-share tables for non-US org-seeding audit (see [3] below).

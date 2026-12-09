@@ -27,7 +27,7 @@ import {
 } from "@/lib/turn/gdpGrowth";
 import { evaluateRegistry } from "@/lib/metricEngine/evaluate";
 import { compoundGdpLevel } from "@/lib/metricEngine/gdpLevel";
-import { toNominalOutput, toRealOutput } from "@/lib/metricEngine/priceLevel";
+import { toNominalOutput, toRealOutput } from "@/lib/metricEngine/rules/priceLevel";
 import { advanceCapitalStock, seedCapitalStock } from "@/lib/metricEngine/capitalStock";
 import { combineAdditionalCapitalInvestment } from "@/lib/metricEngine/publicCapital";
 import {

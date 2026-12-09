@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SPHERE_BOUNDS } from "@/lib/world/spheres";
+import { DEFAULT_SPHERE_BOUNDS } from "@/lib/world/spheres/bounds";
 import {
   RELEASE_GATE_TARGET_TURNS,
   formatReleaseGate1953Markdown,

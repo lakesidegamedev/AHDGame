@@ -20,7 +20,7 @@ import {
   getSubNationalLegislatureKey,
 } from "./countries";
 import { COUNTRY_CURRENCY_MAP, FOREX_ACTIVE_COUNTRIES } from "./currencies";
-import { RU_NATIONALITIES_SEATS } from "./ruSeats";
+import { RU_NATIONALITIES_SEATS } from "../countries/ru/data/ruSeats";
 import {
   getOfficeTypeForChamber,
   getUpperChamberOfficeType,

@@ -29,7 +29,7 @@ const dbState = vi.hoisted(() => ({
   landeslisten: [] as unknown[],
 }));
 
-vi.mock("@/lib/elections/germanyLandesliste", () => ({
+vi.mock("@/lib/countries/de/elections/germanyLandesliste", () => ({
   generateLandeslistenForCycle: vi.fn(async (_db: unknown, cycle: unknown) => {
     dbState.landeslisten.push(cycle);
   }),
