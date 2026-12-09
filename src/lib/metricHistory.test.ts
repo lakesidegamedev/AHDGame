@@ -61,7 +61,26 @@ describe("snapshotMetricHistory", () => {
     expect(snapshots).toBe(3);
     expect(db._findMetrics).toHaveBeenCalledWith(
       {},
-      expect.objectContaining({ batchSize: 10_000 })
+      expect.objectContaining({
+        batchSize: 10_000,
+        projection: expect.objectContaining({
+          economic: {
+            $cond: [
+              { $eq: [{ $type: "$economic" }, "object"] },
+              {
+                $arrayToObject: {
+                  $map: {
+                    input: { $objectToArray: "$economic" },
+                    as: "metric",
+                    in: { k: "$$metric.k", v: { value: "$$metric.v.value" } },
+                  },
+                },
+              },
+              "$economic",
+            ],
+          },
+        }),
+      })
     );
 
     expect(db._bulkWrite).toHaveBeenCalledTimes(1);
@@ -78,6 +97,30 @@ describe("snapshotMetricHistory", () => {
     });
     expect(historyAppendInfo(update[0].$set["economic.gdpGrowth"])).toEqual({
       point: { turn: 12, value: 2.7 },
+      cap: METRIC_HISTORY_CAP,
+    });
+  });
+
+  it("keeps dynamic metric keys and skips invalid values", async () => {
+    const db = makeDb([
+      {
+        _id: "TX",
+        economic: {
+          customReading: { value: 0 },
+          missingValue: {},
+          invalid: { value: Number.POSITIVE_INFINITY },
+          legacyString: { value: "2" },
+        },
+      },
+      { _id: "empty", economic: null },
+    ]);
+
+    expect(await snapshotMetricHistory(mongoDb(db), 12)).toBe(1);
+    const [ops] = db._bulkWrite.mock.calls[0]!;
+    const readings = ops[0].updateOne.update[0].$set;
+    expect(Object.keys(readings)).toEqual(["economic.customReading"]);
+    expect(historyAppendInfo(readings["economic.customReading"])).toEqual({
+      point: { turn: 12, value: 0 },
       cap: METRIC_HISTORY_CAP,
     });
   });

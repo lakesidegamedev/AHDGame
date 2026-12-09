@@ -1,14 +1,16 @@
-import { ObjectId } from "mongodb";
+import { ObjectId, type Db } from "mongodb";
 import { describe, expect, it } from "vitest";
 import { MONEY_ACCOUNTING_VERSION } from "@/lib/moneySupply/calculate";
 import type { Bond } from "@/lib/db/types/bond";
 import {
   computeEconomicVitalSigns,
   nationalInflationByCountry,
+  snapshotEconomicVitalSigns,
   summarizeLedgerTurnover,
 } from "./economicVitalSigns";
 import type { VitalSignsHistoryRow } from "./economicVitalSigns";
 import type { LedgerReconciliation } from "@/lib/ledger/types";
+import { createMockDb } from "@/lib/test-utils/mockDb";
 
 const emptyInput = {
   turn: 1,
@@ -46,6 +48,106 @@ function historyRow(
     corporateNoHolderBondShare,
   };
 }
+
+describe("snapshotEconomicVitalSigns", () => {
+  it("projects the inputs for legacy and current flow readings and ring-fenced cash", async () => {
+    const db = createMockDb();
+    const turn = 1;
+    const flows = [
+      {
+        turn,
+        commodity: "food",
+        supplyUnits: 50,
+        demandUnits: 50,
+        demandUnitsLedger: 100,
+        clearedUnits: 20,
+        clearedUnitsPooled: 40,
+        price: 1,
+        byCountry: { US: { demand: 30, cleared: 10, clearedUnitsScoped: 20 } },
+      },
+      {
+        turn,
+        commodity: "steel",
+        supplyUnits: 60,
+        demandUnits: 100,
+        clearedUnits: 60,
+        price: 1,
+        byCountry: { UK: { demand: 70, cleared: 30 } },
+      },
+    ];
+    const flowFind = db.collection("commodityFlows").find;
+    flowFind.mockReturnValue({ toArray: async () => flows });
+    const corpFind = db.collection("corporations").find;
+    corpFind.mockReturnValue({
+      toArray: async () => [
+        {
+          _id: new ObjectId(),
+          bankCharter: { status: "active", currency: "USD", cashReserves: 25 },
+          shareEscrowBalance: 10,
+        },
+      ],
+    });
+
+    const snapshot = await snapshotEconomicVitalSigns(db as unknown as Db, turn);
+
+    expect(flowFind).toHaveBeenNthCalledWith(
+      1,
+      { turn },
+      {
+        projection: {
+          _id: 0,
+          commodity: 1,
+          supplyUnits: 1,
+          demandUnitsLedger: 1,
+          demandUnits: 1,
+          clearedUnitsPooled: 1,
+          clearedUnits: 1,
+          price: 1,
+          byCountry: 1,
+        },
+      }
+    );
+    expect(corpFind).toHaveBeenCalledWith(
+      {
+        $or: [
+          { subsidiaryFormalizedAtTurn: { $ne: null } },
+          { "bankCharter.status": "active" },
+          { shareEscrowBalance: { $type: "number" } },
+        ],
+      },
+      {
+        projection: expect.objectContaining({
+          "shareholders.corporationId": 1,
+          "shareholders.shares": 1,
+          "shareholders.superShares": 1,
+        }),
+      }
+    );
+    expect(corpFind.mock.calls[0]?.[1].projection).not.toHaveProperty("shareholders");
+    expect(db.collection("corporateSectors").find).toHaveBeenCalledWith(
+      {},
+      {
+        projection: expect.objectContaining({
+          embargoSuspended: 1,
+          embargoExportExposure: 1,
+          soldByCommodityTurn: 1,
+          "producerSettlement.turn": 1,
+        }),
+      }
+    );
+    expect(db.collection("gameState").findOne).toHaveBeenCalledOnce();
+    expect(snapshot.goods.pooledFillRate.value).toBe(0.5);
+    expect(snapshot.goods.countryScopedFillRate.value).toBe(0.5);
+    expect(snapshot.goods.pooledFillRateWindowMedian.value).toBe(0.5);
+    expect(snapshot.money.bankCashReservesAnchor.value).toBe(25);
+    expect(snapshot.money.escrowCashAnchor.value).toBe(10);
+    expect(db.collection("economicVitalSigns").replaceOne).toHaveBeenCalledWith(
+      { _id: snapshot._id },
+      snapshot,
+      { upsert: true }
+    );
+  });
+});
 
 describe("computeEconomicVitalSigns", () => {
   it("keeps pooled, scoped, and buyer-intent denominators separate", () => {
