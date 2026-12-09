@@ -4,17 +4,9 @@ import { TARIFF_INFLATION_BASELINE } from "@/lib/tariffs/rules/tariffInflationEx
 
 /**
  * Toggleable Inflation & Hyperinflation V2 rules engine (`gameConfig.inflationRegimeV2Enabled`).
- *
- * Addresses three structural reasons V1 cannot reflect severe shortages or hyperinflation:
- * 1. Physical commodity shortages stay inflationary even after prices hit market ceilings.
- * 2. Inflation expectations de-anchor when CPI runs well above target with negative real rates
- *    or low credibility, fading unconditional mean reversion until policy turns restrictive.
- * 3. Excess M2 growth, currency collapses, and monetized fiscal deficits scale convexly rather
- *    than stopping at small linear clamps.
- *
- * Calibrated so healthy economies stay calm near target, chronic shortage economies force active
- * Fed tightening, reckless monetization/neglect can reach 50%+ hyperinflation, and decisive
- * Volcker-style positive real rates + liquidity draining always restore stability.
+ * Models physical commodity shortage pressure beyond price ceilings, de-anchoring inflation
+ * expectations under negative real rates or low credibility, and convex monetary/FX pass-through.
+ * Decisive positive real rates and liquidity draining always restore stability.
  */
 
 export type InflationRegime =

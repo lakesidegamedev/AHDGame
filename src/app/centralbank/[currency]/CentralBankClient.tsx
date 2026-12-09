@@ -919,8 +919,6 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
                 <RateCorridor
                   interestRateHistory={data.interestRateHistory}
                   inflationHistory={data.inflationHistory}
-                  gdpGrowthHistory={data.gdpGrowthHistory}
-                  savingsFlowHistory={data.savingsFlowHistory}
                   primeRate={primeRate}
                   currentInflation={inflation}
                   neutralPrimeRate={data.neutralPrimeRate}
