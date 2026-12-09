@@ -85,12 +85,14 @@ export function mergeRegionMetrics(macro: MacroMetricsDoc | null): StateMetrics 
   // Put the macro-side governance fields back where consumers expect them:
   // `independenceDesire` (mechanic state) and the objective fiscal pair, which
   // ride the macro doc but are read off `governance` by every consumer.
-  const hoisted: Record<string, unknown> = {};
+  const hoisted: Partial<NonNullable<StateMetrics["governance"]>> & Record<string, unknown> = {};
   if (macro.independenceDesire != null) hoisted.independenceDesire = macro.independenceDesire;
   for (const [k, v] of Object.entries(macro.governance ?? {})) {
     if (v != null) hoisted[k] = v;
   }
-  if (Object.keys(hoisted).length > 0) base.governance = hoisted;
+  if (Object.keys(hoisted).length > 0) {
+    base.governance = hoisted as NonNullable<StateMetrics["governance"]>;
+  }
 
   return base as StateMetrics;
 }
