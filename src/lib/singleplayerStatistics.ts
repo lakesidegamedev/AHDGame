@@ -97,7 +97,7 @@ export async function collectLocalStatistics(db: Db): Promise<LocalStatisticsPay
     seats,
     leaders,
   ] = await Promise.all([
-    gameStateCollection(db).findOne(
+    gameStateCollection<GameState & Record<string, unknown>>(db).findOne(
       { _id: "current" },
       {
         projection: {
@@ -177,11 +177,10 @@ export async function collectLocalStatistics(db: Db): Promise<LocalStatisticsPay
   ]);
   if (!state) return null;
 
-  const stateValues = state as unknown as Record<string, unknown>;
   const storedFlags = state.singleplayerConfig?.featureFlags ?? {};
   const featureFlags = Object.fromEntries(
     ALLOWED_FEATURE_FLAGS.map((key) => {
-      const stateValue = stateValues[key];
+      const stateValue = state[key];
       return [key, typeof stateValue === "boolean" ? stateValue : storedFlags[key] === true];
     })
   );

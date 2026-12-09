@@ -70,7 +70,10 @@ export async function findMergedRegionMetricsMany(
 export function mergeRegionMetrics(macro: MacroMetricsDoc | null): StateMetrics | null {
   if (!macro) return null;
 
-  const base: Record<string, unknown> = { _id: macro._id, lastUpdated: macro.lastUpdated };
+  const base: Pick<StateMetrics, "_id" | "lastUpdated"> & Record<string, unknown> = {
+    _id: macro._id,
+    lastUpdated: macro.lastUpdated,
+  };
   if (macro.countryId != null) base.countryId = macro.countryId;
   if (macro.labourEmployment != null) base.labourEmployment = macro.labourEmployment;
 
@@ -87,5 +90,5 @@ export function mergeRegionMetrics(macro: MacroMetricsDoc | null): StateMetrics 
   }
   if (Object.keys(hoisted).length > 0) base.governance = hoisted;
 
-  return base as unknown as StateMetrics;
+  return base as StateMetrics;
 }

@@ -83,11 +83,13 @@ export async function GET(request: Request) {
     const db = await getDb();
 
     const [officials, parties, activeElections] = await Promise.all([
-      electedOfficialsCollection(db)
-        .find({
+      electedOfficialsCollection<
+        Omit<ElectedOfficial, "countryId"> & { countryId?: CountryId | null }
+      >(db)
+        .find<ElectedOfficial>({
           officeType,
-          // { countryId: null } matches both missing field and explicit null — catches all untagged officials
-          $or: [{ countryId: country as CountryId }, { countryId: null as unknown as CountryId }],
+          // A null filter matches both missing fields and explicit nulls.
+          $or: [{ countryId: country as CountryId }, { countryId: null }],
         })
         .toArray(),
       politicalPartiesCollection(db)

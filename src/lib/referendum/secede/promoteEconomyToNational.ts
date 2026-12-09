@@ -82,10 +82,7 @@ export async function promoteEconomyToNational(
   const weight = before > 0 ? newGdp / before : 0;
   if (!(weight > 0 && weight < 1)) throw new Error("Independence requires valid live national GDP");
 
-  const ukBudget = (await budgets.findOne({ _id: fromCountryId })) as Record<
-    string,
-    unknown
-  > | null;
+  const ukBudget = await budgets.findOne({ _id: fromCountryId });
   if (!ukBudget) throw new Error("Independence requires the source national budget");
   const now = new Date();
 
@@ -149,12 +146,8 @@ export async function promoteEconomyToNational(
   // structural fields (rates, factors, year) carry over from the clone. Its
   // debt stock is its share of the split bond ledger, with the service terms
   // refreshed off that stock.
-  const appropriationSplit = splitConversionAppropriations(
-    ukBudget as unknown as FederalBudget,
-    weight,
-    conversionTurn
-  );
-  const newBudget = structuredClone(ukBudget);
+  const appropriationSplit = splitConversionAppropriations(ukBudget, weight, conversionTurn);
+  const newBudget: FederalBudget & Record<string, unknown> = structuredClone({ ...ukBudget });
   newBudget._id = toCountryId;
   newBudget.countryId = toCountryId;
   newBudget.currencyCode = getCountryConfig(toCountryId).currencyCode;
@@ -189,7 +182,7 @@ export async function promoteEconomyToNational(
   setPath(newBudget, "debt.interestRate", scoTerms.interestRate);
   setPath(newBudget, "debtToGdpRatio", scoTerms.debtToGdpRatio);
   setPath(newBudget, "creditRating", scoTerms.creditRating);
-  await budgets.insertOne(newBudget as unknown as FederalBudget);
+  await budgets.insertOne(newBudget);
 
   // Debit the UK by the moved share (dot-path $set preserves the kept fields).
   const set: Record<string, unknown> = {

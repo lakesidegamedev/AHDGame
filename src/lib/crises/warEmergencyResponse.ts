@@ -12,7 +12,6 @@ import { logWireEvent } from "@/lib/wireEvent";
 import type { CrisisActionContext } from "./optionActions";
 import { CIVIL_DEFENSE_SECTOR_SHIFTS, type WarEmergencySectorShift } from "./warEmergencyBalance";
 import { governmentApprovalsCollection } from "@/lib/db/repositories/governmentApprovals";
-import type { Document } from "mongodb";
 
 export type WarEmergencyResponseId = Extract<
   CrisisOptionAction,
@@ -132,8 +131,8 @@ export async function applyWarEmergencyResponse(
 
   if (effects.approval) {
     await ensureGovernmentApproval(ctx.db, [countryId]);
-    await governmentApprovalsCollection<Document>(ctx.db).updateOne(
-      { _id: countryId as unknown as import("mongodb").ObjectId },
+    await governmentApprovalsCollection<{ _id: string }>(ctx.db).updateOne(
+      { _id: countryId },
       approvalDeltaUpdate(effects.approval)
     );
   }

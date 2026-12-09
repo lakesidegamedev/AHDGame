@@ -30,7 +30,7 @@ function mapProvisionToEffect(provision: BillProvision): { metric: string; direc
   if (provision.type === "subsidy") return { metric: "subsidy", direction: "increase" };
   if (provision.type === "end_subsidy") return { metric: "subsidy", direction: "decrease" };
   return {
-    metric: (provision as unknown as { type?: string }).type ?? "unknown",
+    metric: "type" in provision ? (provision.type ?? "unknown") : "unknown",
     direction: "change",
   };
 }

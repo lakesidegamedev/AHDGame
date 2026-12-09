@@ -19,7 +19,6 @@
 import type { Db, Filter } from "mongodb";
 import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { PoliticalMetricsDoc } from "@/lib/db/types/politicalMetrics";
-import type { PoliticalMetricId } from "@/lib/politicalMetrics/types";
 import { legacyPoliticalHalfFromBoard } from "@/lib/politicalLegislation/legacyProjection";
 import { findMergedRegionMetrics, findMergedRegionMetricsMany } from "./merge";
 import { politicalMetricsCollection } from "@/lib/db/repositories/politicalMetrics";
@@ -56,15 +55,15 @@ function applyBoardProjection(
   merged: StateMetrics | null,
   board: PoliticalMetricsDoc | null
 ): StateMetrics | null {
-  const projected = legacyPoliticalHalfFromBoard(
-    (board?.values ?? null) as Record<PoliticalMetricId, number> | null
-  );
+  if (!board) return merged;
+  const projected = legacyPoliticalHalfFromBoard(board.values);
   if (!projected) return merged;
-  const base: Record<string, unknown> = merged
-    ? { ...(merged as unknown as Record<string, unknown>) }
-    : { _id: board!._id, countryId: board!.countryId, lastUpdated: board!.lastUpdated };
+  const base: Pick<StateMetrics, "_id" | "lastUpdated"> & Record<string, unknown> = merged
+    ? { ...merged }
+    : { _id: board._id, countryId: board.countryId, lastUpdated: board.lastUpdated };
   for (const [category, metrics] of Object.entries(projected)) {
     base[category] = { ...((base[category] as Record<string, unknown>) ?? {}), ...metrics };
   }
-  return base as unknown as StateMetrics;
+  // The legacy read shape allows categories absent from the source stores.
+  return base as StateMetrics;
 }

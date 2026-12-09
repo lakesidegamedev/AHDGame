@@ -282,13 +282,12 @@ export async function seedSeats(
   // live delegation size off the state docs. Without this a reset of a world
   // that admitted Alaska in 1959 would silently strip its seats back out.
   const admittedHouseSeats = new Map<string, number>();
-  const usStateDocs = (await statesCollection<Document>(db)
-    .find({ countryId: "US" }, { projection: { _id: 1, houseDistricts: 1, admittedYear: 1 } })
-    .toArray()) as unknown as Array<{
-    _id: string;
-    houseDistricts?: number;
-    admittedYear?: number;
-  }>;
+  const usStateDocs = await statesCollection(db)
+    .find<{ _id: string; houseDistricts?: number; admittedYear?: number }>(
+      { countryId: "US" },
+      { projection: { _id: 1, houseDistricts: 1, admittedYear: 1 } }
+    )
+    .toArray();
   for (const s of usStateDocs) {
     if (typeof s.admittedYear === "number") {
       admittedHouseSeats.set(s._id, s.houseDistricts ?? 1);
