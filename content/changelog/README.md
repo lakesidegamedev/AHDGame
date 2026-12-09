@@ -32,9 +32,42 @@ a version belongs to a release and your pull request is not one.
 
 ## Cutting a release
 
+### Choose the next version
+
+Ordinary pull requests leave the game version alone. The release PR applies one
+bump for the strongest change players receive in the release batch.
+
+| Bump  | When to use it                                                                                                                     | Next version from `1.21.0` |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| None  | Routine deploys, internal maintenance, or features that are still disabled. Keep useful notes for their audience.                  | `1.21.0`                   |
+| Patch | A compatible fix or improvement to existing behavior, including restoring the intended rule, a performance fix, or a security fix. | `1.21.1`                   |
+| Minor | A new player capability or an intentional change to gameplay rules that keeps supported worlds, saves, and clients working.        | `1.22.0`                   |
+| Major | A break in a documented compatibility promise, such as dropping a supported save format, client protocol, or public API.           | `2.0.0`                    |
+
+Correcting a wage formula that was implemented incorrectly is a patch.
+Deliberately changing what determines wages is a minor. The size of a change
+or the number of notes does not decide the bump. Changelog badges organize the
+notes and do not assign version numbers. A hotfix follows the same version
+rules on a shorter schedule. A feature that is already in the code counts
+when the intended player audience can first use it.
+
+The web release is tagged `v<game version>`. An offline runtime release is
+tagged `game-v<game version>` and uses the version of the game it actually
+bundles. AHDClient and the Launcher have separate versions and bump when they
+ship. A compatible rebuild of an otherwise unchanged client that only bundles
+a newer game is a client patch. Preview releases use a suffix such as
+`1.22.0-rc.1`. Nightly builds use a date or commit ID. Mobile store build
+numbers increase independently of the version players see.
+
+### Prepare the release PR
+
 ```
-npm run changelog:release -- 1.6.1 --title "Bond market depth"
+npm run changelog:release -- --bump minor --title "Bond market depth"
 ```
+
+Check GitHub tags, published releases, and open release PRs before choosing
+the number. An exact next version can also be supplied instead of `--bump`.
+Use a release-scoped PR title such as `chore(release): 1.22.0 bond market depth`.
 
 That folds every note in `content/changelog/unreleased/` into one
 `content/changelog/dev/<version>.md`, drafts a player-facing
