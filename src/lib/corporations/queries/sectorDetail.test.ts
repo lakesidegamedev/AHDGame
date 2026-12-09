@@ -251,6 +251,7 @@ describe("getCorporationSectorDetail", () => {
     expect(response.status).toBe(200);
     expect(data.commodities.freightState).toEqual({
       mode: "funded",
+      nationalSource: "modelled",
       turn: 534,
       stateSupply: 4_507.95,
       stateDemand: 1_382.69,

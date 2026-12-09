@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { freightLoadStatus } from "@/lib/logistics/freightVisibility";
 import { TURNS_PER_DAY } from "@/lib/constants/corporationsClient";
 import {
   buildFundedFreightState,
@@ -28,6 +29,34 @@ describe("stateFreightView rules", () => {
     expect(isSourcingFreightState(state)).toBe(true);
     expect(isFundedFreightState(state)).toBe(false);
   });
+
+  it("keeps sourcing thresholds accurate when per-turn values would round to 150%", () => {
+    const state = buildSourcingFreightState({
+      observedBulk: 36.05,
+      stateSupplyDaily: 24.04,
+      turn: 1,
+    });
+    expect(freightLoadStatus(state.observedLoad, state.capacity).status).toBe("congested");
+  });
+
+  it.each([
+    [0, "quiet"],
+    [10, "covered"],
+  ] as const)(
+    "labels %i units on both sides without claiming a local surplus",
+    (volume, status) => {
+      const summary = summarizeFundedFreightState({
+        mode: "funded",
+        turn: 1,
+        stateSupply: volume,
+        stateDemand: volume,
+        countryId: "US",
+        countrySupply: 100,
+        countryDemand: 150,
+      });
+      expect(summary.status).toBe(status);
+    }
+  );
 
   it("converts funded state and country freight figures to per turn on the commodity page basis", () => {
     const state = buildFundedFreightState({

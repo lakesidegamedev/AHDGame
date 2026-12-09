@@ -55,6 +55,7 @@ function FundedStateFreightCard({
   freightState: FundedFreightState;
   stateName: string;
 }) {
+  const t = useTranslations("corporations.sectorInvestment.fundedFreight");
   const summary = summarizeFundedFreightState(freightState);
 
   const pillTone =
@@ -64,32 +65,24 @@ function FundedStateFreightCard({
         ? "border-success/35 bg-success/10 text-success"
         : "border-card-border bg-background/60 text-foreground";
 
-  const pillLabel =
-    summary.status === "state_short"
-      ? "State short"
-      : summary.status === "national_short"
-        ? "Surplus locally"
-        : summary.status === "covered"
-          ? "Covered"
-          : "No local market";
-
   const hasVolume = summary.stateSupply > 0 || summary.stateDemand > 0;
+  const noteValues = { state: stateName, country: freightState.countryId };
   const note =
     summary.status === "national_short"
-      ? `Local buyers in ${stateName} are covered; extra supply here sells into the tight ${freightState.countryId} national book.`
+      ? t("surplusNote", noteValues)
       : summary.status === "state_short"
-        ? `Local freight demand in ${stateName} exceeds local supply; shortfalls draw from the ${freightState.countryId} national book.`
+        ? t("shortageNote", noteValues)
         : null;
 
   return (
     <section
       className="space-y-3 rounded-xl border border-card-border bg-card p-4"
-      aria-label="State freight"
+      aria-label={t("title")}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <Truck className="h-4 w-4 shrink-0 text-muted" aria-hidden />
-          <h2 className="text-body-lg font-bold text-foreground">State freight</h2>
+          <h2 className="text-body-lg font-bold text-foreground">{t("title")}</h2>
           <InfoTooltip
             width={260}
             trigger={
@@ -98,32 +91,29 @@ function FundedStateFreightCard({
               </span>
             }
           >
-            <p className="text-body-sm text-muted">
-              Freight trades on each country&apos;s market, with local buyers filled in-state first.
-              Extra supply in a state spills into the national book. All figures are per turn and
-              match the Freight commodity page.
-            </p>
+            <p className="text-body-sm text-muted">{t("rule")}</p>
           </InfoTooltip>
         </div>
         <span
           className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-body-sm font-semibold ${pillTone}`}
         >
-          {pillLabel}
+          {t(summary.status)}
         </span>
       </div>
 
       <div className="space-y-2.5">
         <div className="flex items-baseline justify-between gap-2 text-body-sm">
           <span className="text-muted">
-            {stateName}
-            {freightState.turn != null ? ` (T${freightState.turn})` : ""}
+            {freightState.turn == null
+              ? stateName
+              : t("turn", { state: stateName, turn: freightState.turn })}
           </span>
           <span
             className={`font-semibold tabular-nums ${
               summary.stateBalance < 0 ? "text-warning" : "text-foreground"
             }`}
           >
-            {fmtSignedTeu(summary.stateBalance)} TEU/turn
+            {fmtSignedTeu(summary.stateBalance)} {t("units")}
           </span>
         </div>
 
@@ -131,7 +121,11 @@ function FundedStateFreightCard({
           <div
             className="flex h-2 w-full overflow-hidden rounded-full bg-track"
             role="img"
-            aria-label={`${stateName} freight supply ${fmtTeuValue(summary.stateSupply)} versus demand ${fmtTeuValue(summary.stateDemand)} TEU per turn`}
+            aria-label={t("chart", {
+              state: stateName,
+              supply: fmtTeuValue(summary.stateSupply),
+              demand: fmtTeuValue(summary.stateDemand),
+            })}
           >
             <div className="h-full bg-success/75" style={{ width: `${summary.stateSupplyPct}%` }} />
             <div className="h-full flex-1 bg-warning/75" />
@@ -140,17 +134,17 @@ function FundedStateFreightCard({
 
         <div className="grid grid-cols-2 gap-2">
           <div className="rounded-lg border border-card-border bg-background/50 px-2.5 py-2">
-            <span className="block text-body-sm text-muted">State supply</span>
+            <span className="block text-body-sm text-muted">{t("supply")}</span>
             <span className="text-body font-bold tabular-nums text-foreground">
               {fmtTeuValue(summary.stateSupply)}{" "}
-              <span className="text-body-sm font-normal text-muted">TEU/turn</span>
+              <span className="text-body-sm font-normal text-muted">{t("units")}</span>
             </span>
           </div>
           <div className="rounded-lg border border-card-border bg-background/50 px-2.5 py-2">
-            <span className="block text-body-sm text-muted">State demand</span>
+            <span className="block text-body-sm text-muted">{t("demand")}</span>
             <span className="text-body font-bold tabular-nums text-foreground">
               {fmtTeuValue(summary.stateDemand)}{" "}
-              <span className="text-body-sm font-normal text-muted">TEU/turn</span>
+              <span className="text-body-sm font-normal text-muted">{t("units")}</span>
             </span>
           </div>
         </div>
@@ -158,26 +152,31 @@ function FundedStateFreightCard({
 
       <div className="space-y-1.5 border-t border-card-border pt-3 text-body-sm">
         <div className="flex items-baseline justify-between gap-2">
-          <span className="text-muted">National book ({freightState.countryId})</span>
+          <span className="text-muted">
+            {t(freightState.nationalSource === "modelled" ? "modelledNational" : "national", {
+              country: freightState.countryId,
+            })}
+          </span>
           <span
             className={`font-semibold tabular-nums ${
               summary.countryBalance < 0 ? "text-warning" : "text-foreground"
             }`}
           >
-            {summary.countryBalance > 0 ? "+" : ""}
-            {compactTeu(summary.countryBalance)} TEU/turn
+            {fmtSignedTeu(summary.countryBalance)} {t("units")}
           </span>
         </div>
         <p className="tabular-nums text-muted">
-          {fmtTeuValue(summary.countrySupply)} supply / {fmtTeuValue(summary.countryDemand)} demand
-          TEU/turn
+          {t("totals", {
+            supply: fmtTeuValue(summary.countrySupply),
+            demand: fmtTeuValue(summary.countryDemand),
+          })}
         </p>
         {note && <p className="text-muted">{note}</p>}
         <Link
           href="/commodity/freight"
           className="inline-block font-medium text-primary hover:underline"
         >
-          View freight market
+          {t("link")}
         </Link>
       </div>
     </section>

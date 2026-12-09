@@ -1,8 +1,19 @@
 // @vitest-environment happy-dom
 
-import { render, screen } from "@testing-library/react";
+import { render as testingRender, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { NextIntlClientProvider } from "next-intl";
+import messages from "../../../../../messages/en/corporations.json";
+import type { ReactElement } from "react";
 import FreightMarketExplainer from "./FreightMarketExplainer";
+
+function render(element: ReactElement) {
+  return testingRender(
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+      {element}
+    </NextIntlClientProvider>
+  );
+}
 
 describe("FreightMarketExplainer", () => {
   it("explains cargo classes, shared capacity, and why sold percentages differ", () => {
@@ -19,10 +30,11 @@ describe("FreightMarketExplainer", () => {
   });
 
   it("explains state-first clearing and national spillover on funded worlds", () => {
-    render(<FreightMarketExplainer funded />);
+    render(<FreightMarketExplainer funded modelled />);
 
     expect(screen.getByText(/local buyers filled in-state first/i)).toBeTruthy();
     expect(screen.getByText(/spills into the national book/i)).toBeTruthy();
     expect(screen.getByText(/total supply and demand per turn/i)).toBeTruthy();
+    expect(screen.getByText(/no funded book is available/i)).toBeTruthy();
   });
 });

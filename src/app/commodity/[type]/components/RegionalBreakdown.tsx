@@ -6,6 +6,7 @@ import { CountryFlag } from "@/components/CountryFlag";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { formatUnits } from "../lib/helpers";
+import { roundFreightBalance } from "@/lib/logistics/rules/stateFreightView";
 import { getStateDisplayName } from "@/lib/commodity-map/commodityRegionMappings";
 import {
   formatCommodityPrice,
@@ -25,6 +26,7 @@ interface RegionalBreakdownProps {
   forexEnabled: boolean | null;
   exchangeRates: Partial<Record<CurrencyCode, number>>;
   unit: string;
+  reconcileFreight?: boolean;
   /** National totals; countries with no regions on the map are listed from these. */
   nationalSupply?: Record<string, number>;
   nationalDemand?: Record<string, number>;
@@ -60,6 +62,7 @@ export default function RegionalBreakdown({
   forexEnabled,
   exchangeRates,
   unit,
+  reconcileFreight = false,
   nationalSupply = {},
   nationalDemand = {},
   nationalPrices = {},
@@ -118,20 +121,27 @@ export default function RegionalBreakdown({
   econGroups.sort((a, b) => b.volume - a.volume);
 
   const balanceCells = (supply: number, demand: number) => {
-    const balance = supply - demand;
+    const displayed = reconcileFreight
+      ? roundFreightBalance(supply, demand)
+      : { supply, demand, balance: supply - demand };
+    const { balance } = displayed;
+    const format = (value: number) =>
+      reconcileFreight
+        ? `${value.toLocaleString(undefined, { maximumFractionDigits: 1 })} ${unit}`
+        : formatUnits(value, unit);
     const total = supply + demand;
     const supplyPct = total > 0 ? (supply / total) * 100 : 50;
     return (
       <>
-        <td className="py-1.5 text-right tabular-nums text-success">{formatUnits(supply, unit)}</td>
-        <td className="py-1.5 text-right tabular-nums text-error">{formatUnits(demand, unit)}</td>
+        <td className="py-1.5 text-right tabular-nums text-success">{format(displayed.supply)}</td>
+        <td className="py-1.5 text-right tabular-nums text-error">{format(displayed.demand)}</td>
         <td
           className={`py-1.5 text-right font-medium tabular-nums ${
             balance > 0 ? "text-success" : balance < 0 ? "text-error" : "text-muted"
           }`}
         >
           {balance > 0 ? "+" : ""}
-          {formatUnits(balance, unit)}
+          {format(balance)}
         </td>
         <td className="py-1.5 pl-4">
           {total > 0 && (

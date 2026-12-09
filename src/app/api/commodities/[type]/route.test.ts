@@ -95,6 +95,7 @@ describe("advertising commodity detail", () => {
 
     const data = await getCommodityDetailData("freight");
 
+    expect(data.freightMode).toBe("sourcing");
     expect(data.freightNetwork).toEqual({
       turn: 91,
       states: {
@@ -129,6 +130,7 @@ describe("advertising commodity detail", () => {
 
     const data = await getCommodityDetailData("freight");
 
+    expect(data.freightMode).toBe("funded");
     expect(data.freightNetwork).toBeUndefined();
     expect(data.stateSupply.CA).toBe(4_507.95);
     expect(data.stateDemand.CA).toBe(1_382.69);

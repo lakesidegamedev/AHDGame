@@ -1,4 +1,5 @@
 import { bookPerTurn } from "@/lib/commodities/perTurnUnits";
+import { TURNS_PER_DAY } from "@/lib/constants/corporationsClient";
 
 /**
  * Freight visibility snapshot for a sector detail view. All TEU figures are
@@ -17,6 +18,7 @@ export interface FundedFreightState {
   stateSupply: number;
   stateDemand: number;
   countryId: string;
+  nationalSource?: "funded_book" | "modelled";
   countrySupply: number;
   countryDemand: number;
 }
@@ -54,13 +56,16 @@ function nonNegative(value: number | null | undefined): number {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
 }
 
-function roundDisplayPair(a: number, b: number): [number, number, number] {
-  const digits = Math.max(a, b) < 10 ? 1 : 0;
-  const factor = digits === 1 ? 10 : 1;
-  const ra = Math.round(a * factor) / factor;
-  const rb = Math.round(b * factor) / factor;
-  const diff = Math.round((ra - rb) * factor) / factor;
-  return [ra, rb, diff];
+/** Use the same displayed balance on the state card and freight market. */
+export function roundFreightBalance(supply: number, demand: number) {
+  const factor = Math.max(supply, demand) < 10 ? 10 : 1;
+  const displayedSupply = Math.round(supply * factor);
+  const displayedDemand = Math.round(demand * factor);
+  return {
+    supply: displayedSupply / factor,
+    demand: displayedDemand / factor,
+    balance: (displayedSupply - displayedDemand) / factor,
+  };
 }
 
 /** Build a per-turn legacy sourcing freight state from 24-turn daily figures. */
@@ -74,8 +79,8 @@ export function buildSourcingFreightState(input: {
   const dailyCapacity = nonNegative(input.stateSupplyDaily);
   return {
     mode: "sourcing",
-    observedLoad: bookPerTurn(dailyLoad),
-    capacity: bookPerTurn(dailyCapacity),
+    observedLoad: dailyLoad / TURNS_PER_DAY,
+    capacity: dailyCapacity / TURNS_PER_DAY,
     turn: input.turn,
   };
 }
@@ -85,6 +90,7 @@ export function buildFundedFreightState(input: {
   stateSupplyDaily?: number | null;
   stateDemandDaily?: number | null;
   countryId: string;
+  nationalSource?: "funded_book" | "modelled";
   countrySupplyDaily?: number | null;
   countryDemandDaily?: number | null;
   turn: number | null;
@@ -95,6 +101,7 @@ export function buildFundedFreightState(input: {
     stateSupply: bookPerTurn(nonNegative(input.stateSupplyDaily)),
     stateDemand: bookPerTurn(nonNegative(input.stateDemandDaily)),
     countryId: input.countryId,
+    ...(input.nationalSource ? { nationalSource: input.nationalSource } : {}),
     countrySupply: bookPerTurn(nonNegative(input.countrySupplyDaily)),
     countryDemand: bookPerTurn(nonNegative(input.countryDemandDaily)),
   };
@@ -111,18 +118,26 @@ export function summarizeFundedFreightState(state: FundedFreightState): FundedFr
   const rawCountrySupply = nonNegative(state.countrySupply);
   const rawCountryDemand = nonNegative(state.countryDemand);
 
-  const [stateSupply, stateDemand, stateBalance] = roundDisplayPair(rawStateSupply, rawStateDemand);
-  const [countrySupply, countryDemand, countryBalance] = roundDisplayPair(
-    rawCountrySupply,
-    rawCountryDemand
-  );
+  const {
+    supply: stateSupply,
+    demand: stateDemand,
+    balance: stateBalance,
+  } = roundFreightBalance(rawStateSupply, rawStateDemand);
+  const {
+    supply: countrySupply,
+    demand: countryDemand,
+    balance: countryBalance,
+  } = roundFreightBalance(rawCountrySupply, rawCountryDemand);
   const stateTotal = rawStateSupply + rawStateDemand;
   const stateSupplyPct = stateTotal > 0 ? (rawStateSupply / stateTotal) * 100 : 50;
 
   let status: FundedFreightStatus;
   if (rawStateDemand > rawStateSupply + SHORTAGE_EPSILON) {
     status = "state_short";
-  } else if (rawCountryDemand > rawCountrySupply + SHORTAGE_EPSILON) {
+  } else if (
+    rawStateSupply > rawStateDemand + SHORTAGE_EPSILON &&
+    rawCountryDemand > rawCountrySupply + SHORTAGE_EPSILON
+  ) {
     status = "national_short";
   } else if (rawStateSupply > 0 || rawStateDemand > 0) {
     status = "covered";

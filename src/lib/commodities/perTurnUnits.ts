@@ -197,8 +197,8 @@ export function commodityDetailPerTurn<T extends BookFields>(detail: T): T {
             ...detail.freightNetwork,
             states:
               mapValues(detail.freightNetwork.states, (s) => ({
-                observedLoad: bookPerTurn(s.observedLoad),
-                capacity: bookPerTurn(s.capacity),
+                observedLoad: s.observedLoad / TURNS_PER_DAY,
+                capacity: s.capacity / TURNS_PER_DAY,
                 fullCapacityOneHopEstimate: bookPerTurn(s.fullCapacityOneHopEstimate),
               })) ?? {},
           },

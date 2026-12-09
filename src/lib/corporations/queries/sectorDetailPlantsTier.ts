@@ -494,6 +494,7 @@ export async function buildSectorDetailPlantsTier({
         stateSupplyDaily: freightPrice?.stateSupply?.[sector.stateId],
         stateDemandDaily: freightPrice?.stateDemand?.[sector.stateId],
         countryId: sectorCountryId,
+        nationalSource: countryBook ? "funded_book" : "modelled",
         countrySupplyDaily:
           countryBook?.supply ??
           fundedFreight?.nationalSupply?.[sectorCountryId] ??

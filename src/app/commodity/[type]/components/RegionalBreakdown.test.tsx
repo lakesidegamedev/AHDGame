@@ -25,6 +25,22 @@ const base = {
 };
 
 describe("RegionalBreakdown", () => {
+  it("uses the state card’s rounded freight balance", () => {
+    render(
+      <RegionalBreakdown
+        {...base}
+        reconcileFreight
+        stateSupply={{ CA: 10.4 }}
+        stateDemand={{ CA: 5.6 }}
+        unit="TEU"
+      />
+    );
+    expect(screen.getAllByText("10 TEU").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("6 TEU").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("+4 TEU").length).toBeGreaterThan(0);
+    expect(screen.queryByText("+4.8 TEU")).toBeNull();
+  });
+
   it("lists countries without regions as economy-only rows without repeating active countries", () => {
     render(
       <RegionalBreakdown

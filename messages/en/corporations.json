@@ -144,6 +144,30 @@
       }
     },
     "sectorInvestment": {
+      "fundedFreight": {
+        "title": "State freight",
+        "turn": "{state} (T{turn})",
+        "state_short": "State short",
+        "national_short": "Surplus locally",
+        "covered": "Supply meets demand",
+        "quiet": "No local market",
+        "rule": "Local offers are matched with in-state buyers first. Extra supply can be offered to the national book. The Freight page uses the same figures per turn.",
+        "surplusNote": "Extra supply in {state} can be offered to the {country} national book, where demand exceeds supply.",
+        "shortageNote": "Freight demand in {state} exceeds local supply. Buyers can seek additional freight in the {country} national book.",
+        "supply": "State supply",
+        "demand": "State demand",
+        "units": "TEU/turn",
+        "chart": "{state} freight supply {supply} versus demand {demand} TEU per turn",
+        "national": "National book ({country})",
+        "modelledNational": "Estimated national totals ({country})",
+        "totals": "{supply} supply / {demand} demand TEU/turn",
+        "link": "View freight market",
+        "explainer": "How freight works",
+        "funded": "Freight trades on each country’s market, with local buyers filled in-state first. Extra supply spills into the national book, so check both the state row and the country total when choosing where to build.",
+        "legacy": "Freight is one shared service market. Bulk and special are cargo load types, not separate freight products or reserved capacity pools. Both use the same state fleet, while special cargo uses three times as much TEU per unit.",
+        "scope": "This page shows total supply and demand per turn across every logistics operator. A corporation sector's sold percentage shows only the share captured by that sector, so it can differ from the market total.",
+        "modelled": "No funded book is available for this turn. The national figures are modelled market totals."
+      },
       "fundedAdvice": {
         "title": "Buyer demand",
         "unknown": "n/a",

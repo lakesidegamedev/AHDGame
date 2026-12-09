@@ -66,9 +66,9 @@ describe("StateFreightCard", () => {
     expect(screen.getByText("1,383")).toBeTruthy();
     expect(screen.getByText("+3,125 TEU/turn")).toBeTruthy();
     expect(screen.getByText("National book (US)")).toBeTruthy();
-    expect(screen.getByText("-2.2K TEU/turn")).toBeTruthy();
+    expect(screen.getByText("-2,234 TEU/turn")).toBeTruthy();
     expect(screen.getByText(/47,656 supply \/ 49,890 demand TEU\/turn/)).toBeTruthy();
-    expect(screen.getByText(/sells into the tight US national book/)).toBeTruthy();
+    expect(screen.getByText(/can be offered to the US national book/)).toBeTruthy();
     expect(screen.queryByText(/Blocked/)).toBeNull();
     expect(screen.queryByText(/1-hop/)).toBeNull();
   });
