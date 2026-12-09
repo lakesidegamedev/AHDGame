@@ -69,7 +69,7 @@ export async function resolveProvisionFiscal(
     const rates = budget?.taxRates;
     const currentRate =
       tier && rates
-        ? incomeTaxRate({ incomeTax: baselineRate, ...rates }, tier)
+        ? incomeTaxRate({ ...rates, incomeTax: rates.incomeTax ?? baselineRate }, tier)
         : ((rates as Record<string, number> | undefined)?.[taxType] ?? baselineRate);
     const taxableShare = tier
       ? (budget?.incomeTaxShares ?? incomeBaseShares(DEFAULT_INCOME_POPULATION))[tier]
