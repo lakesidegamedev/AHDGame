@@ -56,6 +56,18 @@ jobs:
           test "${#checked_tree}" -eq 40
           case "$checked_tree" in *[!a-f0-9]*) exit 1 ;; esac
           printf 'tree=%s\n' "$checked_tree" >> "$GITHUB_OUTPUT"
+      - name: Validate a game version bump
+        if: >-
+          github.event_name == 'pull_request' &&
+          (github.base_ref == 'development' || github.base_ref == 'main') &&
+          !((github.head_ref == 'main' && github.base_ref == 'development' ||
+             github.head_ref == 'staging' && github.base_ref == 'main') &&
+            github.event.pull_request.head.repo.id == github.event.repository.id)
+        env:
+          RELEASE_PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          node --test scripts/changelog/release-version.test.mjs
+          node scripts/changelog/check-release-version.mjs
       - name: Find reusable staging qualification
         id: reuse
         env:

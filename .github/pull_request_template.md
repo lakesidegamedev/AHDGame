@@ -7,8 +7,11 @@
 - [ ] Lint, format, typecheck, and tests pass locally (the CI gate)
 - [ ] New/changed API routes have integration tests
 - [ ] Changelog note added under `content/changelog/unreleased/` (`npm run changelog:new`)
+- [ ] Stable release only: I stated the bump and why, used the `(release)` title scope, and added both release changelogs. [Version rules](https://github.com/lakesidegamedev/AHDGame/blob/development/content/changelog/README.md#choose-the-next-version)
 - [ ] Economy or turn-processing change: I completed the disclosure and `Affects:` line. The economy review requirements in CONTRIBUTING.md apply to this PR (enforced by custom-rules)
 - [ ] Turn performance change: aged-world gate verdict pasted (`npm run perf:aged-benchmark -- ... --baseline before.json`, see `scripts/perf/aged-benchmark.ts`), or not a turn-path change
+
+<!-- Ordinary PRs leave the game version alone. -->
 
 ## Conflict of interest
 
