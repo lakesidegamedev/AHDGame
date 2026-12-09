@@ -465,6 +465,78 @@ describe("validateStatePartyInfluence", () => {
     db.collectionMocks.electionCandidates.findOne.mockResolvedValue(null);
   });
 
+  it("requires a local officer, active state race and a candidate in that race", async () => {
+    const electionId = new ObjectId();
+    const candidateId = new ObjectId();
+    db.collection("elections");
+    db.collectionMocks.characters.findOne.mockResolvedValue({
+      _id: actorCharacterId,
+      userId,
+      countryId: "US",
+      homeState: "AK",
+      party: "1",
+    });
+    db.collectionMocks.elections.findOne.mockResolvedValue({ _id: electionId });
+    db.collectionMocks.electionCandidates.findOne.mockResolvedValue({
+      _id: candidateId,
+      electionId,
+      characterId: new ObjectId(),
+    });
+    const context = { electionId: electionId.toString(), candidateId: candidateId.toString() };
+    expect(
+      (
+        await validateStatePartyInfluence(
+          statePartyOrg,
+          npp,
+          "oppose_candidate",
+          0,
+          actorCharacterId,
+          context
+        )
+      ).valid
+    ).toBe(true);
+    expect(db.collectionMocks.elections.findOne).toHaveBeenCalledWith(
+      expect.objectContaining({
+        _id: electionId,
+        countryId: "US",
+        state: { $in: ["AK", "US"] },
+        status: "active",
+      })
+    );
+    expect(db.collectionMocks.electionCandidates.findOne).toHaveBeenCalledWith(
+      expect.objectContaining({ _id: candidateId, electionId, status: "active" })
+    );
+    db.collectionMocks.elections.findOne.mockResolvedValue(null);
+    expect(
+      (
+        await validateStatePartyInfluence(
+          statePartyOrg,
+          npp,
+          "oppose_candidate",
+          0,
+          actorCharacterId,
+          context
+        )
+      ).valid
+    ).toBe(false);
+  });
+  it("does not give an administrator outside state leadership this power", async () => {
+    statePartyOrg.chairId = new ObjectId();
+    db.collectionMocks.users.findOne.mockResolvedValue({ _id: userId, isAdmin: true });
+    expect(
+      (
+        await validateStatePartyInfluence(
+          statePartyOrg,
+          npp,
+          "endorse_candidate",
+          0,
+          actorCharacterId,
+          {}
+        )
+      ).valid
+    ).toBe(false);
+  });
+
   it("rejects boost_favorability when target NPP favorability is at the cap", async () => {
     const result = await validateStatePartyInfluence(
       statePartyOrg,

@@ -13,6 +13,22 @@ describe("planForcedPoolRollover", () => {
     ).toEqual({ units: 10, faceLocal: 10_000 });
   });
 
+  it("rounds the unfunded face down to whole units and preserves the reserved cash", () => {
+    const input = {
+      liveFloatUnits: 10,
+      liveTotalIssued: 10_000,
+      poolLegAmount: 10_000,
+      novatedUnits: 0,
+    };
+    expect(planForcedPoolRollover({ ...input, maxRolloverFaceLocal: 7_550 })).toEqual({
+      units: 7,
+      faceLocal: 7_000,
+    });
+    expect(planForcedPoolRollover({ ...input, maxRolloverFaceLocal: 999 }).refusal).toBe(
+      "no_float"
+    );
+  });
+
   it("nets an earlier novation out of the pool leg", () => {
     expect(
       planForcedPoolRollover({

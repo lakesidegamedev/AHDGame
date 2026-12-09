@@ -80,7 +80,7 @@ describe("numbers-colour baseline", () => {
     const bracketed = baseline.find((f) => f.includes("["));
     expect(bracketed).toBeDefined();
     const config = await new ESLint().calculateConfigForFile(bracketed!);
-    const setting = config.rules?.["local/numbers-colour-contract"];
+    const setting = config?.rules?.["local/numbers-colour-contract"];
     expect(Array.isArray(setting) ? setting[0] : setting).toBe(0);
   }, 120_000);
 });

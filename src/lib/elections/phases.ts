@@ -45,7 +45,7 @@ export function isPrimaryEnded(
 export function isElectionEnded(
   el: Pick<ElectionTurnBounds, "endTurn" | "endTime">,
   currentTurn: number,
-  gameTime: GameTimeContext
+  gameTime: Pick<GameTimeContext, "effectiveNow">
 ): boolean {
   if (typeof el.endTurn === "number") return currentTurn >= el.endTurn;
   return el.endTime ? hasGameTimePassed(el.endTime, gameTime) : false;

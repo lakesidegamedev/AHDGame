@@ -16,21 +16,24 @@ export interface ForcedRolloverInput {
   poolLegAmount: number;
   /** Units already exchanged by an applied appetite-gated novation. */
   novatedUnits: number;
+  maxRolloverFaceLocal?: number;
 }
 
 export type ForcedRolloverPlan =
   | { units: number; faceLocal: number; refusal?: undefined }
   | { units: 0; faceLocal: 0; refusal: ForcedRolloverRefusal };
 
-/** Roll every remaining pool unit at par. Principal and cash are unchanged. */
+/** Roll unfunded pool units at par. Principal and cash are unchanged. */
 export function planForcedPoolRollover(input: ForcedRolloverInput): ForcedRolloverPlan {
-  const { liveFloatUnits, liveTotalIssued, poolLegAmount, novatedUnits } = input;
+  const { liveFloatUnits, liveTotalIssued, poolLegAmount, novatedUnits, maxRolloverFaceLocal } =
+    input;
   if (
     !Number.isSafeInteger(liveFloatUnits) ||
     !Number.isFinite(liveTotalIssued) ||
     !Number.isFinite(poolLegAmount) ||
     !Number.isSafeInteger(novatedUnits) ||
-    novatedUnits < 0
+    novatedUnits < 0 ||
+    (maxRolloverFaceLocal !== undefined && !Number.isFinite(maxRolloverFaceLocal))
   )
     return refused("invalid_state");
   if (liveFloatUnits <= 0) return refused("no_float");
@@ -40,7 +43,11 @@ export function planForcedPoolRollover(input: ForcedRolloverInput): ForcedRollov
   // netted, or the payout would credit the pool cash for units it rolled.
   if (poolLegAmount - novatedUnits * BOND_UNIT_FACE_VALUE < faceLocal)
     return refused("pool_leg_mismatch");
-  return { units: liveFloatUnits, faceLocal };
+  const units =
+    maxRolloverFaceLocal === undefined
+      ? liveFloatUnits
+      : Math.min(liveFloatUnits, Math.floor(maxRolloverFaceLocal / BOND_UNIT_FACE_VALUE));
+  return units > 0 ? { units, faceLocal: units * BOND_UNIT_FACE_VALUE } : refused("no_float");
 }
 
 function refused(refusal: ForcedRolloverRefusal): ForcedRolloverPlan {
