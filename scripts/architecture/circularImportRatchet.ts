@@ -14,7 +14,7 @@ const LOCAL_PATH = /^(?:\.{1,2}\/|@\/|@shared\/)/;
 const LOCAL_SPECIFIER =
   /\b(?:from|import)(?:\s|\/\*[^]*?\*\/|\/\/[^\n]*\n)*(["'])(?:\.{1,2}\/|@\/|@shared\/|\\)[^\r\n]*?\1/g;
 const IMPORT_PROLOGUE =
-  /\s*(?:(?:\/\/[^\r\n]*|\/\*[^]*?\*\/)|["']use (?:client|server|strict)["'];|import\s*(?:(?<clause>[\w$\s{},*]+?)\s+from\s*)?["'](?<specifier>[^"'\\\r\n]+)["'];)/y;
+  /\s*(?:(?:\/\/[^\r\n]*|\/\*[^]*?\*\/)|["']use (?:client|server|strict)["'];|import\s*(?:([\w$\s{},*]+?)\s+from\s*)?["']([^"'\\\r\n]+)["'];)/y;
 
 export interface CircularImportBaseline {
   note: string;
@@ -56,7 +56,8 @@ export function valueImports(file: string, source: string): string[] {
   // Most files have ordinary imports in a prologue. Leave complex syntax to TypeScript.
   while ((header = IMPORT_PROLOGUE.exec(source))) {
     prologueEnd = IMPORT_PROLOGUE.lastIndex;
-    const { clause, specifier } = header.groups ?? {};
+    const clause = header[1];
+    const specifier = header[2];
     if (specifier && LOCAL_PATH.test(specifier) && !/^type\s+[{\w$*]/.test(clause ?? "")) {
       if (clause && /\btype\b/.test(clause)) {
         const [statement] = parseSource(file, header[0]).statements;
