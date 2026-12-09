@@ -33,6 +33,17 @@ interface RegionalBudgetSummary {
   turnsOverBudget: number;
 }
 
+interface UKRegionMetricsResponse {
+  metrics: StateMetrics | null;
+  nationalAverages?: Record<string, Record<string, number>>;
+  budget?: RegionalBudgetSummary | null;
+  stateName?: string;
+  approvalHistory?: ApprovalHistoryPoint[];
+  governmentApproval?: number | null;
+  governmentApprovalBase?: number | null;
+  governmentApprovalModifiers?: ActiveModifier[];
+}
+
 function UKBudgetPanel({ budget }: { budget: RegionalBudgetSummary }) {
   const { surplus, isOverBudget } = budget;
   const balanceColor = isOverBudget ? "text-error" : surplus >= 0 ? "text-success" : "text-warning";
@@ -83,8 +94,7 @@ export function UKRegionPageTabsMetrics({ regionId }: { regionId: string }) {
       setLoading(true);
       setError(null);
     });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    fetchJson<any>(regionApiSubUrl("UK", regionId, "metrics"), {
+    fetchJson<UKRegionMetricsResponse>(regionApiSubUrl("UK", regionId, "metrics"), {
       feature: "uk-region-metrics",
     })
       .then((data) => {

@@ -14,7 +14,12 @@ const d3Geo = require("d3-geo") as {
   geoPath: (projection: D3GeoProjection) => (feature: unknown) => string | null;
 };
 import * as topojson from "topojson-client";
-import type { Topology, GeometryCollection } from "topojson-specification";
+import type {
+  GeometryCollection,
+  MultiPolygon as TopoMultiPolygon,
+  Polygon as TopoPolygon,
+  Topology,
+} from "topojson-specification";
 import type { MultiPolygon } from "geojson";
 
 export interface RegionMapData {
@@ -34,6 +39,8 @@ interface JapanMapPathsProps {
 import { CDN_GEO } from "@/lib/images/cdnUrls";
 import { fetchJson } from "@/lib/observability/fetchJson";
 const GEO_URL = CDN_GEO.japanPrefectures;
+
+type JapanTopology = Topology<{ japan: GeometryCollection<{ id?: number }> }>;
 
 /**
  * Prefecture code (1–47) → game region ID.
@@ -135,10 +142,10 @@ export function JapanMapPaths({
     y: number;
     yRatio: number;
   } | null>(null);
-  const [topo, setTopo] = useState<Topology | null>(null);
+  const [topo, setTopo] = useState<JapanTopology | null>(null);
 
   useEffect(() => {
-    fetchJson<Topology>(GEO_URL, { feature: "japan-map" })
+    fetchJson<JapanTopology>(GEO_URL, { feature: "japan-map" })
       .then((data) => setTopo(data))
       .catch(() => {});
   }, []);
@@ -147,13 +154,14 @@ export function JapanMapPaths({
   const mergedRegions = useMemo<MergedRegion[]>(() => {
     if (!topo) return [];
 
-    const japanObj = topo.objects.japan as GeometryCollection;
-    if (!japanObj?.geometries) return [];
+    const japanObj = topo.objects.japan;
+    if (japanObj?.type !== "GeometryCollection") return [];
 
     // Group geometries by region
-    const byRegion = new Map<string, typeof japanObj.geometries>();
+    const byRegion = new Map<string, (TopoPolygon | TopoMultiPolygon)[]>();
     for (const geom of japanObj.geometries) {
-      const prefId = (geom.properties as { id?: number })?.id;
+      if (geom.type !== "Polygon" && geom.type !== "MultiPolygon") continue;
+      const prefId = geom.properties?.id;
       if (prefId == null) continue;
       const regionId = PREF_TO_REGION[prefId];
       if (!regionId) continue;
@@ -168,8 +176,7 @@ export function JapanMapPaths({
       const geoms = byRegion.get(regionId);
       if (!geoms || geoms.length === 0) continue;
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const merged = topojson.merge(topo, geoms as any) as MultiPolygon;
+      const merged = topojson.merge(topo, geoms);
       const d = path(merged);
       if (d) {
         results.push({ id: regionId, geometry: merged, pathD: d });

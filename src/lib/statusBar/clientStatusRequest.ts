@@ -1,3 +1,5 @@
+import type { ClientStatusPayload } from "@/contexts/CharacterStatsContext";
+
 export const STATUS_BAR_LAYOUTS = ["standard", "corp", "elections", "full", "minimal"] as const;
 
 export type StatusBarLayout = (typeof STATUS_BAR_LAYOUTS)[number];
@@ -14,12 +16,7 @@ export function buildClientStatusUrl(layout?: string | null): string {
   return `/api/client-status?layout=${normalizedLayout}`;
 }
 
-/**
- * The payload is intentionally untyped here: the two consumers read different
- * field subsets and each maps what it needs.
- */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type ClientStatusJson = Record<string, any>;
+export type ClientStatusJson = ClientStatusPayload & { status?: "no-character"; id?: string };
 
 export interface ClientStatusJsonResult {
   ok: boolean;
