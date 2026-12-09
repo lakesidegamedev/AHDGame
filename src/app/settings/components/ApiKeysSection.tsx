@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 const DOCS_URL = process.env.NEXT_PUBLIC_DOCS_URL ?? "https://docs.lakesidegames.net";
 import { useLocale, useTranslations } from "next-intl";
 import { apiErrorText } from "@/lib/errors/catalog";
+import { fetchJson } from "@/lib/observability/fetchJson";
+import { formatLocalDateTime } from "@/lib/time/localTime";
 
 type UserApiKey = {
   _id: string;
@@ -13,6 +15,10 @@ type UserApiKey = {
   lastUsedAt?: string | null;
   requestCount?: number;
 };
+
+function readUserKeys(signal?: AbortSignal): Promise<{ keys?: UserApiKey[] }> {
+  return fetchJson("/api/settings/user-api-keys", { signal, feature: "settings-api-keys" });
+}
 
 export function ApiKeysSection() {
   const t = useTranslations("settings");
@@ -23,16 +29,21 @@ export function ApiKeysSection() {
   const [newUserToken, setNewUserToken] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const loadUserKeys = async () => {
-    const res = await fetch("/api/settings/user-api-keys");
-    const data = await res.json();
-    setUserKeys(data.keys || []);
-  };
-
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void loadUserKeys();
+    const controller = new AbortController();
+    void readUserKeys(controller.signal)
+      .then(({ keys }) => {
+        if (!controller.signal.aborted) setUserKeys(keys ?? []);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
   }, []);
+
+  const reloadUserKeys = () => {
+    void readUserKeys()
+      .then(({ keys }) => setUserKeys(keys ?? []))
+      .catch(() => undefined);
+  };
 
   const createUserKey = async () => {
     setError(null);
@@ -45,7 +56,7 @@ export function ApiKeysSection() {
     if (data.token) {
       setNewUserToken(data.token);
       setUserKeyName("");
-      void loadUserKeys();
+      reloadUserKeys();
     } else {
       setError(apiErrorText(data, t("apiKeys.createFailed")));
     }
@@ -57,7 +68,7 @@ export function ApiKeysSection() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ keyId }),
     });
-    void loadUserKeys();
+    reloadUserKeys();
   };
 
   const scopeLabel = (scope: string) => {
@@ -147,8 +158,7 @@ export function ApiKeysSection() {
                   {t("apiKeys.requests", { count: k.requestCount ?? 0 })} ·{" "}
                   {t("apiKeys.lastUsed", {
                     when: k.lastUsedAt
-                      ? // eslint-disable-next-line local/no-implicit-locale-datetime -- t() interpolation needs a string, not a <LocalTime> element; keys load client-side so no SSR hydration mismatch and the runtime zone is already the viewer's
-                        new Date(k.lastUsedAt).toLocaleString(locale)
+                      ? formatLocalDateTime(k.lastUsedAt, locale)
                       : t("apiKeys.never"),
                   })}
                 </div>

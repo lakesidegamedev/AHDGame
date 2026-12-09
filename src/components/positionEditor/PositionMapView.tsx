@@ -1,7 +1,7 @@
 "use client";
 import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useAbortableEffectFetch } from "@/hooks/useAbortableEffectFetch";
 import Link from "next/link";
 import { USAMapPaths, type StateMapData } from "@/components/USAMapPaths";
@@ -54,8 +54,8 @@ export function PositionMapView() {
   // Era and country are pickers, so this refetches in place. Without an abort a
   // slow response for the previous pair can land after the new one and paint
   // one era's leans onto another era's map.
-  useAbortableEffectFetch(
-    async (signal) => {
+  const run = useCallback(
+    async (signal: AbortSignal) => {
       const response = await fetch(
         `/api/admin/position-editor/preset?era=${encodeURIComponent(era)}&country=${encodeURIComponent(country)}`,
         { signal }
@@ -89,6 +89,7 @@ export function PositionMapView() {
     },
     [era, country]
   );
+  useAbortableEffectFetch(run);
 
   const stateData = useMemo(() => {
     const out: Record<string, StateMapData> = {};
