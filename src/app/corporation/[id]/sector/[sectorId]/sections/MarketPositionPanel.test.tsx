@@ -377,4 +377,53 @@ describe("MarketPositionPanel zero total market explanation", () => {
     expect(screen.getByText("63% · 2,059 depots")).toBeTruthy();
     expect(screen.getByText("Top rival: Redwood Meridian")).toBeTruthy();
   });
+
+  it("deduplicates unserved demand notes when buildDemand contains multiple rows for the same commodity", () => {
+    render(
+      <MarketPositionPanel
+        market={makeMarket([])}
+        corporation={corporation}
+        sector={sector}
+        financials={null}
+        compact
+        supplies={[
+          {
+            commodity: "construction_services",
+            settledSales: {
+              produced: 100,
+              offered: 100,
+              sold: 80,
+              ownSites: 0,
+              unsold: 20,
+              revenue: 8000,
+              unservedBy: { buyer_budget: 20 },
+            },
+          },
+        ]}
+        room={{
+          measuredDemandGapUnits: 0,
+          buildDemand: [
+            {
+              commodity: "construction_services",
+              scope: "regional",
+              funded: 100,
+              delivered: 80,
+              unmet: 20,
+              capacityUnits: 100,
+            },
+            {
+              commodity: "construction_services",
+              scope: "national",
+              funded: 100,
+              delivered: 80,
+              unmet: 20,
+              capacityUnits: 100,
+            },
+          ],
+        }}
+      />
+    );
+
+    expect(screen.getAllByText(/Construction Services:/).length).toBe(1);
+  });
 });

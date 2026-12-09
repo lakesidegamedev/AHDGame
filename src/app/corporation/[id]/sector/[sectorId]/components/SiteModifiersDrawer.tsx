@@ -86,6 +86,10 @@ export default function SiteModifiersDrawer({
 
   const fmtMoney = (dailyAnchor: number) => `${formatAnchor(dailyAnchor * factor)}${suffix}`;
 
+  const sortedStateMetrics = [...summary.stateMetrics].sort(
+    (a, b) => Math.abs(b.pp) - Math.abs(a.pp)
+  );
+
   return (
     <div className="rounded-lg border border-card-border bg-background/40">
       <button
@@ -101,9 +105,9 @@ export default function SiteModifiersDrawer({
           />
           Site modifiers &amp; local conditions
         </span>
-        <span className="flex flex-wrap items-center gap-2 text-caption tabular-nums">
+        <span className="flex flex-wrap items-center gap-1.5 text-body-sm tabular-nums">
           <span
-            className={`rounded-md border px-2 py-0.5 font-semibold ${
+            className={`rounded-md border px-2 py-0.5 font-medium ${
               summary.productivityMultiplier >= 1
                 ? "border-success/30 bg-success/10 text-success"
                 : "border-warning/30 bg-warning/10 text-warning"
@@ -113,7 +117,7 @@ export default function SiteModifiersDrawer({
           </span>
           {summary.revenueItems.length > 0 && (
             <span
-              className={`rounded-md border px-2 py-0.5 font-semibold ${
+              className={`rounded-md border px-2 py-0.5 font-medium ${
                 summary.revenueEffectsNetPp >= 0
                   ? "border-success/30 bg-success/10 text-success"
                   : "border-error/30 bg-error/10 text-error"
@@ -123,7 +127,7 @@ export default function SiteModifiersDrawer({
             </span>
           )}
           {summary.costSurchargesTotalPerDay > 0 && (
-            <span className="rounded-md border border-error/30 bg-error/10 px-2 py-0.5 font-semibold text-error">
+            <span className="rounded-md border border-error/30 bg-error/10 px-2 py-0.5 font-medium text-error">
               Surcharges {fmtMoney(summary.costSurchargesTotalPerDay)}
             </span>
           )}
@@ -131,15 +135,15 @@ export default function SiteModifiersDrawer({
       </button>
 
       {open && (
-        <div className="grid grid-cols-1 gap-3 border-t border-card-border p-3.5 md:grid-cols-3">
+        <div className="space-y-2.5 border-t border-card-border p-3.5">
           {/* Channel 1: Output productivity */}
           <div className="space-y-2 rounded-lg border border-card-border bg-card/60 p-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-caption font-semibold uppercase tracking-wide text-muted">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-body-sm font-semibold uppercase tracking-wide text-muted">
                 Output productivity
               </span>
               <span
-                className={`text-body-sm font-bold tabular-nums ${
+                className={`shrink-0 text-body-sm font-bold tabular-nums ${
                   summary.productivityMultiplier >= 1 ? "text-success" : "text-warning"
                 }`}
               >
@@ -147,18 +151,18 @@ export default function SiteModifiersDrawer({
               </span>
             </div>
             {summary.productivityItems.length === 0 ? (
-              <p className="text-caption text-muted">Neutral site conditions (1.000×).</p>
+              <p className="text-body-sm text-muted">Neutral site conditions (1.000×).</p>
             ) : (
-              <ul className="space-y-1 text-caption">
+              <ul className="space-y-1 text-body-sm">
                 {summary.productivityItems.map((item) => (
-                  <li key={item.label} className="flex items-center justify-between gap-2">
+                  <li key={item.label} className="flex items-center justify-between gap-3">
                     <span className="text-muted">
                       {item.label === "State conditions" && stateName
                         ? `${item.label} (${stateName})`
                         : item.label}
                     </span>
                     <span
-                      className={`font-semibold tabular-nums ${
+                      className={`shrink-0 font-semibold tabular-nums ${
                         item.pp >= 0 ? "text-success" : "text-error"
                       }`}
                     >
@@ -168,14 +172,14 @@ export default function SiteModifiersDrawer({
                 ))}
               </ul>
             )}
-            {summary.stateMetrics.length > 0 && (
-              <details className="border-t border-card-border/70 pt-2 text-caption">
+            {sortedStateMetrics.length > 0 && (
+              <details className="border-t border-card-border/70 pt-2 text-body-sm">
                 <summary className="cursor-pointer font-medium text-muted hover:text-foreground">
-                  State metrics ({summary.stateMetrics.length})
+                  State metrics ({sortedStateMetrics.length})
                 </summary>
-                <ul className="mt-1.5 space-y-1">
-                  {summary.stateMetrics.map((m) => (
-                    <li key={m.label} className="flex items-center justify-between gap-2">
+                <ul className="mt-1.5 max-h-56 space-y-1 overflow-y-auto pr-1">
+                  {sortedStateMetrics.map((m) => (
+                    <li key={m.label} className="flex items-center justify-between gap-3">
                       <span className="truncate text-muted">{m.label}</span>
                       <span
                         className={`shrink-0 tabular-nums font-medium ${
@@ -193,12 +197,12 @@ export default function SiteModifiersDrawer({
 
           {/* Channel 2: Revenue adjustments */}
           <div className="space-y-2 rounded-lg border border-card-border bg-card/60 p-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-caption font-semibold uppercase tracking-wide text-muted">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-body-sm font-semibold uppercase tracking-wide text-muted">
                 Revenue adjustments
               </span>
               <span
-                className={`text-body-sm font-bold tabular-nums ${
+                className={`shrink-0 text-body-sm font-bold tabular-nums ${
                   summary.revenueEffectsTotalPerDay >= 0 ? "text-success" : "text-error"
                 }`}
               >
@@ -207,19 +211,19 @@ export default function SiteModifiersDrawer({
               </span>
             </div>
             {summary.revenueItems.length === 0 ? (
-              <p className="text-caption text-muted">No revenue adjustments applied.</p>
+              <p className="text-body-sm text-muted">No revenue adjustments applied.</p>
             ) : (
-              <ul className="space-y-1 text-caption">
+              <ul className="space-y-1 text-body-sm">
                 {summary.revenueItems.map((item) => (
                   <li
                     key={item.label}
-                    className={`flex items-center justify-between gap-2 ${
+                    className={`flex items-center justify-between gap-3 ${
                       item.separate ? "border-t border-dashed border-card-border pt-1.5" : ""
                     }`}
                   >
-                    <span className="truncate text-muted">{item.label}</span>
+                    <span className="min-w-0 text-muted">{item.label}</span>
                     <span
-                      className={`shrink-0 font-semibold tabular-nums ${
+                      className={`shrink-0 whitespace-nowrap font-semibold tabular-nums ${
                         (item.amountPerDay ?? 0) >= 0 ? "text-success" : "text-error"
                       }`}
                     >
@@ -235,24 +239,24 @@ export default function SiteModifiersDrawer({
 
           {/* Channel 3: Cost surcharges */}
           <div className="space-y-2 rounded-lg border border-card-border bg-card/60 p-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-caption font-semibold uppercase tracking-wide text-muted">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-body-sm font-semibold uppercase tracking-wide text-muted">
                 Cost surcharges
               </span>
-              <span className="text-body-sm font-bold tabular-nums text-error">
+              <span className="shrink-0 text-body-sm font-bold tabular-nums text-error">
                 {summary.costSurchargesTotalPerDay > 0
                   ? `-${fmtMoney(summary.costSurchargesTotalPerDay)}`
                   : fmtMoney(0)}
               </span>
             </div>
             {summary.costItems.length === 0 ? (
-              <p className="text-caption text-muted">No dominance or overhead surcharges.</p>
+              <p className="text-body-sm text-muted">No dominance or overhead surcharges.</p>
             ) : (
-              <ul className="space-y-1 text-caption">
+              <ul className="space-y-1 text-body-sm">
                 {summary.costItems.map((item) => (
-                  <li key={item.label} className="flex items-center justify-between gap-2">
-                    <span className="truncate text-muted">{item.label}</span>
-                    <span className="shrink-0 font-semibold tabular-nums text-error">
+                  <li key={item.label} className="flex items-center justify-between gap-3">
+                    <span className="min-w-0 text-muted">{item.label}</span>
+                    <span className="shrink-0 whitespace-nowrap font-semibold tabular-nums text-error">
                       -{fmtMoney(item.amountPerDay)}
                     </span>
                   </li>

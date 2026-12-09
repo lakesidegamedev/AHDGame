@@ -603,7 +603,7 @@ describe("sold share beside own-site use", () => {
     expect(screen.getByText(/Your ask was under the regional price/)).toBeTruthy();
   });
 
-  it("shows the own-site value next to the sold share", () => {
+  it("shows the own-site value on the per-turn basis and scales cleanly to Daily", () => {
     render(
       <InputsOutputsPanel
         commodities={{
@@ -625,9 +625,10 @@ describe("sold share beside own-site use", () => {
         exchangeRates={{}}
       />
     );
-    fireEvent.click(screen.getByRole("tab", { name: "Daily" }));
     expect(screen.getByText(/70% of units offered sold/)).toBeTruthy();
-    expect(screen.getByText(/worth about 1,234 USD to your sites/)).toBeTruthy();
+    expect(screen.getByText(/\+\$1\.2K\/turn to your sites/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Daily" }));
+    expect(screen.getByText(/\+\$29\.6K\/day to your sites/)).toBeTruthy();
   });
 });
 

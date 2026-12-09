@@ -195,13 +195,13 @@ export default function StrategyPanel({
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-heading font-bold text-foreground">Operating strategy</h2>
-            <span className="rounded-full border border-primary/35 bg-primary/10 px-2.5 py-0.5 text-caption font-semibold text-primary">
+            <span className="rounded-full border border-primary/35 bg-primary/10 px-2.5 py-0.5 text-body-sm font-semibold text-primary">
               {strategy.currentStrategyName}
             </span>
             <InfoTooltip
               width={290}
               trigger={
-                <span className="cursor-help border-b border-dotted border-muted/50 text-caption text-muted">
+                <span className="cursor-help border-b border-dotted border-muted/50 text-body-sm text-muted">
                   ?
                 </span>
               }
@@ -311,7 +311,7 @@ export default function StrategyPanel({
           <div className="overflow-x-auto rounded-lg border border-card-border">
             <table className="w-full min-w-[460px] border-collapse text-body-sm">
               <thead>
-                <tr className="border-b border-card-border bg-background/60 text-caption font-semibold uppercase tracking-wider text-muted">
+                <tr className="border-b border-card-border bg-background/60 text-body-sm font-semibold uppercase tracking-wider text-muted">
                   <th className="px-3.5 py-2 text-left">Strategy</th>
                   <th
                     className="px-2.5 py-2 text-right"
@@ -400,17 +400,17 @@ export default function StrategyPanel({
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="font-semibold text-foreground">{s.name}</span>
                           {isCurrent && (
-                            <span className="rounded bg-primary/15 px-1.5 py-0.5 text-caption font-semibold text-primary">
+                            <span className="rounded bg-primary/15 px-1.5 py-0.5 text-body-sm font-semibold text-primary">
                               Active
                             </span>
                           )}
                           {s.id === suggestedStrategyId && !isCurrent && !unavailable && (
-                            <span className="rounded bg-info/15 px-1.5 py-0.5 text-caption font-semibold text-info">
+                            <span className="rounded bg-info/15 px-1.5 py-0.5 text-body-sm font-semibold text-info">
                               Buyers waiting
                             </span>
                           )}
                         </div>
-                        <span className="block text-caption text-muted">
+                        <span className="block text-body-sm text-muted">
                           {zeroYield
                             ? "No deposits in this state"
                             : s.locked
@@ -421,7 +421,7 @@ export default function StrategyPanel({
                           !unavailable &&
                           s.retoolCost != null &&
                           (s.retoolCostMultiplier ?? 1) < 1 && (
-                            <span className="block text-caption font-medium text-success">
+                            <span className="block text-body-sm font-medium text-success">
                               Switch costs {formatAmount(s.retoolCost, liquidCode)}: retired method
                               discount
                             </span>
@@ -431,7 +431,7 @@ export default function StrategyPanel({
                           !isCurrent &&
                           !unavailable &&
                           s.capacityAfterRetool != null && (
-                            <span className="block text-caption tabular-nums text-info">
+                            <span className="block text-body-sm tabular-nums text-info">
                               {formatUnitCount(s.capacityAfterRetool)} units/day after retool
                             </span>
                           )}
@@ -451,7 +451,7 @@ export default function StrategyPanel({
                                 {marginPct.toFixed(1)}%
                               </span>
                             )}
-                            <span className="block text-caption">
+                            <span className="block text-body-sm">
                               <DeltaCell
                                 value={s.projectedMarginDelta}
                                 format={(v) => `${v.toFixed(1)}pp`}
@@ -472,7 +472,7 @@ export default function StrategyPanel({
                               </span>
                             )}
                             {!isCurrent && s.projectedRealizationDelta != null && (
-                              <span className="block text-caption">
+                              <span className="block text-body-sm">
                                 <DeltaCell
                                   value={s.projectedRealizationDelta * 100}
                                   format={(v) => `${v.toFixed(1)}%`}
@@ -485,7 +485,7 @@ export default function StrategyPanel({
 
                       <td className="px-3.5 py-2.5 text-right font-semibold tabular-nums">
                         {isCurrent ? (
-                          <span className="text-caption font-normal text-muted">Current</span>
+                          <span className="text-body-sm font-normal text-muted">Current</span>
                         ) : unavailable || netProfitDelta == null ? (
                           <span className="text-muted/50">n/a</span>
                         ) : (
@@ -527,7 +527,7 @@ export default function StrategyPanel({
                       className="rounded-lg border border-card-border bg-background/40 px-3 py-2 opacity-75"
                     >
                       <p className="font-semibold text-foreground">{s.name}</p>
-                      <p className="text-caption text-muted">
+                      <p className="text-body-sm text-muted">
                         {lockReasonLabel(s.lockReason, s.lockOpensYear)}
                       </p>
                     </div>
@@ -558,7 +558,7 @@ export default function StrategyPanel({
             />
           )}
 
-          <p className="text-caption text-muted">
+          <p className="text-body-sm text-muted">
             Estimates use live commodity prices and assume current market share. Select a strategy
             row to review the exact retool quote before confirming.
           </p>

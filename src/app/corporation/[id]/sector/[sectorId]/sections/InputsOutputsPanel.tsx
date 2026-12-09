@@ -239,13 +239,13 @@ export default function InputsOutputsPanel({
       : offered * Math.max(0, Math.min(1, soldShareFor(f) ?? 0));
     const ownSites = settled
       ? Math.max(0, settled.ownSites) * turnMult
-      : (f.ownSite?.units ?? 0) * factor;
+      : (f.ownSite?.units ?? 0) * turnMult;
     const unsold = settled
       ? Math.max(0, settled.unsold) * turnMult
       : Math.max(0, offered - sold - ownSites);
     const cashRev = settled ? Math.max(0, settled.revenue) * turnMult : sold * unitPrice;
     const ownValue =
-      f.ownSite != null ? Math.max(0, f.ownSite.valueAnchor) * factor : ownSites * unitPrice;
+      f.ownSite != null ? Math.max(0, f.ownSite.valueAnchor) * turnMult : ownSites * unitPrice;
     const marketReference = settled
       ? settled.sold === 0
       : realizedOutputPrice == null && !perProductPrice.has(f.commodity);
@@ -272,14 +272,22 @@ export default function InputsOutputsPanel({
   const selfSuppliedValuePct =
     totalInputValue > 0 ? Math.round((totalInputOwnSaved / totalInputValue) * 100) : 0;
 
+  const sumOutputCardSales = outputRows.reduce((s, r) => s + r.cashRev, 0);
   const totalOutputCash =
-    plants.pnl?.revenueAnchor != null
-      ? plants.pnl.revenueAnchor * factor
-      : outputRows.reduce((s, r) => s + r.cashRev, 0);
+    plants.pnl?.revenueAnchor != null ? plants.pnl.revenueAnchor * factor : sumOutputCardSales;
+  const outputRevenueAdjustments =
+    plants.pnl?.revenueAnchor != null &&
+    outputRows.some((r) => r.flow.settledSales != null) &&
+    Math.abs(totalOutputCash - sumOutputCardSales) >= 0.5
+      ? totalOutputCash - sumOutputCardSales
+      : null;
+  const sumOutputCardOwnValue = outputRows.reduce((s, r) => s + r.ownValue, 0);
   const totalOutputOwnValue =
-    plants.pnl?.ownSiteMemoAnchor != null
-      ? plants.pnl.ownSiteMemoAnchor * factor
-      : outputRows.reduce((s, r) => s + r.ownValue, 0);
+    sumOutputCardOwnValue > 0
+      ? sumOutputCardOwnValue
+      : plants.pnl?.ownSiteMemoAnchor != null
+        ? plants.pnl.ownSiteMemoAnchor * factor
+        : 0;
   const grossValueAdded = totalOutputCash - totalInputCash;
 
   const fullInputsCount = inputRows.filter((r) => !r.short).length;
@@ -305,7 +313,7 @@ export default function InputsOutputsPanel({
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-heading font-bold text-foreground">What goes in, what comes out</h2>
             {settledTurn != null && (
-              <span className="rounded-md border border-card-border bg-background px-2 py-0.5 text-caption tabular-nums text-muted">
+              <span className="rounded-md border border-card-border bg-background px-2 py-0.5 text-body-sm tabular-nums text-muted">
                 Turn {settledTurn} settled
               </span>
             )}
@@ -319,7 +327,11 @@ export default function InputsOutputsPanel({
         <div className="flex flex-wrap items-center gap-2">
           <PeriodToggle period={period} onChange={setPeriod} />
           {commodities.demands.length > 0 && (
-            <div className={PILL_TRACK} role="group" aria-label="Filter inputs">
+            <div
+              className={`${PILL_TRACK} border border-card-border`}
+              role="group"
+              aria-label="Filter inputs"
+            >
               {(
                 [
                   { id: "all", label: "All inputs" },
@@ -332,7 +344,7 @@ export default function InputsOutputsPanel({
                   type="button"
                   onClick={() => setInputFilter(tab.id)}
                   aria-pressed={inputFilter === tab.id}
-                  className={`px-2.5 py-0.5 text-caption ${pillClass(inputFilter === tab.id)}`}
+                  className={`px-2 py-0.5 text-body-sm ${pillClass(inputFilter === tab.id)}`}
                 >
                   {tab.label}
                 </button>
@@ -343,13 +355,15 @@ export default function InputsOutputsPanel({
       </div>
 
       {/* 3-stage visual flow banner */}
-      <div className="grid grid-cols-1 gap-2.5 md:grid-cols-[1fr_auto_1fr_auto_1fr] md:items-center">
+      <div className="grid grid-cols-1 gap-2.5 md:grid-cols-[1fr_auto_1fr_auto_1fr] md:items-stretch">
         <div className="space-y-0.5 rounded-lg border border-card-border bg-background/50 p-3">
-          <div className="flex items-center justify-between gap-2 text-caption">
-            <span className="font-semibold uppercase tracking-wider text-muted">Inputs in</span>
+          <div className="flex items-center justify-between gap-2 text-body-sm">
+            <span className="whitespace-nowrap font-semibold uppercase tracking-wide text-muted">
+              Inputs in
+            </span>
             {inputRows.length > 0 && (
               <span
-                className={`font-semibold tabular-nums ${
+                className={`whitespace-nowrap font-semibold tabular-nums ${
                   fullInputsCount === inputRows.length ? "text-success" : "text-warning"
                 }`}
               >
@@ -362,12 +376,12 @@ export default function InputsOutputsPanel({
             {suffix} paid
           </p>
           {totalInputOwnSaved > 0 ? (
-            <p className="text-caption tabular-nums text-sky-400">
+            <p className="text-body-sm tabular-nums text-sky-400">
               +{moneyFlow(totalInputOwnSaved)}
               {suffix} saved via own sites
             </p>
           ) : (
-            <p className="text-caption text-muted">All bought on market</p>
+            <p className="text-body-sm text-muted">All bought on market</p>
           )}
         </div>
 
@@ -376,11 +390,13 @@ export default function InputsOutputsPanel({
         </div>
 
         <div className="space-y-0.5 rounded-lg border border-card-border bg-background/50 p-3">
-          <div className="flex items-center justify-between gap-2 text-caption">
-            <span className="font-semibold uppercase tracking-wider text-muted">Your plants</span>
+          <div className="flex items-center justify-between gap-2 text-body-sm">
+            <span className="whitespace-nowrap font-semibold uppercase tracking-wide text-muted">
+              Your plants
+            </span>
             {runPct != null && (
               <span
-                className={`font-semibold tabular-nums ${
+                className={`whitespace-nowrap font-semibold tabular-nums ${
                   runPct >= 95 ? "text-success" : runPct >= 70 ? "text-warning" : "text-error"
                 }`}
               >
@@ -393,7 +409,7 @@ export default function InputsOutputsPanel({
               ? `${fmtUnits(plants.producedUnits * factor)} units${suffix}`
               : "Awaiting run"}
           </p>
-          <p className="text-caption text-muted">
+          <p className="text-body-sm text-muted">
             {showsInputShortfall && bindingCommodity
               ? `Binding input: ${COMMODITY_LABELS[bindingCommodity as CommodityType] ?? bindingCommodity}`
               : "No input bottleneck"}
@@ -405,10 +421,12 @@ export default function InputsOutputsPanel({
         </div>
 
         <div className="space-y-0.5 rounded-lg border border-card-border bg-background/50 p-3">
-          <div className="flex items-center justify-between gap-2 text-caption">
-            <span className="font-semibold uppercase tracking-wider text-muted">Outputs out</span>
+          <div className="flex items-center justify-between gap-2 text-body-sm">
+            <span className="whitespace-nowrap font-semibold uppercase tracking-wide text-muted">
+              Outputs out
+            </span>
             <span
-              className={`font-semibold tabular-nums ${
+              className={`whitespace-nowrap font-semibold tabular-nums ${
                 placedPct >= 98 ? "text-success" : "text-warning"
               }`}
             >
@@ -420,18 +438,18 @@ export default function InputsOutputsPanel({
             {suffix} sales
           </p>
           {totalOutputOwnValue > 0 ? (
-            <p className="text-caption tabular-nums text-sky-400">
+            <p className="text-body-sm tabular-nums text-sky-400">
               +{moneyFlow(totalOutputOwnValue)}
               {suffix} to own sites
             </p>
           ) : (
-            <p className="text-caption text-muted">Sold to outside buyers</p>
+            <p className="text-body-sm text-muted">Sold to outside buyers</p>
           )}
         </div>
       </div>
 
       {/* Color legend */}
-      <div className="flex flex-wrap items-center gap-4 text-caption text-muted">
+      <div className="flex flex-wrap items-center gap-4 text-body-sm text-muted">
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2 w-2 rounded-full bg-sky-500" aria-hidden />
           Own sites (free internal supply)
@@ -462,7 +480,7 @@ export default function InputsOutputsPanel({
               <ArrowDownToLine className="h-3.5 w-3.5" aria-hidden /> Things you buy
             </h3>
             {selfSuppliedValuePct > 0 && (
-              <span className="text-caption font-medium tabular-nums text-sky-400">
+              <span className="text-body-sm font-medium tabular-nums text-sky-400">
                 {selfSuppliedValuePct}% self-supplied by value
               </span>
             )}
@@ -510,7 +528,7 @@ export default function InputsOutputsPanel({
                       <div className="flex min-w-0 items-center gap-2">
                         <Link
                           href={`/commodity/${f.commodity}`}
-                          className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border text-caption font-bold transition-opacity hover:opacity-80 ${f.colors}`}
+                          className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border text-body-sm font-bold transition-opacity hover:opacity-80 ${f.colors}`}
                           aria-label={`Open the ${f.label} market`}
                         >
                           {f.icon}
@@ -522,15 +540,15 @@ export default function InputsOutputsPanel({
 
                       <div className="flex shrink-0 items-center gap-1.5">
                         {short ? (
-                          <span className="rounded-full border border-warning/40 bg-warning/15 px-2 py-0.5 text-caption font-semibold tabular-nums text-warning">
+                          <span className="rounded-full border border-warning/40 bg-warning/15 px-2 py-0.5 text-body-sm font-semibold tabular-nums text-warning">
                             {f.inputReceipt ? `${Math.round(fillPct)}% filled · ` : ""}Ran short
                           </span>
                         ) : allOwn ? (
-                          <span className="rounded-full border border-sky-500/40 bg-sky-500/15 px-2 py-0.5 text-caption font-semibold text-sky-400">
+                          <span className="rounded-full border border-sky-500/40 bg-sky-500/15 px-2 py-0.5 text-body-sm font-semibold text-sky-400">
                             100% own supply
                           </span>
                         ) : (
-                          <span className="rounded-full border border-success/35 bg-success/10 px-2 py-0.5 text-caption font-semibold text-success">
+                          <span className="rounded-full border border-success/35 bg-success/10 px-2 py-0.5 text-body-sm font-semibold text-success">
                             100% filled
                           </span>
                         )}
@@ -551,7 +569,7 @@ export default function InputsOutputsPanel({
                             <div className="h-full bg-error" style={{ width: `${missPct}%` }} />
                           )}
                         </div>
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-caption tabular-nums">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-body-sm tabular-nums">
                           <span className="text-foreground">
                             <span className="font-semibold">{fmtUnits(needed, 1)}</span>{" "}
                             <span className="text-muted">{unitLabel}</span>
@@ -571,7 +589,7 @@ export default function InputsOutputsPanel({
                     {own > 0 && (
                       <div
                         data-own-site-split={f.commodity}
-                        className="flex flex-wrap items-center justify-between gap-2 text-caption tabular-nums"
+                        className="flex flex-wrap items-center justify-between gap-2 text-body-sm tabular-nums"
                       >
                         <span className="text-sky-400">
                           From your own sites: {fmtUnits(own, 1)} (no charge, worth{" "}
@@ -590,7 +608,7 @@ export default function InputsOutputsPanel({
                     )}
 
                     {/* Quiet world-market context + sellers link only when short */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-card-border/50 pt-1.5 text-caption">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-card-border/50 pt-1.5 text-body-sm">
                       <div className="flex flex-wrap items-center gap-2">
                         {f.inputAvailability != null && f.inputAvailability < 0.999 ? (
                           <InfoTooltip
@@ -696,7 +714,7 @@ export default function InputsOutputsPanel({
             </h3>
             {outputRows.length > 0 && (
               <span
-                className={`text-caption font-medium tabular-nums ${
+                className={`text-body-sm font-medium tabular-nums ${
                   placedPct >= 98 ? "text-success" : "text-warning"
                 }`}
               >
@@ -753,7 +771,7 @@ export default function InputsOutputsPanel({
                       <div className="flex min-w-0 items-center gap-2">
                         <Link
                           href={`/commodity/${f.commodity}`}
-                          className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border text-caption font-bold transition-opacity hover:opacity-80 ${f.colors}`}
+                          className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border text-body-sm font-bold transition-opacity hover:opacity-80 ${f.colors}`}
                           aria-label={`Open the ${f.label} market`}
                         >
                           {f.icon}
@@ -768,7 +786,7 @@ export default function InputsOutputsPanel({
                           width={300}
                           trigger={
                             <span
-                              className={`cursor-help border-b border-dotted border-muted/40 text-caption font-semibold tabular-nums ${
+                              className={`cursor-help border-b border-dotted border-muted/40 text-body-sm font-semibold tabular-nums ${
                                 unsold > 0.5 ? "text-warning" : "text-success"
                               }`}
                             >
@@ -801,7 +819,7 @@ export default function InputsOutputsPanel({
                             <p className="text-body-sm text-muted">
                               Each product clears at its own rate.
                               {f.ownSite
-                                ? ` ${fmtUnits(f.ownSite.units)} used by your sites (worth about ${price(f.ownSite.valueAnchor)} ${currencyCode}).`
+                                ? ` ${fmtUnits(f.ownSite.units * turnMult, 1)} used by your sites (worth ${moneyFlow(f.ownSite.valueAnchor * turnMult)}${suffix}).`
                                 : ""}
                             </p>
                           )}
@@ -822,7 +840,7 @@ export default function InputsOutputsPanel({
                           <div className="h-full bg-warning" style={{ width: `${unsoldPct}%` }} />
                         )}
                       </div>
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-caption tabular-nums">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-body-sm tabular-nums">
                         <span className="text-foreground">
                           <span className="font-semibold">{fmtUnits(produced, 1)}</span>{" "}
                           <span className="text-muted">{unitLabel}</span>
@@ -848,7 +866,7 @@ export default function InputsOutputsPanel({
                     </div>
 
                     {/* Revenue + own-site value + clearing lane prices */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-card-border/50 pt-1.5 text-caption tabular-nums">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-card-border/50 pt-1.5 text-body-sm tabular-nums">
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-muted">
                         <span className="font-semibold text-success">
                           {moneyFlow(cashRev)}
@@ -856,7 +874,8 @@ export default function InputsOutputsPanel({
                         </span>
                         {ownValue > 0 && (
                           <span className="text-sky-400">
-                            worth about {price(ownValue)} {currencyCode} to your sites
+                            +{moneyFlow(ownValue)}
+                            {suffix} to your sites
                           </span>
                         )}
                       </div>
@@ -884,7 +903,7 @@ export default function InputsOutputsPanel({
           {/* Supply Chain Totals reconciliation box */}
           {(commodities.demands.length > 0 || commodities.supplies.length > 0) && (
             <div
-              className="space-y-2 rounded-lg border border-card-border bg-background/50 p-3.5 text-caption"
+              className="space-y-2 rounded-lg border border-card-border bg-background/50 p-3.5 text-body-sm"
               data-testid="supply-chain-totals"
             >
               <div className="flex items-center justify-between font-semibold text-foreground">
@@ -892,13 +911,44 @@ export default function InputsOutputsPanel({
                 <span className="font-normal text-muted">{perLabel}</span>
               </div>
               <div className="space-y-1 tabular-nums">
-                <div className="flex items-center justify-between">
-                  <span className="text-muted">External sales revenue</span>
-                  <span className="font-semibold text-success">
-                    +{moneyFlow(totalOutputCash)}
-                    {suffix}
-                  </span>
-                </div>
+                {outputRevenueAdjustments != null ? (
+                  <>
+                    <div className="flex items-center justify-between">
+                      <span className="text-muted">External sales (gross)</span>
+                      <span className="font-semibold text-success">
+                        +{moneyFlow(sumOutputCardSales)}
+                        {suffix}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-muted">Revenue adjustments</span>
+                      <span
+                        className={`font-semibold ${
+                          outputRevenueAdjustments >= 0 ? "text-success" : "text-error"
+                        }`}
+                      >
+                        {outputRevenueAdjustments >= 0 ? "+" : "-"}
+                        {moneyFlow(Math.abs(outputRevenueAdjustments))}
+                        {suffix}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-muted">External sales revenue (net)</span>
+                      <span className="font-semibold text-success">
+                        +{moneyFlow(totalOutputCash)}
+                        {suffix}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted">External sales revenue</span>
+                    <span className="font-semibold text-success">
+                      +{moneyFlow(totalOutputCash)}
+                      {suffix}
+                    </span>
+                  </div>
+                )}
                 <div className="flex items-center justify-between">
                   <span className="text-muted">Cash input bill (bought on market)</span>
                   <span className="font-semibold text-error">
@@ -1018,16 +1068,14 @@ function CommodityLabel({
   flowPrice: (v: number) => string;
 }) {
   if (!flow.priceAttribution) {
-    return (
-      <span className="truncate text-body-sm font-semibold text-foreground">{flow.label}</span>
-    );
+    return <span className="truncate text-body font-semibold text-foreground">{flow.label}</span>;
   }
   const attr = flow.priceAttribution;
   return (
     <InfoTooltip
       width={300}
       trigger={
-        <span className="cursor-help truncate border-b border-dotted border-muted/40 text-body-sm font-semibold text-foreground">
+        <span className="cursor-help truncate border-b border-dotted border-muted/40 text-body font-semibold text-foreground">
           {flow.label}
         </span>
       }
@@ -1146,7 +1194,7 @@ function ShortageDetail({
 }) {
   const unit = flow.unit ? `${flow.unit}/day` : "per day";
   return (
-    <p data-short-detail={flow.commodity} className="w-full text-caption text-muted">
+    <p data-short-detail={flow.commodity} className="w-full text-body-sm text-muted">
       Last settled turn (turn {reading.turn}): needed {fmtUnits(reading.neededPerDay, 1)}, arrived{" "}
       {fmtUnits(reading.arrivedPerDay, 1)}, missing {fmtUnits(reading.missingPerDay, 1)} {unit}.
       {reading.blocker ? ` ${inputBlockerText(reading.blocker)}` : ""}
