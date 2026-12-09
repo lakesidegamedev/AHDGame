@@ -542,7 +542,24 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
                   }
                 />
                 <CentralBankFigure
-                  label="GDP growth"
+                  label={
+                    <InfoTooltip
+                      trigger={
+                        <span className="inline-flex cursor-help items-center gap-1">
+                          GDP growth
+                          <InfoIcon />
+                        </span>
+                      }
+                      width={260}
+                    >
+                      <p className="text-body-sm leading-relaxed text-muted">
+                        Annualized nominal GDP growth ({latestGdp >= 0 ? "+" : ""}
+                        {latestGdp.toFixed(2)}%). Implied real growth after subtracting CPI (
+                        {inflation.toFixed(2)}%) is {latestGdp - inflation >= 0 ? "+" : ""}
+                        {(latestGdp - inflation).toFixed(2)}%.
+                      </p>
+                    </InfoTooltip>
+                  }
                   value={`${latestGdp >= 0 ? "+" : ""}${latestGdp.toFixed(2)}%`}
                   valueClassName={latestGdp < 0 ? "text-error" : "text-foreground"}
                 />
