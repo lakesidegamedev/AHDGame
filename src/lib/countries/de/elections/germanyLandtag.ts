@@ -252,9 +252,9 @@ export async function ensureDEMinisterPresidentElections(
 
   if (toActuallyInsert.length > 0) {
     await electionsCollection(db).insertMany(toActuallyInsert.map(withCampaignRules) as Election[]);
-    console.log(
-      `[Turn] ensureDEMinisterPresidentElections: spawned ${toActuallyInsert.length} missing MP election(s)`
-    );
+    logger.info("Turn", "Spawned missing German minister-president elections", {
+      electionCount: toActuallyInsert.length,
+    });
   }
 }
 
@@ -515,10 +515,11 @@ export async function resolveDELandtagElection(
       (c) => c.isNPP || !c.characterId || existingCharIds.has(c.characterId.toString())
     );
     if (liveCandidates.length !== candidates.length) {
-      console.warn(
-        `[Landtag] ${landId} cycle ${election.cycle}: excluding ` +
-          `${candidates.length - liveCandidates.length} candidate(s) whose character no longer exists`
-      );
+      logger.warn("Landtag", "Excluded candidates whose character no longer exists", {
+        landId,
+        cycle: election.cycle,
+        excludedCount: candidates.length - liveCandidates.length,
+      });
     }
   }
 

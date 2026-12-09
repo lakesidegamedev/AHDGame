@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
 import type { Character } from "@/lib/db/types/character";
@@ -21,10 +21,13 @@ vi.mock("@/lib/audit/recordAudit", () => ({ recordAuditBulk: vi.fn() }));
 import { executeCharacterAction } from "./executeAction";
 import { recordAuditBulk } from "@/lib/audit/recordAudit";
 import { checkActionAchievements, checkFundsAchievements } from "@/lib/achievements/triggers";
+import { logger } from "@/lib/observability/logger";
 
 const FUNDRAISE_AP = 3;
 
 describe("executeCharacterAction: partial batch", () => {
+  afterEach(() => vi.restoreAllMocks());
+
   function makeDb(start: Character) {
     let current: Character = { ...start };
     const findOneAndUpdate = vi.fn(async (filter: Record<string, unknown>) => {
@@ -158,7 +161,7 @@ describe("executeCharacterAction: partial batch", () => {
   });
 
   it("logs safe timing totals and completed batch count", async () => {
-    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     const character = makeCharacter(30);
     const { db } = makeDb(character);
     await executeCharacterAction(db, {
@@ -168,15 +171,12 @@ describe("executeCharacterAction: partial batch", () => {
       count: 5,
       actor: { userId: new ObjectId(), username: "tester" },
     });
-    const timing = info.mock.calls.find(
-      ([label]) => label === "[action-core-timing]"
-    )?.[1] as Record<string, unknown>;
+    const timing = info.mock.calls.find(([component]) => component === "action-core-timing")?.[2];
     expect(timing).toEqual(
       expect.objectContaining({ actionType: "fundraise", requestedCount: 5, completedCount: 5 })
     );
     expect(timing).toHaveProperty("dbUpdateMs");
     expect(JSON.stringify(timing)).not.toMatch(/tester|Raiser|[0-9a-f]{24}/);
-    info.mockRestore();
   });
 
   it("completes a full batch with no stop note", async () => {

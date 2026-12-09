@@ -4,6 +4,7 @@ import { sovereignBondOutstanding, sovereignDebtTerms } from "@/lib/bonds/sovere
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { resolveRatioGdp } from "./gdpDenominator";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * Stored fiscal fields that must agree with their definitions at every close:
@@ -240,11 +241,18 @@ export async function reconcileFederalBudgetInvariants(
           // Report and leave alone. Writing this would hide a broken source field
           // behind a freshly consistent stored value.
           result.skipped += 1;
-          console.warn(
-            `[BudgetInvariant] turn ${turn} ${budget.countryId ?? String(budget._id)} ` +
-              `${breach.field}: NOT reconciled, drift ${breach.absDelta} is over ` +
-              `${IMPLAUSIBLE_DRIFT_RATIO * 100}% of derived ${breach.derived} ` +
-              `(stored ${breach.stored}). The source field is the suspect, not the stored value.`
+          logger.warn(
+            "BudgetInvariant",
+            "Reconciliation skipped because drift suggests a broken source field",
+            {
+              turn,
+              countryId: budget.countryId ?? String(budget._id),
+              field: breach.field,
+              absDelta: breach.absDelta,
+              driftThresholdRatio: IMPLAUSIBLE_DRIFT_RATIO,
+              derived: breach.derived,
+              stored: breach.stored,
+            }
           );
           continue;
         }
@@ -300,13 +308,14 @@ export async function reconcileFederalBudgetInvariants(
     if (ops.length > 0) {
       const written = await federalBudgetCollection(db).bulkWrite(ops, { ordered: false });
       result.corrected = written.modifiedCount;
-      console.info(
-        `[BudgetInvariant] turn ${turn}: reconciled ${result.corrected} of ${result.checked} ` +
-          `federal budgets to their derived values`
-      );
+      logger.info("BudgetInvariant", "Reconciled federal budgets to their derived values", {
+        turn,
+        corrected: result.corrected,
+        checked: result.checked,
+      });
     }
   } catch (error) {
-    console.warn("[BudgetInvariant] reconcile skipped:", (error as Error).message);
+    logger.warn("BudgetInvariant", "Reconcile skipped", { turn, error });
   }
   return result;
 }

@@ -5,6 +5,7 @@ import { findPartyBySequentialId, parseCountryParam } from "@/lib/db/partyLookup
 import type { PoliticalParty } from "@/lib/db/types/party";
 import { COUNTRY_ORDER, type CountryId } from "@/lib/constants/countries";
 import { redirectToFirstAvailableImage, redirectToFallbackImage } from "@/lib/publicImageProxy";
+import { logger } from "@/lib/observability/logger";
 
 const COUNTRIES: CountryId[] = [...COUNTRY_ORDER];
 const CACHE_CONTROL = "public, max-age=3600, stale-while-revalidate=86400";
@@ -41,9 +42,10 @@ export async function GET(
         for (const country of COUNTRIES) {
           party = await findPartyBySequentialId(db, seqId, country);
           if (party) {
-            console.warn(
-              `[PartyLogo] Fallback used for partyId=${partyId}, resolved to ${country}. ` +
-                `Caller should pass ?country= param to avoid ambiguity.`
+            logger.warn(
+              "PartyLogo",
+              "Fallback used. Caller should pass ?country= to avoid ambiguity.",
+              { partyId, country }
             );
             resolvedCountryId = country;
             break;
@@ -56,7 +58,7 @@ export async function GET(
       customLogoUrl = party.logoUrl;
     }
   } catch (err) {
-    console.error(`[PartyLogo] DB lookup failed for ${partyId}:`, err);
+    logger.error("PartyLogo", "DB lookup failed", err, { partyId });
     // Database lookup failed, fall through to default logos
   }
 

@@ -20,6 +20,7 @@ import type { Document } from "mongodb";
 import { nationalPartyElectionsCollection } from "@/lib/db/repositories/nationalPartyElections";
 import { statePartyElectionsCollection } from "@/lib/db/repositories/statePartyElections";
 import { nationalCommitteeElectionsCollection } from "@/lib/db/repositories/nationalCommitteeElections";
+import { logger } from "@/lib/observability/logger";
 
 type LegacyElectionField = "startTurn" | "endTurn" | "durationTurns" | "countryId";
 type LegacyElection<T> = Omit<T, LegacyElectionField> & {
@@ -294,9 +295,10 @@ export async function POST() {
             countryId = parties[0].countryId;
           } else if (parties.length > 1) {
             // Multiple parties with same sequentialId - default to US
-            console.warn(
-              `[HealPartyElections] Ambiguous: ${parties.length} parties with sequentialId ${partySeqId}, defaulting to US`
-            );
+            logger.warn("HealPartyElections", "Defaulting to US due to ambiguous party lookup", {
+              partySeqId,
+              partyCount: parties.length,
+            });
             countryId = "US";
           }
         }
@@ -369,8 +371,10 @@ export async function POST() {
             countryId = parties[0].countryId;
           } else if (parties.length > 1) {
             // Multiple parties with same sequentialId - default to US
-            console.warn(
-              `[HealPartyElections] Committee: Ambiguous: ${parties.length} parties with sequentialId ${partySeqId}, defaulting to US`
+            logger.warn(
+              "HealPartyElections",
+              "Defaulting to US due to ambiguous committee party lookup",
+              { partySeqId, partyCount: parties.length }
             );
             countryId = "US";
           }

@@ -75,6 +75,7 @@ import { electionsCollection } from "@/lib/db/repositories/elections";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import type { Document } from "mongodb";
 import { electionVoteTalliesCollection } from "@/lib/db/repositories/electionVoteTallies";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * Derive the canonical LARP end-turn, primary-end-turn, and start-turn for
@@ -306,12 +307,13 @@ export const POST = withAdminRoute(async (_auth) => {
       await electionsCollection(db).bulkWrite(reactivateOps);
     }
     if (skippedAlreadyResolved > 0) {
-      console.log(
-        `[Recalibrate] Step 0: skipped ${skippedAlreadyResolved} already-resolved election(s); reactivated ${reactivated}`
-      );
+      logger.info("Recalibrate", "Step 0 reactivation completed", {
+        skippedAlreadyResolved,
+        reactivated,
+      });
     }
   } catch (err) {
-    console.error("[Recalibrate] Step 0 (reactivation) failed:", err);
+    logger.error("Recalibrate", "Step 0 (reactivation) failed", err);
   }
 
   // ── Step 0b: Fix elections with premature cycle numbers ──────────────
@@ -415,7 +417,7 @@ export const POST = withAdminRoute(async (_auth) => {
       await electionsCollection(db).deleteMany({ _id: { $in: toDeletePremature } });
     }
   } catch (err) {
-    console.error("[Recalibrate] Step 0b (cycle renumbering) failed:", err);
+    logger.error("Recalibrate", "Step 0b (cycle renumbering) failed", err);
   }
 
   // ── Step 1: Recalibrate all active/upcoming elections ────────────────

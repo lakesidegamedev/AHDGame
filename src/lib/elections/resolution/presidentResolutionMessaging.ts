@@ -102,7 +102,7 @@ export async function sendPresidentResolutionMessaging(
           await checkOfficeHeldAchievements(winnerUserId, winnerCandidate.characterId, "president");
         }
       } catch (e) {
-        console.error("Achievement check failed:", e);
+        logger.error("Turn", "President achievement check failed", e);
       }
     }
   }
@@ -139,7 +139,7 @@ export async function sendPresidentResolutionMessaging(
           await checkOfficeHeldAchievements(vpUserId, vpCharId, "vicePresident");
         }
       } catch (e) {
-        console.error("VP achievement check failed:", e);
+        logger.error("Turn", "VP achievement check failed", e);
       }
     }
   }
