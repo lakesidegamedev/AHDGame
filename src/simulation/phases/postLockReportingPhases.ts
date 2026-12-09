@@ -124,6 +124,9 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
     ],
     async execute(context, runtime) {
       const { db, newTurn, gameNow, phaseResults } = context;
+      let longHorizonContextP: ReturnType<typeof resolveLongHorizonContext> | undefined;
+      const getLongHorizonContext = () =>
+        (longHorizonContextP ??= resolveLongHorizonContext(db, newTurn));
       const loanInterestP = publishBankLoanInterestHistory(db, newTurn).catch((error: unknown) => {
         Sentry.captureException(error, {
           tags: { operation: "publish-bank-loan-interest" },
@@ -165,7 +168,7 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
         });
       await Promise.all([
         runtime.runPhase("approvalSnapshot", async () => {
-          const longHorizonCtx = await resolveLongHorizonContext(db, newTurn);
+          const longHorizonCtx = await getLongHorizonContext();
           const result = await snapshotApprovalsForTurn(
             db,
             newTurn,
@@ -182,7 +185,7 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
         moneySupplyP,
         vitalSignsP,
         runtime.runPhase("metricHistory", async () => {
-          const longHorizonCtx = await resolveLongHorizonContext(db, newTurn);
+          const longHorizonCtx = await getLongHorizonContext();
           const [snapshotsTaken] = await Promise.all([
             snapshotMetricHistory(db, newTurn),
             longHorizonCtx ? appendMacroTelemetry(db, longHorizonCtx, newTurn) : Promise.resolve(),

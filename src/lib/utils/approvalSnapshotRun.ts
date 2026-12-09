@@ -112,15 +112,35 @@ export async function snapshotApprovalsForTurn(
     presidents,
   ] = await Promise.all([
     getConflictsCollection(db)
-      .find({
-        $or: [
-          { status: { $ne: "resolved" } },
-          {
-            status: "resolved",
-            endTurn: { $gte: turn - (WAR_DEFEAT_WINDOW_TURNS - 1), $lte: turn },
+      .find(
+        {
+          $or: [
+            { status: { $ne: "resolved" } },
+            {
+              status: "resolved",
+              endTurn: { $gte: turn - (WAR_DEFEAT_WINDOW_TURNS - 1), $lte: turn },
+            },
+          ],
+        },
+        {
+          projection: {
+            status: 1,
+            startTurn: 1,
+            endTurn: 1,
+            control: 1,
+            controlStart: 1,
+            controlSample: 1,
+            "sideA.countries": 1,
+            "sideB.countries": 1,
+            "joinTurns.countryId": 1,
+            "joinTurns.turn": 1,
+            "joinTurns.control": 1,
+            "treatyEntries.countryId": 1,
+            "treatyEntries.joinedTurn": 1,
+            "outcome.winner": 1,
           },
-        ],
-      })
+        }
+      )
       .toArray(),
     // Existing documents keep healing exhaustion until a guest can be released.
     approvals.find({}, { projection: APPROVAL_SNAPSHOT_PROJECTION }).toArray(),
@@ -182,7 +202,7 @@ export async function snapshotApprovalsForTurn(
             stateId: 1,
             title: 1,
             deliveredByName: 1,
-            approvalEffect: 1,
+            "approvalEffect.amount": 1,
           },
         }
       )
@@ -251,7 +271,7 @@ export async function snapshotApprovalsForTurn(
     electedOfficialsCollection(db)
       .find(
         { officeType: "president" },
-        { projection: { countryId: 1, characterId: 1, electedAt: 1 } }
+        { projection: { _id: 0, countryId: 1, characterId: 1, electedAt: 1 } }
       )
       .toArray(),
   ]);
@@ -367,7 +387,11 @@ export async function snapshotApprovalsForTurn(
     }
   }
   try {
-    const headCharsByCountry = await getHeadOfGovernmentCharacterIds(db, plan.ids);
+    const headCharsByCountry = await getHeadOfGovernmentCharacterIds(db, plan.ids, {
+      preset: gameStateDoc?.preset,
+      formations: formationsByCountry,
+      presidents,
+    });
     const headRefByCountry = new Map<CountryId, LeaderReference | null>();
     for (const id of plan.ids) {
       const charId = headCharsByCountry.get(id) ?? null;
@@ -402,9 +426,11 @@ export async function snapshotApprovalsForTurn(
     );
   });
 
-  const updated = plan.ids.length
+  const releaseCandidates = new Set(plan.guests.filter((id) => !conflictsByCountry.has(id)));
+  const rereadIds = plan.ids.filter((id) => ratingBefore.has(id) || releaseCandidates.has(id));
+  const updated = rereadIds.length
     ? await approvals
-        .find({ _id: { $in: plan.ids } }, { projection: { approvalRating: 1, warExhaustion: 1 } })
+        .find({ _id: { $in: rereadIds } }, { projection: { approvalRating: 1, warExhaustion: 1 } })
         .toArray()
     : [];
   const ratingAfter = new Map(updated.map((doc) => [doc._id, doc.approvalRating]));
