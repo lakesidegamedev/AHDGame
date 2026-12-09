@@ -105,6 +105,7 @@ import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+import { logger } from "@/lib/observability/logger";
 
 export {
   settleFundedWholeCorpLiquidation,
@@ -497,7 +498,7 @@ export async function nationalizeSector(
         turn: params.consequence.turn,
       });
     } catch (err) {
-      console.error("[nationalizationLedger] sector ledger write failed:", err);
+      logger.error("nationalizationLedger", "Sector ledger write failed", err);
     }
 
     return { nationalCorporationId: nationalCorp._id, compensationPaid, resultingSectorId };
@@ -1063,7 +1064,7 @@ async function nationalizeWholeCorp(
       turn: params.consequence.turn,
     });
   } catch (err) {
-    console.error("[nationalizationLedger] whole-corp ledger write failed:", err);
+    logger.error("nationalizationLedger", "Whole-corp ledger write failed", err);
   }
 
   return {

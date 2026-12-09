@@ -25,6 +25,7 @@ import { nppsCollection } from "@/lib/db/repositories/npps";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import { campaignsCollection } from "@/lib/db/repositories/campaigns";
 import { campaignFieldOfficesCollection } from "@/lib/db/repositories/campaignFieldOffices";
+import { logger } from "@/lib/observability/logger";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -243,14 +244,19 @@ function formatCampaignForViewer(
 ): Record<string, unknown> | null {
   // Look up candidate from map with null safety
   if (!campaign.candidateId) {
-    console.error(`Campaign ${campaign._id} has no candidateId`);
+    logger.error("elections/campaigns", "Campaign has no candidateId", undefined, {
+      campaignId: String(campaign._id),
+    });
     return null;
   }
 
   const candidate = candidateMap.get(campaign.candidateId.toString());
   if (!candidate) {
     // Candidate has been deleted - skip this campaign
-    console.warn(`Campaign ${campaign._id} has missing candidate ${campaign.candidateId}`);
+    logger.warn("elections/campaigns", "Campaign candidate missing", {
+      campaignId: String(campaign._id),
+      candidateId: campaign.candidateId.toString(),
+    });
     return null;
   }
 

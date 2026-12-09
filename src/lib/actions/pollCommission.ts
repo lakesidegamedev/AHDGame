@@ -46,6 +46,7 @@ import { usersCollection } from "@/lib/db/repositories/users";
 import { stateDemographicTurnoutCollection } from "@/lib/db/repositories/stateDemographicTurnout";
 import { actionLogsCollection } from "@/lib/db/repositories/actionLogs";
 import type { Document } from "mongodb";
+import { logger } from "@/lib/observability/logger";
 
 // Poll pricing lives in the shared rules module: quotePollAction is the single
 // source of truth the effect, validation and the POST debit all call.
@@ -354,7 +355,7 @@ export async function commissionPoll({ userId, pollType }: { userId: string; pol
       useNationalInfluenceForReach: isPresidentialGeneral,
     });
   } catch (err) {
-    console.error("[poll] granular payload failed:", err);
+    logger.error("poll", "Granular payload failed", err);
     return errorResponse(
       400,
       "Polling is not available for your state yet: no electorate data was found."
@@ -446,7 +447,7 @@ export async function commissionPoll({ userId, pollType }: { userId: string; pol
     const { checkActionAchievements } = await import("@/lib/achievements/triggers");
     await checkActionAchievements(new ObjectId(userId), character._id, actionKey);
   } catch (e) {
-    console.error("Achievement check failed:", e);
+    logger.error("poll", "Achievement check failed", e);
   }
 
   const updatedCharacter = await charactersCollection(db).findOne({
