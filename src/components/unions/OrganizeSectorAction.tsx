@@ -150,7 +150,7 @@ export function OrganizeSectorAction({
       {/* Deck header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="text-body font-bold text-foreground">Union organizing</h3>
+          <h3 className="text-body-lg font-bold text-foreground">Union organizing</h3>
           <span className="rounded border border-primary/40 bg-primary/10 px-2 py-0.5 text-caption font-semibold text-primary">
             {myUnion.name}
           </span>

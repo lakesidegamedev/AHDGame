@@ -210,7 +210,7 @@ describe("PricingPanel asking prices", () => {
     expect(screen.queryByText("Run full & stockpile unsold goods")).toBeNull();
   });
 
-  it("shows the stockpiling switch and warehouse pill on storable goods sectors", () => {
+  it("keeps full-run stockpiling OFF for legacy stockpileUnsold sectors until explicitly opted in", () => {
     render(
       <PricingPanel
         corporationId="c1"
@@ -219,6 +219,7 @@ describe("PricingPanel asking prices", () => {
         sellOutsideFirst={false}
         inventory={{
           stockpileUnsold: true,
+          runFullToStockpile: false,
           hasStorableOutput: true,
           heldUnits: 1420,
           heldValueAnchor: 184000,
@@ -239,5 +240,39 @@ describe("PricingPanel asking prices", () => {
 
     expect(screen.getByText("Run full & stockpile unsold goods")).toBeTruthy();
     expect(screen.getByText(/1,420 units/)).toBeTruthy();
+    const switches = screen.getAllByRole("switch") as HTMLInputElement[];
+    expect(switches[switches.length - 1]!.checked).toBe(false);
+  });
+
+  it("shows the full-run stockpiling switch ON when runFullToStockpile is opted in", () => {
+    render(
+      <PricingPanel
+        corporationId="c1"
+        sectorId="s1"
+        isCeo
+        sellOutsideFirst={false}
+        inventory={{
+          stockpileUnsold: true,
+          runFullToStockpile: true,
+          hasStorableOutput: true,
+          heldUnits: 500,
+          heldValueAnchor: 65000,
+          byCommodity: [{ commodity: "steel", units: 500 }],
+          drainedUnits: 0,
+          spoiledUnits: 0,
+        }}
+        sectorLabel="Manufacturing"
+        pricing={{
+          posture: null,
+          effectivePosture: null,
+          salesBasis: "settlement",
+          soldFraction: 1,
+          clearingFactor: 1,
+        }}
+      />
+    );
+
+    const switches = screen.getAllByRole("switch") as HTMLInputElement[];
+    expect(switches[switches.length - 1]!.checked).toBe(true);
   });
 });

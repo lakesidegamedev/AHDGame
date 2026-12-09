@@ -7,6 +7,7 @@ import { TURNS_PER_DAY } from "@/lib/constants/corporationsClient";
 import { COLD_CAPACITY_UPKEEP_FRACTION } from "@/lib/corporations/investment/rules";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { Button } from "@/components/ui";
+import { pillClass } from "@/components/ui/selectedState";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import type { PlantsData } from "../types";
 import type { PlantSizingSector } from "@/lib/constants/facilityQuantum";
@@ -136,12 +137,9 @@ export default function CapacityRecovery({
               key={preset}
               type="button"
               disabled={busy}
+              aria-pressed={percent === preset}
               onClick={() => setPercent(preset)}
-              className={`rounded-md border px-2 py-1 text-caption font-medium tabular-nums transition-colors disabled:opacity-50 ${
-                percent === preset
-                  ? "border-primary/50 bg-primary/15 text-primary"
-                  : "border-card-border bg-card text-muted hover:text-foreground"
-              }`}
+              className={`px-2.5 py-1 text-caption tabular-nums disabled:opacity-50 ${pillClass(percent === preset)}`}
             >
               {preset}%
             </button>

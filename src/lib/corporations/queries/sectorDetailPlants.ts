@@ -840,6 +840,7 @@ export function buildSectorPlantsSection(args: {
             : (num(sector.inventoryValueAnchor) ?? 0);
         return {
           stockpileUnsold: sector.stockpileUnsold === true,
+          runFullToStockpile: sector.runFullToStockpile === true,
           hasStorableOutput: args.hasStorableOutput ?? true,
           heldUnits,
           heldValueAnchor,

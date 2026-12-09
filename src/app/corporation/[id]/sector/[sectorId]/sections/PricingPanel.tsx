@@ -81,7 +81,7 @@ export default function PricingPanel({
   const [outsideSaving, setOutsideSaving] = useState(false);
   const [outsideError, setOutsideError] = useState<string | null>(null);
 
-  const propStockpile = inventory?.stockpileUnsold === true;
+  const propStockpile = inventory?.runFullToStockpile === true;
   const [stockpileOverride, setStockpileOverride] = useState<{
     prop: boolean;
     val: boolean;
@@ -166,7 +166,7 @@ export default function PricingPanel({
       const res = await fetch(`/api/corporations/${corporationId}/sectors/${sectorId}/stockpile`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ stockpileUnsold: next }),
+        body: JSON.stringify({ runFullToStockpile: next, stockpileUnsold: next }),
       });
       if (!res.ok) {
         const data = (await res.json().catch(() => null)) as { error?: string } | null;

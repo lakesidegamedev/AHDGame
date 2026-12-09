@@ -1105,7 +1105,7 @@ export function prepareProducerPhysicalSector(input: {
       : normalRunShare;
   const runShare = applyStockpileRunOverride({
     normalRunShare: baseRunShare,
-    stockpileUnsold: sector.stockpileUnsold,
+    runFullToStockpile: sector.runFullToStockpile,
     hasStorableOutput: plan.outputs.some((output) => output.storable),
   });
   if ((env.demandPlanStage ?? 0) >= 1 || runPlan) plan.plannedRunShare = runShare;

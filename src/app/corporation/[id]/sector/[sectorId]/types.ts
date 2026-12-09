@@ -915,6 +915,7 @@ export interface PlantsData {
     /** Unsold-output inventory (§6); optional for payloads predating it. */
     inventory?: {
       stockpileUnsold: boolean;
+      runFullToStockpile?: boolean;
       hasStorableOutput?: boolean;
       heldUnits: number;
       heldValueAnchor: number;

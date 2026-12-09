@@ -2,31 +2,38 @@ import { describe, expect, it } from "vitest";
 import { applyStockpileRunOverride } from "./stockpileRunShare";
 
 describe("applyStockpileRunOverride", () => {
-  it("runs active capacity at 100% when stockpiling is enabled on a storable sector", () => {
+  it("runs active capacity at 100% when full-run stockpiling is opted in on a storable sector", () => {
     expect(
       applyStockpileRunOverride({
         normalRunShare: 0.45,
-        stockpileUnsold: true,
+        runFullToStockpile: true,
         hasStorableOutput: true,
       })
     ).toBe(1);
   });
 
-  it("ignores stockpiling on non-storable service sectors", () => {
+  it("ignores full-run stockpiling on non-storable service sectors", () => {
     expect(
       applyStockpileRunOverride({
         normalRunShare: 0.45,
-        stockpileUnsold: true,
+        runFullToStockpile: true,
         hasStorableOutput: false,
       })
     ).toBe(0.45);
   });
 
-  it("preserves the normal planned run share when stockpiling is off", () => {
+  it("preserves the normal planned run share when full-run stockpiling is off or unset", () => {
     expect(
       applyStockpileRunOverride({
         normalRunShare: 0.62,
-        stockpileUnsold: false,
+        runFullToStockpile: false,
+        hasStorableOutput: true,
+      })
+    ).toBe(0.62);
+    expect(
+      applyStockpileRunOverride({
+        normalRunShare: 0.62,
+        runFullToStockpile: undefined,
         hasStorableOutput: true,
       })
     ).toBe(0.62);
@@ -36,14 +43,14 @@ describe("applyStockpileRunOverride", () => {
     expect(
       applyStockpileRunOverride({
         normalRunShare: Number.NaN,
-        stockpileUnsold: false,
+        runFullToStockpile: false,
         hasStorableOutput: true,
       })
     ).toBe(0);
     expect(
       applyStockpileRunOverride({
         normalRunShare: 1.5,
-        stockpileUnsold: false,
+        runFullToStockpile: false,
         hasStorableOutput: true,
       })
     ).toBe(1);

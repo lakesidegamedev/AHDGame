@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { InfoTooltip } from "@/components/InfoTooltip";
+import { pillClass, PILL_TRACK } from "@/components/ui/selectedState";
 import { ArrowDownToLine, ArrowRight, ArrowUpFromLine, Pickaxe } from "lucide-react";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { COMMODITY_LABELS, type CommodityType } from "@/lib/constants/commoditiesCore";
@@ -318,11 +319,7 @@ export default function InputsOutputsPanel({
         <div className="flex flex-wrap items-center gap-2">
           <PeriodToggle period={period} onChange={setPeriod} />
           {commodities.demands.length > 0 && (
-            <div
-              className="inline-flex items-center rounded-lg border border-card-border bg-background p-0.5"
-              role="group"
-              aria-label="Filter inputs"
-            >
+            <div className={PILL_TRACK} role="group" aria-label="Filter inputs">
               {(
                 [
                   { id: "all", label: "All inputs" },
@@ -335,11 +332,7 @@ export default function InputsOutputsPanel({
                   type="button"
                   onClick={() => setInputFilter(tab.id)}
                   aria-pressed={inputFilter === tab.id}
-                  className={`rounded-md px-2 py-0.5 text-caption font-semibold transition-colors ${
-                    inputFilter === tab.id
-                      ? "bg-card-elevated text-foreground"
-                      : "text-muted hover:text-foreground"
-                  }`}
+                  className={`px-2.5 py-0.5 text-caption ${pillClass(inputFilter === tab.id)}`}
                 >
                   {tab.label}
                 </button>

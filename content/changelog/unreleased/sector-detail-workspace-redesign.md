@@ -34,9 +34,15 @@ areas: [frontend, backend]
   Auto always visible and highlighted when active, removed lane jargon, added
   live unit-sales and profit projections using the market preference curve, and
   folded supply priority and stockpiling toggles into Sales and supply rules.
-- Wired the stockpiling toggle into the funded producer planner so storable
-  sectors opted in keep running active capacity in full through gluts and
-  losses, while service sectors hide the toggle.
+- Wired the explicit full-run stockpiling opt-in (`runFullToStockpile`) into
+  the funded producer planner so storable sectors whose CEO turns it on keep
+  running active capacity in full through gluts and losses without changing
+  existing stockpiling sectors, while service sectors hide the toggle.
+- Cleaned up Extraction Resource availability on Operations: removed verbose
+  header copy and the zero-deposit alert wall, hid resources with no deposits in
+  the state, added compact timescale scaling, utilization bars and inline
+  expansion chips for tight deposits, and collapsed absent-resource expansion
+  links behind an optional toggle.
 
 ## Market and supply tab
 

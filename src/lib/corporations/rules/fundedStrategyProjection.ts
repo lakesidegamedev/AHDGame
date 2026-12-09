@@ -1,7 +1,7 @@
 /**
  * Live funded strategy projection: estimates each candidate strategy's
- * revenue, margin and net profit delta from live commodity prices, input/output
- * recipes and post-retool capacity instead of legacy balance modifiers.
+ * revenue, margin and net profit delta from live commodity prices, recipes and
+ * post-retool capacity.
  *
  * Pure: plain data in, plain data out.
  */
@@ -29,7 +29,7 @@ export interface FundedStrategyBaseline {
   currentDemand: Partial<Record<CommodityType, number>>;
   /** Live market/clearing unit price per commodity (anchor per unit). */
   priceByCommodity: ReadonlyMap<CommodityType, number>;
-  /** Reference nominal daily revenue (anchor) used to turn recipe rates into units. */
+  /** Reference nominal daily revenue (anchor) for converting recipe rates into units. */
   nominalDailyRevenue: number;
   /** Scale factor converting anchor money into display currency (1 if anchor). */
   anchorToDisplay?: number;

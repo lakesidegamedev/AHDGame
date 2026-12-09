@@ -446,6 +446,7 @@ const SECTOR_TURN_BASE_PROJECTION = {
   representingUnionId: 1,
   retoolRescaleApplied: 1,
   revenue: 1,
+  runFullToStockpile: 1,
   sectorNationalizationCarveFraction: 1,
   sectorNationalizationScope: 1,
   sectorType: 1,

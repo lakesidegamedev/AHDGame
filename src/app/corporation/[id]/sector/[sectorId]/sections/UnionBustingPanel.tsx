@@ -239,7 +239,7 @@ export default function UnionBustingPanel({
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <h3 className="text-body font-bold text-foreground">Union-busting</h3>
+              <h3 className="text-body-lg font-bold text-foreground">Union-busting</h3>
               <span className="rounded border border-card-border bg-card px-2 py-0.5 text-caption font-medium text-muted">
                 CEO action
               </span>
