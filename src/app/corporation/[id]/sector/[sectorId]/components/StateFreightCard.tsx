@@ -1,32 +1,192 @@
 "use client";
 
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Truck } from "lucide-react";
 import { InfoTooltip } from "@/components/InfoTooltip";
+import { bookPerTurn } from "@/lib/commodities/perTurnUnits";
 import {
   estimateSectorFullCapacityOneHopFreightTeu,
   freightLoadStatus,
 } from "@/lib/logistics/freightVisibility";
+import {
+  isFundedFreightState,
+  summarizeFundedFreightState,
+  type FundedFreightState,
+  type SectorFreightState,
+} from "@/lib/logistics/rules/stateFreightView";
 import { fmtTeuEstimate, fmtUnits } from "../lib/plants";
 import type { CommodityFlow, PlantsData } from "../types";
 
 interface StateFreightCardProps {
-  freightState?: { observedLoad: number; capacity: number; turn: number | null };
+  freightState?: SectorFreightState;
   stateName: string;
   plants: PlantsData;
   marketSupplies: CommodityFlow[];
 }
 
 function compactTeu(value: number): string {
-  if (!Number.isFinite(value) || value <= 0) return "0";
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
-  if (value >= 1_000) return `${(value / 1_000).toFixed(1)}K`;
-  return Math.round(value).toLocaleString("en-US");
+  if (!Number.isFinite(value) || value === 0) return "0";
+  const sign = value < 0 ? "-" : "";
+  const abs = Math.abs(value);
+  if (abs >= 1_000_000) return `${sign}${(abs / 1_000_000).toFixed(1)}M`;
+  if (abs >= 1_000) return `${sign}${(abs / 1_000).toFixed(1)}K`;
+  if (abs < 10) return `${sign}${fmtUnits(abs, 1)}`;
+  return `${sign}${Math.round(abs).toLocaleString("en-US")}`;
+}
+
+function fmtSignedTeu(value: number): string {
+  const digits = Math.abs(value) > 0 && Math.abs(value) < 10 ? 1 : 0;
+  const formatted = fmtUnits(Math.abs(value), digits);
+  if (value > 0) return `+${formatted}`;
+  if (value < 0) return `-${formatted}`;
+  return formatted;
+}
+
+function fmtTeuValue(value: number): string {
+  const digits = value > 0 && value < 10 ? 1 : 0;
+  return fmtUnits(value, digits);
+}
+
+function FundedStateFreightCard({
+  freightState,
+  stateName,
+}: {
+  freightState: FundedFreightState;
+  stateName: string;
+}) {
+  const t = useTranslations("corporations.sectorInvestment.fundedFreight");
+  const summary = summarizeFundedFreightState(freightState);
+
+  const pillTone =
+    summary.status === "state_short"
+      ? "border-warning/35 bg-warning/10 text-warning"
+      : summary.status === "covered"
+        ? "border-success/35 bg-success/10 text-success"
+        : "border-card-border bg-background/60 text-foreground";
+
+  const hasVolume = summary.stateSupply > 0 || summary.stateDemand > 0;
+  const noteValues = { state: stateName, country: freightState.countryId };
+  const note =
+    summary.status === "national_short"
+      ? t("surplusNote", noteValues)
+      : summary.status === "state_short"
+        ? t("shortageNote", noteValues)
+        : null;
+
+  return (
+    <section
+      className="space-y-3 rounded-xl border border-card-border bg-card p-4"
+      aria-label={t("title")}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <Truck className="h-4 w-4 shrink-0 text-muted" aria-hidden />
+          <h2 className="text-body-lg font-bold text-foreground">{t("title")}</h2>
+          <InfoTooltip
+            width={260}
+            trigger={
+              <span className="cursor-help border-b border-dotted border-muted/50 text-body-sm text-muted">
+                ?
+              </span>
+            }
+          >
+            <p className="text-body-sm text-muted">{t("rule")}</p>
+          </InfoTooltip>
+        </div>
+        <span
+          className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-body-sm font-semibold ${pillTone}`}
+        >
+          {t(summary.status)}
+        </span>
+      </div>
+
+      <div className="space-y-2.5">
+        <div className="flex items-baseline justify-between gap-2 text-body-sm">
+          <span className="text-muted">
+            {freightState.turn == null
+              ? stateName
+              : t("turn", { state: stateName, turn: freightState.turn })}
+          </span>
+          <span
+            className={`font-semibold tabular-nums ${
+              summary.stateBalance < 0 ? "text-warning" : "text-foreground"
+            }`}
+          >
+            {fmtSignedTeu(summary.stateBalance)} {t("units")}
+          </span>
+        </div>
+
+        {hasVolume && (
+          <div
+            className="flex h-2 w-full overflow-hidden rounded-full bg-track"
+            role="img"
+            aria-label={t("chart", {
+              state: stateName,
+              supply: fmtTeuValue(summary.stateSupply),
+              demand: fmtTeuValue(summary.stateDemand),
+            })}
+          >
+            <div className="h-full bg-success/75" style={{ width: `${summary.stateSupplyPct}%` }} />
+            <div className="h-full flex-1 bg-warning/75" />
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 gap-2">
+          <div className="rounded-lg border border-card-border bg-background/50 px-2.5 py-2">
+            <span className="block text-body-sm text-muted">{t("supply")}</span>
+            <span className="text-body font-bold tabular-nums text-foreground">
+              {fmtTeuValue(summary.stateSupply)}{" "}
+              <span className="text-body-sm font-normal text-muted">{t("units")}</span>
+            </span>
+          </div>
+          <div className="rounded-lg border border-card-border bg-background/50 px-2.5 py-2">
+            <span className="block text-body-sm text-muted">{t("demand")}</span>
+            <span className="text-body font-bold tabular-nums text-foreground">
+              {fmtTeuValue(summary.stateDemand)}{" "}
+              <span className="text-body-sm font-normal text-muted">{t("units")}</span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div className="space-y-1.5 border-t border-card-border pt-3 text-body-sm">
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-muted">
+            {t(freightState.nationalSource === "modelled" ? "modelledNational" : "national", {
+              country: freightState.countryId,
+            })}
+          </span>
+          <span
+            className={`font-semibold tabular-nums ${
+              summary.countryBalance < 0 ? "text-warning" : "text-foreground"
+            }`}
+          >
+            {fmtSignedTeu(summary.countryBalance)} {t("units")}
+          </span>
+        </div>
+        <p className="tabular-nums text-muted">
+          {t("totals", {
+            supply: fmtTeuValue(summary.countrySupply),
+            demand: fmtTeuValue(summary.countryDemand),
+          })}
+        </p>
+        {note && <p className="text-muted">{note}</p>}
+        <Link
+          href="/commodity/freight"
+          className="inline-block font-medium text-primary hover:underline"
+        >
+          {t("link")}
+        </Link>
+      </div>
+    </section>
+  );
 }
 
 /**
- * Dedicated Overview sidebar card for state-level outbound freight load versus
- * capacity, paired with this sector's own one-hop TEU footprint.
+ * Overview sidebar card for state-level freight conditions. Shows the settled
+ * state and national freight market balance on funded worlds, and outbound
+ * sourcing load versus capacity on legacy plants worlds, always per turn.
  */
 export default function StateFreightCard({
   freightState,
@@ -35,7 +195,12 @@ export default function StateFreightCard({
   marketSupplies,
 }: StateFreightCardProps) {
   const t = useTranslations("corporations.sectorInvestment");
-  const fullCapacityFreightEstimate = estimateSectorFullCapacityOneHopFreightTeu({
+
+  if (isFundedFreightState(freightState)) {
+    return <FundedStateFreightCard freightState={freightState} stateName={stateName} />;
+  }
+
+  const dailyOneHopEstimate = estimateSectorFullCapacityOneHopFreightTeu({
     stateId: "",
     producedUnits: plants.producedUnits,
     capacityUnits: plants.capacityUnits,
@@ -43,6 +208,8 @@ export default function StateFreightCard({
       marketSupplies.map((supply) => [supply.commodity, supply.units])
     ),
   });
+  const fullCapacityFreightEstimate =
+    dailyOneHopEstimate == null ? null : bookPerTurn(dailyOneHopEstimate);
 
   if (!freightState && fullCapacityFreightEstimate == null) return null;
 
@@ -92,8 +259,8 @@ export default function StateFreightCard({
             }
           >
             <p className="text-body-sm text-muted">
-              Whole-state outbound shipping across all companies. Shipments above 100% capacity pay
-              a surcharge; hauling stops at 150% capacity. Local sales use no freight.
+              Whole-state outbound shipping per turn across all companies. Shipments above 100%
+              capacity pay a surcharge; hauling stops at 150% capacity. Local sales use no freight.
             </p>
           </InfoTooltip>
         </div>
@@ -163,13 +330,15 @@ export default function StateFreightCard({
             <div className="rounded-lg border border-card-border bg-background/50 px-2.5 py-2">
               <span className="block text-body-sm text-muted">Freight needed</span>
               <span className="text-body font-bold tabular-nums text-foreground">
-                {fmtUnits(load)} <span className="text-body-sm font-normal text-muted">TEU</span>
+                {fmtTeuValue(load)}{" "}
+                <span className="text-body-sm font-normal text-muted">TEU/turn</span>
               </span>
             </div>
             <div className="rounded-lg border border-card-border bg-background/50 px-2.5 py-2">
               <span className="block text-body-sm text-muted">Available capacity</span>
               <span className="text-body font-bold tabular-nums text-foreground">
-                {fmtUnits(cap)} <span className="text-body-sm font-normal text-muted">TEU</span>
+                {fmtTeuValue(cap)}{" "}
+                <span className="text-body-sm font-normal text-muted">TEU/turn</span>
               </span>
             </div>
           </div>
@@ -183,11 +352,11 @@ export default function StateFreightCard({
                 ? t("freightCongested", {
                     share: Math.round((freightStatus.share ?? 0) * 100),
                     surcharge: Math.round(freightStatus.surcharge * 100),
-                    limit: fmtUnits(freightStatus.limit),
+                    limit: fmtTeuValue(freightStatus.limit),
                   })
                 : t("freightBlocked", {
                     share: Math.round((freightStatus.share ?? 0) * 100),
-                    limit: fmtUnits(freightStatus.limit),
+                    limit: fmtTeuValue(freightStatus.limit),
                   })}
             </p>
           )}
@@ -214,7 +383,7 @@ export default function StateFreightCard({
           </InfoTooltip>
           <span className="font-semibold tabular-nums text-foreground">
             {fullCapacityFreightEstimate > 0
-              ? `~${fmtTeuEstimate(fullCapacityFreightEstimate)} TEU/day (1-hop)`
+              ? `~${fmtTeuEstimate(fullCapacityFreightEstimate)} TEU/turn (1-hop)`
               : "0 TEU (wire / pipe)"}
           </span>
         </div>

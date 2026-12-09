@@ -39,6 +39,10 @@ import { plantSizeForSector, plantsFromUnitsForSector } from "@/lib/constants/fa
 import type { StateLabourPoolView } from "@/lib/labour/rules/stateLabourPool";
 import { poolOversubscribed } from "./StateLabourPool";
 import { freightLoadStatus } from "@/lib/logistics/freightVisibility";
+import {
+  isSourcingFreightState,
+  type SectorFreightState,
+} from "@/lib/logistics/rules/stateFreightView";
 
 import StrategySiteBuildDialog, { type StrategySiteActions } from "./StrategySiteBuildDialog";
 
@@ -49,8 +53,8 @@ interface BuildCapacityDialogProps {
   /** The state's shared labour pool, for the unfilled-jobs warning. */
   stateLabourMarket?: StateLabourPoolView | null;
   stateName?: string;
-  /** The target state's freight load and capacity, for the out-of-state shipping warning. */
-  freightState?: { observedLoad: number; capacity: number; turn: number | null } | null;
+  /** The target state's freight conditions, for the out-of-state shipping warning on sourcing worlds. */
+  freightState?: SectorFreightState | null;
   /** Drives the facility noun throughout the dialog. */
   sectorType: OperatingSectorType;
   sectorLabel: string;
@@ -325,7 +329,7 @@ export default function BuildCapacityDialog({
     (afterBuild.cutPercent > 0 ||
       afterBuild.cashAfter < OPERATING_RESERVE_TURNS * (q.runningBillsAnchor ?? 0));
   const loanPending = financingChoice !== null && !financingChoice.request;
-  const freightStatus = freightState
+  const freightStatus = isSourcingFreightState(freightState)
     ? freightLoadStatus(freightState.observedLoad, freightState.capacity)
     : null;
   const freightShort = freightStatus !== null && freightStatus.status !== "normal";

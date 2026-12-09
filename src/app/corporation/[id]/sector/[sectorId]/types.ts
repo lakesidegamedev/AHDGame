@@ -7,6 +7,7 @@ import type { StateMetricMarginContribution } from "@/lib/corporations/stateMetr
 import type { PlantSectorSplitQuote } from "@/lib/corporations/plantSectorSplit";
 import type { RetoolHint } from "@/lib/corporations/retoolHint";
 import type { StateLabourPoolView } from "@/lib/labour/rules/stateLabourPool";
+import type { SectorFreightState } from "@/lib/logistics/rules/stateFreightView";
 
 export interface SectorData {
   _id: string;
@@ -227,7 +228,7 @@ export interface CommoditySupplyDemandBlendPct {
 export interface CommoditiesData {
   supplies: CommodityFlow[];
   demands: CommodityFlow[];
-  freightState?: { observedLoad: number; capacity: number; turn: number | null };
+  freightState?: SectorFreightState;
   commodityMarginModifier: number;
   commoditySupplyDemandBlendPct?: CommoditySupplyDemandBlendPct;
   /**

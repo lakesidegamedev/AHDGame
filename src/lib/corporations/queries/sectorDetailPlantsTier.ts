@@ -20,6 +20,12 @@ import {
 } from "@/lib/corporations/queries/sectorDetailOwnSupply";
 import type { SourcingNetworkDoc } from "@/lib/logistics/sourcingLedger";
 import {
+  buildFundedFreightState,
+  buildSourcingFreightState,
+  type SectorFreightState,
+} from "@/lib/logistics/rules/stateFreightView";
+import { withFundedNationalBalances } from "@/lib/market/producerMarket/loadFundedCountryBooks";
+import {
   demandAdjustedSharePercent,
   shareCoverages,
 } from "@/lib/corporations/rules/dominanceDemandCoverage";
@@ -435,23 +441,28 @@ export async function buildSectorDetailPlantsTier({
   const marketMode = await getMarketSystemMode();
   const plantsEnabled = marketAtLeast(marketMode, "plants");
   let plants: Awaited<ReturnType<typeof buildSectorPlantsSection>> | null = null;
-  let freightState: { observedLoad: number; capacity: number; turn: number | null } | undefined;
+  let freightState: SectorFreightState | undefined;
   const ownSupplyByCommodity = new Map<string, OwnSupplyRow>();
   if (plantsEnabled && !shouldRedact && !publicFinancialFog) {
-    const [latestSourcingNetwork] = await sourcingNetworkLoadCollection<SourcingNetworkDoc>(db)
-      .find({})
-      .sort({ turn: -1 })
-      .limit(1)
-      .toArray();
+    const isFundedWorld =
+      typeof governorConfig?.producerMarketLiveFromTurn === "number" &&
+      currentTurn >= governorConfig.producerMarketLiveFromTurn;
+    const latestSourcingNetwork = isFundedWorld
+      ? undefined
+      : (
+          await sourcingNetworkLoadCollection<SourcingNetworkDoc>(db)
+            .find({})
+            .sort({ turn: -1 })
+            .limit(1)
+            .toArray()
+        )[0];
     if (isCeo) {
       await explainOwnSupplyReach({
         db,
         corporation,
         sector,
         siblings: allCorpSectors,
-        funded:
-          typeof governorConfig?.producerMarketLiveFromTurn === "number" &&
-          currentTurn >= governorConfig.producerMarketLiveFromTurn,
+        funded: isFundedWorld,
         shortInputs: demandsWithShortage
           .filter((d) => typeof d.inputAvailability === "number" && d.inputAvailability < 0.999)
           .map((d) => d.commodity),
@@ -462,14 +473,47 @@ export async function buildSectorDetailPlantsTier({
         out: ownSupplyByCommodity,
       });
     }
-    const observedFreight = latestSourcingNetwork?.freightTeuByState[sector.stateId];
     const freightPrice = commodityPrices.find((price) => price.commodity === "freight");
-    freightState = {
-      observedLoad:
-        Math.max(0, observedFreight?.bulk ?? 0) + Math.max(0, observedFreight?.special ?? 0),
-      capacity: Math.max(0, freightPrice?.stateSupply?.[sector.stateId] ?? 0),
-      turn: latestSourcingNetwork?.turn ?? null,
-    };
+    if (isFundedWorld) {
+      const fundedFreight = freightPrice
+        ? (await withFundedNationalBalances(db, [freightPrice], gameState?.worldEpochId))[0]
+        : null;
+      const countryBook = fundedFreight?.fundedCountryBooks?.[sectorCountryId];
+      const countryStateIds = allStates
+        .filter((s) => s.countryId === sectorCountryId)
+        .map((s) => s._id);
+      const fallbackCountrySupply = countryStateIds.reduce(
+        (sum, id) => sum + Math.max(0, freightPrice?.stateSupply?.[id] ?? 0),
+        0
+      );
+      const fallbackCountryDemand = countryStateIds.reduce(
+        (sum, id) => sum + Math.max(0, freightPrice?.stateDemand?.[id] ?? 0),
+        0
+      );
+      freightState = buildFundedFreightState({
+        stateSupplyDaily: freightPrice?.stateSupply?.[sector.stateId],
+        stateDemandDaily: freightPrice?.stateDemand?.[sector.stateId],
+        countryId: sectorCountryId,
+        nationalSource: countryBook ? "funded_book" : "modelled",
+        countrySupplyDaily:
+          countryBook?.supply ??
+          fundedFreight?.nationalSupply?.[sectorCountryId] ??
+          fallbackCountrySupply,
+        countryDemandDaily:
+          countryBook?.demand ??
+          fundedFreight?.nationalDemand?.[sectorCountryId] ??
+          fallbackCountryDemand,
+        turn: freightPrice?.turn ?? currentTurn,
+      });
+    } else {
+      const observedFreight = latestSourcingNetwork?.freightTeuByState[sector.stateId];
+      freightState = buildSourcingFreightState({
+        observedBulk: observedFreight?.bulk,
+        observedSpecial: observedFreight?.special,
+        stateSupplyDaily: freightPrice?.stateSupply?.[sector.stateId],
+        turn: latestSourcingNetwork?.turn ?? null,
+      });
+    }
     const nationalMarketShare =
       buildNationalDominanceShareBySectorId({
         sectors: allSectorsRaw,
@@ -488,9 +532,6 @@ export async function buildSectorDetailPlantsTier({
       glideMode: governorConfig?.marketGovernorGlideMode,
       glideFloor: governorConfig?.marketGovernorGlideFloor,
     });
-    const isFundedWorld =
-      typeof governorConfig?.producerMarketLiveFromTurn === "number" &&
-      currentTurn >= governorConfig.producerMarketLiveFromTurn;
     if (
       pricing &&
       (governorConfig?.explicitPlantCostsEnabled === true || isFundedWorld) &&
