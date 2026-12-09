@@ -449,19 +449,29 @@ jobs:
   # length of whichever test shard drew them. They use no database, so this job
   # needs no Mongo.
   bootstrap:
-    name: Qualify bootstrap presets and the economy reset
+    name: Qualify bootstrap (${{ matrix.suite.label }})
     needs: changes
     if: needs.changes.outputs.full_suite == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite:
+          - label: preset-bootstrap
+            file: src/lib/admin/seed/presetBootstrap.integration.test.ts
+          - label: economy-reset
+            file: src/lib/admin/economyReset/economyReset.integration.test.ts
+          - label: reset-economic-opening
+            file: src/lib/admin/seed/resetEconomicOpening.integration.test.ts
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: npm ci --no-audit --no-fund
-      - name: Qualify bootstrap presets and the economy reset
-        run: npx vitest run src/lib/admin/seed/presetBootstrap.integration.test.ts src/lib/admin/economyReset/economyReset.integration.test.ts src/lib/admin/seed/resetEconomicOpening.integration.test.ts --maxWorkers=3
+      - name: Qualify ${{ matrix.suite.label }}
+        run: npx vitest run ${{ matrix.suite.file }} --maxWorkers=1
         env:
           NODE_OPTIONS: --max-old-space-size=6144
 
