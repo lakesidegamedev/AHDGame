@@ -7,6 +7,7 @@
   },
   "scripts": {
     "dev": "next dev",
+    "doctor": "node scripts/ops/doctor.mjs",
     "design:build": "node scripts/build-design-md.mjs",
     "design:check": "node scripts/build-design-md.mjs --check",
     "export:lore-corpus": "tsx scripts/exportLoreCorpus.ts",
