@@ -12,6 +12,7 @@ import { referenceValuation } from "./referenceValuation";
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { ObjectId } from "mongodb";
 import {
   buildAcquisitionWorld,
   defaultSlices,
@@ -41,9 +42,12 @@ vi.mock("@/lib/corporations/mergerReview/lifecycle", () => ({
   attachMergerRemedy: vi.fn().mockResolvedValue(undefined),
 }));
 
+import { assertMergerClearance } from "@/lib/corporations/mergerReview/gate";
 import { executeAgreedAcquisition } from "./executeAgreedAcquisition";
 import {
+  ACQUISITION_OFFER_DURATION_TURNS,
   listDealsForCorp,
+  proposeAcquisitionOffer,
   acceptAcquisitionOffer,
   resolveAcquisitionOfferStatus,
   resumeStrandedAcceptedOffers,
@@ -473,5 +477,76 @@ describe("expired offers retain a recovery executor", () => {
     const balances = await readBalances(w);
     await listDealsForCorp(w.db, w.acq);
     expect(await readBalances(w)).toEqual(balances);
+  });
+});
+
+describe("merger review referral expiry and stale offer cleanup", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("extends an acquisition offer's expiry past the merger review deadline when referred", async () => {
+    const w = buildAcquisitionWorld({ shellCash: ACCEPTABLE_SHELL_CASH });
+    await w.memory
+      .collection("acquisitionOffers")
+      .updateOne({ _id: w.offerId }, { $set: { expiresAtTurn: 205 } });
+    vi.mocked(assertMergerClearance).mockResolvedValueOnce({
+      ok: false,
+      status: 409,
+      referred: true,
+      error: "Referred to the Attorney General",
+      review: { status: "pending", decideByTurn: 224 } as never,
+    });
+
+    const r = await acceptAcquisitionOffer(w.db, {
+      offer: { ...w.offer, expiresAtTurn: 205 } as never,
+      currentTurn: 200,
+    });
+    expect(r).toMatchObject({ ok: false, status: 409 });
+    const updated = await w.memory.collection("acquisitionOffers").findOne({ _id: w.offerId });
+    expect(updated?.status).toBe("pending");
+    expect(updated?.expiresAtTurn).toBe(224 + ACQUISITION_OFFER_DURATION_TURNS);
+  });
+
+  it("lazily expires a past-due pending offer on re-proposal instead of returning 409", async () => {
+    const w = buildAcquisitionWorld({ shellCash: ACCEPTABLE_SHELL_CASH });
+    await w.memory
+      .collection("acquisitionOffers")
+      .updateOne({ _id: w.offerId }, { $set: { expiresAtTurn: 199 } });
+    const acquirer = await w.memory.collection("corporations").findOne({ _id: w.acq });
+    const target = await w.memory.collection("corporations").findOne({ _id: w.tgt });
+
+    const r = await proposeAcquisitionOffer(w.db, {
+      acquirer: acquirer as never,
+      target: target as never,
+      priceAnchor: 2_000_000,
+      proposerCharacterId: new ObjectId(),
+      currentTurn: 200,
+    });
+    expect(r.ok).toBe(true);
+    expect(await offerStatus(w)).toBe("expired");
+  });
+
+  it("closes a pending offer stranded behind a blocked merger review so resubmission succeeds", async () => {
+    const w = buildAcquisitionWorld({ shellCash: ACCEPTABLE_SHELL_CASH });
+    w.memory.seed("mergerReviews", [
+      {
+        _id: new ObjectId(),
+        acquirerCorporationId: w.acq,
+        targetCorporationId: w.tgt,
+        status: "blocked",
+        resolvedBy: "deadline",
+      },
+    ]);
+    const acquirer = await w.memory.collection("corporations").findOne({ _id: w.acq });
+    const target = await w.memory.collection("corporations").findOne({ _id: w.tgt });
+
+    const r = await proposeAcquisitionOffer(w.db, {
+      acquirer: acquirer as never,
+      target: target as never,
+      priceAnchor: 2_000_000,
+      proposerCharacterId: new ObjectId(),
+      currentTurn: 200,
+    });
+    expect(r.ok).toBe(true);
+    expect(await offerStatus(w)).toBe("rejected");
   });
 });
