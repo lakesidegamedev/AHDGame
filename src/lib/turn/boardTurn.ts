@@ -1,5 +1,6 @@
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { shareholderVotingPower } from "@/lib/corporations/superShares";
+import { resolveAgendaItem } from "@/lib/corporations/board/rules";
 import { createNotifications, type NotificationInput } from "@/lib/notifications";
 import { ObjectId } from "mongodb";
 import type { AnyBulkWriteOperation, Db } from "mongodb";
@@ -314,16 +315,24 @@ export async function processBoardTurn(
         }
       ).boardAgenda ?? [];
 
+    const filledSeats = board.filter((s) => s.directorName != null).length;
     const pendingItems = agenda.filter((a) => a.status === "pending");
     for (const item of pendingItems) {
       // Resolve if at least one turn has passed since proposal
       if (item.proposedTurn >= currentTurn) continue;
 
-      const totalVotes = item.yesVotes + item.noVotes + item.abstentions;
-      const approved = totalVotes > 0 && item.yesVotes > item.noVotes;
+      // Require a quorum (majority of filled seats voting) and a majority of
+      // yes over no votes. A single director cannot pass a change alone.
+      const status = resolveAgendaItem({
+        yesVotes: item.yesVotes,
+        noVotes: item.noVotes,
+        abstentions: item.abstentions,
+        totalEligible: filledSeats > 0 ? filledSeats : board.length,
+      });
+      const approved = status === "approved";
 
       const updateFields: Record<string, unknown> = {
-        "boardAgenda.$.status": approved ? "approved" : "rejected",
+        "boardAgenda.$.status": status,
         "boardAgenda.$.resolvedTurn": currentTurn,
         updatedAt: new Date(),
       };
