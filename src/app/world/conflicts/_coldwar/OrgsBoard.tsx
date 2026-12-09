@@ -18,7 +18,7 @@ import {
 import { ORGS, ORG_ORDER } from "./orgs";
 import { OrgsForcesTab, type Reaction, type ViewerCommit } from "./OrgsForcesTab";
 
-const mono = "'IBM Plex Mono',monospace";
+const mono = "var(--font-cold-war-mono, monospace)";
 const headingFont = "var(--font-geist-sans),system-ui,sans-serif";
 
 const TABS: [string, string][] = [

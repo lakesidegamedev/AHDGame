@@ -153,6 +153,8 @@ interface PortfolioSeed {
   estimatedSavingsAccrualPerTurn?: Partial<Record<CurrencyCode, number>>;
 }
 
+const EMPTY_HISTORY: HistoryPoint[] = [];
+
 interface PortfolioMe {
   character?: {
     _id: string;
@@ -215,13 +217,27 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
         ? LEGACY_TAB_MAP[rawTab]
         : "overview";
 
-  const [holdings, setHoldings] = useState<Holding[]>([]);
-  const [bondHoldings, setBondHoldings] = useState<BondHolding[]>([]);
-  const [totalValue, setTotalValue] = useState(0);
-  const [totalBondValue, setTotalBondValue] = useState(0);
-  const [totalBondIncomePerTurn, setTotalBondIncomePerTurn] = useState(0);
-  const [cashOnHand, setCashOnHand] = useState(0);
-  const [portfolioLoanDebtValue, setPortfolioLoanDebtValue] = useState(0);
+  const [portfolio, setPortfolio] = useState<PortfolioSeed>(initialPortfolio ?? {});
+  const {
+    holdings = [],
+    bondHoldings = [],
+    apyByCurrency: savingsApyByCurrency,
+    savingsAccountsOpened: savingsAccountsOpenedState,
+    interestEarnedByCurrency,
+    pendingSavingsInterestByCurrency,
+    estimatedSavingsAccrualPerTurn,
+  } = portfolio;
+  const history = portfolio.history ?? EMPTY_HISTORY;
+  const totalValue = portfolio.totalValue || 0;
+  const totalBondValue = portfolio.totalBondValue || 0;
+  const fundHoldingsValue = portfolio.totalFundValue || 0;
+  const totalBondIncomePerTurn = portfolio.totalBondIncomePerTurn || 0;
+  const portfolioLoanDebtValue = portfolio.locDebtValue || 0;
+  const turnsUntilSavingsCredit =
+    typeof portfolio.turnsUntilSavingsCredit === "number"
+      ? portfolio.turnsUntilSavingsCredit
+      : null;
+  const [cashOnHand, setCashOnHand] = useState(initialPortfolio?.cashOnHand || 0);
   const [myCharacterId, setMyCharacterId] = useState("");
   const [myCountryId, setMyCountryId] = useState("");
   // Seeded from the server → holdings render immediately; the wallet / CEO / LoC
@@ -229,7 +245,6 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
   const [loading, setLoading] = useState(initialPortfolio === undefined);
   const [loadError, setLoadError] = useState(false);
   const skipInitialPortfolioFetch = useRef(initialPortfolio !== undefined);
-  const [history, setHistory] = useState<HistoryPoint[]>([]);
   const [chartView, setChartView] = useState<ChartView>("total");
   const [seriesView, setSeriesView] = useState<SeriesView>("total");
   const [currencyBalances, setCurrencyBalances] = useState<{
@@ -237,32 +252,22 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
     personal: Partial<Record<CurrencyCode, number>>;
     savings?: Partial<Record<CurrencyCode, number>>;
   } | null>(null);
-  const [savingsAccountsOpenedState, setSavingsAccountsOpenedState] = useState<Partial<
-    Record<CurrencyCode, boolean>
-  > | null>(null);
-  const [savingsApyByCurrency, setSavingsApyByCurrency] = useState<Partial<
-    Record<CurrencyCode, number>
-  > | null>(null);
-  const [interestEarnedByCurrency, setInterestEarnedByCurrency] = useState<Partial<
-    Record<CurrencyCode, number>
-  > | null>(null);
-  const [pendingSavingsInterestByCurrency, setPendingSavingsInterestByCurrency] = useState<Partial<
-    Record<CurrencyCode, number>
-  > | null>(null);
-  const [turnsUntilSavingsCredit, setTurnsUntilSavingsCredit] = useState<number | null>(null);
-  const [estimatedSavingsAccrualPerTurn, setEstimatedSavingsAccrualPerTurn] = useState<Partial<
-    Record<CurrencyCode, number>
-  > | null>(null);
   const [homeCurrency, setHomeCurrency] = useState<CurrencyCode | null>(null);
   const [ceoCorporation, setCeoCorporation] = useState<MeCeoCorporation | null>(null);
   const [corpViewIsCeo, setCorpViewIsCeo] = useState(false);
-  const [incomeTaxStatement, setIncomeTaxStatement] = useState<PlayerTaxStatement | null>(null);
+  const [incomeTaxStatement, setIncomeTaxStatement] = useState<PlayerTaxStatement | null>(
+    initialPortfolio?.incomeTax ?? null
+  );
   const [locSnapshot, setLocSnapshot] = useState<LocSnapshot | null>(null);
-  const [fundHoldingsValue, setFundHoldingsValue] = useState(0);
   const [fundsFeatureEnabled, setFundsFeatureEnabled] = useState(false);
 
   const corpQuery = searchParams.get("corp");
   const showCorpPortfolio = !!corpQuery;
+  const [loadInputs, setLoadInputs] = useState({ corpQuery, initialPortfolio });
+  if (loadInputs.corpQuery !== corpQuery || loadInputs.initialPortfolio !== initialPortfolio) {
+    setLoadInputs({ corpQuery, initialPortfolio });
+    setLoadError(false);
+  }
 
   const ceoPortfolioPathId =
     ceoCorporation != null
@@ -283,29 +288,10 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   };
 
-  // Apply the portfolio payload (server-seeded on first paint, or freshly
-  // fetched on refetch) to the portfolio-derived state.
-  const applyPortfolio = useCallback((portfolio: PortfolioSeed) => {
-    setHoldings(portfolio.holdings || []);
-    setIncomeTaxStatement(portfolio.incomeTax ?? null);
-    setBondHoldings(portfolio.bondHoldings || []);
-    setTotalValue(portfolio.totalValue || 0);
-    setTotalBondValue(portfolio.totalBondValue || 0);
-    setFundHoldingsValue(portfolio.totalFundValue || 0);
-    setTotalBondIncomePerTurn(portfolio.totalBondIncomePerTurn || 0);
-    setCashOnHand(portfolio.cashOnHand || 0);
-    setPortfolioLoanDebtValue(portfolio.locDebtValue || 0);
-    setHistory(portfolio.history || []);
-    setSavingsApyByCurrency(portfolio.apyByCurrency ?? null);
-    setSavingsAccountsOpenedState(portfolio.savingsAccountsOpened ?? null);
-    setInterestEarnedByCurrency(portfolio.interestEarnedByCurrency ?? null);
-    setPendingSavingsInterestByCurrency(portfolio.pendingSavingsInterestByCurrency ?? null);
-    setTurnsUntilSavingsCredit(
-      typeof portfolio.turnsUntilSavingsCredit === "number"
-        ? portfolio.turnsUntilSavingsCredit
-        : null
-    );
-    setEstimatedSavingsAccrualPerTurn(portfolio.estimatedSavingsAccrualPerTurn ?? null);
+  const applyPortfolio = useCallback((next: PortfolioSeed) => {
+    setPortfolio(next);
+    setIncomeTaxStatement(next.incomeTax ?? null);
+    setCashOnHand(next.cashOnHand || 0);
   }, []);
 
   // Apply the me + corp-detail + LoC payloads. `savingsBalances` comes from the
@@ -406,28 +392,21 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
   }, [corpQuery, applySecondary, initialPortfolio]);
 
   useEffect(() => {
-    // Intentional reset of stale error state when (re)loading on dep change —
-    // the synchronous-setState-in-effect the rule permits for this purpose.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setLoadError(false);
-    let promise: Promise<void>;
-    if (skipInitialPortfolioFetch.current) {
-      // First paint with server-seeded portfolio: apply it, fetch only secondaries.
-      skipInitialPortfolioFetch.current = false;
-      if (initialPortfolio) applyPortfolio(initialPortfolio);
-      promise = loadSecondaryOnly();
-    } else {
-      promise = loadPortfolioAndMe();
-    }
+    let active = true;
+    const promise = skipInitialPortfolioFetch.current ? loadSecondaryOnly() : loadPortfolioAndMe();
+    skipInitialPortfolioFetch.current = false;
     promise
       .catch((err) => {
-        // Was `.catch(() => {})` — a failed load silently rendered a $0
-        // portfolio. Surface it to the user and report it.
-        setLoadError(true);
+        if (active) setLoadError(true);
         reportPortfolioLoadError(err);
       })
-      .finally(() => setLoading(false));
-  }, [loadPortfolioAndMe, loadSecondaryOnly, applyPortfolio, initialPortfolio]);
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [loadPortfolioAndMe, loadSecondaryOnly]);
 
   const setPortfolioOwner = (owner: "character" | "corporation") => {
     const params = new URLSearchParams(searchParams.toString());

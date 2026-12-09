@@ -2,17 +2,7 @@
 
 import { useState, useEffect, useMemo } from "react";
 import { RegionLink } from "@/components/mapRegionLink";
-interface D3GeoProjection {
-  center(center: [number, number]): D3GeoProjection;
-  scale(scale: number): D3GeoProjection;
-  translate(translate: [number, number]): D3GeoProjection;
-}
-
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const d3Geo = require("d3-geo") as {
-  geoMercator: () => D3GeoProjection;
-  geoPath: (projection: D3GeoProjection) => (feature: unknown) => string | null;
-};
+import { geoMercator, geoPath } from "d3-geo";
 import * as topojson from "topojson-client";
 import type {
   GeometryCollection,
@@ -118,13 +108,12 @@ interface MergedRegion {
 const WIDTH = 300;
 const HEIGHT = 440;
 
-const projection = d3Geo
-  .geoMercator()
+const projection = geoMercator()
   .center([137.5, 36.5])
   .scale(1000)
   .translate([WIDTH / 2, HEIGHT / 2]);
 
-const path = d3Geo.geoPath(projection);
+const path = geoPath(projection);
 
 export function JapanMapPaths({
   regionData,

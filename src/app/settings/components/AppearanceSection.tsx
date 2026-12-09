@@ -5,7 +5,11 @@ import { useTranslations } from "next-intl";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { useTheme } from "@/contexts/ThemeContext";
 import type { InterfaceMode } from "@/contexts/InterfaceContext";
-import { type StatusBarLayout } from "@/components/StatusBar";
+import {
+  STATUS_BAR_LAYOUT_KEY,
+  useDeviceStatusBarLayout,
+  type StatusBarLayout,
+} from "@/components/statusbar/useStatusBarLayout";
 import { THEME_OPTIONS } from "@/lib/themes/themeOptions";
 import { LanguageSection } from "./LanguageSection";
 
@@ -25,26 +29,12 @@ export function AppearanceSection({
 }: Props) {
   const t = useTranslations("settings");
   const { theme, setTheme } = useTheme();
-  const [page, setPage] = useState(0);
-  const [statusBarLayout, setStatusBarLayout] = useState<StatusBarLayout>("standard");
+  const [selectedPage, setPage] = useState<number | null>(null);
+  const themeIndex = THEME_OPTIONS.findIndex((option) => option.value === theme);
+  const page = selectedPage ?? Math.floor(Math.max(0, themeIndex) / VISIBLE);
+  const statusBarLayout = useDeviceStatusBarLayout() ?? "standard";
   const trackRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
-
-  /* eslint-disable react-hooks/set-state-in-effect -- reading localStorage */
-  useEffect(() => {
-    const saved = localStorage.getItem("statusBarLayout");
-    if (saved === "corp" || saved === "elections" || saved === "full" || saved === "minimal")
-      setStatusBarLayout(saved);
-  }, []);
-  /* eslint-enable react-hooks/set-state-in-effect */
-
-  // Snap the carousel to the page containing the active theme on first render
-  /* eslint-disable react-hooks/set-state-in-effect, react-hooks/exhaustive-deps -- reading active theme from context to derive initial page index */
-  useEffect(() => {
-    const idx = THEME_OPTIONS.findIndex((t) => t.value === theme);
-    if (idx >= 0) setPage(Math.floor(idx / VISIBLE));
-  }, []);
-  /* eslint-enable react-hooks/set-state-in-effect, react-hooks/exhaustive-deps */
 
   const updateTrack = useCallback(() => {
     const viewport = viewportRef.current;
@@ -63,9 +53,10 @@ export function AppearanceSection({
   }, [updateTrack]);
 
   const handleLayoutChange = (layout: StatusBarLayout) => {
-    setStatusBarLayout(layout);
-    localStorage.setItem("statusBarLayout", layout);
-    window.dispatchEvent(new StorageEvent("storage", { key: "statusBarLayout", newValue: layout }));
+    localStorage.setItem(STATUS_BAR_LAYOUT_KEY, layout);
+    window.dispatchEvent(
+      new StorageEvent("storage", { key: STATUS_BAR_LAYOUT_KEY, newValue: layout })
+    );
     fetchJson("/api/settings/status-bar", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -95,7 +86,7 @@ export function AppearanceSection({
             type="button"
             aria-label={t("appearance.prevThemes")}
             disabled={page === 0}
-            onClick={() => setPage((p) => Math.max(0, p - 1))}
+            onClick={() => setPage(Math.max(0, page - 1))}
             className="absolute left-0 top-1/2 -translate-y-1/2 -translate-x-3 z-10 h-8 w-8 rounded-full border border-card-border bg-card flex items-center justify-center text-muted hover:border-primary/50 hover:text-foreground transition-all disabled:opacity-30 disabled:pointer-events-none"
           >
             <svg
@@ -201,7 +192,7 @@ export function AppearanceSection({
             type="button"
             aria-label={t("appearance.nextThemes")}
             disabled={page === PAGES - 1}
-            onClick={() => setPage((p) => Math.min(PAGES - 1, p + 1))}
+            onClick={() => setPage(Math.min(PAGES - 1, page + 1))}
             className="absolute right-0 top-1/2 -translate-y-1/2 translate-x-3 z-10 h-8 w-8 rounded-full border border-card-border bg-card flex items-center justify-center text-muted hover:border-primary/50 hover:text-foreground transition-all disabled:opacity-30 disabled:pointer-events-none"
           >
             <svg

@@ -10,7 +10,7 @@ import { WorldBlocMap } from "./WorldBlocMap";
 import { ColdWarHelp } from "./TensionHeader";
 import { controlSplitDisplay } from "../controlDisplay";
 
-const mono = "'IBM Plex Mono',monospace";
+const mono = "var(--font-cold-war-mono, monospace)";
 const headingFont = "var(--font-geist-sans),system-ui,sans-serif";
 
 /** Global Conflicts — "Conflicts of <in-game year>". Faithful port of the design page. */

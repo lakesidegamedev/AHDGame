@@ -20,10 +20,9 @@ import {
   getLiveLowerChamberSeats,
   getLiveUpperChamberSeats,
 } from "@/lib/legislature/lowerChamberSeats";
-import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { ElectionCandidate } from "@/lib/db/types/election";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { PoliticalParty } from "@/lib/db/types/party";
-import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 
 import type {
   ChamberCompositionData,
@@ -73,11 +72,9 @@ export async function GET(request: Request) {
 
     // Legacy US officials predate the countryId field, so tolerate its absence
     // for the US only. Every other country is filtered strictly.
-    const countryScope: Record<string, unknown> =
-      // eslint-disable-next-line local/no-country-literals -- back-compat for legacy US rows without countryId
-      countryHasFeature("usApi", countryId)
-        ? { $or: [{ countryId: "US" }, { countryId: { $exists: false } }] }
-        : { countryId };
+    const countryScope: Record<string, unknown> = countryHasFeature("usApi", countryId)
+      ? { $or: [{ countryId: "US" }, { countryId: { $exists: false } }] }
+      : { countryId };
 
     const [officials, parties, activeElections, gameTime] = await Promise.all([
       electedOfficialsCollection(db).find(countryScope).toArray(),

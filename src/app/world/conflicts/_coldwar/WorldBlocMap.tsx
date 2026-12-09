@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, type ReactNode } from "react";
 import { MAP_SVG } from "./mapSvg";
 import type { BlocId } from "./blocs";
 import { REGION_SHARDS, SOVIET_REPUBLIC_LOOKUP_SHARD } from "@/lib/maps/regionManifest";
@@ -48,45 +48,33 @@ export function WorldBlocMap({
   children,
 }: Props) {
   const mapRef = useRef<HTMLDivElement | null>(null);
-  const injectedRef = useRef(false);
-
-  // Keep the latest callbacks/colorer in refs so the mount-only listener effect
-  // never reads stale closures.
-  const colorOfRef = useRef(colorOf);
-  const hoverCbRef = useRef(onHoverNation);
-  const clickCbRef = useRef(onClickNation);
-  const selRef = useRef(selected);
-  const hovRef = useRef(hovered);
-  colorOfRef.current = colorOf;
-  hoverCbRef.current = onHoverNation;
-  clickCbRef.current = onClickNation;
-  selRef.current = selected;
-  hovRef.current = hovered;
-
-  function paint() {
+  const paint = useEffectEvent(() => {
     const root = mapRef.current;
     if (!root) return;
-    root.querySelectorAll<SVGPathElement>("path").forEach((p) => {
-      const name = p.getAttribute("data-name") ?? "";
-      const bloc = (p.getAttribute("data-bloc") as BlocId | null) ?? "other";
-      const c = colorOfRef.current(name, bloc, {
-        selected: name === selRef.current,
-        hovered: name === hovRef.current,
+    root.querySelectorAll<SVGPathElement>("path").forEach((path) => {
+      const name = path.getAttribute("data-name") ?? "";
+      const bloc = (path.getAttribute("data-bloc") as BlocId | null) ?? "other";
+      const color = colorOf(name, bloc, {
+        selected: name === selected,
+        hovered: name === hovered,
       });
-      p.style.fill = c.fill;
-      p.style.stroke = c.stroke;
-      p.style.strokeWidth = c.strokeWidth;
-      p.style.cursor = interactive ? "pointer" : "default";
+      path.style.fill = color.fill;
+      path.style.stroke = color.stroke;
+      path.style.strokeWidth = color.strokeWidth;
+      path.style.cursor = interactive ? "pointer" : "default";
     });
-  }
+  });
+  const hoverNation = useEffectEvent((name: string | null, bloc: BlocId, x: number, y: number) => {
+    onHoverNation?.(name, bloc, x, y);
+  });
+  const clickNation = useEffectEvent((name: string, bloc: BlocId) => {
+    onClickNation?.(name, bloc);
+  });
 
-  // Inject the SVG once + wire listeners (mount only).
   useEffect(() => {
     const root = mapRef.current;
-    if (!root || injectedRef.current) return;
+    if (!root) return;
     root.innerHTML = MAP_SVG;
-    injectedRef.current = true;
-    paint();
 
     // Best-effort live region-ownership overlay: inject one blob per owner so geometry reflects territory transfers, and hide the base country an overlay draws. No splits means the static map is untouched.
     let cancelled = false;
@@ -165,42 +153,43 @@ export function WorldBlocMap({
       }
     })();
 
-    if (!interactive) {
-      return () => {
-        cancelled = true;
-      };
-    }
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const root = mapRef.current;
+    if (!root || !interactive) return;
+
     const onMove = (e: MouseEvent) => {
       const path = (e.target as Element)?.closest?.("path");
       const name = path?.getAttribute("data-name") ?? null;
       const bloc = (path?.getAttribute("data-bloc") as BlocId | null) ?? "other";
       const r = root.getBoundingClientRect();
-      hoverCbRef.current?.(name, bloc, e.clientX - r.left, e.clientY - r.top);
+      hoverNation(name, bloc, e.clientX - r.left, e.clientY - r.top);
     };
-    const onLeave = () => hoverCbRef.current?.(null, "other", 0, 0);
+    const onLeave = () => hoverNation(null, "other", 0, 0);
     const onClick = (e: MouseEvent) => {
       const path = (e.target as Element)?.closest?.("path");
       const name = path?.getAttribute("data-name");
       const bloc = (path?.getAttribute("data-bloc") as BlocId | null) ?? "other";
-      if (name) clickCbRef.current?.(name, bloc);
+      if (name) clickNation(name, bloc);
     };
     root.addEventListener("mousemove", onMove);
     root.addEventListener("mouseleave", onLeave);
     root.addEventListener("click", onClick);
     return () => {
-      cancelled = true;
       root.removeEventListener("mousemove", onMove);
       root.removeEventListener("mouseleave", onLeave);
       root.removeEventListener("click", onClick);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [interactive]);
 
   // Repaint when selection/hover (or the colorer) changes.
   useEffect(() => {
     paint();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected, hovered, colorOf]);
+  }, [selected, hovered, colorOf, interactive]);
 
   return (
     <div
