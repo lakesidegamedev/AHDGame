@@ -1,6 +1,8 @@
+import { CA_NO_CONFIDENCE_QUORUM } from "@/lib/countries/ca/institutionsFacts";
+
 export const noConfidenceVotesContent = `# No-Confidence Votes
 
-A Vote of No Confidence (VONC) is the parliamentary way to remove a sitting Prime Minister, Chancellor or Taoiseach. In Canada, the motion passes with more Aye than Nay and at least 20 seats voting. In other parliamentary countries, Aye votes must reach a majority of all lower-chamber seats, including seats that did not vote.
+A Vote of No Confidence (VONC) is the parliamentary way to remove a sitting Prime Minister, Chancellor or Taoiseach. In Canada, the motion passes with more Aye than Nay and at least ${CA_NO_CONFIDENCE_QUORUM} seats voting. In other parliamentary countries, Aye votes must reach a majority of all lower-chamber seats, including seats that did not vote.
 
 ## Filing the motion
 
@@ -14,7 +16,7 @@ A Vote of No Confidence (VONC) is the parliamentary way to remove a sitting Prim
 | Item | Value |
 | --- | --- |
 | Voting window | 24 hours |
-| Canada | More Aye than Nay, with at least 20 seats voting |
+| Canada | More Aye than Nay, with at least ${CA_NO_CONFIDENCE_QUORUM} seats voting |
 | Other countries | Half of all lower-chamber seats, rounded down, plus one (326 of 650) |
 | Filing cooldown | 48 turns (2 real days) from the last motion proposed in that country, pass or fail |
 | Vacancy clock after a pass | 96 turns, then a snap election |
@@ -28,7 +30,7 @@ A 650 seat Commons needs 326 Aye. The opposition files, and 310 members vote Aye
 
 The whole-chamber rule stops a government being toppled by a thin turnout. It is deliberately different from the Senate [cloture rule](/wiki/cloture-and-filibuster), which counts votes cast.
 
-- **Why did the VONC fail when I had more Aye than Nay?** In Canada, fewer than 20 seats may have voted. Elsewhere, Aye must reach half the chamber's seats plus one.
+- **Why did the VONC fail when I had more Aye than Nay?** In Canada, fewer than ${CA_NO_CONFIDENCE_QUORUM} seats may have voted. Elsewhere, Aye must reach half the chamber's seats plus one.
 - **Can the PM dodge it with a snap election?** No, not while the VONC is active.
 - **Why can't I file another one?** The 48 turn cooldown counts from the last motion proposed, by anyone, in that country.
 

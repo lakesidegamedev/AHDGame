@@ -1,3 +1,9 @@
+import { CA_NO_CONFIDENCE_QUORUM } from "@/lib/countries/ca/institutionsFacts";
+
+const NO_CONFIDENCE_QUORUM_BY_COUNTRY: Readonly<Record<string, number | undefined>> = {
+  CA: CA_NO_CONFIDENCE_QUORUM,
+};
+
 /**
  * Parliamentary vote results. appointmentVoteHasMajority applies the
  * appointment or confidence-motion rule. No-confidence rules vary by country.
@@ -33,7 +39,7 @@ export function noConfidenceThreshold(input: {
 }
 
 export function noConfidenceQuorum(countryId: string | undefined): number | null {
-  return countryId?.toUpperCase() === "CA" ? 20 : null;
+  return NO_CONFIDENCE_QUORUM_BY_COUNTRY[countryId?.toUpperCase() ?? ""] ?? null;
 }
 
 export function noConfidenceMotionCarries(input: {

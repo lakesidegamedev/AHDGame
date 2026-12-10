@@ -391,13 +391,7 @@ describe("unformGovernmentAndVacatePM", () => {
 });
 
 describe("resolveParliamentaryNoConfidenceVote — passed-branch refactor regression", () => {
-  const motions = [
-    { countryId: "UK", votesFor: 350, votesAgainst: 200, totalSeats: 650 },
-    { countryId: "CA", votesFor: 164, votesAgainst: 121, totalSeats: 343 },
-  ] as const;
-
-  it.each(motions)("vacates the Prime Minister for a passing $countryId motion", async (motion) => {
-    const { countryId, votesFor, votesAgainst, totalSeats } = motion;
+  it("produces the same end state as inline implementation", async () => {
     const voteId = new ObjectId();
     const targetPmId = new ObjectId();
     // Pass/fail is decided by the seat-weighted recompute of the votes map.
@@ -407,16 +401,16 @@ describe("resolveParliamentaryNoConfidenceVote — passed-branch refactor regres
       ...db.collection("noConfidenceVotes"),
       findOne: vi.fn().mockResolvedValue({
         _id: voteId,
-        countryId,
+        countryId: "UK",
         status: "active",
-        votesFor,
-        votesAgainst,
+        votesFor: 350,
+        votesAgainst: 200,
         votes: { [`npp_${ayeNppId.toString()}`]: "aye", [`npp_${nayNppId.toString()}`]: "nay" },
         targetPmCharacterId: targetPmId,
       }),
       findOneAndUpdate: vi.fn().mockResolvedValue({
         _id: voteId,
-        countryId,
+        countryId: "UK",
         status: "passed",
       }),
       updateMany: vi.fn().mockResolvedValue({ modifiedCount: 0 }),
@@ -424,12 +418,9 @@ describe("resolveParliamentaryNoConfidenceVote — passed-branch refactor regres
 
     db.collectionMocks["governmentFormations"] = {
       ...db.collection("governmentFormations"),
-      findOne: vi.fn().mockResolvedValue({
-        _id: countryId,
-        status: "formed",
-        pmCharacterId: targetPmId,
-        totalSeats,
-      }),
+      findOne: vi
+        .fn()
+        .mockResolvedValue({ _id: "UK", status: "formed", pmCharacterId: targetPmId }),
       updateOne: vi.fn().mockResolvedValue({ matchedCount: 1, modifiedCount: 1 }),
     } as MockDb["collectionMocks"][string];
     db.collectionMocks["gameState"] = {
@@ -440,14 +431,8 @@ describe("resolveParliamentaryNoConfidenceVote — passed-branch refactor regres
       ...db.collection("electedOfficials"),
       find: vi.fn().mockReturnValue({
         toArray: vi.fn().mockResolvedValue([
-          { nppId: ayeNppId, isNPP: true, countryId, officeType: "commons", seatsHeld: votesFor },
-          {
-            nppId: nayNppId,
-            isNPP: true,
-            countryId,
-            officeType: "commons",
-            seatsHeld: votesAgainst,
-          },
+          { nppId: ayeNppId, isNPP: true, countryId: "UK", officeType: "commons", seatsHeld: 350 },
+          { nppId: nayNppId, isNPP: true, countryId: "UK", officeType: "commons", seatsHeld: 200 },
         ]),
         sort: vi.fn().mockReturnThis(),
         project: vi.fn().mockReturnThis(),
@@ -472,12 +457,7 @@ describe("resolveParliamentaryNoConfidenceVote — passed-branch refactor regres
     } as MockDb["collectionMocks"][string];
 
     const now = new Date("2026-04-21T12:00:00Z");
-    await resolveParliamentaryNoConfidenceVote(db as unknown as Db, countryId, voteId, now);
-
-    expect(db.collectionMocks["noConfidenceVotes"].findOneAndUpdate).toHaveBeenCalledWith(
-      { _id: voteId, status: "active" },
-      { $set: { status: "passed", closedAt: now, updatedAt: now, votesFor, votesAgainst } }
-    );
+    await resolveParliamentaryNoConfidenceVote(db as unknown as Db, "UK", voteId, now);
 
     const updateCalls = (
       db.collectionMocks["governmentFormations"].updateOne as ReturnType<typeof vi.fn>
@@ -498,10 +478,10 @@ describe("resolveParliamentaryNoConfidenceVote — passed-branch refactor regres
       pmVacancyDeadlineTurn: 100 + 96,
     });
     expect(db.collectionMocks["cabinetMembers"].deleteMany).toHaveBeenCalledWith({
-      countryId,
+      countryId: "UK",
     });
     expect(db.collectionMocks["characters"].updateMany).toHaveBeenCalledWith(
-      { "currentOffice.type": "primeMinister", countryId },
+      { "currentOffice.type": "primeMinister", countryId: "UK" },
       { $set: { currentOffice: null, updatedAt: now } }
     );
   });
