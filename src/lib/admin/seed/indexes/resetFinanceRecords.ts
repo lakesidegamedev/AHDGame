@@ -6,6 +6,11 @@ const RESET_FINANCE_RECORDS_INDEXES: readonly {
   key: IndexSpecification;
   options: CreateIndexesOptions & { name: string };
 }[] = [
+  {
+    collection: "annualBudgets",
+    key: { worldId: 1, countryId: 1, status: 1, fiscalYear: -1 },
+    options: { name: "annual_budget_by_country_year" },
+  },
   // Opening validation reloads the board for each seeded country.
   {
     collection: "resetCabinetActionStates",

@@ -1,3 +1,4 @@
+import { runtimeConfig } from "@/lib/config/runtime";
 import { logger } from "@/lib/observability/logger";
 /**
  * V2 sovereign cash and Cabinet delivery. Actual bond payouts are reconciled
@@ -32,6 +33,8 @@ import { resetLawProgramsCollection } from "@/lib/db/repositories/resetLawProgra
 import { resetDepartmentAccountsCollection } from "@/lib/db/repositories/resetDepartmentAccounts";
 import { resetNationalTreasuriesCollection } from "@/lib/db/repositories/resetNationalTreasuries";
 import { resetDepartmentContinuityCollection } from "@/lib/db/repositories/resetDepartmentContinuity";
+import { loadEnactedAnnualBudgets } from "@/lib/budget/annualBudgetRecords";
+import { planAnnualDepartmentAppropriations } from "./rules/annualDepartmentAppropriations";
 
 export async function settleResetTreasuryCashTurn(input: {
   db: Db;
@@ -39,6 +42,7 @@ export async function settleResetTreasuryCashTurn(input: {
   turn: number;
   bondFlows: BondTurnResult;
   ready?: ResetV2Readiness;
+  enforceAnnualAppropriations?: boolean;
 }) {
   const { db, gameState, turn, bondFlows } = input;
   const countries = RESET_V2_COUNTRIES.filter(
@@ -64,7 +68,13 @@ export async function settleResetTreasuryCashTurn(input: {
       .find(
         { countryId: { $in: countries } },
         {
-          projection: { countryId: 1, "revenue.total": 1, "debt.ceiling": 1, "debt.principal": 1 },
+          projection: {
+            countryId: 1,
+            fiscalYear: 1,
+            "revenue.total": 1,
+            "debt.ceiling": 1,
+            "debt.principal": 1,
+          },
         }
       )
       .toArray(),
@@ -83,6 +93,13 @@ export async function settleResetTreasuryCashTurn(input: {
       )
       .toArray(),
   ]);
+  const annualBudgets = await loadEnactedAnnualBudgets(
+    db,
+    worldId,
+    countries,
+    Math.max(...budgets.map((budget) => budget.fiscalYear ?? 0)),
+    turn
+  );
   // Bond capture is shared by every country, so a missing map is a whole-turn
   // fault and stops the step before any write.
   for (const values of [
@@ -127,7 +144,38 @@ export async function settleResetTreasuryCashTurn(input: {
         `V2 cash receipt skipped a turn: ${country} settled through ${opening.settledThroughTurn}, settling ${turn} (opened at ${opening.sourceTurn})`
       );
     }
-    const claims = buildResetAuthorityClaims(roster, reserve, turn);
+    const replaying = opening.settledThroughTurn === turn;
+    const enacted = annualBudgets.find(
+      (record) => record.countryId === country && record.fiscalYear <= budget.fiscalYear
+    );
+    const enforcement =
+      input.enforceAnnualAppropriations ?? runtimeConfig.annualAppropriationsEnforcement();
+    const limits = replaying ? [] : (enacted?.limits ?? []);
+    const { demandByAccount: plannedDemand, annualReduction } = planAnnualDepartmentAppropriations(
+      roster,
+      currentPrograms,
+      limits
+    );
+    const effectiveDemand = replaying
+      ? new Map(Object.entries(opening.lastAppropriatedDemandByAccount ?? {}))
+      : enforcement
+        ? plannedDemand
+        : undefined;
+    const claims = buildResetAuthorityClaims(roster, reserve, turn, effectiveDemand);
+    if (!replaying && enacted && !enforcement) {
+      const observedClaims = buildResetAuthorityClaims(roster, reserve, turn, plannedDemand);
+      const observedReduction = claims.reduce(
+        (sum, claim, index) => sum + claim.amount - observedClaims[index]!.amount,
+        0
+      );
+      logger.info("treasury-cash", "Annual appropriation observation", {
+        worldId,
+        countryId: country,
+        turn,
+        fiscalYear: enacted.fiscalYear,
+        observedReduction,
+      });
+    }
     const flow = (values: Record<string, number> | undefined): number => {
       if (!values) throw new Error("V2 cash needs actual bond flow capture");
       return values[country] ?? 0;
@@ -157,6 +205,9 @@ export async function settleResetTreasuryCashTurn(input: {
             },
           });
     const { next, externallyFundedBondCash } = plan;
+    if (!replaying && (effectiveDemand?.size || opening.lastAppropriatedDemandByAccount)) {
+      next.lastAppropriatedDemandByAccount = Object.fromEntries(effectiveDemand ?? []);
+    }
     if (externallyFundedBondCash > 0) {
       logger.warn("treasury-cash", "funded bond reconciliation gap", {
         worldId,
@@ -189,6 +240,7 @@ export async function settleResetTreasuryCashTurn(input: {
           turn,
           authorityPaid,
           fundingControls,
+          appropriatedDemand: effectiveDemand?.get(account._id),
           activeFamilyIds,
         });
         if ((result.next.unpaidAuthority ?? 0) !== next.claimArrears?.[account._id])
