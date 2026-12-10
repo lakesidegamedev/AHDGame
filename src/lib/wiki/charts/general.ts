@@ -242,7 +242,7 @@ const npiClimbChart: WikiChartBuilder = (): WikiChartSpec => {
       label: `${s.name} settles near ${Math.round(s.equilibrium)}`,
     })),
     caption:
-      "At the base 1% decay rate, higher offices settle at a higher level. Falling government approval increases decay for governing parties.",
+      "Every role settles where each turn's gain equals the 1% decay, so higher offices climb to a higher plateau.",
   };
 };
 

@@ -510,7 +510,7 @@ describe("GET /api/client-status", () => {
       expect(perTurn.voteShare).toBe(5);
       expect(perTurn.politicalInfluence).toBeCloseTo(-calculatePoliticalInfluenceDecay(40, 2));
       expect(perTurn.nationalInfluence).toBeCloseTo(
-        calculateNetNationalInfluencePerTurn(12.5, 40, 2, 2)
+        calculateNetNationalInfluencePerTurn(12.5, 40, 2)
       );
       expect(perTurn.favorability).toBeCloseTo(
         -(calculateFavorabilityAboveThresholdPenalty(70) + 0.5 + 0.375)

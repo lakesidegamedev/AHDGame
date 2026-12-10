@@ -30,7 +30,7 @@
       "stateInfluence": "Einfluss im Staat",
       "influenceTooltip": "Politischer Rückhalt im Heimatstaat. Gib Aktionen aus, um ihn auszubauen; er nimmt jeden Zug ab. Höherer Einfluss verbessert deine Chancen bei Staatswahlen und schaltet lokale Macht frei.",
       "nationalInfluence": "Nationaler Einfluss",
-      "nationalTooltip": "Nationaler Bekanntheitsgrad. Der Grundverlust beträgt 1 % pro Zug und steigt für Regierungsparteien bei sinkender Zustimmung zur Regierung. Einfluss im Heimatstaat und Ämter steigern den Bekanntheitsgrad. Dein Rang vergleicht dich mit anderen Charakteren in deinem Land.",
+      "nationalTooltip": "Ansehen auf nationaler Bühne. Sinkt jeden Zug um 1 % und wächst dann durch deinen Staatseinfluss und dein höchstes Amt. Der Hinweis zeigt deinen Rang im Land und den Wert des Spitzenreiters.",
       "nationalRankTop": "Platz {rank} in deinem Land, Spitze des Landes bei {top}",
       "nationalTop": "Spitze des Landes bei {top}",
       "favorability": "Beliebtheit",

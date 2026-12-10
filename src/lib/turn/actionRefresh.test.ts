@@ -1290,7 +1290,7 @@ describe("processActionRefresh", () => {
       expect(update.ceoNiTenure).toEqual({ corporationId: "corp2", sinceTurn: 0 });
     });
 
-    it("penalizes the governing parties' name recognition and favorability at low approval", async () => {
+    it("penalizes the governing parties' home-state influence and favorability at low approval", async () => {
       const pmNppId = "nppExecutive" as never;
       nppRows = [
         { _id: pmNppId, countryId: "DD", party: "sed", politicalInfluence: 10, favorability: 50 },
@@ -1349,7 +1349,7 @@ describe("processActionRefresh", () => {
       for (const id of ["member", "partner"]) {
         expect(byId[id].politicalInfluence).toBeCloseTo(40 - 40 * 0.0075 * 2.6, 5);
         expect(byId[id].politicalInfluenceDecayMultiplier).toBeCloseTo(2.6, 5);
-        expect(byId[id].nationalInfluence).toBeCloseTo(100 + 0.3 - 2.6, 5);
+        expect(byId[id].nationalInfluence).toBeCloseTo(100 + 0.3 - 1, 5);
         expect(byId[id].favorability).toBeCloseTo(50 - 0.05625 * 1.5, 5);
       }
       expect(byId.rival.politicalInfluence).toBeCloseTo(40 - 40 * 0.0075, 5);

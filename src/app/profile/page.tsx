@@ -648,16 +648,12 @@ export default async function ProfilePage({
   const nationalGainPerTurn = calculateNetNationalInfluencePerTurn(
     character.nationalInfluence ?? 0,
     influence,
-    roleBonuses.positionNiBonus,
-    character.politicalInfluenceDecayMultiplier
+    roleBonuses.positionNiBonus
   ).toFixed(2);
   const nationalBreakdown = {
     fromStateInfluence: calculateNationalInfluenceGain(influence),
     fromPosition: roleBonuses.positionNiBonus,
-    decay: calculateNationalInfluenceDecay(
-      character.nationalInfluence ?? 0,
-      character.politicalInfluenceDecayMultiplier
-    ),
+    decay: calculateNationalInfluenceDecay(character.nationalInfluence ?? 0),
   };
 
   const profileBaseOffice =

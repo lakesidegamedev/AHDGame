@@ -100,7 +100,6 @@ describe("national influence turn", () => {
 
   it("reports the net change for display", () => {
     expect(calculateNetNationalInfluencePerTurn(200, 25, 1)).toBeCloseTo(-1, 5);
-    expect(calculateNetNationalInfluencePerTurn(200, 25, 1, 2)).toBeCloseTo(-3, 5);
     expect(calculateNetNationalInfluencePerTurn(0, 50, 1)).toBeCloseTo(1.5, 5);
   });
 });

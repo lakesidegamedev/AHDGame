@@ -145,7 +145,7 @@ Party chairs, vice chairs and confirmed campaigners spend the party's NPP action
 
 1. If you hold more actions than your hoard threshold (100 to 125, set by Energy), you lose 4.
 2. The base 4 actions arrive, with office, leadership, justice and central bank bonus actions.
-3. In the same step, PI decays 0.75% (faster for the governing party), Infamy decays 5%, Favorability drains if above 60, if Infamy is above 20 or if your government is unpopular, and NPI decays at a base rate of 1% before the PI term and position bonus. National governing parties and coalition partners face faster PI and NPI decay as government approval falls.
+3. In the same step, PI decays 0.75% (faster for the governing party), Infamy decays 5%, Favorability drains if above 60, if Infamy is above 20 or if your government is unpopular, and NPI decays 1% then gains the PI term and your position bonus.
 4. Campaign Funds arrive: base rate, donor bonus and office bonus.
 5. Your party bonus is paid from the pool.
 
