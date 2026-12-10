@@ -115,6 +115,14 @@ describe("modifier explanations", () => {
     expect(
       buildModifierTitle({ id: "fiscal_consolidation", label: "a", effect: -2, source: "fiscal" })
     ).toContain("austerity");
+    expect(
+      buildModifierTitle({
+        id: "sovereign_default",
+        label: "Sovereign default",
+        effect: -6,
+        source: "fiscal",
+      })
+    ).toContain("writes down its debt");
   });
   it("shows a consistent pp value for approval-only chips and names source and expiry", async () => {
     const { buildModifierExplanation, chipMargin } = await import("./modifierTitle");

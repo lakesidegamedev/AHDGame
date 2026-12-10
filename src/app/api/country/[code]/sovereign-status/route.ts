@@ -11,13 +11,12 @@ import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { loadCountrySovereignSnapshot } from "@/lib/sovereignDefault/snapshotLoader";
 import { computeMarketDemand } from "@/lib/sovereignDefault/marketDemand";
 import { projectSovereignDefaultAftermath } from "@/lib/sovereignDefault/rules/aftermath";
+import { currentSovereignCreditRating } from "@/lib/budget/rules/sovereignRate";
 import { computeDsa } from "@/lib/sovereignDefault/debtSustainability";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { federalSurplus } from "@/lib/budget/federalSurplus";
 import { resolveRatioGdp } from "@/lib/budget/rules/gdpDenominator";
 import { loadNationalGdpGrowth } from "@/lib/country/nationalGdpGrowth";
-import type { GameState } from "@/lib/db/types/gameState";
-import type { SovereignCrisisDecision } from "@/lib/db/types/sovereignCrisisDecision";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { sovereignCrisisDecisionsCollection } from "@/lib/db/repositories/sovereignCrisisDecisions";
@@ -117,6 +116,7 @@ export async function GET(_req: Request, { params }: RouteParams) {
     recoveryGdpPenaltyPercent: budget?.recoveryGdpPenaltyPercent ?? null,
     recoveryGdpPenaltyTurnsRemaining: budget?.recoveryGdpPenaltyTurnsRemaining ?? null,
     aftermath: budget ? projectSovereignDefaultAftermath(budget, currentTurn) : null,
+    creditRating: budget ? currentSovereignCreditRating(budget, currentTurn) : null,
     imfSovereignBailoutActive: budget?.imfSovereignBailoutActive ?? false,
     imfBoardOverrideWindowEndAt: budget?.imfBoardOverrideWindowEndAt ?? null,
   });

@@ -165,5 +165,6 @@ describe("GET /api/country/[code]/sovereign-status", () => {
       creditCeiling: "B",
       gdpTurnsRemaining: 2,
     });
+    expect(body.creditRating).toBe("CCC");
   });
 });

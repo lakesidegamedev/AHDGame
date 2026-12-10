@@ -14,6 +14,7 @@ interface RecoveryStatus {
   recoveryFiscalDisciplineStreak: number;
   marketAccessLockedUntilTurn: number | null;
   aftermath?: ReturnType<typeof projectSovereignDefaultAftermath>;
+  creditRating?: string | null;
   imfSovereignBailoutActive: boolean;
 }
 
@@ -112,8 +113,14 @@ export function SovereignRecoveryProgressPanel({ countryCode }: Props) {
 
         {aftermath ? (
           <dl className="space-y-2 text-amber-700 dark:text-amber-300">
+            {status.creditRating ? (
+              <div className="flex flex-wrap justify-between gap-x-3">
+                <dt>Credit rating</dt>
+                <dd>{status.creditRating}</dd>
+              </div>
+            ) : null}
             <div className="flex flex-wrap justify-between gap-x-3">
-              <dt>Post-default credit ceiling</dt>
+              <dt>Scheduled credit ceiling</dt>
               <dd className="tabular-nums">
                 {aftermath.creditCeiling} until turn {aftermath.nextCreditStepTurn}
               </dd>
