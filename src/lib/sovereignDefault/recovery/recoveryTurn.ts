@@ -5,8 +5,7 @@ import { afterCommit } from "@/lib/db/sessionDb";
 /**
  * Per-turn recovery processor — runs from the bond turn pipeline.
  *
- * Iterates every country in `recovering` state, computes the transition,
- * persists, and emits a recovery-complete news event on exit.
+ * Advance fiscal recovery and refresh credit limits for dated defaults.
  */
 
 import type { AnyBulkWriteOperation, Db } from "mongodb";
@@ -14,7 +13,10 @@ import { isInGoodFiscalStanding } from "./fiscalStanding";
 import { computeRecoveryTransition } from "./computeTransition";
 import { emitRecoveryCompleteNews } from "../crisisNews";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
-import { capSovereignRecoveryRating } from "@/lib/budget/rules/sovereignRate";
+import {
+  capSovereignRecoveryRating,
+  currentSovereignCreditRating,
+} from "@/lib/budget/rules/sovereignRate";
 
 export interface RecoveryTurnReport {
   countriesEvaluated: number;
@@ -26,16 +28,26 @@ export async function processSovereignRecoveryTurn(
   currentTurn: number,
   beforeWrite?: Promise<void>
 ): Promise<RecoveryTurnReport> {
-  const recovering = await federalBudgetCollection(db)
+  const budgets = await federalBudgetCollection(db)
     .find(
-      { sovereignCrisisState: "recovering" },
+      {
+        $or: [
+          { sovereignCrisisState: "recovering" },
+          {
+            lastDefaultTurn: { $gte: 0, $lte: currentTurn },
+            crisisChoice: { $in: ["repudiate", "restructure"] },
+          },
+        ],
+      },
       {
         projection: {
           _id: 1,
           countryId: 1,
           sovereignCrisisState: 1,
           crisisChoice: 1,
+          lastDefaultTurn: 1,
           creditRating: 1,
+          debtToGdpRatio: 1,
           "revenue.total": 1,
           "spending.total": 1,
           "spending.debtInterest": 1,
@@ -48,8 +60,10 @@ export async function processSovereignRecoveryTurn(
     .toArray();
   const countriesExited: string[] = [];
   const ops: AnyBulkWriteOperation<FederalBudget>[] = [];
+  let countriesEvaluated = 0;
 
-  for (const budget of recovering) {
+  for (const budget of budgets) {
+    if (budget.sovereignCrisisState === "recovering") countriesEvaluated++;
     const inGoodStanding = isInGoodFiscalStanding({
       revenueTotal: budget.revenue?.total ?? 0,
       spendingTotal: budget.spending?.total ?? 0,
@@ -65,22 +79,34 @@ export async function processSovereignRecoveryTurn(
       recoveryGdpPenaltyTurnsRemaining: budget.recoveryGdpPenaltyTurnsRemaining ?? null,
     });
 
+    const creditRating = transition.exitedRecovery
+      ? capSovereignRecoveryRating(
+          "BBB",
+          { ...budget, sovereignCrisisState: "normal" },
+          currentTurn
+        )
+      : currentSovereignCreditRating(budget, currentTurn);
+    if (creditRating !== budget.creditRating || transition.exitedRecovery)
+      transition.set.creditRating = creditRating;
     if (Object.keys(transition.set).length === 0) continue;
 
-    if (!transition.exitedRecovery) {
-      const currentRating = budget.creditRating ?? "AAA";
-      const recoveryRating = capSovereignRecoveryRating(currentRating, budget);
-      if (currentRating !== recoveryRating) transition.set.creditRating = recoveryRating;
-    }
-
-    ops.push({ updateOne: { filter: { _id: budget._id }, update: { $set: transition.set } } });
+    ops.push({
+      updateOne: {
+        filter: {
+          _id: budget._id,
+          sovereignCrisisState: budget.sovereignCrisisState ?? { $exists: false },
+          lastDefaultTurn: budget.lastDefaultTurn ?? null,
+        },
+        update: { $set: transition.set },
+      },
+    });
 
     if (transition.exitedRecovery) {
       countriesExited.push(budget.countryId ?? String(budget._id));
     }
   }
 
-  const report = { countriesEvaluated: recovering.length, countriesExited };
+  const report = { countriesEvaluated, countriesExited };
   if (ops.length === 0) return report;
   if (beforeWrite) await beforeWrite;
   return withTurnValueSettlement(db, "sovereign-recovery", currentTurn, async (tx) => {

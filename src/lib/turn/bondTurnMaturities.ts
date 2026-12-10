@@ -629,7 +629,8 @@ export async function payMaturedBonds({
         db,
         bond,
         sovereignRepaymentLocal,
-        bankRepaymentLocal
+        bankRepaymentLocal,
+        turn
       );
       // Missing or concurrently removed budgets do not create phantom cash history.
       if (!settlement || settlement.amountLocal === 0) continue;

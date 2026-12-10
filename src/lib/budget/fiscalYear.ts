@@ -535,7 +535,8 @@ async function processFiscalYearWork(
           db,
           federalBudget,
           newGdpSmoothed,
-          couponBooks.get(countryId) ?? null
+          couponBooks.get(countryId) ?? null,
+          currentTurn
         );
         let federalSpending = backgroundOpening
           ? backgroundOpening.spending

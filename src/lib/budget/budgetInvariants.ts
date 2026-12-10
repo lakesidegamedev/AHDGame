@@ -142,6 +142,7 @@ export async function reconcileFederalBudgetInvariants(
               sovereignRiskAnchor: 1,
               sovereignCrisisState: 1,
               crisisChoice: 1,
+              lastDefaultTurn: 1,
               updatedAt: 1,
             },
           }
@@ -288,7 +289,9 @@ export async function reconcileFederalBudgetInvariants(
             sovereignRiskAnchor: budget.sovereignRiskAnchor,
             sovereignCrisisState: budget.sovereignCrisisState,
             crisisChoice: budget.crisisChoice,
-          }
+            lastDefaultTurn: budget.lastDefaultTurn,
+          },
+          turn
         );
         set["debt.interestRate"] = terms.interestRate;
         set.debtToGdpRatio = terms.debtToGdpRatio;
@@ -306,6 +309,7 @@ export async function reconcileFederalBudgetInvariants(
                 gdpSmoothed: budget.gdpSmoothed ?? { $exists: false },
                 sovereignCrisisState: budget.sovereignCrisisState ?? { $exists: false },
                 crisisChoice: budget.crisisChoice ?? null,
+                lastDefaultTurn: budget.lastDefaultTurn ?? null,
               };
         ops.push({ updateOne: { filter, update: { $set: set } } });
       }
