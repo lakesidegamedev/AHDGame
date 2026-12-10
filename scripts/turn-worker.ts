@@ -33,6 +33,7 @@
  * boring: set the variable on the worker first, confirm it is taking turns, then set
  * it on web.
  */
+import { configuredBuildCommit } from "@/lib/config/deployment";
 import { isCronWorkerProcess } from "@/lib/startupMode";
 import { markTurnWorkerProcess, TURN_WORKER_TICK_MS } from "@/lib/turn/turnWorkerHandoff";
 
@@ -60,7 +61,8 @@ async function main(): Promise<void> {
   // Unlike next start, this entry point does not run instrumentation.ts.
   // Initialize the same error and memory reporting before loading the cron
   // graph so failed worker boots and missed turns are observable.
-  process.env.SENTRY_RELEASE ||= process.env.RAILWAY_GIT_COMMIT_SHA || "unknown";
+  const build = configuredBuildCommit(process.env) || null;
+  process.env.SENTRY_RELEASE ||= build || "unknown";
   await import("../sentry.server.config");
   const { installCrashCapture } = await import("@/lib/observability/crashCapture");
   installCrashCapture();
@@ -92,7 +94,6 @@ async function main(): Promise<void> {
   const { closeOrphanedTurnRequest, recordTurnWorkerHeartbeat, runTurnRequestTick } =
     await import("@/lib/turn/turnWorkerHandoff");
   const startedAt = new Date();
-  const build = process.env.BUILD_GIT_COMMIT_SHA || process.env.RAILWAY_GIT_COMMIT_SHA || null;
   try {
     if (await closeOrphanedTurnRequest(await getHandoffDb())) {
       console.warn("[turn-worker] closed a turn request left open by a previous worker");

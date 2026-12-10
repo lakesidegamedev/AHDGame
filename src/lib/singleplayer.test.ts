@@ -37,6 +37,8 @@ describe("singleplayer safety", () => {
   });
 
   it.each([
+    ["AHD_DEPLOYMENT_ENVIRONMENT", { AHD_DEPLOYMENT_ENVIRONMENT: "production" }],
+    ["AHD_SERVICE_NAME", { AHD_SERVICE_NAME: "ahd-production" }],
     ["RAILWAY_ENVIRONMENT_NAME", { RAILWAY_ENVIRONMENT_NAME: "production" }],
     ["RAILWAY_SERVICE_NAME", { RAILWAY_SERVICE_NAME: "main-site" }],
     ["RAILWAY_PROJECT_ID", { RAILWAY_PROJECT_ID: "abc" }],

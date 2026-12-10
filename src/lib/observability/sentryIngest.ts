@@ -1,3 +1,5 @@
+import { deploymentEnvironment } from "../config/deployment";
+
 /**
  * Pure helpers describing where error events are sent. No env, clock or I/O:
  * callers pass the environment in, so every branch is unit-testable.
@@ -27,11 +29,26 @@ export interface SentryIngestStatus {
   problem: "missing-dsn" | "invalid-dsn" | "disabled-environment" | null;
 }
 
+export function sentryRuntimeEnvironment(env: IngestEnv): string | undefined {
+  return env.SENTRY_ENVIRONMENT || deploymentEnvironment(env) || env.NODE_ENV;
+}
+
+function sentryRuntimeEnabled(env: IngestEnv): boolean {
+  return (
+    env.SINGLEPLAYER !== "1" &&
+    Boolean(
+      deploymentEnvironment(env) ||
+      env.AHD_SERVICE_NAME ||
+      env.RAILWAY_SERVICE_NAME ||
+      env.NODE_ENV === "production"
+    )
+  );
+}
+
 /** Summarize server-side ingestion without exposing the DSN key. */
 export function describeSentryIngest(env: IngestEnv): SentryIngestStatus {
-  const railwayEnv = env.RAILWAY_ENVIRONMENT_NAME || env.RAILWAY_SERVICE_NAME;
   const dsn = env.SENTRY_DSN?.trim();
-  if (!railwayEnv) {
+  if (!sentryRuntimeEnabled(env)) {
     return { enabled: false, host: null, projectId: null, problem: "disabled-environment" };
   }
   if (!dsn) return { enabled: false, host: null, projectId: null, problem: "missing-dsn" };
