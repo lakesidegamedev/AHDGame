@@ -11,6 +11,7 @@ import { useState, useEffect, useCallback } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import type { InstitutionIdentity } from "@/lib/constants/institutionIdentity";
 import { useCurrency } from "@/contexts/CurrencyContext";
@@ -22,7 +23,6 @@ import { Button, Skeleton } from "@/components/ui";
 import BackButton from "@/components/BackButton";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { centralBankApiUrl } from "@/lib/urls";
-import { CREDIT_RATINGS } from "@/lib/db/types/centralBank";
 import {
   FOREX_ACTIVE_CURRENCIES,
   COUNTRY_CURRENCY_MAP,
@@ -47,8 +47,10 @@ import type { BankData } from "./components/centralBankTypes";
 import type { CentralBankMember } from "./components/CentralBankMembersTab";
 import type { AccountsSubTab } from "./components/CentralBankAccountsTab";
 import { CentralBankHeader } from "./components/CentralBankHeader";
-import { CB_TH, CentralBankFigure, CentralBankSection } from "./components/CentralBankSection";
-import { pillClass } from "@/components/ui/selectedState";
+import { CentralBankFigure, CentralBankSection } from "./components/CentralBankSection";
+import { CreditRatingScaleSection } from "./components/CreditRatingScaleSection";
+import { combinedSectionIdForTab, useCentralBankLayoutMode } from "./components/centralBankLayout";
+import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
 
 export type { CentralBankMember };
 
@@ -191,6 +193,13 @@ const CentralBankSupervisionTab = dynamic(
     })),
   { loading: TabFallback }
 );
+const CentralBankCombinedView = dynamic(
+  () =>
+    import("./components/CentralBankCombinedView").then((m) => ({
+      default: m.CentralBankCombinedView,
+    })),
+  { loading: TabFallback }
+);
 
 interface Props {
   countryId: CountryId;
@@ -200,6 +209,7 @@ interface Props {
 }
 
 export default function CentralBankClient({ countryId, apiBasePath, members, chrome }: Props) {
+  const t = useTranslations("centralBank");
   const bankApiBasePath = apiBasePath ?? centralBankApiUrl(countryId);
   const { showToast } = useToast();
   const {
@@ -218,6 +228,7 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
   const tabParam = searchParams.get("tab");
   const resolvedTab = resolveTabParam(tabParam);
   const activeTab: CentralBankTab = resolvedTab.tab;
+  const [layoutMode, setLayoutMode] = useCentralBankLayoutMode();
   const [selectedAccountsSubTab, setSelectedAccountsSubTab] = useState<AccountsSubTab>("savings");
   const accountsSubTab: AccountsSubTab =
     tabParam === "savings" || tabParam === "loc"
@@ -374,6 +385,14 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
   const regimeV2Enabled =
     data.inflationRegimeV2Enabled === true || data.consumerInflationExpectationsEnabled === true;
   const consumerExpectationsEnabled = data.consumerInflationExpectationsEnabled === true;
+  const isCombinedPolicyView =
+    layoutMode === "combined" && activeTab !== "accounts" && activeTab !== "admin";
+  const handleSelectCombined = () => {
+    setLayoutMode("combined");
+    if (activeTab === "accounts" || activeTab === "admin") {
+      setActiveTab("overview");
+    }
+  };
   const inflationRegimeHint = (() => {
     const targetText = `Target ${formatPercent(data.targetInflation ?? 2, 2)}`;
     if (!regimeV2Enabled) return targetText;
@@ -693,37 +712,47 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
 
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
         <div className="mb-8 flex flex-wrap items-center gap-1 border-b border-card-border pb-2">
-          <TabButton
-            active={activeTab === "overview"}
-            onClick={() => setActiveTab("overview")}
-            label="Overview"
-          />
-          {hasCommitteeTab && (
+          {layoutMode === "combined" ? (
             <TabButton
-              active={activeTab === "committee"}
-              onClick={() => setActiveTab("committee")}
-              label={committeeLabel}
+              active={isCombinedPolicyView}
+              onClick={() => setActiveTab("overview")}
+              label={t("layout.allTools")}
             />
+          ) : (
+            <>
+              <TabButton
+                active={activeTab === "overview"}
+                onClick={() => setActiveTab("overview")}
+                label="Overview"
+              />
+              {hasCommitteeTab && (
+                <TabButton
+                  active={activeTab === "committee"}
+                  onClick={() => setActiveTab("committee")}
+                  label={committeeLabel}
+                />
+              )}
+              {data.moneySupply && (
+                <TabButton
+                  active={activeTab === "money-supply"}
+                  onClick={() => setActiveTab("money-supply")}
+                  label="Money & liquidity"
+                />
+              )}
+              {hasFxOrBalance && (
+                <TabButton
+                  active={activeTab === "fx-balance"}
+                  onClick={() => setActiveTab("fx-balance")}
+                  label="FX & balance sheet"
+                />
+              )}
+              <TabButton
+                active={activeTab === "supervision"}
+                onClick={() => setActiveTab("supervision")}
+                label="Supervision"
+              />
+            </>
           )}
-          {data.moneySupply && (
-            <TabButton
-              active={activeTab === "money-supply"}
-              onClick={() => setActiveTab("money-supply")}
-              label="Money & liquidity"
-            />
-          )}
-          {hasFxOrBalance && (
-            <TabButton
-              active={activeTab === "fx-balance"}
-              onClick={() => setActiveTab("fx-balance")}
-              label="FX & balance sheet"
-            />
-          )}
-          <TabButton
-            active={activeTab === "supervision"}
-            onClick={() => setActiveTab("supervision")}
-            label="Supervision"
-          />
           {isForexActive && (
             <TabButton
               active={activeTab === "accounts"}
@@ -738,10 +767,59 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
               label="Admin"
             />
           )}
+          <div className="ml-auto flex items-center gap-2 pt-1 sm:pt-0">
+            <span className="text-body-sm text-muted">{t("layout.label")}</span>
+            <div
+              role="group"
+              aria-label={t("layout.ariaLabel")}
+              className={`${PILL_TRACK} h-8 shrink-0`}
+            >
+              <button
+                type="button"
+                aria-pressed={layoutMode === "separated"}
+                onClick={() => setLayoutMode("separated")}
+                className={`h-7 px-2.5 text-body-sm font-medium ${pillClass(layoutMode === "separated")}`}
+              >
+                {t("layout.separated")}
+              </button>
+              <button
+                type="button"
+                aria-pressed={layoutMode === "combined"}
+                onClick={handleSelectCombined}
+                className={`h-7 px-2.5 text-body-sm font-medium ${pillClass(layoutMode === "combined")}`}
+              >
+                {t("layout.combined")}
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
-      {activeTab === "committee" && hasCommitteeTab && (
+      {isCombinedPolicyView && (
+        <CentralBankCombinedView
+          countryId={countryId}
+          currency={COUNTRY_CURRENCY_MAP[countryId]}
+          bankApiBasePath={bankApiBasePath}
+          data={data}
+          executiveLabel={executiveLabel}
+          primeRate={primeRate}
+          inflation={inflation}
+          latestGdp={latestGdp}
+          isForexActive={isForexActive}
+          hasFxOrBalance={hasFxOrBalance}
+          hasCommitteeTab={hasCommitteeTab}
+          committeeLabel={committeeLabel}
+          isPolicyChair={isPolicyChair}
+          policyChairLocked={policyChairLocked}
+          canEditPolicyTools={canEditPolicyTools}
+          regimeV2Enabled={regimeV2Enabled}
+          consumerExpectationsEnabled={consumerExpectationsEnabled}
+          initialSectionId={combinedSectionIdForTab(tabParam)}
+          onChanged={fetchData}
+        />
+      )}
+
+      {!isCombinedPolicyView && activeTab === "committee" && hasCommitteeTab && (
         <div className="mx-auto max-w-7xl px-4 pb-16 sm:px-6">
           <div className="grid items-start gap-6 lg:grid-cols-12">
             <div className="min-w-0 lg:col-span-7">
@@ -762,7 +840,7 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
         </div>
       )}
 
-      {activeTab === "money-supply" && data.moneySupply && (
+      {!isCombinedPolicyView && activeTab === "money-supply" && data.moneySupply && (
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <CentralBankMoneySupplyTab
             countryId={countryId}
@@ -775,7 +853,7 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
         </div>
       )}
 
-      {activeTab === "fx-balance" && hasFxOrBalance && (
+      {!isCombinedPolicyView && activeTab === "fx-balance" && hasFxOrBalance && (
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <CentralBankFxBalanceTab
             countryId={countryId}
@@ -795,7 +873,7 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
         </div>
       )}
 
-      {activeTab === "supervision" && (
+      {!isCombinedPolicyView && activeTab === "supervision" && (
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <CentralBankSupervisionTab
             countryId={countryId}
@@ -823,7 +901,7 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
         </div>
       )}
 
-      {activeTab === "overview" && (
+      {!isCombinedPolicyView && activeTab === "overview" && (
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div className="grid min-w-0 gap-x-8 gap-y-8 lg:grid-cols-3">
             {/* Aside: governance leadership, direct rate control (non-committee), and nominations. */}
@@ -988,41 +1066,7 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
                 />
               </CentralBankSection>
 
-              <CentralBankSection
-                title="Credit rating scale"
-                meta="What a private borrower with each rating pays over the prime rate. Sovereign yields follow the debt-ratio ladder on the Budget page."
-              >
-                <div className="overflow-x-auto">
-                  <table className="w-full text-body">
-                    <thead>
-                      <tr>
-                        <th scope="col" className={CB_TH}>
-                          Rating
-                        </th>
-                        <th scope="col" className={`${CB_TH} text-right`}>
-                          Spread
-                        </th>
-                        <th scope="col" className={`${CB_TH} text-right`}>
-                          Effective rate
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {CREDIT_RATINGS.map((rating) => (
-                        <tr key={rating} className="border-b border-card-border/60 last:border-0">
-                          <td className="py-2 pr-4 font-semibold text-foreground">{rating}</td>
-                          <td className="py-2 pr-4 text-right font-mono tabular-nums text-muted">
-                            +{((data.rateScale[rating] ?? 0) - primeRate).toFixed(2)}%
-                          </td>
-                          <td className="py-2 pr-4 text-right font-mono font-semibold tabular-nums text-foreground">
-                            {(data.rateScale[rating] ?? 0).toFixed(2)}%
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </CentralBankSection>
+              <CreditRatingScaleSection rateScale={data.rateScale} primeRate={primeRate} />
 
               {!isFedChairCountry(countryId) && (
                 <LobbyingPanel

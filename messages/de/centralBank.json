@@ -12,6 +12,51 @@
       "holderUnknown": "Die Bank für dein Guthaben konnte nicht ermittelt werden",
       "centralRate": "Die Hälfte des Realzinses von {real}% (Leitzins {prime}% minus Inflation {inflation}%)",
       "centralRateWithBonus": "Die Hälfte des Realzinses von {real}% (Leitzins {prime}% minus Inflation {inflation}%) plus {bonus}% Zentralbankbonus"
+    },
+    "layout": {
+      "label": "Ansicht",
+      "ariaLabel": "Zentralbank-Ansicht",
+      "separated": "Getrennt",
+      "combined": "Kombiniert",
+      "allTools": "Alle Instrumente"
+    },
+    "combined": {
+      "jumpNavAria": "Zum Zentralbankbereich springen",
+      "jumpTo": "Springen zu:",
+      "jump": {
+        "policyCommittee": "Zinspolitik & {committee}",
+        "policyMandate": "Zinspolitik & Mandat",
+        "money": "Geldmenge & Liquidität",
+        "fx": "Devisen & Bilanz",
+        "supervision": "Bankenaufsicht",
+        "macro": "Makro & Inflation"
+      },
+      "sections": {
+        "policyCommitteeTitle": "Leitzins, {committee} & Mandat",
+        "policyMandateTitle": "Leitzins & Mandat",
+        "policyDescription": "Leitzins festlegen oder abstimmen, Inflationsziel und geldpolitischen Ausblick steuern sowie die Leitung prüfen.",
+        "moneyTitle": "Geldmenge & Liquidität",
+        "moneyDescription": "Offenmarktgeschäfte mit Anleihen (QE/QT), Übernacht-Reverse-Repo-Sterilisierung (ON RRP) und M1/M2-Zusammensetzung.",
+        "fxTitle": "Devisen & Bilanz",
+        "fxDescription": "Währungsregime, Wechselkurs-Interventionsbänder, Devisenreserven und Zentralbankbilanz.",
+        "supervisionTitle": "Bankenaufsicht & Fazilitäten",
+        "supervisionDescription": "Überwachung zugelassener Banken, Mindestreserve, ständige Fazilitäten (IORB, Diskontfenster, Reg Q) und Einlagensicherung.",
+        "macroTitle": "Makroausblick & Inflationstreiber",
+        "macroDescription": "Historische Trends, Prognose der Verbrauchererwartungen, einzelne VPI-Treiber und private Kreditaufschläge."
+      },
+      "mandateTitle": "Mandat & geldpolitischer Ausblick",
+      "mandateMeta": "Inflationsziel und offizieller geldpolitischer Kurs gegenüber den Märkten.",
+      "economicTrendsTitle": "Wirtschaftstrends",
+      "inflationDriversTitle": "Inflationstreiber",
+      "inflationDriversMetaV2": "Inflationsregime V2 aktiv: physische Engpässe, entankerte Erwartungen sowie geld- und wechselkurspolitische Effekte, abgestimmt auf den aktuellen VPI.",
+      "inflationDriversMeta": "Vorzeichenbehafteter Beitrag jedes erfassten Inflationskanals, abgestimmt auf den aktuellen VPI."
+    },
+    "creditRatingScale": {
+      "title": "Bonitätsskala",
+      "meta": "Aufschlag privater Kreditnehmer je Rating über dem Leitzins. Staatsanleiherenditen folgen der Schuldenstandsleiter auf der Haushaltsseite.",
+      "rating": "Rating",
+      "spread": "Aufschlag",
+      "effectiveRate": "Effektivzins"
     }
   }
 }

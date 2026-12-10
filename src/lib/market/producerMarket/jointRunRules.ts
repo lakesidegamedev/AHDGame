@@ -157,6 +157,9 @@ export function lineSlices(
         otherOperatingPaid: num(receipt.otherOperatingPaid) * costShare,
         otherOperatingArrears: num(receipt.otherOperatingArrears) * costShare,
         plannedRunShare: receipt.plannedRunShare,
+        ...(receipt.plannedUnits != null
+          ? { plannedUnits: num(receipt.plannedUnits) * line.unitShare }
+          : {}),
         ...(receipt.priorGlutTurns != null ? { priorGlutTurns: receipt.priorGlutTurns } : {}),
         ...(receipt.runCutBy ? { runCutBy: receipt.runCutBy } : {}),
         ...(carryIdleUpkeep && receipt.idleOperatingCost != null

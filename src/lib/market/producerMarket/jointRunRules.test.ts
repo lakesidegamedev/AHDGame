@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { jointRunShare, lineSlices, type JointReceipt, type LineSlice } from "./jointRunRules";
-import { demandPlanRunShare, LOW_USE_RUN_FLOOR, OUTPUT_GROW_STEP } from "./outputResponseRules";
+import {
+  demandPlanRunShare,
+  LOW_USE_RUN_FLOOR,
+  OUTPUT_GROW_STEP,
+  planRecoveryRunShare,
+} from "./outputResponseRules";
 
 const FLOOR = LOW_USE_RUN_FLOOR;
 const GROW = 1 + OUTPUT_GROW_STEP;
@@ -216,6 +221,49 @@ describe("jointRunShare", () => {
 
   it("returns the summed plan when there is no receipt", () => {
     expect(jointRunShare(1, null, null, linePlan)).toBe(1);
+  });
+
+  it("carries scaled plannedUnits into line slices for plan-scale normalization", () => {
+    const active = 10_000;
+    const plannedRunShare = 0.4;
+    const plannedUnits = active * plannedRunShare * 0.9; // 3,600 (0.90 output multiplier)
+    const first = plannedUnits * 0.44;
+    const second = plannedUnits - first;
+    const r: JointReceipt = {
+      activeUnits: active,
+      plannedRunShare,
+      plannedUnits,
+      producedUnits: plannedUnits,
+      offeredUnits: plannedUnits,
+      soldUnits: first * 0.95 + second,
+      revenue: first * 0.95 * 100 + second * 10,
+      inputsConsumed: plannedUnits * 5,
+      products: [
+        {
+          commodity: "construction_services",
+          book: "country:US",
+          producedUnits: first,
+          offeredUnits: first,
+          soldUnits: first * 0.95,
+          revenue: first * 0.95 * 100,
+        },
+        {
+          commodity: "building_materials",
+          book: "world",
+          producedUnits: second,
+          offeredUnits: second,
+          soldUnits: second,
+          revenue: second * 10,
+        },
+      ],
+    };
+    const slices = lineSlices(r, true)!;
+    const cs = slices.find((s) => s.commodity === "construction_services")!;
+    expect(cs.receipt.plannedUnits).toBeCloseTo(first, 10);
+    expect(planRecoveryRunShare(cs.receipt, { demandPlan: true, floor: FLOOR })).toBeCloseTo(
+      plannedRunShare * 0.95,
+      10
+    );
   });
 });
 

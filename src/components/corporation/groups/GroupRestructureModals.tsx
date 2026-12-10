@@ -1,7 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
 import {
-  OPERATING_SECTOR_TYPES,
   OPERATING_SECTOR_TYPE_LABELS,
   type OperatingSectorType,
 } from "@/lib/constants/corporationsClient";
@@ -10,9 +9,9 @@ import {
   checkGroupMergeCooldown,
   quoteGroupMerge,
   quoteGroupSectorTransfer,
-  quoteSubsidiaryFocusChange,
 } from "@/lib/corporations/subsidiaries/rules/restructuring";
 import { MergeBondPayoffPanel, type PayoffBondsFn } from "./MergeBondPayoffPanel";
+import { ChangeFocusModal } from "./ChangeFocusModal";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { formatPercent, formatScore } from "@/lib/ui/numbers";
 import type { GroupManagementView } from "./useGroupManagement";
@@ -213,6 +212,13 @@ function MergeCompaniesModal({
     if (t.isRoot) setTakePrivate(t.isPrivate);
   }
 
+  const fromBondCount =
+    fromCorp?.outstandingBondCount ?? ((fromCorp?.currentDebtAnchor ?? 0) > 0 ? 1 : 0);
+  const fromBondPayoff = fromCorp?.bondPayoffAnchor ?? fromCorp?.currentDebtAnchor ?? 0;
+  const fromImfBailout = fromCorp?.imfBailoutActive === true;
+  const hasOutstandingBonds = fromBondCount > 0 || fromBondPayoff > 0;
+  const bundledBondPayoffAnchor = hasOutstandingBonds && !fromImfBailout ? fromBondPayoff : 0;
+
   const quote = useMemo(() => {
     if (!fromCorp || !toCorp) return null;
     return quoteGroupMerge({
@@ -228,8 +234,9 @@ function MergeCompaniesModal({
       fromBankCurrency: fromCorp.bankCharter?.currency ?? null,
       toBankCurrency: toCorp.bankCharter?.currency ?? null,
       targetTurns,
+      fromBondPayoffAnchor: bundledBondPayoffAnchor,
     });
-  }, [fromCorp, toCorp, dealMode, takePrivate, targetTurns]);
+  }, [fromCorp, toCorp, dealMode, takePrivate, targetTurns, bundledBondPayoffAnchor]);
 
   if (!fromCorp || !toCorp || !quote) {
     return (
@@ -243,13 +250,17 @@ function MergeCompaniesModal({
   const effectivePrivate = quote.effectiveMode === "stock" ? false : takePrivate;
   const parentCash = data.parentCashAnchor ?? 0;
   const fromCash = fromCorp.liquidCapitalAnchor ?? 0;
-  const fromBondCount =
-    fromCorp.outstandingBondCount ?? ((fromCorp.currentDebtAnchor ?? 0) > 0 ? 1 : 0);
-  const fromBondPayoff = fromCorp.bondPayoffAnchor ?? fromCorp.currentDebtAnchor ?? 0;
-  const hasOutstandingBonds = fromBondCount > 0 || fromBondPayoff > 0;
   const fromImfDebt = fromCorp.imfDebtAnchor ?? 0;
-  const fromImfBailout = fromCorp.imfBailoutActive === true;
   const canAfford = parentCash >= quote.totalUpfrontAnchor;
+  const showShortfallBondPayoff =
+    hasOutstandingBonds && !fromImfBailout && !canAfford && fromCash > 0;
+  const activeTransition = (data.pendingTransitions ?? []).find(
+    (t) =>
+      t.fromCorpId === fromId ||
+      t.toCorpId === fromId ||
+      t.fromCorpId === toId ||
+      t.toCorpId === toId
+  );
   const primaryChoices = [...new Set([toCorp.primaryType, fromCorp.primaryType])];
   const secondaryChoices = [
     ...new Set(
@@ -275,23 +286,25 @@ function MergeCompaniesModal({
   const blocked =
     fromId === toId
       ? "Choose two different companies."
-      : hasOutstandingBonds
-        ? `Pay off ${fromCorp.name}'s outstanding bonds above before starting this merger.`
-        : fromImfDebt > 0
-          ? `${fromCorp.name} has an outstanding IMF facility (${formatAmount(fromImfDebt)}). Repay it before merging.`
-          : fromCash < 0
-            ? `${fromCorp.name} has negative cash (${formatAmount(fromCash)}). Clear the deficit before merging.`
-            : cooldown.blocked
-              ? cooldown.reason
-              : quote.currencyConflict
-                ? "Cannot combine active banks operating in different currencies."
-                : isSubToSub && name.trim().length < 2
-                  ? "Enter a name for the resulting corporation."
-                  : missingPublicTicker
-                    ? "Enter a 2 to 6 character ticker symbol to list a private surviving subsidiary publicly."
-                    : !canAfford
-                      ? `Parent needs ${formatAmount(quote.totalUpfrontAnchor)} cash.`
-                      : null;
+      : activeTransition
+        ? "One of these corporations already has a merger or sector transfer in progress."
+        : hasOutstandingBonds && fromImfBailout
+          ? `${fromCorp.name} is under IMF restructuring, so its bonds are managed by the IMF facility and cannot be paid off automatically.`
+          : fromImfDebt > 0
+            ? `${fromCorp.name} has an outstanding IMF facility (${formatAmount(fromImfDebt)}). Repay it before merging.`
+            : fromCash < 0
+              ? `${fromCorp.name} has negative cash (${formatAmount(fromCash)}). Clear the deficit before merging.`
+              : cooldown.blocked
+                ? cooldown.reason
+                : quote.currencyConflict
+                  ? "Cannot combine active banks operating in different currencies."
+                  : isSubToSub && name.trim().length < 2
+                    ? "Enter a name for the resulting corporation."
+                    : missingPublicTicker
+                      ? "Enter a 2 to 6 character ticker symbol to list a private surviving subsidiary publicly."
+                      : !canAfford
+                        ? `Parent needs ${formatAmount(quote.totalUpfrontAnchor)} cash.`
+                        : null;
 
   const combinedDeposits =
     (fromCorp.bankCharter?.totalDeposits ?? 0) + (toCorp.bankCharter?.totalDeposits ?? 0);
@@ -399,7 +412,7 @@ function MergeCompaniesModal({
         </label>
       </div>
 
-      {hasOutstandingBonds && (
+      {showShortfallBondPayoff && (
         <MergeBondPayoffPanel
           corpId={fromCorp.id}
           corpName={fromCorp.name}
@@ -777,10 +790,35 @@ function MergeCompaniesModal({
             </dd>
           </div>
         )}
+        {quote.bondPayoffAnchor > 0 && (
+          <div className="flex justify-between py-1.5 text-warning">
+            <dt>
+              Bond payoff ({fromBondCount} {fromBondCount === 1 ? "bond" : "bonds"} on{" "}
+              {fromCorp.name})
+            </dt>
+            <dd className="font-mono font-semibold tabular-nums">
+              {formatAmount(quote.bondPayoffAnchor)}
+            </dd>
+          </div>
+        )}
+        {hasOutstandingBonds && !fromImfBailout && quote.bondPayoffAnchor === 0 && (
+          <div className="flex justify-between py-1.5">
+            <dt className="text-muted">
+              Bond retirement ({fromBondCount} self-held {fromBondCount === 1 ? "bond" : "bonds"})
+            </dt>
+            <dd className="font-mono tabular-nums">{formatAmount(0)}</dd>
+          </div>
+        )}
         <div className="flex justify-between py-1.5 font-semibold">
           <dt>Total upfront (paid by parent)</dt>
           <dd className={`font-mono tabular-nums ${canAfford ? "" : "text-error"}`}>
             {formatAmount(quote.totalUpfrontAnchor)}
+          </dd>
+        </div>
+        <div className="flex justify-between gap-4 py-1.5">
+          <dt className="text-muted">Transfers on completion</dt>
+          <dd className="text-right text-muted">
+            Sectors, cash, assumable loans, and investment holdings
           </dd>
         </div>
         <div className="flex justify-between py-1.5">
@@ -1026,154 +1064,6 @@ function MoveSectorsModal({
             {busy ? "Starting..." : `Start transfer (${quote.turns}t)`}
           </button>
         </div>
-      </div>
-    </ModalShell>
-  );
-}
-
-function ChangeFocusModal({
-  data,
-  targetId,
-  busy,
-  onClose,
-  onSubmit,
-}: {
-  data: GroupManagementView;
-  targetId: string;
-  busy: boolean;
-  onClose: () => void;
-  onSubmit: RestructureFn;
-}) {
-  const { formatAmount } = useCurrency();
-  const corp = data.members.find((m) => m.id === targetId);
-  const [primaryType, setPrimaryType] = useState<OperatingSectorType>(
-    corp?.primaryType ?? "manufacturing"
-  );
-  const [secondaryType, setSecondaryType] = useState<OperatingSectorType | "">(
-    corp?.secondaryType ?? ""
-  );
-  const [localError, setLocalError] = useState("");
-
-  if (!corp) return null;
-
-  const quote = quoteSubsidiaryFocusChange({
-    currentPrimary: corp.primaryType,
-    currentSecondary: corp.secondaryType,
-    nextPrimary: primaryType,
-    nextSecondary: secondaryType || null,
-  });
-  const parentCash = data.parentCashAnchor ?? 0;
-  const pct = ownershipPctOf(corp);
-
-  const blocked =
-    !corp.isRoot && pct < 99.99
-      ? `${corp.name} must be 100% wholly owned to change specialization.`
-      : corp.focusCooldownLeft > 0
-        ? `Focus switch on cooldown (${corp.focusCooldownLeft}t remaining).`
-        : secondaryType && secondaryType === primaryType
-          ? "Primary and secondary focus must be different."
-          : !quote.primaryChanged && !quote.secondaryChanged
-            ? "Choose a different primary or secondary focus."
-            : parentCash < quote.feeAnchor
-              ? `Parent needs ${formatAmount(quote.feeAnchor)} cash.`
-              : null;
-
-  async function submit() {
-    if (blocked) return;
-    setLocalError("");
-    const res = await onSubmit(
-      {
-        action: "focus",
-        targetCorpId: corp!.id,
-        primaryType,
-        secondaryType: secondaryType || null,
-      },
-      data.rootId
-    );
-    if (res.ok) onClose();
-    else setLocalError(res.error);
-  }
-
-  return (
-    <ModalShell
-      title={`Change specialization · ${corp.name}`}
-      maxWidth="max-w-md"
-      onClose={onClose}
-    >
-      <div className="space-y-3 text-body-sm">
-        <label className="block space-y-1">
-          <span className="font-semibold uppercase tracking-[0.08em] text-muted">
-            Primary focus (+5 pts margin)
-          </span>
-          <select
-            className={INPUT}
-            value={primaryType}
-            onChange={(e) => setPrimaryType(e.target.value as OperatingSectorType)}
-          >
-            {OPERATING_SECTOR_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {OPERATING_SECTOR_TYPE_LABELS[t] ?? t}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="block space-y-1">
-          <span className="font-semibold uppercase tracking-[0.08em] text-muted">
-            Secondary focus (+2.5 pts · optional)
-          </span>
-          <select
-            className={INPUT}
-            value={secondaryType}
-            onChange={(e) => setSecondaryType(e.target.value as OperatingSectorType | "")}
-          >
-            <option value="">None</option>
-            {OPERATING_SECTOR_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {OPERATING_SECTOR_TYPE_LABELS[t] ?? t}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-
-      <dl className="divide-y divide-card-border/60 border-t border-card-border pt-2 text-body-sm">
-        <div className="flex justify-between py-1.5">
-          <dt className="text-muted">Fee (80% financial services / 20% filing)</dt>
-          <dd className="font-mono font-semibold tabular-nums">{formatAmount(quote.feeAnchor)}</dd>
-        </div>
-        <div className="flex justify-between py-1.5">
-          <dt className="text-muted">Penalty &amp; cooldown</dt>
-          <dd className="font-mono tabular-nums text-warning">
-            {quote.marginPenaltyPts} pts ({quote.penaltyTurns}t) · {quote.cooldownTurns}t cooldown
-          </dd>
-        </div>
-      </dl>
-
-      {quote.primaryChanged && (
-        <p className="text-body-sm text-warning">
-          Changing primary focus resets industry-specific tech unlocks from{" "}
-          {OPERATING_SECTOR_TYPE_LABELS[corp.primaryType] ?? corp.primaryType}.
-        </p>
-      )}
-
-      {(blocked || localError) && (
-        <p role="alert" className="text-body-sm text-error">
-          {localError || blocked}
-        </p>
-      )}
-
-      <div className="flex justify-end gap-2 pt-1">
-        <button type="button" onClick={onClose} className={BTN_SECONDARY}>
-          Cancel
-        </button>
-        <button
-          type="button"
-          disabled={busy || Boolean(blocked)}
-          onClick={submit}
-          className={BTN_PRIMARY}
-        >
-          {busy ? "Saving..." : "Apply change"}
-        </button>
       </div>
     </ModalShell>
   );

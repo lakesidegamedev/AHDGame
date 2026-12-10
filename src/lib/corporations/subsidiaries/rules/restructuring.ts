@@ -83,6 +83,8 @@ export interface GroupMergeQuoteInput {
   toBankCurrency?: string | null;
   /** Optional shortened integration duration (clamped to [GROUP_MERGE_MIN_TURNS, baseTurns]). */
   targetTurns?: number | null;
+  /** Net external face value of the absorbed subsidiary's bonds rolled into parent upfront cost. */
+  fromBondPayoffAnchor?: number | null;
 }
 
 export interface GroupMergeQuote {
@@ -108,6 +110,7 @@ export interface GroupMergeQuote {
   toBuyoutAnchor: number;
   cashBuyoutTotalAnchor: number;
   buyoutCostAnchor: number;
+  bondPayoffAnchor: number;
   totalUpfrontAnchor: number;
   resultingOwnershipPct: number;
   marginPenaltyPts: number;
@@ -242,7 +245,14 @@ export function quoteGroupMerge(input: GroupMergeQuoteInput): GroupMergeQuote {
       : 0;
   const cashBuyoutTotalAnchor = fromBuyoutAnchor + toBuyoutAnchor;
   const buyoutCostAnchor = effectiveMode === "cash" ? cashBuyoutTotalAnchor : 0;
-  const totalUpfrontAnchor = integrationFeeAnchor + speedupFeeAnchor + buyoutCostAnchor;
+  const bondPayoffAnchor =
+    input.fromBondPayoffAnchor != null &&
+    Number.isFinite(input.fromBondPayoffAnchor) &&
+    input.fromBondPayoffAnchor > 0
+      ? Math.round(input.fromBondPayoffAnchor)
+      : 0;
+  const totalUpfrontAnchor =
+    integrationFeeAnchor + speedupFeeAnchor + buyoutCostAnchor + bondPayoffAnchor;
   const resultingOwnershipPct =
     effectiveMode === "stock" ? Math.round(stockParentPct * 100) / 100 : 100;
 
@@ -269,6 +279,7 @@ export function quoteGroupMerge(input: GroupMergeQuoteInput): GroupMergeQuote {
     toBuyoutAnchor,
     cashBuyoutTotalAnchor,
     buyoutCostAnchor,
+    bondPayoffAnchor,
     totalUpfrontAnchor,
     resultingOwnershipPct,
     marginPenaltyPts: GROUP_MERGE_MARGIN_PENALTY,

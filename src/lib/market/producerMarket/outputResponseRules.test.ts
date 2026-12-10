@@ -621,3 +621,94 @@ describe("floor recovery in a slightly oversupplied market", () => {
     ).toBe(LOW_USE_RUN_FLOOR);
   });
 });
+
+describe("plan-scale normalization across output multipliers", () => {
+  it("prevents sub-1.0 multiplier plants from shrinking past their actual sell-through", () => {
+    // Active capacity 10,000 with 0.90 output multiplier at 50% run => 4,500 made, 98% sold.
+    const subOne = receipt({
+      activeUnits: 10_000,
+      plannedRunShare: 0.5,
+      plannedUnits: 4_500,
+      producedUnits: 4_500,
+      offeredUnits: 4_500,
+      soldUnits: 4_410,
+      revenue: 4_410 * 100,
+      inputsConsumed: 4_500 * 20,
+    });
+    expect(planBaseRunShare(subOne, LOW_USE_RUN_FLOOR)).toBeCloseTo(0.5, 10);
+    // Sold 98% of a 50% run -> next plan stays at 49%, not 44.1% (sold / active).
+    expect(
+      planRecoveryRunShare(subOne, { demandPlan: true, floor: LOW_USE_RUN_FLOOR })
+    ).toBeCloseTo(0.49, 10);
+    expect(demandPlanRunShare(subOne, LOW_USE_RUN_FLOOR)).toBeCloseTo((4_410 - 90) / 9_000, 10);
+  });
+
+  it("throttles above-1.0 overdrive plants proportionally when they leave output unsold", () => {
+    // Active capacity 10,000 with 1.30 overdrive multiplier at 100% run => 13,000 made, 80% sold.
+    const overdrive = receipt({
+      activeUnits: 10_000,
+      plannedRunShare: 1,
+      plannedUnits: 13_000,
+      producedUnits: 13_000,
+      offeredUnits: 13_000,
+      soldUnits: 10_400,
+      revenue: 10_400 * 100,
+      inputsConsumed: 13_000 * 20,
+    });
+    expect(
+      planRecoveryRunShare(overdrive, { demandPlan: true, floor: LOW_USE_RUN_FLOOR })
+    ).toBeCloseTo(0.8, 10);
+    // At 50% run, planBaseRunShare stays 0.5 rather than inflating to 0.65 (produced / active).
+    const halfOverdrive = receipt({
+      activeUnits: 10_000,
+      plannedRunShare: 0.5,
+      plannedUnits: 6_500,
+      producedUnits: 6_500,
+      offeredUnits: 6_500,
+      soldUnits: 6_500,
+      revenue: 6_500 * 100,
+      inputsConsumed: 6_500 * 20,
+    });
+    expect(planBaseRunShare(halfOverdrive, LOW_USE_RUN_FLOOR)).toBeCloseTo(0.5, 10);
+  });
+
+  it("gives equal next run shares to low- and high-multiplier plants with identical sell-through", () => {
+    const atMult = (mult: number) => {
+      const made = 10_000 * 0.6 * mult;
+      const sold = made * 0.95;
+      return planRecoveryRunShare(
+        receipt({
+          activeUnits: 10_000,
+          plannedRunShare: 0.6,
+          plannedUnits: made,
+          producedUnits: made,
+          offeredUnits: made,
+          soldUnits: sold,
+          revenue: sold * 100,
+          inputsConsumed: made * 20,
+        }),
+        { demandPlan: true, floor: LOW_USE_RUN_FLOOR }
+      );
+    };
+    expect(atMult(0.85)).toBeCloseTo(atMult(1.3), 10);
+    expect(atMult(0.85)).toBeCloseTo(0.6 * 0.95, 10);
+  });
+
+  it("preserves full-run scale when inputs cut production below plannedUnits", () => {
+    // 0.90 multiplier at 50% run planned 4,500 units, inputs cut to 2,250, sold 90% (2,025).
+    const inputCut = receipt({
+      activeUnits: 10_000,
+      plannedRunShare: 0.5,
+      plannedUnits: 4_500,
+      producedUnits: 2_250,
+      offeredUnits: 2_250,
+      soldUnits: 2_025,
+      revenue: 2_025 * 100,
+      inputsConsumed: 2_250 * 20,
+      runCutBy: ["inputs"],
+    });
+    expect(
+      planRecoveryRunShare(inputCut, { demandPlan: true, floor: LOW_USE_RUN_FLOOR })
+    ).toBeCloseTo((0.5 * 9_000 * 0.9 - 225) / 9_000, 10);
+  });
+});
