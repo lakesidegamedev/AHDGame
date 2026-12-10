@@ -281,7 +281,7 @@ describe("corporation turn golden capture", () => {
       if (op.updateOne.update.$set) delete op.updateOne.update.$set.corporateTaxAssessment;
     }
     expect(captureTurn(result as Parameters<typeof captureTurn>[0]).sha256).toBe(
-      "2b273fd84c1f1660dc80f6cf003d528aa2d720331c62cc94cf1c22f00fa30af6"
+      "427e0d5c3576b9b5a28e1e7a87b542e1dc7c35ca75efe2abdc53a89fe2471a5b"
     );
   });
 
