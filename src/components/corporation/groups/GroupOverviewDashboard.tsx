@@ -58,12 +58,14 @@ export function GroupOverviewDashboard({
   busy = false,
   onOpenModal,
   onFormalize,
+  onWithdrawSale,
 }: {
   data: GroupManagementView;
   sheet: GroupBalanceSheet | null;
   busy?: boolean;
   onOpenModal?: (modal: RestructureModalState) => void;
   onFormalize?: (targetCorpId: string) => void;
+  onWithdrawSale?: (offerId: string) => void;
 }) {
   const t = useTranslations("corporations.group");
   const { formatAmount } = useCurrency();
@@ -150,8 +152,12 @@ export function GroupOverviewDashboard({
   ];
 
   const transitions = data.pendingTransitions ?? [];
+  const pendingSales = data.pendingSubsidiarySales ?? [];
   const inTransitSectorIds = new Set(
     transitions.flatMap((tr) => (tr.kind === "transfer" ? tr.sectorIds : []))
+  );
+  const activeTransitionCorpIds = new Set(
+    transitions.flatMap((tr) => [tr.fromCorpId, tr.toCorpId])
   );
 
   return (
@@ -239,6 +245,29 @@ export function GroupOverviewDashboard({
               </NoticeStrip>
             );
           })}
+        </div>
+      )}
+
+      {pendingSales.length > 0 && (
+        <div className="space-y-2">
+          {pendingSales.map((sale) => (
+            <NoticeStrip key={sale.offerId} tone="info" tag="SALE OFFER">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  Selling <strong>{sale.targetName}</strong> to <strong>{sale.acquirerName}</strong>{" "}
+                  for <strong className="font-mono">{formatAmount(sale.priceAnchor)}</strong>{" "}
+                  <span className="text-muted">
+                    (expires turn {sale.expiresAtTurn}; buyer chooses subsidiary or merge)
+                  </span>
+                </span>
+                {onWithdrawSale && (
+                  <SmallButton disabled={busy} onClick={() => onWithdrawSale(sale.offerId)}>
+                    Withdraw
+                  </SmallButton>
+                )}
+              </div>
+            </NoticeStrip>
+          ))}
         </div>
       )}
 
@@ -544,6 +573,14 @@ export function GroupOverviewDashboard({
                               >
                                 Merge
                               </SmallButton>
+                              {!unformalized && (
+                                <SmallButton
+                                  disabled={busy || activeTransitionCorpIds.has(m.id)}
+                                  onClick={() => onOpenModal({ kind: "sell", targetId: m.id })}
+                                >
+                                  Sell
+                                </SmallButton>
+                              )}
                             </>
                           )}
                           <Link

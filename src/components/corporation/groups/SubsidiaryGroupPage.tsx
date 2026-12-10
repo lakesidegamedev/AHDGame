@@ -83,6 +83,26 @@ export function SubsidiaryGroupPage({ corpId }: { corpId: string }) {
   const unformalizedCount = data.members.filter(
     (m) => !m.isRoot && m.isFormalized === false
   ).length;
+  const formalizedSubCount = data.members.filter(
+    (m) => !m.isRoot && m.isFormalized !== false
+  ).length;
+
+  async function withdrawSale(offerId: string) {
+    if (!data) return;
+    setSheetError("");
+    try {
+      const res = await fetch(`/api/corporations/${data.rootId}/deals`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "withdraw", offerId }),
+      });
+      const payload = await res.json();
+      if (!res.ok) throw new Error(payload.error || "Unable to withdraw subsidiary sale offer.");
+      await refresh();
+    } catch (e) {
+      setSheetError(e instanceof Error ? e.message : "Unable to withdraw subsidiary sale offer.");
+    }
+  }
 
   async function uploadLogo(file: File | undefined) {
     if (!file || !data) return;
@@ -161,6 +181,11 @@ export function SubsidiaryGroupPage({ corpId }: { corpId: string }) {
                   <SmallButton onClick={() => setModal({ kind: "transfer", fromId: data.rootId })}>
                     Move sectors
                   </SmallButton>
+                  {formalizedSubCount > 0 && (
+                    <SmallButton onClick={() => setModal({ kind: "sell" })}>
+                      Sell subsidiary
+                    </SmallButton>
+                  )}
                 </>
               )}
               <button
@@ -275,6 +300,7 @@ export function SubsidiaryGroupPage({ corpId }: { corpId: string }) {
                     }
                   : undefined
               }
+              onWithdrawSale={data.canManage ? (offerId) => void withdrawSale(offerId) : undefined}
             />
 
             <details className="rounded-[var(--corp-rad,6px)] border border-card-border bg-card px-4 py-3">
@@ -303,6 +329,7 @@ export function SubsidiaryGroupPage({ corpId }: { corpId: string }) {
             busy={busy}
             onClose={() => setModal(null)}
             onSubmit={restructure}
+            onRefresh={refresh}
           />
         )}
       </main>

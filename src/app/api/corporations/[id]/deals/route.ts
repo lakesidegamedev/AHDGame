@@ -22,6 +22,12 @@ import {
   resolveAcquisitionOfferStatus,
   listDealsForCorp,
 } from "@/lib/corporations/commands/acquisitions/acquisitionOffers";
+import {
+  proposeSubsidiarySaleOffer,
+  quoteSubsidiarySaleFloor,
+} from "@/lib/corporations/commands/acquisitions/subsidiarySaleOffer";
+import { isSellerInitiatedOffer } from "@/lib/corporations/commands/acquisitions/rules/subsidiarySale";
+import { createNotification } from "@/lib/notifications";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { acquisitionOffersCollection } from "@/lib/db/repositories/acquisitionOffers";
 
@@ -32,14 +38,15 @@ interface RouteParams {
 const dealsBodySchema = z.object({
   action: z.string().optional(),
   targetCorporationId: z.string().optional(),
+  buyerCorporationId: z.string().optional(),
   priceAnchor: z.number().optional(),
-  /** Absent means merge (the original behavior). */
+  /** Buyer-initiated offers default to merge; buyer chooses on accept for subsidiary sales. */
   outcome: z.enum(["merge", "subsidiary"]).optional(),
   offerId: z.string().optional(),
 });
 
-/** GET — pending incoming/outgoing acquisition offers for a corp the viewer runs. */
-export async function GET(_request: Request, { params }: RouteParams) {
+/** GET — pending incoming/outgoing deals for a corp, or a subsidiary sale price-floor quote. */
+export async function GET(request: Request, { params }: RouteParams) {
   try {
     const auth = await requireBasicAuth();
     if (!auth.ok) return auth.response;
@@ -50,6 +57,27 @@ export async function GET(_request: Request, { params }: RouteParams) {
     if (!resolved.ok) return resolved.response;
     const ceoCheck = requireCeo(resolved.corporation, auth.user);
     if (ceoCheck) return ceoCheck;
+
+    const quoteTargetParam = new URL(request.url).searchParams.get("quoteTarget");
+    if (quoteTargetParam) {
+      const targetQuery = corporationQueryFromParamId(quoteTargetParam);
+      if (!targetQuery) return errorResponse(400, "Invalid subsidiary corporation");
+      const targetRef = await corporationsCollection(db).findOne(targetQuery, {
+        projection: { _id: 1 },
+      });
+      if (!targetRef) return errorResponse(404, "Subsidiary corporation not found");
+      const quote = await quoteSubsidiarySaleFloor(db, {
+        sellerId: resolved.corporation._id,
+        targetId: targetRef._id,
+      });
+      if (!quote.ok) return errorResponse(quote.status, quote.error);
+      return NextResponse.json({
+        targetId: quote.targetId,
+        targetName: quote.targetName,
+        valuationAnchor: quote.valuationAnchor,
+        minimumPriceAnchor: quote.minimumPriceAnchor,
+      });
+    }
 
     const deals = await listDealsForCorp(db, resolved.corporation._id);
     return NextResponse.json({ enabled: true, ...deals });
@@ -123,31 +151,103 @@ export async function POST(request: Request, { params }: RouteParams) {
       return NextResponse.json({ ok: true, offerId: result.offerId.toString() });
     }
 
+    if (body.action === "sell_subsidiary") {
+      const targetQuery = corporationQueryFromParamId(body.targetCorporationId ?? "");
+      if (!targetQuery) return errorResponse(400, "Invalid subsidiary corporation");
+      const buyerQuery = corporationQueryFromParamId(body.buyerCorporationId ?? "");
+      if (!buyerQuery) return errorResponse(400, "Invalid buyer corporation");
+      const [target, buyer] = await Promise.all([
+        corporationsCollection(db).findOne(targetQuery, { projection: { _id: 1 } }),
+        corporationsCollection(db).findOne(buyerQuery, { projection: { _id: 1 } }),
+      ]);
+      if (!target) return errorResponse(404, "Subsidiary corporation not found");
+      if (!buyer) return errorResponse(404, "Buyer corporation not found");
+
+      const result = await proposeSubsidiarySaleOffer(db, {
+        seller: myCorp,
+        targetId: target._id,
+        buyerId: buyer._id,
+        priceAnchor: Number(body.priceAnchor),
+        proposerCharacterId: myCorp.ceoId,
+        proposerUserId: auth.user.userId ? new ObjectId(auth.user.userId) : undefined,
+        currentTurn,
+      });
+      if (!result.ok) return errorResponse(result.status, result.error);
+      return NextResponse.json({
+        ok: true,
+        offerId: result.offerId.toString(),
+        targetValuationAnchor: result.targetValuationAnchor,
+        targetName: result.targetName,
+        buyerName: result.buyerName,
+      });
+    }
+
     if (body.action === "accept" || body.action === "reject" || body.action === "withdraw") {
       if (!body.offerId || !ObjectId.isValid(body.offerId))
         return errorResponse(400, "Invalid offer id");
-      const offer = await acquisitionOffersCollection(db).findOne({
+      const offer = await acquisitionOffersCollection<AcquisitionOffer>(db).findOne({
         _id: new ObjectId(body.offerId),
       });
       if (!offer) return errorResponse(404, "Offer not found");
+      const sellerInitiated = isSellerInitiatedOffer(offer);
 
       if (body.action === "withdraw") {
-        if (!offer.acquirerCorporationId.equals(myCorp._id))
-          return errorResponse(403, "Only the offering corporation can withdraw");
+        const canWithdraw = sellerInitiated
+          ? Boolean(offer.sellerCorporationId?.equals(myCorp._id))
+          : offer.acquirerCorporationId.equals(myCorp._id);
+        if (!canWithdraw) return errorResponse(403, "Only the offering corporation can withdraw");
         const r = await resolveAcquisitionOfferStatus(db, offer, "withdrawn", currentTurn);
         return r.ok ? NextResponse.json({ ok: true }) : errorResponse(r.status, r.error);
       }
 
-      // accept / reject must be done by the TARGET's CEO
-      if (!offer.targetCorporationId.equals(myCorp._id))
-        return errorResponse(403, "Only the target corporation can respond");
+      // Buyer decides seller-initiated subsidiary sales; target decides buyer-initiated offers.
+      const canRespond = sellerInitiated
+        ? offer.acquirerCorporationId.equals(myCorp._id)
+        : offer.targetCorporationId.equals(myCorp._id);
+      if (!canRespond)
+        return errorResponse(
+          403,
+          sellerInitiated
+            ? "Only the buyer corporation can respond to this subsidiary sale offer"
+            : "Only the target corporation can respond"
+        );
 
       if (body.action === "reject") {
         const r = await resolveAcquisitionOfferStatus(db, offer, "rejected", currentTurn);
-        return r.ok ? NextResponse.json({ ok: true }) : errorResponse(r.status, r.error);
+        if (!r.ok) return errorResponse(r.status, r.error);
+        if (sellerInitiated && offer.sellerCorporationId) {
+          const [sellerDoc, targetDoc] = await Promise.all([
+            corporationsCollection(db).findOne(
+              { _id: offer.sellerCorporationId },
+              { projection: { userId: 1 } }
+            ),
+            corporationsCollection(db).findOne(
+              { _id: offer.targetCorporationId },
+              { projection: { name: 1 } }
+            ),
+          ]);
+          if (sellerDoc?.userId) {
+            void createNotification({
+              userId: sellerDoc.userId,
+              type: "corp_vote_opened",
+              title: "Subsidiary sale offer declined",
+              message: `${myCorp.name} declined your offer to sell ${targetDoc?.name ?? "your subsidiary"}.`,
+              metadata: {
+                acquisitionOfferId: offer._id.toHexString(),
+                corporationId: offer.sellerCorporationId.toHexString(),
+                targetCorporationId: offer.targetCorporationId.toHexString(),
+              },
+            });
+          }
+        }
+        return NextResponse.json({ ok: true });
       }
 
-      const r = await acceptAcquisitionOffer(db, { offer, currentTurn });
+      const r = await acceptAcquisitionOffer(db, {
+        offer,
+        currentTurn,
+        ...(sellerInitiated && body.outcome ? { outcome: body.outcome } : {}),
+      });
       if (!r.ok) return errorResponse(r.status, r.error);
       return NextResponse.json({
         ok: true,

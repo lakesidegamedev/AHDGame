@@ -123,4 +123,65 @@ describe("DealsTab", () => {
     expect(within(preview).getByText("Short by")).toBeTruthy();
     expect(within(preview).getByText("A1000 GBP")).toBeTruthy();
   });
+
+  it("lets buyer choose subsidiary or merge on incoming subsidiary sale offers", async () => {
+    vi.stubGlobal(
+      "confirm",
+      vi.fn(() => true)
+    );
+    deals.incoming = [
+      offer({
+        offerId: "sale-1",
+        initiatedBy: "seller",
+        sellerCorporationId: "parent-1",
+        sellerName: "Parent Holdings",
+        targetCorporationId: "sub-1",
+        targetName: "Sub Energy",
+        acquirerCorporationId: "c1",
+        acquirerName: "Buyer Corp",
+        priceAnchor: 2_000,
+        targetValuationAnchor: 1_800,
+        outcome: undefined,
+      }),
+    ];
+    deals.outgoing = [
+      offer({
+        offerId: "sale-out-1",
+        initiatedBy: "seller",
+        sellerCorporationId: "c1",
+        sellerName: "Buyer Corp",
+        targetCorporationId: "sub-2",
+        targetName: "Other Sub",
+        acquirerCorporationId: "buyer-2",
+        acquirerName: "Rival Corp",
+        priceAnchor: 3_000,
+        targetValuationAnchor: 2_500,
+        outcome: undefined,
+      }),
+    ];
+
+    const { container } = show();
+    expect(await screen.findByText("Subsidiary sale offers received")).toBeTruthy();
+    expect(screen.getByText("Parent Holdings")).toBeTruthy();
+    expect(screen.getByText("Other Sub (sell to Rival Corp)")).toBeTruthy();
+    expect(screen.getByText("Buyer chooses")).toBeTruthy();
+    expect(container.textContent).not.toContain("₳");
+
+    const modeSelect = screen.getByLabelText<HTMLSelectElement>("Acquire Sub Energy as");
+    expect(modeSelect.value).toBe("subsidiary");
+    fireEvent.change(modeSelect, { target: { value: "merge" } });
+
+    const saleRow = screen.getByText("Parent Holdings").closest("tr")!;
+    fireEvent.click(within(saleRow).getByRole("button", { name: "Accept" }));
+
+    await waitFor(() => {
+      const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
+      expect(post).toBeTruthy();
+      expect(JSON.parse(post![1].body as string)).toEqual({
+        action: "accept",
+        offerId: "sale-1",
+        outcome: "merge",
+      });
+    });
+  });
 });

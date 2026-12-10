@@ -33,6 +33,7 @@ import {
 } from "../subsidiaries/rules/restructuring";
 import { TYPE_SWITCH_PENALTY_TURNS } from "@/lib/constants/corporationsTables";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { listPendingSubsidiarySalesForParent } from "../commands/acquisitions/acquisitionOffers";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -184,7 +185,7 @@ export async function groupManagementView(
       (c) => ctx.parent || (!requireCeo(c, actor) && c.ceoType !== "npp" && !c.countryOwnerId)
     )
     .map((c) => c._id);
-  const [history, debtByCorp, memberSectors, fxRates] = await Promise.all([
+  const [history, debtByCorp, memberSectors, fxRates, pendingSubsidiarySales] = await Promise.all([
     privateIds.length
       ? corporationHistoryCollection(db)
           .find(
@@ -229,6 +230,7 @@ export async function groupManagementView(
       )
       .toArray(),
     loadValuationFxRates(db),
+    ctx.parent ? listPendingSubsidiarySalesForParent(db, ctx.root._id, ctx.turn) : [],
   ]);
   const sectorsByCorpId = new Map<string, CorporateSector[]>();
   for (const s of memberSectors) {
@@ -304,8 +306,11 @@ export async function groupManagementView(
     currentTurn: ctx.turn,
     canManage: ctx.parent,
     parentCashAnchor: ctx.parent ? Math.round(parentCashAnchor) : null,
+    parentCurrencyCode: ctx.parent ? (ctx.root.liquidCurrencyCode ?? null) : null,
+    parentCountryId: ctx.parent ? (ctx.root.countryId ?? null) : null,
     managementOverheadPp: ctx.root.managementOverheadPp ?? 0,
     spinOffCooldownLeft: spinOffCooldownTurnsRemaining(ctx.root.lastSpinOffTurn, ctx.turn),
+    pendingSubsidiarySales: ctx.parent ? pendingSubsidiarySales : [],
     pendingTransitions: ctx.parent
       ? (ctx.root.pendingGroupTransitions ?? []).map((t) => ({
           ...t,
@@ -348,6 +353,14 @@ export async function groupManagementView(
         c.typeSwitchCooldownUntilTurn != null
           ? Math.max(0, c.typeSwitchCooldownUntilTurn - ctx.turn)
           : 0;
+      const parentEquityShares = (c.shareholders ?? [])
+        .filter((h) => h.corporationId?.equals(ctx.root._id) && h.shares > 0)
+        .reduce((sum, h) => sum + h.shares, 0);
+      const parentEquityPct = c._id.equals(ctx.root._id)
+        ? 100
+        : (c.totalShares ?? 0) > 0
+          ? Math.min(100, (parentEquityShares / c.totalShares) * 100)
+          : 0;
       return {
         id: c._id.toString(),
         pathId: String(c.sequentialId ?? c._id),
@@ -360,6 +373,7 @@ export async function groupManagementView(
         isFormalized: c.subsidiaryFormalizedAtTurn != null,
         brandColor: c.brandColor ?? null,
         parentControl: ctx.parentControlByCorpId.get(c._id.toString()) ?? null,
+        parentEquityPct,
         logoUrl: c.logoUrl,
         liquidCapitalAnchor: privateAccess ? Math.round(cashAnchor) : null,
         marketCapAnchor: Math.round(mcapAnchor),

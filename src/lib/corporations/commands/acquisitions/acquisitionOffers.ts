@@ -1,5 +1,5 @@
 import { controllerTransferBarrierError } from "./controllerTransferBarrier";
-import { referenceValuation, type ReferenceValuation } from "./referenceValuation";
+import { referenceValuation } from "./referenceValuation";
 export {
   referenceValuation,
   referenceValuationAnchor,
@@ -9,6 +9,7 @@ import { ObjectId, type Db } from "mongodb";
 import type { Corporation } from "@/lib/db/types/corporation";
 import type {
   AcquisitionOffer,
+  AcquisitionOfferInitiator,
   AcquisitionOfferStatus,
   AcquisitionOutcome,
 } from "@/lib/db/types/acquisitionOffer";
@@ -21,12 +22,16 @@ export { resolveAcquisitionOfferStatus } from "./resolveAcquisitionOfferStatus";
 import { acquisitionsBarredByDivestiture } from "@/lib/corporations/mergerReview/gate";
 import { checkSubsidiaryAcquisition } from "./subsidiaryOutcome";
 import { acquisitionOutcomeOf } from "./rules/subsidiaryOutcome";
+import { isSellerInitiatedOffer, resolveBuyerSaleOutcome } from "./rules/subsidiarySale";
+import { checkSubsidiarySaleEligibility } from "./subsidiarySaleOffer";
 import {
-  acquisitionBlockedAsNewThisTurn,
+  ACQUISITION_OFFER_DURATION_TURNS,
   isNppAutoResolvableTarget,
   meetsNppAcquisitionThreshold,
   nppAcquisitionMinimumPrice,
+  playerTargetDealError,
 } from "./rules";
+export { ACQUISITION_OFFER_DURATION_TURNS, playerTargetDealError } from "./rules";
 import { getGameStateCollection } from "@/lib/db/collections/gameState";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { acquisitionOffersCollection } from "@/lib/db/repositories/acquisitionOffers";
@@ -34,30 +39,7 @@ import { mergerReviewsCollection } from "@/lib/db/repositories/mergerReviews";
 import { logger } from "@/lib/observability/logger";
 import { acquisitionSettlementsCollection } from "@/lib/db/repositories/acquisitionSettlements";
 
-export const ACQUISITION_OFFER_DURATION_TURNS = 24;
-
 type Result<T = object> = { ok: false; error: string; status: number } | ({ ok: true } & T);
-
-/**
- * Refuses a player-run deal that would move a company's money to the buyer
- * for less than it holds, or that buys a company founded or floated this turn.
- */
-export function playerTargetDealError(
-  target: Corporation,
-  valuation: ReferenceValuation,
-  priceAnchor: number,
-  currentTurn: number
-): string | null {
-  if (acquisitionBlockedAsNewThisTurn(target, currentTurn))
-    return "A corporation founded or floated this turn cannot be acquired until next turn.";
-  const minimum = valuation.minimumPriceAnchor;
-  if (priceAnchor < minimum)
-    return (
-      `The price must be at least ₳${minimum.toLocaleString("en-US")}, ` +
-      `what ${target.name} holds in cash and assets.`
-    );
-  return null;
-}
 
 export type ProposeAcquisitionOfferResult =
   | { ok: false; error: string; status: number }
@@ -324,7 +306,7 @@ export async function proposeAcquisitionOffer(
 
 export async function acceptAcquisitionOffer(
   db: Db,
-  input: { offer: AcquisitionOffer; currentTurn: number }
+  input: { offer: AcquisitionOffer; currentTurn: number; outcome?: AcquisitionOutcome }
 ): Promise<
   Result<{
     sectorsMoved: number;
@@ -344,10 +326,43 @@ export async function acceptAcquisitionOffer(
     return { ok: false, error: "This offer has expired", status: 400 };
   }
 
+  const sellerInitiated = isSellerInitiatedOffer(offer);
+  const chosenOutcome = sellerInitiated
+    ? resolveBuyerSaleOutcome(input.outcome ?? offer.outcome)
+    : undefined;
+
   // The target's cash can grow while the offer waits (a float, an injection),
   // so the price floor is checked again against the company as it is now.
-  const target = await corporationsCollection(db).findOne({ _id: offer.targetCorporationId });
-  if (target && !isNppAutoResolvableTarget(target)) {
+  const corps = corporationsCollection(db);
+  const [target, seller, acquirer] = await Promise.all([
+    corps.findOne({ _id: offer.targetCorporationId }),
+    sellerInitiated && offer.sellerCorporationId
+      ? corps.findOne({ _id: offer.sellerCorporationId })
+      : Promise.resolve(null),
+    sellerInitiated ? corps.findOne({ _id: offer.acquirerCorporationId }) : Promise.resolve(null),
+  ]);
+  if (sellerInitiated) {
+    if (!seller)
+      return { ok: false, error: "Selling parent corporation no longer exists", status: 404 };
+    if (!target)
+      return { ok: false, error: "Subsidiary corporation no longer exists", status: 404 };
+    if (!acquirer) return { ok: false, error: "Buyer corporation no longer exists", status: 404 };
+    const saleCheck = await checkSubsidiarySaleEligibility(db, {
+      seller,
+      target,
+      buyer: acquirer,
+    });
+    if (!saleCheck.ok) return { ok: false, error: saleCheck.error, status: saleCheck.status };
+    const barred = acquisitionsBarredByDivestiture(acquirer, currentTurn);
+    if (barred) return { ok: false, error: barred, status: 403 };
+    const dealError = playerTargetDealError(
+      target,
+      await referenceValuation(db, target),
+      offer.priceAnchor,
+      currentTurn
+    );
+    if (dealError) return { ok: false, error: dealError, status: 400 };
+  } else if (target && !isNppAutoResolvableTarget(target)) {
     const dealError = playerTargetDealError(
       target,
       await referenceValuation(db, target),
@@ -358,23 +373,35 @@ export async function acceptAcquisitionOffer(
   }
 
   // Atomic claim: only the winner of the pending→accepted transition executes.
+  // For seller-initiated sales, persist the buyer's chosen outcome on the claim
+  // so stranded-offer recovery replays the exact chosen mode.
   const now = new Date();
-  const claim = await offers.updateOne(
-    { _id: offer._id, status: "pending" },
-    { $set: { status: "accepted", resolvedAtTurn: currentTurn, updatedAt: now } }
-  );
+  const claimSet: Record<string, unknown> = {
+    status: "accepted",
+    resolvedAtTurn: currentTurn,
+    updatedAt: now,
+  };
+  if (chosenOutcome) claimSet.outcome = chosenOutcome;
+  const claim = await offers.updateOne({ _id: offer._id, status: "pending" }, { $set: claimSet });
   if (claim.matchedCount === 0)
     return { ok: false, error: "This offer is no longer open", status: 409 };
 
+  const claimedOffer: AcquisitionOffer = chosenOutcome
+    ? { ...offer, outcome: chosenOutcome }
+    : offer;
+  const reopenUnset: Record<string, "" | 1> = sellerInitiated
+    ? { resolvedAtTurn: "", outcome: "" }
+    : { resolvedAtTurn: "" };
+
   let result;
   try {
-    result = await executeAgreedAcquisition({ db, offer, currentTurn });
+    result = await executeAgreedAcquisition({ db, offer: claimedOffer, currentTurn });
   } catch (err) {
     // Executor threw mid-flight. Execution is resumable from the settlement
     // record, so release the claim and let the retry finish it.
     await offers.updateOne(
       { _id: offer._id, status: "accepted" },
-      { $set: { status: "pending", updatedAt: new Date() }, $unset: { resolvedAtTurn: "" } }
+      { $set: { status: "pending", updatedAt: new Date() }, $unset: reopenUnset }
     );
     throw err;
   }
@@ -398,12 +425,12 @@ export async function acceptAcquisitionOffer(
     }
     await offers.updateOne(
       { _id: offer._id, status: "accepted" },
-      { $set: reopenSet, $unset: { resolvedAtTurn: "" } }
+      { $set: reopenSet, $unset: reopenUnset }
     );
     return result;
   }
 
-  // The target is gone — withdraw every other pending offer that referenced it.
+  // The target has changed hands or been absorbed — withdraw every other pending offer on it.
   await offers.updateMany(
     {
       _id: { $ne: offer._id },
@@ -411,10 +438,27 @@ export async function acceptAcquisitionOffer(
       $or: [
         { targetCorporationId: offer.targetCorporationId },
         { acquirerCorporationId: offer.targetCorporationId },
+        { sellerCorporationId: offer.targetCorporationId },
       ],
     },
     { $set: { status: "withdrawn", updatedAt: now } }
   );
+
+  if (sellerInitiated && seller?.userId) {
+    const modeNote =
+      result.outcome === "subsidiary" ? "as a subsidiary" : "and merged it into their company";
+    void createNotification({
+      userId: seller.userId,
+      type: "corp_vote_opened",
+      title: "Subsidiary sale completed",
+      message: `${result.acquirerName} accepted your offer to buy ${result.targetName} for ₳${result.priceAnchor.toLocaleString("en-US")} (${modeNote}).`,
+      metadata: {
+        acquisitionOfferId: offer._id.toHexString(),
+        corporationId: seller._id.toHexString(),
+        targetCorporationId: offer.targetCorporationId.toHexString(),
+      },
+    });
+  }
 
   return result;
 }
@@ -476,6 +520,7 @@ export async function resumeStrandedAcceptedOffers(
             $or: [
               { targetCorporationId: offer.targetCorporationId },
               { acquirerCorporationId: offer.targetCorporationId },
+              { sellerCorporationId: offer.targetCorporationId },
             ],
           },
           { $set: { status: "withdrawn", updatedAt: now } }
@@ -496,9 +541,12 @@ export async function resumeStrandedAcceptedOffers(
             result.referredDecideByTurn + ACQUISITION_OFFER_DURATION_TURNS
           );
         }
+        const reopenUnset: Record<string, "" | 1> = isSellerInitiatedOffer(offer)
+          ? { resolvedAtTurn: "", outcome: "" }
+          : { resolvedAtTurn: "" };
         await offers.updateOne(
           { _id: offer._id, status: "accepted" },
-          { $set: reopenSet, $unset: { resolvedAtTurn: "" } }
+          { $set: reopenSet, $unset: reopenUnset }
         );
       }
     } catch (err) {
@@ -515,14 +563,19 @@ export interface DealSummary {
   acquirerName: string;
   targetCorporationId: string;
   targetName: string;
+  /** Present on seller-initiated subsidiary sales. */
+  sellerCorporationId?: string;
+  sellerName?: string;
+  initiatedBy?: AcquisitionOfferInitiator;
   priceAnchor: number;
   targetValuationAnchor: number;
   status: AcquisitionOfferStatus;
   expiresAtTurn: number;
-  outcome: AcquisitionOutcome;
+  /** Absent on pending seller-initiated sales until the buyer chooses on accept. */
+  outcome?: AcquisitionOutcome;
 }
 
-/** Pending incoming (offers to buy THIS corp) + outgoing (offers THIS corp made). */
+/** Pending incoming (offers THIS corp decides) + outgoing (offers THIS corp sent). */
 export async function listDealsForCorp(
   db: Db,
   corpId: ObjectId
@@ -530,7 +583,11 @@ export async function listDealsForCorp(
   const offers = await acquisitionOffersCollection<AcquisitionOffer>(db)
     .find({
       status: "pending",
-      $or: [{ targetCorporationId: corpId }, { acquirerCorporationId: corpId }],
+      $or: [
+        { targetCorporationId: corpId },
+        { acquirerCorporationId: corpId },
+        { sellerCorporationId: corpId },
+      ],
     })
     .sort({ createdAt: -1 })
     .toArray();
@@ -555,6 +612,34 @@ export async function listDealsForCorp(
   return listDealsFromOffers(offers, db, corpId);
 }
 
+/** Pending subsidiary sale offers opened by a parent corporation (for the Subsidiary Group page). */
+export async function listPendingSubsidiarySalesForParent(
+  db: Db,
+  parentCorpId: ObjectId,
+  currentTurn: number
+): Promise<DealSummary[]> {
+  const offers = await acquisitionOffersCollection<AcquisitionOffer>(db)
+    .find({
+      sellerCorporationId: parentCorpId,
+      status: "pending",
+    })
+    .sort({ createdAt: -1 })
+    .toArray();
+  if (offers.length === 0) return [];
+
+  const live: AcquisitionOffer[] = [];
+  for (const offer of offers) {
+    if (offer.expiresAtTurn < currentTurn) {
+      await resolveAcquisitionOfferStatus(db, offer, "expired", currentTurn);
+    } else {
+      live.push(offer);
+    }
+  }
+  if (live.length === 0) return [];
+  const { outgoing } = await listDealsFromOffers(live, db, parentCorpId);
+  return outgoing;
+}
+
 async function listDealsFromOffers(
   offers: AcquisitionOffer[],
   db: Db,
@@ -564,6 +649,7 @@ async function listDealsFromOffers(
   for (const o of offers) {
     corpIds.add(o.acquirerCorporationId.toString());
     corpIds.add(o.targetCorporationId.toString());
+    if (o.sellerCorporationId) corpIds.add(o.sellerCorporationId.toString());
   }
   const corps = (await corporationsCollection(db)
     .find({ _id: { $in: [...corpIds].map((id) => new ObjectId(id)) } })
@@ -572,22 +658,48 @@ async function listDealsFromOffers(
   const nameById = new Map(corps.map((c) => [c._id.toString(), c.name]));
   const nameOf = (id: ObjectId) => nameById.get(id.toString()) ?? "(unknown)";
 
-  const toSummary = (o: AcquisitionOffer): DealSummary => ({
-    offerId: o._id.toString(),
-    acquirerCorporationId: o.acquirerCorporationId.toString(),
-    acquirerName: nameOf(o.acquirerCorporationId),
-    targetCorporationId: o.targetCorporationId.toString(),
-    targetName: nameOf(o.targetCorporationId),
-    priceAnchor: o.priceAnchor,
-    targetValuationAnchor: o.targetValuationAnchor,
-    status: o.status,
-    expiresAtTurn: o.expiresAtTurn,
-    outcome: acquisitionOutcomeOf(o),
-  });
+  const toSummary = (o: AcquisitionOffer): DealSummary => {
+    const sellerInitiated = isSellerInitiatedOffer(o);
+    return {
+      offerId: o._id.toString(),
+      acquirerCorporationId: o.acquirerCorporationId.toString(),
+      acquirerName: nameOf(o.acquirerCorporationId),
+      targetCorporationId: o.targetCorporationId.toString(),
+      targetName: nameOf(o.targetCorporationId),
+      ...(sellerInitiated && o.sellerCorporationId
+        ? {
+            sellerCorporationId: o.sellerCorporationId.toString(),
+            sellerName: nameOf(o.sellerCorporationId),
+            initiatedBy: "seller" as const,
+          }
+        : {}),
+      priceAnchor: o.priceAnchor,
+      targetValuationAnchor: o.targetValuationAnchor,
+      status: o.status,
+      expiresAtTurn: o.expiresAtTurn,
+      ...(sellerInitiated
+        ? o.outcome
+          ? { outcome: o.outcome }
+          : {}
+        : { outcome: acquisitionOutcomeOf(o) }),
+    };
+  };
 
   const idStr = corpId.toString();
   return {
-    incoming: offers.filter((o) => o.targetCorporationId.toString() === idStr).map(toSummary),
-    outgoing: offers.filter((o) => o.acquirerCorporationId.toString() === idStr).map(toSummary),
+    incoming: offers
+      .filter((o) =>
+        isSellerInitiatedOffer(o)
+          ? o.acquirerCorporationId.toString() === idStr
+          : o.targetCorporationId.toString() === idStr
+      )
+      .map(toSummary),
+    outgoing: offers
+      .filter((o) =>
+        isSellerInitiatedOffer(o)
+          ? o.sellerCorporationId?.toString() === idStr
+          : o.acquirerCorporationId.toString() === idStr
+      )
+      .map(toSummary),
   };
 }
