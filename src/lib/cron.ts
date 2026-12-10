@@ -1,5 +1,6 @@
 import * as cron from "node-cron";
 import { logger } from "@/lib/observability/logger";
+import { alertOps } from "@/lib/observability/alertOps";
 import { dispatchNativePush } from "@/lib/nativePush/dispatcher";
 import * as Sentry from "@sentry/nextjs";
 import { trackCheckpoint } from "@/lib/turn/subhour/checkpointTelemetry";
@@ -509,6 +510,10 @@ export async function initializeCronJobs() {
         if (stage < 1) return;
         if (!(await tryFastStaleLockTakeover(db, stage))) return;
         logger.warn("Cron", "Stale-lock watchdog took over a turn lock; resuming the turn");
+        alertOps(new Error("Stale turn lock taken over by watchdog"), {
+          level: "fatal",
+          tags: { component: "stale-lock-watchdog" },
+        });
         try {
           Sentry.captureMessage("Stale turn lock taken over by watchdog", {
             level: "warning",
