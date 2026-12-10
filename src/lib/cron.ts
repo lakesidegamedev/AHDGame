@@ -1,5 +1,6 @@
 import * as cron from "node-cron";
 import { logger } from "@/lib/observability/logger";
+import { checkBackupStatus } from "@/lib/ops/backupStatus";
 import { dispatchNativePush } from "@/lib/nativePush/dispatcher";
 import * as Sentry from "@sentry/nextjs";
 import { trackCheckpoint } from "@/lib/turn/subhour/checkpointTelemetry";
@@ -119,6 +120,7 @@ let cronJob: ReturnType<typeof cron.schedule> | null = null;
 let stockExchangeRefreshCron: ReturnType<typeof cron.schedule> | null = null;
 let fogOfWarCron: ReturnType<typeof cron.schedule> | null = null;
 let backupCron: ReturnType<typeof cron.schedule> | null = null;
+let backupStatusCron: ReturnType<typeof cron.schedule> | null = null;
 let stuckLockRecoveryCron: ReturnType<typeof cron.schedule> | null = null;
 let staleLockWatchdogCron: ReturnType<typeof cron.schedule> | null = null;
 let staleLockWatchdogRunning = false;
@@ -324,6 +326,17 @@ export async function initializeCronJobs() {
       timezone: "UTC",
     }
   );
+
+  backupStatusCron?.stop();
+  if (process.env.NODE_ENV === "production" && shouldStartHostedBackgroundServices(process.env)) {
+    backupStatusCron = cron.schedule(
+      "0 13 * * *",
+      () => {
+        void checkBackupStatus();
+      },
+      { timezone: "UTC" }
+    );
+  }
 
   // Backup turn half an hour after the turn (:30, or :00 with TURN_CRON_MINUTE=30);
   // only fires if the primary missed.
@@ -901,6 +914,8 @@ export async function restartCronWithSchedule(): Promise<boolean> {
     backupCron.stop();
     backupCron = null;
   }
+  backupStatusCron?.stop();
+  backupStatusCron = null;
   if (stuckLockRecoveryCron) {
     stuckLockRecoveryCron.stop();
     stuckLockRecoveryCron = null;
@@ -968,6 +983,8 @@ export function stopCronJobs() {
     backupCron.stop();
     backupCron = null;
   }
+  backupStatusCron?.stop();
+  backupStatusCron = null;
   if (stuckLockRecoveryCron) {
     stuckLockRecoveryCron.stop();
     stuckLockRecoveryCron = null;
