@@ -14,6 +14,7 @@ import {
   commitSovereignPrimary,
 } from "./sovereignPrimarySettlement";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
+import { isSovereignMarketLocked } from "@/lib/sovereignDefault/rules/marketAccess";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import {
   readPoolForPrimary,
@@ -104,6 +105,7 @@ export async function fundSovereignSeries(
       .find({ _id: { $in: args.bondDocs.map((_, i) => primaryDocumentId(`${args.key}:${i}`)) } })
       .toArray();
   }
+  if (isSovereignMarketLocked(args.budget.marketAccessLockedUntilTurn, args.turn)) return [];
   const currency =
     resolveCountryCurrencyCode(args.budget) ?? COUNTRY_CURRENCY_MAP[args.countryId] ?? "USD";
   const pool =
@@ -253,6 +255,8 @@ const DEBT_TERMS_PROJECTION = {
   sovereignRiskAnchor: 1,
   imfSovereignBailoutActive: 1,
   investorConfidence: 1,
+  sovereignCrisisState: 1,
+  crisisChoice: 1,
 } as const;
 
 function debtTermsUpdate(budget: FederalBudget) {

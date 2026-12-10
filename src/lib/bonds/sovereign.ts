@@ -42,7 +42,6 @@ import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
 import { emitTx } from "@/lib/financialTxLog/emit";
 import type { Bond, BondMaturityTurns } from "@/lib/db/types/bond";
 import type { FederalBudget } from "@/lib/db/types/budget";
-import type { CreditRating } from "@/lib/db/types/centralBank";
 import type { Corporation } from "@/lib/db/types/corporation";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import {
@@ -60,11 +59,7 @@ import { getBankId } from "@/lib/centralBank/helpers";
 
 export { sovereignMaturityCentralBankId } from "./sovereignMaturityPayoutTargets";
 import { federalSurplus } from "@/lib/budget/federalSurplus";
-import {
-  calculateCreditRating,
-  calculateInterestRate,
-  getSovereignConfidencePremium,
-} from "@/lib/budget/debt";
+import { isSovereignMarketLocked } from "@/lib/sovereignDefault/rules/marketAccess";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencies";
 import { sovereignCredibilitySpread } from "@/lib/centralBank/marketEffects";
@@ -282,22 +277,15 @@ export function applySovereignDebtAdjustment(
   const newDebtInterest = Math.max(0, budget.spending.debtInterest + annualInterestDelta);
   const newSpendingTotal = Math.max(0, budget.spending.total + annualInterestDelta);
   const newSurplus = budget.revenue.total - newSpendingTotal;
-  // Read the EMA-smoothed national GDP (design §5.4 / §6.1) so a one-year GDP
-  // swing - now that state.gdp moves every turn (P1c) - can't trip the
-  // sovereign-default threshold. Falls back to raw gdp for cutover safety.
-  const ratioGdp = budget.gdpSmoothed && budget.gdpSmoothed > 0 ? budget.gdpSmoothed : budget.gdp;
-  const debtToGdpRatio = ratioGdp > 0 ? newPrincipal / ratioGdp : 0;
-  const creditRating: CreditRating = calculateCreditRating(
-    debtToGdpRatio,
-    budget.sovereignRiskAnchor
-  );
-  // Low investor confidence adds a sovereign risk premium (spec §12.4 feed 2).
-  const interestRate =
-    calculateInterestRate(
-      debtToGdpRatio,
-      budget.imfSovereignBailoutActive,
-      budget.sovereignRiskAnchor
-    ) + getSovereignConfidencePremium(budget.investorConfidence);
+  const { debtToGdpRatio, creditRating, interestRate } = sovereignDebtTerms(newPrincipal, {
+    gdp: budget.gdp,
+    gdpSmoothed: budget.gdpSmoothed,
+    investorConfidence: budget.investorConfidence,
+    imfBailoutActive: budget.imfSovereignBailoutActive,
+    sovereignRiskAnchor: budget.sovereignRiskAnchor,
+    sovereignCrisisState: budget.sovereignCrisisState,
+    crisisChoice: budget.crisisChoice,
+  });
 
   return {
     debt: {
@@ -780,6 +768,7 @@ export async function issueScheduledSovereignBondSeries(
   const planCountry = (countryId: CountryId): ScheduledSovereignSeries | undefined => {
     const budget = budgetByCountry.get(countryId);
     if (!budget) return;
+    if (isSovereignMarketLocked(budget.marketAccessLockedUntilTurn, turn)) return;
     const key = `sovereign-primary:scheduled:${countryId}:${turn}`;
     // Derived, not read: `surplus` is a cache of `revenue.total - spending.total`
     // that drifts intra-turn through every writer's read-modify-write (same
@@ -1434,6 +1423,8 @@ export async function reconcileSovereignDebt(
       investorConfidence: budget.investorConfidence,
       imfBailoutActive: budget.imfSovereignBailoutActive,
       sovereignRiskAnchor: budget.sovereignRiskAnchor,
+      sovereignCrisisState: budget.sovereignCrisisState,
+      crisisChoice: budget.crisisChoice,
     });
     if (totalIssued > 0 || newPrincipal !== Math.round(storedPrincipal)) {
       await federalBudgetCollection(db).updateOne(

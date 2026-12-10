@@ -9,12 +9,16 @@
  * Pure rules: plain data in, plain data out.
  */
 
-import type { CreditRating, SovereignRiskAnchor } from "@/lib/db/types/budget";
+import type { CreditRating, FederalBudget, SovereignRiskAnchor } from "@/lib/db/types/budget";
 import {
   INVESTOR_CONFIDENCE_BASELINE,
   SOVEREIGN_CONFIDENCE_PREMIUM_MAX,
 } from "@/lib/nationalization/constants";
-import { IMF_SOVEREIGN_DEFAULT_RATE } from "@/lib/sovereignDefault/constants";
+import {
+  IMF_SOVEREIGN_DEFAULT_RATE,
+  REPUDIATE_CREDIT_RATING,
+  RESTRUCTURE_CREDIT_RATING,
+} from "@/lib/sovereignDefault/constants";
 import {
   debtSustainabilityPremium,
   nominalGrowthFromReal,
@@ -114,6 +118,23 @@ export function calculateCreditRating(
   anchor?: SovereignRiskAnchor
 ): CreditRating {
   return getDebtThreshold(debtToGdpRatio, anchor).rating;
+}
+
+export type SovereignRecoveryRatingContext = Pick<
+  FederalBudget,
+  "sovereignCrisisState" | "crisisChoice"
+>;
+
+/** Lower principal from a write-down cannot upgrade an issuer during recovery. */
+export function capSovereignRecoveryRating(
+  rating: CreditRating,
+  budget: SovereignRecoveryRatingContext
+): CreditRating {
+  if (budget.sovereignCrisisState !== "recovering") return rating;
+  if (budget.crisisChoice === "repudiate") return REPUDIATE_CREDIT_RATING;
+  if (budget.crisisChoice === "restructure" && rating !== REPUDIATE_CREDIT_RATING)
+    return RESTRUCTURE_CREDIT_RATING;
+  return rating;
 }
 
 /**

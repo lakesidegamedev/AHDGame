@@ -655,6 +655,7 @@ describe("buildCorporationLookups : sovereign default contagion FX normalization
   });
 
   it("normalizes mixed-currency GDPs to anchor before passing to contagion calc", async () => {
+    db.collection("gameState").findOne.mockResolvedValue({ currentTurn: 150 });
     // US: 30T USD GDP at 1.00 USD/anchor → 30T anchor
     // JP: 600T JPY GDP at 100 JPY/anchor → 6T anchor
     // Without FX normalization, raw sum would be 630T (JPY dominates).
@@ -669,7 +670,7 @@ describe("buildCorporationLookups : sovereign default contagion FX normalization
           debtToGdpRatio: 0,
           surplus: 0,
           taxRates: {},
-          sovereignCrisisState: "recovering",
+          sovereignCrisisState: "normal",
           lastDefaultTurn: 100,
           crisisChoice: "repudiate",
         },
@@ -701,6 +702,12 @@ describe("buildCorporationLookups : sovereign default contagion FX normalization
       await import("./buildLookups");
     await buildIsolatedCorporationLookups(db as unknown as Db);
 
+    expect(db.collectionMocks.federalBudget.find).toHaveBeenCalledWith(
+      {},
+      expect.objectContaining({
+        projection: expect.objectContaining({ lastDefaultTurn: 1, crisisChoice: 1 }),
+      })
+    );
     expect(captureSpy).toHaveBeenCalledTimes(1);
     const args = captureSpy.mock.calls[0][0] as {
       recoveringBudgets: Array<{ countryId?: string; gdp?: number }>;
@@ -709,7 +716,7 @@ describe("buildCorporationLookups : sovereign default contagion FX normalization
     // globalGdp should be anchor-normalized:
     //   US: 30T / 1.0 + JP: 600T / 100 = 30T + 6T = 36T
     expect(args.globalGdp).toBeCloseTo(36_000_000_000_000, -8);
-    // The US recovering budget's gdp should also be anchor-normalized.
+    // The US is still in the contagion window after formal recovery ends.
     const usRow = args.recoveringBudgets.find((b) => b.countryId === "US");
     expect(usRow?.gdp).toBeCloseTo(30_000_000_000_000, -8);
 
