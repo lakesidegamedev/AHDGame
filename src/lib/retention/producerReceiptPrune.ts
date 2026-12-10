@@ -167,7 +167,10 @@ export async function pruneProducerReceipts(
   }
 
   const orphanIds: string[] = [];
-  const chunkCursor = chunksCol.find({}, { projection: { _id: 1 } }).batchSize(500);
+  // The primary key covers this sweep without loading compressed chunk payloads.
+  const chunkCursor = chunksCol
+    .find({}, { projection: { _id: 1 }, hint: { _id: 1 } })
+    .batchSize(500);
   for await (const chunk of chunkCursor) {
     const id = String(chunk._id);
     if (!liveChunkIds.has(id)) {

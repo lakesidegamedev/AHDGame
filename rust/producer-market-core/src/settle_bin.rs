@@ -1017,6 +1017,8 @@ struct RoutedPoolIndex {
 
 struct FairGroupTopology {
     orders: Vec<u32>,
+    #[cfg(feature = "parallel")]
+    own_offer_orders: Vec<u32>,
     routed: bool,
     member_limits: Vec<FairMemberTopology>,
     limit_count: usize,
@@ -2439,6 +2441,12 @@ impl BinMarket {
             }
         }
         FairGroupTopology {
+            #[cfg(feature = "parallel")]
+            own_offer_orders: orders
+                .iter()
+                .copied()
+                .filter(|&order| self.order_has_own_lane[order as usize])
+                .collect(),
             orders,
             routed,
             member_limits,
@@ -6175,7 +6183,7 @@ impl BinMarket {
             if group != NONE
                 && topology.fair_groups[group as usize].orders[0] == order
                 && !topology.fair_groups[group as usize]
-                    .orders
+                    .own_offer_orders
                     .iter()
                     .any(|&member| self.has_live_own_offer(lane, member as usize))
             {
@@ -6258,7 +6266,12 @@ impl BinMarket {
                 break;
             }
             let mut buyers = FxHashMap::<u32, f64>::default();
-            let mut conflict = region_plans.contains_key(&group) || lanes.contains(&lane);
+            let mut conflict = region_plans.contains_key(&group)
+                || lanes.contains(&lane)
+                || group_topology
+                    .own_offer_orders
+                    .iter()
+                    .any(|&member| self.has_live_own_offer(lane, member as usize));
             for &member in &group_topology.orders {
                 let member = member as usize;
                 let acct = self.order_acct[member];
@@ -6266,7 +6279,6 @@ impl BinMarket {
                 let sg = self.order_spend_group[member];
                 conflict |= quantity.contains(&qg)
                     || spend.contains(&sg)
-                    || self.has_live_own_offer(lane, member)
                     || skipped_buyers.contains(&acct)
                     || (gap && upper_bound_spend.contains_key(&acct));
                 let (wanted, budget) = if self.carried_present[member] {
@@ -6730,7 +6742,6 @@ impl FairExecution<'_> {
         let lane = self.order_lane[first_oi] as usize;
         let next_limit_idx = topology.limit_count;
 
-        let has_own_owners = !self.own_by_lane[lane].is_empty();
         let members = &mut scratch.members;
         members.clear();
         let mut max_member_limit_price = f64::NEG_INFINITY;
@@ -6748,7 +6759,10 @@ impl FairExecution<'_> {
             } else {
                 self.order_units[oi]
             };
-            if has_own_owners && wanted > FAIR_DUST_EPS && self.has_live_own_offer(lane, oi) {
+            if self.order_has_own_lane[oi]
+                && wanted > FAIR_DUST_EPS
+                && self.has_live_own_offer(lane, oi)
+            {
                 let market = self.live().expect("Own stock requires live settlement");
                 let own_take = market.fill_own_stock(order_idx, wanted, own_scratch)?;
                 let rem_wanted = wanted - own_take;

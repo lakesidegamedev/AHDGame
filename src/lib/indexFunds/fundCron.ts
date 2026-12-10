@@ -515,18 +515,27 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
     }
   }
   const equityLiquidityEnabled = liquidityConfig?.equityLiquidityFacilityEnabled === true;
+  const fundValuationInputs = listServiceableFunds(db).then(async (serviceableFunds) => {
+    const redemptionServiceFundIds = serviceableFunds.map((fund) => fund._id);
+    const [openOrdersEscrowByFundId, queuedUnitsByFundId] = await Promise.all([
+      loadOpenOrdersEscrowByFundId(db, redemptionServiceFundIds),
+      loadQueuedRedemptionUnitsByFundId(db, redemptionServiceFundIds),
+    ]);
+    return {
+      serviceableFunds,
+      redemptionServiceFundIds,
+      openOrdersEscrowByFundId,
+      queuedUnitsByFundId,
+    };
+  });
   const [
     [forexEnabled, exchangeRates, bondDeployThresholds, turnLengthMinutes, bondSettleInTransaction],
     candidateCorps,
-    serviceableFunds,
-    allOpenOrderEscrow,
-    allQueuedUnits,
+    { serviceableFunds, redemptionServiceFundIds, openOrdersEscrowByFundId, queuedUnitsByFundId },
   ] = await Promise.all([
     referenceReads,
     loadIndexFundCandidateCorporations(db),
-    listServiceableFunds(db),
-    loadOpenOrdersEscrowByFundId(db),
-    loadQueuedRedemptionUnitsByFundId(db),
+    fundValuationInputs,
   ]);
   const ratesByCurrency = fundFxRateMap(exchangeRates);
   const floatCorps = candidateCorps.filter((corp) => (corp.publicFloat ?? 0) > 0);
@@ -540,15 +549,9 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
       }),
     ])
   );
-  const redemptionServiceFundIds = serviceableFunds.map((fund) => fund._id);
   // The macro kernel marks national indexes to output. This pass only serves
   // their redemptions and snapshots.
   let funds = serviceableFunds.filter((fund) => !fund.nationalIndex);
-  const serviceableIds = new Set(redemptionServiceFundIds.map(String));
-  const openOrdersEscrowByFundId = new Map(
-    [...allOpenOrderEscrow].filter(([id]) => serviceableIds.has(id))
-  );
-  const queuedUnitsByFundId = new Map([...allQueuedUnits].filter(([id]) => serviceableIds.has(id)));
   const bondPrincipalByFundId = await sumFundBondHoldingsByFundId(db, funds, exchangeRates);
   let passAudit: ReturnType<typeof loadQueuedPayoutAuditContext> | undefined;
   const loadPassAudit = () =>
