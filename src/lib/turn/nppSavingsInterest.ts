@@ -18,8 +18,9 @@ import type { Db } from "mongodb";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { FOREX_ACTIVE_CURRENCIES } from "@/lib/constants/currencies";
 import {
-  computeSavingsInterestForTurn,
+  accrueSavingsInterestForTurn,
   interestEligibleBalance,
+  payableSavingsInterest,
   SAVINGS_CREDIT_INTERVAL_TURNS,
 } from "@/lib/currency/rules/savingsInterest";
 import { getNppsCollection } from "@/lib/db/collections/npps";
@@ -82,10 +83,9 @@ async function settleNppSavingsInterest(
       const currency = code as CurrencyCode;
       const prime = resolvePrime(currency);
       const eligible = interestEligibleBalance(oldBalance, resolvePoolTotal(currency));
-      const interest = computeSavingsInterestForTurn(
+      const interest = accrueSavingsInterestForTurn(
         eligible,
         prime,
-        currency,
         resolveInflation(currency),
         depositBonusPercent
       );
@@ -111,8 +111,7 @@ async function settleNppSavingsInterest(
     await nppsCollection<Document>(db).bulkWrite(accrualOps);
   }
 
-  // Phase 2 (quarterly): flush pending → savings balance + lifetime interestEarned,
-  // then zero pending. This is where compounding happens.
+  // Pay whole currency units and keep the remainder in pending interest.
   let totalInterest = 0;
   const isQuarterlyCredit = turn > 0 && turn % SAVINGS_CREDIT_INTERVAL_TURNS === 0;
   if (isQuarterlyCredit) {
@@ -132,19 +131,18 @@ async function settleNppSavingsInterest(
     for (const npp of creditNpps) {
       const pending = npp.currencyBalances?.pendingSavingsInterest ?? {};
       const perNppInc: Record<string, number> = {};
-      const perNppSet: Record<string, number> = {};
       for (const [code, pendingAmt] of Object.entries(pending)) {
-        const amount = typeof pendingAmt === "number" ? pendingAmt : 0;
-        if (amount <= 0) continue;
         const currency = code as CurrencyCode;
+        const amount = payableSavingsInterest(pendingAmt ?? 0, currency);
+        if (amount <= 0) continue;
         totalInterest += amount;
         perNppInc[`currencyBalances.savings.${currency}`] = amount;
         perNppInc[`currencyBalances.interestEarned.${currency}`] = amount;
-        perNppSet[`currencyBalances.pendingSavingsInterest.${currency}`] = 0;
+        perNppInc[`currencyBalances.pendingSavingsInterest.${currency}`] = -amount;
       }
       if (Object.keys(perNppInc).length > 0) {
         creditOps.push({
-          updateOne: { filter: { _id: npp._id }, update: { $inc: perNppInc, $set: perNppSet } },
+          updateOne: { filter: { _id: npp._id }, update: { $inc: perNppInc } },
         });
       }
     }

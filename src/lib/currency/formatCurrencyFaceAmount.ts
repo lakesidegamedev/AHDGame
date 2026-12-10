@@ -18,3 +18,11 @@ export function formatCurrencyFaceAmount(amount: number, currency: CurrencyCode)
     maximumFractionDigits: 2,
   })}`;
 }
+
+/** Show a nonzero accrual below the currency's payable unit. */
+export function formatSavingsAccrual(amount: number, currency: CurrencyCode): string {
+  const unit = currency === "JPY" ? 1 : 0.01;
+  return amount > 0 && amount < unit
+    ? `<${formatCurrencyFaceAmount(unit, currency)}`
+    : formatCurrencyFaceAmount(amount, currency);
+}
