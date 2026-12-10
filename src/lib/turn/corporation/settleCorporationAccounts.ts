@@ -5,6 +5,7 @@ import { holdingMaturationWrites } from "@/lib/turn/corporation/holdingMaturatio
 
 import { formalizedSubsidiaryCountByParentId } from "@/lib/corporations/subsidiaries/helpers";
 import type { AnyBulkWriteOperation } from "mongodb";
+import { ObjectId } from "mongodb";
 import type { Corporation } from "@/lib/db/types";
 
 import {
@@ -32,7 +33,18 @@ import { bankIncomeIncludingUnbookedSovereignAssets } from "@/lib/banking/rules/
 import { getCountryConfig } from "@/lib/constants/countries";
 import type { SectorCalculationsResult } from "@/lib/turn/corporation/types";
 import { imfFacilityPaymentAnchorPerTurn } from "@/lib/imf/imfFacilityFinancials";
-import { computeSharePrices, type SharePriceInput } from "@/lib/corporations/sharePriceFormula";
+import {
+  buildAutoQuarterlyReport,
+  isQuarterlyReportDue,
+  MAX_QUARTERLY_REPORTS,
+  quarterlyReportSeriesWithDraft,
+  type AutoQuarterlyReportDraft,
+} from "@/lib/turn/corporation/autoQuarterlyReport";
+import {
+  computeSharePrices,
+  quarterlyReportFactor,
+  type SharePriceInput,
+} from "@/lib/corporations/sharePriceFormula";
 
 import { normalizedEarningsFromHistory } from "@/lib/turn/corporation/earningsRollingAverage";
 import { applyEquityMethodEarnings } from "@/lib/turn/corporation/equityMethodEarnings";
@@ -273,6 +285,51 @@ export function settleCorporationAccounts(
   // Currency note: the formula operates ENTIRELY in ₳ - previousSharePrice is
   // normalized to ₳ on the way in, and finalPrices comes back in ₳;
   // re-denominate to home currency only at the persistence boundary below.
+  // Automatic quarterly reports. Built before the share-price pass so the report
+  // published this turn is already part of the factor, and written once in the
+  // persistence loop below. Figures are home-currency per turn - see
+  // ./autoQuarterlyReport.ts. Nothing here runs off-cadence, so the sector
+  // revenue walk costs nothing on the other eleven turns.
+  const autoReportDraftByCorpId = new Map<string, AutoQuarterlyReportDraft | null>();
+  for (let i = 0; i < context.lookups.corporations.length; i++) {
+    const corp = context.lookups.corporations[i];
+    const id = corp._id.toString();
+    const existing = (corp as { quarterlyReports?: { publishedTurn?: number }[] })
+      .quarterlyReports;
+    if (!isQuarterlyReportDue(context.currentTurn, existing)) {
+      autoReportDraftByCorpId.set(id, null);
+      continue;
+    }
+    const s = context.corpSnapshots[i];
+    const metadata = corpMetadata[i];
+    const earningsHistory =
+      context.updatedEarningsHistoryByCorpId.get(id) ?? corp.earningsHistory ?? [];
+    const lastEarnings =
+      Array.isArray(earningsHistory) && earningsHistory.length
+        ? earningsHistory[earningsHistory.length - 1]
+        : 0;
+    autoReportDraftByCorpId.set(
+      id,
+      buildAutoQuarterlyReport({
+        currentTurn: context.currentTurn,
+        corp,
+        homeCurrencyCode: metadata.resolvedHomeCurrency,
+        homeFxRate: metadata.localFxRate,
+        exchangeRates: context.lookups.exchangeRatesByCurrency,
+        sectors: context.lookups.sectorsByCorp.get(id) ?? [],
+        lastEarningsAnnualAnchor: lastEarnings,
+        liquidCapitalLocal: s.liquidCapital,
+        sectorNpvAnchor: s.sectorNPV,
+        // Bond and loan balances are assembled for this pass; a report built
+        // anywhere else passes 0 rather than guessing.
+        liabilitiesAnchor:
+          (context.lookups.issuedBondDebtByCorpId.get(id) ?? 0) +
+          (context.lookups.corporateLoanDebtByCorpId?.get(id) ?? 0),
+        dividendRate: corp.dividendRate ?? 0,
+      })
+    );
+  }
+
   const subsidiaryCountByParentId = formalizedSubsidiaryCountByParentId(
     context.lookups.corporations
   );
@@ -332,6 +389,18 @@ export function settleCorporationAccounts(
       isPrivate: corp.isPrivate ?? false,
       subsidiaryCount: subsidiaryCountByParentId.get(id) ?? 0,
       techAssetValueAnchor: computeTechAssetValueAnchor(corp, context.currentYear),
+      quarterlyReportFactor: quarterlyReportFactor(
+        quarterlyReportSeriesWithDraft(
+          (corp as {
+            quarterlyReports?: {
+              publishedTurn?: number;
+              revenue?: number;
+              netIncome?: number;
+            }[];
+          }).quarterlyReports,
+          autoReportDraftByCorpId.get(id)
+        )
+      ),
     };
   });
 
@@ -355,6 +424,35 @@ export function settleCorporationAccounts(
     if (op.updateOne.update.$set) {
       op.updateOne.update.$set.sharePrice = priceLocal;
       op.updateOne.update.$set.fundamentalSharePrice = priceLocal;
+    }
+    // Persist this turn's auto report, now that the price it carries is final.
+    // $slice keeps the array bounded: the turn projection loads it every turn,
+    // so unbounded growth would be a standing per-turn cost on every corp.
+    const autoDraft = autoReportDraftByCorpId.get(id) ?? null;
+    if (autoDraft) {
+      const sharesForCap = s.totalShares ?? corp.totalShares ?? 0;
+      const report = {
+        id: new ObjectId().toString(),
+        ...autoDraft,
+        publishedAt: new Date(),
+        publishedBy: "System",
+        title: `${corp.name} quarterly report`,
+        summary: "",
+        sharePrice: priceLocal,
+        marketCap: sharesForCap * priceLocal,
+        highlights: [],
+        risks: [],
+        outlook: "",
+      };
+      const pushable = op as unknown as {
+        updateOne: { update: Record<string, unknown> };
+      };
+      const existingPush = (pushable.updateOne.update.$push ?? {}) as Record<string, unknown>;
+      existingPush.quarterlyReports = {
+        $each: [report],
+        $slice: -MAX_QUARTERLY_REPORTS,
+      };
+      pushable.updateOne.update.$push = existingPush;
     }
   }
 
