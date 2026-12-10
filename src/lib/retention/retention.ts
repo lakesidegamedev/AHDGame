@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { BSON } from "mongodb";
-import { archivedDeletionFilter } from "./rules/archivedDeletionFilter";
+import { buildArchivedDeletionFilter } from "./rules/archivedDeletionFilter";
 /**
  * Retention orchestrator: archive old history rows to R2, then delete or
  * downsample them per {@link RETENTION_POLICIES}.
@@ -205,6 +205,9 @@ export async function runRetention(
             res.deletedCount = actions.deleted;
             res.archiveKeys = actions.actionArchiveKeys;
             res.reclaimedBytes = actions.reclaimedBytes;
+            if (actions.comparisonDeferred > 0) {
+              res.error = `Archive comparison deferred for ${actions.comparisonDeferred} action log snapshot(s)`;
+            }
           }
         }
         results.push(res);
@@ -252,6 +255,7 @@ export async function runRetention(
       const stamp = `${new Date(now).toISOString().replaceAll(":", "-").replaceAll(".", "-")}-${randomUUID()}`;
       const archiveSet = policy.mode === RetentionMode.DOWNSAMPLE ? base : del;
       let deletedCount = 0;
+      let comparisonDeferred = 0;
       const removeArchived = async (snapshots: Document[]) => {
         const currentGuards = policy.guard ? await guardIds(db, policy) : [];
         const currentDeleteFilter = deleteFilter(policy, base, cutoff, currentGuards);
@@ -259,15 +263,25 @@ export async function runRetention(
           bytes = 0;
         const removeGroup = async () => {
           if (!group.length) return;
-          const result = await col.deleteMany(archivedDeletionFilter(currentDeleteFilter, group));
-          deletedCount += result.deletedCount ?? 0;
+          const { filter, includedSnapshots, deferredCount } = buildArchivedDeletionFilter(
+            currentDeleteFilter,
+            group
+          );
+          comparisonDeferred += deferredCount;
+          if (includedSnapshots.length > 0) {
+            const result = await col.deleteMany(filter);
+            deletedCount += result.deletedCount ?? 0;
+          }
           group = [];
           bytes = 0;
         };
         for (const snapshot of snapshots) {
           const size = BSON.calculateObjectSize(snapshot) + 200;
           // A large document remains online rather than exceeding Mongo's command limit.
-          if (size > 4_000_000) continue;
+          if (size > 4_000_000) {
+            comparisonDeferred += 1;
+            continue;
+          }
           if (group.length === ARCHIVE_DELETE_BATCH_SIZE || bytes + size > 4_000_000) {
             await removeGroup();
           }
@@ -290,6 +304,9 @@ export async function runRetention(
       res.archiveKeys = archived.keys;
 
       res.deletedCount = deletedCount;
+      if (comparisonDeferred > 0) {
+        res.error = `Archive comparison deferred for ${comparisonDeferred} snapshot(s)`;
+      }
       if (opts.compact && !batchLimit) {
         await db.command({ compact: policy.collection }).catch(() => {});
         res.compacted = true;

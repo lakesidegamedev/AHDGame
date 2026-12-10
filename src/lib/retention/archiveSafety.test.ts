@@ -45,6 +45,23 @@ it("retains an archived identity whose contents changed while the upload was in 
   expect(result.results[0]).toMatchObject({ archivedCount: 1, deletedCount: 0 });
   expect(f.memory.collection("financialTxLog").docs[0].amount).toBe(250);
 });
+it("reports deferred archive comparisons and still deletes healthy sibling rows", async () => {
+  const f = fixture();
+  const wideId = new ObjectId();
+  await f.memory.collection("financialTxLog").insertOne({
+    _id: wideId,
+    turn: 1,
+    values: Array.from({ length: 10_000 }, () => 1),
+  });
+  const result = await runRetention({ dryRun: false, collections: ["financialTxLog"] });
+  expect(result.results[0]).toMatchObject({
+    archivedCount: 2,
+    deletedCount: 1,
+    error: "Archive comparison deferred for 1 snapshot(s)",
+  });
+  expect(f.memory.collection("financialTxLog").docs.map((row) => row._id)).toEqual([wideId]);
+});
+
 it("leaves all source receipts online when archive publication fails", async () => {
   const f = fixture();
   vi.mocked(uploadVerifiedArchive).mockRejectedValueOnce(new Error("upload interrupted"));
