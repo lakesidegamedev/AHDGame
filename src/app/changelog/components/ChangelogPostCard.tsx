@@ -131,7 +131,7 @@ export function ChangelogPostCard({
       </div>
       {patches.length > 0 && (
         <div className="mt-4 border-l border-card-border pl-4">
-          <h3 className="text-body-sm font-semibold text-muted">Patch releases</h3>
+          <h3 className="text-body-lg font-semibold text-muted">Patch releases</h3>
           <ul className="mt-2 space-y-3">
             {patches.map((patch) => {
               const titlePrefix = `${patch.version}: `;
