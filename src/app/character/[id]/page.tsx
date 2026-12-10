@@ -334,8 +334,7 @@ export default async function CharacterPage({ params }: PageProps) {
   const nationalGainPerTurn = calculateNetNationalInfluencePerTurn(
     character.nationalInfluence ?? 0,
     influence,
-    roleBonuses.positionNiBonus,
-    character.politicalInfluenceDecayMultiplier
+    roleBonuses.positionNiBonus
   ).toFixed(2);
 
   const profileBaseOffice =
