@@ -426,9 +426,9 @@ export function settleCorporationAccounts(
     if (autoDraft) {
       const sharesForCap = s.totalShares ?? corp.totalShares ?? 0;
       const report = {
-        id: new ObjectId().toString(),
+        id: `${corp._id.toString()}-${context.currentTurn}`,
         ...autoDraft,
-        publishedAt: new Date(),
+        publishedAt: context.now,
         publishedBy: "System",
         title: `${corp.name} quarterly report`,
         summary: "",
