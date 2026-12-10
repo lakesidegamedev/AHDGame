@@ -12,6 +12,7 @@ import {
   quoteGroupSectorTransfer,
   quoteSubsidiaryFocusChange,
 } from "@/lib/corporations/subsidiaries/rules/restructuring";
+import { MergeBondPayoffPanel, type PayoffBondsFn } from "./MergeBondPayoffPanel";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { formatPercent, formatScore } from "@/lib/ui/numbers";
 import type { GroupManagementView } from "./useGroupManagement";
@@ -51,6 +52,7 @@ export function GroupRestructureModal({
   busy,
   onClose,
   onSubmit,
+  onPayoffBonds,
   onRefresh,
 }: {
   modal: RestructureModalState;
@@ -58,6 +60,7 @@ export function GroupRestructureModal({
   busy: boolean;
   onClose: () => void;
   onSubmit: RestructureFn;
+  onPayoffBonds?: PayoffBondsFn;
   onRefresh?: () => Promise<void>;
 }) {
   if (!modal) return null;
@@ -82,6 +85,7 @@ export function GroupRestructureModal({
         busy={busy}
         onClose={onClose}
         onSubmit={onSubmit}
+        onPayoffBonds={onPayoffBonds}
       />
     );
   }
@@ -140,12 +144,14 @@ function MergeCompaniesModal({
   busy,
   onClose,
   onSubmit,
+  onPayoffBonds,
 }: {
   data: GroupManagementView;
   initialFromId?: string;
   busy: boolean;
   onClose: () => void;
   onSubmit: RestructureFn;
+  onPayoffBonds?: PayoffBondsFn;
 }) {
   const { formatAmount } = useCurrency();
   const subs = data.members.filter((m) => !m.isRoot);
@@ -162,6 +168,7 @@ function MergeCompaniesModal({
   const [targetTurns, setTargetTurns] = useState<number | null>(null);
   const [preset, setPreset] = useState<"to" | "from" | "custom">("to");
   const [localError, setLocalError] = useState("");
+  const [payoffClearedForId, setPayoffClearedForId] = useState<string | null>(null);
 
   const fromCorp = data.members.find((m) => m.id === fromId);
   const toCorp = data.members.find((m) => m.id === toId);
@@ -235,6 +242,13 @@ function MergeCompaniesModal({
   const isSubToSub = !toCorp.isRoot;
   const effectivePrivate = quote.effectiveMode === "stock" ? false : takePrivate;
   const parentCash = data.parentCashAnchor ?? 0;
+  const fromCash = fromCorp.liquidCapitalAnchor ?? 0;
+  const fromBondCount =
+    fromCorp.outstandingBondCount ?? ((fromCorp.currentDebtAnchor ?? 0) > 0 ? 1 : 0);
+  const fromBondPayoff = fromCorp.bondPayoffAnchor ?? fromCorp.currentDebtAnchor ?? 0;
+  const hasOutstandingBonds = fromBondCount > 0 || fromBondPayoff > 0;
+  const fromImfDebt = fromCorp.imfDebtAnchor ?? 0;
+  const fromImfBailout = fromCorp.imfBailoutActive === true;
   const canAfford = parentCash >= quote.totalUpfrontAnchor;
   const primaryChoices = [...new Set([toCorp.primaryType, fromCorp.primaryType])];
   const secondaryChoices = [
@@ -261,17 +275,23 @@ function MergeCompaniesModal({
   const blocked =
     fromId === toId
       ? "Choose two different companies."
-      : cooldown.blocked
-        ? cooldown.reason
-        : quote.currencyConflict
-          ? "Cannot combine active banks operating in different currencies."
-          : isSubToSub && name.trim().length < 2
-            ? "Enter a name for the resulting corporation."
-            : missingPublicTicker
-              ? "Enter a 2 to 6 character ticker symbol to list a private surviving subsidiary publicly."
-              : !canAfford
-                ? `Parent needs ${formatAmount(quote.totalUpfrontAnchor)} cash.`
-                : null;
+      : hasOutstandingBonds
+        ? `Pay off ${fromCorp.name}'s outstanding bonds above before starting this merger.`
+        : fromImfDebt > 0
+          ? `${fromCorp.name} has an outstanding IMF facility (${formatAmount(fromImfDebt)}). Repay it before merging.`
+          : fromCash < 0
+            ? `${fromCorp.name} has negative cash (${formatAmount(fromCash)}). Clear the deficit before merging.`
+            : cooldown.blocked
+              ? cooldown.reason
+              : quote.currencyConflict
+                ? "Cannot combine active banks operating in different currencies."
+                : isSubToSub && name.trim().length < 2
+                  ? "Enter a name for the resulting corporation."
+                  : missingPublicTicker
+                    ? "Enter a 2 to 6 character ticker symbol to list a private surviving subsidiary publicly."
+                    : !canAfford
+                      ? `Parent needs ${formatAmount(quote.totalUpfrontAnchor)} cash.`
+                      : null;
 
   const combinedDeposits =
     (fromCorp.bankCharter?.totalDeposits ?? 0) + (toCorp.bankCharter?.totalDeposits ?? 0);
@@ -333,6 +353,7 @@ function MergeCompaniesModal({
               setFromId(nextFrom);
               setToId(nextTo);
               setTargetTurns(null);
+              setLocalError("");
               applyPreset(
                 "to",
                 data.members.find((m) => m.id === nextFrom),
@@ -377,6 +398,34 @@ function MergeCompaniesModal({
           </select>
         </label>
       </div>
+
+      {hasOutstandingBonds && (
+        <MergeBondPayoffPanel
+          corpId={fromCorp.id}
+          corpName={fromCorp.name}
+          rootId={data.rootId}
+          bondCount={fromBondCount}
+          bondPayoffAnchor={fromBondPayoff}
+          subsidiaryCashAnchor={fromCash}
+          parentCashAnchor={parentCash}
+          imfBailoutActive={fromImfBailout}
+          busy={busy}
+          onPayoffBonds={onPayoffBonds}
+          onCleared={(clearedId) => {
+            setLocalError("");
+            setPayoffClearedForId(clearedId);
+          }}
+        />
+      )}
+
+      {!hasOutstandingBonds && payoffClearedForId === fromCorp.id && (
+        <p
+          role="status"
+          className="rounded-[var(--corp-rad,6px)] border border-success/45 bg-card px-3 py-2 text-body-sm text-success"
+        >
+          Outstanding bonds on {fromCorp.name} were paid off. You can now start this merger.
+        </p>
+      )}
 
       {quote.hasMinority && (
         <div className="space-y-2 text-body-sm">

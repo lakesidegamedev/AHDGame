@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { groupManagementView } from "@/lib/corporations/groups/management";
 import type { GroupManagementCommand } from "@/lib/corporations/groups/managementSchema";
+import type { BondPayoffFundingSource } from "@/lib/corporations/subsidiaries/rules/bondPayoff";
 export type GroupManagementView = NonNullable<Awaited<ReturnType<typeof groupManagementView>>>;
 export function useGroupManagement(corpId: string) {
   const [data, setData] = useState<GroupManagementView | null>(null),
@@ -90,5 +91,33 @@ export function useGroupManagement(corpId: string) {
       setBusy(false);
     }
   }
-  return { data, loading, error, busy, save, restructure, refresh };
+  async function payoffBonds(
+    targetCorpId: string,
+    parentCorpId: string,
+    fundingSource?: BondPayoffFundingSource
+  ) {
+    setBusy(true);
+    setError("");
+    try {
+      const res = await fetch("/api/corporations/" + targetCorpId + "/parent-bond-payoff", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          parentCorporationId: parentCorpId,
+          ...(fundingSource ? { fundingSource } : {}),
+        }),
+      });
+      const payload = await res.json();
+      if (!res.ok) throw new Error(payload.error || "Unable to pay off outstanding bonds.");
+      await refresh();
+      return { ok: true as const, payload };
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Unable to pay off outstanding bonds.";
+      setError(msg);
+      return { ok: false as const, error: msg };
+    } finally {
+      setBusy(false);
+    }
+  }
+  return { data, loading, error, busy, save, restructure, payoffBonds, refresh };
 }

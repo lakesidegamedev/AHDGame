@@ -209,12 +209,12 @@ export default function ResourceCapacityPanel({
 
                 {usedPct != null && (
                   <div
-                    className="h-1 w-full overflow-hidden rounded-full bg-card-muted"
+                    className="h-1.5 w-full overflow-hidden rounded-full bg-card-muted"
                     aria-hidden="true"
                   >
                     <div
                       className={`h-full rounded-full transition-all ${
-                        isCapped ? "bg-error/75" : isTight ? "bg-warning/75" : "bg-foreground/35"
+                        isCapped ? "bg-error/75" : isTight ? "bg-warning/75" : "bg-success/75"
                       }`}
                       style={{ width: `${barWidth}%` }}
                     />

@@ -367,4 +367,5 @@ export const hostileTakeoverSchema = z.object({
 
 export const parentBondPayoffSchema = z.object({
   parentCorporationId: schemas.objectId,
+  fundingSource: z.enum(["parent", "subsidiary_first"]).optional(),
 });
