@@ -4,11 +4,19 @@ import {
   continuingPartySinceTurn,
   earnedOfficeholdingBonus,
   executiveIncumbencyBudget,
+  executivePartyInfluenceDecayMultiplier,
+  favorabilityDecay,
   responsibilityShares,
 } from "./accountability";
 import { planAutonomousSupport, chooseAutonomousCabinet } from "./autonomousSupport";
 
 describe("shared government accountability", () => {
+  it("scales governing-party name recognition decay with approval", () => {
+    expect(executivePartyInfluenceDecayMultiplier(0)).toBe(3);
+    expect(executivePartyInfluenceDecayMultiplier(50)).toBe(2);
+    expect(executivePartyInfluenceDecayMultiplier(100)).toBe(1);
+    expect(executivePartyInfluenceDecayMultiplier(150)).toBe(1);
+  });
   it("attributes governing coalitions and an opposing legislative majority without party labels", () => {
     const shares = responsibilityShares({
       executiveParty: "a",
@@ -24,6 +32,27 @@ describe("shared government accountability", () => {
     expect(continuingPartySinceTurn({ sinceTurn: 1, lastObservedTurn: 598 }, 601)).toBe(601);
     expect(accountabilityDrain(20, 1, 768)).toBeGreaterThan(accountabilityDrain(20, 1, 1));
     expect(accountabilityDrain(70, 1, 5000)).toBe(0);
+  });
+  it("raises the national governing party's poor-approval drain and keeps it bounded", () => {
+    expect(accountabilityDrain(20, 0.75, 0, true)).toBeCloseTo(0.16875);
+    expect(accountabilityDrain(0, 1, 768, true)).toBe(0.375);
+    expect(accountabilityDrain(0, 1, 768)).toBe(0.25);
+    expect(accountabilityDrain(50, 1, 768, true)).toBe(0);
+  });
+  it("reconciles all passive favorability losses and caps the total at available favorability", () => {
+    const decay = favorabilityDecay(70, 30, 0.375);
+    expect(decay).toEqual({
+      aboveThreshold: 0.5,
+      fromInfamy: 0.5,
+      fromGovernment: 0.375,
+      total: 1.375,
+    });
+    expect(favorabilityDecay(0.75, 30, 0.375)).toEqual({
+      aboveThreshold: 0,
+      fromInfamy: 0.5,
+      fromGovernment: 0.25,
+      total: 0.75,
+    });
   });
   it("attributes a Senate majority even when that party lacks a House majority", () => {
     expect(

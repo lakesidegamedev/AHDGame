@@ -74,8 +74,7 @@ export function calculateInfamyFavorabilityDrain(infamy: number): number {
  * Political influence decay per turn.
  * Lower than the old 1% slope so high-influence characters can maintain a base
  * without spending nearly their full action budget on upkeep. `multiplier`
- * scales the decay for members of the party holding the national executive
- * (see {@link executivePartyInfluenceDecayMultiplier}); everyone else passes 1.
+ * scales the decay for members of parties holding the national executive.
  */
 export function calculatePoliticalInfluenceDecay(currentInfluence: number, multiplier = 1): number {
   return Math.max(0, Math.min(100, currentInfluence)) * POLITICAL_INFLUENCE_DECAY_RATE * multiplier;
@@ -102,21 +101,7 @@ export function applyPoliticalInfluenceDecay(
   return Math.min(100, Math.max(lowerBound, decayed));
 }
 
-/**
- * Holding power costs home-state standing. Members of the party that holds the
- * national executive (the president's party in presidential systems, the head
- * of government's party in parliamentary ones) lose political influence faster,
- * scaled by that government's approval:
- *   0% approval   → 2.0x decay
- *   50% approval  → 1.5x decay
- *   100% approval → 1.0x decay
- */
-export function executivePartyInfluenceDecayMultiplier(approval: number): number {
-  const clamped = Math.max(0, Math.min(100, Number.isFinite(approval) ? approval : 50));
-  return 2 - clamped / 100;
-}
-
-/** National influence decays by 1% of current value per turn. */
+/** The baseline decay of national influence is 1% of current value per turn. */
 export const NATIONAL_INFLUENCE_DECAY_RATE = 0.01;
 
 /**
@@ -135,34 +120,39 @@ export function calculateNationalInfluenceGain(currentInfluence: number): number
 }
 
 /** National influence lost to decay this turn. */
-export function calculateNationalInfluenceDecay(currentNational: number): number {
-  return Math.max(0, currentNational) * NATIONAL_INFLUENCE_DECAY_RATE;
+export function calculateNationalInfluenceDecay(currentNational: number, multiplier = 1): number {
+  return Math.max(0, currentNational) * NATIONAL_INFLUENCE_DECAY_RATE * multiplier;
 }
 
 /**
  * One turn of national influence: decay, then this turn's gain (state
- * influence term plus position bonuses). Floored at 0. Because decay is
- * proportional, every role settles where gain equals decay, at 100 × gain.
+ * influence term plus position bonuses). Floored at 0.
  */
-export function applyNationalInfluenceTurn(currentNational: number, gain: number): number {
+export function applyNationalInfluenceTurn(
+  currentNational: number,
+  gain: number,
+  multiplier = 1
+): number {
   const current = Math.max(0, currentNational);
-  return Math.max(0, current - calculateNationalInfluenceDecay(current) + gain);
+  return Math.max(0, current - calculateNationalInfluenceDecay(current, multiplier) + gain);
 }
 
 /**
  * Net national influence change next turn for display: the state-influence
- * term plus position bonuses, less this turn's 1% decay.
+ * term plus position bonuses, less the applicable decay.
  */
 export function calculateNetNationalInfluencePerTurn(
   currentNational: number,
   currentInfluence: number,
-  positionBonus: number
+  positionBonus: number,
+  multiplier = 1
 ): number {
   const current = Math.max(0, currentNational);
   return (
     applyNationalInfluenceTurn(
       current,
-      calculateNationalInfluenceGain(currentInfluence) + positionBonus
+      calculateNationalInfluenceGain(currentInfluence) + positionBonus,
+      multiplier
     ) - current
   );
 }

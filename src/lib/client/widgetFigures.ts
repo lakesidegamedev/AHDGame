@@ -1,8 +1,8 @@
 import {
-  calculateFavorabilityAboveThresholdPenalty,
   calculateNetNationalInfluencePerTurn,
   calculatePoliticalInfluenceDecay,
 } from "@shared/constants/formulas";
+import { favorabilityDecay } from "@/lib/government/rules/accountability";
 
 /**
  * Per-turn changes for the figures the phone widgets show. Character figures
@@ -30,6 +30,8 @@ export interface WidgetPerTurnInput {
     politicalInfluenceDecayMultiplier?: number;
     nationalInfluence: number;
     favorability: number;
+    infamy?: number;
+    governmentFavorabilityDrain?: number;
     /** Highest position-based national influence tier (resolvePositionNiBonus). */
     positionNiBonus: number;
     /** Projected campaign funds per turn, in the campaign currency. */
@@ -72,12 +74,19 @@ export function buildWidgetPerTurn(input: WidgetPerTurnInput): WidgetPerTurn {
           calculateNetNationalInfluencePerTurn(
             character.nationalInfluence,
             character.politicalInfluence,
-            character.positionNiBonus
+            character.positionNiBonus,
+            character.politicalInfluenceDecayMultiplier
           )
         )
       : null,
     favorability: character
-      ? finiteOrNull(-calculateFavorabilityAboveThresholdPenalty(character.favorability))
+      ? finiteOrNull(
+          -favorabilityDecay(
+            character.favorability,
+            character.infamy ?? 0,
+            character.governmentFavorabilityDrain
+          ).total
+        )
       : null,
     voteShare: latestChange(input.electionHistory, (row) => row.pct),
     sharePrice: latestChange(input.corporationHistory, (row) => row.sharePrice),

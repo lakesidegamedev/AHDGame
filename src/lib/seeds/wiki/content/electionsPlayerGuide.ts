@@ -73,9 +73,11 @@ If the headline share and the persuasion bars seem different, remember that pers
 
 ## National political influence: why yours is low
 
-National political influence, usually shortened to **NPI**, is accumulated national name recognition. It decays by **1% of its current value every turn**, then you gain this turn's NPI. It never falls below 0.
+National political influence, usually shortened to **NPI**, is accumulated national name recognition. The base decay is **1% of its current value every turn**, then you gain this turn's NPI. It never falls below 0.
 
-Because decay is proportional, every role settles at a level where gain equals decay: **100 x your per-turn gain**. If you leave office, the position part of your gain stops and your NPI fades toward the new, lower level, losing half the gap in about 69 turns.
+Members of national governing parties and coalition partners lose local and national name recognition faster as government approval falls. Decay is **twice the base rate at 50% approval** and **three times the base rate at 0% approval**. Below 50% approval, governing parties also take a stronger favorability penalty based on their share of responsibility and how long they have held it.
+
+At the base decay rate, NPI settles at **100 times your per-turn gain**. When you leave office, the position part of your gain stops and your NPI fades toward its new, lower level, losing half the gap in about 69 turns at the base rate.
 
 Every turn your gain has two parts. The first comes from your local political influence:
 

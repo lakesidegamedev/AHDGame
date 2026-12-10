@@ -580,6 +580,7 @@ export interface GameConfig extends ProducerGameConfig {
    * window of turns. See src/lib/market/countryRecession.ts. Cleared on reset.
    */
   countryRecessions?: import("@/lib/market/countryRecession").CountryRecession[];
+  historicalDefaultCatchup?: import("@/lib/sovereignDefault/rules/historicalCatchup").HistoricalDefaultCatchupPlan;
   /**
    * Turn a live world starts moving macro demand onto anchor state GDP over
    * STATE_GDP_ANCHOR_PHASE_TURNS (operator-set; worlds seeded with
