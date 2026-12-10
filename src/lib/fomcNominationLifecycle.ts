@@ -379,6 +379,28 @@ async function processFomcNominationsInTransaction(
           message: `Your term as ${seatLabel} has begun.`,
         });
       }
+    } else if (!installed) {
+      const nomineeUserId =
+        nom.occupantType === "player"
+          ? (userByCharacter.get(nom.nomineeCharacterId?.toString() ?? "") ?? null)
+          : null;
+      if (nomineeUserId) {
+        notifications.push({
+          userId: nomineeUserId,
+          type: "system",
+          title: "FOMC appointment withdrawn",
+          message: `Your scheduled appointment as ${seatLabel} was withdrawn because you are no longer eligible to take the seat.`,
+        });
+      }
+      const proposerId = userByCharacter.get(nom.proposedByPresidentId?.toString() ?? "") ?? null;
+      if (proposerId && (nomineeUserId === null || !proposerId.equals(nomineeUserId))) {
+        notifications.push({
+          userId: proposerId,
+          type: "system",
+          title: "FOMC appointment withdrawn",
+          message: `${nom.nomineeName} could not take office as ${seatLabel} because they are no longer eligible. The seat is open for a new nomination.`,
+        });
+      }
     }
   }
 

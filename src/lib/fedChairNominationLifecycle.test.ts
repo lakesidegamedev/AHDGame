@@ -323,3 +323,36 @@ it("immediately replaces a caretaker NPP Fed Chair upon player acceptance", asyn
   expect(bank.chairMode).toBe("character");
   expect(bank.chairCharacterId).toEqual(nominee);
 });
+
+it("notifies both the nominee and the president if a confirmed_pending_term handoff loses eligibility", async () => {
+  const { createNotifications } = await import("@/lib/notifications");
+  const { getGameState } = await import("@/lib/gameState");
+  const f = fixture();
+  const presidentChar = new ObjectId();
+  const presidentUser = new ObjectId();
+  f.memory.collection("characters").docs.push({
+    _id: presidentChar,
+    userId: presidentUser,
+    countryId: "US",
+  });
+  // Nominee retired before their scheduled handoff turn.
+  f.memory.collection("users").docs[0].activeCharacterId = new ObjectId();
+  Object.assign(f.memory.collection("fomcNominations").docs[0], {
+    status: "confirmed_pending_term",
+    effectiveTurn: 40,
+    votingEndsOnTurn: 10,
+    proposedByPresidentId: presidentChar,
+  });
+  vi.mocked(getGameState).mockResolvedValueOnce({ currentTurn: 40 } as never);
+
+  await processFomcNominationLifecycle(new Date());
+
+  expect(f.memory.collection("fomcNominations").docs[0].status).toBe("withdrawn");
+  const sent = vi.mocked(createNotifications).mock.calls.at(-1)?.[0] ?? [];
+  expect(sent).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ userId: user, title: "FOMC appointment withdrawn" }),
+      expect.objectContaining({ userId: presidentUser, title: "FOMC appointment withdrawn" }),
+    ])
+  );
+});
