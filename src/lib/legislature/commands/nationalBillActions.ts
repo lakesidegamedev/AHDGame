@@ -53,6 +53,7 @@ import { billsCollection } from "@/lib/db/repositories/bills";
 import { statePoliciesCollection } from "@/lib/db/repositories/statePolicies";
 import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
 import { logger } from "@/lib/observability/logger";
+import { reopenWithdrawnUKBudget } from "@/lib/countries/uk/db/budgets";
 
 export type NationalBillActionInput =
   | { action: "designate_confidence" }
@@ -700,10 +701,24 @@ async function performNationalBillActionInTransaction(
         },
       };
     }
-    await billsCollection(db).updateOne(
-      { _id: bill._id },
+    const withdrawn = await billsCollection(db).updateOne(
+      { _id: bill._id, status: bill.status },
       { $set: { status: "withdrawn", updatedAt: now } }
     );
+    if (withdrawn.matchedCount !== 1) {
+      return { status: 409, body: { error: "The bill status changed. Please refresh." } };
+    }
+    if (
+      countryHasFeature("ukLib", countryId) &&
+      bill.category === "budget" &&
+      bill.budgetFiscalYear != null
+    ) {
+      await reopenWithdrawnUKBudget(
+        db,
+        { fiscalYear: bill.budgetFiscalYear, billId: bill._id, proposedAt: bill.proposedAt },
+        now
+      );
+    }
 
     await captureBillStatusChanged({
       db,

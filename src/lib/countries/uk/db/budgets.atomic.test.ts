@@ -2,11 +2,22 @@ import { describe, it, expect, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { withInjectedCrash } from "@/lib/test-utils/faultyDb";
-import { tableBudgetWithBill, applyBudgetOutcome, compileAndTableBudget } from "./budgets";
+import {
+  tableBudgetWithBill,
+  applyBudgetOutcome,
+  compileAndTableBudget,
+  getBudgetForFiscalYear,
+} from "./budgets";
+import { performNationalBillAction } from "@/lib/legislature/commands/nationalBillActions";
+import type { Bill } from "@/lib/db/types/legislation";
+import type { Character } from "@/lib/db/types/character";
+import type { AuthUser } from "@/lib/auth";
 const { compile } = vi.hoisted(() => ({ compile: vi.fn() }));
 vi.mock("@/lib/countries/uk/budget/annualBudget", () => ({ buildAnnualBudgetProvisions: compile }));
 vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn().mockResolvedValue({ currentTurn: 5 }) }));
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
+vi.mock("@/lib/analytics/billStatusAnalytics", () => ({ captureBillStatusChanged: vi.fn() }));
+vi.mock("@/lib/audit/recordAudit", () => ({ recordAudit: vi.fn() }));
 vi.mock("@/lib/countries/uk/budget/budgetValidation", () => ({
   validateBudget: () => ({ ok: true }),
 }));
@@ -86,9 +97,18 @@ describe("annual UK budget atomic lifecycle", () => {
     "rolls back passed=%s with a landed confidence outcome and resolves once",
     async (passed) => {
       const f = createTransactionalMemoryDb();
-      f.memory.seed("ukBudgets", [{ _id: new ObjectId(), fiscalYear: 2027, status: "tabled" }]);
+      const voteBillId = new ObjectId();
+      f.memory.seed("ukBudgets", [
+        { _id: new ObjectId(), fiscalYear: 2027, status: "tabled", voteBillId },
+      ]);
       f.memory.seed("governmentFormations", [{ _id: "UK", events: 0 }]);
-      const args = { fiscalYear: 2027, passed, now: new Date() };
+      const args = {
+        fiscalYear: 2027,
+        billId: voteBillId,
+        proposedAt: new Date(),
+        passed,
+        now: new Date(),
+      };
       const fault = withInjectedCrash(f.memory, {
         collection: "governmentFormations",
         op: "updateOne",
@@ -107,6 +127,81 @@ describe("annual UK budget atomic lifecycle", () => {
       expect(f.memory.collection("governmentFormations").docs[0].events).toBe(1);
     }
   );
+});
+
+describe("withdrawing the UK budget bill", () => {
+  const fiscalYear = 2027;
+  const author = { _id: new ObjectId(), name: "Chancellor" } as Character;
+  const authUser = { userId: new ObjectId().toString() } as AuthUser;
+  const args = {
+    fiscalYear,
+    chancellorCharacterId: author._id,
+    chancellorName: author.name,
+    chancellorParty: null,
+    currentTurn: 5,
+    now: new Date(),
+    provisions: [],
+  };
+
+  it("reopens the draft on withdrawal and ignores the withdrawn bill after replacement", async () => {
+    const { memory, db } = createTransactionalMemoryDb();
+    memory.seed("ukBudgets", [{ _id: new ObjectId(), fiscalYear, status: "draft" }]);
+    memory.seed("governmentFormations", [{ _id: "UK", events: 0 }]);
+    expect(await tableBudgetWithBill(db, args)).toMatchObject({ ok: true });
+    const bill = memory.collection("bills").docs[0] as unknown as Bill;
+
+    await expect(
+      performNationalBillAction(db, {
+        authUser,
+        character: author,
+        countryId: "UK",
+        bill,
+        input: { action: "withdraw" },
+      })
+    ).resolves.toMatchObject({ status: 200 });
+    expect(memory.collection("bills").docs[0].status).toBe("withdrawn");
+    expect(await getBudgetForFiscalYear(db, fiscalYear)).toMatchObject({ status: "draft" });
+    const replacement = await tableBudgetWithBill(db, args);
+    expect(replacement.ok).toBe(true);
+    expect(replacement.billId).not.toEqual(bill._id);
+    await expect(
+      applyBudgetOutcome(db, {
+        fiscalYear,
+        billId: bill._id,
+        proposedAt: bill.proposedAt,
+        passed: false,
+        now: args.now,
+      })
+    ).resolves.toMatchObject({ ok: false });
+    expect(await getBudgetForFiscalYear(db, fiscalYear)).toMatchObject({
+      status: "tabled",
+      voteBillId: replacement.billId,
+    });
+    expect(memory.collection("governmentFormations").docs[0].events).toBe(0);
+  });
+
+  it("allows a budget from an already withdrawn vote to be tabled again", async () => {
+    const { memory, db } = createTransactionalMemoryDb();
+    memory.seed("ukBudgets", [
+      { _id: new ObjectId(), fiscalYear, status: "tabled", tabledAt: args.now },
+    ]);
+    memory.seed("bills", [
+      {
+        _id: new ObjectId(),
+        countryId: "UK",
+        category: "budget",
+        budgetFiscalYear: fiscalYear,
+        status: "withdrawn",
+        proposedAt: args.now,
+      },
+    ]);
+    compile.mockResolvedValueOnce({ ok: true, provisions: [] });
+    expect(await getBudgetForFiscalYear(db, fiscalYear)).toMatchObject({ status: "draft" });
+    await expect(
+      compileAndTableBudget(db, { ...args, taxRates: {}, programLevels: {} })
+    ).resolves.toMatchObject({ ok: true });
+    expect(await getBudgetForFiscalYear(db, fiscalYear)).toMatchObject({ status: "tabled" });
+  });
 });
 
 describe("compiling an annual budget for tabling", () => {
