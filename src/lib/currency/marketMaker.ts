@@ -2,7 +2,10 @@ import { representedCashDelta } from "@/lib/banking/rules/representedCashDelta";
 import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
 import { conflict } from "@/lib/api/errors";
 import { requireGameActive } from "@/lib/api/requireCorporationActions";
-import { roundSavingsAmount } from "@/lib/currency/rules/savingsInterest";
+import {
+  marketMakerDestinationCredit,
+  resolveMarketMakerSpend,
+} from "@/lib/currency/rules/marketMakerQuote";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 /**
  * Market-maker conversion exchanges balances at live quotes with a spread fee.
@@ -243,36 +246,6 @@ export async function safeDistributeConversionSpread(
 }
 
 /**
- * UI shows 2dp face amounts; stored balances can sit slightly below that rounding (float history).
- * Reject only when the request meaningfully exceeds available; otherwise clamp to available.
- */
-function resolveMarketMakerSpend(
-  requested: number,
-  available: number,
-  currency: CurrencyCode
-): { spend: number } | { error: string } {
-  const tolerance = currency === "JPY" ? 1 : 0.02;
-  if (!Number.isFinite(requested) || requested <= 0) {
-    return { error: "Invalid amount" };
-  }
-  if (!Number.isFinite(available) || available < 0) {
-    return { error: `Insufficient ${currency} balance` };
-  }
-  if (requested > available + tolerance) {
-    return { error: `Insufficient ${currency} balance` };
-  }
-  const limit = Math.min(requested, available);
-  const rounded = roundSavingsAmount(limit, currency);
-  const spend =
-    rounded <= limit
-      ? rounded
-      : roundSavingsAmount(rounded - (currency === "JPY" ? 1 : 0.01), currency);
-  return spend > 0 && spend <= limit
-    ? { spend }
-    : { error: "Amount is below the source ledger precision" };
-}
-
-/**
  * Execute an instant market maker trade at current rates plus the spread (and,
  * for a player's own trade, the size and liquidity fee from tradeFees.ts).
  * - Deducts fromCurrency from character's personal balance
@@ -417,8 +390,7 @@ export async function prepareMarketMakerTrade(
   const spreadFee = fixedCrossRate == null ? calculateSpreadFee(spendAmount, feeRate) : 0;
   const netAmount = spendAmount - spreadFee;
   const crossRate = fixedCrossRate ?? getCrossRate(fromExRate.rate, toExRate.rate);
-  // Destination credits are whole ledger units and must fit the net quote.
-  const toAmount = Math.floor(netAmount * crossRate);
+  const toAmount = marketMakerDestinationCredit(netAmount, crossRate);
 
   if (!Number.isFinite(crossRate) || crossRate <= 0 || !Number.isSafeInteger(toAmount)) {
     return {

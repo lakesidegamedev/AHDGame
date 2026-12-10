@@ -1,5 +1,7 @@
 "use client";
 
+import { TURNS_PER_YEAR } from "@/lib/constants/calendar";
+
 interface TickChipProps {
   /** Active per-turn policy effect; falsy / |tick|<0.0001 renders nothing. */
   tick?: number;
@@ -10,17 +12,25 @@ interface TickChipProps {
 }
 
 /**
- * Policy tick-rate chip ("↑ 0.25%/turn") with a native tooltip explaining the
- * 48-turn (one game year) drift, matching the existing MetricCard phrasing.
+ * Express the current policy effect over a game year. The tooltip keeps the
+ * estimate useful for changes below the label's display precision.
  */
 export function TickChip({ tick, isHigherBetter, suffix = "" }: TickChipProps) {
-  if (!tick || Math.abs(tick) < 0.0001) return null;
+  if (!tick || !Number.isFinite(tick) || Math.abs(tick) < 0.0001) return null;
   const good = isHigherBetter ? tick > 0 : tick < 0;
-  const abs = Math.abs(tick);
-  const dec = abs < 0.1 ? 3 : abs < 1 ? 2 : 1;
-  const tooltip = `Active policy effect: ${tick > 0 ? "+" : "−"}${abs.toFixed(dec)}${suffix} per turn. Over 48 turns (1 game year) this will ${
-    tick > 0 ? "increase" : "decrease"
-  } by ~${(abs * 48).toFixed(1)}${suffix}.`;
+  const inMonths = suffix.trim() === "years";
+  const annualChange = Math.abs(tick) * TURNS_PER_YEAR * (inMonths ? 12 : 1);
+  const annualAmount =
+    annualChange < 0.1
+      ? "<0.1"
+      : annualChange.toLocaleString("en-US", { maximumFractionDigits: 1 });
+  const detail =
+    annualChange < 0.01
+      ? "less than 0.01"
+      : annualChange.toLocaleString("en-US", { maximumFractionDigits: 2 });
+  const unit = inMonths ? " mo" : suffix === "%" ? " pp" : suffix;
+  const detailUnit = inMonths ? " months" : suffix === "%" ? " percentage points" : suffix;
+  const tooltip = `At the current policy rate this would ${tick > 0 ? "rise" : "fall"} by ${detail}${detailUnit} over one game year.`;
   return (
     <span
       title={tooltip}
@@ -28,8 +38,8 @@ export function TickChip({ tick, isHigherBetter, suffix = "" }: TickChipProps) {
         good ? "border-success/40 text-success" : "border-error/40 text-error"
       }`}
     >
-      {tick > 0 ? "↑" : "↓"} {abs.toFixed(dec)}
-      {suffix}/turn
+      {tick > 0 ? "↑" : "↓"} {annualAmount}
+      {unit}/yr
     </span>
   );
 }

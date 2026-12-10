@@ -23,6 +23,28 @@ const basePlants = {
 } as unknown as PlantsData;
 
 describe("StateFreightCard", () => {
+  it("shows a real shortage that would disappear in whole units", () => {
+    render(
+      <StateFreightCard
+        stateName="Missouri"
+        freightState={{
+          mode: "funded",
+          turn: 1,
+          stateSupply: 100.1,
+          stateDemand: 100.4,
+          countryId: "US",
+          countrySupply: 200,
+          countryDemand: 200,
+        }}
+        plants={basePlants}
+        marketSupplies={[]}
+      />
+    );
+    expect(screen.getByText("100.1")).toBeTruthy();
+    expect(screen.getByText("100.4")).toBeTruthy();
+    expect(screen.getByText("-0.3 TEU/turn")).toBeTruthy();
+  });
+
   it("shows reconciled per-turn state and national balances on funded worlds without legacy blocking copy", () => {
     render(
       <StateFreightCard
