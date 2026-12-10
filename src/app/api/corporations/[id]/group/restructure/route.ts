@@ -167,11 +167,17 @@ export async function POST(request: Request, { params }: Context) {
         dealMode: data.dealMode,
         targetTurns: data.targetTurns ?? null,
         endsTurn: res.endsTurn,
+        ...(res.bondsMatured
+          ? { bondsMatured: res.bondsMatured, bondPayoffAnchor: res.bondPayoffAnchor ?? 0 }
+          : {}),
       });
       return NextResponse.json({
         ok: true,
         transitionId: res.transitionId,
         endsTurn: res.endsTurn,
+        ...(res.bondsMatured
+          ? { bondsMatured: res.bondsMatured, bondPayoffAnchor: res.bondPayoffAnchor ?? 0 }
+          : {}),
       });
     }
 
