@@ -18,6 +18,7 @@ export const runtimeConfig = {
   publicViewingMode: () => process.env.PUBLIC_VIEWING_MODE,
   gameIteration: () => process.env.GAME_ITERATION,
   gameStartDate: () => process.env.GAME_START_DATE,
+  annualAppropriationsEnforcement: () => process.env.AHD_ENFORCE_ANNUAL_APPROPRIATIONS === "true",
 
   retentionEnabled: () => process.env.RETENTION_ENABLED === "1",
   nativePushEnabled: () => process.env.NATIVE_PUSH_ENABLED === "true",

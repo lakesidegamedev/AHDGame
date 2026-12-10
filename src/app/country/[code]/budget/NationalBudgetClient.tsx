@@ -11,6 +11,7 @@ import { explainSovereignRate } from "@/lib/budget/rules/sovereignRate";
 import { SovereignRatePanel } from "@/components/budget/treasury/SovereignRatePanel";
 import { Button, Skeleton, CardSkeleton, StatGridSkeleton, ListRowSkeleton } from "@/components/ui";
 import { type CountryId } from "@/lib/constants/countriesCore";
+import { isAnnualAppropriationCountry } from "@/lib/budget/rules/annualAppropriations";
 import { concentrationStatus } from "@/lib/nationalization/concentrationStatus";
 import type { TreasuryIdentity } from "@/lib/constants/treasuryIdentity";
 import { budgetUsdEquivalentFromRate } from "@/lib/currency/budgetUsdEquivalentFromRate";
@@ -105,6 +106,11 @@ const DefenseFundingNote = dynamic(
 
 const BudgetAuthoringPanel = dynamic(
   () => import("@/components/uk/budget/BudgetAuthoringPanel").then((m) => m.BudgetAuthoringPanel),
+  { loading: BudgetPanelLoading }
+);
+
+const AnnualAppropriationsPanel = dynamic(
+  () => import("./AnnualAppropriationsPanel").then((m) => m.AnnualAppropriationsPanel),
   { loading: BudgetPanelLoading }
 );
 
@@ -654,6 +660,14 @@ export function NationalBudgetClient({
 
         {isLive && countryId === ("UK" as CountryId) ? (
           <BudgetAuthoringPanel countryCode="uk" />
+        ) : null}
+        {isLive && isAnnualAppropriationCountry(countryId) ? (
+          <AnnualAppropriationsPanel
+            key={countryId}
+            countryId={countryId}
+            reloadNonce={reloadNonce}
+            formatMoney={formatUnitMoney}
+          />
         ) : null}
 
         {!isLive && (

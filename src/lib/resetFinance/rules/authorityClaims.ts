@@ -9,7 +9,8 @@ import type {
 export function buildResetAuthorityClaims(
   accounts: readonly ResetDepartmentAccountSnapshot[],
   reserve: ResetDepartmentContinuitySnapshot,
-  turn: number
+  turn: number,
+  appropriatedDemand?: ReadonlyMap<string, Readonly<Record<string, number>>>
 ): CashAuthorityClaim[] {
   const ids = new Set<string>();
   const scheduled = (annual: number) => includedAuthorityPerTurn(annual, turn);
@@ -29,7 +30,9 @@ export function buildResetAuthorityClaims(
     return {
       id: account._id,
       category: account.externallySettled ? "mandatory" : "existing",
-      amount: annual.reduce((sum, value) => sum + scheduled(value), 0),
+      amount: Object.values(
+        appropriatedDemand?.get(account._id) ?? account.familyAnnualDemand
+      ).reduce((sum, value) => sum + scheduled(value), 0),
     };
   });
   claims.push({
