@@ -33,7 +33,8 @@ const sectionIcons = [Building2, ChartNoAxesCombined, Compass, Network];
 
 export function SubsidiaryGroupPage({ corpId }: { corpId: string }) {
   const t = useTranslations("corporations.group");
-  const { data, loading, error, busy, save, restructure, refresh } = useGroupManagement(corpId);
+  const { data, loading, error, busy, save, restructure, payoffBonds, refresh } =
+    useGroupManagement(corpId);
   const section = useSyncExternalStore(subscribeSection, currentSection, () => "overview");
   const [groupPayload, setGroupPayload] = useState<GroupOverviewPayload | null>(null);
   const [sheetError, setSheetError] = useState("");
@@ -329,6 +330,7 @@ export function SubsidiaryGroupPage({ corpId }: { corpId: string }) {
             busy={busy}
             onClose={() => setModal(null)}
             onSubmit={restructure}
+            onPayoffBonds={payoffBonds}
             onRefresh={refresh}
           />
         )}

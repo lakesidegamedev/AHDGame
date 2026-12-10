@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { useToast } from "@/contexts/ToastContext";
 import { apiErrorText } from "@/lib/errors/catalog";
+import { formatSavingsAccrual } from "@/lib/currency/formatCurrencyFaceAmount";
 
 function formatBalance(amount: number, currency: CurrencyCode): string {
   const symbol = CURRENCY_SYMBOLS[currency] ?? currency;
@@ -119,10 +120,10 @@ export function SavingsWalletBlock({
         interestAccrualPerTurn > 0 &&
         turnsUntilCredit != null && (
           <p className="text-body-sm text-muted">
-            About {formatBalance(interestAccrualPerTurn, currency)} interest this turn · balance
-            credit in {turnsUntilCredit} turn{turnsUntilCredit === 1 ? "" : "s"}
+            {formatSavingsAccrual(interestAccrualPerTurn, currency)} estimated interest this turn ·
+            balance credit in {turnsUntilCredit} turn{turnsUntilCredit === 1 ? "" : "s"}
             {pendingInterest != null && pendingInterest > 0 && (
-              <> · {formatBalance(pendingInterest, currency)} accrued, not yet credited</>
+              <> · {formatSavingsAccrual(pendingInterest, currency)} accrued, not yet credited</>
             )}
           </p>
         )}

@@ -7,6 +7,7 @@ import { WhippedBadge } from "@/components/bills/WhippedBadge";
 import { useGameClock } from "@/contexts/useGameClock";
 import type { VoteByParty } from "@/lib/congress/governmentVoteBreakdown";
 import { apiErrorText } from "@/lib/errors/catalog";
+import { noConfidenceQuorum } from "@/lib/turn/parliamentary/rules/votes";
 
 interface PMAppointmentVoteData {
   type: "pmAppointment";
@@ -79,6 +80,7 @@ export default function GovernmentVotePanel({
   const clock = useGameClock();
 
   const isActive = vote.status === "active";
+  const quorum = vote.type === "noConfidence" && isActive ? noConfidenceQuorum(countryCode) : null;
   // Turn-based countdown freezes on pause (currentTurn frozen) and resumes
   // cleanly; fall back to the wall-clock string for docs not yet backfilled.
   const timeRemaining =
@@ -160,6 +162,11 @@ export default function GovernmentVotePanel({
         <span className="font-bold text-success">{vote.votesFor} Aye</span>
         <span className="font-bold text-error">{vote.votesAgainst} Nay</span>
       </div>
+      {quorum !== null && (
+        <p className="mb-4 text-body-sm text-muted">
+          Passes with more Aye than Nay and at least {quorum} seats voting.
+        </p>
+      )}
 
       {vote.voteByParty.length > 0 && (
         <div className="mb-4 rounded-xl border border-card-border/60 bg-card-muted/20 p-3">

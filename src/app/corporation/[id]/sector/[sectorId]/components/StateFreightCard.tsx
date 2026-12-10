@@ -36,8 +36,7 @@ function compactTeu(value: number): string {
 }
 
 function fmtSignedTeu(value: number): string {
-  const digits = Math.abs(value) > 0 && Math.abs(value) < 10 ? 1 : 0;
-  const formatted = fmtUnits(Math.abs(value), digits);
+  const formatted = fmtUnits(Math.abs(value), 3);
   if (value > 0) return `+${formatted}`;
   if (value < 0) return `-${formatted}`;
   return formatted;
@@ -123,8 +122,8 @@ function FundedStateFreightCard({
             role="img"
             aria-label={t("chart", {
               state: stateName,
-              supply: fmtTeuValue(summary.stateSupply),
-              demand: fmtTeuValue(summary.stateDemand),
+              supply: fmtUnits(summary.stateSupply, 3),
+              demand: fmtUnits(summary.stateDemand, 3),
             })}
           >
             <div className="h-full bg-success/75" style={{ width: `${summary.stateSupplyPct}%` }} />
@@ -136,14 +135,14 @@ function FundedStateFreightCard({
           <div className="rounded-lg border border-card-border bg-background/50 px-2.5 py-2">
             <span className="block text-body-sm text-muted">{t("supply")}</span>
             <span className="text-body font-bold tabular-nums text-foreground">
-              {fmtTeuValue(summary.stateSupply)}{" "}
+              {fmtUnits(summary.stateSupply, 3)}{" "}
               <span className="text-body-sm font-normal text-muted">{t("units")}</span>
             </span>
           </div>
           <div className="rounded-lg border border-card-border bg-background/50 px-2.5 py-2">
             <span className="block text-body-sm text-muted">{t("demand")}</span>
             <span className="text-body font-bold tabular-nums text-foreground">
-              {fmtTeuValue(summary.stateDemand)}{" "}
+              {fmtUnits(summary.stateDemand, 3)}{" "}
               <span className="text-body-sm font-normal text-muted">{t("units")}</span>
             </span>
           </div>
@@ -167,8 +166,8 @@ function FundedStateFreightCard({
         </div>
         <p className="tabular-nums text-muted">
           {t("totals", {
-            supply: fmtTeuValue(summary.countrySupply),
-            demand: fmtTeuValue(summary.countryDemand),
+            supply: fmtUnits(summary.countrySupply, 3),
+            demand: fmtUnits(summary.countryDemand, 3),
           })}
         </p>
         {note && <p className="text-muted">{note}</p>}

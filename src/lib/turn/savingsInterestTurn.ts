@@ -16,8 +16,10 @@ import { getCountryIdForCurrency, FOREX_ACTIVE_CURRENCIES } from "@/lib/constant
 import { getBankId } from "@/lib/centralBank/helpers";
 import { getHomeCurrency } from "@/lib/currency/characterFunds";
 import {
+  accrueSavingsInterestForTurn,
   computeSavingsInterestForTurn,
   interestEligibleBalance,
+  payableSavingsInterest,
   roundSavingsAmount,
   SAVINGS_CREDIT_INTERVAL_TURNS,
 } from "@/lib/currency/rules/savingsInterest";
@@ -202,10 +204,9 @@ async function settleSavingsInterestTurn(
         // SAVINGS_POOL_SHARE_CAP of the national pool, so no single account can farm
         // ~100% of a currency's savings at a free nominal rate (#3064).
         const eligible = interestEligibleBalance(oldBalance, resolvePoolTotal(currency));
-        const interest = computeSavingsInterestForTurn(
+        const interest = accrueSavingsInterestForTurn(
           eligible,
           prime,
-          currency,
           resolveInflation(currency),
           centralBankPricing.depositBonusPercentPoints
         );
@@ -293,8 +294,6 @@ async function settleSavingsInterestTurn(
         .project({ _id: 1, currencyBalances: 1 })
         .toArray();
 
-      const creditOps: { updateOne: { filter: object; update: object } }[] = [];
-      const accountCreditOps: { updateOne: { filter: object; update: object } }[] = [];
       const ledgerBatch: Omit<SavingsLedgerEntry, "_id">[] = [];
       const now = new Date();
       // What the central bank is about to pay, by jurisdiction.
@@ -304,12 +303,10 @@ async function settleSavingsInterestTurn(
         const pending = char.currencyBalances?.pendingSavingsInterest ?? {};
         const savingsNow = char.currencyBalances?.savings ?? {};
         const holders = char.currencyBalances?.savingsHolder ?? {};
-        const perCharInc: Record<string, number> = {};
-
         for (const [code, pendingAmt] of Object.entries(pending)) {
-          const amount = typeof pendingAmt === "number" ? pendingAmt : 0;
-          if (amount <= 0) continue;
           const currency = code as CurrencyCode;
+          const amount = payableSavingsInterest(pendingAmt, currency);
+          if (amount <= 0) continue;
           // Pending base for a bank-held balance in an authoritative currency
           // is never accrued (see above); the bank pays the full rate there,
           // so do not flush it here. Any other bank-held pending is base the
@@ -327,23 +324,6 @@ async function settleSavingsInterestTurn(
             payingCountry,
             (interestPaidByCountry.get(payingCountry) ?? 0) + amount
           );
-          perCharInc[`currencyBalances.savings.${currency}`] = amount;
-          perCharInc[`currencyBalances.interestEarned.${currency}`] = amount;
-          if (savingsReadsAuthoritative(bankingPolicy, currency)) {
-            accountCreditOps.push({
-              updateOne: {
-                filter: { ownerType: "character", ownerId: char._id, currency },
-                update: {
-                  $inc: { balance: amount, interestEarned: amount, version: 1 },
-                  $set: { accruedInterest: 0, lastSettledTurn: turn, updatedAt: new Date() },
-                },
-              },
-            });
-          }
-          // Flush pending by exactly the amount credited. The key stays present
-          // so the next accrual $inc is clean, and a write that moved pending
-          // after this read keeps its effect instead of being zeroed away.
-          perCharInc[`currencyBalances.pendingSavingsInterest.${currency}`] = -amount;
           const currentSavings =
             typeof savingsNow[currency as CurrencyCode] === "number"
               ? (savingsNow[currency as CurrencyCode] ?? 0)
@@ -359,18 +339,9 @@ async function settleSavingsInterestTurn(
             createdAt: now,
           });
         }
-
-        if (Object.keys(perCharInc).length > 0) {
-          creditOps.push({
-            updateOne: {
-              filter: { _id: char._id },
-              update: { $inc: perCharInc },
-            },
-          });
-        }
       }
 
-      if (creditOps.length > 0) {
+      if (ledgerBatch.length > 0) {
         const credits = ledgerBatch.map((entry) => ({
           characterId: entry.characterId,
           ownerCollection: "characters" as const,
@@ -391,8 +362,6 @@ async function settleSavingsInterestTurn(
         // understates money created, which is recoverable from the ledger;
         // booking first and failing there overstates it, which is not.
         await bookCentralBankInterestCreation(db, interestPaidByCountry, turn, rerunSafe);
-      }
-      if (ledgerBatch.length > 0) {
         await savingsLedgerCollection<Document>(db).insertMany(ledgerBatch);
 
         // Emit savings_interest tx log entries for each quarterly credit
