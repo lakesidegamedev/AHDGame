@@ -5,7 +5,6 @@ import { holdingMaturationWrites } from "@/lib/turn/corporation/holdingMaturatio
 
 import { formalizedSubsidiaryCountByParentId } from "@/lib/corporations/subsidiaries/helpers";
 import type { AnyBulkWriteOperation } from "mongodb";
-import { ObjectId } from "mongodb";
 import type { Corporation } from "@/lib/db/types";
 
 import {
@@ -320,6 +319,43 @@ export function settleCorporationAccounts(
           (context.lookups.issuedBondDebtByCorpId.get(id) ?? 0) +
           (context.lookups.corporateLoanDebtByCorpId?.get(id) ?? 0),
         dividendRate: corp.dividendRate ?? 0,
+        totalShares: s.totalShares ?? corp.totalShares ?? 0,
+        previousLiquidCapital: (
+          existing as
+            { quarterlyReports?: { publishedTurn?: number; liquidCapital?: number }[] } | undefined
+        )?.quarterlyReports
+          ?.slice()
+          .sort((a, b) => (b.publishedTurn ?? 0) - (a.publishedTurn ?? 0))[0]?.liquidCapital,
+        previousSectorNpvAnchor: (
+          existing as
+            { quarterlyReports?: { publishedTurn?: number; sectorNpv?: number }[] } | undefined
+        )?.quarterlyReports
+          ?.slice()
+          .sort((a, b) => (b.publishedTurn ?? 0) - (a.publishedTurn ?? 0))[0]?.sectorNpv,
+        previousTotalLiabilities: (
+          existing as
+            | { quarterlyReports?: { publishedTurn?: number; totalLiabilities?: number }[] }
+            | undefined
+        )?.quarterlyReports
+          ?.slice()
+          .sort((a, b) => (b.publishedTurn ?? 0) - (a.publishedTurn ?? 0))[0]?.totalLiabilities,
+        previousEquity: (
+          existing as
+            { quarterlyReports?: { publishedTurn?: number; equity?: number }[] } | undefined
+        )?.quarterlyReports
+          ?.slice()
+          .sort((a, b) => (b.publishedTurn ?? 0) - (a.publishedTurn ?? 0))[0]?.equity,
+        dividendsPaid: anchorToCorpCapital(
+          context.corpDividendPaymentsAnchorByCorpId?.get(id) ?? 0,
+          metadata.resolvedHomeCurrency,
+          metadata.localFxRate
+        ),
+        contingentLiabilitiesAnchor: corporateCashArrearsAnchor({
+          producerPayables: corp.producerPayables?.claims,
+          operatingByCurrency: corp.operatingCashArrearsByCurrency,
+          federalTaxByCountryAnchor: corp.federalTaxArrearsAnchorByCountry,
+          fxByCurrency: context.lookups.exchangeRatesByCurrency,
+        }),
       })
     );
   }
@@ -437,6 +473,10 @@ export function settleCorporationAccounts(
         highlights: [],
         risks: [],
         outlook: "",
+        auditorStatus: "unaudited",
+        unusualItems: [],
+        subsequentEvents: [],
+        businessCombinations: [],
       };
       const existingPush = (op.updateOne.update.$push ?? {}) as Record<string, unknown>;
       existingPush.quarterlyReports = {

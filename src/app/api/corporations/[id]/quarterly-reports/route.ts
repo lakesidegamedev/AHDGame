@@ -30,29 +30,8 @@ interface RouteParams {
   params: Promise<{ id: string }>;
 }
 
-// Every financial field is optional: a manual report may omit any leg, and an
-// auto report is derived server-side. Omitted is NOT zero - a dormant corp
-// legitimately reports zero revenue, so the two must stay distinguishable.
 const publishSchema = z.object({
   auto: z.boolean().optional().default(false),
-  period: z.string().max(40).optional(),
-  title: z.string().max(120).optional(),
-  summary: z.string().max(2000).default(""),
-  revenue: z.number().min(0).optional(),
-  totalCosts: z.number().min(0).optional(),
-  netIncome: z.number().optional(),
-  liquidCapital: z.number().optional(),
-  totalAssets: z.number().min(0).optional(),
-  totalLiabilities: z.number().min(0).optional(),
-  equity: z.number().optional(),
-  sharePrice: z.number().min(0).optional(),
-  marketCap: z.number().min(0).optional(),
-  dividendRate: z.number().min(0).max(100).optional(),
-  dividendsPaid: z.number().min(0).optional(),
-  headcount: z.number().int().min(0).optional(),
-  highlights: z.array(z.string().min(1).max(300)).max(12).default([]),
-  risks: z.array(z.string().min(1).max(300)).max(12).default([]),
-  outlook: z.string().max(2000).default(""),
 });
 
 export async function GET(_request: Request, { params }: RouteParams) {
@@ -96,14 +75,16 @@ export async function POST(request: Request, { params }: RouteParams) {
     const gameState = await getGameState();
     const currentTurn = gameState?.currentTurn ?? 0;
 
-    const auto = parsed.data.auto === true;
+    if (parsed.data.auto !== true) {
+      return errorResponse(400, "Only automatic quarterly reports are supported.");
+    }
     const existingReports =
       (corporation as { quarterlyReports?: ExistingQuarterlyReport[] }).quarterlyReports ?? [];
 
     // The cadence gate is what stops the button becoming a share-price pump:
     // an off-cadence report would let a CEO re-book a favourable margin every
     // turn. Same rule the turn pass uses.
-    if (auto && !isQuarterlyReportDue(currentTurn, existingReports)) {
+    if (!isQuarterlyReportDue(currentTurn, existingReports)) {
       const nextTurn = nextQuarterlyReportTurn(currentTurn, existingReports);
       return errorResponse(
         409,
@@ -111,88 +92,83 @@ export async function POST(request: Request, { params }: RouteParams) {
       );
     }
 
-    const period =
-      parsed.data.period && parsed.data.period.trim().length > 0
-        ? parsed.data.period
-        : `T${currentTurn}`;
-    const title =
-      parsed.data.title && parsed.data.title.trim().length > 0
-        ? parsed.data.title
-        : `${corporation.name} quarterly report`;
-    const liquidCapital = parsed.data.liquidCapital ?? corporation.liquidCapital ?? 0;
-    const sharePrice = parsed.data.sharePrice ?? corporation.sharePrice ?? 0;
+    const period = `T${currentTurn}`;
+    const title = `${corporation.name} quarterly report`;
+    const liquidCapital = corporation.liquidCapital ?? 0;
+    const sharePrice = corporation.sharePrice ?? 0;
     const totalShares = corporation.totalShares ?? 0;
-    const marketCap =
-      parsed.data.marketCap && parsed.data.marketCap > 0
-        ? parsed.data.marketCap
-        : totalShares * sharePrice;
+    const marketCap = totalShares * sharePrice;
 
-    // Manual reports fall back to the corp's own stored figures only for legs
-    // the CEO left out. Balance-sheet values carried forward from the previous
-    // report are better than a fabricated zero.
     const previousReport = existingReports
       .slice()
       .sort((a, b) => (b.publishedTurn ?? 0) - (a.publishedTurn ?? 0))[0] as
       Partial<QuarterlyReport> | undefined;
 
-    let revenue = parsed.data.revenue ?? previousReport?.revenue ?? 0;
-    let netIncome = parsed.data.netIncome ?? previousReport?.netIncome ?? 0;
-    let totalCosts = parsed.data.totalCosts ?? Math.max(0, revenue - netIncome);
-    let totalAssets = parsed.data.totalAssets ?? previousReport?.totalAssets ?? liquidCapital;
-    let totalLiabilities = parsed.data.totalLiabilities ?? previousReport?.totalLiabilities ?? 0;
-    let equity = parsed.data.equity ?? totalAssets - totalLiabilities;
-    let dividendRate = parsed.data.dividendRate ?? corporation.dividendRate ?? 0;
-    const dividendsPaid = parsed.data.dividendsPaid ?? 0;
-    let headcount = parsed.data.headcount ?? previousReport?.headcount ?? 0;
+    // Derived server-side from earned sector revenue and the rolling earnings
+    // history, so the reported margin is the corp's real one. `earningsHistory`
+    // is annualised anchor; the builder de-annualises it and both legs come
+    // back in home currency per turn.
+    const fxByCurrency = authoritativeCurrencyRates(
+      await exchangeRatesCollection(db).find({}).toArray()
+    );
+    // full-read(corporateSectors): auto report needs sector revenue, country and workers
+    const sectors = await corporateSectorsCollection(db)
+      .find({ corporationId: corporation._id })
+      .toArray();
+    const earningsHistory = (corporation as { earningsHistory?: number[] }).earningsHistory ?? [];
+    const lastEarnings =
+      earningsHistory.length > 0 ? earningsHistory[earningsHistory.length - 1] : 0;
+    const draft = buildAutoQuarterlyReport({
+      currentTurn,
+      corp: corporation,
+      homeCurrencyCode: resolveCorpLiquidCurrencyCode(corporation),
+      homeFxRate: fxRateForCorpFromMap(corporation, fxByCurrency),
+      exchangeRates: fxByCurrency,
+      sectors,
+      lastEarningsAnnualAnchor: lastEarnings,
+      liquidCapitalLocal: liquidCapital,
+      dividendRate: corporation.dividendRate ?? 0,
+      totalShares: corporation.totalShares ?? 0,
+      previousLiquidCapital: previousReport?.liquidCapital,
+      previousSectorNpvAnchor: previousReport?.sectorNpv,
+      previousTotalLiabilities: previousReport?.totalLiabilities,
+      previousEquity: previousReport?.equity,
+      dividendsPaid: 0,
+      contingentLiabilitiesAnchor: 0,
+    });
 
-    if (auto) {
-      // Derived server-side from earned sector revenue and the rolling earnings
-      // history, so the reported margin is the corp's real one. `earningsHistory`
-      // is annualised anchor; the builder de-annualises it and both legs come
-      // back in home currency per turn.
-      const fxByCurrency = authoritativeCurrencyRates(
-        await exchangeRatesCollection(db).find({}).toArray()
-      );
-      // full-read(corporateSectors): auto report needs sector revenue, country and workers
-      const sectors = await corporateSectorsCollection(db)
-        .find({ corporationId: corporation._id })
-        .toArray();
-      const earningsHistory = (corporation as { earningsHistory?: number[] }).earningsHistory ?? [];
-      const lastEarnings =
-        earningsHistory.length > 0 ? earningsHistory[earningsHistory.length - 1] : 0;
-      const draft = buildAutoQuarterlyReport({
-        currentTurn,
-        corp: corporation,
-        homeCurrencyCode: resolveCorpLiquidCurrencyCode(corporation),
-        homeFxRate: fxRateForCorpFromMap(corporation, fxByCurrency),
-        exchangeRates: fxByCurrency,
-        sectors,
-        lastEarningsAnnualAnchor: lastEarnings,
-        liquidCapitalLocal: liquidCapital,
-        dividendRate,
-      });
-      revenue = parsed.data.revenue ?? draft.revenue;
-      netIncome = parsed.data.netIncome ?? draft.netIncome;
-      totalCosts = parsed.data.totalCosts ?? draft.totalCosts;
-      totalAssets = parsed.data.totalAssets ?? draft.totalAssets;
-      totalLiabilities = parsed.data.totalLiabilities ?? draft.totalLiabilities;
-      equity = parsed.data.equity ?? draft.equity;
-      dividendRate = parsed.data.dividendRate ?? draft.dividendRate;
-      headcount = parsed.data.headcount ?? draft.headcount;
-    }
-
+    const revenue = draft.revenue;
+    const sectorNpv = draft.sectorNpv;
+    const netIncome = draft.netIncome;
+    const contingentLiabilities = draft.contingentLiabilities;
+    const totalCosts = draft.totalCosts;
+    const totalAssets = draft.totalAssets;
+    const totalLiabilities = draft.totalLiabilities;
+    const equity = draft.equity;
+    const dividendRate = draft.dividendRate;
+    const dividendsPaid = draft.dividendsPaid;
+    const headcount = draft.headcount;
+    const operatingCashFlow = draft.operatingCashFlow;
+    const investingCashFlow = draft.investingCashFlow;
+    const financingCashFlow = draft.financingCashFlow;
+    const netCashChange = draft.netCashChange;
+    const basicEps = draft.basicEps;
+    const dilutedEps = draft.dilutedEps;
+    const openingEquity = draft.openingEquity;
+    const closingEquity = draft.closingEquity;
     const report: QuarterlyReport = {
       id: new ObjectId().toString(),
       period,
       publishedTurn: currentTurn,
       publishedAt: new Date(),
-      publishedBy: auto ? "System" : (auth.user.character?.name ?? "CEO"),
+      publishedBy: "System",
       title,
-      summary: parsed.data.summary,
+      summary: "",
       revenue,
       totalCosts,
       netIncome,
       liquidCapital,
+      sectorNpv,
       totalAssets,
       totalLiabilities,
       equity,
@@ -201,9 +177,23 @@ export async function POST(request: Request, { params }: RouteParams) {
       dividendRate,
       dividendsPaid,
       headcount,
-      highlights: parsed.data.highlights,
-      risks: parsed.data.risks,
-      outlook: parsed.data.outlook,
+      operatingCashFlow,
+      investingCashFlow,
+      financingCashFlow,
+      netCashChange,
+      basicEps,
+      dilutedEps,
+      openingEquity,
+      closingEquity: closingEquity || equity,
+      contingentLiabilities,
+      auditorStatus: "unaudited",
+      accountingPoliciesNote: "",
+      resultsOfOperations: "",
+      liquidityAndCapitalResources: "",
+      materialChangesInFinancialCondition: "",
+      highlights: [],
+      risks: [],
+      outlook: "",
     };
 
     await corporationsCollection(db).updateOne(

@@ -130,6 +130,37 @@ describe("buildAutoQuarterlyReport", () => {
     expect(report.revenue).toBe(0);
     expect(report.totalCosts).toBe(0);
   });
+
+  it("reconciles displayed rows to displayed totals", () => {
+    const report = draft({
+      sectors: [{ countryId: "CN", realizedRevenue: 730, workers: 10 }],
+      lastEarningsAnnualAnchor: 1800,
+      liquidCapitalLocal: 500,
+      sectorNpvAnchor: 1000,
+      liabilitiesAnchor: 200,
+      totalShares: 10_000_000,
+      previousLiquidCapital: 400,
+      previousSectorNpvAnchor: 1000,
+      previousTotalLiabilities: 200,
+      previousEquity: 1200,
+      dividendsPaid: 0,
+    });
+    // Income statement: revenue - costs = net income.
+    expect(report.revenue - report.totalCosts).toBeCloseTo(report.netIncome, 9);
+    // Balance sheet: assets - liabilities = equity.
+    expect(report.totalAssets - report.totalLiabilities).toBeCloseTo(report.equity, 9);
+    // Equity change: closing equity ties to the balance sheet.
+    expect(report.closingEquity).toBeCloseTo(report.equity, 9);
+    // Cash flow: operating + investing + financing = net change.
+    expect(
+      report.operatingCashFlow + report.investingCashFlow + report.financingCashFlow
+    ).toBeCloseTo(report.netCashChange, 9);
+    // Net cash change ties to liquid capital movement.
+    expect(report.netCashChange).toBeCloseTo(500 - 400, 9);
+    // EPS: net income per share.
+    expect(report.basicEps).toBeCloseTo(report.netIncome / 10_000_000, 9);
+    expect(report.dilutedEps).toBe(report.basicEps);
+  });
 });
 
 describe("quarterlyReportSeriesWithDraft", () => {
