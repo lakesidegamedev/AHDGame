@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { z } from "zod";
 import { ListObjectsV2Command, S3Client } from "@aws-sdk/client-s3";
 import { alertOps } from "@/lib/observability/alertOps";
 import { logger } from "@/lib/observability/logger";
@@ -24,33 +26,78 @@ export function assessBackups(objects: Backup[], now = Date.now()): string[] {
   return previous && latest.Size! < previous.Size! * 0.8 ? ["backup_size_drop"] : [];
 }
 
+const sessionSchema = z.object({
+  endpoint: z.url(),
+  bucket: z.string().min(1),
+  prefix: z.string().min(1),
+  accessKeyId: z.string().min(1),
+  secretAccessKey: z.string().min(1),
+  sessionToken: z.string().min(1),
+  expiresAt: z.number().int().positive(),
+});
+
+async function readListSession(path: string) {
+  try {
+    const parsed = sessionSchema.safeParse(JSON.parse(await readFile(path, "utf8")));
+    if (!parsed.success) return undefined;
+    const session = parsed.data;
+    const endpoint = new URL(session.endpoint);
+    if (
+      endpoint.protocol !== "https:" ||
+      !endpoint.hostname.endsWith(".r2.cloudflarestorage.com") ||
+      session.expiresAt <= Date.now() + 30_000
+    ) {
+      return undefined;
+    }
+    return session;
+  } catch {
+    // Parsing errors can contain fragments of the credential file.
+    return undefined;
+  }
+}
+
+function reportBackupProblem(message: string): void {
+  logger.error("backup-status", message);
+  alertOps(new Error(message), { level: "fatal", tags: { component: "backup-status" } });
+}
+
 export async function checkBackupStatus(env: NodeJS.ProcessEnv = process.env): Promise<void> {
-  const {
-    AHD_BACKUP_R2_ENDPOINT: endpoint,
-    AHD_BACKUP_R2_BUCKET: bucket,
-    AHD_BACKUP_R2_ACCESS_KEY_ID: accessKeyId,
-    AHD_BACKUP_R2_SECRET_ACCESS_KEY: secretAccessKey,
-    AHD_BACKUP_R2_PREFIX: prefix,
-  } = env;
-  if (!endpoint || !bucket || !accessKeyId || !secretAccessKey || !prefix) {
-    logger.error("backup-status", "Backup monitoring is not configured");
-    alertOps(new Error("Backup monitoring is not configured"), {
-      level: "fatal",
-      tags: { component: "backup-status" },
-    });
+  const path = env.AHD_BACKUP_R2_SESSION_FILE?.trim();
+  if (!path) {
+    reportBackupProblem("Backup monitoring is not configured");
+    return;
+  }
+  const session = await readListSession(path);
+  if (!session) {
+    reportBackupProblem("Backup list credentials are missing, invalid or expiring");
+    return;
+  }
+  const prefix = env.AHD_BACKUP_R2_PREFIX?.trim() || session.prefix;
+  if (!prefix.startsWith(session.prefix)) {
+    reportBackupProblem("Backup prefix is outside the configured listing scope");
     return;
   }
   const client = new S3Client({
     region: "auto",
-    endpoint,
-    credentials: { accessKeyId, secretAccessKey },
+    endpoint: session.endpoint,
+    credentials: {
+      accessKeyId: session.accessKeyId,
+      secretAccessKey: session.secretAccessKey,
+      sessionToken: session.sessionToken,
+    },
   });
   try {
     const objects: Backup[] = [];
+    const abortSignal = AbortSignal.timeout(30_000);
     let token: string | undefined;
     do {
       const page = await client.send(
-        new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix, ContinuationToken: token })
+        new ListObjectsV2Command({
+          Bucket: session.bucket,
+          Prefix: prefix,
+          ContinuationToken: token,
+        }),
+        { abortSignal }
       );
       objects.push(...(page.Contents ?? []));
       if (page.IsTruncated && !page.NextContinuationToken)
@@ -58,16 +105,11 @@ export async function checkBackupStatus(env: NodeJS.ProcessEnv = process.env): P
       token = page.IsTruncated ? page.NextContinuationToken : undefined;
     } while (token);
     for (const reason of assessBackups(objects)) {
-      logger.error("backup-status", reason);
-      alertOps(new Error(reason), { level: "fatal", tags: { component: "backup-status" } });
+      reportBackupProblem(reason);
     }
     logger.info("backup-status", "Backup listing checked", { count: objects.length });
-  } catch (error) {
-    logger.error("backup-status", "Backup listing failed", error);
-    alertOps(new Error("Backup listing failed"), {
-      level: "fatal",
-      tags: { component: "backup-status" },
-    });
+  } catch {
+    reportBackupProblem("Backup listing failed");
   } finally {
     client.destroy();
   }
