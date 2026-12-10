@@ -89,7 +89,7 @@ Open **Actions**, then **Targeted Ads**. The default payer uses your characterâ€
 
 ### Influence and the Campaign action
 
-A Campaign action costs 1 to 5 actions by influence tier and adds +1 political influence, reduced by 1/75 for every point above 50 (never below +0.1), scaled by your stats. Influence decays by 0.75% of its value each turn, and if your party holds the national executive that rate is multiplied by 2 minus approval over 100 (2.0x at 0% approval, 1.5x at 50%, 1.0x at 100%). At influence 80, decay is 0.6 a turn and a Campaign action adds about 0.6, so about one Campaign action a turn just holds your ground. Higher up, decay grows and each action adds less, so influence near 100 slides back toward 80 even if you campaign every turn, and keeps falling if you stop.
+A Campaign action costs 1 to 5 actions by influence tier and adds +1 political influence, reduced by 1/75 for every point above 50 (never below +0.1), scaled by your stats. Influence has a base decay of 0.75% of its value each turn. The national governing party and its coalition partners lose influence at 3x the base rate at 0% approval, 2x at 50%, and 1x at 100%. At influence 80, base decay is 0.6 a turn and a Campaign action adds about 0.6, so about one Campaign action a turn just holds your ground. Higher up, decay grows and each action adds less, so influence near 100 slides back toward 80 even if you campaign every turn, and keeps falling if you stop.
 
 ### Donor network payback
 

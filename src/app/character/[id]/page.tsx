@@ -51,7 +51,6 @@ import { getPartyRoleLabel } from "@/lib/parties/partyRoleLabels";
 import { getAuthUserWithCharacter } from "@/lib/auth";
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
 import {
-  calculateFavorabilityAboveThresholdPenalty,
   calculateNetNationalInfluencePerTurn,
   calculatePoliticalInfluenceDecay,
 } from "@shared/constants/formulas";
@@ -301,8 +300,6 @@ export default async function CharacterPage({ params }: PageProps) {
     character.politicalInfluenceDecayMultiplier ?? 1
   ).toFixed(2);
   const infamyPenalty = infamy > 20 ? ((infamy - 20) * 0.05).toFixed(2) : null;
-  const favAboveThresholdPenalty = calculateFavorabilityAboveThresholdPenalty(favorability);
-  const favDecayDisplay = favAboveThresholdPenalty > 0 ? favAboveThresholdPenalty.toFixed(1) : null;
   const baseActionsPerTurn = Math.max(
     gameConfig?.baseActionsPerTurn ?? 0,
     MIN_BASE_ACTIONS_PER_TURN
@@ -693,7 +690,6 @@ export default async function CharacterPage({ params }: PageProps) {
               influenceDecay={influenceDecay}
               nationalGainPerTurn={nationalGainPerTurn}
               favorability={favorability}
-              favDecayDisplay={favDecayDisplay}
               infamy={infamy}
               infamyPenalty={infamyPenalty}
               maxNPI={maxNPI}

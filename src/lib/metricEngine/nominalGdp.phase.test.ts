@@ -8,6 +8,7 @@ import { resetCorpFxRateCacheForTests } from "@/lib/currency/corporationCapital"
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { runMetricEngine } from "./phase";
 import type { SovereignDefaultHistory } from "@/lib/sovereignDefault/rules/aftermath";
+import type { HistoricalDefaultCatchupPlan } from "@/lib/sovereignDefault/rules/historicalCatchup";
 
 type Op = { updateOne: { filter: { _id: string }; update: { $set: Record<string, number> } } };
 
@@ -18,6 +19,8 @@ interface WorldOptions extends SovereignDefaultHistory {
   inflationRate: number;
   budgetGdp?: number;
   budgetGdpSmoothed?: number;
+  worldId?: string;
+  historicalDefaultCatchup?: HistoricalDefaultCatchupPlan;
 }
 
 /** One US region with a budget; returns the captured state and budget writes. */
@@ -30,9 +33,13 @@ function seedWorld(db: MockDb, opts: WorldOptions): { states: Op[]; budgets: Op[
     });
   };
   db.collection("gameState");
-  db.collectionMocks.gameState!.findOne = vi.fn().mockResolvedValue(null);
+  db.collectionMocks.gameState!.findOne = vi
+    .fn()
+    .mockResolvedValue(opts.worldId ? { worldEpochId: opts.worldId } : null);
   db.collection("gameConfig");
-  db.collectionMocks.gameConfig!.findOne = vi.fn().mockResolvedValue({});
+  db.collectionMocks.gameConfig!.findOne = vi
+    .fn()
+    .mockResolvedValue({ historicalDefaultCatchup: opts.historicalDefaultCatchup });
   setupCollection("states", [
     {
       _id: "s_us",
@@ -155,6 +162,34 @@ describe("nominal GDP in the metric engine", () => {
       -2
     );
     expect(setOf(old.states, "s_us").gdp).toBe(unshockedOutput);
+  });
+
+  it("publishes a historical installment to real output and the nominal budget in the scheduled world", async () => {
+    const base = {
+      gdp: 5_000_000,
+      inflationRate: 6,
+      budgetGdp: 5_000_000_000_000,
+      lastDefaultTurn: 50,
+      crisisChoice: "repudiate",
+    } as const;
+    const historicalDefaultCatchup: HistoricalDefaultCatchupPlan = {
+      worldId: "scheduled-world",
+      firstTurn: 100,
+      resolutions: [{ countryId: "US", defaultTurn: 50, choice: "repudiate" }],
+    };
+    const scheduled = await run({ ...base, worldId: "scheduled-world", historicalDefaultCatchup });
+    const stale = await run({ ...base, worldId: "new-world", historicalDefaultCatchup });
+    const output = setOf(scheduled.states, "s_us").gdp!;
+    const inertia = 0.7 ** (1 / TURNS_PER_YEAR);
+
+    expect(output / setOf(stale.states, "s_us").gdp!).toBeCloseTo(0.88 ** (1 / 96), 12);
+    expect(setOf(scheduled.budgets, "federal").gdp).toBeCloseTo(
+      inertia * base.budgetGdp + (1 - inertia) * output * 1_000_000,
+      -2
+    );
+    expect(setOf(scheduled.budgets, "federal").priceIndex).toBe(
+      setOf(stale.budgets, "federal").priceIndex
+    );
   });
 });
 

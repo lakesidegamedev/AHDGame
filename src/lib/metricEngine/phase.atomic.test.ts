@@ -135,4 +135,48 @@ describe("macro phase publication", () => {
       expect(snapshot()).toBe(settled);
     }
   );
+
+  it("settles a scheduled historical installment only once across a failed publication and retry", async () => {
+    const worldEpochId = "historical-world";
+    const { memory } = createTransactionalMemoryDb();
+    memory.seed("gameState", [{ _id: "current", worldEpochId, currentTurn: 99 }]);
+    memory.seed("gameConfig", [
+      {
+        _id: "default",
+        historicalDefaultCatchup: {
+          worldId: worldEpochId,
+          firstTurn: 100,
+          resolutions: [{ countryId: "US", defaultTurn: 50, choice: "repudiate" }],
+        },
+      },
+    ]);
+    const states = memory.seed("states", [
+      { _id: "TX", countryId: "US", population: 100000, workingAgePopulation: 70000, gdp: 1000 },
+    ]);
+    memory.seed("federalBudget", [
+      {
+        _id: "federal",
+        countryId: "US",
+        lastDefaultTurn: 50,
+        crisisChoice: "repudiate",
+        taxRates: { salesTax: 0 },
+        priceIndex: 1,
+      },
+    ]);
+    const fault = withInjectedCrash(memory, {
+      collection: "federalBudget",
+      op: "bulkWrite",
+      onCall: 1,
+      afterWrite: true,
+    });
+
+    await expect(runMetricEngine(fault.db, 100)).rejects.toThrow();
+    expect(fault.crashed).toBe(true);
+    expect(states.docs[0].gdp).toBe(1000);
+    expect(await runMetricEngine(fault.db, 100)).toBe(1);
+    const published = states.docs[0].gdp;
+    expect(published).not.toBe(1000);
+    expect(await runMetricEngine(fault.db, 100)).toBe(1);
+    expect(states.docs[0].gdp).toBe(published);
+  });
 });

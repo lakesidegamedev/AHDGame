@@ -434,7 +434,10 @@ describe("GET /api/client-status", () => {
           findOne: {
             ...character,
             politicalInfluence: 40,
+            politicalInfluenceDecayMultiplier: 2,
             favorability: 70,
+            infamy: 30,
+            governmentFavorabilityDrain: 0.375,
             nationalInfluence: 12.5,
             // Written by the last action refresh: the Speaker tier.
             positionNiBonus: 2,
@@ -505,13 +508,13 @@ describe("GET /api/client-status", () => {
       expect(perTurn.marketCap).toBe(2_000);
       expect(perTurn.liquidCapital).toBe(-100);
       expect(perTurn.voteShare).toBe(5);
-      // The profile page's rates: influence decay, net national influence
-      // (gain plus the Speaker tier less 1% decay), favorability cooling.
-      expect(perTurn.politicalInfluence).toBeCloseTo(-calculatePoliticalInfluenceDecay(40));
+      expect(perTurn.politicalInfluence).toBeCloseTo(-calculatePoliticalInfluenceDecay(40, 2));
       expect(perTurn.nationalInfluence).toBeCloseTo(
         calculateNetNationalInfluencePerTurn(12.5, 40, 2)
       );
-      expect(perTurn.favorability).toBeCloseTo(-calculateFavorabilityAboveThresholdPenalty(70));
+      expect(perTurn.favorability).toBeCloseTo(
+        -(calculateFavorabilityAboveThresholdPenalty(70) + 0.5 + 0.375)
+      );
       expect(perTurn.funds).toBe(
         (body.campaignIncomeBreakdown as { netPerTurn: number }).netPerTurn
       );

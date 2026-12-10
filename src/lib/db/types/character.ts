@@ -243,10 +243,11 @@ export interface Character {
   /** CEO NI tier granted at the last action refresh, null when none. */
   ceoNiTier?: "major" | "standard" | null;
   /**
-   * Political-influence decay multiplier applied at the last action refresh:
-   * above 1 for members of the party holding the national executive.
+   * Home-state influence decay multiplier applied at the last action refresh.
    */
   politicalInfluenceDecayMultiplier?: number;
+  /** Favorability cost of government accountability at the last action refresh. */
+  governmentFavorabilityDrain?: number;
   /** Chamber leadership plus Supreme Court AP granted at the last action refresh. */
   roleActionBonus?: number;
   /**
