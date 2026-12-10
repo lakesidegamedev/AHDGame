@@ -12,7 +12,7 @@ import { archivedDeletionFilter } from "./rules/archivedDeletionFilter";
  *  - GUARD rows (each corp's latest / each character's earliest) are excluded
  *    from both archive and delete, so derived balances/cost-basis stay intact.
  */
-import type { Collection, Db, Document } from "mongodb";
+import type { Collection, Document } from "mongodb";
 import type { GameIteration } from "@/lib/db/types/gameState";
 import { retentionConfig } from "@/lib/config/retention";
 import { runtimeConfig } from "@/lib/config/runtime";
@@ -21,6 +21,7 @@ import { isR2ArchiveEnabled } from "@/lib/r2";
 import { loadTurnLengthMinutes } from "@/lib/financialTxLog/expiresAt";
 import { archiveOldActionLogs } from "./actionLogs";
 import { archiveDocs, ARCHIVE_DELETE_BATCH_SIZE } from "./archive";
+import { selectGuardedHistory, stillPrunableHistoryIds } from "./historyGuards";
 import { boundedHistoryFilter } from "./historyPruneFilter";
 import {
   RETENTION_POLICIES,
@@ -30,6 +31,7 @@ import {
 } from "./policy";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 
+const GUARD_TURN_INTERRUPTED = Symbol("guarded retention interrupted by a turn");
 const DAY_MS = 86_400_000;
 const CANDIDATE_COUNT_LIMIT_MS = 15_000;
 
@@ -84,44 +86,13 @@ function oldFilter(
   };
 }
 
-/** _ids of the per-group guard rows that must never be removed. */
-async function guardIds(db: Db, policy: RetentionPolicy): Promise<unknown[]> {
-  if (!policy.guard) return [];
-  const dir = policy.guard.kind === "MAX_PER_GROUP" ? -1 : 1;
-  const rows = await db
-    .collection(policy.collection)
-    .aggregate(
-      [
-        { $match: { [policy.timeKey]: { $ne: null } } },
-        { $project: { [policy.timeKey]: 1, [policy.guard.groupField]: 1 } },
-        {
-          $setWindowFields: {
-            partitionBy: `$${policy.guard.groupField}`,
-            sortBy: { [policy.timeKey]: dir },
-            output: { guardRank: { $rank: {} } },
-          },
-        },
-        { $match: { guardRank: 1 } },
-        { $project: { _id: 0, keepId: "$_id" } },
-      ],
-      { allowDiskUse: true }
-    )
-    .toArray();
-  return rows.map((r) => (r as { keepId: unknown }).keepId).filter((id) => id != null);
-}
-
 /** The exact filter of rows to DELETE for this policy (never includes guards). */
-function deleteFilter(
-  policy: RetentionPolicy,
-  base: Document,
-  cutoff: number,
-  guards: unknown[]
-): Document {
+function deleteFilter(policy: RetentionPolicy, base: Document, cutoff: number): Document {
   switch (policy.mode) {
     case RetentionMode.ARCHIVE_DELETE:
       return base;
     case RetentionMode.ARCHIVE_DELETE_GUARD:
-      return { $and: [base, { _id: { $nin: guards } }] };
+      throw new Error("Guarded retention must select candidates before deleting");
     case RetentionMode.DOWNSAMPLE: {
       const k = policy.keepEveryK ?? DEFAULT_KEEP_EVERY_K;
       // Keep rows whose turn is congruent to the cutoff mod K (~1/K kept);
@@ -151,9 +122,26 @@ export async function runRetention(
     currentTurn?: number;
     turn?: number;
     iteration?: GameIteration;
+    worldEpochId?: unknown;
     isProcessing?: boolean;
   } | null;
   const currentTurn = gs?.currentTurn ?? gs?.turn ?? 0;
+  const checkGuardedTurn = async () => {
+    const state = await gameStateCollection<Document>(db).findOne(
+      { _id: "current" as never },
+      { projection: { isProcessing: 1, currentTurn: 1, turn: 1, worldEpochId: 1, iteration: 1 } }
+    );
+    if (
+      !state ||
+      state.isProcessing ||
+      (state.currentTurn ?? state.turn ?? 0) !== currentTurn ||
+      String(state.worldEpochId ?? "") !== String(gs?.worldEpochId ?? "") ||
+      state.iteration?.type !== gs?.iteration?.type ||
+      state.iteration?.number !== gs?.iteration?.number
+    ) {
+      throw GUARD_TURN_INTERRUPTED;
+    }
+  };
   const msPerTurn = (await loadTurnLengthMinutes(db)) * 60_000;
   const r2Enabled = isR2ArchiveEnabled();
 
@@ -180,8 +168,9 @@ export async function runRetention(
       wouldKeep: 0,
       ...(batchLimit ? { batchLimit } : {}),
     };
+    let reportDeletedProgress: (() => void) | undefined;
     try {
-      if (batchLimit && !dryRun && gs?.isProcessing) {
+      if (batchLimit && gs?.isProcessing && (!dryRun || policy.guard)) {
         res.skipped = "turn-processing";
         results.push(res);
         continue;
@@ -218,15 +207,28 @@ export async function runRetention(
               iteration: gs?.iteration,
             })
           : oldFilter(policy, dateCutoff ?? cutoff, now, msPerTurn);
-      const matchCount = batchLimit
-        ? await countBoundedCandidates(col, base, batchLimit)
-        : await col.countDocuments(base);
+      const { guard, timeKey } = policy;
+      if (policy.mode === RetentionMode.ARCHIVE_DELETE_GUARD && (!guard || !batchLimit)) {
+        throw new Error("Guarded retention requires a guard and pass limit");
+      }
+      if (guard) await checkGuardedTurn();
+      const selection =
+        guard && batchLimit
+          ? await selectGuardedHistory(col, guard, timeKey, cutoff, batchLimit)
+          : null;
+      const matchCount =
+        selection?.old ??
+        (batchLimit
+          ? await countBoundedCandidates(col, base, batchLimit)
+          : await col.countDocuments(base));
       res.matchCount = matchCount;
 
-      const guards = policy.guard ? await guardIds(db, policy) : [];
-      const del = deleteFilter(policy, base, cutoff, guards);
+      const del = selection
+        ? { $and: [base, { _id: { $in: selection.ids } }] }
+        : deleteFilter(policy, base, cutoff);
       const wouldDelete =
-        policy.mode === RetentionMode.ARCHIVE_DELETE ? matchCount : await col.countDocuments(del);
+        selection?.ids.length ??
+        (policy.mode === RetentionMode.ARCHIVE_DELETE ? matchCount : await col.countDocuments(del));
 
       // For downsample we archive the FULL old window (full granular preserved);
       // otherwise the archived set is exactly the deleted set.
@@ -235,9 +237,9 @@ export async function runRetention(
       res.wouldDelete = wouldDelete;
       res.wouldArchive = wouldArchive;
       res.wouldKeep = matchCount - wouldDelete;
-      res.guardProtectedCount = policy.guard ? matchCount - wouldDelete : 0;
+      res.guardProtectedCount = selection?.protected ?? 0;
 
-      if (dryRun || (batchLimit && matchCount === 0)) {
+      if (dryRun || (batchLimit && wouldArchive === 0)) {
         results.push(res);
         continue;
       }
@@ -253,11 +255,16 @@ export async function runRetention(
       const archiveSet = policy.mode === RetentionMode.DOWNSAMPLE ? base : del;
       let deletedCount = 0;
       const removeArchived = async (snapshots: Document[]) => {
-        const currentGuards = policy.guard ? await guardIds(db, policy) : [];
-        const currentDeleteFilter = deleteFilter(policy, base, cutoff, currentGuards);
+        let currentDeleteFilter = del;
+        if (guard) {
+          const eligible = await stillPrunableHistoryIds(col, guard, timeKey, snapshots);
+          if (!eligible.length) return;
+          currentDeleteFilter = { $and: [base, { _id: { $in: eligible } }] };
+        }
         let group: Document[] = [],
           bytes = 0;
         const removeGroup = async () => {
+          if (guard && group.length > 0) await checkGuardedTurn();
           if (!group.length) return;
           const result = await col.deleteMany(archivedDeletionFilter(currentDeleteFilter, group));
           deletedCount += result.deletedCount ?? 0;
@@ -275,6 +282,9 @@ export async function runRetention(
           bytes += size;
         }
         await removeGroup();
+      };
+      reportDeletedProgress = () => {
+        if (deletedCount > 0) res.deletedCount = deletedCount;
       };
       const archived = await archiveDocs({
         db,
@@ -295,7 +305,12 @@ export async function runRetention(
         res.compacted = true;
       }
     } catch (err) {
-      res.error = err instanceof Error ? err.message : String(err);
+      reportDeletedProgress?.();
+      if (err === GUARD_TURN_INTERRUPTED) {
+        res.skipped = "turn-processing";
+      } else {
+        res.error = err instanceof Error ? err.message : String(err);
+      }
     }
     results.push(res);
   }

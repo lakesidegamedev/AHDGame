@@ -51,23 +51,37 @@ describe("runRetention — dry run", () => {
 });
 
 describe("runRetention — guard exclusion", () => {
-  it("excludes each corp's latest row from the deleteMany filter", async () => {
+  it("selects only bounded eligible IDs and rechecks just the archived batch", async () => {
     const col = db.collection("corporationHistory");
-    col.countDocuments = vi.fn().mockResolvedValue(10);
-    col.aggregate = vi.fn().mockReturnValue({
-      toArray: vi.fn().mockResolvedValue([{ keepId: "corpLatest1" }, { keepId: "corpLatest2" }]),
+    col.aggregate
+      .mockReturnValueOnce({
+        toArray: async () => [
+          { candidates: [{ _id: "archived" }], counts: [{ old: 10, protected: 2 }] },
+        ],
+      })
+      .mockReturnValueOnce({ toArray: async () => [{ _id: "archived" }] });
+    col.deleteMany.mockResolvedValue({ deletedCount: 1 });
+
+    const result = await runRetention({ dryRun: false, collections: ["corporationHistory"] });
+
+    expect(result.results[0]).toMatchObject({
+      matchCount: 10,
+      guardProtectedCount: 2,
+      wouldDelete: 1,
+      deletedCount: 1,
     });
-    col.deleteMany = vi.fn().mockResolvedValue({ deletedCount: 8 });
-
-    await runRetention({ dryRun: false, collections: ["corporationHistory"] });
-
-    expect(col.deleteMany).toHaveBeenCalledTimes(1);
-    const filter = col.deleteMany.mock.calls[0][0] as Record<string, unknown>;
-    const and = filter.$and as Record<string, unknown>[];
-    const guardClause = and.find((c) => "_id" in c) as { _id: { $nin: unknown[] } };
-    expect(guardClause._id.$nin).toEqual(["corpLatest1", "corpLatest2"]);
-    // archived set is exactly the deleted (guard-excluded) set
-    expect(archiveDocs).toHaveBeenCalledTimes(1);
+    expect(col.aggregate).toHaveBeenCalledTimes(2);
+    expect(col.aggregate.mock.calls[0][0]).toContainEqual(
+      expect.objectContaining({ $setWindowFields: expect.any(Object) })
+    );
+    expect(col.aggregate.mock.calls[1][0][0]).toEqual({ $match: { _id: { $in: ["archived"] } } });
+    expect(archiveDocs).toHaveBeenCalledWith(
+      expect.objectContaining({
+        maxRows: 60_000,
+        filter: { $and: [{ turn: { $lt: 841 } }, { _id: { $in: ["archived"] } }] },
+      })
+    );
+    expect(col.deleteMany).toHaveBeenCalledOnce();
   });
 });
 
