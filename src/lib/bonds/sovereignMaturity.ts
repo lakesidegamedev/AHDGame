@@ -16,6 +16,7 @@ import {
 } from "./forcedSovereignRollover";
 import { sovereignCredibilitySpread } from "@/lib/centralBank/marketEffects";
 import { sovereignCreditSpreadPp } from "@/lib/bonds/rules/sovereignCreditSpread";
+import { currentSovereignCreditRating } from "@/lib/budget/rules/sovereignRate";
 import {
   type SovereignMaturityCashLeg,
   type SovereignMaturityLiveTargets,
@@ -57,7 +58,8 @@ export async function settleSovereignBondMaturity(
     "countryId" | "couponRate" | "totalIssued" | "restructureHaircutPercent" | "currencyCode"
   >,
   repaymentLocal = bond.totalIssued,
-  bankRepaymentLocal = 0
+  bankRepaymentLocal = 0,
+  turn?: number
 ): Promise<{ amountLocal: number; currencyCode: CurrencyCode } | null> {
   if (!bond.countryId) return null;
   const budgetId = getNationalBudgetId(bond.countryId);
@@ -93,7 +95,7 @@ export async function settleSovereignBondMaturity(
     restructureHaircutPercent: bond.restructureHaircutPercent ?? null,
   });
   const annualCouponCost = (bond.couponRate / 100) * bond.totalIssued;
-  const budgetUpdate = applySovereignDebtAdjustment(budget, -maturedFace, -annualCouponCost);
+  const budgetUpdate = applySovereignDebtAdjustment(budget, -maturedFace, -annualCouponCost, turn);
 
   const landed = await federalBudgetCollection(db).updateOne(
     { _id: budgetId },
@@ -120,20 +122,33 @@ export async function settleSovereignBondMaturity(
 export function marketSovereignRolloverCoupon(
   db: Db,
   countryId: CountryId,
-  wave?: SovereignMaturityWave
+  wave: SovereignMaturityWave | undefined,
+  turn: number
 ): Promise<number> {
   const cached = wave?.rolloverCouponByCountry.get(countryId);
   if (cached) return cached;
-  const coupon = loadMarketSovereignRolloverCoupon(db, countryId);
+  const coupon = loadMarketSovereignRolloverCoupon(db, countryId, turn);
   wave?.rolloverCouponByCountry.set(countryId, coupon);
   return coupon;
 }
 
-async function loadMarketSovereignRolloverCoupon(db: Db, countryId: CountryId): Promise<number> {
+async function loadMarketSovereignRolloverCoupon(
+  db: Db,
+  countryId: CountryId,
+  turn: number
+): Promise<number> {
   const [budget, centralBank, democraticSpreadPp] = await Promise.all([
     federalBudgetCollection(db).findOne(
       { _id: getNationalBudgetId(countryId) },
-      { projection: { creditRating: 1 } }
+      {
+        projection: {
+          creditRating: 1,
+          debtToGdpRatio: 1,
+          sovereignCrisisState: 1,
+          lastDefaultTurn: 1,
+          crisisChoice: 1,
+        },
+      }
     ),
     centralBanksCollection(db).findOne(
       { _id: getBankId(countryId) },
@@ -148,7 +163,7 @@ async function loadMarketSovereignRolloverCoupon(db: Db, countryId: CountryId): 
     FORCED_ROLLOVER_MATURITY,
     (centralBank ? sovereignCredibilitySpread(centralBank.chairInfamy ?? 0) : 0) +
       democraticSpreadPp,
-    sovereignCreditSpreadPp(budget?.creditRating)
+    sovereignCreditSpreadPp(budget && currentSovereignCreditRating(budget, turn))
   );
 }
 
@@ -534,7 +549,12 @@ export async function settleFundedSovereignBondMaturity(
           claim: quote,
           turn,
           now,
-          couponRate: await marketSovereignRolloverCoupon(db, bond.countryId, input.maturityWave),
+          couponRate: await marketSovereignRolloverCoupon(
+            db,
+            bond.countryId,
+            input.maturityWave,
+            turn
+          ),
           budgetId,
           client: transactionClient,
           consolidateReplacement: input.consolidateRollover === true,
@@ -571,7 +591,8 @@ export async function settleFundedSovereignBondMaturity(
         couponRate: await marketSovereignRolloverCoupon(
           db,
           budget.countryId as CountryId,
-          input.maturityWave
+          input.maturityWave,
+          turn
         ),
         scope: "holders",
         turn,
@@ -823,7 +844,8 @@ export interface SovereignPrincipalResync {
  */
 export async function resyncSovereignPrincipalFromBonds(
   db: Db,
-  countryId: CountryId
+  countryId: CountryId,
+  turn?: number
 ): Promise<SovereignPrincipalResync | null> {
   const budgetId = getNationalBudgetId(countryId);
   const [budget, bonds] = await Promise.all([
@@ -850,15 +872,20 @@ export async function resyncSovereignPrincipalFromBonds(
   if (!budget || !budget.debt) return null;
   const outstanding = Math.round(sumOutstandingSovereignPrincipal(bonds));
   const stored = budget.debt.principal ?? 0;
-  const terms = sovereignDebtTerms(outstanding, {
-    gdp: budget.gdp ?? 0,
-    gdpSmoothed: budget.gdpSmoothed,
-    investorConfidence: budget.investorConfidence,
-    imfBailoutActive: budget.imfSovereignBailoutActive,
-    sovereignRiskAnchor: budget.sovereignRiskAnchor,
-    sovereignCrisisState: budget.sovereignCrisisState,
-    crisisChoice: budget.crisisChoice,
-  });
+  const terms = sovereignDebtTerms(
+    outstanding,
+    {
+      gdp: budget.gdp ?? 0,
+      gdpSmoothed: budget.gdpSmoothed,
+      investorConfidence: budget.investorConfidence,
+      imfBailoutActive: budget.imfSovereignBailoutActive,
+      sovereignRiskAnchor: budget.sovereignRiskAnchor,
+      sovereignCrisisState: budget.sovereignCrisisState,
+      crisisChoice: budget.crisisChoice,
+      lastDefaultTurn: budget.lastDefaultTurn,
+    },
+    turn
+  );
   await federalBudgetCollection(db).updateOne(
     { _id: budgetId },
     {

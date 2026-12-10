@@ -7,10 +7,11 @@ import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { resetCorpFxRateCacheForTests } from "@/lib/currency/corporationCapital";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { runMetricEngine } from "./phase";
+import type { SovereignDefaultHistory } from "@/lib/sovereignDefault/rules/aftermath";
 
 type Op = { updateOne: { filter: { _id: string }; update: { $set: Record<string, number> } } };
 
-interface WorldOptions {
+interface WorldOptions extends SovereignDefaultHistory {
   investment?: number;
   gdp: number;
   priceIndex?: number;
@@ -55,6 +56,8 @@ function seedWorld(db: MockDb, opts: WorldOptions): { states: Op[]; budgets: Op[
       _id: "federal",
       countryId: "US",
       taxRates: { salesTax: 0 },
+      lastDefaultTurn: opts.lastDefaultTurn,
+      crisisChoice: opts.crisisChoice,
       economicFactors: { inflationRate: opts.inflationRate },
       ...(opts.priceIndex === undefined ? {} : { priceIndex: opts.priceIndex }),
       ...(opts.budgetGdp === undefined ? {} : { gdp: opts.budgetGdp }),
@@ -135,6 +138,23 @@ describe("nominal GDP in the metric engine", () => {
     const inertia = 0.7 ** (1 / TURNS_PER_YEAR);
     expect(budget.gdp).toBeCloseTo(inertia * 4_000_000_000_000 + (1 - inertia) * live, -2);
     expect(budget.gdpSmoothed).toBe(budget.gdp);
+  });
+
+  it("publishes the regional default shock through the same national GDP basis", async () => {
+    const base = { gdp: 5_000_000, inflationRate: 6, budgetGdp: 5_000_000_000_000 };
+    const baseline = await run(base);
+    const shocked = await run({ ...base, lastDefaultTurn: 99, crisisChoice: "repudiate" });
+    const old = await run({ ...base, lastDefaultTurn: 50, crisisChoice: "repudiate" });
+    const output = setOf(shocked.states, "s_us").gdp!;
+    const unshockedOutput = setOf(baseline.states, "s_us").gdp!;
+    const inertia = 0.7 ** (1 / TURNS_PER_YEAR);
+
+    expect(output / unshockedOutput).toBeCloseTo(0.88 ** (1 / 3), 12);
+    expect(setOf(shocked.budgets, "federal").gdp).toBeCloseTo(
+      inertia * base.budgetGdp + (1 - inertia) * output * 1_000_000,
+      -2
+    );
+    expect(setOf(old.states, "s_us").gdp).toBe(unshockedOutput);
   });
 });
 

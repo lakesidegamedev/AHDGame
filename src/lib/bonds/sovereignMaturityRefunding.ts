@@ -630,7 +630,7 @@ export async function batchSovereignMaturityRefunding(
           !cashDeltaIsRepresented(poolCash, -refund.cashLocal)
         )
           break;
-        couponRate ??= await marketSovereignRolloverCoupon(db, countryId, wave);
+        couponRate ??= await marketSovereignRolloverCoupon(db, countryId, wave, turn);
         if (!Number.isFinite(couponRate) || couponRate < 0) break;
         const nextIdentity: SovereignRolloverBondIdentity = {
           countryId,

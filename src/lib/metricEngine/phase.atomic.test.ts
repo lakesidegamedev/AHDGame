@@ -89,6 +89,8 @@ describe("macro phase publication", () => {
           countryId: "US",
           gdp: 1000000000,
           gdpSmoothed: 1000000000,
+          lastDefaultTurn: 5,
+          crisisChoice: "repudiate",
           priceIndex: 1,
           taxRates: { salesTax: 0 },
         },

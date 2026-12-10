@@ -59,6 +59,7 @@ import { getBankId } from "@/lib/centralBank/helpers";
 
 export { sovereignMaturityCentralBankId } from "./sovereignMaturityPayoutTargets";
 import { federalSurplus } from "@/lib/budget/federalSurplus";
+import { currentSovereignCreditRating } from "@/lib/budget/rules/sovereignRate";
 import { isSovereignMarketLocked } from "@/lib/sovereignDefault/rules/marketAccess";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencies";
@@ -271,21 +272,27 @@ export interface SovereignBondIssueResult {
 export function applySovereignDebtAdjustment(
   budget: FederalBudget,
   principalDelta: number,
-  annualInterestDelta: number
+  annualInterestDelta: number,
+  turn?: number
 ): Pick<FederalBudget, "debt" | "spending" | "surplus" | "debtToGdpRatio" | "creditRating"> {
   const newPrincipal = Math.max(0, budget.debt.principal + principalDelta);
   const newDebtInterest = Math.max(0, budget.spending.debtInterest + annualInterestDelta);
   const newSpendingTotal = Math.max(0, budget.spending.total + annualInterestDelta);
   const newSurplus = budget.revenue.total - newSpendingTotal;
-  const { debtToGdpRatio, creditRating, interestRate } = sovereignDebtTerms(newPrincipal, {
-    gdp: budget.gdp,
-    gdpSmoothed: budget.gdpSmoothed,
-    investorConfidence: budget.investorConfidence,
-    imfBailoutActive: budget.imfSovereignBailoutActive,
-    sovereignRiskAnchor: budget.sovereignRiskAnchor,
-    sovereignCrisisState: budget.sovereignCrisisState,
-    crisisChoice: budget.crisisChoice,
-  });
+  const { debtToGdpRatio, creditRating, interestRate } = sovereignDebtTerms(
+    newPrincipal,
+    {
+      gdp: budget.gdp,
+      gdpSmoothed: budget.gdpSmoothed,
+      investorConfidence: budget.investorConfidence,
+      imfBailoutActive: budget.imfSovereignBailoutActive,
+      sovereignRiskAnchor: budget.sovereignRiskAnchor,
+      sovereignCrisisState: budget.sovereignCrisisState,
+      crisisChoice: budget.crisisChoice,
+      lastDefaultTurn: budget.lastDefaultTurn,
+    },
+    turn
+  );
 
   return {
     debt: {
@@ -423,7 +430,7 @@ async function issueSovereignBondSeries(
     primeRate,
     countryCorporation,
     currencyCode: budget.currencyCode,
-    issuerRiskSpreadPp: sovereignCreditSpreadPp(budget.creditRating),
+    issuerRiskSpreadPp: sovereignCreditSpreadPp(currentSovereignCreditRating(budget, turn)),
     // B4: a discredited central bank makes its government borrow dearer. No
     // bank document means no scrutiny to read, so the spread is 0, not a guess.
     credibilitySpreadPp: centralBank ? sovereignCredibilitySpread(centralBank.chairInfamy ?? 0) : 0,
@@ -851,7 +858,7 @@ export async function issueScheduledSovereignBondSeries(
         maturityTurns,
         primeRate,
         countryCorporation,
-        issuerRiskSpreadPp: sovereignCreditSpreadPp(budgetDoc.creditRating),
+        issuerRiskSpreadPp: sovereignCreditSpreadPp(currentSovereignCreditRating(budgetDoc, turn)),
         democraticSpreadPp,
       });
       bondDocs.push(bondDoc);
@@ -1012,7 +1019,7 @@ function buildScheduledCurrencyWavePlan(
       },
       accounting
     );
-    const terms = applySovereignDebtAdjustment(budget, face, annualCoupon);
+    const terms = applySovereignDebtAdjustment(budget, face, annualCoupon, turn);
     const auction = {
       lastPrimaryFillRatio: requested ? Math.round((placedTotal / requested) * 10000) / 10000 : 1,
       lastPrimaryAuctionTurn: turn,
@@ -1338,7 +1345,7 @@ export async function reconcileSovereignDebt(
           primeRate,
           maturityTurns,
           credibilitySpreadPp + democraticSpreadPp,
-          sovereignCreditSpreadPp(budget.creditRating)
+          sovereignCreditSpreadPp(currentSovereignCreditRating(budget, turn))
         );
         const annualCouponCost = (couponRate / 100) * trancheAmount;
 
@@ -1417,15 +1424,20 @@ export async function reconcileSovereignDebt(
     const newDebtInterest = Math.max(0, (budget.spending?.debtInterest ?? 0) + totalInterestDelta);
     const newSpendingTotal = Math.max(0, (budget.spending?.total ?? 0) + totalInterestDelta);
     const newSurplus = (budget.revenue?.total ?? 0) - newSpendingTotal;
-    const terms = sovereignDebtTerms(newPrincipal, {
-      gdp: budget.gdp ?? 0,
-      gdpSmoothed: budget.gdpSmoothed,
-      investorConfidence: budget.investorConfidence,
-      imfBailoutActive: budget.imfSovereignBailoutActive,
-      sovereignRiskAnchor: budget.sovereignRiskAnchor,
-      sovereignCrisisState: budget.sovereignCrisisState,
-      crisisChoice: budget.crisisChoice,
-    });
+    const terms = sovereignDebtTerms(
+      newPrincipal,
+      {
+        gdp: budget.gdp ?? 0,
+        gdpSmoothed: budget.gdpSmoothed,
+        investorConfidence: budget.investorConfidence,
+        imfBailoutActive: budget.imfSovereignBailoutActive,
+        sovereignRiskAnchor: budget.sovereignRiskAnchor,
+        sovereignCrisisState: budget.sovereignCrisisState,
+        crisisChoice: budget.crisisChoice,
+        lastDefaultTurn: budget.lastDefaultTurn,
+      },
+      turn
+    );
     if (totalIssued > 0 || newPrincipal !== Math.round(storedPrincipal)) {
       await federalBudgetCollection(db).updateOne(
         { _id: budgetId },
