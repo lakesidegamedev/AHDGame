@@ -129,11 +129,11 @@ export interface SharePriceInput {
    */
   subsidiaryCount?: number;
 
-/**
- * Multiplier derived from the latest quarterly report.
- * Achievable range is [QUARTERLY_REPORT_FACTOR_MIN, QUARTERLY_REPORT_FACTOR_MAX]
- * (margin term +/-0.15, growth term +/-0.20). Absent => 1.
- */
+  /**
+   * Multiplier derived from the latest quarterly report.
+   * Achievable range is [QUARTERLY_REPORT_FACTOR_MIN, QUARTERLY_REPORT_FACTOR_MAX]
+   * (margin term +/-0.15, growth term +/-0.20). Absent => 1.
+   */
   quarterlyReportFactor?: number;
 }
 
@@ -142,38 +142,15 @@ export const QUARTERLY_REPORT_FACTOR_MAX = 1.35;
 
 export function clampQuarterlyReportFactor(value: number): number {
   if (!Number.isFinite(value)) return 1;
-  return Math.max(
-    QUARTERLY_REPORT_FACTOR_MIN,
-    Math.min(QUARTERLY_REPORT_FACTOR_MAX, value)
-  );
+  return Math.max(QUARTERLY_REPORT_FACTOR_MIN, Math.min(QUARTERLY_REPORT_FACTOR_MAX, value));
 }
 
-/**
- * Derive a share-price multiplier from a corporation's quarterly reports.
- *
- * Both inputs must be the same currency and the same period - see
- * ../turn/corporation/autoQuarterlyReport.ts, which builds report figures in
- * home currency per turn. Mixing units here silently pins every profitable
- * corp to the positive cap.
- *
- *   - Profitability: net-income margin of the latest report against a 10%
- *     baseline. Each 10 points of margin above/below baseline moves the
- *     multiplier by 0.05, capped at +/-0.15.
- *   - Growth trend: revenue change between the latest and previous report.
- *     Each 10% of revenue growth moves the multiplier by 0.04, capped at
- *     +/-0.20. With only one report the growth term is 0.
- *
- * The terms sum onto 1.0 and the result is clamped to
- * [QUARTERLY_REPORT_FACTOR_MIN, QUARTERLY_REPORT_FACTOR_MAX], i.e. 0.65-1.35.
- * Returns 1 when there are no usable reports (no revenue basis => no signal).
- */
+/** Derive a share-price multiplier from quarterly reports. Margin vs 10% baseline and revenue growth vs prior report; clamped to [0.65, 1.35]. Returns 1 with no usable reports. */
 export function quarterlyReportFactor(
   reports: { publishedTurn?: number; revenue?: number; netIncome?: number }[] | undefined
 ): number {
   if (!Array.isArray(reports) || reports.length === 0) return 1;
-  const sorted = reports
-    .slice()
-    .sort((a, b) => (a.publishedTurn ?? 0) - (b.publishedTurn ?? 0));
+  const sorted = reports.slice().sort((a, b) => (a.publishedTurn ?? 0) - (b.publishedTurn ?? 0));
   const latest = sorted[sorted.length - 1];
   const latestRevenue = Number(latest.revenue ?? 0);
   if (!(latestRevenue > 0)) return 1;
@@ -189,7 +166,6 @@ export function quarterlyReportFactor(
   }
   return clampQuarterlyReportFactor(1 + marginTerm + growthTerm);
 }
-
 
 /**
  * Compute share prices for all corps. Returns corpId → price (₳, rounded to 2dp).

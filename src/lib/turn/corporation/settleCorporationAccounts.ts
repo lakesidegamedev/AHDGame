@@ -285,17 +285,12 @@ export function settleCorporationAccounts(
   // Currency note: the formula operates ENTIRELY in ₳ - previousSharePrice is
   // normalized to ₳ on the way in, and finalPrices comes back in ₳;
   // re-denominate to home currency only at the persistence boundary below.
-  // Automatic quarterly reports. Built before the share-price pass so the report
-  // published this turn is already part of the factor, and written once in the
-  // persistence loop below. Figures are home-currency per turn - see
-  // ./autoQuarterlyReport.ts. Nothing here runs off-cadence, so the sector
-  // revenue walk costs nothing on the other eleven turns.
+  // Automatic quarterly reports (see ./autoQuarterlyReport.ts).
   const autoReportDraftByCorpId = new Map<string, AutoQuarterlyReportDraft | null>();
   for (let i = 0; i < context.lookups.corporations.length; i++) {
     const corp = context.lookups.corporations[i];
     const id = corp._id.toString();
-    const existing = (corp as { quarterlyReports?: { publishedTurn?: number }[] })
-      .quarterlyReports;
+    const existing = (corp as { quarterlyReports?: { publishedTurn?: number }[] }).quarterlyReports;
     if (!isQuarterlyReportDue(context.currentTurn, existing)) {
       autoReportDraftByCorpId.set(id, null);
       continue;
@@ -391,13 +386,15 @@ export function settleCorporationAccounts(
       techAssetValueAnchor: computeTechAssetValueAnchor(corp, context.currentYear),
       quarterlyReportFactor: quarterlyReportFactor(
         quarterlyReportSeriesWithDraft(
-          (corp as {
-            quarterlyReports?: {
-              publishedTurn?: number;
-              revenue?: number;
-              netIncome?: number;
-            }[];
-          }).quarterlyReports,
+          (
+            corp as {
+              quarterlyReports?: {
+                publishedTurn?: number;
+                revenue?: number;
+                netIncome?: number;
+              }[];
+            }
+          ).quarterlyReports,
           autoReportDraftByCorpId.get(id)
         )
       ),
@@ -425,9 +422,7 @@ export function settleCorporationAccounts(
       op.updateOne.update.$set.sharePrice = priceLocal;
       op.updateOne.update.$set.fundamentalSharePrice = priceLocal;
     }
-    // Persist this turn's auto report, now that the price it carries is final.
-    // $slice keeps the array bounded: the turn projection loads it every turn,
-    // so unbounded growth would be a standing per-turn cost on every corp.
+    // Persist this turn's auto report ($slice keeps the array bounded).
     const autoDraft = autoReportDraftByCorpId.get(id) ?? null;
     if (autoDraft) {
       const sharesForCap = s.totalShares ?? corp.totalShares ?? 0;

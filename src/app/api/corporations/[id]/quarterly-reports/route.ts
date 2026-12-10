@@ -119,8 +119,8 @@ export async function POST(request: Request, { params }: RouteParams) {
       parsed.data.title && parsed.data.title.trim().length > 0
         ? parsed.data.title
         : `${corporation.name} quarterly report`;
-    const liquidCapital = parsed.data.liquidCapital ?? (corporation.liquidCapital ?? 0);
-    const sharePrice = parsed.data.sharePrice ?? (corporation.sharePrice ?? 0);
+    const liquidCapital = parsed.data.liquidCapital ?? corporation.liquidCapital ?? 0;
+    const sharePrice = parsed.data.sharePrice ?? corporation.sharePrice ?? 0;
     const totalShares = corporation.totalShares ?? 0;
     const marketCap =
       parsed.data.marketCap && parsed.data.marketCap > 0
@@ -133,8 +133,7 @@ export async function POST(request: Request, { params }: RouteParams) {
     const previousReport = existingReports
       .slice()
       .sort((a, b) => (b.publishedTurn ?? 0) - (a.publishedTurn ?? 0))[0] as
-      | Partial<QuarterlyReport>
-      | undefined;
+      Partial<QuarterlyReport> | undefined;
 
     let revenue = parsed.data.revenue ?? previousReport?.revenue ?? 0;
     let netIncome = parsed.data.netIncome ?? previousReport?.netIncome ?? 0;
@@ -142,7 +141,7 @@ export async function POST(request: Request, { params }: RouteParams) {
     let totalAssets = parsed.data.totalAssets ?? previousReport?.totalAssets ?? liquidCapital;
     let totalLiabilities = parsed.data.totalLiabilities ?? previousReport?.totalLiabilities ?? 0;
     let equity = parsed.data.equity ?? totalAssets - totalLiabilities;
-    let dividendRate = parsed.data.dividendRate ?? (corporation.dividendRate ?? 0);
+    let dividendRate = parsed.data.dividendRate ?? corporation.dividendRate ?? 0;
     const dividendsPaid = parsed.data.dividendsPaid ?? 0;
     let headcount = parsed.data.headcount ?? previousReport?.headcount ?? 0;
 
@@ -154,11 +153,11 @@ export async function POST(request: Request, { params }: RouteParams) {
       const fxByCurrency = authoritativeCurrencyRates(
         await exchangeRatesCollection(db).find({}).toArray()
       );
+      // full-read(corporateSectors): auto report needs sector revenue, country and workers
       const sectors = await corporateSectorsCollection(db)
         .find({ corporationId: corporation._id })
         .toArray();
-      const earningsHistory =
-        (corporation as { earningsHistory?: number[] }).earningsHistory ?? [];
+      const earningsHistory = (corporation as { earningsHistory?: number[] }).earningsHistory ?? [];
       const lastEarnings =
         earningsHistory.length > 0 ? earningsHistory[earningsHistory.length - 1] : 0;
       const draft = buildAutoQuarterlyReport({

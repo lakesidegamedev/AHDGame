@@ -1,19 +1,4 @@
-/*
- * Automatic quarterly reports.
- *
- * Every reported figure is in the corporation's HOME currency and is PER TURN.
- * The share-price factor reads netIncome / revenue as a margin, so both legs
- * must share a currency AND a period or the number is meaningless. Keep the
- * invariant when editing:
- *
- *   - revenue: `shareRevenueOf` (earned revenue, sector host currency) ->
- *     anchor -> home currency.
- *   - netIncome: `earningsHistory` entries are ANNUALISED anchor
- *     (closeCorporationAccount pushes `netIncomeBeforeDividends * TURNS_PER_YEAR`),
- *     so they are de-annualised before conversion.
- *
- * `autoQuarterlyReport.test.ts` fails loudly if the two legs drift apart.
- */
+/* Automatic quarterly reports. Figures are home currency per turn. */
 
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
@@ -129,8 +114,7 @@ export function buildAutoQuarterlyReport(
     (sum, sec) => sum + sectorRevenueAnchorPerTurn(sec, input.corp, input.exchangeRates),
     0
   );
-  const netIncomeAnchorPerTurn =
-    (Number(input.lastEarningsAnnualAnchor) || 0) / TURNS_PER_YEAR;
+  const netIncomeAnchorPerTurn = (Number(input.lastEarningsAnnualAnchor) || 0) / TURNS_PER_YEAR;
   const revenue = anchorToCorpCapital(revenueAnchorPerTurn, homeCurrencyCode, homeFxRate);
   const netIncome = anchorToCorpCapital(netIncomeAnchorPerTurn, homeCurrencyCode, homeFxRate);
   const totalLiabilities = anchorToCorpCapital(
@@ -141,10 +125,7 @@ export function buildAutoQuarterlyReport(
   const totalAssets =
     input.liquidCapitalLocal +
     anchorToCorpCapital(input.sectorNpvAnchor ?? 0, homeCurrencyCode, homeFxRate);
-  const headcount = input.sectors.reduce(
-    (sum, sec) => sum + (Number(sec.workers) || 0),
-    0
-  );
+  const headcount = input.sectors.reduce((sum, sec) => sum + (Number(sec.workers) || 0), 0);
   return {
     period: `T${input.currentTurn}`,
     publishedTurn: input.currentTurn,
