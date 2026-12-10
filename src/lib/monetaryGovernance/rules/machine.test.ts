@@ -1172,7 +1172,7 @@ it("allows a carried hold under an exchange-rate commitment", () => {
 });
 
 it.each([
-  ["out-of-range", 25, 0.5],
+  ["out-of-range", 100, 0.5],
   ["delta-hike", 5, 3.5],
   ["delta-cut", 5, -3],
 ] as const)("blocks a carried proposal violating %s", (reason, primeRate, proposedDelta) => {

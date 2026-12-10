@@ -399,15 +399,18 @@ export interface InflationInputs {
 
 /** Fraction of the spot rate that takes effect immediately (before lag). */
 const SPOT_RATE_IMMEDIATE_WEIGHT = 0.3;
+/** Policy jump (pp vs trailing average) above which shock transmission accelerates. */
+const SHOCK_TRANSMISSION_THRESHOLD_PP = 3.5;
+/** Maximum immediate spot weight during decisive crisis rate moves. */
+const SHOCK_TRANSMISSION_MAX_WEIGHT = 0.75;
 
 /**
  * Compute the effective prime rate for inflation purposes.
  *
- * The spot rate contributes 30% immediately — a rate cut or hike has a
- * meaningful same-turn effect. The remaining 70% comes from a trailing
- * weighted average of recent history (up to MONETARY_LAG_TURNS entries),
- * where older entries carry more weight because they've had more time to
- * propagate through the economy.
+ * Ordinary moves transmit at 30% immediate weight plus 70% trailing 12-turn
+ * weighted average. Decisive emergency moves exceeding 3.5 pp from the
+ * trailing average smoothly ramp immediate weight up to 75%, reflecting rapid
+ * market repricing during crisis tightening or easing.
  *
  * After 12 turns at a constant rate, effective ≈ spot (both components agree).
  *
@@ -436,9 +439,17 @@ export function computeEffectivePrimeRate(spotRate: number, history?: number[]):
   }
 
   const trailingAvg = totalWeight > 0 ? weightedSum / totalWeight : spotRate;
+  const excessJump = Math.max(
+    0,
+    Math.abs(spotRate - trailingAvg) - SHOCK_TRANSMISSION_THRESHOLD_PP
+  );
+  const immediateWeight = Math.min(
+    SHOCK_TRANSMISSION_MAX_WEIGHT,
+    SPOT_RATE_IMMEDIATE_WEIGHT +
+      (excessJump / 12) * (SHOCK_TRANSMISSION_MAX_WEIGHT - SPOT_RATE_IMMEDIATE_WEIGHT)
+  );
 
-  // Blend: 30% spot (immediate signal) + 70% trailing (lagged propagation)
-  return SPOT_RATE_IMMEDIATE_WEIGHT * spotRate + (1 - SPOT_RATE_IMMEDIATE_WEIGHT) * trailingAvg;
+  return immediateWeight * spotRate + (1 - immediateWeight) * trailingAvg;
 }
 
 /**

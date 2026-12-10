@@ -18,6 +18,7 @@ import {
   PRIME_RATE_CEILING,
   GOVERNMENT_RATE_IDLE_TURNS,
   RATE_CHANGE_COOLDOWN_TURNS,
+  rateChangeCooldownFor,
   RATE_HISTORY_MAX,
   snapToPrimeRateGrid,
 } from "@/lib/db/types/centralBank";
@@ -26,6 +27,8 @@ import {
   computeNppChairActivityTarget,
   computeNppChairRateTarget,
 } from "@/lib/nppAutonomy/rules/chairRateTarget";
+import { resolveEffectiveInflationSignal } from "@/lib/nppAutonomy/rules/chairToolkit";
+import { resolveEffectiveInflationTarget } from "@/lib/centralBank/rules/policyTarget";
 import { nationalOutputGap } from "@/lib/metricEngine/outputTrend";
 
 export { computeNppChairRateTarget } from "@/lib/nppAutonomy/rules/chairRateTarget";
@@ -75,21 +78,18 @@ export interface NppChairTurnInputs {
     | undefined;
   autonomyLevel: NppAutonomyLevel;
   chairName: string | undefined;
+  /** True when adaptive consumer expectations are active in gameConfig. */
+  consumerExpectationsEnabled?: boolean;
+  /** True when an unseated background/non-committee bank is delegated to autonomous policy. */
+  allowAutonomousUnseated?: boolean;
   bankUpdates: UpdateOneModel<CentralBank>[];
   exchangeRateUpdates: UpdateOneModel<ExchangeRate>[];
 }
 
 /**
- * Bounded step toward the target: 0.5x the gap, clamped to [-1.75, +0.75].
- * `alignment` scales hike vs. cut speed before the clamp (hawk hikes faster /
- * cuts slower; dove the inverse).
- *
- * When `inflationGap` (inflation minus target) is at least
- * NPP_CHAIR_HIGH_INFLATION_GAP the hike clamp widens to
- * NPP_CHAIR_HIGH_INFLATION_HIKE_DELTA so the rate can catch up with runaway
- * inflation in a few meetings instead of years. The step is still 0.5x the gap,
- * so it shrinks as the rate closes in, and cuts are untouched. Hikes never
- * carry the rate past PRIME_RATE_CEILING.
+ * Bounded step toward the target: 0.5x the gap under ordinary conditions (rising
+ * to 0.75x for crisis inflation hikes >= 12 pp over target), clamped to the
+ * tiered hike cap and PRIME_RATE_CEILING.
  */
 export function computeNppChairRateStep(params: {
   currentRate: number;
@@ -99,7 +99,13 @@ export function computeNppChairRateStep(params: {
 }): number {
   const policy = chairAlignmentPolicy(params.alignment);
   const desired = params.targetRate - params.currentRate;
-  let step = NPP_CHAIR_STEP_FRACTION * desired;
+  const crisisHike =
+    desired > 0 &&
+    typeof params.inflationGap === "number" &&
+    Number.isFinite(params.inflationGap) &&
+    params.inflationGap >= 12;
+  const stepFraction = crisisHike ? 0.75 : NPP_CHAIR_STEP_FRACTION;
+  let step = stepFraction * desired;
   step *= step >= 0 ? policy.hikeStepMult : policy.cutStepMult;
   const hikeCap = maxHikeDeltaFor(params.inflationGap);
   const headroom = Math.max(0, PRIME_RATE_CEILING - params.currentRate);
@@ -128,66 +134,38 @@ export async function processNppChairAutoRate(
     CentralBank,
     | "_id"
     | "chairMode"
+    | "chairCharacterId"
     | "primeRate"
     | "lastRateChangeTurn"
     | "lastStandingAdviceTurn"
     | "chairAlignment"
     | "governmentControlled"
     | "chairNppId"
+    | "targetInflationOverride"
   >,
   countryId: CountryId,
   currentTurn: number,
-  /**
-   * CURRENT in-game year (gameState.currentYear) — resolves era-authored CB
-   * anchors, graduating as the world's clock advances. Absent → modern
-   * anchors (fail-safe).
-   */
   currentYear: number | null | undefined,
-  /** GameConfig.commandEconomyEnabled — default OFF / fail-safe when omitted. */
   commandEconomyEnabled: boolean | undefined,
-  /**
-   * Era START year (gameState.startingYear) — resolves whether the government,
-   * not the bank, holds the rate. This is the START year, not `currentYear`:
-   * see `isBankGovernmentControlled`, where a transfer of monetary power is a
-   * statute the calendar must never pass on the players' behalf.
-   *
-   * REQUIRED, and deliberately not optional: omitting it resolves every bank to
-   * "not government-controlled", which silently restores the very bug the gate
-   * below exists to prevent. A caller that genuinely cannot resolve the world's
-   * start year should pass `getStartingYearForPreset(DEFAULT_SEED_PRESET)`
-   * explicitly rather than leaving it out.
-   */
   startingYear: number | undefined,
   commonIndicators?: EuroPolicyIndicators,
   inputs?: NppChairTurnInputs
-): Promise<void> {
-  if (bank.chairMode !== "npp") return;
-  // A government-controlled bank (e.g. the pre-1997 Bank of England) has no
-  // independent rate authority: the head of government or finance minister sets
-  // it, and the technocrat chair only forecasts. Without this special case the
-  // autonomous chair moved the rate and stamped `lastRateChangeTurn`, sharing
-  // the government's cooldown field and permanently locking the rate card to
-  // "on cooldown". A government that never uses the lever would otherwise
-  // freeze the rate indefinitely, so once it has been idle for a quarter the
-  // Treasury applies the bank's standing advice as a bounded Taylor step,
-  // recorded in published history. It never touches `lastRateChangeTurn`, so
-  // the government's window stays open and any rate it sets wins.
-  // `fomcMeetingTurn` and `seedFomcBoards` make the same check.
+): Promise<number | undefined> {
+  const isAutonomous =
+    bank.chairMode === "npp" ||
+    (inputs?.allowAutonomousUnseated === true &&
+      bank.chairMode == null &&
+      bank.chairCharacterId == null);
+  if (!isAutonomous) return undefined;
   const governmentControlled = isBankGovernmentControlled(bank, countryId, startingYear);
-  if (isCommandEconomy(countryId, currentYear, commandEconomyEnabled)) return;
+  if (isCommandEconomy(countryId, currentYear, commandEconomyEnabled)) return undefined;
 
-  const lastChange = bank.lastRateChangeTurn;
-  if (governmentControlled) {
-    if (!isStandingAdviceDue(bank, currentTurn)) return;
-  } else if (
-    typeof lastChange === "number" &&
-    currentTurn - lastChange < RATE_CHANGE_COOLDOWN_TURNS
-  ) {
-    return;
-  }
-
-  const targetInflation =
+  const baseTargetInflation =
     commonIndicators?.targetInflation ?? getInflationTarget(countryId, currentYear);
+  const targetInflation = resolveEffectiveInflationTarget(
+    baseTargetInflation,
+    bank.targetInflationOverride
+  );
 
   const budgetId = getNationalBudgetId(countryId);
   const budget = commonIndicators
@@ -198,6 +176,29 @@ export async function processNppChairAutoRate(
   const inflationRate =
     commonIndicators?.inflationRate ??
     finiteOr(budget?.economicFactors?.inflationRate, targetInflation);
+  const expectedInflation =
+    !commonIndicators &&
+    inputs?.consumerExpectationsEnabled === true &&
+    typeof budget?.economicFactors?.expectedInflation === "number" &&
+    Number.isFinite(budget.economicFactors.expectedInflation)
+      ? budget.economicFactors.expectedInflation
+      : undefined;
+  const effectiveInflation = resolveEffectiveInflationSignal(
+    inflationRate,
+    targetInflation,
+    expectedInflation
+  );
+  const inflationGap = effectiveInflation - targetInflation;
+
+  const lastChange = bank.lastRateChangeTurn;
+  if (governmentControlled) {
+    if (!isStandingAdviceDue(bank, currentTurn, inflationGap)) return undefined;
+  } else if (
+    typeof lastChange === "number" &&
+    currentTurn - lastChange < rateChangeCooldownFor(inflationGap)
+  ) {
+    return undefined;
+  }
 
   const nationalDocId = getNationalDocId(countryId);
   const nationalMetrics =
@@ -210,22 +211,17 @@ export async function processNppChairAutoRate(
     commonIndicators?.gdpGrowth ??
     finiteOr(nationalMetrics?.economic?.gdpGrowth?.value, NPP_CHAIR_TARGET_GROWTH);
 
-  // Era-authored neutral rate when the current in-game era overrides it (e.g.
-  // IT 1953 ≈ 4% vs the late-1970s 12% baked into defaultPrimeRate); otherwise
-  // the country's modern default — unchanged for worlds at 1999+.
   const neutralRate =
     commonIndicators?.neutralRate ??
     getEraMonetaryBaseline(countryId, currentYear)?.neutralPrimeRate ??
     COUNTRY_CONFIGS[countryId].centralBank.defaultPrimeRate;
-  // A national chair answers measured slack (output gap, unemployment above
-  // NAIRU); a shared common policy keeps the growth rule until its members'
-  // activity inputs are aggregated.
   let activityNote = `growth ${gdpGrowth.toFixed(1)}%`;
   let taylorTarget: number;
   if (commonIndicators) {
     taylorTarget = computeNppChairRateTarget({
       neutralRate,
       inflationRate,
+      expectedInflation,
       targetInflation,
       gdpGrowth,
       alignment: bank.chairAlignment,
@@ -239,7 +235,6 @@ export async function processNppChairAutoRate(
           { projection: { gdp: 1, outputGap: 1, outputTrendGrowth: 1, realOutputStartTurn: 1 } }
         )
         .toArray());
-    // Phased in with the measured-output blend, as the inflation model reads it.
     const measuredGap = nationalOutputGap(regions, currentTurn);
     const outputGap = measuredGap ? measuredGap.gap * measuredGap.weight : null;
     const unemploymentRate = finiteOr(
@@ -248,7 +243,7 @@ export async function processNppChairAutoRate(
     );
     taylorTarget = computeNppChairActivityTarget({
       neutralRate,
-      inflationRate,
+      inflationRate: effectiveInflation,
       targetInflation,
       activity: { outputGap, unemploymentRate },
       alignment: bank.chairAlignment,
@@ -294,19 +289,12 @@ export async function processNppChairAutoRate(
     currentRate: bank.primeRate,
     targetRate,
     alignment: bank.chairAlignment,
-    inflationGap: inflationRate - targetInflation,
+    inflationGap,
   });
-  if (Math.abs(step) <= 1e-9) return;
+  if (Math.abs(step) <= 1e-9) return undefined;
 
-  // Snap onto the quarter-point grid the rate API enforces. The Taylor rule
-  // produces a continuous value, and storing it raw left the bank on a rate no
-  // human chair could ever step away from: the card offers base +/-0.25, which
-  // from an off-grid base is still off-grid, so every submission was refused
-  // with "Rate must be in 0.25% increments".
   const newRate = snapToPrimeRateGrid(bank.primeRate + step);
-  // Snapping can land back on the current rate for a sub-quarter-point step;
-  // writing that would burn the cooldown on a no-op move.
-  if (newRate === bank.primeRate) return;
+  if (newRate === bank.primeRate) return undefined;
 
   // Record the move in the published history. The autonomous chair used to set
   // the rate and write nothing, so the bank's rate history showed only the last
@@ -351,7 +339,7 @@ export async function processNppChairAutoRate(
 
   const unchangedBank: Record<string, unknown> = {
     _id: bank._id,
-    chairMode: bank.chairMode,
+    chairMode: bank.chairMode ?? null,
     chairNppId: bank.chairNppId ?? null,
     governmentControlled: bank.governmentControlled ?? null,
     primeRate: bank.primeRate,
@@ -366,24 +354,28 @@ export async function processNppChairAutoRate(
   };
   if (inputs) inputs.bankUpdates.push({ filter: unchangedBank, update });
   else await centralBanksCollection(db).updateOne(unchangedBank, update);
+  return newRate;
 }
 
 /**
  * Whether the Treasury should act on the bank's standing advice this turn: the
  * government has not set the rate for `GOVERNMENT_RATE_IDLE_TURNS` (counted
- * from world start when it never has), and the last advice move is at least a
- * normal cooldown old.
+ * from world start when it never has), and the last advice move is at least the
+ * active cooldown old.
  */
 export function isStandingAdviceDue(
   bank: Pick<CentralBank, "lastRateChangeTurn" | "lastStandingAdviceTurn">,
-  currentTurn: number
+  currentTurn: number,
+  inflationGap?: number
 ): boolean {
   const lastGovernmentMove =
     typeof bank.lastRateChangeTurn === "number" ? bank.lastRateChangeTurn : 0;
   if (currentTurn - lastGovernmentMove < GOVERNMENT_RATE_IDLE_TURNS) return false;
   const lastAdvice = bank.lastStandingAdviceTurn;
   if (typeof lastAdvice === "number" && lastAdvice > lastGovernmentMove) {
-    return currentTurn - lastAdvice >= RATE_CHANGE_COOLDOWN_TURNS;
+    const cooldown =
+      inflationGap !== undefined ? rateChangeCooldownFor(inflationGap) : RATE_CHANGE_COOLDOWN_TURNS;
+    return currentTurn - lastAdvice >= cooldown;
   }
   return true;
 }
