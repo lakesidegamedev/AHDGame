@@ -300,9 +300,7 @@ export function CongressBillsTab({
               { key: "enrolled", label: "President" },
               { key: "signed", label: "Signed" },
               { key: "failed", label: "Failed" },
-              ...(activeTab === "senate"
-                ? [{ key: "confirmations", label: "Cabinet confirmations" }]
-                : []),
+              ...(activeTab === "senate" ? [{ key: "confirmations", label: "Confirmations" }] : []),
             ].map(({ key, label }) => (
               <button
                 key={key}

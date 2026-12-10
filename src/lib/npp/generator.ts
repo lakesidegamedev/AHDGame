@@ -770,11 +770,13 @@ function pickTechnocratName(): string {
  * bill voting, action AI, and fund generation — they exist to hold an
  * appointed office and act within that office's narrow scope.
  */
-export async function spawnTechnocratNpp(db: Db, countryId: CountryId, role: string): Promise<NPP> {
-  const _id = new ObjectId();
-  const now = new Date();
-  const doc: NPP = {
-    _id,
+export function buildTechnocratNppDoc(
+  countryId: CountryId,
+  role: string,
+  now: Date = new Date()
+): NPP {
+  return {
+    _id: new ObjectId(),
     countryId,
     name: pickTechnocratName(),
     homeState: "",
@@ -793,6 +795,10 @@ export async function spawnTechnocratNpp(db: Db, countryId: CountryId, role: str
     funds: 0,
     actionPoints: 0,
   };
+}
+
+export async function spawnTechnocratNpp(db: Db, countryId: CountryId, role: string): Promise<NPP> {
+  const doc = buildTechnocratNppDoc(countryId, role);
   await nppsCollection(db).insertOne(doc);
   return doc;
 }

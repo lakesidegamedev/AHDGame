@@ -1,4 +1,5 @@
 import { isFedChairCountry } from "@/lib/centralBank/rules/fedChair";
+import { computeStaggeredSeatExpiry } from "@/lib/centralBank/rules/fomcSeatSchedule";
 /**
  * Pure monetary governance state machine.
  *
@@ -1034,10 +1035,13 @@ function handleInstallSeat(
   }
   const next = cloneState(state);
   const transition = blankTransition();
+  const termExpiresAtTurn = computeStaggeredSeatExpiry({
+    seatId: command.seat.seatId,
+    board: next.board,
+    currentTurn: clock.turn,
+  });
   next.board = next.board.map((s) =>
-    s.seatId === command.seat.seatId
-      ? { ...command.seat, termExpiresAtTurn: clock.turn + FOMC_TERM_TURNS }
-      : s
+    s.seatId === command.seat.seatId ? { ...command.seat, termExpiresAtTurn } : s
   );
   transition.set.fomcBoard = next.board;
   mirrorChair(next, transition, false);

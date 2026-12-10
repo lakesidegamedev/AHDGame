@@ -186,3 +186,173 @@ it("rejects a nominee seated on another committee seat before confirmation", asy
   expect((await processFomcNominationLifecycle(new Date())).rejected).toBe(1);
   expect(bank.chairSelectionPending).toBeUndefined();
 });
+
+it("staggers term expiries when multiple FOMC governor seats are confirmed on the same turn", async () => {
+  const f = fixture();
+  const bank = f.memory.collection("centralBanks").docs[0];
+  bank.chairNominationId = null;
+  bank.fomcBoard = Array.from({ length: 7 }, (_, i) => ({
+    seatId: `seat-${i + 1}`,
+    isChair: i === 0,
+    occupantType: "vacant",
+    characterId: null,
+    nppId: null,
+    appointedAtTurn: null,
+    termExpiresAtTurn: null,
+  }));
+  f.memory.collection("fomcNominations").docs.length = 0;
+  for (let i = 1; i < 7; i++) {
+    const gov = new ObjectId();
+    f.memory.collection("fomcNominations").docs.push({
+      _id: new ObjectId(),
+      countryId: "US",
+      bankId: "US",
+      seatId: `seat-${i + 1}`,
+      makeChair: false,
+      status: "active",
+      votingEndsOnTurn: 10,
+      nomineeCharacterId: gov,
+      nomineeNppId: null,
+      occupantType: "player",
+      nomineeName: `Governor ${i + 1}`,
+      alignment: i % 2 === 0 ? "hawk" : "dove",
+      proposedByPresidentId: new ObjectId(),
+      votes: {},
+    });
+  }
+
+  const res = await processFomcNominationLifecycle(new Date());
+  expect(res.confirmed).toBe(6);
+
+  const board = bank.fomcBoard as Array<{ seatId: string; termExpiresAtTurn: number | null }>;
+  const expiries = board
+    .slice(1)
+    .map((s) => s.termExpiresAtTurn as number)
+    .sort((a, b) => a - b);
+  for (let i = 1; i < expiries.length; i++) {
+    expect(expiries[i] - expiries[i - 1]).toBeGreaterThanOrEqual(16);
+  }
+});
+
+it("defers a pre-expiry confirmed Fed Chair until the incumbent expires, then installs seamlessly", async () => {
+  const f = fixture();
+  const incumbent = new ObjectId();
+  const bank = f.memory.collection("centralBanks").docs[0];
+  bank.chairCharacterId = incumbent;
+  bank.chairCharacterName = "Incumbent Chair";
+  bank.chairTermExpiresAtTurn = 40;
+  bank.fomcBoard = [
+    {
+      seatId: "seat-1",
+      isChair: true,
+      occupantType: "player",
+      characterId: incumbent,
+      characterName: "Incumbent Chair",
+      nppId: null,
+      alignment: "hawk",
+      appointedAtTurn: 1,
+      termExpiresAtTurn: 40,
+    },
+    {
+      seatId: "seat-2",
+      isChair: false,
+      occupantType: "vacant",
+      characterId: null,
+      nppId: null,
+      alignment: "dove",
+      appointedAtTurn: null,
+      termExpiresAtTurn: null,
+    },
+  ];
+  f.memory.collection("fomcNominations").docs[0].chairAppointment = {
+    seatId: "seat-1",
+    occupantId: incumbent.toString(),
+    appointedAtTurn: 1,
+  };
+
+  // Turn 10: Senate confirms -> awaiting_choice.
+  expect((await processFomcNominationLifecycle(new Date())).confirmed).toBe(1);
+  expect(f.memory.collection("fomcNominations").docs[0].status).toBe("awaiting_choice");
+
+  // Turn 10: Nominee accepts -> deferred to confirmed_pending_term (incumbent untouched).
+  expect((await respondFedChair(f.db, nominee, true, new Date(), 10)).ok).toBe(true);
+  expect(f.memory.collection("fomcNominations").docs[0].status).toBe("confirmed_pending_term");
+  expect(f.memory.collection("fomcNominations").docs[0].effectiveTurn).toBe(40);
+  expect(bank.chairCharacterId).toEqual(incumbent);
+  expect(bank.chairNominationId).toBeNull();
+  expect(bank.chairSelectionPending).toBeNull();
+
+  // Turn 40: Seamless handoff promotes the confirmed successor.
+  const { getGameState } = await import("@/lib/gameState");
+  vi.mocked(getGameState).mockResolvedValueOnce({ currentTurn: 40 } as never);
+  await processFomcNominationLifecycle(new Date());
+  expect(f.memory.collection("fomcNominations").docs[0].status).toBe("confirmed");
+  expect(bank.chairCharacterId).toEqual(nominee);
+  expect(bank.chairTermExpiresAtTurn).toBe(40 + 192);
+});
+
+it("immediately replaces a caretaker NPP Fed Chair upon player acceptance", async () => {
+  const f = fixture();
+  const caretakerNpp = new ObjectId();
+  const bank = f.memory.collection("centralBanks").docs[0];
+  bank.chairMode = "npp";
+  bank.chairNppId = caretakerNpp;
+  bank.chairTermExpiresAtTurn = 197;
+  bank.fomcBoard = [
+    {
+      seatId: "seat-1",
+      isChair: true,
+      occupantType: "npp",
+      characterId: null,
+      characterName: "Caretaker",
+      nppId: caretakerNpp,
+      alignment: "hawk",
+      appointedAtTurn: 5,
+      termExpiresAtTurn: 197,
+    },
+  ];
+  f.memory.collection("fomcNominations").docs[0].chairAppointment = {
+    seatId: "seat-1",
+    occupantId: caretakerNpp.toString(),
+    appointedAtTurn: 5,
+  };
+
+  expect((await processFomcNominationLifecycle(new Date())).confirmed).toBe(1);
+  expect((await respondFedChair(f.db, nominee, true, new Date(), 10)).ok).toBe(true);
+  expect(f.memory.collection("fomcNominations").docs[0].status).toBe("confirmed");
+  expect(bank.chairMode).toBe("character");
+  expect(bank.chairCharacterId).toEqual(nominee);
+});
+
+it("notifies both the nominee and the president if a confirmed_pending_term handoff loses eligibility", async () => {
+  const { createNotifications } = await import("@/lib/notifications");
+  const { getGameState } = await import("@/lib/gameState");
+  const f = fixture();
+  const presidentChar = new ObjectId();
+  const presidentUser = new ObjectId();
+  f.memory.collection("characters").docs.push({
+    _id: presidentChar,
+    userId: presidentUser,
+    countryId: "US",
+  });
+  // Nominee retired before their scheduled handoff turn.
+  f.memory.collection("users").docs[0].activeCharacterId = new ObjectId();
+  Object.assign(f.memory.collection("fomcNominations").docs[0], {
+    status: "confirmed_pending_term",
+    effectiveTurn: 40,
+    votingEndsOnTurn: 10,
+    proposedByPresidentId: presidentChar,
+  });
+  vi.mocked(getGameState).mockResolvedValueOnce({ currentTurn: 40 } as never);
+
+  await processFomcNominationLifecycle(new Date());
+
+  expect(f.memory.collection("fomcNominations").docs[0].status).toBe("withdrawn");
+  const sent = vi.mocked(createNotifications).mock.calls.at(-1)?.[0] ?? [];
+  expect(sent).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ userId: user, title: "FOMC appointment withdrawn" }),
+      expect.objectContaining({ userId: presidentUser, title: "FOMC appointment withdrawn" }),
+    ])
+  );
+});
