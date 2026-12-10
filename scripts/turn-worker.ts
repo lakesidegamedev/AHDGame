@@ -24,6 +24,7 @@
  *
  */
 import { configuredBuildCommit } from "@/lib/config/deployment";
+import { runStartupPreflight } from "@/lib/config/preflight";
 import { isCronWorkerProcess } from "@/lib/startupMode";
 import { markTurnWorkerProcess, TURN_WORKER_TICK_MS } from "@/lib/turn/turnWorkerHandoff";
 
@@ -40,6 +41,8 @@ async function main(): Promise<void> {
     );
     process.exit(1);
   }
+  runStartupPreflight(process.env, "worker");
+
   // Turn phases run long aggregations; the web default (60s, one driver retry)
   // aborted turn 373's bankingTurn at ~120s under disk contention. Set before
   // anything opens the Mongo client. An explicit deployment value still wins.
