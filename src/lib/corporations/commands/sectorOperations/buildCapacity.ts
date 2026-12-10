@@ -232,8 +232,6 @@ export async function buildCapacity(request: Request, { params }: RouteParams) {
   try {
     const auth = await requireBasicAuth();
     if (!auth.ok) return auth.response;
-    const turnBusy = await rejectWhileTurnProcessing();
-    if (turnBusy) return turnBusy;
 
     // Own bucket at the money-moving siblings' rate (buyListedSector 10/min,
     // abandonSector 10/min) rather than the shared 20/min read-ish default: a
@@ -247,6 +245,16 @@ export async function buildCapacity(request: Request, { params }: RouteParams) {
       return errorResponse(parsed.status, parsed.error);
     }
     const body = parsed.data;
+
+    // mothball/reactivate/resize write only mothballed and activeCapacityPercent,
+    // which sit outside the turn's frozen physical image: settlement neither
+    // reconciles nor writes them, so they commute with an in-flight turn. Build,
+    // cancel and financing mutate buildQueue, which settlement reconciles
+    // exactly, so those still wait out the turn.
+    if (body.action !== "mothball" && body.action !== "reactivate" && body.action !== "resize") {
+      const turnBusy = await rejectWhileTurnProcessing();
+      if (turnBusy) return turnBusy;
+    }
 
     const db = await getDb();
     const corpGuard = await requireCorporationActionsEnabled(db);
