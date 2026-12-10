@@ -1,9 +1,11 @@
-import type { Db, ObjectId } from "mongodb";
-import type { BondHolder } from "@/lib/db/types/bond";
-import type { Shareholder } from "@/lib/db/types/corporation";
+import type { AnyBulkWriteOperation, Db, ObjectId } from "mongodb";
+import type { Bond, BondHolder } from "@/lib/db/types/bond";
+import type { Corporation, Shareholder } from "@/lib/db/types/corporation";
+import type { IndexFundPosition } from "@/lib/db/types/indexFund";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { indexFundPositionsCollection } from "@/lib/db/repositories/indexFundPositions";
+import { planSelfHeldShareRelease, weightedAverageCost } from "./rules/investmentHoldingsTransfer";
 
 export interface InvestmentHoldingsTransferResult {
   transferredSharePositions: number;
@@ -18,51 +20,42 @@ function mergeShareholderEntries(existing: Shareholder, incoming: Shareholder): 
   const existingShares = existing.shares ?? 0;
   const incomingShares = incoming.shares ?? 0;
   const totalShares = existingShares + incomingShares;
-  const merged: Shareholder = {
+  const avgCostPerShare = weightedAverageCost(
+    existing.avgCostPerShare,
+    existingShares,
+    incoming.avgCostPerShare,
+    incomingShares
+  );
+  return {
     ...existing,
     shares: totalShares,
+    ...(avgCostPerShare !== undefined ? { avgCostPerShare } : {}),
   };
-  if (
-    typeof existing.avgCostPerShare === "number" &&
-    Number.isFinite(existing.avgCostPerShare) &&
-    typeof incoming.avgCostPerShare === "number" &&
-    Number.isFinite(incoming.avgCostPerShare) &&
-    totalShares > 0
-  ) {
-    merged.avgCostPerShare =
-      (existing.avgCostPerShare * existingShares + incoming.avgCostPerShare * incomingShares) /
-      totalShares;
-  }
-  return merged;
 }
 
 function mergeBondHolderEntries(existing: BondHolder, incoming: BondHolder): BondHolder {
   const existingUnits = existing.units ?? 0;
   const incomingUnits = incoming.units ?? 0;
   const totalUnits = existingUnits + incomingUnits;
-  const merged: BondHolder = {
+  const avgCostPerUnit = weightedAverageCost(
+    existing.avgCostPerUnit,
+    existingUnits,
+    incoming.avgCostPerUnit,
+    incomingUnits
+  );
+  return {
     ...existing,
     units: totalUnits,
+    ...(avgCostPerUnit !== undefined ? { avgCostPerUnit } : {}),
   };
-  if (
-    typeof existing.avgCostPerUnit === "number" &&
-    Number.isFinite(existing.avgCostPerUnit) &&
-    typeof incoming.avgCostPerUnit === "number" &&
-    Number.isFinite(incoming.avgCostPerUnit) &&
-    totalUnits > 0
-  ) {
-    merged.avgCostPerUnit =
-      (existing.avgCostPerUnit * existingUnits + incoming.avgCostPerUnit * incomingUnits) /
-      totalUnits;
-  }
-  return merged;
 }
 
 /**
  * Transfers all corporate investment holdings from an absorbed corporation (`fromId`)
- * to its acquiring parent (`toId`):
- * - Shares held in other corporations (self-held shares in `toId` are returned to publicFloat)
- * - Unmatured/held bond positions (bonds issued by `toId` or `fromId` are returned to publicFloat)
+ * to its surviving corporation (`toId`) using batched reads and writes:
+ * - Shares held in other corporations (self-held shares in `toId` return to `publicFloat`
+ *   on public survivors or retire from `totalShares` on private survivors)
+ * - Unmatured/held bond positions (bonds issued by `toId` or `fromId` return to `publicFloat`)
  * - Index fund positions (merged if `toId` already holds the same fund)
  * - IMF facility receivables where `fromId` is the lender
  */
@@ -89,9 +82,13 @@ export async function transferCorporationInvestmentHoldings(
 
   // 1. Shares held by `fromId` in other corporations.
   const heldCorps = await corporationsCollection(db)
-    .find({ "shareholders.corporationId": fromId })
+    .find(
+      { "shareholders.corporationId": fromId },
+      { projection: { _id: 1, shareholders: 1, isPrivate: 1, totalShares: 1, publicFloat: 1 } }
+    )
     .toArray();
 
+  const corpOps: AnyBulkWriteOperation<Corporation>[] = [];
   for (const corp of heldCorps) {
     if (corp._id.equals(fromId)) continue;
     const shareholders = corp.shareholders ?? [];
@@ -100,27 +97,39 @@ export async function transferCorporationInvestmentHoldings(
 
     const incomingTotal = fromEntries.reduce((sum, s) => sum + Math.max(0, s.shares ?? 0), 0);
     if (incomingTotal <= 0) {
-      await corporationsCollection(db).updateOne(
-        { _id: corp._id },
-        {
-          $pull: { shareholders: { corporationId: fromId } } as never,
-          $set: { updatedAt: now },
-        }
-      );
+      corpOps.push({
+        updateOne: {
+          filter: { _id: corp._id },
+          update: {
+            $pull: { shareholders: { corporationId: fromId } } as never,
+            $set: { updatedAt: now },
+          },
+        },
+      });
       continue;
     }
 
-    // A corporation cannot hold its own shares: return self-held shares to publicFloat.
+    // A corporation cannot hold its own shares.
     if (corp._id.equals(toId)) {
-      await corporationsCollection(db).updateOne(
-        { _id: corp._id },
-        {
-          $pull: { shareholders: { corporationId: fromId } } as never,
-          $inc: { publicFloat: incomingTotal },
-          $set: { updatedAt: now },
-        }
-      );
-      result.releasedSelfShares += incomingTotal;
+      const release = planSelfHeldShareRelease({
+        isPrivate: corp.isPrivate === true,
+        totalShares: corp.totalShares ?? 0,
+        incomingShares: incomingTotal,
+      });
+      corpOps.push({
+        updateOne: {
+          filter: { _id: corp._id },
+          update: {
+            $pull: { shareholders: { corporationId: fromId } } as never,
+            $inc:
+              release.mode === "retire"
+                ? { totalShares: -release.shares }
+                : { publicFloat: release.shares },
+            $set: { updatedAt: now },
+          },
+        },
+      });
+      result.releasedSelfShares += release.shares;
       continue;
     }
 
@@ -134,27 +143,40 @@ export async function transferCorporationInvestmentHoldings(
         mergedIncoming
       );
     } else {
-      nextShareholders.push({
+      const reassigned: Shareholder = {
         ...mergedIncoming,
         corporationId: toId,
-      });
+      };
+      delete reassigned.superShares;
+      nextShareholders.push(reassigned);
     }
 
-    await corporationsCollection(db).updateOne(
-      { _id: corp._id },
-      {
-        $set: {
-          shareholders: nextShareholders,
-          updatedAt: now,
+    corpOps.push({
+      updateOne: {
+        filter: { _id: corp._id },
+        update: {
+          $set: {
+            shareholders: nextShareholders,
+            updatedAt: now,
+          },
         },
-      }
-    );
+      },
+    });
     result.transferredSharePositions += 1;
+  }
+  if (corpOps.length > 0) {
+    await corporationsCollection(db).bulkWrite(corpOps);
   }
 
   // 2. Bonds held by `fromId` as a creditor.
-  const heldBonds = await bondsCollection(db).find({ "holders.corporationId": fromId }).toArray();
+  const heldBonds = await bondsCollection(db)
+    .find(
+      { "holders.corporationId": fromId },
+      { projection: { _id: 1, corporationId: 1, holders: 1, publicFloat: 1 } }
+    )
+    .toArray();
 
+  const bondOps: AnyBulkWriteOperation<Bond>[] = [];
   for (const bond of heldBonds) {
     const holders = bond.holders ?? [];
     const fromEntries = holders.filter((h) => h.corporationId?.equals(fromId));
@@ -162,26 +184,30 @@ export async function transferCorporationInvestmentHoldings(
 
     const incomingUnits = fromEntries.reduce((sum, h) => sum + Math.max(0, h.units ?? 0), 0);
     if (incomingUnits <= 0) {
-      await bondsCollection(db).updateOne(
-        { _id: bond._id },
-        {
-          $pull: { holders: { corporationId: fromId } } as never,
-          $set: { updatedAt: now },
-        }
-      );
+      bondOps.push({
+        updateOne: {
+          filter: { _id: bond._id },
+          update: {
+            $pull: { holders: { corporationId: fromId } } as never,
+            $set: { updatedAt: now },
+          },
+        },
+      });
       continue;
     }
 
     // If the bond is issued by `toId` or `fromId`, return units to the bond's publicFloat.
     if (bond.corporationId?.equals(toId) || bond.corporationId?.equals(fromId)) {
-      await bondsCollection(db).updateOne(
-        { _id: bond._id },
-        {
-          $pull: { holders: { corporationId: fromId } } as never,
-          $inc: { publicFloat: incomingUnits },
-          $set: { updatedAt: now },
-        }
-      );
+      bondOps.push({
+        updateOne: {
+          filter: { _id: bond._id },
+          update: {
+            $pull: { holders: { corporationId: fromId } } as never,
+            $inc: { publicFloat: incomingUnits },
+            $set: { updatedAt: now },
+          },
+        },
+      });
       result.releasedSelfBonds += incomingUnits;
       continue;
     }
@@ -202,16 +228,21 @@ export async function transferCorporationInvestmentHoldings(
       });
     }
 
-    await bondsCollection(db).updateOne(
-      { _id: bond._id },
-      {
-        $set: {
-          holders: nextHolders,
-          updatedAt: now,
+    bondOps.push({
+      updateOne: {
+        filter: { _id: bond._id },
+        update: {
+          $set: {
+            holders: nextHolders,
+            updatedAt: now,
+          },
         },
-      }
-    );
+      },
+    });
     result.transferredBondPositions += 1;
+  }
+  if (bondOps.length > 0) {
+    await bondsCollection(db).bulkWrite(bondOps);
   }
 
   // 3. Index fund positions held by `fromId`.
@@ -219,48 +250,66 @@ export async function transferCorporationInvestmentHoldings(
     .find({ holderKind: "corporation", corporationId: fromId, units: { $gt: 0 } })
     .toArray();
 
-  for (const pos of fundPositions) {
-    const existingTo = await indexFundPositionsCollection(db).findOne({
-      holderKind: "corporation",
-      corporationId: toId,
-      fundId: pos.fundId,
-    });
-    if (existingTo) {
-      const totalUnits = existingTo.units + pos.units;
-      const mergedLegacyUnits =
-        (existingTo.legacyUnits ?? existingTo.units) + (pos.legacyUnits ?? pos.units);
-      const avgNavAnchor =
-        typeof existingTo.avgNavAnchor === "number" &&
-        Number.isFinite(existingTo.avgNavAnchor) &&
-        typeof pos.avgNavAnchor === "number" &&
-        Number.isFinite(pos.avgNavAnchor) &&
-        totalUnits > 0
-          ? (existingTo.avgNavAnchor * existingTo.units + pos.avgNavAnchor * pos.units) / totalUnits
-          : existingTo.avgNavAnchor;
-      await indexFundPositionsCollection(db).updateOne(
-        { _id: existingTo._id },
-        {
-          $set: {
-            units: totalUnits,
-            legacyUnits: mergedLegacyUnits,
-            ...(avgNavAnchor !== undefined ? { avgNavAnchor } : {}),
-            updatedAt: now,
+  if (fundPositions.length > 0) {
+    const existingToPositions = await indexFundPositionsCollection(db)
+      .find({
+        holderKind: "corporation",
+        corporationId: toId,
+        fundId: { $in: fundPositions.map((p) => p.fundId) },
+      })
+      .toArray();
+    const existingByFund = new Map(existingToPositions.map((p) => [p.fundId.toString(), p]));
+    const fundOps: AnyBulkWriteOperation<IndexFundPosition>[] = [];
+
+    for (const pos of fundPositions) {
+      const existingTo = existingByFund.get(pos.fundId.toString());
+      if (existingTo) {
+        const totalUnits = existingTo.units + pos.units;
+        const mergedLegacyUnits =
+          (existingTo.legacyUnits ?? existingTo.units) + (pos.legacyUnits ?? pos.units);
+        const avgNavAnchor = weightedAverageCost(
+          existingTo.avgNavAnchor,
+          existingTo.units,
+          pos.avgNavAnchor,
+          pos.units
+        );
+        fundOps.push({
+          updateOne: {
+            filter: { _id: existingTo._id },
+            update: {
+              $set: {
+                units: totalUnits,
+                legacyUnits: mergedLegacyUnits,
+                ...(avgNavAnchor !== undefined ? { avgNavAnchor } : {}),
+                updatedAt: now,
+              },
+            },
           },
-        }
-      );
-      await indexFundPositionsCollection(db).deleteOne({ _id: pos._id });
-    } else {
-      await indexFundPositionsCollection(db).updateOne(
-        { _id: pos._id },
-        {
-          $set: {
-            corporationId: toId,
-            updatedAt: now,
+        });
+        fundOps.push({
+          deleteOne: {
+            filter: { _id: pos._id },
           },
-        }
-      );
+        });
+      } else {
+        fundOps.push({
+          updateOne: {
+            filter: { _id: pos._id },
+            update: {
+              $set: {
+                corporationId: toId,
+                updatedAt: now,
+              },
+            },
+          },
+        });
+      }
+      result.transferredFundPositions += 1;
     }
-    result.transferredFundPositions += 1;
+
+    if (fundOps.length > 0) {
+      await indexFundPositionsCollection(db).bulkWrite(fundOps);
+    }
   }
 
   // 4. IMF facility receivables where `fromId` is the lender.

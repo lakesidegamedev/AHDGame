@@ -549,8 +549,9 @@ export function buildProducerInputOrders({
       const cover = recentSold != null ? stockCover(stock, recentSold) : 0;
       pendingQuotes.push({
         ...(p.internalTransferPricing ? { internalPricing: p.internalTransferPricing } : {}),
-        // Automatic asks carry their bracket memory; a fixed price is the seller's own.
-        ...(output.policy.kind === "automatic"
+        // Pure automatic asks carry their bracket memory; an explicit posture
+        // discount or premium, like a fixed price, is the seller's own choice.
+        ...(output.policy.kind === "automatic" && output.policy.targetMarkup === 0
           ? { bracket: { last: p.askBracketByOutput?.[lane] ?? null } }
           : {}),
         markdown: {
