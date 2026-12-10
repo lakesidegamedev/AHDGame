@@ -169,9 +169,42 @@ export default function QuarterlyReportPanel({ corporationId, isCeo, onRefresh }
       {isCeo && (
         <div className="space-y-2">
           {!showForm ? (
-            <SmallButton tone="primary" onClick={() => setShowForm(true)}>
-              Publish quarterly report
-            </SmallButton>
+            <div className="flex flex-wrap gap-2">
+              <SmallButton tone="primary" onClick={() => setShowForm(true)}>
+                Publish quarterly report
+              </SmallButton>
+              <SmallButton
+                tone="default"
+                disabled={saving}
+                onClick={async () => {
+                  setSaving(true);
+                  setError("");
+                  try {
+                    const res = await fetch(
+                      `/api/corporations/${corporationId}/quarterly-reports`,
+                      {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ auto: true }),
+                      }
+                    );
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) {
+                      setError(apiErrorText(data, "Could not generate the report."));
+                      return;
+                    }
+                    await load();
+                    onRefresh();
+                  } catch {
+                    setError("Network error.");
+                  } finally {
+                    setSaving(false);
+                  }
+                }}
+              >
+                {saving ? "Generating..." : "Auto-generate report"}
+              </SmallButton>
+            </div>
           ) : (
             <div className="space-y-3 rounded-lg border border-card-border bg-card p-3">
               <div className="grid gap-3 sm:grid-cols-2">
@@ -249,6 +282,68 @@ export default function QuarterlyReportPanel({ corporationId, isCeo, onRefresh }
       )}
 
       {loading && <p className="text-body-sm text-muted">Loading reports...</p>}
+
+      {reports.length > 1 && (
+        <div className="overflow-x-auto rounded-lg border border-card-border">
+          <table className="w-full text-body-sm">
+            <thead>
+              <tr className="bg-card-border/15">
+                <th className="px-2 py-1 text-left text-muted">Metric</th>
+                {reports.slice(0, 4).map((r) => (
+                  <th key={r.id} className="px-2 py-1 text-right text-muted">
+                    {r.period}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {[
+                { label: "Revenue", get: (r: QuarterlyReport) => r.revenue },
+                { label: "Total costs", get: (r: QuarterlyReport) => r.totalCosts },
+                { label: "Net income", get: (r: QuarterlyReport) => r.netIncome },
+                { label: "Liquid capital", get: (r: QuarterlyReport) => r.liquidCapital },
+                { label: "Total assets", get: (r: QuarterlyReport) => r.totalAssets },
+                { label: "Liabilities", get: (r: QuarterlyReport) => r.totalLiabilities },
+                { label: "Equity", get: (r: QuarterlyReport) => r.equity },
+                { label: "Share price", get: (r: QuarterlyReport) => r.sharePrice },
+                { label: "Market cap", get: (r: QuarterlyReport) => r.marketCap },
+                { label: "Dividend rate %", get: (r: QuarterlyReport) => r.dividendRate },
+                { label: "Dividends paid", get: (r: QuarterlyReport) => r.dividendsPaid },
+                { label: "Headcount", get: (r: QuarterlyReport) => r.headcount },
+              ].map((row) => (
+                <tr key={row.label} className="border-t border-card-border">
+                  <td className="px-2 py-1 text-muted">{row.label}</td>
+                  {reports.slice(0, 4).map((r) => {
+                    const v = row.get(r);
+                    const isMoney = row.label !== "Dividend rate %" && row.label !== "Headcount";
+                    const abs = Math.abs(v);
+                    let scale = 1;
+                    let unit = "";
+                    if (abs >= 1_000_000_000) {
+                      scale = 1_000_000_000;
+                      unit = "B";
+                    } else if (abs >= 1_000_000) {
+                      scale = 1_000_000;
+                      unit = "M";
+                    } else if (abs >= 1_000) {
+                      scale = 1_000;
+                      unit = "K";
+                    }
+                    const shown = isMoney
+                      ? (v / scale).toFixed(2) + (unit ? " " + unit : "")
+                      : Math.round(v).toLocaleString();
+                    return (
+                      <td key={r.id} className="px-2 py-1 text-right tabular-nums">
+                        {shown}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       <div className="space-y-3">
         {reports.map((r) => (

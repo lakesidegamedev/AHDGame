@@ -4,6 +4,10 @@ import {
   clampSplitCooldownPrevAnchor,
   computeSharePrices,
   insiderConcentrationMultiplier,
+  clampQuarterlyReportFactor,
+  quarterlyReportFactor,
+  QUARTERLY_REPORT_FACTOR_MAX,
+  QUARTERLY_REPORT_FACTOR_MIN,
   subsidiarySprawlMultiplier,
   type SharePriceInput,
 } from "./sharePriceFormula";
@@ -240,5 +244,76 @@ describe("rate limiter works in the post-multiplier price space", () => {
     expect(price({ ...shared, ceoOwnershipFraction: 0, previousSharePrice: 4930 })).toBe(
       4930 * (1 + SHARE_PRICE_MAX_TURN_MOVE)
     );
+  });
+});
+
+describe("quarterlyReportFactor", () => {
+  it("returns 1 with no reports", () => {
+    expect(quarterlyReportFactor(undefined)).toBe(1);
+    expect(quarterlyReportFactor([])).toBe(1);
+  });
+
+  it("returns 1 when there is no revenue basis", () => {
+    expect(quarterlyReportFactor([{ publishedTurn: 1, revenue: 0, netIncome: 0 }])).toBe(1);
+    // A loss with no revenue carries no margin signal either.
+    expect(quarterlyReportFactor([{ publishedTurn: 1, revenue: 0, netIncome: -50 }])).toBe(1);
+  });
+
+  it("caps the margin term at +0.15 for a high-margin report", () => {
+    // margin 0.5 -> (0.5 - 0.1) * 0.5 = +0.20, capped to +0.15
+    expect(quarterlyReportFactor([{ publishedTurn: 1, revenue: 100, netIncome: 50 }])).toBe(1.15);
+  });
+
+  it("penalizes a loss-making report", () => {
+    // margin -0.1 -> (-0.1 - 0.1) * 0.5 = -0.10
+    expect(quarterlyReportFactor([{ publishedTurn: 1, revenue: 100, netIncome: -10 }])).toBe(0.9);
+  });
+
+  it("leaves a report at the 10% baseline unmoved", () => {
+    expect(quarterlyReportFactor([{ publishedTurn: 1, revenue: 100, netIncome: 10 }])).toBe(1);
+  });
+
+  it("rewards revenue growth and penalizes decline", () => {
+    const up = quarterlyReportFactor([
+      { publishedTurn: 1, revenue: 100, netIncome: 10 },
+      { publishedTurn: 2, revenue: 150, netIncome: 15 },
+    ]);
+    // growth 0.5 -> 0.5 * 0.4 = +0.20, margin at baseline
+    expect(up).toBe(1.2);
+    const down = quarterlyReportFactor([
+      { publishedTurn: 1, revenue: 150, netIncome: 15 },
+      { publishedTurn: 2, revenue: 100, netIncome: 10 },
+    ]);
+    expect(down).toBeCloseTo(0.8667, 3);
+  });
+
+  it("sorts by publishedTurn so an unordered series still uses the latest", () => {
+    const factor = quarterlyReportFactor([
+      { publishedTurn: 24, revenue: 150, netIncome: 15 },
+      { publishedTurn: 12, revenue: 100, netIncome: 10 },
+    ]);
+    expect(factor).toBe(1.2);
+  });
+
+  it("clamps to the documented bounds", () => {
+    // A single report carries no growth term, so it can only reach +0.15.
+    expect(quarterlyReportFactor([{ publishedTurn: 1, revenue: 100, netIncome: 100 }])).toBe(1.15);
+    const best = quarterlyReportFactor([
+      { publishedTurn: 1, revenue: 100, netIncome: 100 },
+      { publishedTurn: 2, revenue: 200, netIncome: 200 },
+    ]);
+    expect(best).toBeCloseTo(QUARTERLY_REPORT_FACTOR_MAX, 9);
+    const worst = quarterlyReportFactor([
+      { publishedTurn: 1, revenue: 100, netIncome: -500 },
+      { publishedTurn: 2, revenue: 1, netIncome: -500 },
+    ]);
+    expect(worst).toBeCloseTo(QUARTERLY_REPORT_FACTOR_MIN, 9);
+  });
+
+  it("clampQuarterlyReportFactor passes 1 through and holds the bounds", () => {
+    expect(clampQuarterlyReportFactor(1)).toBe(1);
+    expect(clampQuarterlyReportFactor(0)).toBe(QUARTERLY_REPORT_FACTOR_MIN);
+    expect(clampQuarterlyReportFactor(9)).toBe(QUARTERLY_REPORT_FACTOR_MAX);
+    expect(clampQuarterlyReportFactor(Number.NaN)).toBe(1);
   });
 });

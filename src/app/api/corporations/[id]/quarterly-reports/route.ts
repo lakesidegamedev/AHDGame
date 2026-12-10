@@ -7,6 +7,21 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
 import { getGameState } from "@/lib/gameState";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
+import { authoritativeCurrencyRates } from "@/lib/currency/rules/authoritativeCurrencyRates";
+import {
+  fxRateForCorpFromMap,
+  resolveCorpLiquidCurrencyCode,
+} from "@/lib/currency/corporationCapital";
+import {
+  buildAutoQuarterlyReport,
+  isQuarterlyReportDue,
+  MAX_QUARTERLY_REPORTS,
+  nextQuarterlyReportTurn,
+  QUARTERLY_REPORT_PERIOD_TURNS,
+  type ExistingQuarterlyReport,
+} from "@/lib/turn/corporation/autoQuarterlyReport";
 import { ObjectId } from "mongodb";
 import { createNotification } from "@/lib/notifications";
 import type { QuarterlyReport } from "@/lib/db/types/corporation";
@@ -15,22 +30,26 @@ interface RouteParams {
   params: Promise<{ id: string }>;
 }
 
+// Every financial field is optional: a manual report may omit any leg, and an
+// auto report is derived server-side. Omitted is NOT zero - a dormant corp
+// legitimately reports zero revenue, so the two must stay distinguishable.
 const publishSchema = z.object({
-  period: z.string().min(1).max(40),
-  title: z.string().min(1).max(120),
-  summary: z.string().min(1).max(2000),
-  revenue: z.number().min(0),
-  totalCosts: z.number().min(0),
-  netIncome: z.number(),
-  liquidCapital: z.number(),
-  totalAssets: z.number().min(0),
-  totalLiabilities: z.number().min(0),
-  equity: z.number(),
-  sharePrice: z.number().min(0),
-  marketCap: z.number().min(0),
-  dividendRate: z.number().min(0).max(100),
-  dividendsPaid: z.number().min(0),
-  headcount: z.number().int().min(0),
+  auto: z.boolean().optional().default(false),
+  period: z.string().max(40).optional(),
+  title: z.string().max(120).optional(),
+  summary: z.string().max(2000).default(""),
+  revenue: z.number().min(0).optional(),
+  totalCosts: z.number().min(0).optional(),
+  netIncome: z.number().optional(),
+  liquidCapital: z.number().optional(),
+  totalAssets: z.number().min(0).optional(),
+  totalLiabilities: z.number().min(0).optional(),
+  equity: z.number().optional(),
+  sharePrice: z.number().min(0).optional(),
+  marketCap: z.number().min(0).optional(),
+  dividendRate: z.number().min(0).max(100).optional(),
+  dividendsPaid: z.number().min(0).optional(),
+  headcount: z.number().int().min(0).optional(),
   highlights: z.array(z.string().min(1).max(300)).max(12).default([]),
   risks: z.array(z.string().min(1).max(300)).max(12).default([]),
   outlook: z.string().max(2000).default(""),
@@ -48,31 +67,9 @@ export async function GET(_request: Request, { params }: RouteParams) {
     return NextResponse.json({
       reports: reports
         .slice()
+        // Newest first: the comparison table renders the head of this list.
         .sort((a, b) => (b.publishedTurn ?? 0) - (a.publishedTurn ?? 0))
-        .map((r) => ({
-          id: r.id,
-          period: r.period,
-          publishedTurn: r.publishedTurn,
-          publishedAt: r.publishedAt,
-          publishedBy: r.publishedBy,
-          title: r.title,
-          summary: r.summary,
-          revenue: r.revenue,
-          totalCosts: r.totalCosts,
-          netIncome: r.netIncome,
-          liquidCapital: r.liquidCapital,
-          totalAssets: r.totalAssets,
-          totalLiabilities: r.totalLiabilities,
-          equity: r.equity,
-          sharePrice: r.sharePrice,
-          marketCap: r.marketCap,
-          dividendRate: r.dividendRate,
-          dividendsPaid: r.dividendsPaid,
-          headcount: r.headcount,
-          highlights: r.highlights ?? [],
-          risks: r.risks ?? [],
-          outlook: r.outlook ?? "",
-        })),
+        .slice(0, MAX_QUARTERLY_REPORTS),
     });
   } catch (error) {
     return handleRouteError(error);
@@ -99,26 +96,111 @@ export async function POST(request: Request, { params }: RouteParams) {
     const gameState = await getGameState();
     const currentTurn = gameState?.currentTurn ?? 0;
 
+    const auto = parsed.data.auto === true;
+    const existingReports =
+      (corporation as { quarterlyReports?: ExistingQuarterlyReport[] }).quarterlyReports ?? [];
+
+    // The cadence gate is what stops the button becoming a share-price pump:
+    // an off-cadence report would let a CEO re-book a favourable margin every
+    // turn. Same rule the turn pass uses.
+    if (auto && !isQuarterlyReportDue(currentTurn, existingReports)) {
+      const nextTurn = nextQuarterlyReportTurn(currentTurn, existingReports);
+      return errorResponse(
+        409,
+        `Automatic reports are published once every ${QUARTERLY_REPORT_PERIOD_TURNS} turns. The next one is due on turn ${nextTurn}.`
+      );
+    }
+
+    const period =
+      parsed.data.period && parsed.data.period.trim().length > 0
+        ? parsed.data.period
+        : `T${currentTurn}`;
+    const title =
+      parsed.data.title && parsed.data.title.trim().length > 0
+        ? parsed.data.title
+        : `${corporation.name} quarterly report`;
+    const liquidCapital = parsed.data.liquidCapital ?? corporation.liquidCapital ?? 0;
+    const sharePrice = parsed.data.sharePrice ?? corporation.sharePrice ?? 0;
+    const totalShares = corporation.totalShares ?? 0;
+    const marketCap =
+      parsed.data.marketCap && parsed.data.marketCap > 0
+        ? parsed.data.marketCap
+        : totalShares * sharePrice;
+
+    // Manual reports fall back to the corp's own stored figures only for legs
+    // the CEO left out. Balance-sheet values carried forward from the previous
+    // report are better than a fabricated zero.
+    const previousReport = existingReports
+      .slice()
+      .sort((a, b) => (b.publishedTurn ?? 0) - (a.publishedTurn ?? 0))[0] as
+      Partial<QuarterlyReport> | undefined;
+
+    let revenue = parsed.data.revenue ?? previousReport?.revenue ?? 0;
+    let netIncome = parsed.data.netIncome ?? previousReport?.netIncome ?? 0;
+    let totalCosts = parsed.data.totalCosts ?? Math.max(0, revenue - netIncome);
+    let totalAssets = parsed.data.totalAssets ?? previousReport?.totalAssets ?? liquidCapital;
+    let totalLiabilities = parsed.data.totalLiabilities ?? previousReport?.totalLiabilities ?? 0;
+    let equity = parsed.data.equity ?? totalAssets - totalLiabilities;
+    let dividendRate = parsed.data.dividendRate ?? corporation.dividendRate ?? 0;
+    const dividendsPaid = parsed.data.dividendsPaid ?? 0;
+    let headcount = parsed.data.headcount ?? previousReport?.headcount ?? 0;
+
+    if (auto) {
+      // Derived server-side from earned sector revenue and the rolling earnings
+      // history, so the reported margin is the corp's real one. `earningsHistory`
+      // is annualised anchor; the builder de-annualises it and both legs come
+      // back in home currency per turn.
+      const fxByCurrency = authoritativeCurrencyRates(
+        await exchangeRatesCollection(db).find({}).toArray()
+      );
+      // full-read(corporateSectors): auto report needs sector revenue, country and workers
+      const sectors = await corporateSectorsCollection(db)
+        .find({ corporationId: corporation._id })
+        .toArray();
+      const earningsHistory = (corporation as { earningsHistory?: number[] }).earningsHistory ?? [];
+      const lastEarnings =
+        earningsHistory.length > 0 ? earningsHistory[earningsHistory.length - 1] : 0;
+      const draft = buildAutoQuarterlyReport({
+        currentTurn,
+        corp: corporation,
+        homeCurrencyCode: resolveCorpLiquidCurrencyCode(corporation),
+        homeFxRate: fxRateForCorpFromMap(corporation, fxByCurrency),
+        exchangeRates: fxByCurrency,
+        sectors,
+        lastEarningsAnnualAnchor: lastEarnings,
+        liquidCapitalLocal: liquidCapital,
+        dividendRate,
+      });
+      revenue = parsed.data.revenue ?? draft.revenue;
+      netIncome = parsed.data.netIncome ?? draft.netIncome;
+      totalCosts = parsed.data.totalCosts ?? draft.totalCosts;
+      totalAssets = parsed.data.totalAssets ?? draft.totalAssets;
+      totalLiabilities = parsed.data.totalLiabilities ?? draft.totalLiabilities;
+      equity = parsed.data.equity ?? draft.equity;
+      dividendRate = parsed.data.dividendRate ?? draft.dividendRate;
+      headcount = parsed.data.headcount ?? draft.headcount;
+    }
+
     const report: QuarterlyReport = {
       id: new ObjectId().toString(),
-      period: parsed.data.period,
+      period,
       publishedTurn: currentTurn,
       publishedAt: new Date(),
-      publishedBy: auth.user.character?.name ?? "CEO",
-      title: parsed.data.title,
+      publishedBy: auto ? "System" : (auth.user.character?.name ?? "CEO"),
+      title,
       summary: parsed.data.summary,
-      revenue: parsed.data.revenue,
-      totalCosts: parsed.data.totalCosts,
-      netIncome: parsed.data.netIncome,
-      liquidCapital: parsed.data.liquidCapital,
-      totalAssets: parsed.data.totalAssets,
-      totalLiabilities: parsed.data.totalLiabilities,
-      equity: parsed.data.equity,
-      sharePrice: parsed.data.sharePrice,
-      marketCap: parsed.data.marketCap,
-      dividendRate: parsed.data.dividendRate,
-      dividendsPaid: parsed.data.dividendsPaid,
-      headcount: parsed.data.headcount,
+      revenue,
+      totalCosts,
+      netIncome,
+      liquidCapital,
+      totalAssets,
+      totalLiabilities,
+      equity,
+      sharePrice,
+      marketCap,
+      dividendRate,
+      dividendsPaid,
+      headcount,
       highlights: parsed.data.highlights,
       risks: parsed.data.risks,
       outlook: parsed.data.outlook,
@@ -127,13 +209,13 @@ export async function POST(request: Request, { params }: RouteParams) {
     await corporationsCollection(db).updateOne(
       { _id: corporation._id },
       {
-        $push: { quarterlyReports: report } as never,
+        $push: {
+          quarterlyReports: { $each: [report], $slice: -MAX_QUARTERLY_REPORTS },
+        } as never,
         $set: { updatedAt: new Date() },
       }
     );
 
-    // Notify shareholders/CEO's account? At least notify the CEO's user (already acting).
-    // Also create a system notification to the corporation owner for the record.
     try {
       if (corporation.userId) {
         await createNotification({
