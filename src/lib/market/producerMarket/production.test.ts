@@ -1515,6 +1515,62 @@ describe("receipt-backed production", () => {
     expect(manual.askBracket).toBeUndefined();
   });
 
+  it("does not let a prior ask bracket override an explicit non-zero market pricing posture", () => {
+    const lane = "healthcare_services|country:US";
+    const bracket = { rejectedAsk: 12_450, referenceUnitPrice: 12_000, turns: 0 };
+    const run = (targetMarkup: number) =>
+      advanceProducerEconomy({
+        turn: 2,
+        accounts,
+        producers: [
+          plant({
+            inputs: [],
+            outputs: [
+              {
+                commodity: "healthcare_services",
+                book: "country:US",
+                unitsPerOutput: 1,
+                policy: { kind: "automatic", targetMarkup },
+                referenceUnitPrice: 12_000,
+                storable: false,
+              },
+            ],
+            capacityUnits: 20,
+            askBracketByOutput: {
+              [lane]: { ask: 11_545, soldUnits: 20, offeredUnits: 20, bracket },
+            },
+          }),
+        ],
+        clearingPriceByLane: { [lane]: 11_800 },
+        postureAnchorByLane: { [lane]: 11_800 },
+        externalOrders: [
+          {
+            id: "buyer",
+            accountId: "households",
+            commodity: "healthcare_services",
+            book: "country:US",
+            units: 20,
+            maximumUnitPrice: 14_000,
+          },
+        ],
+      }).producers[0].products[0];
+
+    // Pure automatic (targetMarkup === 0) still bisects the known bracket.
+    const auto = run(0);
+    expect(auto.askingUnitPrice).toBeCloseTo((11_545 + 12_450) / 2);
+    expect(auto.askBracket).toBeDefined();
+
+    // Explicit -5% posture posts below the posture anchor instead of bisecting up to ~11,997.5.
+    const discount = run(-0.05);
+    expect(discount.askingUnitPrice).toBeCloseTo(11_800 * 0.95);
+    expect(discount.askBracket).toBeUndefined();
+
+    // Explicit +10% posture posts above the bracket instead of being pulled back into it.
+    const premium = run(0.1);
+    expect(premium.askingUnitPrice).toBeCloseTo(11_800 * 1.1);
+    expect(premium.askBracket).toBeUndefined();
+  });
+
   it("keeps a shortage raise above the clearing even when the steady anchor is lower", () => {
     const lane = "advertising|world";
     const producer = plant({
