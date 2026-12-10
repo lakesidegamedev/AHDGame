@@ -9,7 +9,7 @@
 
 import {
   RATE_CHANGES_PER_TERM,
-  RATE_CHANGE_COOLDOWN_TURNS,
+  rateChangeCooldownFor,
   snapToPrimeRateGrid,
 } from "@/lib/db/types/centralBank";
 import { boardCanCarry, nextCadenceTurn, normalizedRateChoices } from "./machine";
@@ -73,7 +73,8 @@ function rateAction(
   }
   const last = state.lastRateChangeTurn;
   if (typeof last === "number") {
-    const wait = RATE_CHANGE_COOLDOWN_TURNS - (clock.turn - last);
+    const cooldown = rateChangeCooldownFor(state.inflationGap);
+    const wait = cooldown - (clock.turn - last);
     if (wait > 0) {
       return {
         ...base,

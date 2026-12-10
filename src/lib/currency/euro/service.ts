@@ -32,7 +32,13 @@ export async function syncEuroMonetaryPolicy(db: Db, union: EuroMonetaryUnion): 
   const authority = await banks.findOne(
     { _id: union.authorityId },
     {
-      projection: { primeRate: 1, primeRateSmoothed: 1, bankReserveRequirement: 1 },
+      projection: {
+        primeRate: 1,
+        primeRateSmoothed: 1,
+        bankReserveRequirement: 1,
+        iorbRate: 1,
+        forwardGuidance: 1,
+      },
     }
   );
   if (!authority || !Number.isFinite(authority.primeRate))
@@ -42,11 +48,13 @@ export async function syncEuroMonetaryPolicy(db: Db, union: EuroMonetaryUnion): 
     primeRate: authority.primeRate,
   };
   const unset: Record<string, ""> = {};
-  for (const field of ["primeRateSmoothed", "bankReserveRequirement"] as const) {
+  for (const field of ["primeRateSmoothed", "bankReserveRequirement", "iorbRate"] as const) {
     if (typeof authority[field] === "number" && Number.isFinite(authority[field]))
       set[field] = authority[field];
     else unset[field] = "";
   }
+  if (authority.forwardGuidance) set.forwardGuidance = authority.forwardGuidance;
+  else unset.forwardGuidance = "";
   const updates: AnyBulkWriteOperation<CentralBank>[] = [];
   for (const country of Object.keys(union.members) as CountryId[]) {
     const bankId = COUNTRY_CLIENT_CONFIGS[country].centralBank.sharedBankId ?? country;

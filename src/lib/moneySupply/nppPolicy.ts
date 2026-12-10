@@ -47,6 +47,7 @@ interface NppMonetaryConditions {
   bankReserves: number;
   gdp: number;
   treasuryBalance: number;
+  overnightRepoActive?: boolean;
 }
 
 export type NppMonetaryDecision =
@@ -89,8 +90,9 @@ export function chooseNppMonetaryOperation(input: NppMonetaryConditions): NppMon
   if (inflationGap > 1 || excessMoneyGrowth > 6) {
     return {
       type: "hold",
-      rationale:
-        "Tightening is warranted, but the bank has no sovereign-bond holdings to sell; rely on rate policy",
+      rationale: input.overnightRepoActive
+        ? "Tightening is warranted with no sovereign-bond holdings to sell; sterilizing excess broad money via ON RRP alongside rate policy"
+        : "Tightening is warranted, but the bank has no sovereign-bond holdings to sell; rely on rate policy",
     };
   }
 
@@ -140,11 +142,14 @@ export async function processNppMonetaryOperations(
         projection: {
           countryId: 1,
           chairMode: 1,
+          chairCharacterId: 1,
           chairControlsLocked: 1,
           governmentControlled: 1,
           lastMonetaryOperationTurn: 1,
           reserveBalance: 1,
           targetInflationOverride: 1,
+          overnightRepoRate: 1,
+          overnightRepoTargetDrain: 1,
         },
       }
     )
@@ -154,8 +159,19 @@ export async function processNppMonetaryOperations(
   // read per call.
   const gameState = await gameStateCollection(db).findOne(
     { _id: "current" },
-    { projection: { startingYear: 1, preset: 1, euroMonetaryUnion: 1 } }
+    {
+      projection: {
+        startingYear: 1,
+        preset: 1,
+        euroMonetaryUnion: 1,
+        nppAutonomyEnabled: 1,
+        nppAutonomyLevel: 1,
+      },
+    }
   );
+  const autonomyEnabled =
+    gameState?.nppAutonomyEnabled === true ||
+    (gameState?.nppAutonomyLevel != null && gameState.nppAutonomyLevel !== "off");
   const startingYear =
     gameState?.startingYear ?? getStartingYearForPreset(gameState?.preset ?? DEFAULT_SEED_PRESET);
   const union = gameState?.euroMonetaryUnion;
@@ -221,7 +237,12 @@ export async function processNppMonetaryOperations(
     if (bank._id !== getBankId(countryId)) continue;
     const member = union?.members[countryId];
     const authority = member ? bankById.get(euroPolicyBankId(countryId, union)) : bank;
-    if (!authority || authority.chairMode !== "npp" || authority.chairControlsLocked) continue;
+    const isAutonomousAuthority =
+      authority != null &&
+      !authority.chairControlsLocked &&
+      (authority.chairMode === "npp" ||
+        (autonomyEnabled && authority.chairMode == null && authority.chairCharacterId == null));
+    if (!isAutonomousAuthority) continue;
     if (member && !common) continue;
     banksProcessed++;
     if (
@@ -280,6 +301,10 @@ export async function processNppMonetaryOperations(
       bankReserves: bank.reserveBalance ?? 0,
       gdp: budget.gdp ?? 0,
       treasuryBalance: budget.treasuryBalance ?? -(budget.debt?.principal ?? 0),
+      overnightRepoActive:
+        typeof bank.overnightRepoRate === "number" &&
+        bank.overnightRepoRate > 0 &&
+        (bank.overnightRepoTargetDrain ?? 0) > 0,
     });
     const evaluation: MonetaryPolicyEvaluation = {
       accountingVersion: MONEY_ACCOUNTING_VERSION,

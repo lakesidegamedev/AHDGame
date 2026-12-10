@@ -108,12 +108,13 @@ describe("PrimeRateCard hike range", () => {
         targetInflation={2}
       />
     );
-    expect(screen.getByText(/Hike max \+3\.00%/)).toBeTruthy();
+    expect(screen.getByText(/Hike max \+6\.00%/)).toBeTruthy();
+    expect(screen.getByText(/one change per 3 turns/)).toBeTruthy();
     expect(screen.getByText(/Inflation is 16\.0% against a 2\.0% target/)).toBeTruthy();
-    expect(screen.getByText(/Allowed range this change: 2\.25% to 7\.00%/)).toBeTruthy();
+    expect(screen.getByText(/Allowed range this change: 2\.25% to 10\.00%/)).toBeTruthy();
 
-    fireEvent.click(screen.getByText("+3.00"));
-    expect(screen.getAllByText("7.00%").length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByText("+6.00"));
+    expect(screen.getAllByText("10.00%").length).toBeGreaterThan(0);
     expect((screen.getByText("Confirm rate change") as HTMLButtonElement).disabled).toBe(false);
   });
 });

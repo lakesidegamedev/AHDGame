@@ -118,4 +118,20 @@ describe("autonomous central-bank monetary operations", () => {
       })
     );
   });
+
+  it("explains when tightening is warranted with ON RRP sterilization instead of sovereign bonds", () => {
+    expect(
+      chooseNppMonetaryOperation({
+        ...baseline,
+        inflation: 5,
+        holdings: 0,
+        overnightRepoActive: true,
+      })
+    ).toEqual(
+      expect.objectContaining({
+        type: "hold",
+        rationale: expect.stringMatching(/ON RRP/i),
+      })
+    );
+  });
 });
