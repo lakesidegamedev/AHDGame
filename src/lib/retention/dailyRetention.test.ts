@@ -13,6 +13,7 @@ vi.mock("@/lib/observability/logger", () => ({
 }));
 vi.mock("@/lib/observability/storageHealth", () => ({ readStorageHealth: vi.fn() }));
 vi.mock("@/lib/r2", () => ({ isR2ArchiveEnabled: vi.fn() }));
+vi.mock("./actionArchiveCleanup", () => ({ cleanActionArchiveObjects: vi.fn() }));
 vi.mock("./retention", () => ({ runRetention: vi.fn() }));
 
 const health: StorageHealth = {

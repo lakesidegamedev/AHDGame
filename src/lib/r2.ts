@@ -9,8 +9,13 @@ import {
   PutObjectCommand,
   HeadObjectCommand,
   DeleteObjectCommand,
+  DeleteObjectsCommand,
   ListObjectsV2Command,
 } from "@aws-sdk/client-s3";
+import {
+  loadRetentionSession,
+  retentionSessionFileConfigured,
+} from "@/lib/config/retentionSession";
 import { retentionConfig } from "@/lib/config/retention";
 import { servicesConfig } from "@/lib/config/services";
 
@@ -26,13 +31,55 @@ export function isR2Enabled(): boolean {
   return hasCredentials() && Boolean(servicesConfig.r2BucketName());
 }
 
-function getArchiveBucket(): string | undefined {
-  const bucket = retentionConfig.archiveBucket();
-  return bucket && bucket !== servicesConfig.r2BucketName()?.trim() ? bucket : undefined;
+function archiveTarget() {
+  const scoped = retentionSessionFileConfigured();
+  const session = scoped ? loadRetentionSession() : undefined;
+  if (scoped && !session) return undefined;
+  const account = servicesConfig.r2AccountId();
+  const bucket = session?.bucket ?? retentionConfig.archiveBucket();
+  const accessKeyId = session?.accessKeyId ?? retentionConfig.archiveAccessKeyId();
+  const secretAccessKey = session?.secretAccessKey ?? retentionConfig.archiveSecretAccessKey();
+  const endpoint =
+    session?.endpoint ?? (account ? `https://${account}.r2.cloudflarestorage.com` : undefined);
+  if (
+    !endpoint ||
+    !bucket ||
+    bucket === servicesConfig.r2BucketName()?.trim() ||
+    !accessKeyId ||
+    !secretAccessKey ||
+    accessKeyId === servicesConfig.r2AccessKeyId()
+  )
+    return undefined;
+  return {
+    endpoint,
+    bucket,
+    prefix: session?.prefix ?? "",
+    credentials: {
+      accessKeyId,
+      secretAccessKey,
+      sessionToken: session?.sessionToken,
+    },
+  };
 }
 
 export function isR2ArchiveEnabled(): boolean {
-  return hasCredentials() && Boolean(getArchiveBucket());
+  return archiveTarget() !== undefined;
+}
+
+function requireArchiveTarget() {
+  const target = archiveTarget();
+  if (!target)
+    throw new Error(
+      "A dedicated private R2 retention bucket and separate credentials are required"
+    );
+  return {
+    ...target,
+    client: new S3Client({
+      region: "auto",
+      endpoint: target.endpoint,
+      credentials: target.credentials,
+    }),
+  };
 }
 
 function getClient(): S3Client {
@@ -78,21 +125,27 @@ export async function uploadFile(
 }
 
 /** Confirm the stored single-part archive matches its acknowledged upload. */
-export async function uploadVerifiedArchive(key: string, buffer: Buffer): Promise<void> {
-  const Bucket = getArchiveBucket();
-  if (!Bucket) throw new Error("A dedicated private R2 retention bucket is required");
-  const client = getClient();
+export async function uploadVerifiedArchive(
+  key: string,
+  buffer: Buffer,
+  contentType = "application/gzip"
+): Promise<void> {
+  const { bucket: Bucket, prefix, client } = requireArchiveTarget();
+  const Key = prefix + key;
   try {
     const uploaded = await client.send(
       new PutObjectCommand({
         Bucket,
-        Key: key,
+        Key,
         Body: buffer,
-        ContentType: "application/gzip",
+        ContentType: contentType,
         ContentLength: buffer.length,
-      })
+      }),
+      { abortSignal: AbortSignal.timeout(30_000) }
     );
-    const stored = await client.send(new HeadObjectCommand({ Bucket, Key: key }));
+    const stored = await client.send(new HeadObjectCommand({ Bucket, Key }), {
+      abortSignal: AbortSignal.timeout(30_000),
+    });
     if (!uploaded.ETag || stored.ETag !== uploaded.ETag || stored.ContentLength !== buffer.length) {
       throw new Error(`R2 archive verification failed for ${key}`);
     }
@@ -146,4 +199,21 @@ export async function deleteFileByUrl(url: string): Promise<void> {
   if (!base || !url.startsWith(base)) return;
   const key = url.slice(base.length + 1);
   await client.send(new DeleteObjectCommand({ Bucket: getBucket(), Key: key }));
+}
+
+export async function deleteRetentionArchiveObjects(keys: string[]): Promise<void> {
+  if (keys.length === 0) return;
+  const { bucket: Bucket, prefix, client } = requireArchiveTarget();
+  try {
+    const result = await client.send(
+      new DeleteObjectsCommand({
+        Bucket,
+        Delete: { Objects: keys.map((key) => ({ Key: prefix + key })) },
+      }),
+      { abortSignal: AbortSignal.timeout(30_000) }
+    );
+    if (result.Errors?.length) throw new Error("Private R2 archive cleanup did not complete");
+  } finally {
+    client.destroy();
+  }
 }

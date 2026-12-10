@@ -136,11 +136,16 @@ describe("runRetention — fast-mode cadence", () => {
   });
 });
 
-it("keeps live action history outside the archive and deletion pipeline", async () => {
-  const summary = await runRetention({ dryRun: false, collections: ["actionLogs"] });
-  expect(summary.results).toEqual([]);
-  expect(archiveDocs).not.toHaveBeenCalled();
-  expect(db.collection("actionLogs").deleteMany).not.toHaveBeenCalled();
+it("can suspend action log pruning without affecting other retention policies", async () => {
+  vi.stubEnv("ACTION_LOG_RETENTION_ENABLED", "0");
+  try {
+    const summary = await runRetention({ dryRun: false, collections: ["actionLogs"] });
+    expect(summary.results[0].skipped).toBe("action-log-prune-disabled");
+    expect(archiveDocs).not.toHaveBeenCalled();
+    expect(db.collection("actionLogs").deleteMany).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });
 
 describe("research telemetry retention", () => {

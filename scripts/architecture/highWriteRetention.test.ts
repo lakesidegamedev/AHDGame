@@ -6,6 +6,7 @@ import { RETENTION_POLICIES } from "@/lib/retention/policy";
 const highWriteCollections = [
   "actionAuditLog",
   "actionLogs",
+  "actionLogArchives",
   "activityLog",
   "analyticsRecords",
   "apiAbuseScans",
@@ -84,7 +85,8 @@ const owningJobs: Partial<Record<(typeof highWriteCollections)[number], string>>
 };
 
 const exemptions: Partial<Record<(typeof highWriteCollections)[number], string>> = {
-  actionLogs: "Lifetime achievement, onboarding and recap inputs must stay available in Mongo.",
+  actionLogArchives:
+    "Packed per-character historical events replace raw logs and are cleared on character retirement or world reset.",
   approvalTelemetry: "Full raw turn series is the explicit world-raw-full approval export policy.",
   bankLoans: "Outstanding loan balances and repayment terms are active financial state.",
   bargainingCampaigns:

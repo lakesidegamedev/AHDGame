@@ -6,14 +6,6 @@ const QUERY_TIMEOUT_MS = 2_000;
 const CONCURRENCY = 8;
 const ADMIN_CACHE_MS = 5 * 60_000;
 
-interface CollectionStats {
-  storageStats: {
-    count: number;
-    storageSize: number;
-    totalIndexSize: number;
-  };
-}
-
 function mb(bytes: unknown): number | null {
   return typeof bytes === "number" && Number.isFinite(bytes) && bytes >= 0 ? bytes / MB : null;
 }
@@ -36,34 +28,11 @@ export async function readStorageHealth(db: Db) {
   for (let offset = 0; offset < (inventory?.length ?? 0); offset += CONCURRENCY) {
     const group = await Promise.all(
       (inventory ?? []).slice(offset, offset + CONCURRENCY).map(async ({ name }) => {
-        const stats = await db
-          .collection(name)
-          .aggregate<CollectionStats>(
-            [
-              { $collStats: { storageStats: {} } },
-              {
-                $project: {
-                  "storageStats.count": 1,
-                  "storageStats.storageSize": 1,
-                  "storageStats.totalIndexSize": 1,
-                },
-              },
-            ],
-            { timeoutMS: QUERY_TIMEOUT_MS }
-          )
-          .toArray()
-          .catch(() => []);
-        const documentCount = stats.length
-          ? stats.reduce((sum, row) => sum + row.storageStats.count, 0)
-          : null;
-        const storageMb = stats.length
-          ? mb(
-              stats.reduce(
-                (sum, { storageStats: row }) => sum + row.storageSize + row.totalIndexSize,
-                0
-              )
-            )
-          : null;
+        const item = await db
+          .command({ collStats: name }, { timeoutMS: QUERY_TIMEOUT_MS })
+          .catch(() => null);
+        const documentCount = typeof item?.count === "number" ? item.count : null;
+        const storageMb = mb(item?.totalSize);
         return {
           name,
           documentCount,

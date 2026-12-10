@@ -5,6 +5,7 @@ import { logger } from "@/lib/observability/logger";
 import { readStorageHealth } from "@/lib/observability/storageHealth";
 import { isR2ArchiveEnabled } from "@/lib/r2";
 import { runRetention } from "./retention";
+import { cleanActionArchiveObjects } from "./actionArchiveCleanup";
 
 export async function runDailyRetention(): Promise<void> {
   const enabled = runtimeConfig.retentionEnabled();
@@ -39,9 +40,20 @@ export async function runDailyRetention(): Promise<void> {
       turn: summary.currentTurn,
       totalArchived: summary.results.reduce((sum, row) => sum + (row.archivedCount ?? 0), 0),
       totalDeleted: summary.results.reduce((sum, row) => sum + (row.deletedCount ?? 0), 0),
+      reclaimedActionLogBytes:
+        summary.results.find((row) => row.collection === "actionLogs")?.reclaimedBytes ?? 0,
     });
   } catch (error) {
     logger.error("Cron", "Retention pass failed", error, { job: "retention" });
+  }
+
+  if (!dryRun && !runtimeConfig.singleplayer()) {
+    try {
+      const removed = await cleanActionArchiveObjects(await getDb());
+      if (removed > 0) logger.info("Cron", "Unreferenced action archives removed", { removed });
+    } catch (error) {
+      logger.error("Cron", "Action archive cleanup failed", error, { job: "retention" });
+    }
   }
 
   try {

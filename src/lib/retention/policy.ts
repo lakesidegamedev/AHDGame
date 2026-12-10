@@ -176,6 +176,13 @@ const policies = [
     note: "Audit-redundant; PS balance lives on politicalParties.politicalStrength.",
   },
   {
+    collection: "actionLogs",
+    timeKey: "turn",
+    windowTurns: 168,
+    mode: RetentionMode.ARCHIVE_DELETE,
+    note: "Keep raw recent actions. Older actions have a compact lifetime read model and a verified encrypted archive.",
+  },
+  {
     collection: "primarySnapshots",
     timeKey: "recordedAt",
     windowDays: retentionConfig.primarySnapshotDays,

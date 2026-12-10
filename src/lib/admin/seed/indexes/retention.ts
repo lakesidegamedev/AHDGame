@@ -10,9 +10,50 @@ export const PRIMARY_SNAPSHOT_RETENTION_INDEX = {
   options: { name: "primarySnapshots_recordedAt" },
 };
 
+export const ACTION_LOG_RETENTION_INDEXES = [
+  {
+    collection: "actionArchiveReceipts",
+    keys: { expiresAt: 1 } as const,
+    options: { name: "actionArchiveReceipts_expiry" },
+  },
+  {
+    collection: "actionLogs",
+    keys: { createdAt: 1 } as const,
+    options: { name: "actionLogs_retention_createdAt" },
+  },
+  {
+    collection: "actionLogArchives",
+    keys: { characterId: 1, firstId: 1 } as const,
+    options: { name: "actionLogArchives_character_firstId" },
+  },
+  {
+    collection: "actionLogArchives",
+    keys: { userId: 1, firstId: 1 } as const,
+    options: { name: "actionLogArchives_user_firstId" },
+  },
+  {
+    collection: "actionLogArchives",
+    keys: { firstId: 1 } as const,
+    options: { name: "actionLogArchives_firstId" },
+  },
+  {
+    collection: "actionLogArchives",
+    keys: { lastId: -1 } as const,
+    options: { name: "actionLogArchives_lastId" },
+  },
+  {
+    collection: "actionLogArchives",
+    keys: { lastAt: 1, firstAt: 1 } as const,
+    options: { name: "actionLogArchives_dates" },
+  },
+];
+
 export async function seedRetentionIndexes(db: Db, log: (msg: string) => void) {
   const { collection, keys, options } = PRIMARY_SNAPSHOT_RETENTION_INDEX;
   await ensureIndex(db, collection, keys, options, log);
+  for (const index of ACTION_LOG_RETENTION_INDEXES) {
+    await ensureIndex(db, index.collection, index.keys, index.options, log);
+  }
   await ensureIndex(
     db,
     "wireEvents",

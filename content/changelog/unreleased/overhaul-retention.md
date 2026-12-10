@@ -14,4 +14,5 @@ areas: [fullstack]
 
 - Archive primary snapshots older than a configurable window, which defaults to 90 days. Preserve tied latest corporation history rows and tied earliest portfolio history rows.
 - Alert operators when production retention is disabled, its archive destination is missing, or database growth or free disk space crosses a configured threshold.
-- Keep action logs in MongoDB for lifetime achievements, onboarding, recaps, and account erasure. Regular full-database backups still include these logs.
+- Archive eligible action logs after 30 days and 168 turns. Preserve lifetime achievement, onboarding, recap and moderator history in batches of compact events.
+- Use dedicated private R2 credentials or a scoped session file for archives. The original action rows can be recovered using the archive and its corresponding MongoDB manifest. Character retirement and a full world reset remove the manifest and online recovery key. Existing account deletion keeps the forensic record and stamps both live and archived events.

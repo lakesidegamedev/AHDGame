@@ -6,7 +6,7 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { usersCollection } from "@/lib/db/repositories/users";
 import type { Document } from "mongodb";
 import { activityLogCollection } from "@/lib/db/repositories/activityLog";
-import { actionLogsCollection } from "@/lib/db/repositories/actionLogs";
+import { readActionHistoryPage } from "@/lib/db/repositories/actionHistory";
 import { suspiciousCharactersCollection } from "@/lib/db/repositories/suspiciousCharacters";
 
 export interface IdentityLookup {
@@ -206,11 +206,7 @@ export async function fetchActivityLog(
     } else if (andClauses.length > 1) {
       filter.$and = andClauses;
     }
-    const rows = (await actionLogsCollection(db)
-      .find(filter)
-      .sort({ _id: -1 })
-      .limit(params.limit + 1)
-      .toArray()) as ActionLog[];
+    const rows = await readActionHistoryPage(db, filter, params.limit + 1);
 
     // Backfill identity for rows lacking denormalized fields (pre-write-change).
     const needLookup = rows.filter((r) => !r.characterName).map((r) => r.characterId);

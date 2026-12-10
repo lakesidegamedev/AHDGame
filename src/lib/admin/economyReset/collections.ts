@@ -157,6 +157,7 @@ export const ECONOMY_RESET_KEEP_COLLECTIONS: readonly string[] = Object.freeze([
   "bankMoneyMoves",
   "actingAppointmentCharges",
   "actionLogs",
+  "actionLogArchives",
   "activityLog",
   "alignmentCrises",
   "alignmentPlays",

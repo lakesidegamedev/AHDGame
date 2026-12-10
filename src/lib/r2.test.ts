@@ -85,7 +85,11 @@ describe("retention archive upload", () => {
   beforeEach(() => {
     sendMock.mockReset();
     destroy.mockClear();
+    vi.stubEnv("CLOUDFLARE_R2_ACCOUNT_ID", "test-account");
     vi.stubEnv("CLOUDFLARE_R2_RETENTION_BUCKET_NAME", "private-archives");
+    vi.stubEnv("CLOUDFLARE_R2_RETENTION_ACCESS_KEY_ID", "private-key");
+    vi.stubEnv("CLOUDFLARE_R2_RETENTION_SECRET_ACCESS_KEY", "synthetic");
+    vi.stubEnv("CLOUDFLARE_R2_ACCESS_KEY_ID", "media-key");
     vi.stubEnv("CLOUDFLARE_R2_BUCKET_NAME", "public-media");
   });
   afterEach(() => {

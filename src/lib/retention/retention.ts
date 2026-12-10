@@ -14,9 +14,12 @@ import { archivedDeletionFilter } from "./rules/archivedDeletionFilter";
  */
 import type { Collection, Db, Document } from "mongodb";
 import type { GameIteration } from "@/lib/db/types/gameState";
+import { retentionConfig } from "@/lib/config/retention";
+import { runtimeConfig } from "@/lib/config/runtime";
 import { getDb } from "@/lib/mongodb";
 import { isR2ArchiveEnabled } from "@/lib/r2";
 import { loadTurnLengthMinutes } from "@/lib/financialTxLog/expiresAt";
+import { archiveOldActionLogs } from "./actionLogs";
 import { archiveDocs, ARCHIVE_DELETE_BATCH_SIZE } from "./archive";
 import { boundedHistoryFilter } from "./historyPruneFilter";
 import {
@@ -45,7 +48,8 @@ export interface CollectionResult {
   archiveKeys?: string[];
   compacted?: boolean;
   batchLimit?: number;
-  skipped?: "turn-processing";
+  skipped?: "turn-processing" | "action-log-prune-disabled";
+  reclaimedBytes?: number;
   error?: string;
 }
 
@@ -179,6 +183,30 @@ export async function runRetention(
     try {
       if (batchLimit && !dryRun && gs?.isProcessing) {
         res.skipped = "turn-processing";
+        results.push(res);
+        continue;
+      }
+
+      if (policy.collection === "actionLogs") {
+        res.batchLimit = retentionConfig.actionLogRowsPerPass();
+        if (!retentionConfig.actionLogPruneEnabled() || runtimeConfig.singleplayer()) {
+          res.skipped = "action-log-prune-disabled";
+        } else if (!dryRun && gs?.isProcessing) {
+          res.skipped = "turn-processing";
+        } else if (!dryRun && !r2Enabled) {
+          res.error = "Private R2 retention bucket or credentials missing";
+        } else {
+          const actions = await archiveOldActionLogs(db, { cutoff, now, dryRun });
+          res.matchCount = actions.candidates;
+          res.wouldArchive = actions.candidates;
+          res.wouldDelete = actions.candidates;
+          if (!dryRun) {
+            res.archivedCount = actions.deleted;
+            res.deletedCount = actions.deleted;
+            res.archiveKeys = actions.actionArchiveKeys;
+            res.reclaimedBytes = actions.reclaimedBytes;
+          }
+        }
         results.push(res);
         continue;
       }
