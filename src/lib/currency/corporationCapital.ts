@@ -340,7 +340,7 @@ export async function loadFxRatesByCurrency(db: Db): Promise<Map<CurrencyCode, n
   const scope = cache;
   if (!scope.pending) {
     scope.pending = exchangeRatesCollection(db)
-      .find({}, { projection: LIVE_RATE_PROJECTION })
+      .find({})
       .toArray()
       .then((docs) => {
         // Settlement callers require live quotes; authored valuation rates stay separate.
