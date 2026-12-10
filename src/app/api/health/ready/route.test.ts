@@ -27,6 +27,23 @@ describe("readiness", () => {
     expect(response.headers.get("cache-control")).toContain("no-store");
   });
 
+  it("keeps readiness when heartbeat lookup fails after a successful ping", async () => {
+    globalThis.__ahdStartupMigrationsReady = true;
+    getDb.mockResolvedValue({ command: vi.fn().mockResolvedValue({ ok: 1 }) });
+    getGameState.mockRejectedValue(new Error("heartbeat unavailable"));
+    const response = await GET();
+    expect(response.status).toBe(200);
+    expect((await response.json()).checks.turn).toBe("degraded");
+  });
+
+  it("rejects requests before startup migrations complete", async () => {
+    getDb.mockResolvedValue({ command: vi.fn().mockResolvedValue({ ok: 1 }) });
+    getGameState.mockResolvedValue(null);
+    const response = await GET();
+    expect(response.status).toBe(503);
+    expect((await response.json()).reasons).toContain("startup_migrations_incomplete");
+  });
+
   it("rejects a closed Mongo client", async () => {
     globalThis.__ahdStartupMigrationsReady = true;
     getDb.mockResolvedValue({ command: vi.fn().mockRejectedValue(new Error("closed")) });

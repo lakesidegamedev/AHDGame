@@ -203,6 +203,12 @@ const OAUTH_CALLBACK_PATH = /^\/api\/auth\/(discord|google|apple|oidc)\/callback
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  if (
+    (request.method === "GET" || request.method === "HEAD") &&
+    (pathname === "/api/health" || pathname === "/api/health/ready")
+  ) {
+    return NextResponse.next();
+  }
   const compactUrl = canonicalCanadianPlayerUrl(request.url);
   if (compactUrl && (request.method === "GET" || request.method === "HEAD"))
     return NextResponse.redirect(compactUrl, 308);

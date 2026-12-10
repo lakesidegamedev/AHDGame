@@ -10,29 +10,47 @@ declare global {
   var __ahdStartupMigrationsReady: boolean | undefined;
 }
 
-export async function GET() {
-  const reasons: string[] = [];
-  let turn: string = "unknown";
+async function bounded<T>(work: Promise<T>, timeout: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    await Promise.race([
-      (async () => {
-        const db = await getDb();
-        await db.command({ ping: 1 }, { timeoutMS: 1800 });
-        const state = await getGameState(db);
-        if (state) {
-          const last = await getLatestCompletedTurnRealTime(state);
-          turn = !last || Date.now() - last.getTime() > 90 * 60_000 ? "degraded" : "ok";
-        }
-      })(),
+    return await Promise.race([
+      work,
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error("timeout")), 2000);
+        timer = setTimeout(() => reject(new Error("timeout")), timeout);
       }),
     ]);
-  } catch {
-    reasons.push("mongodb_unavailable");
   } finally {
     clearTimeout(timer);
+  }
+}
+
+export async function GET() {
+  const reasons: string[] = [];
+  let turn = "degraded";
+  try {
+    const db = await bounded(
+      (async () => {
+        const connected = await getDb();
+        await connected.command({ ping: 1 }, { timeoutMS: 1800 });
+        return connected;
+      })(),
+      2000
+    );
+    try {
+      turn = await bounded(
+        (async () => {
+          const state = await getGameState(db);
+          if (!state) return "degraded";
+          const last = await getLatestCompletedTurnRealTime(state);
+          return !last || Date.now() - last.getTime() > 90 * 60_000 ? "degraded" : "ok";
+        })(),
+        2000
+      );
+    } catch {
+      // Heartbeat telemetry is advisory and must not remove healthy web instances.
+    }
+  } catch {
+    reasons.push("mongodb_unavailable");
   }
   if (shouldStartHostedBackgroundServices(process.env) && !globalThis.__ahdStartupMigrationsReady) {
     reasons.push("startup_migrations_incomplete");
