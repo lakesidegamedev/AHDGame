@@ -662,3 +662,23 @@ it("defaults to maturity-bucket routing when curveSummary is present and support
   expect(repoBody.action).toBe("set_overnight_repo");
   expect(repoBody.overnightRepoTargetDrain).toBe(100_000);
 });
+
+it("renders all money workflows together without duplicating committee signal when showAllSubViews is enabled", () => {
+  render(
+    <CentralBankMoneySupplyTab
+      countryId="US"
+      data={data}
+      primeRate={4}
+      canOperate
+      onChanged={() => {}}
+      embedded
+      showAllSubViews
+    />
+  );
+
+  expect(screen.queryByRole("tablist", { name: "Money and liquidity sections" })).toBeNull();
+  expect(screen.getByText("Monetary operation")).toBeTruthy();
+  expect(screen.getByText("Overnight reverse repo (ON RRP)")).toBeTruthy();
+  expect(screen.getByText("Where M2 sits")).toBeTruthy();
+  expect(screen.getAllByText(/Committee signal · turn 48/)).toHaveLength(1);
+});

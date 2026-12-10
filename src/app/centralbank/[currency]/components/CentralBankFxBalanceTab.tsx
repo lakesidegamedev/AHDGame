@@ -27,6 +27,8 @@ export function CentralBankFxBalanceTab({
   chairControlsLocked,
   currentTurn,
   onChanged,
+  embedded = false,
+  showAllSubViews = false,
 }: {
   countryId: CountryId;
   bankApiBasePath: string;
@@ -41,6 +43,8 @@ export function CentralBankFxBalanceTab({
   chairControlsLocked: boolean;
   currentTurn: number;
   onChanged: () => void;
+  embedded?: boolean;
+  showAllSubViews?: boolean;
 }) {
   const hasFxPolicy = Boolean(isForexActive && intervention);
   const hasBalanceSheet = Boolean(balanceSheet);
@@ -78,7 +82,7 @@ export function CentralBankFxBalanceTab({
     : undefined;
 
   return (
-    <div className="space-y-6 pb-16">
+    <div className={embedded ? "space-y-6" : "space-y-6 pb-16"}>
       {/* Compact hairline FX & reserve status strip */}
       <div className="grid grid-cols-2 gap-x-6 gap-y-4 border-y border-card-border py-3.5 sm:grid-cols-4">
         <CentralBankFigure
@@ -112,7 +116,7 @@ export function CentralBankFxBalanceTab({
       </div>
 
       {/* Focused 2-view switcher so FX controls and balance sheet never fight for space */}
-      {hasFxPolicy && hasBalanceSheet && (
+      {!showAllSubViews && hasFxPolicy && hasBalanceSheet && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div
             role="tablist"
@@ -146,7 +150,7 @@ export function CentralBankFxBalanceTab({
         </div>
       )}
 
-      {activeView === "fx-policy" && hasFxPolicy && intervention && (
+      {(showAllSubViews || activeView === "fx-policy") && hasFxPolicy && intervention && (
         <CentralBankInterventionTab
           countryId={countryId}
           data={intervention}
@@ -169,7 +173,7 @@ export function CentralBankFxBalanceTab({
         />
       )}
 
-      {activeView === "balance-sheet" && hasBalanceSheet && balanceSheet && (
+      {(showAllSubViews || activeView === "balance-sheet") && hasBalanceSheet && balanceSheet && (
         <CentralBankFinancialsTab
           countryId={countryId}
           balanceSheet={balanceSheet}

@@ -5,6 +5,8 @@ import electionsEn from "../../messages/en/elections.json";
 import electionsDe from "../../messages/de/elections.json";
 import governmentConfidenceEn from "../../messages/en/governmentConfidence.json";
 import governmentConfidenceDe from "../../messages/de/governmentConfidence.json";
+import centralBankEn from "../../messages/en/centralBank.json";
+import centralBankDe from "../../messages/de/centralBank.json";
 
 type Tree = { [key: string]: string | Tree };
 
@@ -60,10 +62,49 @@ const GOVERNMENT_CONFIDENCE = [
   "governmentConfidence.history.turn",
 ];
 
+const CENTRAL_BANK = [
+  "centralBank.layout.label",
+  "centralBank.layout.ariaLabel",
+  "centralBank.layout.separated",
+  "centralBank.layout.combined",
+  "centralBank.layout.allTools",
+  "centralBank.combined.jumpNavAria",
+  "centralBank.combined.jumpTo",
+  "centralBank.combined.jump.policyCommittee",
+  "centralBank.combined.jump.policyMandate",
+  "centralBank.combined.jump.money",
+  "centralBank.combined.jump.fx",
+  "centralBank.combined.jump.supervision",
+  "centralBank.combined.jump.macro",
+  "centralBank.combined.sections.policyCommitteeTitle",
+  "centralBank.combined.sections.policyMandateTitle",
+  "centralBank.combined.sections.policyDescription",
+  "centralBank.combined.sections.moneyTitle",
+  "centralBank.combined.sections.moneyDescription",
+  "centralBank.combined.sections.fxTitle",
+  "centralBank.combined.sections.fxDescription",
+  "centralBank.combined.sections.supervisionTitle",
+  "centralBank.combined.sections.supervisionDescription",
+  "centralBank.combined.sections.macroTitle",
+  "centralBank.combined.sections.macroDescription",
+  "centralBank.combined.mandateTitle",
+  "centralBank.combined.mandateMeta",
+  "centralBank.combined.economicTrendsTitle",
+  "centralBank.combined.inflationDriversTitle",
+  "centralBank.combined.inflationDriversMetaV2",
+  "centralBank.combined.inflationDriversMeta",
+  "centralBank.creditRatingScale.title",
+  "centralBank.creditRatingScale.meta",
+  "centralBank.creditRatingScale.rating",
+  "centralBank.creditRatingScale.spread",
+  "centralBank.creditRatingScale.effectiveRate",
+];
+
 describe.each([
   ["corporations", CORPORATIONS, corporationsEn, corporationsDe],
   ["elections", ELECTIONS, electionsEn, electionsDe],
   ["governmentConfidence", GOVERNMENT_CONFIDENCE, governmentConfidenceEn, governmentConfidenceDe],
+  ["centralBank", CENTRAL_BANK, centralBankEn, centralBankDe],
 ] as Array<[string, string[], Tree, Tree]>)("German parity: %s", (_n, keys, en, de) => {
   it.each(keys)("%s is translated with the same placeholders", (key) => {
     const english = get(en, key);
