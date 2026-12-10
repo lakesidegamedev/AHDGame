@@ -369,7 +369,7 @@ function stateMetricMarginFor(
 }
 
 export function fundedInlineMargins(input: MarginStackInput) {
-  const { corp, sector, lookups, sectorCountryId, plantsRampLambda } = input;
+  const { corp, corpId, sector, lookups, sectorCountryId, plantsRampLambda } = input;
   const stateOwned = isStateOwned(corp);
   const { sprawlMod, monopolyChargePp, fundedSizeLegs, dominanceCostPctValue } = sectorSizeMargins(
     input,
@@ -456,6 +456,7 @@ export function fundedInlineMargins(input: MarginStackInput) {
       exportPremium: exportPremiumMod,
       expropriationRisk: stateOwned ? 0 : location.expropriationRisk,
       disaster: disaster.marginPenalty + (disaster.productionPenalty - disasterPhysicalRamped),
+      sovereignDefault: lookups.sovereignDefaultMarginByCorpId.get(corpId) ?? 0,
       regionalCondition: location.regionalCondition,
       strike: input.strikeMarginModifier,
     });
@@ -746,6 +747,7 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
         exportPremium: exportPremiumMod,
         expropriationRisk: expropriationRiskMod,
         disaster: disasterMarginMod,
+        sovereignDefault: sovereignDefaultMod,
         regionalCondition: regionalConditionMarginMod,
         strike: strikeMarginMod,
       }

@@ -14,6 +14,7 @@ import { isInGoodFiscalStanding } from "./fiscalStanding";
 import { computeRecoveryTransition } from "./computeTransition";
 import { emitRecoveryCompleteNews } from "../crisisNews";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { capSovereignRecoveryRating } from "@/lib/budget/rules/sovereignRate";
 
 export interface RecoveryTurnReport {
   countriesEvaluated: number;
@@ -33,6 +34,8 @@ export async function processSovereignRecoveryTurn(
           _id: 1,
           countryId: 1,
           sovereignCrisisState: 1,
+          crisisChoice: 1,
+          creditRating: 1,
           "revenue.total": 1,
           "spending.total": 1,
           "spending.debtInterest": 1,
@@ -63,6 +66,12 @@ export async function processSovereignRecoveryTurn(
     });
 
     if (Object.keys(transition.set).length === 0) continue;
+
+    if (!transition.exitedRecovery) {
+      const currentRating = budget.creditRating ?? "AAA";
+      const recoveryRating = capSovereignRecoveryRating(currentRating, budget);
+      if (currentRating !== recoveryRating) transition.set.creditRating = recoveryRating;
+    }
 
     ops.push({ updateOne: { filter: { _id: budget._id }, update: { $set: transition.set } } });
 

@@ -2,7 +2,7 @@
  * Revenue effects on a funded producer turn. Funded sectors take margin from
  * the settlement receipt, so fit, policy, event and monopoly legs move sold
  * revenue instead: each leg is a percentage of it, and the net is capped.
- * Economy-wide legs (inflation, deficit, debt, default) are left to prices.
+ * Inflation, deficit and debt effects are left to prices.
  * Subsidies are sized here but credited on their own line, since the
  * government pays them. Pure: plain data in, plain data out.
  */
@@ -23,6 +23,7 @@ export const REVENUE_EFFECT_KEYS = [
   "expropriationRisk",
   "regulatoryBurden",
   "disaster",
+  "sovereignDefault",
   "regionalCondition",
   "strike",
 ] as const;
@@ -42,6 +43,7 @@ export const REVENUE_EFFECT_LABELS: Readonly<Record<RevenueEffectKey, string>> =
   expropriationRisk: "Expropriation risk",
   regulatoryBurden: "Monopoly charge",
   disaster: "Local disaster",
+  sovereignDefault: "Sovereign default",
   regionalCondition: "Regional conditions",
   strike: "Strike",
 };

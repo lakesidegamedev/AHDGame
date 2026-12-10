@@ -57,7 +57,7 @@ Repudiate and Restructure also record a GDP penalty (Repudiate 12% over 3 turns,
 
 **If you hold the country's bonds.** Repudiate is the worst case. Your bonds trade at 5% of face value, so you lose about 95%. Restructure costs you 40% of face value and your money is tied up 60 turns longer. Under an IMF bailout or Monetize your bonds are not marked down. Monetize hurts you through inflation instead. Defaults, haircuts and the lockout change what bonds are worth and when new ones can be sold.
 
-**If you own a company there.** Companies headquartered in the defaulting country take a profit margin penalty for 48 turns at full strength, then it fades over 24 more turns (so expect up to a 72-turn margin hit and plan your cash for it). The penalty stops as soon as the country leaves recovery, which can be as early as turn 48. At full strength it is -18 points of margin for Repudiate, -9 for Restructure and -4.5 for an IMF bailout, multiplied by the sector. Financial firms take 1.5 times, manufacturing, retail, real estate, construction and chemicals 1.3 times, technology, health, media, logistics and defense 1.0 times, and energy, extraction and agriculture only 0.7 times. Foreign companies feel a smaller version, scaled by the defaulting country's share of world GDP and halved. Bondholding [Corporations](/wiki/corporations) can fail.
+**If you own a company there.** Companies headquartered in the defaulting country take a penalty for 48 turns at full strength. It fades over the next 24 turns, even if the government has already left recovery. In funded markets this is a line on the company's income statement, calculated as a share of sales. The base penalties are -18 points for Repudiate, -9 for Restructure and -4.5 for an IMF bailout, multiplied by the sector. Financial firms take 1.5 times, manufacturing, retail, real estate, construction and chemicals 1.3 times, technology, health, media, logistics and defense 1.0 times, and energy, extraction and agriculture only 0.7 times. Foreign companies feel a smaller version, scaled by the defaulting country's share of world GDP and halved. Bondholding [Corporations](/wiki/corporations) can fail.
 
 **If you run a bank or fund.** Losses can cascade. If a sovereign write-down wipes out a major bondholder, its own creditors are tested, and so on for up to 3 levels.
 
@@ -73,7 +73,7 @@ Every resolution leaves a **scar**. It lowers the country's bond demand ratio by
 sovereign-default-scar-decay
 \`\`\`
 
-The country is in **recovery** for at least 48 turns. It ends only after the country has also run 5 disciplined fiscal turns in a row (revenue covering all spending except debt interest). On exit the credit rating resets to BBB. The game also marks a 100-turn credibility period, but it only lowers the coupon the demand score sees by 0.5 points, which trims demand slightly; it does not cut the interest on real bonds.
+The country is in **recovery** for at least 48 turns. A country that repudiated stays at CCC during recovery. A country that restructured can be rated B or lower. Recovery ends only after the country has also run 5 disciplined fiscal turns in a row (revenue covering all spending except debt interest). On exit the credit rating resets to BBB. The game also marks a 100-turn credibility period, but it only lowers the coupon the demand score sees by 0.5 points, which trims demand slightly; it does not cut the interest on real bonds.
 
 | Key number | Value |
 | --- | --- |

@@ -20,7 +20,7 @@ import {
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { federalSurplus } from "@/lib/budget/federalSurplus";
 import type { DebtTrajectory } from "@/lib/budget/rules/sovereignDebtSustainability";
-import { explainSovereignRate } from "@/lib/budget/rules/sovereignRate";
+import { capSovereignRecoveryRating, explainSovereignRate } from "@/lib/budget/rules/sovereignRate";
 
 export {
   DEBT_THRESHOLDS,
@@ -83,7 +83,7 @@ export async function processAnnualDebt(
     imfBailoutActive: federalBudget.imfSovereignBailoutActive,
     sovereignRiskAnchor: federalBudget.sovereignRiskAnchor,
   });
-  const creditRating = rate.ladderRating;
+  const creditRating = capSovereignRecoveryRating(rate.ladderRating, federalBudget);
   const interestRate = rate.effectiveRate;
   const ceilingExceeded =
     newPrincipal >

@@ -35,6 +35,7 @@ import { loadBudgetDisplayAccounts } from "./budgetDisplayAccounts";
 import { loadOrganizationContributions } from "./organizationContributions";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { isSovereignMarketLocked } from "@/lib/sovereignDefault/rules/marketAccess";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -232,7 +233,7 @@ export function projectSovereign(
   currentTurn: number
 ): SovereignProjection {
   const lockUntil = budget.marketAccessLockedUntilTurn ?? null;
-  const locked = lockUntil != null && lockUntil > currentTurn;
+  const locked = isSovereignMarketLocked(lockUntil, currentTurn);
   return {
     state: budget.sovereignCrisisState ?? "normal",
     demandRatio: budget.lastAuctionDemandRatio ?? null,
