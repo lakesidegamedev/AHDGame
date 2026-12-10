@@ -30,6 +30,7 @@ import {
   RESTRUCTURE_TRUST_HIT,
   RESTRUCTURE_FX_DEPRECIATION,
   RESTRUCTURE_LOCKOUT_TURNS,
+  RESTRUCTURE_CREDIT_RATING,
   RESTRUCTURE_GDP_PENALTY,
   RESTRUCTURE_GDP_PENALTY_TURNS,
 } from "../constants";
@@ -152,7 +153,7 @@ async function applyRestructureResolutionInTransaction(
     marketAccessLockedUntilTurn: currentTurn + RESTRUCTURE_LOCKOUT_TURNS,
     recoveryGdpPenaltyPercent: RESTRUCTURE_GDP_PENALTY,
     recoveryGdpPenaltyTurnsRemaining: RESTRUCTURE_GDP_PENALTY_TURNS,
-    creditRating: "B",
+    creditRating: RESTRUCTURE_CREDIT_RATING,
     crisisAutoActionAt: null,
     crisisLegislativeDeadlineAt: null,
     debt: {

@@ -66,6 +66,10 @@ import type { EconomicModelState } from "@/lib/constants/economicModels";
 import type { CorporationLookups } from "./types";
 import { corpCapitalToAnchor } from "@/lib/currency/corporationCapital";
 import { buildSovereignDefaultMarginByCorpId } from "@/lib/sovereignDefault/marginPenalty/buildPerCorpMap";
+import {
+  DEFAULT_MARGIN_DECAY_TURNS,
+  DEFAULT_MARGIN_FULL_PENALTY_TURNS,
+} from "@/lib/sovereignDefault/constants";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { STARTING_YEAR } from "@/lib/constants/turnTime";
 import { resolveLegacyTechMode } from "@/lib/techTree/rules/legacyTech";
@@ -532,8 +536,7 @@ export async function buildCorporationLookups(
     if (cid && m.economicModel) economicModelByCountry.set(cid, m.economicModel);
   }
 
-  // Sovereign-default sector margin penalty (Phase 7): per-corp lookup combining
-  // local + global contagion contributions from every recovering country.
+  // Default effects follow the resolution date, including the taper after fiscal recovery.
   //
   // FX FIX: federalBudget.gdp is denominated in the country's local currency
   // (USD for US, JPY for JP, etc. : see budget.ts comment). Comparing
@@ -548,12 +551,12 @@ export async function buildCorporationLookups(
     const rate = ccy ? exchangeRatesByCurrency.get(ccy) : undefined;
     return rate && rate > 0 ? local / rate : local;
   };
-  const recoveringBudgets = federalBudgets.filter(
-    (b) =>
-      b.sovereignCrisisState === "recovering" &&
-      typeof b.lastDefaultTurn === "number" &&
-      b.crisisChoice
-  );
+  const defaultEffectTurn = options?.productionTurn ?? embargoTurn;
+  const recoveringBudgets = federalBudgets.filter((b) => {
+    if (typeof b.lastDefaultTurn !== "number" || !b.crisisChoice) return false;
+    const age = defaultEffectTurn - b.lastDefaultTurn;
+    return age >= 0 && age < DEFAULT_MARGIN_FULL_PENALTY_TURNS + DEFAULT_MARGIN_DECAY_TURNS;
+  });
   const sovereignDefaultMarginByCorpId =
     recoveringBudgets.length > 0
       ? buildSovereignDefaultMarginByCorpId({
@@ -563,7 +566,7 @@ export async function buildCorporationLookups(
             countryId: c.countryId,
             type: c.type,
           })),
-          currentTurn: embargoTurn,
+          currentTurn: defaultEffectTurn,
           globalGdp: federalBudgets.reduce((acc, b) => acc + gdpToAnchor(b), 0),
         })
       : new Map<string, number>();

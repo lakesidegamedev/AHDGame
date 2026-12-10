@@ -959,6 +959,18 @@ describe("issueScheduledSovereignBondSeries", () => {
     expect(db.collectionMocks["federalBudget"]!.find).not.toHaveBeenCalled();
   });
 
+  it("skips scheduled issuance while the sovereign is locked out and resumes on expiry", async () => {
+    const now = new Date();
+    const locked = setupScheduledMocks({
+      budget: makeBudget({ marketAccessLockedUntilTurn: TURN + 1 }),
+    });
+    const open = setupScheduledMocks({ budget: makeBudget({ marketAccessLockedUntilTurn: TURN }) });
+
+    expect(await issueScheduledSovereignBondSeries(locked.db as unknown as Db, TURN, now)).toBe(0);
+    expect(locked.db.collectionMocks.bonds.insertOne).not.toHaveBeenCalled();
+    expect(await issueScheduledSovereignBondSeries(open.db as unknown as Db, TURN, now)).toBe(3);
+  });
+
   it("issues staggered tranches matching the default distribution", async () => {
     const { db, budget } = setupScheduledMocks({});
     // Deficit = $900B annual = $225B quarterly. No rollover.

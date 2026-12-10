@@ -15,6 +15,8 @@ interface FakeBudget {
   _id: string;
   countryId: string;
   sovereignCrisisState: string;
+  crisisChoice?: "repudiate" | "restructure";
+  creditRating?: "AAA" | "CCC";
   recoveryStartedAt?: { turn: number } | null;
   recoveryFiscalDisciplineStreak?: number;
   recoveryGdpPenaltyTurnsRemaining?: number | null;
@@ -65,6 +67,39 @@ beforeEach(() => {
 });
 
 describe("processSovereignRecoveryTurn", () => {
+  it("restores the downgrade for countries already recovering with a stale rating", async () => {
+    const recovering = { sovereignCrisisState: "recovering", recoveryStartedAt: { turn: 100 } };
+    const { db, sets } = makeDb([
+      {
+        ...recovering,
+        _id: "federal",
+        countryId: "US",
+        crisisChoice: "repudiate",
+        creditRating: "AAA",
+      },
+      {
+        ...recovering,
+        _id: "NG",
+        countryId: "NG",
+        crisisChoice: "restructure",
+        creditRating: "AAA",
+      },
+      {
+        ...recovering,
+        _id: "CN",
+        countryId: "CN",
+        crisisChoice: "restructure",
+        creditRating: "CCC",
+      },
+    ]);
+
+    await processSovereignRecoveryTurn(db, 120);
+
+    expect(sets[0].$set.creditRating).toBe("CCC");
+    expect(sets[1].$set.creditRating).toBe("B");
+    expect(sets[2].$set).not.toHaveProperty("creditRating");
+  });
+
   it("evaluates only countries in recovering state", async () => {
     const { db, sets } = makeDb([
       {
