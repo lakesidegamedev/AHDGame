@@ -64,9 +64,13 @@ export function alertOps(
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
-  }).catch((err) => {
-    // Swallow — Discord alerting must never break the request. Log to the
-    // server console only (never the error tracker: this IS the alerting path).
-    console.error("ops alert webhook delivery failed", err);
-  });
+    signal: AbortSignal.timeout(10_000),
+  })
+    .then(({ ok, status }) => {
+      if (!ok) console.error("[ops-alert] Webhook delivery rejected", { status });
+    })
+    .catch(() => {
+      // The exception can contain the webhook URL. Keep it out of logs.
+      console.error("[ops-alert] Webhook delivery failed");
+    });
 }
