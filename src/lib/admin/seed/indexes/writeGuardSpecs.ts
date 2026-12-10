@@ -97,6 +97,7 @@ export const ELECTION_WRITE_GUARD_INDEXES: IndexSpecTuple[] = [
 /** Governance ballot, cabinet and corporate-vote guards. */
 export const GOVERNANCE_WRITE_GUARD_INDEXES: IndexSpecTuple[] = [
   ["ukBudgets", { fiscalYear: 1 }, { name: "unique_uk_budget_per_fiscal_year", unique: true }],
+  ["annualBudgets", { billId: 1 }, { name: "unique_annual_budget_vote", unique: true }],
   [
     "partyCharters",
     { countryId: 1, proposedName: 1 },

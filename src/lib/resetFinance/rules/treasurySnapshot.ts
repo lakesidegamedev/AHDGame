@@ -18,6 +18,7 @@ export interface ResetNationalTreasurySnapshot extends NationalTreasuryState {
   /** Individually owed authority; category totals must match treasury arrears. */
   claimArrears?: Record<string, number>;
   lastPaidByClaim?: Record<string, number>;
+  lastAppropriatedDemandByAccount?: Record<string, Record<string, number>>;
   fiscalCrisis?: { sinceTurn: number; reason: "emergency_advance" | "debt_ceiling" };
 }
 
@@ -88,6 +89,7 @@ export function openingNationalTreasuryPayload(
           row.lastAppropriationFinancing !== undefined ||
           row.claimArrears !== undefined ||
           row.lastPaidByClaim !== undefined ||
+          row.lastAppropriatedDemandByAccount !== undefined ||
           row.fiscalCrisis !== undefined
         ) {
           throw new Error(`Invalid national treasury opening ${row._id}`);

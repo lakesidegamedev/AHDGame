@@ -468,6 +468,7 @@ export const ECONOMY_RESET_KEEP_COLLECTIONS: readonly string[] = Object.freeze([
   "turnLogs",
   "turnWorkerControl",
   "ukBudgets",
+  "annualBudgets",
   "ukCabinetCooldowns",
   "ukCommonsVacancies",
   "ukDevolution",

@@ -544,6 +544,7 @@ async function processFiscalYearWork(
               db,
               {
                 ...federalBudget,
+                fiscalYear: newFiscalYear,
                 revenue: federalRevenue,
                 gdp: newGdp,
               },
