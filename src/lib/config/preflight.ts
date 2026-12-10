@@ -12,10 +12,13 @@ const R2_KEYS = [
   "CLOUDFLARE_R2_PUBLIC_URL",
 ] as const;
 
-export function runStartupPreflight(env: NodeJS.ProcessEnv = process.env): void {
+export function runStartupPreflight(
+  env: NodeJS.ProcessEnv = process.env,
+  role: "web" | "worker" = "web"
+): void {
   if (
     env.NODE_ENV !== "production" ||
-    env.NEXT_PHASE === PHASE_PRODUCTION_BUILD ||
+    (role === "web" && env.NEXT_PHASE === PHASE_PRODUCTION_BUILD) ||
     isSingleplayer(env)
   ) {
     return;
@@ -34,6 +37,13 @@ export function runStartupPreflight(env: NodeJS.ProcessEnv = process.env): void 
     throw error;
   }
 
+  const retentionDisabled = env.RETENTION_ENABLED !== "1";
+  const retentionMessage = "Retention is disabled (RETENTION_ENABLED must be 1)";
+  if (role === "worker") {
+    if (retentionDisabled) logger.warn("preflight", retentionMessage, { dependency: "retention" });
+    return;
+  }
+
   // Only the primary web process reports integration status for its deployment.
   if (!shouldStartHostedBackgroundServices(env)) return;
 
@@ -47,10 +57,9 @@ export function runStartupPreflight(env: NodeJS.ProcessEnv = process.env): void 
   if (!env.EMAIL_FROM?.trim() || (!env.SMTP_HOST?.trim() && !env.RESEND_API_KEY?.trim())) {
     problems.push("Email needs EMAIL_FROM and either SMTP_HOST or RESEND_API_KEY");
   }
-  if (env.RETENTION_ENABLED !== "1") {
-    const message = "Retention is disabled (RETENTION_ENABLED must be 1)";
-    logger.warn("preflight", message, { dependency: "retention" });
-    problems.push(message);
+  if (retentionDisabled) {
+    logger.warn("preflight", retentionMessage, { dependency: "retention" });
+    problems.push(retentionMessage);
   }
   if (!env.SENTRY_DSN?.trim()) problems.push("SENTRY_DSN missing for server runtime reporting");
   if (problems.length === 0) return;
