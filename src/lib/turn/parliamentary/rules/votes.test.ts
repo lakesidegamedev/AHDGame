@@ -46,4 +46,24 @@ describe("parliamentary vote outcomes", () => {
     expect(noConfidenceMotionCarries({ votesFor: 49, votesAgainst: 48, totalSeats: 0 })).toBe(true);
     expect(noConfidenceMotionCarries({ votesFor: 49, votesAgainst: 49 })).toBe(false);
   });
+
+  it.each([
+    [164, 121, true],
+    [19, 0, false],
+    [11, 9, true],
+    [10, 10, false],
+    [9, 11, false],
+  ])(
+    "settles Canadian no-confidence votes with %i Aye and %i Nay as %s",
+    (votesFor, votesAgainst, passed) => {
+      const vote = {
+        countryId: "CA",
+        votesFor,
+        votesAgainst,
+        totalSeats: 343,
+        majorityThreshold: 172,
+      };
+      expect(noConfidenceMotionCarries(vote)).toBe(passed);
+    }
+  );
 });
