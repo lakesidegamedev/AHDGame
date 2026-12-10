@@ -39,6 +39,7 @@ export {
 } from "@/lib/currency/corpWalletSpend";
 
 const FX_RATE_CACHE_TTL_MS = 15_000;
+const LIVE_RATE_PROJECTION = { _id: 1, currencyCode: 1, rate: 1 } as const;
 
 type FxRateCacheEntry = {
   expiresAt: number;
@@ -225,9 +226,7 @@ export async function getCorpFxRate(db: Db, corp: CorpCapitalCurrencyInfo): Prom
   const code = resolveCorpLiquidCurrencyCode(corp);
   // Only pre-forex corps (no resolvable code) skip conversion. USD is forex-active.
   if (!code) return 1.0;
-  const docs = await exchangeRatesCollection(db).find({ currencyCode: code }).toArray();
-  if (docs.length) return requireCurrencyRate(code, authoritativeCurrencyRates(docs).get(code));
-  return requireCurrencyRate(code, await eraFallbackRate(db, code));
+  return getCurrencyFxRate(db, code);
 }
 
 /**
@@ -237,7 +236,9 @@ export async function getCorpFxRate(db: Db, corp: CorpCapitalCurrencyInfo): Prom
  * rate; unavailable quotes refuse conversion.
  */
 export async function getCurrencyFxRate(db: Db, code: CurrencyCode): Promise<number> {
-  const docs = await exchangeRatesCollection(db).find({ currencyCode: code }).toArray();
+  const docs = await exchangeRatesCollection(db)
+    .find({ currencyCode: code }, { projection: LIVE_RATE_PROJECTION })
+    .toArray();
   if (docs.length) return requireCurrencyRate(code, authoritativeCurrencyRates(docs).get(code));
   return requireCurrencyRate(code, await eraFallbackRate(db, code));
 }
@@ -256,9 +257,7 @@ export async function getSectorHostFxRate(
 ): Promise<number> {
   const code = resolveSectorHostCurrencyCode(sector, corp);
   if (!code) return 1.0;
-  const docs = await exchangeRatesCollection(db).find({ currencyCode: code }).toArray();
-  if (docs.length) return requireCurrencyRate(code, authoritativeCurrencyRates(docs).get(code));
-  return requireCurrencyRate(code, await eraFallbackRate(db, code));
+  return getCurrencyFxRate(db, code);
 }
 
 /**
@@ -341,7 +340,7 @@ export async function loadFxRatesByCurrency(db: Db): Promise<Map<CurrencyCode, n
   const scope = cache;
   if (!scope.pending) {
     scope.pending = exchangeRatesCollection(db)
-      .find({})
+      .find({}, { projection: LIVE_RATE_PROJECTION })
       .toArray()
       .then((docs) => {
         // Settlement callers require live quotes; authored valuation rates stay separate.
