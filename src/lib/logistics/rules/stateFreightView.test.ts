@@ -125,6 +125,25 @@ describe("stateFreightView rules", () => {
     expect(summary.countryBalance).toBe(3_300);
   });
 
+  it("uses enough display precision to explain a small real shortage", () => {
+    const summary = summarizeFundedFreightState({
+      mode: "funded",
+      turn: 1,
+      stateSupply: 100.1,
+      stateDemand: 100.4,
+      countryId: "US",
+      countrySupply: 200.01,
+      countryDemand: 200.02,
+    });
+    expect(summary).toMatchObject({
+      status: "state_short",
+      stateSupply: 100.1,
+      stateDemand: 100.4,
+      stateBalance: -0.3,
+      countryBalance: -0.01,
+    });
+  });
+
   it("marks covered when both state and country supply meet demand", () => {
     const summary = summarizeFundedFreightState({
       mode: "funded",

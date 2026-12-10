@@ -125,10 +125,10 @@ export default function RegionalBreakdown({
       reconcileFreight && !rounded
         ? roundFreightBalance(supply, demand)
         : { supply, demand, balance: supply - demand };
-    const balance = reconcileFreight ? Number(displayed.balance.toFixed(1)) : displayed.balance;
+    const balance = reconcileFreight ? Number(displayed.balance.toFixed(3)) : displayed.balance;
     const format = (value: number) =>
       reconcileFreight
-        ? `${value.toLocaleString(undefined, { maximumFractionDigits: 1 })} ${unit}`
+        ? `${value.toLocaleString(undefined, { maximumFractionDigits: 3 })} ${unit}`
         : formatUnits(value, unit);
     const total = supply + demand;
     const supplyPct = total > 0 ? (supply / total) * 100 : 50;
@@ -490,9 +490,14 @@ export function regionFooterRows(input: {
 
   const total = rounded ? roundFreightBalance(input.total.supply, input.total.demand) : input.total;
   const regional = sumOf(input.ids, rounded);
-  const wideSupply = total.supply - regional.supply;
-  const wideDemand = total.demand - regional.demand;
-  if (Math.abs(wideSupply) > 0.005 || Math.abs(wideDemand) > 0.005) {
+  const wideSupply = rounded
+    ? Number((total.supply - regional.supply).toFixed(3))
+    : total.supply - regional.supply;
+  const wideDemand = rounded
+    ? Number((total.demand - regional.demand).toFixed(3))
+    : total.demand - regional.demand;
+  const tolerance = rounded ? 0 : 0.005;
+  if (Math.abs(wideSupply) > tolerance || Math.abs(wideDemand) > tolerance) {
     const raw = rounded ? sumOf(input.ids, false) : regional;
     const roundingOnly =
       rounded &&
