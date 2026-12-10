@@ -1,5 +1,6 @@
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { DISCOUNT_WINDOW_SPREAD_PP } from "@/lib/banking/rules/discountWindow";
+import { PRIME_RATE_CEILING } from "@/lib/db/types/centralBank";
 
 /**
  * Standing central-bank rate facilities and corridor bounds controlled by the chair:
@@ -8,7 +9,7 @@ import { DISCOUNT_WINDOW_SPREAD_PP } from "@/lib/banking/rules/discountWindow";
  * - Regulation Q deposit and lending rate offset corridors relative to prime.
  */
 
-export const IORB_MAX_RATE_PERCENT = 25;
+export const IORB_MAX_RATE_PERCENT = PRIME_RATE_CEILING;
 export const IORB_RATE_STEP = 0.25;
 
 export const DISCOUNT_WINDOW_SPREAD_MIN_PP = 0.5;
