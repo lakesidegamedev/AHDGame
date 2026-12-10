@@ -522,10 +522,13 @@ export async function settleFundedSovereignBondMaturity(
     );
     const cashOnHand = Math.max(0, currentBudget?.treasuryCashLocal ?? 0);
     if (cashOnHand < cashAmountLocal - quote.escrowLocal) {
-      // An unfundable maturity first rolls its pool holding into a par
-      // replacement bond: the pool takes new paper, not cash. Retry once on
-      // the rebased claim.
-      if (!quote.forcedRollover && quote.escrowLocal === 0 && bond.countryId) {
+      // Roll unfunded pool units into a par replacement before trying another market sale.
+      if (
+        !quote.forcedRollover &&
+        quote.fundingAttemptTurn === undefined &&
+        bond.countryId &&
+        bond.publicFloat > 0
+      ) {
         const rolled = await rollOverUnfundedSovereignPoolFloat(db, {
           bond: (await bondsCollection(db).findOne({ _id: bond._id })) ?? bond,
           claim: quote,

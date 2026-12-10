@@ -591,8 +591,10 @@ export function statePublicReturnMoves(
     path: "balance" | "financing.cash";
   })[]
 ): MoneyMove[] {
+  // Keep rounding residue below half a native cent in the buyer wallet so
+  // the next return can include it without claiming a cash move for dust.
   return rows
-    .filter((r) => positive(r.amountLocal) > 0)
+    .filter((r) => positive(r.amountLocal) >= 0.005)
     .map((r) => ({
       key: `producer-state-public-return:${worldEpoch}:${turn}:${r.countryId}:${r.stateId}`,
       kind: "producer_state_public_return",

@@ -1,5 +1,20 @@
 {
   "parties": {
+    "stateElectionPositions": {
+      "title": "Request a public election position",
+      "description": "Ask a local party politician to support or oppose a candidate. The request costs 1 state party NPP action point, and the politician may decline. Opposition is a public statement and has no direct vote penalty.",
+      "npp": "Politician",
+      "race": "Election",
+      "candidate": "Candidate",
+      "stance": "Position",
+      "chooseNpp": "Choose a politician",
+      "chooseRace": "Choose an election",
+      "chooseCandidate": "Choose a candidate",
+      "support": "Support",
+      "oppose": "Oppose",
+      "request": "Request position",
+      "error": "Could not request the position."
+    },
     "memberRoster": {
       "economic": "Economic",
       "social": "Social",

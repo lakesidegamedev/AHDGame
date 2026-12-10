@@ -210,6 +210,11 @@ describe("getStatePartyInfluenceOptions", () => {
       homeState: "AK",
       party: "1",
       retiredAt: null,
+      $or: [
+        { countryId: "US" },
+        { countryId: { $exists: false } },
+        { countryId: { $type: "null" } },
+      ],
     });
     expect(options.nppsInState).toHaveLength(2);
     expect(options.nppsInState.find((npp) => npp.name === "Candidate NPP")).toEqual(

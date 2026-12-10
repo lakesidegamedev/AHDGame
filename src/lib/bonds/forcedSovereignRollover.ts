@@ -5,9 +5,8 @@
  * by the same amount so the ordinary funded payout only settles what remains.
  * Debt principal and Treasury cash are untouched by the exchange itself.
  */
-import { type Db } from "mongodb";
-import type { Bond } from "@/lib/db/types/bond";
-import { BOND_UNIT_FACE_VALUE, type BondMaturityTurns } from "@/lib/db/types/bond";
+import type { Db, Document } from "mongodb";
+import { BOND_UNIT_FACE_VALUE, type Bond, type BondMaturityTurns } from "@/lib/db/types/bond";
 import { runRequiredTransaction } from "@/lib/db/runRequiredTransaction";
 import { planForcedPoolRollover } from "./rules/forcedSovereignRollover";
 import { primaryDocumentId } from "./sovereignPrimarySettlement";
@@ -15,6 +14,8 @@ import { frozenClaimPoolCashPerFace } from "./sovereignMaturityPayoutTargets";
 import { sovereignRolloverBondId, sovereignRolloverBondUpsert } from "./sovereignRolloverBond";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
+import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
+import { treasuryPaymentWitness } from "@/lib/budget/treasuryPaymentWitness";
 
 type MaturityClaim = NonNullable<Bond["sovereignMaturityClaim"]>;
 
@@ -49,7 +50,9 @@ export async function rollOverUnfundedSovereignPoolFloat(
     !bond.corporationId ||
     !Number.isFinite(couponRate) ||
     !Number.isFinite(bond.couponRate) ||
-    claim.escrowLocal !== 0 ||
+    !Number.isFinite(claim.escrowLocal) ||
+    claim.escrowLocal < 0 ||
+    (claim.escrowLocal !== 0 && claim.escrowLocal !== claim.refundedHolderFaceLocal) ||
     claim.fundingAttemptTurn !== undefined ||
     claim.paid ||
     (bond.restructureHaircutPercent != null && bond.restructureHaircutPercent !== 0) ||
@@ -69,16 +72,36 @@ export async function rollOverUnfundedSovereignPoolFloat(
   // the scale. Rolling units moves book face; the cash it stops owing is that
   // face at the same rate.
   const cashPerFace = frozenClaimPoolCashPerFace(claim);
+  const owedLocal =
+    disposition?.mode === "novation" ? (disposition.residualAmountLocal ?? 0) : claim.amountLocal;
+  const unfundedLocal = owedLocal - claim.escrowLocal;
   const plan = planForcedPoolRollover({
     liveFloatUnits: bond.publicFloat,
     liveTotalIssued: bond.totalIssued,
     poolLegAmount: poolLeg.amount / cashPerFace,
     novatedUnits,
+    maxRolloverFaceLocal: claim.escrowLocal > 0 ? unfundedLocal / cashPerFace : undefined,
   });
   if (plan.refusal) return false;
 
   const { units, faceLocal } = plan;
   const cashLocal = faceLocal * cashPerFace;
+  const residualCashLocal = owedLocal - cashLocal;
+  if (residualCashLocal < claim.escrowLocal) return false;
+  // Partial refunding leaves the signed principal payment for the final funding step.
+  const paymentLocal = residualCashLocal === claim.escrowLocal ? claim.escrowLocal : 0;
+  const [paymentWitness] = treasuryPaymentWitness({
+    key: `${claim.id}:forced-rollover`,
+    country: countryId,
+    currency: claim.currencyCode,
+    amount: 0,
+    rate: claim.treasuryLocalPerAnchor,
+    turn,
+    signedPositionOwned: paymentLocal > 0,
+    signedPositionAmount: paymentLocal,
+    txType: "gov_bond_maturity_payment",
+    now,
+  });
   const sourceCouponRate =
     disposition?.mode === "novation" ? disposition.sourceCouponRate : bond.couponRate;
   const couponDelta = ((couponRate - sourceCouponRate) / 100) * faceLocal;
@@ -152,7 +175,8 @@ export async function rollOverUnfundedSovereignPoolFloat(
             totalIssued: bond.totalIssued,
             publicFloat: bond.publicFloat,
             "sovereignMaturityClaim.id": claim.id,
-            "sovereignMaturityClaim.escrowLocal": 0,
+            "sovereignMaturityClaim.amountLocal": claim.amountLocal,
+            "sovereignMaturityClaim.escrowLocal": claim.escrowLocal,
             "sovereignMaturityClaim.fundingAttemptTurn": { $exists: false },
             "sovereignMaturityClaim.forcedRollover": { $exists: false },
           },
@@ -193,6 +217,7 @@ export async function rollOverUnfundedSovereignPoolFloat(
               "spending.debtInterest": couponDelta,
               "spending.total": couponDelta,
               surplus: -couponDelta,
+              ...(paymentLocal > 0 ? { treasuryBalance: -paymentLocal } : {}),
             },
             $set: { updatedAt: now },
           },
@@ -200,6 +225,8 @@ export async function rollOverUnfundedSovereignPoolFloat(
         );
         if (budget.matchedCount !== 1)
           throw new Error("Sovereign budget disappeared before forced rollover commit");
+        if (paymentWitness?.insert)
+          await ledgerEntriesCollection<Document>(db).insertOne(paymentWitness.insert, { session });
       },
       { client }
     );

@@ -2,6 +2,7 @@
 
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useSearchParams } from "next/navigation";
+import { useTranslations } from "next-intl";
 
 import { useCallback, useEffect, useState } from "react";
 import { regionPartyApiUrl } from "@/lib/urls";
@@ -16,6 +17,12 @@ import { type CountryId } from "@/lib/constants/countriesCore";
 import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
 
 interface StatePartyInfluenceData {
+  canRequestElectionPositions: boolean;
+  electionRaces: Array<{
+    id: string;
+    name: string;
+    candidates: Array<{ id: string; name: string }>;
+  }>;
   partyId: string;
   partyName: string;
   stateId: string;
@@ -45,6 +52,14 @@ export function StatePartyInfluencePanel({
   partyColor,
   onPartyRefresh,
 }: StatePartyInfluencePanelProps) {
+  const t = useTranslations("parties.stateElectionPositions");
+  const [selectedNpp, setSelectedNpp] = useState("");
+  const [selectedRace, setSelectedRace] = useState("");
+  const [selectedCandidate, setSelectedCandidate] = useState("");
+  const [stance, setStance] = useState<"endorse_candidate" | "oppose_candidate">(
+    "endorse_candidate"
+  );
+  const [requestBusy, setRequestBusy] = useState(false);
   const currencyCode =
     COUNTRY_CLIENT_CONFIGS[countryId.toUpperCase() as CountryId]?.currencyCode ?? "USD";
   const searchParams = useSearchParams();
@@ -134,6 +149,34 @@ export function StatePartyInfluencePanel({
   if (!data) return null;
 
   const rosterNpps = data.npps.map((n) => ({ ...n, homeState: stateId }));
+  const race = data.electionRaces?.find((item) => item.id === selectedRace);
+  async function submitPosition() {
+    if (!selectedNpp || !race || !selectedCandidate) return;
+    setRequestBusy(true);
+    setError("");
+    try {
+      const res = await fetch(`${regionPartyApiUrl(countryId, stateId, partyId)}/influence`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          nppId: selectedNpp,
+          influenceType: stance,
+          context: { electionId: race.id, candidateId: selectedCandidate },
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) setError(apiErrorText(json, t("error")));
+      else {
+        showToast(json.message, json.success ? "success" : "info");
+        await fetchData({ background: true });
+        await onPartyRefresh?.();
+      }
+    } catch {
+      setError(t("error"));
+    } finally {
+      setRequestBusy(false);
+    }
+  }
 
   return (
     <div
@@ -163,6 +206,79 @@ export function StatePartyInfluencePanel({
 
       {error && <InfluencePanelError message={error} />}
 
+      {data.canRequestElectionPositions && (
+        <section className="mb-4 space-y-3 rounded-lg border border-card-border p-4">
+          <h3 className="text-body-lg font-semibold">{t("title")}</h3>
+          <p className="text-body-sm text-muted">{t("description")}</p>
+          <div className="flex flex-wrap gap-2">
+            <select
+              aria-label={t("npp")}
+              value={selectedNpp}
+              onChange={(e) => setSelectedNpp(e.target.value)}
+              className="rounded border border-card-border bg-card p-2 text-body"
+            >
+              <option value="">{t("chooseNpp")}</option>
+              {data.npps.map((npp) => (
+                <option key={npp.id} value={npp.id}>
+                  {npp.name}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label={t("race")}
+              value={selectedRace}
+              onChange={(e) => {
+                setSelectedRace(e.target.value);
+                setSelectedCandidate("");
+              }}
+              className="rounded border border-card-border bg-card p-2 text-body"
+            >
+              <option value="">{t("chooseRace")}</option>
+              {data.electionRaces?.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label={t("candidate")}
+              value={selectedCandidate}
+              onChange={(e) => setSelectedCandidate(e.target.value)}
+              className="rounded border border-card-border bg-card p-2 text-body"
+            >
+              <option value="">{t("chooseCandidate")}</option>
+              {race?.candidates.map((candidate) => (
+                <option key={candidate.id} value={candidate.id}>
+                  {candidate.name}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label={t("stance")}
+              value={stance}
+              onChange={(e) => setStance(e.target.value as typeof stance)}
+              className="rounded border border-card-border bg-card p-2 text-body"
+            >
+              <option value="endorse_candidate">{t("support")}</option>
+              <option value="oppose_candidate">{t("oppose")}</option>
+            </select>
+            <button
+              type="button"
+              disabled={
+                requestBusy ||
+                !selectedNpp ||
+                !race ||
+                !selectedCandidate ||
+                data.nppActionPoints < 1
+              }
+              onClick={() => void submitPosition()}
+              className="rounded bg-primary px-3 py-2 text-body text-white disabled:opacity-50"
+            >
+              {t("request")}
+            </button>
+          </div>
+        </section>
+      )}
       {data.npps.length === 0 ? (
         <div className="py-4 text-center text-muted">
           No same-party NPPs in {stateName} currently qualify for state party management.
