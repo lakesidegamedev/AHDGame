@@ -1,6 +1,6 @@
 /** @vitest-environment happy-dom */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { GroupRestructureModal } from "./GroupRestructureModals";
 import type { GroupManagementView } from "./useGroupManagement";
 
@@ -212,5 +212,127 @@ describe("GroupRestructureModal merge cooldown, speedup, and cancel flows", () =
       },
       "parent-1"
     );
+  });
+
+  it("shows reconciled bond payoff rows inside MergeCompaniesModal, supports funding toggle, and unlocks merge after payoff", async () => {
+    const view = baseView();
+    view.parentCashAnchor = 500_000_000;
+    view.members[1].liquidCapitalAnchor = 900_000;
+    view.members[1].currentDebtAnchor = 3_000_000;
+    view.members[1].outstandingBondCount = 2;
+    view.members[1].bondPayoffAnchor = 2_500_000;
+    view.members[1].imfDebtAnchor = 0;
+
+    const onSubmit = vi.fn(async () => ({ ok: true as const, payload: {} }));
+    const onPayoffBonds = vi.fn(async () => ({ ok: true as const, payload: { bondsMatured: 2 } }));
+
+    const { rerender } = render(
+      <GroupRestructureModal
+        modal={{ kind: "merge", fromId: "sub-1" }}
+        data={view}
+        busy={false}
+        onClose={vi.fn()}
+        onSubmit={onSubmit}
+        onPayoffBonds={onPayoffBonds}
+      />
+    );
+
+    const panel = screen.getByTestId("merge-bond-payoff-panel");
+    expect(within(panel).getByText("2 bonds · A2500000")).toBeTruthy();
+    // Default is Parent cash when parent covers the full payoff.
+    expect(within(panel).getByText("From parent cash").nextElementSibling?.textContent).toBe(
+      "A2500000"
+    );
+    expect(within(panel).getByText("Bond payoff total").nextElementSibling?.textContent).toBe(
+      "A2500000"
+    );
+    expect(
+      (screen.getByRole("button", { name: /Start merger/ }) as HTMLButtonElement).disabled
+    ).toBe(true);
+
+    // Switch to Subsidiary cash first: 900k from sub + 1.6M from parent = 2.5M total.
+    fireEvent.click(within(panel).getByRole("button", { name: "Subsidiary cash first" }));
+    expect(within(panel).getByText("From Sub One cash").nextElementSibling?.textContent).toBe(
+      "A900000"
+    );
+    expect(within(panel).getByText("From parent cash").nextElementSibling?.textContent).toBe(
+      "A1600000"
+    );
+    expect(within(panel).getByText("Bond payoff total").nextElementSibling?.textContent).toBe(
+      "A2500000"
+    );
+
+    // Two-step inline confirm calls onPayoffBonds with selected fundingSource.
+    fireEvent.click(within(panel).getByRole("button", { name: "Pay off bonds (A2500000)" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "Confirm payoff (A2500000)" }));
+    await waitFor(() => {
+      expect(onPayoffBonds).toHaveBeenCalledWith("sub-1", "parent-1", "subsidiary_first");
+    });
+
+    // Once refreshed group state reports 0 bonds, Start merger unlocks in place.
+    const clearedView = baseView();
+    clearedView.members[1].liquidCapitalAnchor = 0;
+    clearedView.members[1].currentDebtAnchor = 0;
+    clearedView.members[1].outstandingBondCount = 0;
+    clearedView.members[1].bondPayoffAnchor = 0;
+    clearedView.members[1].imfDebtAnchor = 0;
+    rerender(
+      <GroupRestructureModal
+        modal={{ kind: "merge", fromId: "sub-1" }}
+        data={clearedView}
+        busy={false}
+        onClose={vi.fn()}
+        onSubmit={onSubmit}
+        onPayoffBonds={onPayoffBonds}
+      />
+    );
+
+    expect(screen.queryByTestId("merge-bond-payoff-panel")).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain("were paid off");
+    expect(
+      (screen.getByRole("button", { name: /Start merger/ }) as HTMLButtonElement).disabled
+    ).toBe(false);
+  });
+
+  it("shows distinct alerts for IMF facility debt and negative subsidiary cash", () => {
+    const imfView = baseView();
+    imfView.members[1].outstandingBondCount = 0;
+    imfView.members[1].bondPayoffAnchor = 0;
+    imfView.members[1].imfDebtAnchor = 4_000_000;
+    imfView.members[1].liquidCapitalAnchor = 500_000;
+
+    const { rerender } = render(
+      <GroupRestructureModal
+        modal={{ kind: "merge", fromId: "sub-1" }}
+        data={imfView}
+        busy={false}
+        onClose={vi.fn()}
+        onSubmit={vi.fn(async () => ({ ok: true as const, payload: {} }))}
+      />
+    );
+    expect(screen.getByRole("alert").textContent).toContain("IMF facility");
+    expect(
+      (screen.getByRole("button", { name: /Start merger/ }) as HTMLButtonElement).disabled
+    ).toBe(true);
+
+    const negView = baseView();
+    negView.members[1].outstandingBondCount = 0;
+    negView.members[1].bondPayoffAnchor = 0;
+    negView.members[1].imfDebtAnchor = 0;
+    negView.members[1].liquidCapitalAnchor = -250_000;
+
+    rerender(
+      <GroupRestructureModal
+        modal={{ kind: "merge", fromId: "sub-1" }}
+        data={negView}
+        busy={false}
+        onClose={vi.fn()}
+        onSubmit={vi.fn(async () => ({ ok: true as const, payload: {} }))}
+      />
+    );
+    expect(screen.getByRole("alert").textContent).toContain("negative cash");
+    expect(
+      (screen.getByRole("button", { name: /Start merger/ }) as HTMLButtonElement).disabled
+    ).toBe(true);
   });
 });

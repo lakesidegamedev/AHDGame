@@ -60,6 +60,7 @@ import { fail, type SubsidiaryCommandResult } from "../commandTypes";
 import { isEligibleAsSubsidiaryParent } from "../helpers";
 import { whollyOwnedBy } from "../sectorTransferSelection";
 import { sectorTransferObligationRefusal } from "../sectorTransferObligations";
+import { groupMergeDebtBlockMessage } from "../rules/bondPayoff";
 import {
   GROUP_TRANSFER_COOLDOWN_TURNS,
   checkGroupMergeCooldown,
@@ -613,9 +614,23 @@ export async function startGroupMerge(
     referenceValuation(db, toCorp),
   ]);
   if (fromVal.debtAnchor > 0 || (fromCorp.liquidCapital ?? 0) < 0) {
-    return fail(
-      `${fromCorp.name} has outstanding bonds or negative cash. Settle them before merging.`
-    );
+    const imfDebtLocal = Math.max(0, fromCorp.imfFacilityPrincipalOutstanding ?? 0);
+    const imfDebtAnchor =
+      imfDebtLocal > 0
+        ? corpLiquidCapitalToAnchor(imfDebtLocal, fromCorp, await getCorpFxRate(db, fromCorp))
+        : 0;
+    const rawBondDebt = fromVal.debtAnchor - imfDebtAnchor;
+    const bondDebtAnchor = rawBondDebt > 1e-6 ? rawBondDebt : 0;
+    const debtBlock = groupMergeDebtBlockMessage({
+      corpName: fromCorp.name,
+      bondCount: bondDebtAnchor > 0 ? 1 : 0,
+      bondDebtAnchor,
+      imfDebtAnchor,
+      liquidCapital: fromCorp.liquidCapital ?? 0,
+    });
+    if (debtBlock) {
+      return fail(debtBlock);
+    }
   }
   if (fromVal.portfolioAnchor > 0) {
     return fail(`Sell or transfer ${fromCorp.name}'s investment holdings before merging.`);

@@ -1,5 +1,8 @@
 import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
-import { corporateDiscretionaryCashGuard } from "@/lib/corporations/rules/discretionaryCash";
+import {
+  corporateCashEncumbered,
+  corporateDiscretionaryCashGuard,
+} from "@/lib/corporations/rules/discretionaryCash";
 import { NextResponse } from "next/server";
 import { ObjectId, type ClientSession, type AnyBulkWriteOperation } from "mongodb";
 import * as Sentry from "@sentry/nextjs";
@@ -7,6 +10,7 @@ import { getDb } from "@/lib/mongodb";
 import { runWithDbSession } from "@/lib/db/sessionDb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationActions";
+import { rejectDuringTurn } from "@/lib/api/rejectDuringTurn";
 import { parseJsonBody } from "@/lib/api/validate";
 import { parentBondPayoffSchema } from "@/lib/api/schemas/corporations";
 import { handleRouteError, badRequest, internalError, errorResponse } from "@/lib/api/errors";
@@ -27,6 +31,11 @@ import {
   HOSTILE_TAKEOVER_OWNERSHIP_THRESHOLD_PERCENT,
 } from "@/lib/corporations/corporateOwnership";
 import {
+  corporationWithReservedHoldings,
+  loadReservedCorporatePositions,
+} from "@/lib/corporations/reservedCorporateHoldings";
+import { planParentBondPayoff } from "@/lib/corporations/subsidiaries/rules/bondPayoff";
+import {
   anchorToCorpLiquidCapital,
   corpCapitalToAnchor,
   corpLiquidCapitalToAnchor,
@@ -36,6 +45,14 @@ import {
 } from "@/lib/currency/corporationCapital";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { sumNonMaturedBondPrincipal } from "@/lib/bonds/corporateBondDefault";
+import { bondPoolCurrency, creditBondPool } from "@/lib/bonds/marketPool";
+import {
+  addInstitutionalBondPayout,
+  assertNoBankTreasuryHolders,
+  emptyInstitutionalBondPayouts,
+  payInstitutionalBondHolders,
+  selfHeldBondUnits,
+} from "@/lib/bonds/payInstitutionalBondHolders";
 import { emitTxBulk, loadTxThresholds } from "@/lib/financialTxLog/emit";
 import { getGameState } from "@/lib/gameState";
 import { withCorporationSettlementLock } from "@/lib/corporations/settlementLock";
@@ -75,6 +92,9 @@ export async function POST(request: Request, { params }: RouteParams) {
       const pausedGuard = await requireCorporationActionsEnabled(db);
       if (pausedGuard) return pausedGuard;
 
+      const turnGuard = await rejectDuringTurn(db);
+      if (turnGuard) return turnGuard;
+
       const resolvedTarget = await resolveCorporation(db, id);
       if (!resolvedTarget.ok) return resolvedTarget.response;
       const target = resolvedTarget.corporation;
@@ -105,11 +125,15 @@ export async function POST(request: Request, { params }: RouteParams) {
       if (target.imfBailoutActive) {
         return errorResponse(
           400,
-          "Target is under IMF restructuring — bonds are managed by the IMF facility"
+          "Target is under IMF restructuring; bonds are managed by the IMF facility"
         );
       }
 
-      const pct = acquirerOwnershipPercent(parent._id, target);
+      const targetReserved = await loadReservedCorporatePositions(db, target._id);
+      const pct = acquirerOwnershipPercent(
+        parent._id,
+        corporationWithReservedHoldings(target, targetReserved)
+      );
       if (pct <= HOSTILE_TAKEOVER_OWNERSHIP_THRESHOLD_PERCENT) {
         return errorResponse(
           400,
@@ -144,46 +168,17 @@ export async function POST(request: Request, { params }: RouteParams) {
             return errorResponse(400, "No outstanding bonds to pay off");
           }
 
-          // Load FX rates once so the cost sum + per-bond face + holder payouts all
-          // anchor-normalize coherently. Pre-fix the variable was literally named
-          // `totalCostAnchor` but summed LOCAL `b.totalIssued` — comparing ₳
-          // parentCapital against LOCAL cost blocked JP targets and the
-          // `anchorToCorpLiquidCapital(totalCostAnchor, parent, ...)` deduction
-          // treated LOCAL as ₳, over-deducting UK parents by ~25%.
+          assertNoBankTreasuryHolders(outstandingBonds);
+
           const fxByCurrency = await loadFxRatesByCurrency(db);
-          const totalCostAnchor = sumNonMaturedBondPrincipal(outstandingBonds, fxByCurrency);
+          const grossFaceAnchor = sumNonMaturedBondPrincipal(outstandingBonds, fxByCurrency);
 
-          const refreshedParent = await corporationsCollection(db).findOne({
-            _id: parent._id,
-          });
-          if (!refreshedParent) {
-            return errorResponse(404, "Parent corporation not found");
-          }
-
-          const parentFxRate = fxRateForCorpFromMap(refreshedParent, fxByCurrency);
-          const parentCapitalAnchor = corpLiquidCapitalToAnchor(
-            refreshedParent.liquidCapital,
-            refreshedParent,
-            parentFxRate
-          );
-
-          if (parentCapitalAnchor < totalCostAnchor) {
-            return NextResponse.json(
-              badRequest(
-                `Insufficient liquid capital. Need $${Math.round(totalCostAnchor).toLocaleString()} to pay off ${outstandingBonds.length} outstanding bond(s).`
-              ).toJson(),
-              { status: 400 }
-            );
-          }
-
-          const costInParentCapital = anchorToCorpLiquidCapital(
-            totalCostAnchor,
-            refreshedParent,
-            parentFxRate
-          );
           const charIncs = new Map<string, number>();
           const imperialIncs = new Map<string, number>();
           const corpIncs = new Map<string, number>();
+          const institutionalPayouts = emptyInstitutionalBondPayouts();
+          const floatCreditsByPool = new Map<CurrencyCode, number>();
+          let selfHeldAnchor = 0;
           const pendingMaturityTxs: Array<{
             holderType: "character" | "imperial" | "corp";
             holderId: string;
@@ -197,9 +192,25 @@ export async function POST(request: Request, { params }: RouteParams) {
           for (const bond of outstandingBonds) {
             const bondCcy = (bond.currencyCode ?? undefined) as CurrencyCode | undefined;
             const bondRate = bondCcy ? (fxByCurrency.get(bondCcy) ?? 1) : 1;
-            for (const h of bond.holders) {
+            if ((bond.publicFloat ?? 0) > 0) {
+              const poolCcy = bondPoolCurrency(bond);
+              floatCreditsByPool.set(
+                poolCcy,
+                (floatCreditsByPool.get(poolCcy) ?? 0) + bond.publicFloat * BOND_UNIT_FACE_VALUE
+              );
+            }
+            selfHeldAnchor += corpCapitalToAnchor(
+              selfHeldBondUnits(bond) * BOND_UNIT_FACE_VALUE,
+              bondCcy,
+              bondRate
+            );
+            for (const h of bond.holders ?? []) {
               const faceLocal = h.units * BOND_UNIT_FACE_VALUE;
               const faceAnchor = corpCapitalToAnchor(faceLocal, bondCcy, bondRate);
+              if (h.fundId || h.nppId) {
+                addInstitutionalBondPayout(institutionalPayouts, h, faceAnchor);
+                continue;
+              }
               if (h.characterId) {
                 const k = h.characterId.toString();
                 charIncs.set(k, (charIncs.get(k) ?? 0) + faceAnchor);
@@ -239,6 +250,78 @@ export async function POST(request: Request, { params }: RouteParams) {
               }
             }
           }
+
+          const netPayoffAnchor = Math.max(0, grossFaceAnchor - selfHeldAnchor);
+          const fundingSource = parsed.data.fundingSource ?? "parent";
+
+          const refreshedParent = await corporationsCollection(db).findOne({
+            _id: parent._id,
+          });
+          if (!refreshedParent) {
+            return errorResponse(404, "Parent corporation not found");
+          }
+
+          const refreshedTarget =
+            fundingSource === "subsidiary_first"
+              ? await corporationsCollection(db).findOne({ _id: target._id })
+              : target;
+          if (!refreshedTarget) {
+            return errorResponse(404, "Target corporation not found");
+          }
+          if (fundingSource === "subsidiary_first" && corporateCashEncumbered(refreshedTarget)) {
+            return NextResponse.json(
+              badRequest(
+                "Target subsidiary has encumbered cash or unpaid arrears. Pay off its bonds from parent cash instead."
+              ).toJson(),
+              { status: 400 }
+            );
+          }
+
+          const parentFxRate = fxRateForCorpFromMap(refreshedParent, fxByCurrency);
+          const parentCapitalAnchor = corpLiquidCapitalToAnchor(
+            refreshedParent.liquidCapital,
+            refreshedParent,
+            parentFxRate
+          );
+          const targetFxRate = fxRateForCorpFromMap(refreshedTarget, fxByCurrency);
+          const targetCapitalAnchor = corpLiquidCapitalToAnchor(
+            refreshedTarget.liquidCapital,
+            refreshedTarget,
+            targetFxRate
+          );
+
+          const plan = planParentBondPayoff({
+            externalFaceAnchor: netPayoffAnchor,
+            parentCashAnchor: parentCapitalAnchor,
+            subsidiaryCashAnchor: targetCapitalAnchor,
+            fundingSource,
+          });
+
+          if (!plan.canAfford) {
+            return NextResponse.json(
+              badRequest(
+                `Insufficient liquid capital. Need $${Math.round(plan.totalPayoffAnchor).toLocaleString()} (short by $${Math.round(plan.shortfallAnchor).toLocaleString()}) to pay off ${outstandingBonds.length} outstanding bond(s).`
+              ).toJson(),
+              { status: 400 }
+            );
+          }
+
+          const costInTargetCapital =
+            plan.subsidiaryContributionAnchor > 0
+              ? anchorToCorpLiquidCapital(
+                  plan.subsidiaryContributionAnchor,
+                  refreshedTarget,
+                  targetFxRate
+                )
+              : 0;
+          const costInParentCapital =
+            plan.parentContributionAnchor > 0
+              ? anchorToCorpLiquidCapital(
+                  plan.parentContributionAnchor,
+                  refreshedParent,
+                  parentFxRate
+                )
+              : 0;
 
           const nameById = new Map<string, string>();
           const anchorToLocal = (amtAnchor: number, currency: string): number => {
@@ -417,27 +500,53 @@ export async function POST(request: Request, { params }: RouteParams) {
               throw err;
             };
 
-            // 1. Debit the parent (conditional). Nothing else is written yet, so a
-            //    failure here needs no compensation.
-            const debitResult = await corporationsCollection(db).updateOne(
-              {
-                _id: refreshedParent._id,
-                liquidCapital: { $gte: costInParentCapital },
-                ...corporateDiscretionaryCashGuard(),
-              },
-              { $inc: { liquidCapital: -costInParentCapital }, $set: { updatedAt: now } },
-              sessionOpt
-            );
-            if (debitResult.modifiedCount === 0) {
-              throw badRequest("Insufficient liquid capital (race with another transaction).");
-            }
-            undo.push(async () => {
-              await corporationsCollection(db).updateOne(
-                { _id: refreshedParent._id },
-                { $inc: { liquidCapital: costInParentCapital }, $set: { updatedAt: now } },
+            // 1. Debit subsidiary (if fundingSource is subsidiary_first) and parent.
+            if (costInTargetCapital > 0) {
+              const subDebit = await corporationsCollection(db).updateOne(
+                {
+                  _id: refreshedTarget._id,
+                  liquidCapital: { $gte: costInTargetCapital },
+                  ...corporateDiscretionaryCashGuard(),
+                },
+                { $inc: { liquidCapital: -costInTargetCapital }, $set: { updatedAt: now } },
                 sessionOpt
               );
-            });
+              if (subDebit.modifiedCount === 0) {
+                throw badRequest(
+                  "Insufficient subsidiary liquid capital (race with another transaction)."
+                );
+              }
+              undo.push(async () => {
+                await corporationsCollection(db).updateOne(
+                  { _id: refreshedTarget._id },
+                  { $inc: { liquidCapital: costInTargetCapital }, $set: { updatedAt: now } },
+                  sessionOpt
+                );
+              });
+            }
+            if (costInParentCapital > 0) {
+              const debitResult = await corporationsCollection(db).updateOne(
+                {
+                  _id: refreshedParent._id,
+                  liquidCapital: { $gte: costInParentCapital },
+                  ...corporateDiscretionaryCashGuard(),
+                },
+                { $inc: { liquidCapital: -costInParentCapital }, $set: { updatedAt: now } },
+                sessionOpt
+              );
+              if (debitResult.modifiedCount === 0) {
+                return compensateAndThrow(
+                  badRequest("Insufficient liquid capital (race with another transaction).")
+                );
+              }
+              undo.push(async () => {
+                await corporationsCollection(db).updateOne(
+                  { _id: refreshedParent._id },
+                  { $inc: { liquidCapital: costInParentCapital }, $set: { updatedAt: now } },
+                  sessionOpt
+                );
+              });
+            }
 
             // 2–4. Credit holders. Register each reversal only after the write lands.
             if (charOps.length > 0) {
@@ -469,6 +578,20 @@ export async function POST(request: Request, { params }: RouteParams) {
               undo.push(async () => {
                 await corporationsCollection(db).bulkWrite(corpReverseOps, sessionOpt);
               });
+            }
+            for (const [poolCcy, local] of floatCreditsByPool) {
+              try {
+                await creditBondPool(
+                  db,
+                  poolCcy,
+                  local,
+                  "maturitiesIn",
+                  now,
+                  session ? { session } : undefined
+                );
+              } catch (err) {
+                return compensateAndThrow(err);
+              }
             }
 
             // 5. Mature the bonds last: on failure there is nothing to un-mature
@@ -510,7 +633,20 @@ export async function POST(request: Request, { params }: RouteParams) {
             throw err;
           }
 
-          if (pendingMaturityTxs.length > 0) {
+          const hasInstitutional =
+            institutionalPayouts.fundAnchor.size > 0 || institutionalPayouts.nppAnchor.size > 0;
+          const fundTxEntries = hasInstitutional
+            ? await payInstitutionalBondHolders(db, institutionalPayouts, {
+                turn: cureTurn,
+                now,
+                source: "parent_bond_payoff",
+                issuerId: target._id,
+                issuerName: target.name,
+                txType: "bond_maturity",
+              })
+            : [];
+
+          if (pendingMaturityTxs.length > 0 || fundTxEntries.length > 0) {
             const currentTurn = cureTurn;
             const txEntries = pendingMaturityTxs.map((t) => {
               const bondRate = t.bondCcy ? (fxByCurrency.get(t.bondCcy) ?? 1) : 1;
@@ -575,12 +711,14 @@ export async function POST(request: Request, { params }: RouteParams) {
               };
             });
             const thresholds = await loadTxThresholds(db);
-            await emitTxBulk(db, txEntries, thresholds);
+            await emitTxBulk(db, [...txEntries, ...fundTxEntries], thresholds);
           }
 
           return NextResponse.json({
             success: true,
-            paid: totalCostAnchor,
+            paid: netPayoffAnchor,
+            paidByParent: plan.parentContributionAnchor,
+            paidBySubsidiary: plan.subsidiaryContributionAnchor,
             bondsMatured: bondIds.length,
             parentCorporationId: refreshedParent._id.toString(),
             targetCorporationId: target._id.toString(),
