@@ -1,7 +1,12 @@
+import { CA_NO_CONFIDENCE_QUORUM } from "@/lib/countries/ca/institutionsFacts";
+
+const NO_CONFIDENCE_QUORUM_BY_COUNTRY: Readonly<Record<string, number | undefined>> = {
+  CA: CA_NO_CONFIDENCE_QUORUM,
+};
+
 /**
  * Parliamentary vote results. appointmentVoteHasMajority applies the
- * appointment or confidence-motion rule. noConfidenceMotionCarries uses
- * the majority threshold for the whole chamber.
+ * appointment or confidence-motion rule. No-confidence rules vary by country.
  */
 
 /** Turn deadlines freeze on pause. Legacy ballots fall back to their closing date. */
@@ -33,18 +38,22 @@ export function noConfidenceThreshold(input: {
   return null;
 }
 
-/**
- * A no-confidence motion needs a majority of the whole chamber, so abstentions
- * and unvoted seats do not help it carry. Votes are weighted by seats held.
- * If neither a stored threshold nor chamber size is available, a strict
- * majority of votes cast is required.
- */
+export function noConfidenceQuorum(countryId: string | undefined): number | null {
+  return NO_CONFIDENCE_QUORUM_BY_COUNTRY[countryId?.toUpperCase() ?? ""] ?? null;
+}
+
 export function noConfidenceMotionCarries(input: {
+  countryId?: string;
   votesFor: number;
   votesAgainst: number;
   majorityThreshold?: number | null;
   totalSeats?: number | null;
 }): boolean {
+  const quorum = noConfidenceQuorum(input.countryId);
+  if (quorum !== null) {
+    return input.votesFor + input.votesAgainst >= quorum && input.votesFor > input.votesAgainst;
+  }
+
   const threshold = noConfidenceThreshold(input);
   if (threshold == null) return input.votesFor > input.votesAgainst;
   return input.votesFor >= threshold;
