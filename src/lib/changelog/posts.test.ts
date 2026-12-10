@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { parseFrontmatter, asString, asStringArray } from "./frontmatter";
 import {
   compareVersionsDesc,
+  groupPatchPosts,
   groupPostsByMonth,
   postMatchesFilters,
   searchableProse,
@@ -80,6 +81,52 @@ describe("groupPostsByMonth", () => {
     expect(groups).toHaveLength(2);
     expect(groups[0].month).toBe("2026-07");
     expect(groups[0].posts).toHaveLength(1);
+  });
+});
+
+describe("groupPatchPosts", () => {
+  function release(version: string, date: string, body = ""): ChangelogPost {
+    return {
+      slug: version,
+      version,
+      date,
+      title: `Release ${version}`,
+      summary: "",
+      tags: [],
+      badges: ["minor"],
+      body,
+    };
+  }
+
+  const newest = release("1.9.0", "2026-09-10");
+  const patch2 = release("1.8.2", "2026-09-04", "Freight balancing");
+  const patch1 = release("1.8.1", "2026-09-02");
+  const parent = release("1.8.0", "2026-08-31");
+  const orphan = release("1.7.1", "2026-08-12");
+  const posts = [newest, patch2, patch1, parent, orphan];
+
+  it("nests patch releases and dates the group by its latest release", () => {
+    const groups = groupPatchPosts(posts, posts);
+    expect(groups).toEqual([
+      { post: newest, patches: [], date: newest.date },
+      { post: parent, patches: [patch2, patch1], date: patch2.date },
+      { post: orphan, patches: [], date: orphan.date },
+    ]);
+    expect(groupPostsByMonth(groups)[0].posts.map(({ post }) => post.version)).toEqual([
+      "1.9.0",
+      "1.8.0",
+    ]);
+  });
+
+  it("keeps the parent as context when only a patch matches a search", () => {
+    const matches = posts.filter((post) => postMatchesFilters(post, { search: "freight" }));
+
+    expect(groupPatchPosts(posts, matches)).toEqual([
+      { post: parent, patches: [patch2], date: patch2.date },
+    ]);
+    expect(groupPatchPosts(posts, [parent])).toEqual([
+      { post: parent, patches: [], date: parent.date },
+    ]);
   });
 });
 
