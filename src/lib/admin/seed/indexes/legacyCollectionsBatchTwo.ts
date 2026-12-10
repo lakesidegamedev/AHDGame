@@ -20,6 +20,14 @@ const LEGACY_COLLECTION_BATCH_TWO_INDEXES: readonly {
   },
   {
     collection: "acquisitionOffers",
+    key: { sellerCorporationId: 1, status: 1, createdAt: -1 },
+    options: {
+      name: "acquisitionOffers_sellerCorporationId_status_createdAt",
+      partialFilterExpression: { sellerCorporationId: { $exists: true } },
+    },
+  },
+  {
+    collection: "acquisitionOffers",
     key: { status: 1, updatedAt: 1, resolvedAtTurn: 1 },
     options: { name: "acquisitionOffers_status_updatedAt_resolvedAtTurn" },
   },

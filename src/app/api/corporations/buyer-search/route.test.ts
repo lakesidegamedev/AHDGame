@@ -174,4 +174,69 @@ describe("GET /api/corporations/buyer-search", () => {
     expect(res.status).toBe(200);
     await expect(res.json()).resolves.toEqual({ results: [] });
   });
+
+  it("filters to independent active player-run corps when playerOnly and excludeSubsidiaries are set", async () => {
+    const excludeA = new ObjectId();
+    const excludeB = new ObjectId();
+    const playerId = new ObjectId();
+    const nppId = new ObjectId();
+    const subId = new ObjectId();
+    db.collectionMocks.corporations!.find.mockReturnValue({
+      limit: vi.fn().mockReturnThis(),
+      toArray: vi.fn().mockResolvedValue([
+        {
+          _id: playerId,
+          name: "Creek Holdings",
+          tickerSymbol: "CRK",
+          countryId: "US",
+          ceoType: "character",
+          userId: new ObjectId(),
+        },
+        {
+          _id: nppId,
+          name: "Creek AI Corp",
+          tickerSymbol: "CAI",
+          countryId: "US",
+          ceoType: "npp",
+        },
+        {
+          _id: subId,
+          name: "Creek Sub",
+          tickerSymbol: null,
+          countryId: "US",
+          ceoType: "character",
+          userId: new ObjectId(),
+          subsidiaryFormalizedAtTurn: 50,
+        },
+      ]),
+    });
+
+    const { GET } = await import("./route");
+    const res = await GET(
+      req(
+        `q=Creek&exclude=${excludeA.toHexString()},${excludeB.toHexString()}&playerOnly=true&excludeSubsidiaries=true`
+      )
+    );
+    expect(res.status).toBe(200);
+    expect(db.collectionMocks.corporations!.find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        _id: { $nin: [excludeA, excludeB] },
+        suspended: { $ne: true },
+        ceoVacant: { $ne: true },
+        subsidiaryFormalizedAtTurn: { $exists: false },
+      }),
+      expect.any(Object)
+    );
+    await expect(res.json()).resolves.toEqual({
+      results: [
+        {
+          id: playerId.toString(),
+          name: "Creek Holdings",
+          ticker: "CRK",
+          countryId: "US",
+          nppRun: false,
+        },
+      ],
+    });
+  });
 });

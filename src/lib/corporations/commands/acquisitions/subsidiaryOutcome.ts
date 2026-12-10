@@ -41,7 +41,8 @@ const SYSTEM_USER_ID = "000000000000000000000000";
 async function gatherFacts(
   db: Db,
   acquirer: Corporation,
-  target: Corporation
+  target: Corporation,
+  options?: { allowSellingParentId?: ObjectId }
 ): Promise<SubsidiaryAcquisitionFacts> {
   const allCorps = await corporationsCollection(db)
     .find({}, { projection: { _id: 1, shareholders: 1, totalShares: 1, superShareMultiplier: 1 } })
@@ -71,6 +72,13 @@ async function gatherFacts(
     });
   }
 
+  const sellingParentAuthorized = Boolean(
+    options?.allowSellingParentId &&
+    target.subsidiaryFormalizedAtTurn != null &&
+    targetParent != null &&
+    targetParent.corporationId.equals(options.allowSellingParentId)
+  );
+
   return {
     acquirerStateOwned: acquirer.countryOwnerId != null || acquirer.ownershipState === "stateOwned",
     acquirerIsFormalizedSubsidiary: acquirer.subsidiaryFormalizedAtTurn != null,
@@ -81,6 +89,7 @@ async function gatherFacts(
     targetControlsOtherCorporations: targetControlsOthers,
     wouldCreateOwnershipCycle: wouldCreateOwnershipCycle(acquirer, target, allCorps),
     ceoConflict,
+    ...(sellingParentAuthorized ? { sellingParentAuthorized: true } : {}),
   };
 }
 
@@ -94,9 +103,10 @@ export type SubsidiaryCheck = { ok: true } | ({ ok: false } & SubsidiaryBlock);
 export async function checkSubsidiaryAcquisition(
   db: Db,
   acquirer: Corporation,
-  target: Corporation
+  target: Corporation,
+  options?: { allowSellingParentId?: ObjectId }
 ): Promise<SubsidiaryCheck> {
-  const block = subsidiaryAcquisitionBlock(await gatherFacts(db, acquirer, target));
+  const block = subsidiaryAcquisitionBlock(await gatherFacts(db, acquirer, target, options));
   return block ? { ok: false, ...block } : { ok: true };
 }
 
@@ -163,6 +173,10 @@ export async function transferTargetEquityToAcquirer(
         pendingShareIssuance: "",
         superShareMultiplier: "",
         superSharesAdoptedAtTurn: "",
+        parentDividendFloorPct: "",
+        parentDividendFloorSetByCorpId: "",
+        groupDirection: "",
+        groupReceiving: "",
       },
     }
   );

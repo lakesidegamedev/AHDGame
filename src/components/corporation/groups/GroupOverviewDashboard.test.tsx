@@ -150,5 +150,46 @@ describe("Group overview dashboard", () => {
     expect(onOpenModal).toHaveBeenCalledWith({ kind: "expedite_merge", transitionId: "merge-1" });
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onOpenModal).toHaveBeenCalledWith({ kind: "cancel_merge", transitionId: "merge-1" });
+    expect((screen.getByRole("button", { name: "Sell" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("opens the Sell modal for formalized subsidiaries and lets parents withdraw pending sale offers", () => {
+    const value = structuredClone(data);
+    value.canManage = true;
+    value.members[1].isFormalized = true;
+    value.pendingSubsidiarySales = [
+      {
+        offerId: "sale-9",
+        acquirerCorporationId: "buyer-1",
+        acquirerName: "Acme Holdings",
+        targetCorporationId: "b",
+        targetName: "Child",
+        sellerCorporationId: "a",
+        sellerName: "Parent",
+        initiatedBy: "seller",
+        priceAnchor: 500_000,
+        targetValuationAnchor: 450_000,
+        status: "pending",
+        expiresAtTurn: 124,
+      },
+    ];
+    const onOpenModal = vi.fn();
+    const onWithdrawSale = vi.fn();
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+        <GroupOverviewDashboard
+          data={value}
+          sheet={sheet}
+          onOpenModal={onOpenModal}
+          onWithdrawSale={onWithdrawSale}
+        />
+      </NextIntlClientProvider>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Sell" }));
+    expect(onOpenModal).toHaveBeenCalledWith({ kind: "sell", targetId: "b" });
+    expect(screen.getByText(/Acme Holdings/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Withdraw" }));
+    expect(onWithdrawSale).toHaveBeenCalledWith("sale-9");
   });
 });

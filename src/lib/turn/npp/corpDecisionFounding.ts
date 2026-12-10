@@ -11,7 +11,6 @@ import type { SectorBuildOrder } from "@/lib/db/types";
 import { foundingStarterUnits, sectorEntryFeeAnchor } from "@/lib/corporations/foundingPlant";
 import {
   computeBuildCost,
-  MAX_BUILD_UNITS_PER_ORDER,
   CAPACITY_BUILD_TURNS,
   revenuePerCapacityUnit,
 } from "@/lib/constants/capacityEconomy";
@@ -19,6 +18,7 @@ import { NEUTRAL_STAT } from "@/lib/stats/statsConstants";
 import {
   NPP_FOUNDING_DEPLOY_FRACTION,
   NPP_EXTRACTION_FOUNDING_MAX_FACILITIES,
+  NPP_MAX_BUILD_UNITS_PER_ORDER,
   EXPANSION_COST,
 } from "@/lib/turn/npp/nppCorporationTuning";
 import { foundingUnmetSizing } from "@/lib/turn/npp/rules/marketSaturation";
@@ -175,7 +175,7 @@ export function decideNppFounding({
         starterUnits > 0
           ? Math.max(
               starterUnits,
-              Math.floor(Math.min(sizeCap, affordableUnits, MAX_BUILD_UNITS_PER_ORDER))
+              Math.floor(Math.min(sizeCap, affordableUnits, NPP_MAX_BUILD_UNITS_PER_ORDER))
             )
           : 0;
       // Whole plants: the founding order is a whole number of starter plants.
