@@ -7,6 +7,7 @@ import { SignJWT } from "jose";
 import { getCachedMaintenanceStatus, isMaintenanceBypassPath } from "@/lib/maintenanceStatus";
 import { getCachedPublicViewingMode, isPublicApiReadBypassPath } from "@/lib/publicViewing";
 import { AUTH_COOKIE_NAME } from "@/lib/authCookieName";
+import { getSessionCookieOptions } from "@/lib/auth/sessionCookie";
 import { CHARACTER_GATE_COOKIE, isCharacterGatedPath } from "@/lib/auth/characterGate";
 import { isLoopbackOrigin, isSingleplayer, singleplayerSessionClaims } from "@/lib/singleplayer";
 import { getAuthUserFromToken, verifyAuthToken, type AuthUser } from "@/lib/auth";
@@ -479,15 +480,11 @@ async function grantSingleplayerSession(request: NextRequest): Promise<NextRespo
   );
 
   const response = NextResponse.next({ request: { headers: requestHeaders } });
-  response.cookies.set(AUTH_COOKIE_NAME, token, {
-    httpOnly: true,
-    // Loopback is not a secure origin in the browser's eyes; a Secure cookie
-    // over plain http would be dropped and the player would never get a session.
-    secure: false,
-    sameSite: "lax",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 365 * 10,
-  });
+  response.cookies.set(
+    AUTH_COOKIE_NAME,
+    token,
+    await getSessionCookieOptions({ maxAge: 60 * 60 * 24 * 365 * 10 })
+  );
   return response;
 }
 

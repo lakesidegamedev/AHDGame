@@ -10,7 +10,7 @@ import {
 } from "@/lib/analytics/acquisition";
 import { OAUTH_NEW_ACCOUNT_COOKIE } from "@/lib/analytics/storageKeys";
 import { recordIdentitySignals } from "@/lib/identityHistory/recordObservation";
-import { getJwtSecret, getAuthCookieOptions, getTrackingCookieOptions } from "@/lib/auth";
+import { getJwtSecret, getSessionCookieOptions, getTrackingCookieOptions } from "@/lib/auth";
 import { needsCharacterHint } from "@/lib/auth/characterGate";
 import { setCharacterGateCookie } from "@/lib/auth/characterGateCookie";
 import { AUTH_COOKIE_NAME } from "@/lib/authCookieName";
@@ -197,7 +197,7 @@ async function loginExistingUser(
     return adapter.resultRedirect("error", "/login", "session_expired");
   }
 
-  cookieStore.set(AUTH_COOKIE_NAME, token, await getAuthCookieOptions());
+  cookieStore.set(AUTH_COOKIE_NAME, token, await getSessionCookieOptions());
   shadowRecordProviderLogin(
     existingUser._id.toString(),
     adapter.idField.replace(/Id$/, "") as "apple" | "google" | "discord"
@@ -482,7 +482,7 @@ async function registerNewUser(
     .setExpirationTime("7d")
     .sign(getJwtSecret());
 
-  cookieStore.set(AUTH_COOKIE_NAME, token, await getAuthCookieOptions());
+  cookieStore.set(AUTH_COOKIE_NAME, token, await getSessionCookieOptions());
   // Brand-new OAuth account: no character yet, so gate it into /create-character.
   await setCharacterGateCookie(cookieStore, true);
   // Lets the consented client funnel record account_created for an OAuth

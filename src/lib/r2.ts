@@ -1,8 +1,5 @@
 /**
  * Cloudflare R2 storage client (S3-compatible API).
- *
- * Replaces Vercel Blob for image uploads. Falls back to local disk when
- * R2 credentials are absent (same behavior as the old BLOB_READ_WRITE_TOKEN check).
  */
 import {
   S3Client,

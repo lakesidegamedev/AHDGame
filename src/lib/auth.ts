@@ -1,7 +1,7 @@
 import { isTokenRevokedByCutoff } from "@/lib/auth/revocationCutoff";
 import type { StaffRole } from "@/lib/staff/rules";
 import { cache } from "react";
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import { jwtVerify, SignJWT, errors as joseErrors } from "jose";
 import { ObjectId, type Db } from "mongodb";
 import { z } from "zod";
@@ -14,73 +14,13 @@ import type { Character } from "@/lib/db/types/character";
 import type { User } from "@/lib/db/types/user";
 import { getValidatedEnv } from "@/lib/config/validatedEnv";
 import { AUTH_COOKIE_NAME } from "@/lib/authCookieName";
+import { getSessionCookieOptions } from "@/lib/auth/sessionCookie";
 import { CHARACTER_GATE_COOKIE } from "@/lib/auth/characterGate";
 import { unifiedSessionIsCurrent } from "@/lib/auth/unifiedSession";
 import { authConfig } from "@/lib/config/auth";
 import { runtimeConfig } from "@/lib/config/runtime";
 
-const CANONICAL_COOKIE_DOMAIN = ".ahousedividedgame.com";
-
-function resolveCookieDomainFromHostname(hostname: string | null | undefined): string | undefined {
-  if (!hostname) return undefined;
-  const normalizedHost = hostname.trim().toLowerCase().replace(/:\d+$/, "");
-  if (!normalizedHost) return undefined;
-
-  return normalizedHost === "ahousedividedgame.com" ||
-    normalizedHost.endsWith(".ahousedividedgame.com")
-    ? CANONICAL_COOKIE_DOMAIN
-    : undefined;
-}
-
-/** Scan a possibly comma-separated host list (X-Forwarded-Host can be multi-valued). */
-function resolveCookieDomainFromHostHeader(raw: string | null | undefined): string | undefined {
-  if (!raw) return undefined;
-  for (const part of raw.split(",")) {
-    const domain = resolveCookieDomainFromHostname(part);
-    if (domain) return domain;
-  }
-  return undefined;
-}
-
-function resolveCookieDomainFromBaseUrl(baseUrl: string | undefined): string | undefined {
-  if (!baseUrl) return undefined;
-
-  try {
-    return resolveCookieDomainFromHostname(new URL(baseUrl).hostname);
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Parent-domain cookie so auth.ahousedividedgame.com (lakeside-auth ingress)
- * can read the session after login on the apex/www host.
- *
- * Gotcha: do NOT trust only the first X-Forwarded-Host value, and do NOT fall
- * back to VERCEL_ENV — this app runs on Railway. A missing Domain makes the
- * cookie host-only on the apex, so Ops SSO bounces to /profile instead of
- * completing the auth.ahousedividedgame.com handoff.
- */
-async function getCookieDomain(): Promise<string | undefined> {
-  try {
-    const headerStore = await headers();
-    // Prefer Host (browser target) then X-Forwarded-Host; accept any list entry
-    // that is an AHD hostname (Railway sometimes prefixes its own host).
-    for (const headerName of ["host", "x-forwarded-host"] as const) {
-      const domain = resolveCookieDomainFromHostHeader(headerStore.get(headerName));
-      if (domain) return domain;
-    }
-  } catch {
-    // Some tests and utility-only code paths run without an active request scope.
-  }
-
-  return (
-    resolveCookieDomainFromBaseUrl(runtimeConfig.publicBaseUrl()?.trim()) ??
-    (runtimeConfig.railwayEnvironmentName() || runtimeConfig.vercelEnv() === "production"
-      ? CANONICAL_COOKIE_DOMAIN
-      : undefined)
-  );
-}
+export { getSessionCookieOptions } from "@/lib/auth/sessionCookie";
 
 export function getJwtSecret(): Uint8Array {
   const secret =
@@ -91,37 +31,19 @@ export function getJwtSecret(): Uint8Array {
   return new TextEncoder().encode(secret);
 }
 
-async function buildCookieOptions(maxAge: number, path = "/") {
-  const cookieDomain = await getCookieDomain();
-
-  return {
-    httpOnly: true,
-    secure: runtimeConfig.nodeEnv() === "production",
-    sameSite: "lax" as const,
-    maxAge,
-    path,
-    ...(cookieDomain ? { domain: cookieDomain } : {}),
-  };
-}
-
 /** OAuth flow cookie options (state, mode, returnUrl) — same domain as auth cookies. */
 export async function getOAuthStateCookieOptions(maxAge: number = 300) {
-  return buildCookieOptions(maxAge);
-}
-
-/** Shared auth cookie options - use for all `auth-token` cookie sets. */
-export async function getAuthCookieOptions() {
-  return buildCookieOptions(60 * 60 * 24 * 7); // 7 days
+  return getSessionCookieOptions({ maxAge });
 }
 
 /** Compatibility cookie read only by desktop clients at their account endpoint. */
 export async function getDesktopLinkCookieOptions() {
-  return buildCookieOptions(60 * 60 * 24 * 7, "/api/client/account");
+  return getSessionCookieOptions({ path: "/api/client/account" });
 }
 
 /** Shared tracking cookie options - use for all `__ahd_track` cookie sets. */
 export async function getTrackingCookieOptions() {
-  return buildCookieOptions(60 * 60 * 24 * 180); // ~6 months
+  return getSessionCookieOptions({ maxAge: 60 * 60 * 24 * 180 }); // ~6 months
 }
 
 /** Shape enforced after JWT verification - rejects malformed or unexpected claim objects. */
@@ -176,7 +98,7 @@ export async function clearAuthCookie(reason: string) {
   try {
     const cookieStore = await cookies();
     if (typeof cookieStore.set !== "function") return;
-    const expired = { ...(await getAuthCookieOptions()), maxAge: 0 };
+    const expired = await getSessionCookieOptions({ maxAge: 0 });
     cookieStore.set(AUTH_COOKIE_NAME, "", expired);
     // Tear down the character-creation hint cookie alongside the session so a
     // logged-out browser is never redirected to /create-character.

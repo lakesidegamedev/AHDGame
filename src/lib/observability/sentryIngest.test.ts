@@ -24,10 +24,10 @@ describe("resolvePublicSentryDsn", () => {
 });
 
 describe("describeSentryIngest", () => {
-  const railway = { RAILWAY_ENVIRONMENT_NAME: "production" };
+  const runtime = { NODE_ENV: "production" };
   it("reports host and project but never the key", () => {
     const s = describeSentryIngest({
-      ...railway,
+      ...runtime,
       SENTRY_DSN: "https://secretkey@o1.ingest.us.sentry.io/42",
     });
     expect(s).toEqual({
@@ -38,18 +38,18 @@ describe("describeSentryIngest", () => {
     });
     expect(formatSentryIngestLog(s)).not.toContain("secretkey");
   });
-  it("flags a missing DSN on Railway", () => {
-    expect(describeSentryIngest(railway).problem).toBe("missing-dsn");
+  it("flags a missing production DSN", () => {
+    expect(describeSentryIngest(runtime).problem).toBe("missing-dsn");
   });
   it("flags a malformed DSN", () => {
-    expect(describeSentryIngest({ ...railway, SENTRY_DSN: "not a dsn" }).problem).toBe(
+    expect(describeSentryIngest({ ...runtime, SENTRY_DSN: "not a dsn" }).problem).toBe(
       "invalid-dsn"
     );
-    expect(describeSentryIngest({ ...railway, SENTRY_DSN: "https://h/1" }).problem).toBe(
+    expect(describeSentryIngest({ ...runtime, SENTRY_DSN: "https://h/1" }).problem).toBe(
       "invalid-dsn"
     );
   });
-  it("is disabled off Railway", () => {
+  it("is disabled in unmarked local development", () => {
     expect(describeSentryIngest({ SENTRY_DSN: "https://k@h/1" }).problem).toBe(
       "disabled-environment"
     );

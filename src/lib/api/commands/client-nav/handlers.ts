@@ -19,7 +19,7 @@ import { getDb } from "@/lib/mongodb";
 import {
   getAuthUser,
   getJwtSecret,
-  getAuthCookieOptions,
+  getSessionCookieOptions,
   clearAuthCookie,
   refreshSessionPreservingIssuedAt,
 } from "@/lib/auth";
@@ -691,7 +691,7 @@ export async function GET() {
           getJwtSecret()
         );
         if (refreshed.ok) {
-          cookieStore.set(AUTH_COOKIE_NAME, refreshed.token, await getAuthCookieOptions());
+          cookieStore.set(AUTH_COOKIE_NAME, refreshed.token, await getSessionCookieOptions());
         }
       }
     } catch {
