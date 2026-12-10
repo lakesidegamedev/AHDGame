@@ -29,7 +29,7 @@ import { checkIpFireAndForget } from "@/lib/ip/ipteoh";
 import { getCfFingerprint, isEmptyCfFingerprint } from "@/lib/utils/cfFingerprint";
 
 import { normalizeMaintenanceMode } from "@/lib/maintenanceStatus";
-import { verifyTurnstileToken } from "@/lib/turnstile";
+import { assertRegistrationVerificationAvailable, verifyTurnstileToken } from "@/lib/turnstile";
 import { isSingleplayer } from "@/lib/singleplayer";
 import { shouldGrantOwnerAdminOnRegister } from "@/lib/singleplayerOwnerAdmin";
 import { lakesideAccountFields } from "@/lib/auth/lakesideAccount";
@@ -73,6 +73,7 @@ function hashIp(ip: string): string | undefined {
 // Errors: 400, 403, 409, 429, 503
 export async function POST(request: Request) {
   try {
+    assertRegistrationVerificationAvailable();
     const db = await getDb();
     const clientIp = await getClientIp();
 

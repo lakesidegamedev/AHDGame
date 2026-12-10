@@ -11,6 +11,8 @@ export async function register() {
 
     await import("./sentry.server.config");
     const { logger } = await import("@/lib/observability/logger");
+    const { runStartupPreflight } = await import("@/lib/config/preflight");
+    runStartupPreflight();
 
     function logBootHeap(step: string, snapshot?: ReturnType<typeof memoryUsage>): void {
       if (!debugBootHeap) return;
