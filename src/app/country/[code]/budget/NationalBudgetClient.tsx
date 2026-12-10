@@ -11,7 +11,11 @@ import { explainSovereignRate } from "@/lib/budget/rules/sovereignRate";
 import { SovereignRatePanel } from "@/components/budget/treasury/SovereignRatePanel";
 import { Button, Skeleton, CardSkeleton, StatGridSkeleton, ListRowSkeleton } from "@/components/ui";
 import { type CountryId } from "@/lib/constants/countriesCore";
-import { isAnnualAppropriationCountry } from "@/lib/budget/rules/annualAppropriations";
+import {
+  ANNUAL_APPROPRIATION_REDUCTION_LABEL,
+  ANNUAL_APPROPRIATION_REDUCTION_LINE,
+  isAnnualAppropriationCountry,
+} from "@/lib/budget/rules/annualAppropriations";
 import { concentrationStatus } from "@/lib/nationalization/concentrationStatus";
 import type { TreasuryIdentity } from "@/lib/constants/treasuryIdentity";
 import { budgetUsdEquivalentFromRate } from "@/lib/currency/budgetUsdEquivalentFromRate";
@@ -443,11 +447,22 @@ export function NationalBudgetClient({
     areaLines.sort((a, b) => b.amount - a.amount);
   }
   const otherRemainderLaws = otherSplit?.remainderLaws ?? null;
+  const hasAppropriationReduction =
+    (budget.spending.byCategory[ANNUAL_APPROPRIATION_REDUCTION_LINE] ?? 0) < 0;
 
   const spendingLines: BreakdownLine[] = [
     ...Object.entries(budget.spending.byCategory)
       .filter(([key]) => key !== "tax")
       .map(([key, value]) => {
+        if (key === ANNUAL_APPROPRIATION_REDUCTION_LINE) {
+          return {
+            id: key,
+            label: ANNUAL_APPROPRIATION_REDUCTION_LABEL,
+            description: "Annual discretionary requests above the enacted limits.",
+            amount: value,
+            adjustment: true,
+          };
+        }
         const lineValue =
           key === "other" && otherSplit
             ? otherSplit.remainderTotal
@@ -714,7 +729,11 @@ export function NationalBudgetClient({
 
         <FiscalFlow
           revenue={revenueLines.map((r) => ({ label: r.label, value: r.amount }))}
-          spending={spendingLines.map((r) => ({ label: r.label, value: r.amount }))}
+          spending={
+            hasAppropriationReduction
+              ? [{ label: "Projected outlays", value: budget.spending.total }]
+              : spendingLines.map((r) => ({ label: r.label, value: r.amount }))
+          }
           revenueTotal={budget.revenue.total}
           spendingTotal={budget.spending.total}
           sym={moneyPrefix}

@@ -34,7 +34,7 @@ import { resetDepartmentAccountsCollection } from "@/lib/db/repositories/resetDe
 import { resetNationalTreasuriesCollection } from "@/lib/db/repositories/resetNationalTreasuries";
 import { resetDepartmentContinuityCollection } from "@/lib/db/repositories/resetDepartmentContinuity";
 import { loadEnactedAnnualBudgets } from "@/lib/budget/annualBudgetRecords";
-import { applyAnnualDepartmentAppropriation } from "@/lib/budget/rules/annualAppropriations";
+import { planAnnualDepartmentAppropriations } from "./rules/annualDepartmentAppropriations";
 
 export async function settleResetTreasuryCashTurn(input: {
   db: Db;
@@ -151,32 +151,11 @@ export async function settleResetTreasuryCashTurn(input: {
     const enforcement =
       input.enforceAnnualAppropriations ?? runtimeConfig.annualAppropriationsEnforcement();
     const limits = replaying ? [] : (enacted?.limits ?? []);
-    const byDepartment = new Map(
-      limits.map((limit) => [limit.departmentId, limit.discretionaryLimit])
+    const { demandByAccount: plannedDemand, annualReduction } = planAnnualDepartmentAppropriations(
+      roster,
+      currentPrograms,
+      limits
     );
-    const programsByAccount = new Map(
-      roster
-        .filter((account) => !account.externallySettled)
-        .map((account) => {
-          const fundingControls = Object.fromEntries(
-            Object.keys(account.familyAnnualDemand).map((familyId) => [
-              familyId,
-              activeDepartmentProgramFundingControl(account, familyId, currentPrograms),
-            ])
-          );
-          return [account._id, fundingControls] as const;
-        })
-    );
-    const plannedDemand = new Map<string, Record<string, number>>();
-    for (const account of roster) {
-      const limit = byDepartment.get(account.departmentId);
-      const controls = programsByAccount.get(account._id);
-      if (limit === undefined || !controls) continue;
-      plannedDemand.set(
-        account._id,
-        applyAnnualDepartmentAppropriation(account.familyAnnualDemand, controls, limit)
-      );
-    }
     const effectiveDemand = replaying
       ? new Map(Object.entries(opening.lastAppropriatedDemandByAccount ?? {}))
       : enforcement
@@ -249,7 +228,12 @@ export async function settleResetTreasuryCashTurn(input: {
           throw new Error("Invalid account identity");
         const authorityPaid = next.lastPaidByClaim![account._id];
         if (authorityPaid === undefined) throw new Error("V2 cash receipt omitted a department");
-        const fundingControls = programsByAccount.get(account._id);
+        const fundingControls = Object.fromEntries(
+          Object.keys(account.familyAnnualDemand).map((familyId) => [
+            familyId,
+            activeDepartmentProgramFundingControl(account, familyId, currentPrograms),
+          ])
+        );
         const activeFamilyIds = activeDepartmentProgramFamilyIds(account, currentPrograms);
         const result = settleLiveDepartmentTurn({
           account,

@@ -1,4 +1,5 @@
 import { annualBudgetsCollection } from "@/lib/db/repositories/annualBudgets";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import type { Db } from "mongodb";
 import type { Bill } from "@/lib/db/types/legislation";
 import {
@@ -57,13 +58,25 @@ export async function enactNationalAnnualBudget(
     !isAnnualAppropriationCountry(bill.countryId)
   )
     return;
+  const clock = await gameStateCollection(db).findOneAndUpdate(
+    { _id: "current" },
+    { $inc: { annualBudgetRevision: 1 } },
+    { projection: { resetWorldId: 1, processingTargetTurn: 1 }, returnDocument: "after" }
+  );
+  if (!clock?.resetWorldId) return;
   await annualBudgetsCollection(db).updateOne(
     {
       billId: bill._id,
       countryId: bill.countryId,
       fiscalYear: bill.budgetFiscalYear,
       status: "tabled",
+      worldId: clock.resetWorldId,
     },
-    { $set: { status: "enacted", effectiveFromTurn: turn + 1 } }
+    {
+      $set: {
+        status: "enacted",
+        effectiveFromTurn: Math.max(turn, clock.processingTargetTurn ?? turn) + 1,
+      },
+    }
   );
 }

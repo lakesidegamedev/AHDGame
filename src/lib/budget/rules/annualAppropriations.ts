@@ -15,6 +15,21 @@ export interface DepartmentAppropriation {
   discretionaryLimit: number;
 }
 
+export const ANNUAL_APPROPRIATION_REDUCTION_LINE = "unappropriatedDiscretionary";
+export const ANNUAL_APPROPRIATION_REDUCTION_LABEL = "Spending removed by annual limits";
+
+export function applyNationalAppropriationReduction(
+  byCategory: Record<string, number>,
+  annualReduction: number
+) {
+  if (annualReduction <= 0) return byCategory;
+  const primarySpending = Object.values(byCategory).reduce((total, amount) => total + amount, 0);
+  const reduction = Math.min(annualReduction, Math.max(0, primarySpending));
+  return reduction > 0
+    ? { ...byCategory, [ANNUAL_APPROPRIATION_REDUCTION_LINE]: -reduction }
+    : byCategory;
+}
+
 export function applyAnnualDepartmentAppropriation(
   annualDemand: Readonly<Record<string, number>>,
   fundingControls: Readonly<Record<string, LawFundingControl>>,

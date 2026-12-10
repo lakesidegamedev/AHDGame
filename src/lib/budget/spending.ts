@@ -49,6 +49,8 @@ import { regionalBudgetsCollection } from "@/lib/db/repositories/regionalBudgets
 import { annualFormulaGrantPool } from "./rules/formulaGrants";
 import { formulaGrants } from "@/lib/seeds/reference/formulaGrants";
 import { usesCaProvincialFinance } from "@/lib/countries/ca/rules/provincialServices";
+import { loadNationalAppropriationReduction } from "./nationalAppropriationForecast";
+import { applyNationalAppropriationReduction } from "./rules/annualAppropriations";
 
 // Re-exported so existing importers of `./spending` keep working.
 export { keepLatestActiveLawPerType } from "./keepLatestActiveLawPerType";
@@ -292,11 +294,11 @@ export async function calculateFederalSpending(
     (budget._id === COUNTRY_CONFIGS.UK.id
       ? COUNTRY_CONFIGS.UK.id
       : COUNTRY_CONFIGS.US.id)) as CountryId;
-  const { items, eraYear, commandEconomyEnabled, preset } = await calculateFederalLawAnnualCosts(
-    db,
-    budget,
-    hoistedEraContext
-  );
+  const [{ items, eraYear, commandEconomyEnabled, preset }, appropriationReduction] =
+    await Promise.all([
+      calculateFederalLawAnnualCosts(db, budget, hoistedEraContext),
+      loadNationalAppropriationReduction(db, budgetCountryId, budget.fiscalYear),
+    ]);
   const byCategory: Record<string, number> = {};
   let stateGrants = 0;
 
@@ -413,9 +415,12 @@ export async function calculateFederalSpending(
     // per-category scale, so they survive this rebuild from enacted laws. In
     // the 2027 world the pension and health lines first follow the age
     // structure (absent elsewhere, so a no-op).
-    byCategory: applyCategoryScale(
-      applyAgingCostScale(byCategory, budget.agingCostPressure),
-      budget.fiscalConsolidation?.categoryScale
+    byCategory: applyNationalAppropriationReduction(
+      applyCategoryScale(
+        applyAgingCostScale(byCategory, budget.agingCostPressure),
+        budget.fiscalConsolidation?.categoryScale
+      ),
+      appropriationReduction
     ),
     stateGrants,
     debtInterest,

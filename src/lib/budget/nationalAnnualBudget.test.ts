@@ -7,6 +7,12 @@ import { RESET_V2_SEED_REVISION } from "@/lib/resetVersions/rules";
 import type { Bill } from "@/lib/db/types/legislation";
 import type { AnnualAppropriationCountry } from "./rules/annualAppropriations";
 import { enactNationalAnnualBudget, findEnactedAnnualBudget } from "./annualBudgetRecords";
+import { loadNationalAppropriationReduction } from "./nationalAppropriationForecast";
+import { normalizeFederalSpending } from "./spending";
+import {
+  ANNUAL_APPROPRIATION_REDUCTION_LINE,
+  applyNationalAppropriationReduction,
+} from "./rules/annualAppropriations";
 import {
   readNationalAnnualBudget,
   resolveCanadianBudgetDefeat,
@@ -111,13 +117,33 @@ describe("annual Cabinet budget votes", () => {
       expect(bill).toMatchObject({ countryId, currentChamber: chamber, status });
       if (countryId === "US") expect(bill.floorLeadershipGate).toBe(true);
       expect(await findEnactedAnnualBudget(db, "world", countryId, 2027, 3)).toBeNull();
+      await memory
+        .collection("gameState")
+        .updateOne({ _id: "current" }, { $set: { processingTargetTurn: 4 } });
       await enactNationalAnnualBudget(db, bill, 3);
-      expect(await findEnactedAnnualBudget(db, "world", countryId, 2027, 3)).toBeNull();
-      expect(await findEnactedAnnualBudget(db, "world", countryId, 2028, 4)).toMatchObject({
+      expect(await findEnactedAnnualBudget(db, "world", countryId, 2027, 4)).toBeNull();
+      expect(await findEnactedAnnualBudget(db, "world", countryId, 2028, 5)).toMatchObject({
         limits,
         fiscalYear: 2027,
       });
-      expect(await findEnactedAnnualBudget(db, "other-world", countryId, 2027, 4)).toBeNull();
+      expect(await findEnactedAnnualBudget(db, "other-world", countryId, 2027, 5)).toBeNull();
+      await memory
+        .collection("gameState")
+        .updateOne({ _id: "current" }, { $set: { currentTurn: 5, processingTargetTurn: null } });
+      vi.stubEnv("AHD_ENFORCE_ANNUAL_APPROPRIATIONS", "true");
+      const reduction = await loadNationalAppropriationReduction(db, countryId, 2028);
+      expect(reduction).toBe(480);
+      const projection = normalizeFederalSpending({
+        byCategory: applyNationalAppropriationReduction({ health: 580 }, reduction),
+        stateGrants: 50,
+        debtInterest: 20,
+        total: 0,
+      });
+      expect(projection.byCategory).toMatchObject({
+        health: 580,
+        [ANNUAL_APPROPRIATION_REDUCTION_LINE]: -480,
+      });
+      expect(projection.total).toBe(170);
     }
   );
 
