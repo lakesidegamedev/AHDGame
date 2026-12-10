@@ -10,6 +10,7 @@ import { runNppSubhourTick } from "@/lib/turn/subhour/nppSubhourTick";
 import { updateCampaignFogOfWar } from "@/lib/campaigns/fogOfWar";
 import { processTurn, getGameState, initializeGameState } from "./turnSystem";
 import { shouldFireBackupTurn } from "./cron/backupFireGuard";
+import { checkBackupStatus } from "@/lib/ops/backupStatus";
 import { backupTurnSchedule, resolveTurnCronMinute, turnCronSchedule } from "./cron/turnCronMinute";
 import { getProcessingLockState, TURN_LOCK_STALE_MS } from "./turn/processingLock";
 import { recordTurnHeapDelta } from "@/lib/observability/heapWatchdog";
@@ -125,6 +126,7 @@ let cronJob: ReturnType<typeof cron.schedule> | null = null;
 let stockExchangeRefreshCron: ReturnType<typeof cron.schedule> | null = null;
 let fogOfWarCron: ReturnType<typeof cron.schedule> | null = null;
 let backupCron: ReturnType<typeof cron.schedule> | null = null;
+let backupStatusCron: ReturnType<typeof cron.schedule> | null = null;
 let stuckLockRecoveryCron: ReturnType<typeof cron.schedule> | null = null;
 let staleLockWatchdogCron: ReturnType<typeof cron.schedule> | null = null;
 let staleLockWatchdogRunning = false;
@@ -341,6 +343,20 @@ export async function initializeCronJobs(): Promise<boolean> {
       timezone: "UTC",
     }
   );
+
+  backupStatusCron?.stop();
+  if (
+    runtimeConfig.nodeEnv() === "production" &&
+    shouldStartHostedBackgroundServices(serverEnv())
+  ) {
+    backupStatusCron = cron.schedule(
+      "0 13 * * *",
+      () => {
+        void checkBackupStatus();
+      },
+      { timezone: "UTC" }
+    );
+  }
 
   // Backup turn half an hour after the turn (:30, or :00 with TURN_CRON_MINUTE=30);
   // only fires if the primary missed.
@@ -847,7 +863,7 @@ export async function initializeCronJobs(): Promise<boolean> {
   // hosted turn worker owns this schedule. The API endpoint remains available
   // for authenticated dry-runs and explicit operator applies.
   if (
-    process.env.NODE_ENV === "production" &&
+    runtimeConfig.nodeEnv() === "production" &&
     isCronWorkerProcess(serverEnv()) &&
     shouldStartHostedBackgroundServices(serverEnv()) &&
     // Sandboxes do not inherit the creator token or reconcile live supporters.
@@ -922,6 +938,8 @@ export async function restartCronWithSchedule(): Promise<boolean> {
     backupCron.stop();
     backupCron = null;
   }
+  backupStatusCron?.stop();
+  backupStatusCron = null;
   if (stuckLockRecoveryCron) {
     stuckLockRecoveryCron.stop();
     stuckLockRecoveryCron = null;
@@ -989,6 +1007,8 @@ export function stopCronJobs() {
     backupCron.stop();
     backupCron = null;
   }
+  backupStatusCron?.stop();
+  backupStatusCron = null;
   if (stuckLockRecoveryCron) {
     stuckLockRecoveryCron.stop();
     stuckLockRecoveryCron = null;
