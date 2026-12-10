@@ -4,17 +4,26 @@ export function shouldStartHostedBackgroundServices(
   return env.DISABLE_DEV_BACKGROUND !== "1" && env.SINGLEPLAYER !== "1";
 }
 
-/**
- * Should THIS process own the cron schedule?
- *
- * - unset: web owns cron. Default, so nothing changes until a worker exists.
- * - CRON_OWNER=worker: web starts no cron; scripts/turn-worker.ts owns it.
- *
- * Opt-out rather than opt-in: a missing variable must leave web running turns,
- * not leave the world with no turns at all.
- */
+/** Refuse an ambiguous production schedule. */
+export function assertCronOwner(env: Record<string, string | undefined>): void {
+  if (
+    env.NODE_ENV === "production" &&
+    shouldStartHostedBackgroundServices(env) &&
+    env.CRON_OWNER !== "web" &&
+    env.CRON_OWNER !== "worker" &&
+    env.CRON_OWNER !== "none"
+  ) {
+    throw new Error("Fatal configuration error: CRON_OWNER must be web, worker, or none");
+  }
+}
+
 export function shouldRunCronInWebProcess(env: Record<string, string | undefined>): boolean {
-  return shouldStartHostedBackgroundServices(env) && env.CRON_OWNER !== "worker";
+  assertCronOwner(env);
+  return (
+    shouldStartHostedBackgroundServices(env) &&
+    env.CRON_OWNER !== "worker" &&
+    env.CRON_OWNER !== "none"
+  );
 }
 
 /** Is this process the dedicated cron worker? Only `scripts/turn-worker.ts` sets it. */
