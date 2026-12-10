@@ -66,6 +66,15 @@ vi.mock("@/lib/mongodb", () => ({
   getDb: mockGetDb,
 }));
 
+const { mockAbandon, mockAlertOps } = vi.hoisted(() => ({
+  mockAbandon: vi.fn(),
+  mockAlertOps: vi.fn(),
+}));
+vi.mock("@/lib/db/repositories/gameState", () => ({
+  gameStateCollection: () => ({ updateOne: mockAbandon }),
+}));
+vi.mock("@/lib/observability/alertOps", () => ({ alertOps: mockAlertOps }));
+
 const mockSetSentryTag = vi.hoisted(() => vi.fn());
 
 // Mock @sentry/nextjs — withMonitor must forward to the wrapped fn so cron logic still runs.
@@ -120,6 +129,7 @@ describe("cron jobs", () => {
       incomplete: 0,
     });
     mockGetDb.mockResolvedValue({});
+    mockAbandon.mockResolvedValue({ modifiedCount: 1 });
     mockRunPatreonReconcile.mockResolvedValue({
       dryRun: false,
       counts: {
@@ -950,6 +960,40 @@ describe("cron jobs", () => {
       await findScheduledCallback(STUCK_LOCK_SWEEP_SCHEDULE)();
 
       expect(mockProcessTurn).toHaveBeenCalledTimes(1);
+      expect(mockAlertOps).toHaveBeenCalledTimes(1);
+    });
+
+    it("resumes an already abandoned lock without a second alert", async () => {
+      mockGetGameState.mockResolvedValue({
+        isActive: true,
+        isProcessing: true,
+        processingKind: "turn",
+        processingHeartbeatAt: STALE,
+        processingAbandonedAt: STALE,
+      });
+      armCron();
+      const { initializeCronJobs } = await import("./cron");
+      await initializeCronJobs();
+      await findScheduledCallback(STUCK_LOCK_SWEEP_SCHEDULE)();
+      expect(mockAbandon).not.toHaveBeenCalled();
+      expect(mockAlertOps).not.toHaveBeenCalled();
+      expect(mockProcessTurn).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not alert or resume if the lock changed", async () => {
+      mockGetGameState.mockResolvedValue({
+        isActive: true,
+        isProcessing: true,
+        processingKind: "turn",
+        processingHeartbeatAt: STALE,
+      });
+      mockAbandon.mockResolvedValue({ modifiedCount: 0 });
+      armCron();
+      const { initializeCronJobs } = await import("./cron");
+      await initializeCronJobs();
+      await findScheduledCallback(STUCK_LOCK_SWEEP_SCHEDULE)();
+      expect(mockAlertOps).not.toHaveBeenCalled();
+      expect(mockProcessTurn).not.toHaveBeenCalled();
     });
 
     it("leaves a healthy in-flight turn alone", async () => {

@@ -30,7 +30,12 @@ import { runAltScoring } from "@/lib/altDetection/run";
 import { runAltDigest } from "@/lib/altDetection/digest";
 import { runShareFillRecoveryPass } from "@/lib/corporations/commands/shareTrading/shareFillAudit";
 import { captureServerProductEvent } from "@/lib/analytics/captureServer";
-import { isCronWorkerProcess, shouldStartHostedBackgroundServices } from "@/lib/startupMode";
+import {
+  assertCronOwner,
+  isCronWorkerProcess,
+  shouldStartHostedBackgroundServices,
+} from "@/lib/startupMode";
+import { isTurnWorkerProcess } from "@/lib/turn/turnWorkerHandoff";
 import { PatreonReconcileLockBusyError, runPatreonReconcile } from "@/lib/patreon/reconcile";
 import { runtimeConfig } from "@/lib/config/runtime";
 import { servicesConfig } from "@/lib/config/services";
@@ -178,7 +183,17 @@ function getCronSchedule(fastMode?: boolean): string {
  * Initialize and start the cron job for turn processing
  * Runs at the top of every hour by default, or every 30 minutes if fastMode is enabled
  */
-export async function initializeCronJobs() {
+export async function initializeCronJobs(): Promise<boolean> {
+  assertCronOwner(process.env);
+  if (
+    process.env.NODE_ENV === "production" &&
+    (!shouldStartHostedBackgroundServices(process.env) ||
+      process.env.CRON_OWNER === "none" ||
+      (process.env.CRON_OWNER === "worker") !== isTurnWorkerProcess(process.env))
+  ) {
+    logger.warn("Cron", "This process does not own the cron schedule");
+    return false;
+  }
   nativePushCron?.stop();
   nativePushCron = null;
   if (runtimeConfig.nativePushEnabled() && !runtimeConfig.singleplayer()) {
@@ -429,6 +444,30 @@ export async function initializeCronJobs() {
         const lastTouchMs = lockState.lastTouch?.getTime();
         const lockAgeMs = lastTouchMs === undefined ? Infinity : Date.now() - lastTouchMs;
         if (lockAgeMs < STUCK_LOCK_SWEEP_MIN_AGE_MS) return;
+
+        if (currentState.processingAbandonedAt) {
+          const result = await runTurnWithHeapDiagnostics("stuckLockSweep");
+          logger.info("Cron", "Stuck-lock sweep result", { result });
+          return;
+        }
+        const abandoned = await gameStateCollection(await getDb()).updateOne(
+          {
+            _id: "current",
+            isProcessing: true,
+            processingKind: "turn",
+            processingHoldReason: null,
+            processingAbandonedAt: null,
+            processingHolderId: currentState.processingHolderId ?? null,
+            processingHeartbeatAt: currentState.processingHeartbeatAt ?? null,
+            updatedAt: currentState.updatedAt,
+          },
+          { $set: { processingAbandonedAt: new Date(), updatedAt: new Date() } }
+        );
+        if (abandoned.modifiedCount !== 1) return;
+        alertOps(new Error("Stuck turn lock taken over by sweep"), {
+          level: "fatal",
+          tags: { component: "stuck-lock-sweep" },
+        });
 
         logger.warn(
           "Cron",
@@ -874,6 +913,7 @@ export async function initializeCronJobs() {
     "Alt digest (new suspicious rings) will run daily at 13:00 UTC (flag-gated)."
   );
   logger.info("Cron", "Share-fill recovery sweep will run at :07/:22/:37/:52 UTC.");
+  return true;
 }
 
 /**
