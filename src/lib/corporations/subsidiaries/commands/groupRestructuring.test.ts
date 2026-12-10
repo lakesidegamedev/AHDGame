@@ -5,6 +5,7 @@ import { createInMemoryDb, type InMemoryDb } from "@/lib/test-utils/inMemoryDb";
 
 vi.mock("@/lib/db/sessionDb", () => ({
   withSessionDb: (db: unknown, work: (db: unknown) => unknown) => work(db),
+  runWithDbSession: (_db: unknown, work: (session: undefined) => unknown) => work(undefined),
   afterCommit: (_db: unknown, fn: () => unknown) => fn(),
 }));
 vi.mock("@/lib/corporations/mergerReview/gate", () => ({
@@ -30,6 +31,7 @@ vi.mock("@/lib/corporations/commands/acquisitions/referenceValuation", () => ({
 }));
 vi.mock("@/lib/corporations/cleanupShareMarketActivity", () => ({
   cleanupShareMarketActivityForCorporations: vi.fn(async () => undefined),
+  cleanupShareMarketActivityForCorporationTargets: vi.fn(async () => undefined),
 }));
 vi.mock("@/lib/corporations/exits/recordCorporationExit", () => ({
   recordCorporationExit: vi.fn(async () => undefined),
@@ -37,8 +39,9 @@ vi.mock("@/lib/corporations/exits/recordCorporationExit", () => ({
 vi.mock("@/lib/extraction/assumeExtractionContracts", () => ({
   assumeExtractionContracts: vi.fn(async () => undefined),
 }));
-vi.mock("@/lib/banking/corporateLoanAssumption", () => ({
-  assumeCorporateLoans: vi.fn(async () => undefined),
+vi.mock("@/lib/banking/corporateLoanAssumption", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/banking/corporateLoanAssumption")>()),
+  assumeCorporateLoans: vi.fn(async () => []),
 }));
 vi.mock("@/lib/nationalization/treasury", () => ({
   creditTreasuryProceedsPaired: vi.fn(
@@ -47,6 +50,19 @@ vi.mock("@/lib/nationalization/treasury", () => ({
 }));
 vi.mock("@/lib/financialTxLog/emit", () => ({
   emitTx: vi.fn(async () => undefined),
+  emitTxBulk: vi.fn(async () => undefined),
+  loadTxThresholds: vi.fn(async () => ({})),
+}));
+vi.mock("@/lib/corporations/settlementLock", () => ({
+  withCorporationSettlementLock: vi.fn(
+    async (
+      db: unknown,
+      _corpId: unknown,
+      _field: unknown,
+      _now: unknown,
+      run: (db: unknown) => Promise<unknown>
+    ) => run(db)
+  ),
 }));
 
 import { groupManagementView } from "@/lib/corporations/groups/management";
@@ -937,6 +953,297 @@ describe("subsidiary group restructuring & unformalized visibility", () => {
     expect(negRes.ok).toBe(false);
     if (!negRes.ok) {
       expect(negRes.error).toContain("negative cash");
+    }
+  });
+
+  it("transfers held bonds, shares, index funds, and IMF receivables on group merge instead of blocking", async () => {
+    const { referenceValuation } =
+      await import("@/lib/corporations/commands/acquisitions/referenceValuation");
+    const { cleanupShareMarketActivityForCorporationTargets } =
+      await import("@/lib/corporations/cleanupShareMarketActivity");
+    const mockVal = vi.mocked(referenceValuation);
+
+    const thirdCorpId = new ObjectId();
+    const sovIssuerId = new ObjectId();
+    const sovBondId = new ObjectId();
+    const fundId = new ObjectId();
+    const posFromId = new ObjectId();
+    const imfDebtorId = new ObjectId();
+
+    await memory.collection("corporations").insertMany([
+      {
+        _id: thirdCorpId,
+        name: "Third Corp",
+        countryId: "US",
+        type: "energy",
+        totalShares: 1000,
+        publicFloat: 400,
+        shareholders: [
+          { corporationId: parentId, shares: 100, avgCostPerShare: 10 },
+          { corporationId: jpmId, shares: 100, avgCostPerShare: 20 },
+        ],
+      },
+      {
+        _id: imfDebtorId,
+        name: "Distressed Corp",
+        countryId: "US",
+        type: "retail",
+        totalShares: 1000,
+        shareholders: [],
+        imfBailoutActive: true,
+        imfBailoutImfCorporationId: jpmId,
+      },
+    ]);
+    memory.seed("bonds", [
+      {
+        _id: sovBondId,
+        corporationId: sovIssuerId,
+        issuerType: "sovereign",
+        issuerName: "Japan",
+        currencyCode: "JPY",
+        faceValue: 1000,
+        totalIssued: 100_000_000,
+        matured: false,
+        publicFloat: 10_000,
+        holders: [{ corporationId: jpmId, units: 53_150, avgCostPerUnit: 1000 }],
+      },
+    ]);
+    memory.seed("indexFundPositions", [
+      {
+        _id: posFromId,
+        fundId,
+        holderKind: "corporation",
+        corporationId: jpmId,
+        units: 25,
+        legacyUnits: 0,
+        avgNavAnchor: 120,
+      },
+    ]);
+
+    // Simulate non-zero portfolioAnchor both at start AND at settlement (e.g. NPP treasury buying bonds mid-merge).
+    for (let i = 0; i < 4; i++) {
+      mockVal.mockResolvedValueOnce({
+        valuationAnchor: i % 2 === 0 ? 310_000_000 : 1_000_000_000,
+        liquidCapitalAnchor: i % 2 === 0 ? 1_100_000 : 300_000_000,
+        sectorNpvAnchor: 0,
+        portfolioAnchor: i % 2 === 0 ? 55_000_000 : 0,
+        bankEquityAnchor: 0,
+        debtAnchor: 0,
+        bankLoanDebtAnchor: 0,
+        minimumPriceAnchor: i % 2 === 0 ? 310_000_000 : 1_000_000_000,
+      });
+    }
+
+    const start = await startGroupMerge(db, {
+      parent: await loadCorp(parentId),
+      fromCorpId: jpmId.toString(),
+      toCorpId: parentId.toString(),
+      dealMode: "cash",
+      actor: { userId: userId.toString() },
+      turn: 482,
+      now,
+    });
+    expect(start.ok).toBe(true);
+    if (!start.ok) return;
+
+    const settled = await settleDueGroupTransitions(
+      db,
+      [await loadCorp(parentId)],
+      start.endsTurn,
+      now
+    );
+    expect(settled.mergesCompleted).toBe(1);
+    expect(settled.aborted).toBe(0);
+
+    // Held sovereign bond moved to parent.
+    const bondAfter = (await memory.collection("bonds").findOne({ _id: sovBondId })) as {
+      holders: Array<{ corporationId?: ObjectId; units: number }>;
+    };
+    expect(bondAfter.holders).toEqual([
+      expect.objectContaining({ corporationId: parentId, units: 53_150 }),
+    ]);
+
+    // Held shares in thirdCorp merged into parent with weighted avgCostPerShare = 15.
+    const thirdAfter = await loadCorp(thirdCorpId);
+    expect(thirdAfter.shareholders).toEqual([
+      expect.objectContaining({ corporationId: parentId, shares: 200, avgCostPerShare: 15 }),
+    ]);
+
+    // Index fund position reassigned to parent.
+    const fundAfter = (await memory
+      .collection("indexFundPositions")
+      .findOne({ _id: posFromId })) as { corporationId: ObjectId; units: number };
+    expect(fundAfter.corporationId.equals(parentId)).toBe(true);
+    expect(fundAfter.units).toBe(25);
+
+    // IMF receivable lender reassigned to parent.
+    const debtorAfter = await loadCorp(imfDebtorId);
+    expect(debtorAfter.imfBailoutImfCorporationId?.equals(parentId)).toBe(true);
+
+    // Target share-market activity cleaned up before shell deletion.
+    expect(cleanupShareMarketActivityForCorporationTargets).toHaveBeenCalledWith(
+      db,
+      [jpmId],
+      now,
+      expect.any(Boolean)
+    );
+  });
+
+  it("rolls subsidiary bond payoff into parent upfront merger cost and retires bonds on start", async () => {
+    const bondId1 = new ObjectId();
+    const bondId2 = new ObjectId();
+    const holderCharId = new ObjectId();
+    memory.seed("characters", [
+      { _id: holderCharId, name: "Bond Investor", countryId: "US", cashOnHand: 0 },
+    ]);
+    memory.seed("bonds", [
+      {
+        _id: bondId1,
+        corporationId: jpmId,
+        issuerType: "corporation",
+        currencyCode: "USD",
+        faceValue: 1000,
+        totalIssued: 43_000,
+        couponRate: 5,
+        matured: false,
+        publicFloat: 0,
+        holders: [{ characterId: holderCharId, units: 43 }],
+      },
+      {
+        _id: bondId2,
+        corporationId: jpmId,
+        issuerType: "corporation",
+        currencyCode: "USD",
+        faceValue: 1000,
+        totalIssued: 38_000,
+        couponRate: 5,
+        matured: false,
+        publicFloat: 0,
+        holders: [{ characterId: holderCharId, units: 38 }],
+      },
+    ]);
+
+    const parentBefore = await loadCorp(parentId);
+    const start = await startGroupMerge(db, {
+      parent: parentBefore,
+      fromCorpId: jpmId.toString(),
+      toCorpId: parentId.toString(),
+      dealMode: "cash",
+      actor: { userId: userId.toString() },
+      turn: 482,
+      now,
+    });
+    expect(start.ok).toBe(true);
+    if (!start.ok) return;
+    expect(start.bondsMatured).toBe(2);
+    expect(start.bondPayoffAnchor).toBe(81_000);
+
+    // Bonds are retired and holder received exact face value ($81,000).
+    const remainingOpen = await memory
+      .collection("bonds")
+      .countDocuments({ corporationId: jpmId, matured: false });
+    expect(remainingOpen).toBe(0);
+    const holderAfter = (await memory.collection("characters").findOne({ _id: holderCharId })) as {
+      cashOnHand?: number;
+      currencyBalances?: { personal?: { USD?: number } };
+    };
+    expect((holderAfter.currencyBalances?.personal?.USD ?? 0) + (holderAfter.cashOnHand ?? 0)).toBe(
+      81_000
+    );
+
+    // Parent paid exact integration fee (2.5M + 5% * 310M = 18M) + bond payoff (81k).
+    const parentAfter = await loadCorp(parentId);
+    expect(parentBefore.liquidCapital - parentAfter.liquidCapital).toBe(18_000_000 + 81_000);
+  });
+
+  it("blocks upfront on IMF-managed bonds, circular ownership loops, and cross-currency bank loans", async () => {
+    const imfBondId = new ObjectId();
+    await memory
+      .collection("corporations")
+      .updateOne({ _id: jpmId }, { $set: { imfBailoutActive: true } });
+    memory.seed("bonds", [
+      {
+        _id: imfBondId,
+        corporationId: jpmId,
+        issuerType: "corporation",
+        currencyCode: "USD",
+        faceValue: 1000,
+        totalIssued: 50_000,
+        matured: false,
+        publicFloat: 0,
+        holders: [],
+      },
+    ]);
+
+    const imfBondRes = await startGroupMerge(db, {
+      parent: await loadCorp(parentId),
+      fromCorpId: jpmId.toString(),
+      toCorpId: parentId.toString(),
+      dealMode: "cash",
+      actor: { userId: userId.toString() },
+      turn: 482,
+      now,
+    });
+    expect(imfBondRes.ok).toBe(false);
+    if (!imfBondRes.ok) {
+      expect(imfBondRes.error).toContain("IMF restructuring");
+    }
+
+    // Clear IMF bailout and bonds, then test cross-currency ordinary bank loan upfront block.
+    await memory
+      .collection("corporations")
+      .updateOne({ _id: jpmId }, { $set: { imfBailoutActive: false } });
+    await memory.collection("bonds").deleteMany({});
+    memory.seed("bankLoans", [
+      {
+        _id: new ObjectId(),
+        borrowerType: "corporation",
+        borrowerId: jpmId,
+        currency: "JPY",
+        status: "current",
+        outstanding: 10_000_000,
+      },
+    ]);
+    const loanRes = await startGroupMerge(db, {
+      parent: await loadCorp(parentId),
+      fromCorpId: jpmId.toString(),
+      toCorpId: parentId.toString(),
+      dealMode: "cash",
+      actor: { userId: userId.toString() },
+      turn: 482,
+      now,
+    });
+    expect(loanRes.ok).toBe(false);
+    if (!loanRes.ok) {
+      expect(loanRes.error).toContain("JPY");
+    }
+
+    // Clear bank loans, then test circular ownership loop when merging two siblings holding parent shares.
+    await memory.collection("bankLoans").deleteMany({});
+    await memory.collection("corporations").updateOne(
+      { _id: parentId },
+      {
+        $set: {
+          shareholders: [
+            { characterId: ceoId, shares: 450 },
+            { corporationId: jpmId, shares: 300 },
+            { corporationId: bofaId, shares: 250 },
+          ],
+        },
+      }
+    );
+    const cycleRes = await startGroupMerge(db, {
+      parent: await loadCorp(parentId),
+      fromCorpId: jpmId.toString(),
+      toCorpId: bofaId.toString(),
+      dealMode: "cash",
+      actor: { userId: userId.toString() },
+      turn: 482,
+      now,
+    });
+    expect(cycleRes.ok).toBe(false);
+    if (!cycleRes.ok) {
+      expect(cycleRes.error).toContain("circular ownership loop");
     }
   });
 });
