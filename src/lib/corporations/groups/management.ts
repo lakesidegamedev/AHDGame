@@ -1,6 +1,6 @@
 import { groupCapabilities } from "./rules/capabilities";
 import { COMMODITY_LABELS, COMMODITY_UNITS, type CommodityType } from "@/lib/constants/commodities";
-import { loadGroupBondDebt } from "./financialComparison";
+import { loadGroupBondSummaries } from "./financialComparison";
 import { clampGroupDiscount } from "./rules/discounts";
 import { estimateGroupSupply } from "./rules/forecast";
 import { groupOperator } from "./operator";
@@ -128,6 +128,8 @@ export async function loadGroupManagement(
             totalShares: 1,
             superShareMultiplier: 1,
             subsidiaryFormalizedAtTurn: 1,
+            imfFacilityPrincipalOutstanding: 1,
+            imfBailoutActive: 1,
           },
         }
       )
@@ -185,53 +187,54 @@ export async function groupManagementView(
       (c) => ctx.parent || (!requireCeo(c, actor) && c.ceoType !== "npp" && !c.countryOwnerId)
     )
     .map((c) => c._id);
-  const [history, debtByCorp, memberSectors, fxRates, pendingSubsidiarySales] = await Promise.all([
-    privateIds.length
-      ? corporationHistoryCollection(db)
-          .find(
-            {
-              corporationId: { $in: privateIds },
-              turn: { $gte: Math.max(0, ctx.turn - 48), $lte: ctx.turn },
-            },
-            {
-              projection: {
-                corporationId: 1,
-                turn: 1,
-                revenue: 1,
-                totalCosts: 1,
-                income: 1,
-                liquidCapital: 1,
-                currencyCode: 1,
-                fxRateAtWrite: 1,
+  const [history, bondSummariesByCorp, memberSectors, fxRates, pendingSubsidiarySales] =
+    await Promise.all([
+      privateIds.length
+        ? corporationHistoryCollection(db)
+            .find(
+              {
+                corporationId: { $in: privateIds },
+                turn: { $gte: Math.max(0, ctx.turn - 48), $lte: ctx.turn },
               },
-            }
-          )
-          .sort({ turn: -1 })
-          .limit(privateIds.length * 49)
-          .toArray()
-      : [],
-    loadGroupBondDebt(db, privateIds),
-    corporateSectorsCollection(db)
-      .find(
-        { corporationId: { $in: ctx.corps.map((c) => c._id) } },
-        {
-          projection: {
-            _id: 1,
-            corporationId: 1,
-            sectorType: 1,
-            stateId: 1,
-            countryId: 1,
-            displayName: 1,
-            revenue: 1,
-            capacity: 1,
-            mothballed: 1,
-          },
-        }
-      )
-      .toArray(),
-    loadValuationFxRates(db),
-    ctx.parent ? listPendingSubsidiarySalesForParent(db, ctx.root._id, ctx.turn) : [],
-  ]);
+              {
+                projection: {
+                  corporationId: 1,
+                  turn: 1,
+                  revenue: 1,
+                  totalCosts: 1,
+                  income: 1,
+                  liquidCapital: 1,
+                  currencyCode: 1,
+                  fxRateAtWrite: 1,
+                },
+              }
+            )
+            .sort({ turn: -1 })
+            .limit(privateIds.length * 49)
+            .toArray()
+        : [],
+      loadGroupBondSummaries(db, privateIds),
+      corporateSectorsCollection(db)
+        .find(
+          { corporationId: { $in: ctx.corps.map((c) => c._id) } },
+          {
+            projection: {
+              _id: 1,
+              corporationId: 1,
+              sectorType: 1,
+              stateId: 1,
+              countryId: 1,
+              displayName: 1,
+              revenue: 1,
+              capacity: 1,
+              mothballed: 1,
+            },
+          }
+        )
+        .toArray(),
+      loadValuationFxRates(db),
+      ctx.parent ? listPendingSubsidiarySalesForParent(db, ctx.root._id, ctx.turn) : [],
+    ]);
   const sectorsByCorpId = new Map<string, CorporateSector[]>();
   for (const s of memberSectors) {
     const key = s.corporationId.toString();
@@ -361,6 +364,10 @@ export async function groupManagementView(
         : (c.totalShares ?? 0) > 0
           ? Math.min(100, (parentEquityShares / c.totalShares) * 100)
           : 0;
+      const bondSummary = bondSummariesByCorp.get(c._id.toString());
+      const imfDebtLocal = Math.max(0, c.imfFacilityPrincipalOutstanding ?? 0);
+      const imfDebtAnchor =
+        imfDebtLocal > 0 ? Math.round(corpLiquidCapitalToAnchor(imfDebtLocal, c, cFx)) : 0;
       return {
         id: c._id.toString(),
         pathId: String(c.sequentialId ?? c._id),
@@ -417,7 +424,15 @@ export async function groupManagementView(
           ),
           mothballed: s.mothballed === true,
         })),
-        currentDebtAnchor: privateAccess ? (debtByCorp.get(c._id.toString()) ?? null) : null,
+        currentDebtAnchor: privateAccess ? (bondSummary?.debtAnchor ?? null) : null,
+        outstandingBondCount: privateAccess ? (bondSummary?.bondCount ?? 0) : null,
+        bondPayoffAnchor: privateAccess
+          ? bondSummary?.netPayoffAnchor != null
+            ? Math.round(bondSummary.netPayoffAnchor)
+            : null
+          : null,
+        imfDebtAnchor: privateAccess ? imfDebtAnchor : null,
+        imfBailoutActive: c.imfBailoutActive === true,
         history: privateAccess ? (historyByCorp.get(c._id.toString()) ?? []) : null,
         operator: operator.operator,
         isRoot: c._id.equals(ctx.root._id),

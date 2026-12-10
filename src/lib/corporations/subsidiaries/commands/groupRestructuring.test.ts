@@ -839,4 +839,104 @@ describe("subsidiary group restructuring & unformalized visibility", () => {
       4
     );
   });
+
+  it("distinguishes outstanding bonds, IMF facilities, and negative cash when blocking a merge", async () => {
+    const { referenceValuation } =
+      await import("@/lib/corporations/commands/acquisitions/referenceValuation");
+    const mockVal = vi.mocked(referenceValuation);
+
+    mockVal.mockResolvedValueOnce({
+      valuationAnchor: 310_000_000,
+      liquidCapitalAnchor: 1_100_000,
+      sectorNpvAnchor: 0,
+      portfolioAnchor: 0,
+      bankEquityAnchor: 0,
+      debtAnchor: 5_000_000,
+      bankLoanDebtAnchor: 0,
+      minimumPriceAnchor: 305_000_000,
+    });
+    mockVal.mockResolvedValueOnce({
+      valuationAnchor: 1_000_000_000,
+      liquidCapitalAnchor: 300_000_000,
+      sectorNpvAnchor: 0,
+      portfolioAnchor: 0,
+      bankEquityAnchor: 0,
+      debtAnchor: 0,
+      bankLoanDebtAnchor: 0,
+      minimumPriceAnchor: 1_000_000_000,
+    });
+
+    const bondRes = await startGroupMerge(db, {
+      parent: await loadCorp(parentId),
+      fromCorpId: jpmId.toString(),
+      toCorpId: parentId.toString(),
+      dealMode: "cash",
+      actor: { userId: userId.toString() },
+      turn: 482,
+      now,
+    });
+    expect(bondRes.ok).toBe(false);
+    if (!bondRes.ok) {
+      expect(bondRes.error).toContain("outstanding bonds");
+      expect(bondRes.error).not.toContain("negative cash");
+    }
+
+    await memory
+      .collection("corporations")
+      .updateOne({ _id: jpmId }, { $set: { imfFacilityPrincipalOutstanding: 2_000_000 } });
+    mockVal.mockResolvedValueOnce({
+      valuationAnchor: 310_000_000,
+      liquidCapitalAnchor: 1_100_000,
+      sectorNpvAnchor: 0,
+      portfolioAnchor: 0,
+      bankEquityAnchor: 0,
+      debtAnchor: 2_000_000,
+      bankLoanDebtAnchor: 0,
+      minimumPriceAnchor: 308_000_000,
+    });
+    mockVal.mockResolvedValueOnce({
+      valuationAnchor: 1_000_000_000,
+      liquidCapitalAnchor: 300_000_000,
+      sectorNpvAnchor: 0,
+      portfolioAnchor: 0,
+      bankEquityAnchor: 0,
+      debtAnchor: 0,
+      bankLoanDebtAnchor: 0,
+      minimumPriceAnchor: 1_000_000_000,
+    });
+
+    const imfRes = await startGroupMerge(db, {
+      parent: await loadCorp(parentId),
+      fromCorpId: jpmId.toString(),
+      toCorpId: parentId.toString(),
+      dealMode: "cash",
+      actor: { userId: userId.toString() },
+      turn: 482,
+      now,
+    });
+    expect(imfRes.ok).toBe(false);
+    if (!imfRes.ok) {
+      expect(imfRes.error).toContain("IMF facility");
+    }
+
+    await memory
+      .collection("corporations")
+      .updateOne(
+        { _id: jpmId },
+        { $set: { imfFacilityPrincipalOutstanding: 0, liquidCapital: -50_000 } }
+      );
+    const negRes = await startGroupMerge(db, {
+      parent: await loadCorp(parentId),
+      fromCorpId: jpmId.toString(),
+      toCorpId: parentId.toString(),
+      dealMode: "cash",
+      actor: { userId: userId.toString() },
+      turn: 482,
+      now,
+    });
+    expect(negRes.ok).toBe(false);
+    if (!negRes.ok) {
+      expect(negRes.error).toContain("negative cash");
+    }
+  });
 });
