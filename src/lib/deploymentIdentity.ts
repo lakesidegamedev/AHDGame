@@ -1,20 +1,12 @@
+import { deploymentTagSlug } from "@/lib/config/deployment";
 import { serverEnv } from "@/lib/config/read";
 
-/**
- * Which deployment this process is — the one thing a database restore cannot
- * carry with it.
- *
- * Railway sets `RAILWAY_SERVICE_NAME` per service ("AHD Production", "AHD
- * Staging"). `RAILWAY_ENVIRONMENT_NAME` is "production" on every service in this
- * project, so it is only a fallback, and anything off Railway (a local `next
- * dev`, a script) is "local".
- */
+/** Deployment identity lives outside the database so a restore cannot change it. */
 export function deploymentServiceSlug(env: NodeJS.ProcessEnv = serverEnv()): string {
-  const slug = (env.RAILWAY_SERVICE_NAME ?? env.RAILWAY_ENVIRONMENT_NAME ?? "local")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-  return slug || "local";
+  return deploymentTagSlug(
+    env.AHD_SERVICE_NAME?.trim() ||
+      (env.RAILWAY_SERVICE_NAME ?? env.RAILWAY_ENVIRONMENT_NAME ?? "local")
+  );
 }
 
 /**

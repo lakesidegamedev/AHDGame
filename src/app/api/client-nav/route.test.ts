@@ -13,7 +13,7 @@ vi.mock("@/lib/auth", async (importOriginal) => ({
     .refreshSessionPreservingIssuedAt,
   getAuthUser: vi.fn(),
   getJwtSecret: vi.fn(() => new TextEncoder().encode("test-secret")),
-  getAuthCookieOptions: vi.fn(async () => ({
+  getSessionCookieOptions: vi.fn(async () => ({
     httpOnly: true,
     secure: false,
     sameSite: "lax",

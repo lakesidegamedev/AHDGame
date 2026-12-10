@@ -43,7 +43,7 @@ async function main() {
     NODE_ENV: "test",
     MONGODB_URI: uri,
     MONGODB_DB: target,
-    RAILWAY_SERVICE_NAME: "general-election-qualification",
+    AHD_SERVICE_NAME: "general-election-qualification",
   });
   globalThis.fetch = async () => {
     throw new Error("External fetch disabled in qualification");
