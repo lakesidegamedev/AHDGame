@@ -23,13 +23,19 @@ import type { DebtTrajectory } from "@/lib/budget/rules/sovereignDebtSustainabil
 import { explainSovereignRate } from "@/lib/budget/rules/sovereignRate";
 
 export {
+  CCC_THRESHOLD,
   DEBT_THRESHOLDS,
+  DEFAULT_SCAR_RATING,
+  DEFAULT_SCAR_THRESHOLD,
   EXTREME_DISTRESS_DEBT_TO_GDP,
   MAX_SOVEREIGN_RATE,
   calculateCreditRating,
   calculateInterestRate,
+  defaultScarTurnsRemaining,
   getDebtThreshold,
   getSovereignConfidencePremium,
+  isDefaultScarActive,
+  type SovereignDefaultScar,
 } from "@/lib/budget/rules/sovereignRate";
 
 export async function processAnnualDebt(
@@ -41,7 +47,9 @@ export async function processAnnualDebt(
    * the coupons the stock carries plus the marginal rate on unrepresented stock.
    * Omitted: legacy whole-stock pricing.
    */
-  couponBook?: SovereignCouponBook | null
+  couponBook?: SovereignCouponBook | null,
+  /** Turn being priced. Enables the post-default rating/rate scar. */
+  currentTurn?: number | null
 ): Promise<{
   newPrincipal: number;
   interestPayment: number;
@@ -82,6 +90,11 @@ export async function processAnnualDebt(
     investorConfidence: federalBudget.investorConfidence,
     imfBailoutActive: federalBudget.imfSovereignBailoutActive,
     sovereignRiskAnchor: federalBudget.sovereignRiskAnchor,
+    // A repudiation writes the principal off, so the debt/GDP ladder answers
+    // "AAA" on the next close. The scar keeps the default on the rating board
+    // (and in the price) for DEFAULT_SCAR_DURATION turns.
+    lastDefaultTurn: federalBudget.lastDefaultTurn ?? null,
+    currentTurn: currentTurn ?? null,
   });
   const creditRating = rate.ladderRating;
   const interestRate = rate.effectiveRate;

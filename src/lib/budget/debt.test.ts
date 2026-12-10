@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   getDebtThreshold,
   calculateCreditRating,
+  defaultScarTurnsRemaining,
+  isDefaultScarActive,
   calculateInterestRate,
   processAnnualDebt,
   triggerDebtCeilingCrisis,
@@ -9,6 +11,7 @@ import {
   checkDebtCeilingCrisis,
   incrementCrisisTurns,
 } from "./debt";
+import { explainSovereignRate } from "./rules/sovereignRate";
 
 describe("debt module", () => {
   describe("getDebtThreshold", () => {
@@ -505,5 +508,69 @@ describe("debt module", () => {
         expect(result).toBe(0);
       });
     });
+  });
+});
+
+
+describe("post-default scar", () => {
+  const scar = (lastDefaultTurn: number | null, currentTurn: number) => ({
+    lastDefaultTurn,
+    currentTurn,
+  });
+
+  it("counts the scar window down from the default turn", () => {
+    expect(defaultScarTurnsRemaining(scar(388, 388))).toBe(100);
+    expect(defaultScarTurnsRemaining(scar(388, 438))).toBe(50);
+    expect(defaultScarTurnsRemaining(scar(388, 488))).toBe(0);
+    expect(defaultScarTurnsRemaining(scar(388, 553))).toBe(0);
+  });
+
+  it("does nothing without a recorded default", () => {
+    expect(defaultScarTurnsRemaining(undefined)).toBe(0);
+    expect(defaultScarTurnsRemaining(scar(null, 500))).toBe(0);
+    expect(isDefaultScarActive(scar(null, 500))).toBe(false);
+    expect(isDefaultScarActive(undefined)).toBe(false);
+  });
+
+  it("holds a debt-free sovereign at CCC instead of snapping back to AAA", () => {
+    // The defect: repudiation zeroes the principal, so the ladder reads AAA.
+    expect(getDebtThreshold(0).rating).toBe("AAA");
+    expect(getDebtThreshold(0, undefined, scar(388, 400)).rating).toBe("CCC");
+    expect(calculateCreditRating(0, undefined, scar(388, 400))).toBe("CCC");
+  });
+
+  it("prices the scar too, so the board and the rate agree", () => {
+    expect(getDebtThreshold(0).interestRate).toBeCloseTo(0.02, 10);
+    expect(getDebtThreshold(0, undefined, scar(388, 400)).interestRate).toBeCloseTo(0.14, 10);
+  });
+
+  it("releases the sovereign once the window closes", () => {
+    expect(getDebtThreshold(0, undefined, scar(388, 488)).rating).toBe("AAA");
+    expect(getDebtThreshold(0, undefined, scar(388, 488)).interestRate).toBeCloseTo(0.02, 10);
+  });
+
+  it("leaves the ladder alone for countries that never defaulted", () => {
+    expect(getDebtThreshold(2.6, undefined, scar(null, 400)).rating).toBe("CCC");
+    expect(getDebtThreshold(0.7, undefined, scar(null, 400)).rating).toBe("AA");
+  });
+
+  it("surfaces the scar in the rate explanation", () => {
+    const base = {
+      debtToGdpRatio: 0,
+      primaryBalanceToGdp: 0.01,
+      realGrowthPct: 2,
+      inflationPct: 2,
+      investorConfidence: 1,
+      imfBailoutActive: false,
+    };
+    const scarred = explainSovereignRate({ ...base, lastDefaultTurn: 388, currentTurn: 400 });
+    expect(scarred.defaultScarActive).toBe(true);
+    expect(scarred.ladderRating).toBe("CCC");
+    expect(scarred.effectiveRate).toBeGreaterThanOrEqual(0.14);
+
+    const clean = explainSovereignRate({ ...base, lastDefaultTurn: null, currentTurn: 400 });
+    expect(clean.defaultScarActive).toBe(false);
+    expect(clean.ladderRating).toBe("AAA");
+    expect(clean.effectiveRate).toBeLessThan(0.14);
   });
 });
