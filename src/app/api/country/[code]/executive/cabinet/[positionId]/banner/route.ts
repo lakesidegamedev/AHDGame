@@ -1,3 +1,4 @@
+import { assertLocalUploadsAllowed } from "@/lib/config/localUploads";
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { requireAuth } from "@/lib/api/requireAuth";
@@ -91,6 +92,7 @@ export async function POST(request: Request, { params }: RouteParams) {
         Buffer.from(await file.arrayBuffer())
       );
     } else {
+      assertLocalUploadsAllowed();
       const fs = await import("fs/promises");
       const path = await import("path");
 

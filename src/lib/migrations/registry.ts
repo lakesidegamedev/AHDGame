@@ -1,3 +1,4 @@
+import { migration as primarySnapshotRetentionIndex } from "./entries/2026-12-10-primary-snapshot-retention-index";
 import { migration as removeTurnLogTtl } from "./entries/2026-12-08-remove-turn-log-ttl";
 import { migration as cabinetDirectivesIndex } from "./entries/2026-12-01-cabinet-directives-index";
 import { migration as fundedPricePaceDecouple } from "./entries/2026-12-01-funded-price-pace-decouple";
@@ -445,6 +446,7 @@ export const MIGRATIONS: Migration[] = [
   wartimeCrisisDescription,
   crisisFadeDescriptions,
   fundedPricePaceDecouple,
+  primarySnapshotRetentionIndex,
 ];
 
 // D13 rollback drill - registered but deliberately OUTSIDE the normal chain.

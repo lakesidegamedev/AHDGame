@@ -42,7 +42,7 @@ describe("loadFirstDays", () => {
 
   beforeEach(() => {
     db = createMockDb();
-    db.collection("actionLogs").countDocuments.mockResolvedValue(1);
+    db.collection("actionLogs").aggregate.mockReturnValue({ toArray: async () => [{ count: 1 }] });
     db.collection("electionCandidates").countDocuments.mockImplementation(
       async (filter: Record<string, unknown>) => ("characterId" in filter ? 0 : 4)
     );
@@ -117,14 +117,14 @@ describe("loadFirstDays", () => {
   });
 
   it("is hidden once every goal is done", async () => {
-    db.collection("actionLogs").countDocuments.mockResolvedValue(3);
+    db.collection("actionLogs").aggregate.mockReturnValue({ toArray: async () => [{ count: 3 }] });
     db.collection("electionCandidates").countDocuments.mockResolvedValue(1);
     expect(await loadFirstDays(db as unknown as Db, character({ party: "4" }), NOW)).toBeNull();
   });
 
   it("reopens on request after the first days, including completed steps", async () => {
     const old = character({ createdAt: new Date(NOW.getTime() - 100 * H), party: "4" });
-    db.collection("actionLogs").countDocuments.mockResolvedValue(3);
+    db.collection("actionLogs").aggregate.mockReturnValue({ toArray: async () => [{ count: 3 }] });
     db.collection("electionCandidates").countDocuments.mockResolvedValue(1);
 
     const data = await loadFirstDays(db as unknown as Db, old, NOW, "requested");

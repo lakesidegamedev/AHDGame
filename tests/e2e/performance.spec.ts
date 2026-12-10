@@ -218,7 +218,7 @@ test.describe("Authenticated performance", () => {
 
     await page.goto("/login");
     await page.getByLabel(/email or username/i).fill(email);
-    await page.getByLabel(/password/i).fill(password);
+    await page.getByLabel("Password", { exact: true }).fill(password);
     await page.getByRole("button", { name: /sign in/i }).click();
     await expect(page).toHaveURL(/\/dashboard/, { timeout: 20_000 });
 

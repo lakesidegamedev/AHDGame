@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import { PRESERVED_ACTIVITY_LOG_TYPES } from "@/lib/admin/resetContract/rules/preservedFields";
-import { actionLogsCollection } from "@/lib/db/repositories/actionLogs";
+import { eraseActionHistory } from "@/lib/db/repositories/actionHistory";
 import { activityLogCollection } from "@/lib/db/repositories/activityLog";
 import { billsCollection } from "@/lib/db/repositories/bills";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
@@ -29,6 +29,7 @@ export const RUNTIME_WIPE_SPECIAL_CASES: ReadonlySet<string> = new Set([
   "electionCandidates",
   "npps",
   "actionLogs",
+  "actionLogArchives",
   "bills",
   "stateBills",
   "statePartyElections",
@@ -41,7 +42,7 @@ export async function clearCountedRuntimeCollections(db: Db) {
   const elections = await electionsCollection(db).deleteMany({});
   const candidates = await electionCandidatesCollection(db).deleteMany({});
   const npps = await nppsCollection(db).deleteMany({});
-  const logs = await actionLogsCollection(db).deleteMany({});
+  const logs = await eraseActionHistory(db, {});
   const bills = await billsCollection(db).deleteMany({});
   const stateBills = await stateBillsCollection(db).deleteMany({});
   const statePartyElections = await statePartyElectionsCollection(db).deleteMany({});

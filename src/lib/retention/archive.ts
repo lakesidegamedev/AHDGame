@@ -12,7 +12,7 @@ import { promisify } from "node:util";
 import type { Db, Document } from "mongodb";
 import type { RetentionCollection } from "./policy";
 import { EJSON } from "bson";
-import { uploadFile } from "@/lib/r2";
+import { uploadVerifiedArchive } from "@/lib/r2";
 
 const compress = promisify(gzip);
 const BATCH_SIZE = 5000;
@@ -29,21 +29,21 @@ export interface ArchiveResult {
 
 /**
  * Archive every document matching `filter` from `collection` to R2. Uploads
- * are verified by awaiting each PutObject (throws on failure), so the caller
- * can safely delete only after this resolves.
+ * are verified before invoking any callback that can delete source rows.
  */
 export async function archiveDocs(params: {
   db: Db;
   dbName: string;
   collection: RetentionCollection;
   filter: Document;
-  cutoff: number;
+  cutoff: number | Date;
   stamp: string;
   maxRows?: number;
   onArchivedBatch?: (snapshots: Document[]) => Promise<void>;
 }): Promise<ArchiveResult> {
   const { db, dbName, collection, filter, cutoff, stamp, maxRows } = params;
-  const prefix = `retention/${dbName}/${collection}/turn-lt-${cutoff}-${stamp}`;
+  const range = cutoff instanceof Date ? `date-lt-${cutoff.getTime()}` : `turn-lt-${cutoff}`;
+  const prefix = `retention/${dbName}/${collection}/${range}-${stamp}`;
 
   const col = db.collection(collection);
   const cursor =
@@ -61,9 +61,7 @@ export async function archiveDocs(params: {
     if (batch.length === 0) return;
     const gz = await compress(Buffer.from(batch.join("\n") + "\n", "utf8"));
     const key = `${prefix}-part-${String(part).padStart(4, "0")}.ndjson.gz`;
-    // uploadFile awaits the PutObject (throws on failure), so a resolved call
-    // means the part is safely in R2 before we ever delete the source rows.
-    await uploadFile(key, gz, "application/gzip");
+    await uploadVerifiedArchive(key, gz);
     keys.push(key);
     bytes += gz.length;
     part += 1;
@@ -84,11 +82,9 @@ export async function archiveDocs(params: {
     // Canonical Extended JSON preserves BSON types exactly (ObjectId, Date,
     // Decimal128, Long) so archived financial rows are losslessly recoverable.
     const line = EJSON.stringify(doc, { relaxed: false });
-    if (maxRows !== undefined) {
-      const rowBytes = Buffer.byteLength(line) + 1;
-      if (batchBytes + rowBytes > BOUNDED_PART_BYTES) await flush();
-      batchBytes += rowBytes;
-    }
+    const rowBytes = Buffer.byteLength(line) + 1;
+    if (batchBytes + rowBytes > BOUNDED_PART_BYTES) await flush();
+    batchBytes += rowBytes;
     batch.push(line);
     archivedCount += 1;
     if (batch.length >= BATCH_SIZE) await flush();

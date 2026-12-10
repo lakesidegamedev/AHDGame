@@ -6,7 +6,7 @@ import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import type { Document } from "mongodb";
-import { actionLogsCollection } from "@/lib/db/repositories/actionLogs";
+import { countActionHistory } from "@/lib/db/repositories/actionHistory";
 
 /**
  * The first-days panel: three goals a new character can act on immediately,
@@ -96,7 +96,8 @@ export async function loadFirstDays(
 
   const [clock, campaigns, candidacies, elections] = await Promise.all([
     getGameTime(),
-    actionLogsCollection<Document>(db).countDocuments(
+    countActionHistory(
+      db,
       { characterId: character._id, actionType: "campaign" },
       { limit: FIRST_DAYS_CAMPAIGN_GOAL }
     ),
