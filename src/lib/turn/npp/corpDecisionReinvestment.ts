@@ -45,6 +45,7 @@ import {
   NPP_GROWTH_MAX_STEP_OF_RUN,
   NPP_REINVEST_MAX_SECTORS_PER_TURN,
   NPP_REINVEST_MAINTENANCE_CASH_SHARE,
+  NPP_MAX_BUILD_UNITS_PER_ORDER,
 } from "@/lib/turn/npp/nppCorporationTuning";
 import { bucketKey } from "@/lib/market/marketBuckets";
 import {
@@ -52,11 +53,7 @@ import {
   unprotectedConstructionPropertyFilter,
 } from "@/lib/corporations/securedConstructionProperty";
 import { nppOperatingCapacityUnits } from "@/lib/turn/npp/rules/fundedSellThrough";
-import {
-  CAPACITY_BUILD_TURNS,
-  computeBuildCost,
-  MAX_BUILD_UNITS_PER_ORDER,
-} from "@/lib/constants/capacityEconomy";
+import { CAPACITY_BUILD_TURNS, computeBuildCost } from "@/lib/constants/capacityEconomy";
 import {
   fragileReinvestmentPriority,
   extractionGrowthHeadroom,
@@ -456,7 +453,7 @@ export function decideNppCapacityReinvestment({
               Math.min(
                 growthBudgetLocal / perUnitGrowthLocal,
                 growthCapUnits,
-                MAX_BUILD_UNITS_PER_ORDER
+                NPP_MAX_BUILD_UNITS_PER_ORDER
               )
             )
           : 0;
@@ -467,7 +464,7 @@ export function decideNppCapacityReinvestment({
               sectorProfitLocal: sectorEconomicToCorpLocal(sp.income, sector),
               operatingCapacityUnits: productionCapacity,
               perUnitBuildCostLocal: perUnitGrowthLocal,
-              stepCapUnits: Math.min(growthCapUnits, MAX_BUILD_UNITS_PER_ORDER),
+              stepCapUnits: Math.min(growthCapUnits, NPP_MAX_BUILD_UNITS_PER_ORDER),
               cashLocal,
               cashFloorLocal: effectiveCashFloor,
             })

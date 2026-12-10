@@ -218,9 +218,10 @@ export const ATTACK_BUILD_PRICE_PREMIUM = 1.15;
  * Largest single build order accepted, in capacity units. A sanity bound, not a
  * balance lever: it exists so a fat-fingered or hostile `units` value cannot
  * produce an absurd order or overflow downstream arithmetic. Affordability is
- * the real constraint.
+ * the real constraint. Sized so high-quantum sectors (250 units/facility, e.g.
+ * energy and extraction) can order up to 1,000,000 facilities in one shot.
  */
-export const MAX_BUILD_UNITS_PER_ORDER = 10_000_000;
+export const MAX_BUILD_UNITS_PER_ORDER = 250_000_000;
 
 // ─── Host-country price level ───────────────────────────────────────────────
 

@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import BuildCapacityDialog from "./BuildCapacityDialog";
 import type { PlantsData } from "../types";
 import { plantSizeUnits } from "@/lib/constants/facilityQuantum";
+import { MAX_BUILD_UNITS_PER_ORDER } from "@/lib/constants/capacityEconomy";
 import type { CorporationType } from "@/lib/constants/corporations";
 
 vi.mock("@/contexts/CurrencyContext", () => ({
@@ -599,6 +600,16 @@ describe("BuildCapacityDialog count control", () => {
     expect(screen.getByRole("button", { name: /^Build 0 /i })).toHaveProperty("disabled", true);
     expect(screen.getByText("Build total").nextElementSibling?.textContent).toBe("n/a");
     expect(screen.queryByTestId("build-cash-after")).toBeNull();
+  });
+
+  it("submits large energy orders within MAX_BUILD_UNITS_PER_ORDER without hitting a client/server mismatch", () => {
+    const energySize = plantSizeUnits("energy");
+    const { input, onSubmit } = renderDialog(vi.fn(), plants, "energy");
+    fireEvent.change(input, { target: { value: "50000" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Build 50,000 /i }));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveBeenCalledWith(50_000 * energySize, undefined);
+    expect(50_000 * energySize).toBeLessThanOrEqual(MAX_BUILD_UNITS_PER_ORDER);
   });
 
   it("cannot submit while the field is empty", () => {
