@@ -15,6 +15,7 @@
  */
 
 import { RESEARCH_TELEMETRY_RETENTION_TURNS } from "@/lib/telemetry/research/rules";
+import { retentionConfig } from "@/lib/config/retention";
 import { TX_TTL_TURNS } from "@/lib/db/types/financialTxLog";
 
 export enum RetentionMode {
@@ -24,9 +25,6 @@ export enum RetentionMode {
   ARCHIVE_DELETE_GUARD = "ARCHIVE_DELETE_GUARD",
   /** Archive old rows, then keep only ~1/K of them (thin the chart series). */
   DOWNSAMPLE = "DOWNSAMPLE",
-  /** Archive a copy to R2 but DELETE NOTHING (event-sourced; needs a stored
-   *  counter before old rows can be safely removed). */
-  ARCHIVE_ONLY_NO_DELETE = "ARCHIVE_ONLY_NO_DELETE",
 }
 
 export type GuardKind = "MAX_PER_GROUP" | "MIN_PER_GROUP";
@@ -35,8 +33,6 @@ interface RetentionPolicyOptions {
   collection: string;
   /** Field holding the turn number the row belongs to. */
   timeKey: string;
-  /** Turns of granular history to KEEP live. */
-  windowTurns: number;
   mode: RetentionMode;
   /** For *_GUARD modes: the row to protect per group. */
   guard?: { groupField: string; kind: GuardKind };
@@ -51,6 +47,9 @@ interface RetentionPolicyOptions {
   note?: string;
   batchLimit?: number;
 }
+
+type RetentionWindow =
+  { windowTurns: number; windowDays?: never } | { windowTurns?: never; windowDays: () => number };
 
 export const DEFAULT_KEEP_EVERY_K = 6;
 export const BOUNDED_RETENTION_ROWS_PER_PASS = 20_000;
@@ -176,18 +175,17 @@ const policies = [
     keepEveryK: DEFAULT_KEEP_EVERY_K,
     note: "Audit-redundant; PS balance lives on politicalParties.politicalStrength.",
   },
-  // ── Archive only — event-sourced, cannot delete yet ───────────────────────
   {
-    collection: "actionLogs",
-    timeKey: "turn",
-    windowTurns: 168,
-    mode: RetentionMode.ARCHIVE_ONLY_NO_DELETE,
-    note: "Achievements + abuse detection count cumulatively from this. Needs a stored counter before any delete.",
+    collection: "primarySnapshots",
+    timeKey: "recordedAt",
+    windowDays: retentionConfig.primarySnapshotDays,
+    mode: RetentionMode.ARCHIVE_DELETE,
+    batchLimit: BOUNDED_RETENTION_ROWS_PER_PASS,
+    note: "Archive historical primary charts beyond the live wall-clock window.",
   },
-  // NOTE: primarySnapshots keys on `recordedAt` (no `turn`) — deferred until a
-  //       date-based policy is added.
-] as const satisfies readonly RetentionPolicyOptions[];
+] as const satisfies readonly (RetentionPolicyOptions & RetentionWindow)[];
 
 export type RetentionCollection = (typeof policies)[number]["collection"];
-export type RetentionPolicy = RetentionPolicyOptions & { collection: RetentionCollection };
+export type RetentionPolicy = RetentionPolicyOptions &
+  RetentionWindow & { collection: RetentionCollection };
 export const RETENTION_POLICIES: readonly RetentionPolicy[] = policies;

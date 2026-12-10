@@ -4,7 +4,15 @@ import { ensureIndex } from "./helpers";
 export const WIRE_EVENTS_TTL_SECONDS = 48 * 60 * 60;
 export const WIRE_EVENTS_TTL_NAME = "timestamp_1";
 
+export const PRIMARY_SNAPSHOT_RETENTION_INDEX = {
+  collection: "primarySnapshots",
+  keys: { recordedAt: 1 } as const,
+  options: { name: "primarySnapshots_recordedAt" },
+};
+
 export async function seedRetentionIndexes(db: Db, log: (msg: string) => void) {
+  const { collection, keys, options } = PRIMARY_SNAPSHOT_RETENTION_INDEX;
+  await ensureIndex(db, collection, keys, options, log);
   await ensureIndex(
     db,
     "wireEvents",

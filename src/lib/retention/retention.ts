@@ -15,7 +15,7 @@ import { archivedDeletionFilter } from "./rules/archivedDeletionFilter";
 import type { Collection, Db, Document } from "mongodb";
 import type { GameIteration } from "@/lib/db/types/gameState";
 import { getDb } from "@/lib/mongodb";
-import { isR2Enabled } from "@/lib/r2";
+import { isR2ArchiveEnabled } from "@/lib/r2";
 import { loadTurnLengthMinutes } from "@/lib/financialTxLog/expiresAt";
 import { archiveDocs, ARCHIVE_DELETE_BATCH_SIZE } from "./archive";
 import { boundedHistoryFilter } from "./historyPruneFilter";
@@ -27,12 +27,14 @@ import {
 } from "./policy";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 
+const DAY_MS = 86_400_000;
 const CANDIDATE_COUNT_LIMIT_MS = 15_000;
 
 export interface CollectionResult {
   collection: string;
   mode: RetentionMode;
   cutoff: number;
+  cutoffUnit?: "epoch-ms";
   matchCount: number;
   guardProtectedCount: number;
   wouldArchive: number;
@@ -57,12 +59,12 @@ export interface RetentionSummary {
 /** Build the "older than the window" match filter for a policy. */
 function oldFilter(
   policy: RetentionPolicy,
-  cutoff: number,
+  cutoff: number | Date,
   now: number,
   msPerTurn: number
 ): Document {
   const base: Document = { [policy.timeKey]: { $lt: cutoff } };
-  if (!policy.createdAtFallback) return base;
+  if (!policy.createdAtFallback || policy.windowTurns === undefined) return base;
   const fallbackField = policy.createdAtFallback === true ? "createdAt" : policy.createdAtFallback;
   const cutoffDate = new Date(now - policy.windowTurns * msPerTurn);
   return {
@@ -87,8 +89,16 @@ async function guardIds(db: Db, policy: RetentionPolicy): Promise<unknown[]> {
     .aggregate(
       [
         { $match: { [policy.timeKey]: { $ne: null } } },
-        { $sort: { [policy.timeKey]: dir } },
-        { $group: { _id: `$${policy.guard.groupField}`, keepId: { $first: "$_id" } } },
+        { $project: { [policy.timeKey]: 1, [policy.guard.groupField]: 1 } },
+        {
+          $setWindowFields: {
+            partitionBy: `$${policy.guard.groupField}`,
+            sortBy: { [policy.timeKey]: dir },
+            output: { guardRank: { $rank: {} } },
+          },
+        },
+        { $match: { guardRank: 1 } },
+        { $project: { _id: 0, keepId: "$_id" } },
       ],
       { allowDiskUse: true }
     )
@@ -116,8 +126,6 @@ function deleteFilter(
         $and: [base, { $expr: { $ne: [{ $mod: [`$${policy.timeKey}`, k] }, cutoff % k] } }],
       };
     }
-    case RetentionMode.ARCHIVE_ONLY_NO_DELETE:
-      return { _id: { $exists: false } }; // matches nothing
   }
 }
 
@@ -143,7 +151,7 @@ export async function runRetention(
   } | null;
   const currentTurn = gs?.currentTurn ?? gs?.turn ?? 0;
   const msPerTurn = (await loadTurnLengthMinutes(db)) * 60_000;
-  const r2Enabled = isR2Enabled();
+  const r2Enabled = isR2ArchiveEnabled();
 
   const policies = RETENTION_POLICIES.filter(
     (p) => !opts.collections || opts.collections.includes(p.collection)
@@ -151,12 +159,16 @@ export async function runRetention(
 
   const results: CollectionResult[] = [];
   for (const policy of policies) {
-    const cutoff = currentTurn - policy.windowTurns;
+    const days = policy.windowDays?.();
+    const cutoff =
+      days === undefined ? currentTurn - (policy.windowTurns ?? 0) : now - days * DAY_MS;
+    const dateCutoff = days === undefined ? undefined : new Date(cutoff);
     const { batchLimit } = policy;
     const res: CollectionResult = {
       collection: policy.collection,
       mode: policy.mode,
       cutoff,
+      ...(dateCutoff ? { cutoffUnit: "epoch-ms" as const } : {}),
       matchCount: 0,
       guardProtectedCount: 0,
       wouldArchive: 0,
@@ -172,11 +184,12 @@ export async function runRetention(
       }
 
       const col = db.collection(policy.collection);
-      const base = batchLimit
-        ? await boundedHistoryFilter(db, policy.collection, cutoff, now, {
-            iteration: gs?.iteration,
-          })
-        : oldFilter(policy, cutoff, now, msPerTurn);
+      const base =
+        batchLimit && !dateCutoff
+          ? await boundedHistoryFilter(db, policy.collection, cutoff, now, {
+              iteration: gs?.iteration,
+            })
+          : oldFilter(policy, dateCutoff ?? cutoff, now, msPerTurn);
       const matchCount = batchLimit
         ? await countBoundedCandidates(col, base, batchLimit)
         : await col.countDocuments(base);
@@ -185,19 +198,11 @@ export async function runRetention(
       const guards = policy.guard ? await guardIds(db, policy) : [];
       const del = deleteFilter(policy, base, cutoff, guards);
       const wouldDelete =
-        policy.mode === RetentionMode.ARCHIVE_DELETE
-          ? matchCount
-          : policy.mode === RetentionMode.ARCHIVE_ONLY_NO_DELETE
-            ? 0
-            : await col.countDocuments(del);
+        policy.mode === RetentionMode.ARCHIVE_DELETE ? matchCount : await col.countDocuments(del);
 
       // For downsample we archive the FULL old window (full granular preserved);
       // otherwise the archived set is exactly the deleted set.
-      const wouldArchive =
-        policy.mode === RetentionMode.DOWNSAMPLE ||
-        policy.mode === RetentionMode.ARCHIVE_ONLY_NO_DELETE
-          ? matchCount
-          : wouldDelete;
+      const wouldArchive = policy.mode === RetentionMode.DOWNSAMPLE ? matchCount : wouldDelete;
 
       res.wouldDelete = wouldDelete;
       res.wouldArchive = wouldArchive;
@@ -210,17 +215,14 @@ export async function runRetention(
       }
 
       if (!r2Enabled) {
-        res.error = "R2 not configured. Refusing to delete without an archive";
+        res.error =
+          "Private R2 retention bucket or credentials missing. Refusing to delete without an archive";
         results.push(res);
         continue;
       }
 
-      const stamp = `${new Date(now).toISOString().replace(/[:.]/g, "-")}-${randomUUID()}`;
-      const archiveSet =
-        policy.mode === RetentionMode.DOWNSAMPLE ||
-        policy.mode === RetentionMode.ARCHIVE_ONLY_NO_DELETE
-          ? base
-          : del;
+      const stamp = `${new Date(now).toISOString().replaceAll(":", "-").replaceAll(".", "-")}-${randomUUID()}`;
+      const archiveSet = policy.mode === RetentionMode.DOWNSAMPLE ? base : del;
       let deletedCount = 0;
       const removeArchived = async (snapshots: Document[]) => {
         const currentGuards = policy.guard ? await guardIds(db, policy) : [];
@@ -251,22 +253,18 @@ export async function runRetention(
         dbName: db.databaseName,
         collection: policy.collection,
         filter: archiveSet,
-        cutoff,
+        cutoff: dateCutoff ?? cutoff,
         stamp,
         ...(batchLimit ? { maxRows: batchLimit } : {}),
-        ...(policy.mode !== RetentionMode.ARCHIVE_ONLY_NO_DELETE
-          ? { onArchivedBatch: removeArchived }
-          : {}),
+        onArchivedBatch: removeArchived,
       });
       res.archivedCount = archived.archivedCount;
       res.archiveKeys = archived.keys;
 
-      if (policy.mode !== RetentionMode.ARCHIVE_ONLY_NO_DELETE) {
-        res.deletedCount = deletedCount;
-        if (opts.compact && !batchLimit) {
-          await db.command({ compact: policy.collection }).catch(() => {});
-          res.compacted = true;
-        }
+      res.deletedCount = deletedCount;
+      if (opts.compact && !batchLimit) {
+        await db.command({ compact: policy.collection }).catch(() => {});
+        res.compacted = true;
       }
     } catch (err) {
       res.error = err instanceof Error ? err.message : String(err);

@@ -7,18 +7,32 @@
 import {
   S3Client,
   PutObjectCommand,
+  HeadObjectCommand,
   DeleteObjectCommand,
   ListObjectsV2Command,
 } from "@aws-sdk/client-s3";
+import { retentionConfig } from "@/lib/config/retention";
 import { servicesConfig } from "@/lib/config/services";
 
-export function isR2Enabled(): boolean {
-  return !!(
+function hasCredentials(): boolean {
+  return Boolean(
     servicesConfig.r2AccountId() &&
     servicesConfig.r2AccessKeyId() &&
-    servicesConfig.r2SecretAccessKey() &&
-    servicesConfig.r2BucketName()
+    servicesConfig.r2SecretAccessKey()
   );
+}
+
+export function isR2Enabled(): boolean {
+  return hasCredentials() && Boolean(servicesConfig.r2BucketName());
+}
+
+function getArchiveBucket(): string | undefined {
+  const bucket = retentionConfig.archiveBucket();
+  return bucket && bucket !== servicesConfig.r2BucketName()?.trim() ? bucket : undefined;
+}
+
+export function isR2ArchiveEnabled(): boolean {
+  return hasCredentials() && Boolean(getArchiveBucket());
 }
 
 function getClient(): S3Client {
@@ -61,6 +75,30 @@ export async function uploadFile(
     })
   );
   return getPublicUrl(key);
+}
+
+/** Confirm the stored single-part archive matches its acknowledged upload. */
+export async function uploadVerifiedArchive(key: string, buffer: Buffer): Promise<void> {
+  const Bucket = getArchiveBucket();
+  if (!Bucket) throw new Error("A dedicated private R2 retention bucket is required");
+  const client = getClient();
+  try {
+    const uploaded = await client.send(
+      new PutObjectCommand({
+        Bucket,
+        Key: key,
+        Body: buffer,
+        ContentType: "application/gzip",
+        ContentLength: buffer.length,
+      })
+    );
+    const stored = await client.send(new HeadObjectCommand({ Bucket, Key: key }));
+    if (!uploaded.ETag || stored.ETag !== uploaded.ETag || stored.ContentLength !== buffer.length) {
+      throw new Error(`R2 archive verification failed for ${key}`);
+    }
+  } finally {
+    client.destroy();
+  }
 }
 
 /** Delete every object whose key starts with `prefix`. */

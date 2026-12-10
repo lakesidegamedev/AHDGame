@@ -22,7 +22,7 @@ import { tryFastStaleLockTakeover } from "@/lib/turn/turnLockHolder";
 import { deploymentServiceSlug } from "@/lib/deploymentIdentity";
 import { sweepPlayerRandomEventsRealtime } from "@/lib/events/pree/driver";
 import { persistApiAbuseScan } from "@/lib/api/abuseDetection";
-import { runRetention } from "@/lib/retention/retention";
+import { runDailyRetention } from "@/lib/retention/dailyRetention";
 import { pruneMoneyJournals } from "@/lib/retention/moneyJournalPrune";
 import { pruneProducerReceipts } from "@/lib/retention/producerReceiptPrune";
 import { runAltScoring } from "@/lib/altDetection/run";
@@ -633,35 +633,10 @@ export async function initializeCronJobs() {
   // Daily history-retention pass: archive old rows to R2 and delete/downsample.
   // Runs a real pass only when RETENTION_ENABLED=1; otherwise a harmless dry-run
   // so the manifest is logged without touching data.
-  retentionCron = cron.schedule(
-    "42 4 * * *",
-    async () => {
-      try {
-        const enabled = runtimeConfig.retentionEnabled();
-        const summary = await runRetention({ dryRun: !enabled, compact: enabled });
-        for (const result of summary.results) {
-          if (result.batchLimit !== undefined && result.error) {
-            Sentry.captureMessage("Bounded history retention pass failed", {
-              level: "warning",
-              tags: { component: "cron", job: "retention", collection: result.collection },
-              extra: { error: result.error },
-            });
-          }
-        }
-        const totalDeleted = summary.results.reduce((s, r) => s + (r.deletedCount ?? 0), 0);
-        const totalArchived = summary.results.reduce((s, r) => s + (r.archivedCount ?? 0), 0);
-        logger.info("Cron", "Retention pass completed", {
-          dryRun: !enabled,
-          turn: summary.currentTurn,
-          totalArchived,
-          totalDeleted,
-        });
-      } catch (error) {
-        logCronJobError("retention", "Retention pass failed", error);
-      }
-    },
-    { timezone: "UTC" }
-  );
+  retentionCron = cron.schedule("42 4 * * *", runDailyRetention, {
+    timezone: "UTC",
+    noOverlap: true,
+  });
 
   // Money-journal pruning: ledgerEntries and terminal bankMoneyMoves older than
   // 168 turns. Runs every minute between turns (skips while a turn holds the
