@@ -1,5 +1,6 @@
 import {
   cashTargetKey,
+  individualCashPreflightRows,
   preflightCashPrecisionWithTargets,
   type PreflightTargetRows,
 } from "./preflightCashPrecision";
@@ -434,7 +435,7 @@ export async function applyMoneyMove(
   const preflight = await preflightCashPrecisionWithTargets(db, prepared, [
     PENDING_LEG,
     LEG_REVISION,
-    ...(move.kind === PRODUCER_ECONOMY_MOVE ? [] : [SETTLED_KEYS_FIELD]),
+    SETTLED_KEYS_FIELD,
   ]);
   if (!preflight.valid)
     bindingError ??= `Money move ${move.key} cannot represent its cash amount exactly enough.`;
@@ -485,7 +486,6 @@ export async function applyMoneyMove(
  */
 export const SETTLED_KEYS_FIELD = "settledKeys";
 export const SETTLED_KEYS_CAP = 200;
-const PRODUCER_ECONOMY_MOVE = "producer-economy";
 
 /** The stamp one leg leaves on the document it moves money in. */
 export function legStamp(key: string, index: number): string {
@@ -1160,10 +1160,8 @@ async function executeMoneyMove(
   // Credits remain last. Debits batch only for an explicit, independently
   // validated net-cash move; a failed debit still stops every credit.
   const independentDebits = independentDebitTargets(record);
-  // The producer batch uses only the generation and pending receipt. Individual
-  // fallback reads its own full history before consulting the journal.
   const individualPreflightRows =
-    !resuming && claimed && record.kind !== PRODUCER_ECONOMY_MOVE ? preflightRows : undefined;
+    !resuming && claimed ? individualCashPreflightRows(preflightRows) : undefined;
   let batched = new Set<number>();
   let batchThrough = -1;
   const bookkeeping = new Set<number>();
