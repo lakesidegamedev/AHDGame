@@ -1,4 +1,5 @@
 import { getDb } from "@/lib/mongodb";
+import { serverEnv } from "@/lib/config/read";
 import { getGameState } from "@/lib/gameState";
 import { getLatestCompletedTurnRealTime } from "@/lib/turn/turnLogQueries";
 import { shouldStartHostedBackgroundServices } from "@/lib/startupMode";
@@ -52,7 +53,7 @@ export async function GET() {
   } catch {
     reasons.push("mongodb_unavailable");
   }
-  if (shouldStartHostedBackgroundServices(process.env) && !globalThis.__ahdStartupMigrationsReady) {
+  if (shouldStartHostedBackgroundServices(serverEnv()) && !globalThis.__ahdStartupMigrationsReady) {
     reasons.push("startup_migrations_incomplete");
   }
   return Response.json(

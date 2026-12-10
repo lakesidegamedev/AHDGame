@@ -185,6 +185,7 @@ describe("cron jobs", () => {
 
     it("runs Patreon reconciliation in apply mode from the hosted worker schedule", async () => {
       vi.stubEnv("CRON_OWNER", "worker");
+      vi.stubEnv("AHD_TURN_WORKER_PROCESS", "1");
       vi.stubEnv("SINGLEPLAYER", undefined);
       vi.stubEnv("NODE_ENV", "production");
       const { initializeCronJobs, PATREON_RECONCILIATION_SCHEDULE } = await import("./cron");
@@ -202,7 +203,7 @@ describe("cron jobs", () => {
       expect(registration?.[2]).toMatchObject({ timezone: "UTC" });
     });
 
-    it.each(["web", undefined])(
+    it.each(["web", "none"])(
       "does not schedule Patreon reconciliation with cron owner %s",
       async (owner) => {
         vi.stubEnv("CRON_OWNER", owner);
@@ -220,6 +221,15 @@ describe("cron jobs", () => {
         ).toBe(false);
       }
     );
+
+    it("rejects an unset production owner before scheduling", async () => {
+      vi.stubEnv("CRON_OWNER", undefined);
+      vi.stubEnv("SINGLEPLAYER", undefined);
+      vi.stubEnv("NODE_ENV", "production");
+      const { initializeCronJobs } = await import("./cron");
+      await expect(initializeCronJobs()).rejects.toThrow("CRON_OWNER");
+      expect(mockSchedule).not.toHaveBeenCalled();
+    });
 
     it("does not schedule Patreon reconciliation in singleplayer even if marked worker", async () => {
       const { initializeCronJobs, PATREON_RECONCILIATION_SCHEDULE } = await import("./cron");

@@ -184,12 +184,13 @@ function getCronSchedule(fastMode?: boolean): string {
  * Runs at the top of every hour by default, or every 30 minutes if fastMode is enabled
  */
 export async function initializeCronJobs(): Promise<boolean> {
-  assertCronOwner(process.env);
+  const env = serverEnv();
+  assertCronOwner(env);
   if (
-    process.env.NODE_ENV === "production" &&
-    (!shouldStartHostedBackgroundServices(process.env) ||
-      process.env.CRON_OWNER === "none" ||
-      (process.env.CRON_OWNER === "worker") !== isTurnWorkerProcess(process.env))
+    env.NODE_ENV === "production" &&
+    (!shouldStartHostedBackgroundServices(env) ||
+      env.CRON_OWNER === "none" ||
+      (env.CRON_OWNER === "worker") !== isTurnWorkerProcess(env))
   ) {
     logger.warn("Cron", "This process does not own the cron schedule");
     return false;
