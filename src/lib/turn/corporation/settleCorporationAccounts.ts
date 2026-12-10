@@ -415,7 +415,7 @@ export function settleCorporationAccounts(
     const priceLocal = writeCorpEconomicLocal(priceAnchor, code, rate);
     s.actualSharePrice = priceLocal;
     const op = context.corpOps[i] as {
-      updateOne: { update: { $set?: Record<string, unknown> } };
+      updateOne: { update: { $set?: Record<string, unknown>; $push?: Record<string, unknown> } };
     };
     if (op.updateOne.update.$set) {
       op.updateOne.update.$set.sharePrice = priceLocal;
@@ -438,15 +438,12 @@ export function settleCorporationAccounts(
         risks: [],
         outlook: "",
       };
-      const pushable = op as unknown as {
-        updateOne: { update: Record<string, unknown> };
-      };
-      const existingPush = (pushable.updateOne.update.$push ?? {}) as Record<string, unknown>;
+      const existingPush = (op.updateOne.update.$push ?? {}) as Record<string, unknown>;
       existingPush.quarterlyReports = {
         $each: [report],
         $slice: -MAX_QUARTERLY_REPORTS,
       };
-      pushable.updateOne.update.$push = existingPush;
+      op.updateOne.update.$push = existingPush;
     }
   }
 
