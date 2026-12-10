@@ -3,6 +3,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import enMessages from "../../../messages/en/corporations.json";
 import DealsTab from "./DealsTab";
 
 vi.mock("@/contexts/CurrencyContext", () => ({
@@ -62,7 +64,11 @@ afterEach(() => {
 });
 
 function show() {
-  return render(<DealsTab corpId="c1" isCeo liquidCapital={1_000} liquidCurrencyCode="GBP" />);
+  return render(
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={enMessages}>
+      <DealsTab corpId="c1" isCeo liquidCapital={1_000} liquidCurrencyCode="GBP" />
+    </NextIntlClientProvider>
+  );
 }
 
 async function pickTarget() {
@@ -122,5 +128,66 @@ describe("DealsTab", () => {
     fireEvent.change(screen.getByLabelText("Offer price"), { target: { value: "1500" } });
     expect(within(preview).getByText("Short by")).toBeTruthy();
     expect(within(preview).getByText("A1000 GBP")).toBeTruthy();
+  });
+
+  it("lets buyer choose subsidiary or merge on incoming subsidiary sale offers", async () => {
+    vi.stubGlobal(
+      "confirm",
+      vi.fn(() => true)
+    );
+    deals.incoming = [
+      offer({
+        offerId: "sale-1",
+        initiatedBy: "seller",
+        sellerCorporationId: "parent-1",
+        sellerName: "Parent Holdings",
+        targetCorporationId: "sub-1",
+        targetName: "Sub Energy",
+        acquirerCorporationId: "c1",
+        acquirerName: "Buyer Corp",
+        priceAnchor: 2_000,
+        targetValuationAnchor: 1_800,
+        outcome: undefined,
+      }),
+    ];
+    deals.outgoing = [
+      offer({
+        offerId: "sale-out-1",
+        initiatedBy: "seller",
+        sellerCorporationId: "c1",
+        sellerName: "Buyer Corp",
+        targetCorporationId: "sub-2",
+        targetName: "Other Sub",
+        acquirerCorporationId: "buyer-2",
+        acquirerName: "Rival Corp",
+        priceAnchor: 3_000,
+        targetValuationAnchor: 2_500,
+        outcome: undefined,
+      }),
+    ];
+
+    const { container } = show();
+    expect(await screen.findByText("Subsidiary sale offers received")).toBeTruthy();
+    expect(screen.getByText("Parent Holdings")).toBeTruthy();
+    expect(screen.getByText("Other Sub (sell to Rival Corp)")).toBeTruthy();
+    expect(screen.getByText("Buyer chooses")).toBeTruthy();
+    expect(container.textContent).not.toContain("₳");
+
+    const modeSelect = screen.getByLabelText<HTMLSelectElement>("Acquire Sub Energy as");
+    expect(modeSelect.value).toBe("subsidiary");
+    fireEvent.change(modeSelect, { target: { value: "merge" } });
+
+    const saleRow = screen.getByText("Parent Holdings").closest("tr")!;
+    fireEvent.click(within(saleRow).getByRole("button", { name: "Accept" }));
+
+    await waitFor(() => {
+      const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
+      expect(post).toBeTruthy();
+      expect(JSON.parse(post![1].body as string)).toEqual({
+        action: "accept",
+        offerId: "sale-1",
+        outcome: "merge",
+      });
+    });
   });
 });

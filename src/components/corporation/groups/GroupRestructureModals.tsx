@@ -16,6 +16,7 @@ import { useCurrency } from "@/contexts/CurrencyContext";
 import { formatPercent, formatScore } from "@/lib/ui/numbers";
 import type { GroupManagementView } from "./useGroupManagement";
 import { CancelMergeModal, ExpediteMergeModal } from "./GroupMergeActionsModals";
+import { SellSubsidiaryModal } from "./SellSubsidiaryModal";
 import {
   BTN_PRIMARY,
   BTN_SECONDARY,
@@ -41,6 +42,7 @@ export type RestructureModalState =
   | { kind: "expedite_merge"; transitionId: string }
   | { kind: "transfer"; fromId?: string; toId?: string }
   | { kind: "focus"; targetId: string }
+  | { kind: "sell"; targetId?: string }
   | null;
 
 export function GroupRestructureModal({
@@ -49,14 +51,29 @@ export function GroupRestructureModal({
   busy,
   onClose,
   onSubmit,
+  onRefresh,
 }: {
   modal: RestructureModalState;
   data: GroupManagementView;
   busy: boolean;
   onClose: () => void;
   onSubmit: RestructureFn;
+  onRefresh?: () => Promise<void>;
 }) {
   if (!modal) return null;
+  if (modal.kind === "sell") {
+    return (
+      <SellSubsidiaryModal
+        data={data}
+        initialTargetId={modal.targetId}
+        busy={busy}
+        onClose={onClose}
+        onCreated={async () => {
+          await onRefresh?.();
+        }}
+      />
+    );
+  }
   if (modal.kind === "merge") {
     return (
       <MergeCompaniesModal

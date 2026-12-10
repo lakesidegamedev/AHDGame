@@ -708,14 +708,24 @@ describe("buildCapacity — build", () => {
     expect(db.collectionMocks.corporateSectors.updateOne).not.toHaveBeenCalled();
   });
 
-  it("rejects non-positive and absurd unit counts", async () => {
+  it("rejects non-positive and absurd unit counts while accepting large energy orders within the cap", async () => {
     await wireMocks(sectorDoc());
     expect((await buildCapacity(request({ action: "build", units: 0 }), { params })).status).toBe(
       400
     );
     expect(
+      (await buildCapacity(request({ action: "build", units: 250_000_001 }), { params })).status
+    ).toBe(400);
+    expect(
       (await buildCapacity(request({ action: "build", units: 1e15 }), { params })).status
     ).toBe(400);
+    expect(
+      (
+        await buildCapacity(request({ action: "build", units: 12_500_000, preview: true }), {
+          params,
+        })
+      ).status
+    ).toBe(200);
   });
 
   it("is fenced off below the plants tier", async () => {

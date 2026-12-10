@@ -113,6 +113,9 @@ export const NPP_FOUNDING_DEPLOY_FRACTION = 0.6;
  */
 export const NPP_EXTRACTION_FOUNDING_MAX_FACILITIES = 8;
 
+/** Per-step unit ceiling for NPP founding and reinvestment, independent of the player order cap. */
+export const NPP_MAX_BUILD_UNITS_PER_ORDER = 10_000_000;
+
 // Archetypes may scale the rails but never remove the minimum buffer.
 export const SAFE_CASH_FLOOR_MIN = 100_000; // an aggressive floor still leaves a buffer
 export const MAX_DIVIDEND_RATE = 12; // cap any archetype-boosted payout

@@ -184,6 +184,44 @@
         "turn": "Pro Zug",
         "day": "Täglich",
         "annual": "Jährlich"
+      },
+      "sellSubsidiary": "Tochtergesellschaft verkaufen",
+      "sellAction": "Verkaufen",
+      "withdrawSaleFailed": "Verkaufsangebot für Tochtergesellschaft konnte nicht zurückgezogen werden.",
+      "saleOfferTag": "VERKAUFSANGEBOT",
+      "saleOfferBanner": "Verkauf von {target} an {buyer} für {price}",
+      "saleOfferExpiry": "(läuft in Zug {turn} ab; Käufer wählt Tochtergesellschaft oder Fusion)",
+      "withdraw": "Zurückziehen",
+      "sellModal": {
+        "title": "Tochtergesellschaft verkaufen",
+        "noFormalized": "Formalisiere zuerst eine Tochtergesellschaft, bevor du sie einem anderen Spielerkonzern zum Verkauf anbietest.",
+        "intro": "Biete eine formalisierte Tochtergesellschaft einem anderen aktiven spielergeführten Konzern zum Verkauf an. Nimmt der Käufer im Tab Deals an, wählt er zwischen Tochtergesellschaft und Fusion, und alle Aktionäre werden anteilig zum vereinbarten Preis ausgezahlt.",
+        "subsidiaryLabel": "Tochtergesellschaft",
+        "subsidiaryAria": "Zu verkaufende Tochtergesellschaft",
+        "subsidiaryOption": "{name} ({equity} Eigenkapital)",
+        "buyerLabel": "Käuferkonzern (nur spielergeführt)",
+        "buyerPlaceholder": "Spielergeführte Konzerne suchen",
+        "buyerAria": "Käuferkonzern",
+        "change": "Ändern",
+        "noMatchingBuyers": "Keine berechtigten unabhängigen spielergeführten Konzerne gefunden.",
+        "askingPrice": "Verkaufspreis",
+        "askingPriceWithCode": "Verkaufspreis ({code})",
+        "estimatedValuation": "Geschätzte Bewertung",
+        "minimumFloor": "Mindestpreis (Nettovermögen)",
+        "loading": "Wird geladen...",
+        "unavailable": "Nicht verfügbar",
+        "parentProceeds": "Erlös Mutterkonzern ({equity})",
+        "minorityPayout": "Auszahlung Minderheiten und Streubesitz ({equity})",
+        "totalSalePrice": "Gesamtverkaufspreis",
+        "cancel": "Abbrechen",
+        "sendOffer": "Verkaufsangebot senden",
+        "sending": "Wird gesendet...",
+        "activeTransitionBlock": "Schließe laufende Fusionen oder Sektortransfers dieser Tochtergesellschaft zuerst ab oder brich sie ab.",
+        "chooseBuyerBlock": "Wähle einen spielergeführten Käuferkonzern.",
+        "positivePriceBlock": "Gib einen positiven Verkaufspreis ein.",
+        "belowFloorBlock": "Der Preis muss mindestens {floor} betragen, um das Nettovermögen zu decken.",
+        "sendFailed": "Verkaufsangebot für Tochtergesellschaft konnte nicht gesendet werden.",
+        "networkError": "Netzwerkfehler beim Senden des Verkaufsangebots."
       }
     },
     "internalSupply": {
@@ -209,6 +247,27 @@
         "haulFreightPerUnitCol": "Fracht / Einheit",
         "haulTotalFreightCol": "Gesamtfracht"
       }
+    },
+    "deals": {
+      "subsidiarySalesReceived": "Erhaltene Verkaufsangebote für Tochtergesellschaften",
+      "seller": "Verkäufer",
+      "subsidiary": "Tochtergesellschaft",
+      "howToAcquire": "Übernahmeart",
+      "askingPrice": "Verkaufspreis",
+      "estValue": "Gesch. Wert",
+      "estValueTitle": "Geschätzter Wert der Tochtergesellschaft.",
+      "actions": "Aktionen",
+      "parentCorporationFallback": "Mutterkonzern",
+      "acquireAsAria": "{target} übernehmen als",
+      "outcomeSubsidiary": "Als Tochtergesellschaft behalten",
+      "outcomeMerge": "Fusionieren",
+      "outcomeBuyerChooses": "Käufer wählt",
+      "outgoingSellTarget": "{target} (Verkauf an {buyer})",
+      "confirmBuySubsidiary": "{target} von {seller} für {price} kaufen und als Tochtergesellschaft behalten?",
+      "confirmBuyMerge": "{target} von {seller} für {price} kaufen und Sektoren sowie Liquidität in deinen Konzern fusionieren?",
+      "accept": "Annehmen",
+      "reject": "Ablehnen",
+      "working": "Läuft"
     }
   }
 }
