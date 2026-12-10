@@ -251,18 +251,21 @@ export function GroupOverviewDashboard({
       {pendingSales.length > 0 && (
         <div className="space-y-2">
           {pendingSales.map((sale) => (
-            <NoticeStrip key={sale.offerId} tone="info" tag="SALE OFFER">
+            <NoticeStrip key={sale.offerId} tone="info" tag={t("saleOfferTag")}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span>
-                  Selling <strong>{sale.targetName}</strong> to <strong>{sale.acquirerName}</strong>{" "}
-                  for <strong className="font-mono">{formatAmount(sale.priceAnchor)}</strong>{" "}
+                  {t("saleOfferBanner", {
+                    target: sale.targetName,
+                    buyer: sale.acquirerName,
+                    price: formatAmount(sale.priceAnchor),
+                  })}{" "}
                   <span className="text-muted">
-                    (expires turn {sale.expiresAtTurn}; buyer chooses subsidiary or merge)
+                    {t("saleOfferExpiry", { turn: sale.expiresAtTurn })}
                   </span>
                 </span>
                 {onWithdrawSale && (
                   <SmallButton disabled={busy} onClick={() => onWithdrawSale(sale.offerId)}>
-                    Withdraw
+                    {t("withdraw")}
                   </SmallButton>
                 )}
               </div>
@@ -578,7 +581,7 @@ export function GroupOverviewDashboard({
                                   disabled={busy || activeTransitionCorpIds.has(m.id)}
                                   onClick={() => onOpenModal({ kind: "sell", targetId: m.id })}
                                 >
-                                  Sell
+                                  {t("sellAction")}
                                 </SmallButton>
                               )}
                             </>

@@ -10,13 +10,9 @@ import { ObjectId, type Db } from "mongodb";
 import type { Corporation } from "@/lib/db/types/corporation";
 import type { AcquisitionOffer } from "@/lib/db/types/acquisitionOffer";
 import type { MergerReview } from "@/lib/db/types/mergerReview";
-import { getControllingCorporateParent } from "@/lib/corporations/corporateOwnership";
 import { resolveControllingCorporateParent } from "@/lib/corporations/reservedCorporateHoldings";
-import {
-  isEligibleAsSubsidiary,
-  wouldCreateOwnershipCycle,
-} from "@/lib/corporations/subsidiaries/helpers";
-import { resolveGroupRows } from "@/lib/corporations/groups/groupMembership";
+import { isEligibleAsSubsidiary } from "@/lib/corporations/subsidiaries/helpers";
+import { resolveFormalizedGroups } from "@/lib/corporations/groups/groupMembership";
 import { acquisitionsBarredByDivestiture } from "@/lib/corporations/mergerReview/gate";
 import { createNotification } from "@/lib/notifications";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
@@ -28,6 +24,7 @@ import { resolveAcquisitionOfferStatus } from "./resolveAcquisitionOfferStatus";
 import {
   isEligiblePlayerBuyerCorp,
   subsidiarySaleBlock,
+  wouldControlEdgeCreateCycle,
   type SubsidiarySaleBlock,
 } from "./rules/subsidiarySale";
 import { ACQUISITION_OFFER_DURATION_TURNS, playerTargetDealError } from "./rules";
@@ -50,38 +47,27 @@ export async function checkSubsidiarySaleEligibility(
   input: { seller: Corporation; target: Corporation; buyer: Corporation }
 ): Promise<SubsidiarySaleEligibilityResult> {
   const { seller, target, buyer } = input;
-  const [allCorps, targetController] = await Promise.all([
-    corporationsCollection(db)
-      .find(
-        {},
-        {
-          projection: {
-            _id: 1,
-            shareholders: 1,
-            totalShares: 1,
-            superShareMultiplier: 1,
-            subsidiaryFormalizedAtTurn: 1,
-          },
-        }
-      )
-      .toArray(),
-    resolveControllingCorporateParent(db, target),
-  ]);
-
-  const targetControlsOthers = allCorps.some((corp) => {
-    if (corp._id.equals(target._id)) return false;
-    const controller = getControllingCorporateParent(corp);
-    return controller != null && controller.corporationId.equals(target._id);
+  const groups = await resolveFormalizedGroups(db, {
+    includeReserved: true,
+    includeControl: true,
   });
 
-  const buyerDirectParent = getControllingCorporateParent(buyer);
-  const groups = resolveGroupRows(allCorps);
   const sellerHex = seller._id.toString();
+  const targetHex = target._id.toString();
   const buyerHex = buyer._id.toString();
-  const buyerRoot = groups.rootByCorpId.get(buyerHex);
+
+  let targetControlsOthers = false;
+  for (const [corpId, ctrl] of groups.parentControlByCorpId) {
+    if (corpId !== targetHex && ctrl.corporationId === targetHex) {
+      targetControlsOthers = true;
+      break;
+    }
+  }
+
+  const targetControllerId = groups.parentControlByCorpId.get(targetHex)?.corporationId;
+  const buyerDirectParentId = groups.parentControlByCorpId.get(buyerHex)?.corporationId;
   const buyerInSellersGroup =
-    buyerRoot === sellerHex ||
-    (buyerDirectParent != null && buyerDirectParent.corporationId.equals(seller._id));
+    groups.rootByCorpId.get(buyerHex) === sellerHex || buyerDirectParentId === sellerHex;
 
   const block = subsidiarySaleBlock({
     sellerStateOwned: seller.countryOwnerId != null || seller.ownershipState === "stateOwned",
@@ -93,15 +79,18 @@ export async function checkSubsidiarySaleEligibility(
     buyerEqualsTarget: buyer._id.equals(target._id),
     targetStateOwned: !isEligibleAsSubsidiary(target),
     targetIsFormalizedSubsidiary: target.subsidiaryFormalizedAtTurn != null,
-    sellerControlsTarget:
-      targetController != null && targetController.corporationId.equals(seller._id),
-    targetHasActiveGroupTransition: hasActiveGroupTransition(seller, target._id.toString()),
+    sellerControlsTarget: targetControllerId === sellerHex,
+    targetHasActiveGroupTransition: hasActiveGroupTransition(seller, targetHex),
     targetControlsOtherCorporations: targetControlsOthers,
     buyerStateOwned: buyer.countryOwnerId != null || buyer.ownershipState === "stateOwned",
     buyerIsPlayerRun: isEligiblePlayerBuyerCorp(buyer),
     buyerIsFormalizedSubsidiary: buyer.subsidiaryFormalizedAtTurn != null,
     buyerInSellersGroup,
-    wouldCreateOwnershipCycle: wouldCreateOwnershipCycle(buyer, target, allCorps),
+    wouldCreateOwnershipCycle: wouldControlEdgeCreateCycle(
+      buyerHex,
+      targetHex,
+      groups.parentControlByCorpId
+    ),
   });
 
   return block ? { ok: false, ...block } : { ok: true };
@@ -245,6 +234,25 @@ export async function proposeSubsidiarySaleOffer(
         corporationId: freshBuyer._id.toHexString(),
         targetCorporationId: freshTarget._id.toHexString(),
         sellerCorporationId: freshSeller._id.toHexString(),
+      },
+    });
+  }
+
+  if (
+    freshTarget.userId &&
+    (!freshSeller.userId || !freshTarget.userId.equals(freshSeller.userId)) &&
+    (!freshBuyer.userId || !freshTarget.userId.equals(freshBuyer.userId))
+  ) {
+    void createNotification({
+      userId: freshTarget.userId,
+      type: "corp_vote_opened",
+      title: "Subsidiary sale proposed",
+      message: `${freshSeller.name} has offered to sell ${freshTarget.name} to ${freshBuyer.name} for ₳${roundedPrice.toLocaleString("en-US")}. If accepted, the buyer may keep ${freshTarget.name} as a subsidiary or merge it.`,
+      metadata: {
+        acquisitionOfferId: res.insertedId.toHexString(),
+        corporationId: freshTarget._id.toHexString(),
+        sellerCorporationId: freshSeller._id.toHexString(),
+        acquirerCorporationId: freshBuyer._id.toHexString(),
       },
     });
   }

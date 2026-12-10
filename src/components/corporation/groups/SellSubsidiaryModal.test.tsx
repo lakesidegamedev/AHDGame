@@ -1,6 +1,9 @@
 /** @vitest-environment happy-dom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import enMessages from "../../../../messages/en/corporations.json";
+import deMessages from "../../../../messages/de/corporations.json";
 import { SellSubsidiaryModal } from "./SellSubsidiaryModal";
 import type { GroupManagementView } from "./useGroupManagement";
 
@@ -68,13 +71,15 @@ describe("SellSubsidiaryModal", () => {
     const onCreated = vi.fn().mockResolvedValue(undefined);
 
     render(
-      <SellSubsidiaryModal
-        data={data}
-        initialTargetId="sub-1"
-        busy={false}
-        onClose={onClose}
-        onCreated={onCreated}
-      />
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={enMessages}>
+        <SellSubsidiaryModal
+          data={data}
+          initialTargetId="sub-1"
+          busy={false}
+          onClose={onClose}
+          onCreated={onCreated}
+        />
+      </NextIntlClientProvider>
     );
 
     expect(await screen.findByText("$800,000")).toBeTruthy();
@@ -114,5 +119,22 @@ describe("SellSubsidiaryModal", () => {
     });
     expect(onCreated).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders translated German copy when the de locale is active", async () => {
+    render(
+      <NextIntlClientProvider locale="de" timeZone="UTC" messages={deMessages}>
+        <SellSubsidiaryModal
+          data={data}
+          initialTargetId="sub-1"
+          busy={false}
+          onClose={vi.fn()}
+          onCreated={vi.fn().mockResolvedValue(undefined)}
+        />
+      </NextIntlClientProvider>
+    );
+    expect(screen.getByText("Tochtergesellschaft verkaufen")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Verkaufsangebot senden" })).toBeTruthy();
+    expect(await screen.findByText("$800,000")).toBeTruthy();
   });
 });

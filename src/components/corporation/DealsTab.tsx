@@ -2,6 +2,7 @@
 
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useTranslations } from "next-intl";
 import MergerReviewPanel from "@/components/corporation/MergerReviewPanel";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import {
@@ -47,13 +48,6 @@ interface CorpSearchResult {
   nppRun?: boolean;
 }
 
-const outcomeLabel = (o: DealSummary) =>
-  o.initiatedBy === "seller" && !o.outcome
-    ? "Buyer chooses"
-    : o.outcome === "subsidiary"
-      ? "Keep as subsidiary"
-      : "Merge";
-
 /** Offer over the server's estimated value, as a signed percent; null without a valuation. */
 function premiumText(o: DealSummary): string | null {
   if (!(o.targetValuationAnchor > 0)) return null;
@@ -75,10 +69,17 @@ export default function DealsTab({
   liquidCurrencyCode?: string | null;
   countryId?: string | null;
 }) {
+  const t = useTranslations("corporations.deals");
   // Offer prices are stored as anchor values; show them in the viewer's
   // display currency, and take the typed offer in this corporation's currency.
   const { formatAmount } = useCurrency();
   const fmt = (anchor: number) => formatAmount(anchor);
+  const outcomeLabel = (o: DealSummary) =>
+    o.initiatedBy === "seller" && !o.outcome
+      ? t("outcomeBuyerChooses")
+      : o.outcome === "subsidiary"
+        ? t("outcomeSubsidiary")
+        : t("outcomeMerge");
   const money = useCorpMoney(liquidCurrencyCode, countryId);
   const [data, setData] = useState<DealsResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -224,20 +225,20 @@ export default function DealsTab({
       <InlineStatus message={err} tone="error" />
 
       {incomingSubsidiarySales.length > 0 && (
-        <DenseSection title="Subsidiary sale offers received">
+        <DenseSection title={t("subsidiarySalesReceived")}>
           <TableScroll>
             <table className="w-full border-collapse">
               <thead>
                 <tr>
-                  <Th>Seller</Th>
-                  <Th>Subsidiary</Th>
-                  <Th>How to acquire</Th>
-                  <Th align="right">Asking price</Th>
-                  <Th align="right" title="The subsidiary's estimated value.">
-                    Est. value
+                  <Th>{t("seller")}</Th>
+                  <Th>{t("subsidiary")}</Th>
+                  <Th>{t("howToAcquire")}</Th>
+                  <Th align="right">{t("askingPrice")}</Th>
+                  <Th align="right" title={t("estValueTitle")}>
+                    {t("estValue")}
                   </Th>
                   <Th align="right">
-                    <span className="sr-only">Actions</span>
+                    <span className="sr-only">{t("actions")}</span>
                   </Th>
                 </tr>
               </thead>
@@ -246,11 +247,13 @@ export default function DealsTab({
                   const chosenOutcome = saleOutcomes[o.offerId] ?? "subsidiary";
                   return (
                     <tr key={o.offerId}>
-                      <Td className="text-foreground">{o.sellerName ?? "Parent corporation"}</Td>
+                      <Td className="text-foreground">
+                        {o.sellerName ?? t("parentCorporationFallback")}
+                      </Td>
                       <Td className="text-foreground">{o.targetName}</Td>
                       <Td numeric={false}>
                         <select
-                          aria-label={`Acquire ${o.targetName} as`}
+                          aria-label={t("acquireAsAria", { target: o.targetName })}
                           value={chosenOutcome}
                           disabled={busyId === o.offerId}
                           onChange={(e) =>
@@ -261,8 +264,8 @@ export default function DealsTab({
                           }
                           className="h-7 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-body-sm text-foreground"
                         >
-                          <option value="subsidiary">Keep as subsidiary</option>
-                          <option value="merge">Merge</option>
+                          <option value="subsidiary">{t("outcomeSubsidiary")}</option>
+                          <option value="merge">{t("outcomeMerge")}</option>
                         </select>
                       </Td>
                       <Td align="right">{fmt(o.priceAnchor)}</Td>
@@ -274,28 +277,33 @@ export default function DealsTab({
                           <SmallButton
                             tone="primary"
                             onClick={() => {
+                              const seller = o.sellerName ?? t("parentCorporationFallback");
                               if (
                                 confirm(
                                   chosenOutcome === "subsidiary"
-                                    ? `Buy ${o.targetName} from ${o.sellerName ?? "its parent"} for ${fmt(
-                                        o.priceAnchor
-                                      )} and keep it as your subsidiary?`
-                                    : `Buy ${o.targetName} from ${o.sellerName ?? "its parent"} for ${fmt(
-                                        o.priceAnchor
-                                      )} and merge its sectors and cash into your corporation?`
+                                    ? t("confirmBuySubsidiary", {
+                                        target: o.targetName,
+                                        seller,
+                                        price: fmt(o.priceAnchor),
+                                      })
+                                    : t("confirmBuyMerge", {
+                                        target: o.targetName,
+                                        seller,
+                                        price: fmt(o.priceAnchor),
+                                      })
                                 )
                               )
                                 void act("accept", o.offerId, chosenOutcome);
                             }}
                             disabled={busyId === o.offerId}
                           >
-                            {busyId === o.offerId ? "Working" : "Accept"}
+                            {busyId === o.offerId ? t("working") : t("accept")}
                           </SmallButton>
                           <SmallButton
                             onClick={() => void act("reject", o.offerId)}
                             disabled={busyId === o.offerId}
                           >
-                            Reject
+                            {t("reject")}
                           </SmallButton>
                         </span>
                       </Td>
@@ -400,7 +408,10 @@ export default function DealsTab({
                   <tr key={o.offerId}>
                     <Td className="text-foreground">
                       {o.initiatedBy === "seller"
-                        ? `${o.targetName} (sell to ${o.acquirerName})`
+                        ? t("outgoingSellTarget", {
+                            target: o.targetName,
+                            buyer: o.acquirerName,
+                          })
                         : o.targetName}
                     </Td>
                     <Td className="text-muted">{outcomeLabel(o)}</Td>

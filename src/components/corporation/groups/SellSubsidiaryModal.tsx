@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import { useTranslations } from "next-intl";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { formatPercent } from "@/lib/ui/numbers";
@@ -35,6 +36,7 @@ export function SellSubsidiaryModal({
   onClose: () => void;
   onCreated: () => Promise<void>;
 }) {
+  const t = useTranslations("corporations.group.sellModal");
   const { formatAmount } = useCurrency();
   const money = useCorpMoney(data.parentCurrencyCode ?? null, data.parentCountryId ?? null);
   const formalizedSubs = useMemo(
@@ -116,10 +118,8 @@ export function SellSubsidiaryModal({
 
   if (!targetCorp) {
     return (
-      <ModalShell title="Sell subsidiary" onClose={onClose}>
-        <p className="text-body-sm text-muted">
-          Formalize a subsidiary before offering it for sale to another player corporation.
-        </p>
+      <ModalShell title={t("title")} onClose={onClose}>
+        <p className="text-body-sm text-muted">{t("noFormalized")}</p>
       </ModalShell>
     );
   }
@@ -144,13 +144,13 @@ export function SellSubsidiaryModal({
     activeQuote != null && priceAnchor > 0 && priceAnchor < activeQuote.minimumPriceAnchor;
 
   const blocked = inActiveTransition
-    ? "Finish or cancel this subsidiary's active merger or sector transfer before selling it."
+    ? t("activeTransitionBlock")
     : !selectedBuyer
-      ? "Choose a player-run buyer corporation."
+      ? t("chooseBuyerBlock")
       : !(priceAnchor > 0)
-        ? "Enter a positive sale price."
+        ? t("positivePriceBlock")
         : belowFloor
-          ? `Price must be at least ${formatAmount(activeQuote.minimumPriceAnchor)} to cover net assets.`
+          ? t("belowFloorBlock", { floor: formatAmount(activeQuote.minimumPriceAnchor) })
           : null;
 
   async function submit() {
@@ -170,13 +170,13 @@ export function SellSubsidiaryModal({
       });
       const payload = await res.json();
       if (!res.ok) {
-        setLocalError(apiErrorText(payload, "Failed to send subsidiary sale offer."));
+        setLocalError(apiErrorText(payload, t("sendFailed")));
         return;
       }
       await onCreated();
       onClose();
     } catch {
-      setLocalError("Network error while sending subsidiary sale offer.");
+      setLocalError(t("networkError"));
     } finally {
       setSubmitting(false);
     }
@@ -185,18 +185,16 @@ export function SellSubsidiaryModal({
   const disabled = outerBusy || submitting;
 
   return (
-    <ModalShell title="Sell subsidiary" maxWidth="max-w-xl" onClose={onClose}>
-      <p className="text-body-sm text-muted">
-        Offer a formalized subsidiary for sale to another active player-run corporation. If the
-        buyer accepts in their Deals tab, they choose whether to keep it as a subsidiary or merge
-        it, and all shareholders are paid pro rata at the agreed price.
-      </p>
+    <ModalShell title={t("title")} maxWidth="max-w-xl" onClose={onClose}>
+      <p className="text-body-sm text-muted">{t("intro")}</p>
 
       <label className="block space-y-1 text-body-sm">
-        <span className="font-semibold uppercase tracking-[0.08em] text-muted">Subsidiary</span>
+        <span className="font-semibold uppercase tracking-[0.08em] text-muted">
+          {t("subsidiaryLabel")}
+        </span>
         <select
           className={INPUT}
-          aria-label="Subsidiary to sell"
+          aria-label={t("subsidiaryAria")}
           value={targetId}
           disabled={disabled}
           onChange={(e) => {
@@ -207,8 +205,13 @@ export function SellSubsidiaryModal({
         >
           {formalizedSubs.map((s) => (
             <option key={s.id} value={s.id}>
-              {s.name} (
-              {formatPercent(s.parentEquityPct ?? s.parentControl?.votingPercent ?? 100, 1)} equity)
+              {t("subsidiaryOption", {
+                name: s.name,
+                equity: formatPercent(
+                  s.parentEquityPct ?? s.parentControl?.votingPercent ?? 100,
+                  1
+                ),
+              })}
             </option>
           ))}
         </select>
@@ -216,7 +219,7 @@ export function SellSubsidiaryModal({
 
       <div className="space-y-1 text-body-sm">
         <span className="block font-semibold uppercase tracking-[0.08em] text-muted">
-          Buyer corporation (player-run only)
+          {t("buyerLabel")}
         </span>
         {selectedBuyer ? (
           <div className="flex items-center justify-between rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-card px-2.5 py-1.5">
@@ -235,7 +238,7 @@ export function SellSubsidiaryModal({
               }}
               className="text-body-sm text-muted underline underline-offset-2 hover:text-foreground"
             >
-              Change
+              {t("change")}
             </button>
           </div>
         ) : (
@@ -252,8 +255,8 @@ export function SellSubsidiaryModal({
                   setBuyerSearching(false);
                 }
               }}
-              placeholder="Search player-run corporations"
-              aria-label="Buyer corporation"
+              placeholder={t("buyerPlaceholder")}
+              aria-label={t("buyerAria")}
               className={INPUT}
             />
             {buyerResults.length > 0 && (
@@ -278,9 +281,7 @@ export function SellSubsidiaryModal({
               </ul>
             )}
             {!buyerSearching && buyerQuery.trim().length >= 2 && buyerResults.length === 0 && (
-              <p className="mt-1 text-body-sm text-muted">
-                No eligible independent player-run corporations matched.
-              </p>
+              <p className="mt-1 text-body-sm text-muted">{t("noMatchingBuyers")}</p>
             )}
           </div>
         )}
@@ -288,13 +289,13 @@ export function SellSubsidiaryModal({
 
       <label className="block space-y-1 text-body-sm">
         <span className="font-semibold uppercase tracking-[0.08em] text-muted">
-          {money.code ? `Asking price (${money.code})` : "Asking price"}
+          {money.code ? t("askingPriceWithCode", { code: money.code }) : t("askingPrice")}
         </span>
         <input
           type="number"
           min="1"
           step="1"
-          aria-label="Asking price"
+          aria-label={t("askingPrice")}
           value={priceLocal}
           disabled={disabled}
           onChange={(e) => {
@@ -307,27 +308,29 @@ export function SellSubsidiaryModal({
 
       <dl className="divide-y divide-card-border/60 border-t border-card-border pt-2 text-body-sm">
         <div className="flex justify-between py-1.5">
-          <dt className="text-muted">Estimated valuation</dt>
+          <dt className="text-muted">{t("estimatedValuation")}</dt>
           <dd className="font-mono tabular-nums">
             {quoteLoading
-              ? "Loading..."
+              ? t("loading")
               : activeQuote
                 ? formatAmount(activeQuote.valuationAnchor)
-                : "Unavailable"}
+                : t("unavailable")}
           </dd>
         </div>
         <div className="flex justify-between py-1.5">
-          <dt className="text-muted">Minimum net-asset floor</dt>
+          <dt className="text-muted">{t("minimumFloor")}</dt>
           <dd className="font-mono tabular-nums">
             {quoteLoading
-              ? "Loading..."
+              ? t("loading")
               : activeQuote
                 ? formatAmount(activeQuote.minimumPriceAnchor)
-                : "Unavailable"}
+                : t("unavailable")}
           </dd>
         </div>
         <div className="flex justify-between py-1.5">
-          <dt className="text-muted">Parent proceeds ({formatPercent(parentEquityPct, 1)})</dt>
+          <dt className="text-muted">
+            {t("parentProceeds", { equity: formatPercent(parentEquityPct, 1) })}
+          </dt>
           <dd className="font-mono font-semibold tabular-nums">
             {formatAmount(proceeds.parentProceedsAnchor)}
           </dd>
@@ -335,7 +338,7 @@ export function SellSubsidiaryModal({
         {proceeds.minorityPayoutAnchor > 0 && (
           <div className="flex justify-between py-1.5">
             <dt className="text-muted">
-              Minority and public float payout ({formatPercent(100 - parentEquityPct, 1)})
+              {t("minorityPayout", { equity: formatPercent(100 - parentEquityPct, 1) })}
             </dt>
             <dd className="font-mono tabular-nums">
               {formatAmount(proceeds.minorityPayoutAnchor)}
@@ -343,7 +346,7 @@ export function SellSubsidiaryModal({
           </div>
         )}
         <div className="flex justify-between py-1.5 font-semibold">
-          <dt>Total sale price</dt>
+          <dt>{t("totalSalePrice")}</dt>
           <dd className={`font-mono tabular-nums ${belowFloor ? "text-error" : ""}`}>
             {formatAmount(proceeds.totalPriceAnchor)}
           </dd>
@@ -358,7 +361,7 @@ export function SellSubsidiaryModal({
 
       <div className="flex items-center justify-end gap-2 pt-1">
         <button type="button" onClick={onClose} className={BTN_SECONDARY}>
-          Cancel
+          {t("cancel")}
         </button>
         <button
           type="button"
@@ -366,7 +369,7 @@ export function SellSubsidiaryModal({
           onClick={() => void submit()}
           className={BTN_PRIMARY}
         >
-          {submitting ? "Sending..." : "Send sale offer"}
+          {submitting ? t("sending") : t("sendOffer")}
         </button>
       </div>
     </ModalShell>

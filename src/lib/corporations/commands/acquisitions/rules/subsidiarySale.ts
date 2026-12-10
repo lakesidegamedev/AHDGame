@@ -195,3 +195,25 @@ export function resolveBuyerSaleOutcome(
 ): AcquisitionOutcome {
   return requested === "merge" ? "merge" : "subsidiary";
 }
+
+/**
+ * True when making `parentId` control `targetId` introduces a control cycle
+ * (i.e. `parentId === targetId` or `targetId` already controls `parentId`
+ * transitively along `parentByCorpId`).
+ */
+export function wouldControlEdgeCreateCycle(
+  parentId: string,
+  targetId: string,
+  parentByCorpId: ReadonlyMap<string, { corporationId: string }>
+): boolean {
+  if (parentId === targetId) return true;
+  const seen = new Set<string>([parentId]);
+  let cursor = parentByCorpId.get(parentId)?.corporationId;
+  while (cursor) {
+    if (cursor === targetId) return true;
+    if (seen.has(cursor)) return false;
+    seen.add(cursor);
+    cursor = parentByCorpId.get(cursor)?.corporationId;
+  }
+  return false;
+}

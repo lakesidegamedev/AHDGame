@@ -5,6 +5,7 @@ import {
   isSellerInitiatedOffer,
   resolveBuyerSaleOutcome,
   subsidiarySaleBlock,
+  wouldControlEdgeCreateCycle,
   type SubsidiarySaleFacts,
 } from "./subsidiarySale";
 import { subsidiaryAcquisitionBlock, type SubsidiaryAcquisitionFacts } from "./subsidiaryOutcome";
@@ -157,5 +158,15 @@ describe("subsidiary sale portable rules", () => {
         acquirerIsFormalizedSubsidiary: true,
       })?.status
     ).toBe(403);
+  });
+
+  it("detects direct and transitive control cycles", () => {
+    const parents = new Map<string, { corporationId: string }>([
+      ["child", { corporationId: "parent" }],
+      ["grandchild", { corporationId: "child" }],
+    ]);
+    expect(wouldControlEdgeCreateCycle("parent", "parent", parents)).toBe(true);
+    expect(wouldControlEdgeCreateCycle("grandchild", "parent", parents)).toBe(true);
+    expect(wouldControlEdgeCreateCycle("parent", "independent", parents)).toBe(false);
   });
 });

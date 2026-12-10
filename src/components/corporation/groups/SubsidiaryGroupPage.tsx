@@ -97,10 +97,10 @@ export function SubsidiaryGroupPage({ corpId }: { corpId: string }) {
         body: JSON.stringify({ action: "withdraw", offerId }),
       });
       const payload = await res.json();
-      if (!res.ok) throw new Error(payload.error || "Unable to withdraw subsidiary sale offer.");
+      if (!res.ok) throw new Error(payload.error || t("withdrawSaleFailed"));
       await refresh();
     } catch (e) {
-      setSheetError(e instanceof Error ? e.message : "Unable to withdraw subsidiary sale offer.");
+      setSheetError(e instanceof Error ? e.message : t("withdrawSaleFailed"));
     }
   }
 
@@ -183,7 +183,7 @@ export function SubsidiaryGroupPage({ corpId }: { corpId: string }) {
                   </SmallButton>
                   {formalizedSubCount > 0 && (
                     <SmallButton onClick={() => setModal({ kind: "sell" })}>
-                      Sell subsidiary
+                      {t("sellSubsidiary")}
                     </SmallButton>
                   )}
                 </>

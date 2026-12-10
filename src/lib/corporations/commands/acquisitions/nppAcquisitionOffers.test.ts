@@ -117,8 +117,13 @@ describe("proposeAcquisitionOffer against NPP targets (#217)", () => {
     expect(inserted.status).toBe("accepted");
     expect(vi.mocked(executeAgreedAcquisition)).toHaveBeenCalledTimes(1);
     expect(vi.mocked(createNotification)).not.toHaveBeenCalled();
-    // Other pending offers touching the absorbed shell are withdrawn.
-    expect(db.collectionMocks.acquisitionOffers!.updateMany).toHaveBeenCalled();
+    // Other pending offers touching the absorbed shell are queried for resolver withdrawal.
+    expect(db.collectionMocks.acquisitionOffers!.find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "pending",
+        $or: expect.arrayContaining([{ targetCorporationId: TGT }]),
+      })
+    );
   });
 
   it("auto-rejects one unit below the asking price and records the rejection", async () => {

@@ -3,6 +3,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import enMessages from "../../../messages/en/corporations.json";
 import DealsTab from "./DealsTab";
 
 vi.mock("@/contexts/CurrencyContext", () => ({
@@ -62,7 +64,11 @@ afterEach(() => {
 });
 
 function show() {
-  return render(<DealsTab corpId="c1" isCeo liquidCapital={1_000} liquidCurrencyCode="GBP" />);
+  return render(
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={enMessages}>
+      <DealsTab corpId="c1" isCeo liquidCapital={1_000} liquidCurrencyCode="GBP" />
+    </NextIntlClientProvider>
+  );
 }
 
 async function pickTarget() {

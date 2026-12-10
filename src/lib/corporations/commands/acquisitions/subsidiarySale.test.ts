@@ -452,4 +452,203 @@ describe("subsidiary resale end-to-end", () => {
     });
     expect(denied).toMatchObject({ ok: false, status: 403 });
   });
+
+  it("compensates a competing pending offer's in_progress settlement during post-sale sweep", async () => {
+    const w = buildSaleWorld();
+    const rivalId = new ObjectId();
+    const rivalOfferId = new ObjectId();
+    const now = new Date();
+    await w.memory.collection("corporations").insertOne({
+      _id: rivalId,
+      name: "Rival Bidder",
+      countryId: "US",
+      userId: new ObjectId(),
+      ceoId: new ObjectId(),
+      ceoType: "character",
+      totalShares: 10_000,
+      shareholders: [],
+      sharePrice: 100,
+      liquidCapital: 400_000,
+    });
+    await w.memory.collection("acquisitionOffers").insertOne({
+      _id: rivalOfferId,
+      acquirerCorporationId: rivalId,
+      targetCorporationId: w.subId,
+      priceAnchor: 600_000,
+      targetValuationAnchor: 500_000,
+      proposedByCharacterId: new ObjectId(),
+      status: "pending",
+      outcome: "subsidiary",
+      createdAtTurn: TURN - 1,
+      expiresAtTurn: TURN + 20,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await w.memory.collection("acquisitionSettlements").insertOne({
+      _id: rivalOfferId,
+      key: `agreed_acquisition:${rivalOfferId.toHexString()}`,
+      status: "in_progress",
+      acquirerCorporationId: rivalId,
+      targetCorporationId: w.subId,
+      acquirerName: "Rival Bidder",
+      targetName: "Sub Energy",
+      priceAnchor: 600_000,
+      priceInAcquirerCapital: 600_000,
+      acquirerCurrency: "USD",
+      legs: [
+        {
+          key: "debit",
+          kind: "acquirer_debit",
+          collection: "corporations",
+          filter: { _id: rivalId },
+          inc: { liquidCapital: -600_000 },
+          payoutAnchor: 600_000,
+          costInAcquirerCapital: 600_000,
+          currencyCode: "USD",
+          note: "debit",
+          applied: true,
+          ledgerEmitted: true,
+          ledgers: [],
+        },
+        {
+          key: `holder:corporation:${w.sellerId.toHexString()}`,
+          kind: "holder_credit",
+          collection: "corporations",
+          filter: { _id: w.sellerId },
+          inc: { liquidCapital: 600_000 },
+          payoutAnchor: 600_000,
+          costInAcquirerCapital: 600_000,
+          currencyCode: "USD",
+          note: "payout",
+          applied: false,
+          ledgerEmitted: false,
+          ledgers: [],
+        },
+      ],
+      refundTotal: 0,
+      sectorTotal: 0,
+      shellCashTargetLocal: 0,
+      targetCurrency: "USD",
+      sectorsMoved: 0,
+      bankCharterTransferred: false,
+      shellDeleted: false,
+      outcome: "subsidiary",
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const seller = (await w.memory
+      .collection("corporations")
+      .findOne({ _id: w.sellerId })) as unknown as Corporation;
+    const proposed = await proposeSubsidiarySaleOffer(w.db, {
+      seller,
+      targetId: w.subId,
+      buyerId: w.buyerId,
+      priceAnchor: 1_000_000,
+      proposerCharacterId: w.sellerCeoId,
+      currentTurn: TURN,
+    });
+    expect(proposed.ok).toBe(true);
+    if (!proposed.ok) return;
+
+    const offer = (await w.memory
+      .collection("acquisitionOffers")
+      .findOne({ _id: proposed.offerId })) as unknown as AcquisitionOffer;
+    const accepted = await acceptAcquisitionOffer(w.db, {
+      offer,
+      currentTurn: TURN,
+      outcome: "subsidiary",
+    });
+    expect(accepted.ok).toBe(true);
+
+    const rivalOfferAfter = await w.memory
+      .collection("acquisitionOffers")
+      .findOne({ _id: rivalOfferId });
+    const rivalSettlementAfter = await w.memory
+      .collection("acquisitionSettlements")
+      .findOne({ _id: rivalOfferId });
+    const rivalAfter = await w.memory.collection("corporations").findOne({ _id: rivalId });
+
+    expect(rivalOfferAfter?.status).toBe("withdrawn");
+    expect(rivalSettlementAfter?.status).toBe("compensated");
+    expect(rivalAfter?.liquidCapital).toBe(1_000_000);
+  });
+
+  it("sees reserved corp sell orders in eligibility checks and notifies a distinct target CEO", async () => {
+    const w = buildSaleWorld();
+    const subCeoUserId = new ObjectId();
+    const grandChildId = new ObjectId();
+    await w.memory
+      .collection("corporations")
+      .updateOne({ _id: w.subId }, { $set: { userId: subCeoUserId, ceoType: "character" } });
+    await w.memory.collection("corporations").insertOne({
+      _id: grandChildId,
+      name: "Grandchild Corp",
+      countryId: "US",
+      ceoId: new ObjectId(),
+      ceoType: "npp",
+      totalShares: 10_000,
+      shareholders: [],
+      sharePrice: 10,
+      liquidCapital: 10_000,
+    });
+    // Target escrowed its controlling 60% stake in Grandchild on the order book.
+    await w.memory.collection("shareOrders").insertOne({
+      _id: new ObjectId(),
+      corporationId: grandChildId,
+      type: "sell",
+      status: "open",
+      placerCorporationId: w.subId,
+      sharesRemaining: 6_000,
+    });
+
+    const seller = (await w.memory
+      .collection("corporations")
+      .findOne({ _id: w.sellerId })) as unknown as Corporation;
+    const blocked = await proposeSubsidiarySaleOffer(w.db, {
+      seller,
+      targetId: w.subId,
+      buyerId: w.buyerId,
+      priceAnchor: 1_000_000,
+      proposerCharacterId: w.sellerCeoId,
+      currentTurn: TURN,
+    });
+    expect(blocked.ok).toBe(false);
+    if (!blocked.ok) expect(blocked.error).toMatch(/controls other corporations/i);
+
+    // Once the escrowed sell order is gone, sale succeeds and notifies the target's CEO.
+    await w.memory.collection("shareOrders").deleteMany({});
+    const proposed = await proposeSubsidiarySaleOffer(w.db, {
+      seller,
+      targetId: w.subId,
+      buyerId: w.buyerId,
+      priceAnchor: 1_000_000,
+      proposerCharacterId: w.sellerCeoId,
+      currentTurn: TURN,
+    });
+    expect(proposed.ok).toBe(true);
+    if (!proposed.ok) return;
+    expect(createNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: subCeoUserId,
+        title: "Subsidiary sale proposed",
+      })
+    );
+
+    const offer = (await w.memory
+      .collection("acquisitionOffers")
+      .findOne({ _id: proposed.offerId })) as unknown as AcquisitionOffer;
+    const accepted = await acceptAcquisitionOffer(w.db, {
+      offer,
+      currentTurn: TURN,
+      outcome: "subsidiary",
+    });
+    expect(accepted.ok).toBe(true);
+    expect(createNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: subCeoUserId,
+        title: "Subsidiary sold by parent",
+      })
+    );
+  });
 });

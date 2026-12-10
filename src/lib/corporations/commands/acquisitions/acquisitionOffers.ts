@@ -278,18 +278,9 @@ export async function proposeAcquisitionOffer(
     return result;
   }
 
-  // The target is gone — withdraw every other pending offer that referenced it.
-  await offers.updateMany(
-    {
-      _id: { $ne: offer._id },
-      status: "pending",
-      $or: [
-        { targetCorporationId: offer.targetCorporationId },
-        { acquirerCorporationId: offer.targetCorporationId },
-      ],
-    },
-    { $set: { status: "withdrawn", updatedAt: now } }
-  );
+  // Withdraw every other pending offer referencing the target through the
+  // resolver so any crash-window in_progress settlement is compensated.
+  await withdrawCompetingOffers(db, offer, currentTurn);
 
   return {
     ok: true,
@@ -430,19 +421,9 @@ export async function acceptAcquisitionOffer(
     return result;
   }
 
-  // The target has changed hands or been absorbed — withdraw every other pending offer on it.
-  await offers.updateMany(
-    {
-      _id: { $ne: offer._id },
-      status: "pending",
-      $or: [
-        { targetCorporationId: offer.targetCorporationId },
-        { acquirerCorporationId: offer.targetCorporationId },
-        { sellerCorporationId: offer.targetCorporationId },
-      ],
-    },
-    { $set: { status: "withdrawn", updatedAt: now } }
-  );
+  // Withdraw every other pending offer referencing the sold or absorbed target
+  // through the resolver so any in_progress settlement holding funds is compensated.
+  await withdrawCompetingOffers(db, offer, currentTurn);
 
   if (sellerInitiated && seller?.userId) {
     const modeNote =
@@ -459,8 +440,56 @@ export async function acceptAcquisitionOffer(
       },
     });
   }
+  if (
+    sellerInitiated &&
+    target?.userId &&
+    (!seller?.userId || !target.userId.equals(seller.userId)) &&
+    (!acquirer?.userId || !target.userId.equals(acquirer.userId))
+  ) {
+    const targetOutcomeNote =
+      result.outcome === "subsidiary"
+        ? "and will operate it as a subsidiary"
+        : "and merged it into their corporation";
+    void createNotification({
+      userId: target.userId,
+      type: "corp_vote_opened",
+      title: "Subsidiary sold by parent",
+      message: `${seller?.name ?? "Your parent corporation"} sold ${result.targetName} to ${result.acquirerName} for ₳${result.priceAnchor.toLocaleString("en-US")} (${targetOutcomeNote}).`,
+      metadata: {
+        acquisitionOfferId: offer._id.toHexString(),
+        corporationId: offer.targetCorporationId.toHexString(),
+        acquirerCorporationId: offer.acquirerCorporationId.toHexString(),
+      },
+    });
+  }
 
   return result;
+}
+
+/**
+ * Withdraw every other pending offer referencing the acquired or sold target
+ * via `resolveAcquisitionOfferStatus` so any crash-window `in_progress`
+ * settlement holding funds is compensated instead of stranded.
+ */
+async function withdrawCompetingOffers(
+  db: Db,
+  completedOffer: AcquisitionOffer,
+  currentTurn: number
+): Promise<void> {
+  const competing = await acquisitionOffersCollection<AcquisitionOffer>(db)
+    .find({
+      _id: { $ne: completedOffer._id },
+      status: "pending",
+      $or: [
+        { targetCorporationId: completedOffer.targetCorporationId },
+        { acquirerCorporationId: completedOffer.targetCorporationId },
+        { sellerCorporationId: completedOffer.targetCorporationId },
+      ],
+    })
+    .toArray();
+  for (const other of competing) {
+    await resolveAcquisitionOfferStatus(db, other, "withdrawn", currentTurn);
+  }
 }
 
 /** An accepted offer untouched this long has lost its executor; a live run finishes in seconds. */
@@ -513,18 +542,7 @@ export async function resumeStrandedAcceptedOffers(
     try {
       const result = await executeAgreedAcquisition({ db, offer, currentTurn });
       if (result.ok) {
-        await offers.updateMany(
-          {
-            _id: { $ne: offer._id },
-            status: "pending",
-            $or: [
-              { targetCorporationId: offer.targetCorporationId },
-              { acquirerCorporationId: offer.targetCorporationId },
-              { sellerCorporationId: offer.targetCorporationId },
-            ],
-          },
-          { $set: { status: "withdrawn", updatedAt: now } }
-        );
+        await withdrawCompetingOffers(db, offer, currentTurn);
         resumed += 1;
       } else if (result.terminal) {
         await offers.updateOne(
