@@ -20,9 +20,9 @@ import {
   applyNationalInfluenceTurn,
   applyPoliticalInfluenceDecay,
   calculateNationalInfluenceGain,
-  executivePartyInfluenceDecayMultiplier,
   NATIONAL_INFLUENCE_DECAY_RATE,
 } from "@shared/constants/formulas";
+import { executivePartyInfluenceDecayMultiplier } from "@/lib/government/rules/accountability";
 import { resolveOfficeNiBonus } from "@/lib/actions/officeBonusRegistry";
 import {
   RELOCATION_COOLDOWN_TURNS,
@@ -242,7 +242,7 @@ const npiClimbChart: WikiChartBuilder = (): WikiChartSpec => {
       label: `${s.name} settles near ${Math.round(s.equilibrium)}`,
     })),
     caption:
-      "Every role settles where each turn's gain equals the 1% decay, so higher offices climb to a higher plateau.",
+      "At the base 1% decay rate, higher offices settle at a higher level. Falling government approval increases decay for governing parties.",
   };
 };
 

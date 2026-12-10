@@ -26,7 +26,7 @@ The hourly turn, the action cap and the hoarding rule come from [Core Systems](/
 
 - Actions refresh (4 base plus bonuses).
 - Campaign Funds arrive from your home state, donor base and office.
-- PI decays 0.75% (faster for the governing party when its approval is low). NPI decays 1%, then gains from your PI and office. Infamy decays 5%. Favorability drains if above 60, if Infamy is above 20, or if your party governs while its approval is under 50.
+- PI has 0.75% base decay and NPI has 1% base decay. Both rates rise for national governing parties and coalition partners as approval falls. NPI then gains from your PI and office. Infamy decays 5%. Favorability drains if above 60, if Infamy is above 20, or if your party governs while its approval is under 50.
 - Elections, bills, NPPs and markets advance.
 
 Refresh your Profile after the hour to see the new numbers. Market prices can update at quarter-hour marks, and election returns and macro indicators can move at half past the hour. Those extra updates never give another action refresh. Click the turn timer to check turn health if processing looks late. The timer counts down to the next turn, so you never need to work out time zones.

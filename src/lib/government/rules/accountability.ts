@@ -1,3 +1,8 @@
+import {
+  calculateFavorabilityAboveThresholdPenalty,
+  calculateInfamyFavorabilityDrain,
+} from "@shared/constants/formulas";
+
 /** Government responsibility follows parties in office, surviving a new nominee. */
 export interface ResponsibilityInput {
   executiveParty: string | null;
@@ -30,19 +35,40 @@ export function responsibilityShares(input: ResponsibilityInput): Record<string,
   return shares;
 }
 
+/** At 0, 50 and 100 approval the governing parties decay at 3x, 2x and 1x. */
+export function executivePartyInfluenceDecayMultiplier(approval: number): number {
+  const clamped = Math.max(0, Math.min(100, Number.isFinite(approval) ? approval : 50));
+  return 3 - (2 * clamped) / 100;
+}
+
 export function accountabilityDrain(
   approval: number,
   responsibility: number,
-  tenureTurns: number
+  tenureTurns: number,
+  nationalGoverningParty = false
 ): number {
   if (!Number.isFinite(approval) || approval >= 50) return 0;
   // Four game years earn no fatigue; continued poor government then adds up to
   // one further performance cost over the following twelve game years.
   const fatigue = 1 + Math.max(0, Math.min(1, (tenureTurns - 192) / 576));
-  return Math.min(
+  const drain = Math.min(
     0.25,
     ((50 - Math.max(0, approval)) / 200) * Math.max(0, Math.min(1, responsibility)) * fatigue
   );
+  return nationalGoverningParty ? drain * 1.5 : drain;
+}
+
+export function favorabilityDecay(favorability: number, infamy: number, governmentDrain = 0) {
+  const available = Math.max(0, favorability);
+  const aboveThreshold = calculateFavorabilityAboveThresholdPenalty(favorability);
+  const fromInfamy = Math.min(available - aboveThreshold, calculateInfamyFavorabilityDrain(infamy));
+  const fromGovernment = Math.min(available - aboveThreshold - fromInfamy, governmentDrain);
+  return {
+    aboveThreshold,
+    fromInfamy,
+    fromGovernment,
+    total: aboveThreshold + fromInfamy + fromGovernment,
+  };
 }
 
 export function continuingPartySinceTurn(

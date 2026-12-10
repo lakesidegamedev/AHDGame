@@ -15,6 +15,7 @@ import type { State } from "@/lib/db/types/state";
 import type { FederalBudget } from "@/lib/db/types/budget";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { sovereignDefaultGdpRetention } from "@/lib/sovereignDefault/rules/aftermath";
+import { historicalCatchupRetention } from "@/lib/sovereignDefault/rules/historicalCatchup";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import type { GameState } from "@/lib/db/types/gameState";
@@ -293,6 +294,7 @@ async function prepareRunMetricEngine(
           marketSystemMode: 1,
           outputBasis: 1,
           consumerInflationExpectationsEnabled: 1,
+          historicalDefaultCatchup: 1,
         },
       }
     )
@@ -504,11 +506,14 @@ async function prepareRunMetricEngine(
   const priceIndexAfter = new Map<string, number>();
   const budgetByCountry = new Map<string, FederalBudget>();
   const defaultGdpRetentionByCountry = new Map<string, number>();
+  const worldId = metricWorldId(eraGameState);
   const inflationByCountry = new Map<string, number>();
   for (const b of budgets) {
     const cid = b.countryId || (b._id === "federal" ? "US" : b._id);
     budgetByCountry.set(cid, b);
-    const defaultGdpRetention = sovereignDefaultGdpRetention(b, turn);
+    const defaultGdpRetention =
+      sovereignDefaultGdpRetention(b, turn) *
+      historicalCatchupRetention(gameConfig?.historicalDefaultCatchup, worldId, cid, b, turn);
     if (defaultGdpRetention !== 1) defaultGdpRetentionByCountry.set(cid, defaultGdpRetention);
     priceIndexBefore.set(cid, resolvePriceIndex(b.priceIndex));
     // An unseeded budget has no inflation to compound.
@@ -628,7 +633,7 @@ async function prepareRunMetricEngine(
 
   return {
     kind: "context" as const,
-    worldId: metricWorldId(eraGameState),
+    worldId,
     context: {
       agencyNudgesByCountry,
       approvalByCountry,
