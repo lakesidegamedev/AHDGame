@@ -81,7 +81,7 @@ export function AnnualAppropriationsPanel({
 
   if (!budget)
     return error ? (
-      <p role="alert" className="text-sm text-destructive">
+      <p role="alert" className="text-body text-destructive">
         {error}
       </p>
     ) : null;
@@ -105,8 +105,8 @@ export function AnnualAppropriationsPanel({
   return (
     <section className="rounded-xl border border-border bg-card p-5 space-y-4">
       <div>
-        <h2 className="text-lg font-semibold">Annual spending limits</h2>
-        <p className="text-sm text-muted-foreground">
+        <h2 className="text-heading font-semibold">Annual spending limits</h2>
+        <p className="text-body text-muted-foreground">
           Fiscal year {budget.fiscalYear}.{" "}
           {budget.enforcement
             ? budget.currentAuthority?.fiscalYear === budget.fiscalYear
@@ -118,13 +118,13 @@ export function AnnualAppropriationsPanel({
         </p>
       </div>
       {budget.proposal && (
-        <Link className="text-sm underline" href={`/congress/bills/${budget.proposal.billId}`}>
+        <Link className="text-body underline" href={`/congress/bills/${budget.proposal.billId}`}>
           View the budget bill ({budget.proposal.status.split("_").join(" ")})
         </Link>
       )}
       <form className="space-y-4" onSubmit={submit}>
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full text-body">
             <thead className="text-left text-muted-foreground">
               <tr>
                 <th className="py-2 pr-3">Department</th>
@@ -182,7 +182,7 @@ export function AnnualAppropriationsPanel({
         </div>
         {budget.canTable && (
           <button
-            className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50"
+            className="rounded-md bg-primary px-4 py-2 text-body font-medium text-primary-foreground disabled:opacity-50"
             type="submit"
             disabled={busy || departments.length === 0}
           >
@@ -190,7 +190,7 @@ export function AnnualAppropriationsPanel({
           </button>
         )}
         {error && (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="text-body text-destructive">
             {error}
           </p>
         )}
