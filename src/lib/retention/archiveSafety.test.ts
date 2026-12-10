@@ -2,12 +2,15 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { getDb } from "@/lib/mongodb";
-import { uploadFile } from "@/lib/r2";
+import { uploadVerifiedArchive } from "@/lib/r2";
 import { runRetention } from "./retention";
 import { BOUNDED_RETENTION_ROWS_PER_PASS } from "./policy";
 import { archiveDocs } from "./archive";
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
-vi.mock("@/lib/r2", () => ({ isR2Enabled: () => true, uploadFile: vi.fn(async () => "uploaded") }));
+vi.mock("@/lib/r2", () => ({
+  isR2ArchiveEnabled: () => true,
+  uploadVerifiedArchive: vi.fn(async () => {}),
+}));
 function fixture() {
   const f = createTransactionalMemoryDb();
   f.memory.seed("gameState", [{ _id: "current", currentTurn: 100000 }]);
@@ -22,11 +25,10 @@ beforeEach(() => vi.clearAllMocks());
 it("never deletes a late historical receipt outside the verified upload", async () => {
   const f = fixture(),
     late = new ObjectId();
-  vi.mocked(uploadFile).mockImplementationOnce(async () => {
+  vi.mocked(uploadVerifiedArchive).mockImplementationOnce(async () => {
     await f.memory
       .collection("financialTxLog")
       .insertOne({ _id: late, turn: 1, amount: 200, currencyCode: "USD" });
-    return "uploaded";
   });
   const result = await runRetention({ dryRun: false, collections: ["financialTxLog"] });
   expect(result.results[0]).toMatchObject({ archivedCount: 1, deletedCount: 1 });
@@ -36,9 +38,8 @@ it("never deletes a late historical receipt outside the verified upload", async 
 });
 it("retains an archived identity whose contents changed while the upload was in flight", async () => {
   const f = fixture();
-  vi.mocked(uploadFile).mockImplementationOnce(async () => {
+  vi.mocked(uploadVerifiedArchive).mockImplementationOnce(async () => {
     await f.memory.collection("financialTxLog").updateOne({}, { $set: { amount: 250 } });
-    return "uploaded";
   });
   const result = await runRetention({ dryRun: false, collections: ["financialTxLog"] });
   expect(result.results[0]).toMatchObject({ archivedCount: 1, deletedCount: 0 });
@@ -46,7 +47,7 @@ it("retains an archived identity whose contents changed while the upload was in 
 });
 it("leaves all source receipts online when archive publication fails", async () => {
   const f = fixture();
-  vi.mocked(uploadFile).mockRejectedValueOnce(new Error("upload interrupted"));
+  vi.mocked(uploadVerifiedArchive).mockRejectedValueOnce(new Error("upload interrupted"));
   const result = await runRetention({ dryRun: false, collections: ["financialTxLog"] });
   expect(result.results[0].error).toMatch(/upload interrupted/);
   expect(f.memory.collection("financialTxLog").docs).toHaveLength(1);
@@ -91,7 +92,7 @@ it("removes old claims in capped commands and is a no-op on a second pass", asyn
   const retry = await runRetention(options);
   expect(retry.results[0]).toMatchObject({ matchCount: 0, wouldDelete: 0 });
   expect(remove).toHaveBeenCalledTimes(2);
-  expect(uploadFile).toHaveBeenCalledTimes(1);
+  expect(uploadVerifiedArchive).toHaveBeenCalledTimes(1);
 });
 
 it("limits selected rows before archiving", async () => {
@@ -114,5 +115,5 @@ it("limits selected rows before archiving", async () => {
   });
   expect(result.archivedCount).toBe(2);
   expect(onArchivedBatch).toHaveBeenCalledWith([expect.anything(), expect.anything()]);
-  expect(uploadFile).toHaveBeenCalledTimes(1);
+  expect(uploadVerifiedArchive).toHaveBeenCalledTimes(1);
 });

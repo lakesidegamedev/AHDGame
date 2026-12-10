@@ -403,13 +403,21 @@ describe("loadOnboardingSignals", () => {
   it("derives campaign-action from Campaign actions only", async () => {
     const db = createMockDb();
     const characterId = new ObjectId();
-    db.collection("actionLogs").countDocuments.mockResolvedValue(1);
+    const actionLogs = db.collection("actionLogs");
+    actionLogs.aggregate.mockReturnValue({ toArray: async () => [{ count: 1 }] });
 
     const signals = await loadOnboardingSignals(db as unknown as Db, characterId);
     expect(signals.hasCampaignActed).toBe(true);
-    expect(db.collectionMocks.actionLogs!.countDocuments.mock.calls[0][0]).toEqual({
-      characterId,
-      actionType: "campaign",
-    });
+    expect(actionLogs.aggregate.mock.calls[0][0]).toEqual([
+      { $match: { characterId, actionType: "campaign" } },
+      expect.objectContaining({
+        $unionWith: expect.objectContaining({
+          coll: "actionLogArchives",
+          pipeline: expect.arrayContaining([{ $match: { characterId, actionType: "campaign" } }]),
+        }),
+      }),
+      { $limit: 1 },
+      { $count: "count" },
+    ]);
   });
 });

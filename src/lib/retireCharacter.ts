@@ -54,7 +54,7 @@ import { usersCollection } from "@/lib/db/repositories/users";
 import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
 import { cabinetNominationsCollection } from "@/lib/db/repositories/cabinetNominations";
 import { congressLeadersCollection } from "@/lib/db/repositories/congressLeaders";
-import { actionLogsCollection } from "@/lib/db/repositories/actionLogs";
+import { eraseActionHistory } from "@/lib/db/repositories/actionHistory";
 import { characterAchievementsCollection } from "@/lib/db/repositories/characterAchievements";
 import { logger } from "@/lib/observability/logger";
 import { partyChartersCollection } from "@/lib/db/repositories/partyCharters";
@@ -549,7 +549,7 @@ export async function retireCharacter(
     $or: [{ characterId }, { candidateId: { $in: ownCandidateIds } }],
   });
 
-  await actionLogsCollection<Document>(db).deleteMany({ characterId });
+  await eraseActionHistory(db, { characterId });
 
   // Stamp the financial ledger BEFORE deleting the character doc. Pre-Phase-4
   // retirement orphaned the tx history (subjectId pointed at a row that no

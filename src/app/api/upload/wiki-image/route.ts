@@ -17,6 +17,7 @@ import { parseFormData } from "@/lib/api/validate";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { optimizeImage, IMAGE_PRESETS } from "@/lib/imageOptimize";
 import { isR2Enabled, uploadFile } from "@/lib/r2";
+import { assertLocalUploadsAllowed } from "@/lib/config/localUploads";
 import { checkWikiDisabled } from "@/lib/api/wikiGuard";
 
 const ALLOWED_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
@@ -64,6 +65,7 @@ export async function POST(request: Request) {
     if (isR2Enabled()) {
       url = await uploadFile(`wiki-images/${uid}-${timestamp}.${ext}`, optimized);
     } else {
+      assertLocalUploadsAllowed();
       const fs = await import("fs/promises");
       const path = await import("path");
       const dir = path.join(process.cwd(), "uploads", "wiki-images");

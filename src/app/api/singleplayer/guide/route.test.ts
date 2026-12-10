@@ -14,8 +14,8 @@ import { GET, POST } from "./route";
 interface World {
   state: Record<string, unknown> | null;
   character: Record<string, unknown> | null;
-  /** Collections whose countDocuments should report a match. */
   counts?: Record<string, number>;
+  actions?: { characterId: string; actionType: string }[];
 }
 
 function database(world: World) {
@@ -35,6 +35,20 @@ function database(world: World) {
     collection: vi.fn((name: string) => {
       if (name === "gameState") return gameState;
       if (name === "characters") return characters;
+      if (name === "actionLogs") {
+        return {
+          aggregate: ([{ $match }]: [{ $match: { characterId: string; actionType: string } }]) => ({
+            toArray: async () =>
+              world.actions?.some(
+                (action) =>
+                  action.characterId === $match.characterId &&
+                  action.actionType === $match.actionType
+              )
+                ? [{ count: 1 }]
+                : [],
+          }),
+        };
+      }
       return { countDocuments: vi.fn(async () => world.counts?.[name] ?? 0) };
     }),
   };
@@ -96,7 +110,12 @@ describe("/api/singleplayer/guide", () => {
     const { db } = database({
       state: { currentTurn: 4, singleplayerConfig: { mode: "normal", guide: {} } },
       character,
-      counts: { actionLogs: 1, politicalParties: 3 },
+      counts: { politicalParties: 3 },
+      actions: [
+        { characterId: "c2", actionType: "campaign" },
+        { characterId: "c1", actionType: "fundraise" },
+        { characterId: "c1", actionType: "campaign" },
+      ],
     });
     getDb.mockResolvedValue(db);
     const body = await (await GET(request())).json();
