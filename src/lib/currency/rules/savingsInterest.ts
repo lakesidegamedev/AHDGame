@@ -106,8 +106,10 @@ export function savingsAccrualAtApy(balance: number, apy: number): number {
   return Number.isFinite(interest) ? interest : 0;
 }
 
-export function payableSavingsInterest(pending: number, currency: CurrencyCode): number {
-  return Number.isFinite(pending) && pending > 0 ? floorSavingsAmount(pending, currency) : 0;
+export function payableSavingsInterest(pending: unknown, currency: CurrencyCode): number {
+  return typeof pending === "number" && Number.isFinite(pending) && pending > 0
+    ? floorSavingsAmount(pending, currency)
+    : 0;
 }
 
 /** Round interest/credits to whole yen or 2 decimal places for other currencies. */

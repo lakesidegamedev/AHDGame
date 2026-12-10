@@ -305,7 +305,7 @@ async function settleSavingsInterestTurn(
         const holders = char.currencyBalances?.savingsHolder ?? {};
         for (const [code, pendingAmt] of Object.entries(pending)) {
           const currency = code as CurrencyCode;
-          const amount = payableSavingsInterest(pendingAmt ?? 0, currency);
+          const amount = payableSavingsInterest(pendingAmt, currency);
           if (amount <= 0) continue;
           // Pending base for a bank-held balance in an authoritative currency
           // is never accrued (see above); the bank pays the full rate there,

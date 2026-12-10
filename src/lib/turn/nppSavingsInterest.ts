@@ -133,7 +133,7 @@ async function settleNppSavingsInterest(
       const perNppInc: Record<string, number> = {};
       for (const [code, pendingAmt] of Object.entries(pending)) {
         const currency = code as CurrencyCode;
-        const amount = payableSavingsInterest(pendingAmt ?? 0, currency);
+        const amount = payableSavingsInterest(pendingAmt, currency);
         if (amount <= 0) continue;
         totalInterest += amount;
         perNppInc[`currencyBalances.savings.${currency}`] = amount;
