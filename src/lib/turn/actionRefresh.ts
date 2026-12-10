@@ -99,7 +99,7 @@ function shallowEqual(left: unknown, right: unknown): boolean {
  *   bonuses (stacked), capped by Energy; hoarding penalty above the threshold
  * - Political influence: decays 0.75% per turn (Campaign to maintain), faster
  *   for the party holding the national executive, scaled by its approval
- * - National influence: baseline decay is 1% per turn, then gains the state-influence
+ * - National influence: decays 1% per turn, then gains the state-influence
  *   term plus the position tier, so each role settles at 100 x its gain
  * - Infamy: 5% decay per turn
  * - Favorability: above-threshold penalty (stable at 60% or below)
@@ -547,7 +547,7 @@ function buildActorStatUpdates(
     });
 
     const nationalGain = calculateNationalInfluenceGain(currentInfluence) + positionNiBonus;
-    const newNational = applyNationalInfluenceTurn(currentNational, nationalGain, decayMultiplier);
+    const newNational = applyNationalInfluenceTurn(currentNational, nationalGain);
 
     const currentInfamy = character.infamy ?? 0;
     /*

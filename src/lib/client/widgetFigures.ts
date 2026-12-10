@@ -74,8 +74,7 @@ export function buildWidgetPerTurn(input: WidgetPerTurnInput): WidgetPerTurn {
           calculateNetNationalInfluencePerTurn(
             character.nationalInfluence,
             character.politicalInfluence,
-            character.positionNiBonus,
-            character.politicalInfluenceDecayMultiplier
+            character.positionNiBonus
           )
         )
       : null,

@@ -243,7 +243,7 @@ export interface Character {
   /** CEO NI tier granted at the last action refresh, null when none. */
   ceoNiTier?: "major" | "standard" | null;
   /**
-   * State and national influence decay multiplier applied at the last action refresh.
+   * Home-state influence decay multiplier applied at the last action refresh.
    */
   politicalInfluenceDecayMultiplier?: number;
   /** Favorability cost of government accountability at the last action refresh. */

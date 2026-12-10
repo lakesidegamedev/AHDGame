@@ -35,7 +35,7 @@ export function responsibilityShares(input: ResponsibilityInput): Record<string,
   return shares;
 }
 
-/** At 0, 50 and 100 approval the governing parties decay at 3x, 2x and 1x. */
+/** At 0, 50 and 100 approval the governing parties' home-state influence decays at 3x, 2x and 1x. */
 export function executivePartyInfluenceDecayMultiplier(approval: number): number {
   const clamped = Math.max(0, Math.min(100, Number.isFinite(approval) ? approval : 50));
   return 3 - (2 * clamped) / 100;

@@ -101,7 +101,7 @@ export function applyPoliticalInfluenceDecay(
   return Math.min(100, Math.max(lowerBound, decayed));
 }
 
-/** The baseline decay of national influence is 1% of current value per turn. */
+/** National influence decays by 1% of current value per turn. */
 export const NATIONAL_INFLUENCE_DECAY_RATE = 0.01;
 
 /**
@@ -120,39 +120,34 @@ export function calculateNationalInfluenceGain(currentInfluence: number): number
 }
 
 /** National influence lost to decay this turn. */
-export function calculateNationalInfluenceDecay(currentNational: number, multiplier = 1): number {
-  return Math.max(0, currentNational) * NATIONAL_INFLUENCE_DECAY_RATE * multiplier;
+export function calculateNationalInfluenceDecay(currentNational: number): number {
+  return Math.max(0, currentNational) * NATIONAL_INFLUENCE_DECAY_RATE;
 }
 
 /**
  * One turn of national influence: decay, then this turn's gain (state
- * influence term plus position bonuses). Floored at 0.
+ * influence term plus position bonuses). Floored at 0. Because decay is
+ * proportional, every role settles where gain equals decay, at 100 × gain.
  */
-export function applyNationalInfluenceTurn(
-  currentNational: number,
-  gain: number,
-  multiplier = 1
-): number {
+export function applyNationalInfluenceTurn(currentNational: number, gain: number): number {
   const current = Math.max(0, currentNational);
-  return Math.max(0, current - calculateNationalInfluenceDecay(current, multiplier) + gain);
+  return Math.max(0, current - calculateNationalInfluenceDecay(current) + gain);
 }
 
 /**
  * Net national influence change next turn for display: the state-influence
- * term plus position bonuses, less the applicable decay.
+ * term plus position bonuses, less this turn's 1% decay.
  */
 export function calculateNetNationalInfluencePerTurn(
   currentNational: number,
   currentInfluence: number,
-  positionBonus: number,
-  multiplier = 1
+  positionBonus: number
 ): number {
   const current = Math.max(0, currentNational);
   return (
     applyNationalInfluenceTurn(
       current,
-      calculateNationalInfluenceGain(currentInfluence) + positionBonus,
-      multiplier
+      calculateNationalInfluenceGain(currentInfluence) + positionBonus
     ) - current
   );
 }
