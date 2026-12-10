@@ -126,7 +126,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
       getEnactedLevels(ctx.db, "UK"),
       billsCollection(ctx.db)
         .find(
-          { countryId: "UK", category: "budget", budgetFiscalYear: ctx.fiscalYear },
+          {
+            countryId: "UK",
+            category: "budget",
+            budgetFiscalYear: ctx.fiscalYear,
+            status: { $ne: "withdrawn" },
+          },
           {
             projection: {
               status: 1,
@@ -137,7 +142,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
               votingEndsOnTurn: 1,
               proposedTurn: 1,
             },
-            sort: { proposedTurn: -1 },
+            sort: { proposedAt: -1, _id: -1 },
             limit: 1,
           }
         )
