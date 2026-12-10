@@ -114,6 +114,33 @@ describe("production startup preflight", () => {
     ).toThrow("looks like a hosted deployment");
   });
 
+  it("validates the worker without duplicate web integration alerts", () => {
+    runStartupPreflight(
+      {
+        ...configured,
+        TURNSTILE_SECRET_KEY: undefined,
+        RETENTION_ENABLED: undefined,
+      },
+      "worker"
+    );
+    expect(logger.error).not.toHaveBeenCalled();
+    expect(alertOps).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledOnce();
+  });
+
+  it("validates the worker even with a Next build phase in its environment", () => {
+    expect(() =>
+      runStartupPreflight(
+        {
+          ...configured,
+          NEXT_PHASE: PHASE_PRODUCTION_BUILD,
+          MONGODB_URI: undefined,
+        },
+        "worker"
+      )
+    ).toThrow("MONGODB_URI");
+  });
+
   it("validates web replicas without sending duplicate integration alerts", () => {
     runStartupPreflight({ ...configured, DISABLE_DEV_BACKGROUND: "1", SENTRY_DSN: "" });
     expect(alertOps).not.toHaveBeenCalled();
