@@ -22,6 +22,22 @@ function balanceAt(row: Document, path: string): number {
 }
 
 export type PreflightTargetRows = Map<string, Map<string, CashTarget>>;
+const batchOnlyCohorts = new WeakSet<Map<string, CashTarget>>();
+
+/** Individual recovery needs complete stamp history before consulting its journal. */
+export function individualCashPreflightRows(
+  rows?: PreflightTargetRows
+): PreflightTargetRows | undefined {
+  if (!rows) return undefined;
+  let individual: PreflightTargetRows | undefined;
+  for (const [name, cohort] of rows) {
+    if (batchOnlyCohorts.has(cohort)) {
+      individual ??= new Map(rows);
+      individual.delete(name);
+    }
+  }
+  return individual ?? rows;
+}
 
 /** Batch only balance fields; never repeat an expression for every payout recipient. */
 export async function preflightCashPrecision(
@@ -81,15 +97,22 @@ async function checkCollectionCash(
   const paths = [...group.paths].filter(
     (path) => ![...group.paths].some((parent) => path.startsWith(`${parent}.`))
   );
+  // Large corporation and producer cohorts can reuse these rows for batch delivery.
+  const batchOnly =
+    group.ids.size >= 100 &&
+    (name === "corporations" || name === "producerEconomyAccounts") &&
+    extraFields.includes("settledKeys");
+  const fields = batchOnly ? extraFields.filter((field) => field !== "settledKeys") : extraFields;
   const cursor = moneyMoveTargetsCollection<CashTarget>(db, name).find(
     { _id: { $in: [...group.ids.values()] } },
-    { projection: Object.fromEntries(["_id", ...paths, ...extraFields].map((path) => [path, 1])) }
+    { projection: Object.fromEntries(["_id", ...paths, ...fields].map((path) => [path, 1])) }
   );
   if (typeof cursor.batchSize === "function") {
     cursor.batchSize(name === "corporations" || name === "producerEconomyAccounts" ? 5000 : 1000);
   }
   const rows = await cursor.toArray();
   const byId = new Map(rows.map((row) => [cashTargetKey(row._id), row]));
+  if (batchOnly) batchOnlyCohorts.add(byId);
   const valid = group.legs.every((leg) => {
     const row = byId.get(cashTargetKey(leg.filter!._id));
     // Missing targets keep the journal's existing explicit recovery behavior.

@@ -1,5 +1,6 @@
 import {
   cashTargetKey,
+  individualCashPreflightRows,
   preflightCashPrecisionWithTargets,
   type PreflightTargetRows,
 } from "./preflightCashPrecision";
@@ -1159,6 +1160,8 @@ async function executeMoneyMove(
   // Credits remain last. Debits batch only for an explicit, independently
   // validated net-cash move; a failed debit still stops every credit.
   const independentDebits = independentDebitTargets(record);
+  const individualPreflightRows =
+    !resuming && claimed ? individualCashPreflightRows(preflightRows) : undefined;
   let batched = new Set<number>();
   let batchThrough = -1;
   const bookkeeping = new Set<number>();
@@ -1319,7 +1322,7 @@ async function executeMoneyMove(
         leg,
         acknowledgedLegs,
         readEpoch !== undefined
-          ? { record, epoch: readEpoch, rows: !resuming && claimed ? preflightRows : undefined }
+          ? { record, epoch: readEpoch, rows: individualPreflightRows }
           : undefined,
         mayDefer ? deferLegRelease : undefined,
         previousRelease,
