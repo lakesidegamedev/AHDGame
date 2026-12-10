@@ -52,7 +52,7 @@ describe("observability/alertOps", () => {
     );
     alertOps(new Error("fatal thing"), { level: "fatal" });
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(log).toHaveBeenCalledExactlyOnceWith("[ops-alert] Webhook delivery failed");
+    expect(log).toHaveBeenCalledExactlyOnceWith("[ops-alert] Webhook delivery failed", {});
     log.mockRestore();
   });
 
@@ -61,7 +61,7 @@ describe("observability/alertOps", () => {
     fetchMock.mockResolvedValueOnce(new Response("redact this body", { status: 403 }));
     alertOps(new Error("fatal thing"), { level: "fatal" });
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(log).toHaveBeenCalledExactlyOnceWith("[ops-alert] Webhook delivery rejected", {
+    expect(log).toHaveBeenCalledExactlyOnceWith("[ops-alert] Webhook delivery failed", {
       status: 403,
     });
     log.mockRestore();
