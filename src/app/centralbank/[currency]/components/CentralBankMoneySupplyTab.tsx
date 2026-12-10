@@ -61,6 +61,8 @@ export function CentralBankMoneySupplyTab({
   canOperate,
   onChanged,
   initialSubView,
+  embedded = false,
+  showAllSubViews = false,
 }: {
   countryId: CountryId;
   data: MoneySupplyView;
@@ -69,6 +71,8 @@ export function CentralBankMoneySupplyTab({
   canOperate: boolean;
   onChanged: () => void;
   initialSubView?: MoneySubView;
+  embedded?: boolean;
+  showAllSubViews?: boolean;
 }) {
   const t = useTranslations("centralBank");
   const growth = currentMoneyGrowth(data);
@@ -296,7 +300,7 @@ export function CentralBankMoneySupplyTab({
       : null;
 
   return (
-    <div className="space-y-6 pb-16">
+    <div className={embedded ? "space-y-6" : "space-y-6 pb-16"}>
       {/* Top KPI band: always-visible 5-metric macro summary */}
       <div className="grid grid-cols-2 gap-x-6 gap-y-4 border-y border-card-border py-3.5 sm:grid-cols-3 lg:grid-cols-5">
         <CentralBankFigure
@@ -331,51 +335,53 @@ export function CentralBankMoneySupplyTab({
       </div>
 
       {/* Focused 3-view switcher: one clear workflow at a time */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div
-          role="tablist"
-          aria-label="Money and liquidity sections"
-          className={`${PILL_TRACK} h-8 shrink-0`}
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subView === "operations"}
-            onClick={() => setSubView("operations")}
-            className={`h-7 px-3 text-body-sm font-medium ${pillClass(subView === "operations")}`}
+      {!showAllSubViews && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div
+            role="tablist"
+            aria-label="Money and liquidity sections"
+            className={`${PILL_TRACK} h-8 shrink-0`}
           >
-            Open market (QE / QT)
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subView === "repo"}
-            onClick={() => setSubView("repo")}
-            className={`h-7 px-3 text-body-sm font-medium ${pillClass(subView === "repo")}`}
-          >
-            Overnight repo (ON RRP)
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subView === "breakdown"}
-            onClick={() => setSubView("breakdown")}
-            className={`h-7 px-3 text-body-sm font-medium ${pillClass(subView === "breakdown")}`}
-          >
-            M2 breakdown
-          </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={subView === "operations"}
+              onClick={() => setSubView("operations")}
+              className={`h-7 px-3 text-body-sm font-medium ${pillClass(subView === "operations")}`}
+            >
+              Open market (QE / QT)
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={subView === "repo"}
+              onClick={() => setSubView("repo")}
+              className={`h-7 px-3 text-body-sm font-medium ${pillClass(subView === "repo")}`}
+            >
+              Overnight repo (ON RRP)
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={subView === "breakdown"}
+              onClick={() => setSubView("breakdown")}
+              className={`h-7 px-3 text-body-sm font-medium ${pillClass(subView === "breakdown")}`}
+            >
+              M2 breakdown
+            </button>
+          </div>
+          <span className="text-body-sm text-muted">
+            {subView === "operations"
+              ? "Buy or sell sovereign bonds, advance to Treasury, or inject bank liquidity."
+              : subView === "repo"
+                ? "Sterilize excess broad money each turn without selling sovereign bonds."
+                : "Inspect where M2 sits, full M1/M2 reconciliation, and credit outside M2."}
+          </span>
         </div>
-        <span className="text-body-sm text-muted">
-          {subView === "operations"
-            ? "Buy or sell sovereign bonds, advance to Treasury, or inject bank liquidity."
-            : subView === "repo"
-              ? "Sterilize excess broad money each turn without selling sovereign bonds."
-              : "Inspect where M2 sits, full M1/M2 reconciliation, and credit outside M2."}
-        </span>
-      </div>
+      )}
 
       {/* View 1: Open Market Operations (QE / QT) + Committee Signal + Recent Ops */}
-      {subView === "operations" && (
+      {(showAllSubViews || subView === "operations") && (
         <div className="grid items-start gap-x-10 gap-y-8 lg:grid-cols-12">
           <div className="min-w-0 lg:col-span-7">
             <CentralBankSection
@@ -826,7 +832,7 @@ export function CentralBankMoneySupplyTab({
       )}
 
       {/* View 2: Dedicated Overnight Reverse Repo (ON RRP) Sterilization Desk */}
-      {subView === "repo" && (
+      {(showAllSubViews || subView === "repo") && (
         <OvernightRepoSection
           countryId={countryId}
           currencyCode={data.currencyCode}
@@ -842,10 +848,10 @@ export function CentralBankMoneySupplyTab({
       )}
 
       {/* View 3: M2 Breakdown, Visual Distribution & Reconciled Stock Ledger */}
-      {subView === "breakdown" && (
+      {(showAllSubViews || subView === "breakdown") && (
         <div className="space-y-8">
           <div className="grid items-start gap-x-10 gap-y-8 lg:grid-cols-12">
-            <div className="min-w-0 lg:col-span-7">
+            <div className={showAllSubViews ? "min-w-0 lg:col-span-12" : "min-w-0 lg:col-span-7"}>
               <CentralBankSection title="Where M2 sits">
                 <div className="space-y-3">
                   <div
@@ -885,7 +891,7 @@ export function CentralBankMoneySupplyTab({
               </CentralBankSection>
             </div>
 
-            {data.lastPolicyEvaluation && (
+            {!showAllSubViews && data.lastPolicyEvaluation && (
               <div className="min-w-0 lg:col-span-5">
                 <CentralBankSection
                   title={`Committee signal · turn ${data.lastPolicyEvaluation.turn}`}
