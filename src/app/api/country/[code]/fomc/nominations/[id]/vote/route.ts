@@ -8,7 +8,6 @@
  * cabinet nomination vote route. Senate only — the FOMC has no dual-chamber path.
  */
 import { NextResponse } from "next/server";
-import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { parseObjectId } from "@/lib/utils/objectId";
@@ -23,7 +22,7 @@ import { isVotingDeadlinePassed } from "@/lib/legislature/billVotingWindow";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import type { FomcNomination } from "@/lib/db/types/centralBank";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
-import { charactersCollection } from "@/lib/db/repositories/characters";
+import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { fomcNominationsCollection } from "@/lib/db/repositories/fomcNominations";
 
@@ -87,10 +86,7 @@ export async function POST(
       return errorResponse(409, "Voting has ended");
     }
 
-    const myCharacter = await charactersCollection(db).findOne(
-      { userId: new ObjectId(authUser.userId) },
-      { projection: { _id: 1 } }
-    );
+    const myCharacter = await getCharacterByUserId(db, authUser.userId);
     if (!myCharacter) {
       return errorResponse(400, "No character");
     }

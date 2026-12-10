@@ -24,3 +24,18 @@ export function sameChairAppointment(
     expected.appointedAtTurn === actual.appointedAtTurn
   );
 }
+
+/**
+ * Confirm whether the chair seat still matches the nomination's pinned
+ * incumbent, or vacated cleanly after a pre-expiry renewal was filed. Rejects
+ * any nomination if a different occupant stepped into the seat in the meantime.
+ */
+export function chairSeatEligibleForConfirmedNomination(
+  expected: { seatId: string; occupantId: string | null; appointedAtTurn: number | null },
+  actual: { seatId: string; occupantId: string | null; appointedAtTurn: number | null }
+): boolean {
+  if (sameChairAppointment(expected, actual)) return true;
+  return (
+    expected.seatId === actual.seatId && expected.occupantId !== null && actual.occupantId === null
+  );
+}
