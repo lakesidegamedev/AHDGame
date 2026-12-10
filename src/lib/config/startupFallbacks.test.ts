@@ -31,7 +31,7 @@ describe("production registration protection", () => {
   });
 
   it("preserves offline and development registration", () => {
-    vi.stubEnv("SINGLEPLAYER", "1");
+    vi.stubEnv("SINGLEPLAYER", "true");
     expect(assertRegistrationVerificationAvailable).not.toThrow();
     vi.stubEnv("SINGLEPLAYER", undefined);
     vi.stubEnv("NODE_ENV", "development");

@@ -1,11 +1,11 @@
 import { authConfig } from "@/lib/config/auth";
-
 import { ApiError } from "@/lib/api/errors";
+import { isSingleplayer } from "@/lib/singleplayer";
 
 export function assertRegistrationVerificationAvailable(): void {
   if (
     process.env.NODE_ENV === "production" &&
-    process.env.SINGLEPLAYER !== "1" &&
+    !isSingleplayer() &&
     !authConfig.turnstileSecretKey() &&
     process.env.AHD_ALLOW_UNPROTECTED_REGISTRATION !== "1"
   ) {

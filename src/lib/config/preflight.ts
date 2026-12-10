@@ -1,6 +1,7 @@
 import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import { alertOps } from "@/lib/observability/alertOps";
 import { logger } from "@/lib/observability/logger";
+import { isSingleplayer } from "@/lib/singleplayer";
 import { shouldStartHostedBackgroundServices } from "@/lib/startupMode";
 
 const R2_KEYS = [
@@ -14,8 +15,8 @@ const R2_KEYS = [
 export function runStartupPreflight(env: NodeJS.ProcessEnv = process.env): void {
   if (
     env.NODE_ENV !== "production" ||
-    env.SINGLEPLAYER === "1" ||
-    env.NEXT_PHASE === PHASE_PRODUCTION_BUILD
+    env.NEXT_PHASE === PHASE_PRODUCTION_BUILD ||
+    isSingleplayer(env)
   ) {
     return;
   }

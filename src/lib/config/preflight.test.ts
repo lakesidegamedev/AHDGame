@@ -98,9 +98,20 @@ describe("production startup preflight", () => {
   it("skips build, development and offline startup", () => {
     runStartupPreflight({ NODE_ENV: "production", NEXT_PHASE: PHASE_PRODUCTION_BUILD });
     runStartupPreflight({ NODE_ENV: "production", SINGLEPLAYER: "1" });
+    runStartupPreflight({ NODE_ENV: "production", SINGLEPLAYER: "true" });
     runStartupPreflight({ NODE_ENV: "development" });
     expect(logger.fatal).not.toHaveBeenCalled();
     expect(alertOps).not.toHaveBeenCalled();
+  });
+
+  it("does not bypass hosted deployment safeguards for a singleplayer flag", () => {
+    expect(() =>
+      runStartupPreflight({
+        ...configured,
+        SINGLEPLAYER: "true",
+        NEXT_PUBLIC_BASE_URL: "https://game.example.test",
+      })
+    ).toThrow("looks like a hosted deployment");
   });
 
   it("validates web replicas without sending duplicate integration alerts", () => {
