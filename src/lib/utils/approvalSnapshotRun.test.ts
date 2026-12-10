@@ -92,6 +92,38 @@ beforeEach(() => {
 });
 
 describe("snapshotApprovalsForTurn", () => {
+  it("applies only the remaining sovereign penalty to the affected national government", async () => {
+    wire({ documented: ACTIVE });
+    const budgets = db.collection("federalBudget");
+    budgets.find.mockReturnValue(
+      cursorOf([
+        { countryId: "US", lastDefaultTurn: 388, crisisChoice: "repudiate" },
+        { countryId: "UK", lastDefaultTurn: 50, crisisChoice: "restructure" },
+      ])
+    );
+
+    await snapshotApprovalsForTurn(db as unknown as Db, 554);
+
+    const modifiersFor = (id: string) =>
+      vi.mocked(snapshotApprovalHistory).mock.calls.find((row) => row[1] === id)?.[4];
+    expect(modifiersFor("US")).toEqual([
+      expect.objectContaining({
+        id: "sovereign_default",
+        effect: -12 * (410 / 576),
+        sinceTurn: 388,
+        expiresTurn: 964,
+        marginEffect: 0,
+      }),
+    ]);
+    expect(modifiersFor("UK")).toEqual([]);
+    expect(budgets.find).toHaveBeenCalledWith(
+      {},
+      expect.objectContaining({
+        projection: expect.objectContaining({ lastDefaultTurn: 1, crisisChoice: 1 }),
+      })
+    );
+  });
+
   it("batches funded failure modifiers and passes them to the real national snapshot seam", async () => {
     wire({ documented: ACTIVE });
     db.collection("gameConfig").findOne.mockResolvedValue({

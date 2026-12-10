@@ -16,7 +16,9 @@ interface FakeBudget {
   countryId: string;
   sovereignCrisisState: string;
   crisisChoice?: "repudiate" | "restructure";
-  creditRating?: "AAA" | "CCC";
+  creditRating?: "AAA" | "BB" | "CCC";
+  debtToGdpRatio?: number;
+  lastDefaultTurn?: number;
   recoveryStartedAt?: { turn: number } | null;
   recoveryFiscalDisciplineStreak?: number;
   recoveryGdpPenaltyTurnsRemaining?: number | null;
@@ -36,7 +38,9 @@ function makeDb(rows: FakeBudget[]) {
         toArray: vi
           .fn()
           .mockImplementation(async () =>
-            active.filter((r) => r.sovereignCrisisState === "recovering")
+            active.filter(
+              (r) => r.sovereignCrisisState === "recovering" || r.lastDefaultTurn != null
+            )
           ),
       }),
       bulkWrite: vi.fn(
@@ -67,6 +71,29 @@ beforeEach(() => {
 });
 
 describe("processSovereignRecoveryTurn", () => {
+  it("corrects a settled historic default in place and releases its rating at expiry", async () => {
+    const { db, sets } = makeDb([
+      {
+        _id: "federal",
+        countryId: "US",
+        sovereignCrisisState: "normal",
+        lastDefaultTurn: 388,
+        crisisChoice: "repudiate",
+        creditRating: "AAA",
+        debtToGdpRatio: 0,
+      },
+    ]);
+
+    expect(await processSovereignRecoveryTurn(db, 554)).toEqual({
+      countriesEvaluated: 0,
+      countriesExited: [],
+    });
+    await processSovereignRecoveryTurn(db, 555);
+    await processSovereignRecoveryTurn(db, 964);
+
+    expect(sets.map((row) => row.$set)).toEqual([{ creditRating: "BB" }, { creditRating: "AAA" }]);
+  });
+
   it("restores the downgrade for countries already recovering with a stale rating", async () => {
     const recovering = { sovereignCrisisState: "recovering", recoveryStartedAt: { turn: 100 } };
     const { db, sets } = makeDb([

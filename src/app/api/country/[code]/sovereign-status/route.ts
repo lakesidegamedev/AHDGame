@@ -10,6 +10,7 @@ import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { loadCountrySovereignSnapshot } from "@/lib/sovereignDefault/snapshotLoader";
 import { computeMarketDemand } from "@/lib/sovereignDefault/marketDemand";
+import { projectSovereignDefaultAftermath } from "@/lib/sovereignDefault/rules/aftermath";
 import { computeDsa } from "@/lib/sovereignDefault/debtSustainability";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { federalSurplus } from "@/lib/budget/federalSurplus";
@@ -115,6 +116,7 @@ export async function GET(_req: Request, { params }: RouteParams) {
     marketAccessLockedUntilTurn: budget?.marketAccessLockedUntilTurn ?? null,
     recoveryGdpPenaltyPercent: budget?.recoveryGdpPenaltyPercent ?? null,
     recoveryGdpPenaltyTurnsRemaining: budget?.recoveryGdpPenaltyTurnsRemaining ?? null,
+    aftermath: budget ? projectSovereignDefaultAftermath(budget, currentTurn) : null,
     imfSovereignBailoutActive: budget?.imfSovereignBailoutActive ?? false,
     imfBoardOverrideWindowEndAt: budget?.imfBoardOverrideWindowEndAt ?? null,
   });

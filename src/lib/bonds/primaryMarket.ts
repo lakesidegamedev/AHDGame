@@ -26,6 +26,8 @@ import type { CurrencyCode } from "@/lib/constants/currencies";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import { BOND_MARKET_POOLS_COLLECTION } from "@/lib/db/types/bondMarketPool";
 import { BASE_DEMAND } from "@/lib/sovereignDefault/constants";
+import { loadLockedSovereignBudgets } from "@/lib/sovereignDefault/marketAccessRead";
+import { isSovereignMarketLocked } from "@/lib/sovereignDefault/rules/marketAccess";
 import {
   BOND_POOL_M2_SHARE,
   bondPoolCurrency,
@@ -397,12 +399,22 @@ export async function placeUnsoldBondUnits(
   // bond's own iteration writes one while the turn runs, so a key absent now
   // stays absent until its bond is reached. One read finds the ones already recorded (a retried turn); only
   // those take the per-key status check, instead of every sovereign bond.
-  const recordedPlacementKeys = await existingPrimarySettlementKeys(
-    db,
-    placing
-      .filter((bond) => bond.issuerType === "sovereign" && bond.countryId)
-      .map((bond) => sovereignPlacementKey(bond._id, turn))
+  const sovereignOffers = placing.filter(
+    (bond) => bond.issuerType === "sovereign" && bond.countryId
   );
+  const [recordedPlacementKeys, lockedIssuers] = await Promise.all([
+    existingPrimarySettlementKeys(
+      db,
+      sovereignOffers.map((bond) => sovereignPlacementKey(bond._id, turn))
+    ),
+    loadLockedSovereignBudgets(
+      db,
+      sovereignOffers.map((bond) => getNationalBudgetId(bond.countryId!)),
+      turn
+    ),
+  ]);
+  const locked = (bond: Bond) =>
+    bond.countryId != null && lockedIssuers.has(getNationalBudgetId(bond.countryId));
   const underwrittenBonds = placing.filter(
     (bond) =>
       bond.issuerType !== "sovereign" && bond.primaryUnderwriting?.instrumentId?.equals(bond._id)
@@ -509,7 +521,9 @@ export async function placeUnsoldBondUnits(
     const currencyBonds = bondsByCurrency.get(currency) ?? [];
     const clean = (bond: Bond) => {
       if (bond.issuerType === "sovereign")
-        return bond.countryId && !recordedPlacementKeys.has(sovereignPlacementKey(bond._id, turn))
+        return bond.countryId &&
+          !locked(bond) &&
+          !recordedPlacementKeys.has(sovereignPlacementKey(bond._id, turn))
           ? "sovereign"
           : undefined;
       if (bond.primaryUnderwriting?.instrumentId?.equals(bond._id)) return;
@@ -583,13 +597,16 @@ export async function placeUnsoldBondUnits(
         }
       }
       const sovereign = bond.issuerType === "sovereign";
+      if (sovereign && bond.countryId) {
+        const key = sovereignPlacementKey(bond._id, turn);
+        if (recordedPlacementKeys.has(key) && (await primarySettlementExists(db, key))) continue;
+        if (locked(bond)) continue;
+      }
       const quote = await quotePlacement(db, bond, budget, poolByCurrency, accounting);
       if (!quote) continue;
       const { price, cashPerFace, units } = quote;
 
       if (sovereign && bond.countryId) {
-        const key = sovereignPlacementKey(bond._id, turn);
-        if (recordedPlacementKeys.has(key) && (await primarySettlementExists(db, key))) continue;
         const paid = Math.round(units * price * cashPerFace * 100) / 100;
         if (!(paid > 0)) continue;
         const { input, projections } = sovereignPlacement(bond, units, paid, turn, currency, now);
@@ -707,8 +724,8 @@ export async function placeUnsoldBondUnits(
     }
   });
   if (touchedSovereignBudgets.size === 1)
-    await refreshSovereignDebtTerms(db, [...touchedSovereignBudgets][0]!);
-  else await refreshSovereignDebtTermsBatch(db, [...touchedSovereignBudgets]);
+    await refreshSovereignDebtTerms(db, [...touchedSovereignBudgets][0]!, turn);
+  else await refreshSovereignDebtTermsBatch(db, [...touchedSovereignBudgets], turn);
   return result;
 }
 
@@ -754,7 +771,8 @@ export async function monetizeUnsoldSovereignUnits(
   const key = sovereignPlacementKey(args.bondId, args.turn);
   if (await primarySettlementExists(db, key)) return true;
   const bond = await bondsCollection(db).findOne({ _id: args.bondId });
-  if (!bond?.countryId || args.units > (bond.unsoldUnits ?? 0)) return false;
+  if (!bond?.countryId || bond.defaulted || bond.matured || args.units > (bond.unsoldUnits ?? 0))
+    return false;
   const currency = bondPoolCurrency(bond);
   const face = args.units * BOND_UNIT_FACE_VALUE;
   const accounting = await loadPrimaryAccounting(db);
@@ -762,9 +780,10 @@ export async function monetizeUnsoldSovereignUnits(
   if (accounting.treasuryCashLedgerEnabled) return false;
   const budget = await federalBudgetCollection(db).findOne(
     { _id: getNationalBudgetId(bond.countryId) },
-    { projection: { treasuryBalance: 1 } }
+    { projection: { treasuryBalance: 1, marketAccessLockedUntilTurn: 1 } }
   );
-  if (!budget) return false;
+  if (!budget || isSovereignMarketLocked(budget.marketAccessLockedUntilTurn, args.turn))
+    return false;
   await commitSovereignPrimary(
     db,
     {
@@ -831,7 +850,7 @@ export async function monetizeUnsoldSovereignUnits(
     ],
     accounting
   );
-  await refreshSovereignDebtTerms(db, getNationalBudgetId(bond.countryId));
+  await refreshSovereignDebtTerms(db, getNationalBudgetId(bond.countryId), args.turn);
   return true;
 }
 
