@@ -66,6 +66,35 @@ export function isR2ArchiveEnabled(): boolean {
   return archiveTarget() !== undefined;
 }
 
+export interface R2ArchiveLocation {
+  endpoint: string;
+  bucket: string;
+  key: string;
+}
+
+export function retentionArchiveLocation(key: string): R2ArchiveLocation {
+  const target = archiveTarget();
+  if (!target)
+    throw new Error(
+      "A dedicated private R2 retention bucket and separate credentials are required"
+    );
+  return { endpoint: target.endpoint, bucket: target.bucket, key: target.prefix + key };
+}
+
+function checkArchiveTarget(
+  key: string,
+  expected: R2ArchiveLocation,
+  target: ReturnType<typeof requireArchiveTarget>
+) {
+  if (
+    target.endpoint !== expected.endpoint ||
+    target.bucket !== expected.bucket ||
+    target.prefix + key !== expected.key
+  ) {
+    throw new Error("The configured R2 destination changed during archive processing");
+  }
+}
+
 function requireArchiveTarget() {
   const target = archiveTarget();
   if (!target)
@@ -128,11 +157,14 @@ export async function uploadFile(
 export async function uploadVerifiedArchive(
   key: string,
   buffer: Buffer,
-  contentType = "application/gzip"
+  contentType = "application/gzip",
+  expected?: R2ArchiveLocation
 ): Promise<void> {
-  const { bucket: Bucket, prefix, client } = requireArchiveTarget();
+  const target = requireArchiveTarget();
+  const { bucket: Bucket, prefix, client } = target;
   const Key = prefix + key;
   try {
+    if (expected) checkArchiveTarget(key, expected, target);
     const uploaded = await client.send(
       new PutObjectCommand({
         Bucket,
@@ -201,19 +233,46 @@ export async function deleteFileByUrl(url: string): Promise<void> {
   await client.send(new DeleteObjectCommand({ Bucket: getBucket(), Key: key }));
 }
 
-export async function deleteRetentionArchiveObjects(keys: string[]): Promise<void> {
-  if (keys.length === 0) return;
-  const { bucket: Bucket, prefix, client } = requireArchiveTarget();
+export async function hasRetentionCommitWitness(
+  key: string,
+  expected: R2ArchiveLocation
+): Promise<boolean> {
+  const target = requireArchiveTarget();
   try {
-    const result = await client.send(
+    checkArchiveTarget(key, expected, target);
+    await target.client.send(
+      new HeadObjectCommand({ Bucket: expected.bucket, Key: expected.key }),
+      {
+        abortSignal: AbortSignal.timeout(30_000),
+      }
+    );
+    return true;
+  } catch (error) {
+    if ((error as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode === 404) {
+      return false;
+    }
+    throw error;
+  } finally {
+    target.client.destroy();
+  }
+}
+
+export async function deleteRetentionArchiveObjects(
+  locations: Array<{ key: string; expected: R2ArchiveLocation }>
+): Promise<void> {
+  if (locations.length === 0) return;
+  const target = requireArchiveTarget();
+  try {
+    for (const { key, expected } of locations) checkArchiveTarget(key, expected, target);
+    const result = await target.client.send(
       new DeleteObjectsCommand({
-        Bucket,
-        Delete: { Objects: keys.map((key) => ({ Key: prefix + key })) },
+        Bucket: target.bucket,
+        Delete: { Objects: locations.map(({ expected }) => ({ Key: expected.key })) },
       }),
       { abortSignal: AbortSignal.timeout(30_000) }
     );
     if (result.Errors?.length) throw new Error("Private R2 archive cleanup did not complete");
   } finally {
-    client.destroy();
+    target.client.destroy();
   }
 }

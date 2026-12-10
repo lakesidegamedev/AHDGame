@@ -1,3 +1,4 @@
+import type { R2ArchiveLocation } from "@/lib/r2";
 import type { Binary, Db, Document, ObjectId } from "mongodb";
 
 export interface ActionLogArchive {
@@ -13,6 +14,7 @@ export interface ActionLogArchive {
   firstAt: Date;
   lastAt: Date;
   key: Binary;
+  location: R2ArchiveLocation;
   events: Document[];
 }
 
@@ -23,6 +25,7 @@ export function actionLogArchivesCollection(db: Db) {
 interface ActionArchiveReceipt {
   _id: ObjectId;
   expiresAt: Date;
+  location: R2ArchiveLocation;
   deleting?: boolean;
 }
 

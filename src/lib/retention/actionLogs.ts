@@ -9,7 +9,7 @@ import {
   actionLogArchivesCollection,
   type ActionLogArchive,
 } from "@/lib/db/repositories/actionLogArchives";
-import { uploadVerifiedArchive } from "@/lib/r2";
+import { retentionArchiveLocation, uploadVerifiedArchive, type R2ArchiveLocation } from "@/lib/r2";
 import { archivedDeletionFilter } from "./rules/archivedDeletionFilter";
 
 const MIN_AGE_MS = 30 * 86_400_000;
@@ -21,6 +21,14 @@ const RESULT = ["success", "fundsChange", "politicalInfluenceChange", "message"]
 
 export function actionArchiveKey(databaseName: string, part: ObjectId): string {
   return `retention/${databaseName}/actionLogs/${part.toHexString()}.bson.gz.aes-gcm`;
+}
+
+export function actionArchiveWitnessKey(key: string): string {
+  return `${key}.commit`;
+}
+
+export function actionArchiveWitnessLocation(location: R2ArchiveLocation): R2ArchiveLocation {
+  return { ...location, key: actionArchiveWitnessKey(location.key) };
 }
 
 function encryptPart(rows: Document[], key: Buffer): Buffer {
@@ -86,22 +94,25 @@ export async function archiveOldActionLogs(
     .toArray();
   const candidates = groups.length
     ? await raw
-        .find({
-          ...filter,
-          $or: groups.map(({ _id }) => ({
-            ..._id,
-            ...Object.fromEntries(
-              IDENTITY.map((name) => [
-                name,
-                !Object.hasOwn(_id, name)
-                  ? { $exists: false }
-                  : _id[name] === null
-                    ? { $type: "null" }
-                    : _id[name],
-              ])
-            ),
-          })),
-        })
+        .find(
+          {
+            ...filter,
+            $or: groups.map(({ _id }) => ({
+              ..._id,
+              ...Object.fromEntries(
+                IDENTITY.map((name) => [
+                  name,
+                  !Object.hasOwn(_id, name)
+                    ? { $exists: false }
+                    : _id[name] === null
+                      ? { $type: "null" }
+                      : _id[name],
+                ])
+              ),
+            })),
+          },
+          { promoteValues: false }
+        )
         .sort({ _id: 1 })
         .limit(rowLimit)
         .batchSize(PART_ROWS)
@@ -129,12 +140,12 @@ export async function archiveOldActionLogs(
     for (let offset = 0; offset < rows.length; offset += PART_ROWS) {
       const part = rows.slice(offset, offset + PART_ROWS);
       if (part.length < PART_MIN_ROWS) continue;
-      const bytes = part.reduce((total, row) => total + BSON.calculateObjectSize(row) + 10, 0);
+      const bytes = part.reduce((total, row) => total + BSON.calculateObjectSize(row), 0);
       const identity = part[0];
       const dates = part.map((row) => row.createdAt.getTime());
       const id = new ObjectId();
       const key = randomBytes(32);
-      const manifest: ActionLogArchive = {
+      const manifest: Omit<ActionLogArchive, "location"> = {
         _id: id,
         characterId: identity.characterId,
         userId: identity.userId,
@@ -149,15 +160,13 @@ export async function archiveOldActionLogs(
           result: pick(row.result, RESULT),
         })),
       };
-      const savings = bytes - BSON.calculateObjectSize(manifest) - part.length * 10;
-      if (savings <= 0) continue;
       eligible += part.length;
       if (opts.dryRun) continue;
 
-      const objectKey = await publishActionArchivePart(db, filter, part, manifest, key);
+      const published = await publishActionArchivePart(db, filter, part, manifest, key);
       deleted += part.length;
-      reclaimedBytes += savings;
-      actionArchiveKeys.push(objectKey);
+      reclaimedBytes += bytes - published.packedBytes;
+      actionArchiveKeys.push(published.objectKey);
     }
   }
   return { candidates: eligible, deleted, actionArchiveKeys, reclaimedBytes };
@@ -167,14 +176,32 @@ async function publishActionArchivePart(
   db: Db,
   filter: Document,
   part: Document[],
-  manifest: ActionLogArchive,
+  descriptor: Omit<ActionLogArchive, "location">,
   key: Buffer
-): Promise<string> {
-  const objectKey = actionArchiveKey(db.databaseName, manifest._id);
-  const id = manifest._id;
+) {
+  const id = descriptor._id;
+  const objectKey = actionArchiveKey(db.databaseName, id);
+  const location = retentionArchiveLocation(objectKey);
+  const manifest: ActionLogArchive = { ...descriptor, location };
   const receipts = actionArchiveReceiptsCollection(db);
-  await receipts.insertOne({ _id: id, expiresAt: new Date(Date.now() + 24 * 60 * 60_000) });
-  await uploadVerifiedArchive(objectKey, encryptPart(part, key), "application/octet-stream");
+  await receipts.insertOne({
+    _id: id,
+    location,
+    expiresAt: new Date(Date.now() + 24 * 60 * 60_000),
+  });
+  await uploadVerifiedArchive(
+    objectKey,
+    encryptPart(part, key),
+    "application/octet-stream",
+    location
+  );
+  // Publish the commit witness first. A restored older database may still show this receipt.
+  await uploadVerifiedArchive(
+    actionArchiveWitnessKey(objectKey),
+    Buffer.from("action-archive-commit-v1"),
+    "text/plain",
+    actionArchiveWitnessLocation(location)
+  );
   await runRequiredTransaction(
     async (session) => {
       const receipt = await receipts.deleteOne(
@@ -192,5 +219,5 @@ async function publishActionArchivePart(
     },
     { client: db.client }
   );
-  return objectKey;
+  return { objectKey, packedBytes: BSON.calculateObjectSize(manifest) };
 }

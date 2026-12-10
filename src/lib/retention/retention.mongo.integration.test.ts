@@ -11,10 +11,14 @@ import {
   stampActionHistoryDeleted,
 } from "@/lib/db/repositories/actionHistory";
 import { actionArchiveKey, archiveOldActionLogs, decodeActionArchive } from "./actionLogs";
-import { MongoClient, ObjectId, type Db } from "mongodb";
+import { Double, MongoClient, ObjectId, type Db } from "mongodb";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/lib/mongodb";
-import { deleteRetentionArchiveObjects, uploadVerifiedArchive } from "@/lib/r2";
+import {
+  deleteRetentionArchiveObjects,
+  uploadVerifiedArchive,
+  hasRetentionCommitWitness,
+} from "@/lib/r2";
 import { readStorageHealth } from "@/lib/observability/storageHealth";
 import {
   REAL_MONGO_ENABLED,
@@ -30,6 +34,12 @@ vi.mock("@/lib/r2", () => ({
   isR2ArchiveEnabled: () => true,
   uploadVerifiedArchive: vi.fn(async () => {}),
   deleteRetentionArchiveObjects: vi.fn(async () => {}),
+  hasRetentionCommitWitness: vi.fn(async () => false),
+  retentionArchiveLocation: vi.fn((key: string) => ({
+    endpoint: "https://example.invalid",
+    bucket: "synthetic",
+    key: "scoped/" + key,
+  })),
 }));
 
 const federationUri = process.env.FEDERATION_TEST_MONGO_URI;
@@ -130,7 +140,12 @@ describe.skipIf(!REAL_MONGO_ENABLED && !federationUri)(
         actionType: "campaign",
         actionCost: 1,
         targetState: "Synthetic",
-        result: { success: true, message: `Synthetic message ${n}`, detail: "a".repeat(90) },
+        result: {
+          success: true,
+          message: `Synthetic message ${n}`,
+          detail: "a".repeat(90),
+          exactOne: new Double(1),
+        },
       }));
       await col.insertMany(rows);
       await col.insertOne({ ...rows[0], _id: new ObjectId(), createdAt: new Date(), turn: 3000 });
@@ -163,6 +178,7 @@ describe.skipIf(!REAL_MONGO_ENABLED && !federationUri)(
       expect(decodeActionArchive(stored!, manifest!.key!).map((row) => row.result.detail)).toEqual(
         rows.map((row) => row.result.detail)
       );
+      expect(decodeActionArchive(stored!, manifest!.key)[0].result.exactOne).toBeInstanceOf(Double);
       expect(await countActionHistory(db, { characterId, actionType: "campaign" })).toBe(11);
       const history = await readActionHistory(
         db,
@@ -232,18 +248,29 @@ describe.skipIf(!REAL_MONGO_ENABLED && !federationUri)(
       const col = actionArchiveReceiptsCollection(db);
       await col.deleteMany({});
       const expired = new ObjectId();
+      const committed = new ObjectId();
       const healthy = new ObjectId();
       const now = new Date();
+      const location = (_id: ObjectId) => ({
+        endpoint: "https://example.invalid",
+        bucket: "synthetic",
+        key: "scoped/" + actionArchiveKey(db.databaseName, _id),
+      });
+      const ends = new Date(now.getTime() - 10_000);
       await col.insertMany([
-        { _id: expired, expiresAt: new Date(now.getTime() - 10_000) },
-        { _id: healthy, expiresAt: new Date(now.getTime() + 10_000) },
+        { _id: expired, expiresAt: ends, location: location(expired) },
+        { _id: committed, expiresAt: ends, location: location(committed) },
+        { _id: healthy, expiresAt: new Date(now.getTime() + 10_000), location: location(healthy) },
       ]);
+      vi.mocked(hasRetentionCommitWitness).mockImplementation(async (key) =>
+        key.includes(committed.toHexString())
+      );
       vi.mocked(deleteRetentionArchiveObjects).mockRejectedValueOnce(new Error("synthetic outage"));
       await expect(cleanActionArchiveObjects(db, now)).rejects.toThrow("synthetic outage");
       expect(await col.findOne({ _id: expired })).toMatchObject({ deleting: true });
       expect(await cleanActionArchiveObjects(db, now)).toBe(1);
       expect(deleteRetentionArchiveObjects).toHaveBeenLastCalledWith([
-        actionArchiveKey(db.databaseName, expired),
+        { key: actionArchiveKey(db.databaseName, expired), expected: location(expired) },
       ]);
       expect((await col.find({}).toArray()).map((row) => row._id)).toEqual([healthy]);
     });
