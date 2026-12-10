@@ -879,31 +879,29 @@ async function processNppCorporationDecisions(
   // Shortage per recipe (AI restarts) and per book (short-lane growth finance)
   // from the latest funded settlement, in one projected read.
   const shortageGrowthFinanceOn = shortageGrowthFinanceConfig != null && fundedWorldEpoch != null;
-  const latestFundedOutcome =
-    (fundedRestartStage >= 1 || shortageGrowthFinanceOn) &&
-    transitionFirstFundedTurn != null &&
-    strategyGate?.worldEpochId
-      ? (
-          await producerMarketOutcomesCollection<{
-            worldEpoch: string;
-            turn: number;
-            recipePressure?: Record<string, number>;
-            bookPressure?: Record<string, number>;
-          }>(db)
-            .find(
-              { worldEpoch: strategyGate.worldEpochId, turn: { $lte: turn } },
-              {
-                projection: {
-                  ...(fundedRestartStage >= 1 ? { recipePressure: 1 } : {}),
-                  ...(shortageGrowthFinanceOn ? { bookPressure: 1 } : {}),
-                },
-              }
-            )
-            .sort({ turn: -1 })
-            .limit(1)
-            .toArray()
-        )[0]
-      : undefined;
+  let latestFundedOutcome;
+  if ((fundedRestartStage >= 1 || shortageGrowthFinanceOn) && fundedWorldEpoch) {
+    const outcomes = producerMarketOutcomesCollection<{
+      _id: string;
+      worldEpoch: string;
+      turn: number;
+      recipePressure?: Record<string, number>;
+      bookPressure?: Record<string, number>;
+    }>(db);
+    const projection = {
+      ...(fundedRestartStage >= 1 ? { recipePressure: 1 } : {}),
+      ...(shortageGrowthFinanceOn ? { bookPressure: 1 } : {}),
+    };
+    latestFundedOutcome =
+      (await outcomes.findOne(
+        { _id: `${fundedWorldEpoch}:${turn}`, worldEpoch: fundedWorldEpoch, turn },
+        { projection }
+      )) ??
+      (await outcomes.findOne(
+        { worldEpoch: fundedWorldEpoch, turn: { $lte: turn } },
+        { sort: { turn: -1 }, projection }
+      ));
+  }
   const recipePressureByKey =
     fundedRestartStage >= 1 && latestFundedOutcome
       ? new Map(Object.entries(latestFundedOutcome.recipePressure ?? {}))
