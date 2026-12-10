@@ -14,6 +14,11 @@ import { servicesConfig } from "@/lib/config/services";
 /** Minimum severity that triggers a Discord alert. */
 const ALERT_LEVEL: Sentry.SeverityLevel = "fatal";
 
+function logDeliveryFailure(details: { status?: number } = {}): void {
+  // Keep the webhook URL and response body out of logs.
+  console.error("[ops-alert] Webhook delivery failed", details);
+}
+
 /**
  * Send a Discord alert for a fatal error. Fire-and-forget — never blocks the
  * request or throws if Discord is unreachable.
@@ -64,9 +69,10 @@ export function alertOps(
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
-  }).catch((err) => {
-    // Swallow — Discord alerting must never break the request. Log to the
-    // server console only (never the error tracker: this IS the alerting path).
-    console.error("ops alert webhook delivery failed", err);
-  });
+    signal: AbortSignal.timeout(10_000),
+  })
+    .then(({ ok, status }) => {
+      if (!ok) logDeliveryFailure({ status });
+    })
+    .catch(() => logDeliveryFailure());
 }

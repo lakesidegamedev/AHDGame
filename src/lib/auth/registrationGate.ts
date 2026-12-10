@@ -1,3 +1,4 @@
+import { assertRegistrationVerificationAvailable } from "@/lib/turnstile";
 import type { Db } from "mongodb";
 import { forbidden } from "@/lib/api/errors";
 import { getRegistrationIpMatchCandidates, normalizeIp } from "@/lib/utils/ipNormalize";
@@ -78,6 +79,8 @@ export async function assertRegistrationAllowed(
   db: Db,
   signals: string | RegistrationSignals
 ): Promise<RegistrationDecision> {
+  assertRegistrationVerificationAvailable();
+
   const clientIp = typeof signals === "string" ? signals : signals.clientIp;
   const fingerprint = typeof signals === "string" ? undefined : (signals.fingerprint ?? undefined);
   const trackingId = typeof signals === "string" ? undefined : (signals.trackingId ?? undefined);

@@ -303,7 +303,7 @@ async function registerNewUser(
     });
   } catch (err) {
     // ApiError: surface as a user-facing redirect rather than a 500.
-    if (err instanceof Error && "status" in err && (err as { status: number }).status === 403) {
+    if (err instanceof Error && "status" in err && (err.status === 403 || err.status === 503)) {
       return adapter.resultRedirect("error", "/login", "registration_blocked");
     }
     throw err;

@@ -9,7 +9,8 @@ export const authConfig = {
   authSecretForTests: () => authSecret() ?? "test-secret-placeholder",
   adminRegistrationKey: () => process.env.ADMIN_REGISTRATION_KEY,
   testSecret: () => process.env.TEST_SECRET,
-  turnstileSecretKey: () => process.env.TURNSTILE_SECRET_KEY,
+  turnstileSecretKey: () => process.env.TURNSTILE_SECRET_KEY?.trim() || undefined,
+  allowUnprotectedRegistration: () => process.env.AHD_ALLOW_UNPROTECTED_REGISTRATION === "1",
 
   discordClientId: () => process.env.DISCORD_CLIENT_ID,
   discordClientSecret: () => process.env.DISCORD_CLIENT_SECRET,
