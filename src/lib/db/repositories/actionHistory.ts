@@ -22,18 +22,19 @@ export function actionHistoryStages(filter: Document): Document[] {
           { $match: partFilter },
           { $unwind: "$events" },
           {
-            $replaceWith: {
-              $mergeObjects: [
-                {
-                  characterId: "$characterId",
-                  userId: "$userId",
-                  characterName: "$characterName",
-                  username: "$username",
-                  countryId: "$countryId",
-                  characterDeletedAt: "$characterDeletedAt",
-                },
-                "$events",
-              ],
+            $project: {
+              _id: "$events._id",
+              characterId: 1,
+              userId: 1,
+              characterName: 1,
+              username: 1,
+              countryId: 1,
+              characterDeletedAt: 1,
+              createdAt: "$events.createdAt",
+              turn: "$events.turn",
+              actionType: "$events.actionType",
+              actionCost: "$events.actionCost",
+              result: "$events.result",
             },
           },
           { $match: filter },

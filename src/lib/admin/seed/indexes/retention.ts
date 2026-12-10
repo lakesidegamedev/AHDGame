@@ -1,4 +1,5 @@
 import type { Db } from "mongodb";
+import type { IndexPlan } from "@/lib/migrations/indexPlans";
 import { ensureIndex } from "./helpers";
 
 export const WIRE_EVENTS_TTL_SECONDS = 48 * 60 * 60;
@@ -10,7 +11,7 @@ export const PRIMARY_SNAPSHOT_RETENTION_INDEX = {
   options: { name: "primarySnapshots_recordedAt" },
 };
 
-export const ACTION_LOG_RETENTION_INDEXES = [
+export const ACTION_LOG_RETENTION_INDEXES: readonly IndexPlan[] = [
   {
     collection: "actionArchiveReceipts",
     keys: { expiresAt: 1 } as const,
