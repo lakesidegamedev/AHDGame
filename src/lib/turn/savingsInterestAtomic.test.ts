@@ -140,17 +140,15 @@ it("commits quarterly income tax, account credit, displayed receipt and phase co
 it("credits the accumulated cents once and retains the fractional carry in both records", async () => {
   const f = setup();
   const pending = (11 * 50 * 0.0025) / 48;
-  await f.memory
-    .collection("characters")
-    .updateOne(
-      { _id: f.owner },
-      {
-        $set: {
-          "currencyBalances.savings.USD": 50,
-          "currencyBalances.pendingSavingsInterest.USD": pending,
-        },
-      }
-    );
+  await f.memory.collection("characters").updateOne(
+    { _id: f.owner },
+    {
+      $set: {
+        "currencyBalances.savings.USD": 50,
+        "currencyBalances.pendingSavingsInterest.USD": pending,
+      },
+    }
+  );
   await f.memory
     .collection("savingsAccounts")
     .updateOne({ ownerId: f.owner }, { $set: { balance: 50, accruedInterest: pending } });
