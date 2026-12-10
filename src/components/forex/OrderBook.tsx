@@ -3,7 +3,7 @@
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useState, useMemo } from "react";
 import type { OrderDisplay } from "@/app/country/[code]/forex/types";
-import { formatAmount, formatRate } from "./formatters";
+import { formatAmount, formatLimitRate } from "./formatters";
 
 interface Props {
   orders: OrderDisplay[];
@@ -137,7 +137,7 @@ export function OrderBook({ orders, onFilled }: Props) {
                       <span className="ml-1 text-body-sm text-muted">{o.fromCurrency}</span>
                     </td>
                     <td className="px-4 py-3 text-right font-mono tabular-nums text-body-sm">
-                      {o.limitRate != null ? formatRate(o.limitRate) : "—"}
+                      {o.limitRate != null ? formatLimitRate(o.limitRate) : "—"}
                     </td>
                     <td className="px-4 py-3 text-right hidden sm:table-cell">
                       <span className="text-body-sm tabular-nums text-muted">{filledPct}%</span>

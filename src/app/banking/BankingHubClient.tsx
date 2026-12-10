@@ -31,6 +31,8 @@ import { useToast } from "@/contexts/ToastContext";
 
 import { formatBankMoney, formatRatePercent } from "@/components/banking/formatBankMoney";
 import { namedLoanInstalment } from "@/lib/banking/rules/loans";
+import { formatCurrencyFaceAmount } from "@/lib/currency/formatCurrencyFaceAmount";
+import { floorSavingsAmount, roundSavingsAmount } from "@/lib/currency/rules/savingsInterest";
 import { PrivateLoanModal } from "@/app/banking/PrivateLoanModal";
 import { PrivateDepositModal } from "@/app/banking/PrivateDepositModal";
 
@@ -800,8 +802,8 @@ function YourLoansSection({
 
   const openRepay = (loan: HubLoan) => {
     setPayingId(loan.id);
-    const payoff = Math.round((loan.outstanding + (loan.unpaidInterest ?? 0)) * 100) / 100;
-    const fill = Math.min(payoff, Math.floor(availableFor(loan)));
+    const payoff = roundSavingsAmount(loan.outstanding + (loan.unpaidInterest ?? 0), loan.currency);
+    const fill = Math.min(payoff, floorSavingsAmount(availableFor(loan), loan.currency));
     setRepayAmount(fill > 0 ? String(fill) : "");
   };
 
@@ -827,7 +829,7 @@ function YourLoansSection({
         showToast(apiErrorText(json, "Could not process loan repayment"), "error");
         return;
       }
-      const paidText = formatBankMoney(json.payment ?? parsed, loan.currency);
+      const paidText = formatCurrencyFaceAmount(json.payment ?? parsed, loan.currency);
       showToast(
         (json.remainingOutstanding ?? 0) <= 0
           ? `Paid off ${loan.bankName} loan (${paidText}).`
@@ -905,6 +907,11 @@ function YourLoansSection({
                         currentTurn + 1
                       )
                     : null;
+                  const displayedDue = roundSavingsAmount(inst?.paymentDue ?? 0, loan.currency);
+                  const displayedInterest = roundSavingsAmount(
+                    inst?.interestDue ?? 0,
+                    loan.currency
+                  );
                   const busy = busyId === loan.id;
                   return (
                     <tr key={loan.id}>
@@ -936,17 +943,21 @@ function YourLoansSection({
                         <div>{formatBankMoney(loan.outstanding, loan.currency)}</div>
                         {(loan.unpaidInterest ?? 0) > 0 && (
                           <div className="text-body-sm text-warning">
-                            +{formatBankMoney(loan.unpaidInterest!, loan.currency)} unpaid int.
+                            +{formatCurrencyFaceAmount(loan.unpaidInterest!, loan.currency)} unpaid
+                            int.
                           </div>
                         )}
                       </td>
                       <td className="px-4 py-3 text-right font-mono tabular-nums">
                         {inst ? (
                           <div>
-                            <div>{formatBankMoney(inst.paymentDue, loan.currency)}</div>
+                            <div>{formatCurrencyFaceAmount(displayedDue, loan.currency)}</div>
                             <div className="text-body-sm text-muted">
-                              {formatBankMoney(inst.principalDue, loan.currency)} P +{" "}
-                              {formatBankMoney(inst.interestDue, loan.currency)} I
+                              {formatCurrencyFaceAmount(
+                                displayedDue - displayedInterest,
+                                loan.currency
+                              )}{" "}
+                              P + {formatCurrencyFaceAmount(displayedInterest, loan.currency)} I
                             </div>
                           </div>
                         ) : (
@@ -1023,14 +1034,14 @@ function YourLoansSection({
                   <p className="text-body-sm text-muted">
                     Payoff:{" "}
                     <span className="font-mono text-foreground">
-                      {formatBankMoney(
+                      {formatCurrencyFaceAmount(
                         payingLoan.outstanding + (payingLoan.unpaidInterest ?? 0),
                         payingLoan.currency
                       )}
                     </span>{" "}
                     · Available cash:{" "}
                     <span className="font-mono text-foreground">
-                      {formatBankMoney(availableFor(payingLoan), payingLoan.currency)}
+                      {formatCurrencyFaceAmount(availableFor(payingLoan), payingLoan.currency)}
                     </span>
                   </p>
                 </div>

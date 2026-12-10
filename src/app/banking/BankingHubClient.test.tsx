@@ -173,6 +173,23 @@ function renderBankingHub() {
 }
 
 describe("BankingHubClient", () => {
+  it("shows a payable loan instalment and its split to the currency unit", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          ...payload,
+          loans: [{ ...payload.loans[0], outstanding: 12.49, termTurns: 1, ratePercent: 0 }],
+        }),
+      })
+    );
+    renderBankingHub();
+    fireEvent.click(await screen.findByRole("tab", { name: "Your accounts" }));
+    expect(screen.getByText("$12.49")).toBeTruthy();
+    expect(screen.getByText("$12.49 P + $0.00 I")).toBeTruthy();
+  });
+
   it("keeps bank IDs as option values without showing them in the admin picker", async () => {
     vi.stubGlobal(
       "fetch",

@@ -58,7 +58,11 @@ function nonNegative(value: number | null | undefined): number {
 
 /** Use the same displayed balance on the state card and freight market. */
 export function roundFreightBalance(supply: number, demand: number) {
-  const factor = Math.max(supply, demand) < 10 ? 10 : 1;
+  let factor = Math.max(supply, demand) < 10 ? 10 : 1;
+  const gap = Math.abs(supply - demand);
+  if (gap > SHORTAGE_EPSILON && Math.round(supply * factor) === Math.round(demand * factor)) {
+    factor = 10 ** Math.ceil(-Math.log10(gap));
+  }
   const displayedSupply = Math.round(supply * factor);
   const displayedDemand = Math.round(demand * factor);
   return {
