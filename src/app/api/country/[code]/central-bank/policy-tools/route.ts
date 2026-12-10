@@ -17,6 +17,7 @@ import {
   validateInflationTarget,
 } from "@/lib/centralBank/rules/policyTarget";
 import { loadEuroMonetaryUnion, syncEuroMonetaryPolicy } from "@/lib/currency/euro/service";
+import { PRIME_RATE_CEILING } from "@/lib/db/types/centralBank";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 
 const corridorSchema = z.object({
@@ -27,12 +28,12 @@ const corridorSchema = z.object({
 const schema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("set_overnight_repo"),
-    overnightRepoRate: z.number().min(0).max(25).nullable(),
+    overnightRepoRate: z.number().min(0).max(PRIME_RATE_CEILING).nullable(),
     overnightRepoTargetDrain: z.number().min(0).optional(),
   }),
   z.object({
     action: z.literal("set_standing_facilities"),
-    iorbRate: z.number().min(0).max(25).nullable().optional(),
+    iorbRate: z.number().min(0).max(PRIME_RATE_CEILING).nullable().optional(),
     discountWindowSpreadPp: z.number().min(0.5).max(8).nullable().optional(),
     regQDepositCorridor: corridorSchema.nullable().optional(),
     regQLendingCorridor: corridorSchema.nullable().optional(),

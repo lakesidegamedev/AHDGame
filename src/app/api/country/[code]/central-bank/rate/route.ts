@@ -14,7 +14,7 @@ import { getBankId, getConfiguredSharedBankMemberCountries } from "@/lib/central
 import { getGameState } from "@/lib/gameState";
 import { getDb } from "@/lib/mongodb";
 import { updatePrimeRate } from "@/lib/monetaryPolicy/commands/updatePrimeRate";
-import { PRIME_RATE_STEP } from "@/lib/db/types/centralBank";
+import { PRIME_RATE_CEILING, PRIME_RATE_STEP } from "@/lib/db/types/centralBank";
 
 interface RouteContext {
   params: Promise<{ code: string }>;
@@ -24,7 +24,7 @@ const schema = z.object({
   rate: z
     .number()
     .min(0, "Rate must be at least 0%")
-    .max(25, "Rate must be at most 25%")
+    .max(PRIME_RATE_CEILING, `Rate must be at most ${PRIME_RATE_CEILING}%`)
     .multipleOf(PRIME_RATE_STEP, `Rate must be in ${PRIME_RATE_STEP}% increments`),
   reason: z.string().max(200, "Reason must be at most 200 characters").optional(),
 });

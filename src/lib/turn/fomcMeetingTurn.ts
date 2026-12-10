@@ -29,6 +29,7 @@ import {
   stateToSeat,
 } from "@/lib/monetaryGovernance/governanceShell";
 import { loadExecutionPolicies } from "@/lib/monetaryGovernance/executionPolicy";
+import { loadInflationVsTarget } from "@/lib/monetaryGovernance/inflationGap";
 import { decideGovernance } from "@/lib/monetaryGovernance/rules/machine";
 import { getFederalBudgetCollection } from "@/lib/db/collections/federalBudget";
 import { getCharactersCollection } from "@/lib/db/collections/characters";
@@ -220,16 +221,20 @@ export async function castFomcBallot(
   const config = await gameConfigCollection<{ _id: string; commandEconomyEnabled?: boolean }>(
     db
   ).findOne({ _id: "default" }, { projection: { commandEconomyEnabled: 1 } });
-  const policies = await loadExecutionPolicies(
-    db,
-    [jurisdiction.anchorCountryId],
-    currentYear,
-    config?.commandEconomyEnabled === true
-  );
+  const [policies, inflationVsTarget] = await Promise.all([
+    loadExecutionPolicies(
+      db,
+      [jurisdiction.anchorCountryId],
+      currentYear,
+      config?.commandEconomyEnabled === true
+    ),
+    loadInflationVsTarget(db, jurisdiction.anchorCountryId, currentYear),
+  ]);
   const state = bankToJurisdictionState(bank, {
     jurisdiction,
     governmentControlled: await isBankGovernmentControlledLive(bank, bank.countryId),
     ...policies.get(jurisdiction.anchorCountryId)!,
+    inflationGap: inflationVsTarget?.gap ?? null,
   });
   const decision = decideGovernance(
     state,
@@ -291,16 +296,20 @@ export async function setFomcMotion(
   const config = await gameConfigCollection<{ _id: string; commandEconomyEnabled?: boolean }>(
     db
   ).findOne({ _id: "default" }, { projection: { commandEconomyEnabled: 1 } });
-  const policies = await loadExecutionPolicies(
-    db,
-    [jurisdiction.anchorCountryId],
-    currentYear,
-    config?.commandEconomyEnabled === true
-  );
+  const [policies, inflationVsTarget] = await Promise.all([
+    loadExecutionPolicies(
+      db,
+      [jurisdiction.anchorCountryId],
+      currentYear,
+      config?.commandEconomyEnabled === true
+    ),
+    loadInflationVsTarget(db, jurisdiction.anchorCountryId, currentYear),
+  ]);
   const state = bankToJurisdictionState(bank, {
     jurisdiction,
     governmentControlled: await isBankGovernmentControlledLive(bank, bank.countryId),
     ...policies.get(jurisdiction.anchorCountryId)!,
+    inflationGap: inflationVsTarget?.gap ?? null,
   });
   const decision = decideGovernance(
     state,
@@ -449,13 +458,24 @@ export async function processFomcMeetings(
     // Thin shell over the governance machine: load the bank into a
     // JurisdictionState, feed one turn_start deadline event, persist the
     // returned mutations with one updateOne, and emit its events.
+    const macro = await loadMacroContext(db, bank, countryId, currentYear);
+    const effectiveMacroInfl =
+      macro.expectedInflation !== undefined
+        ? macro.inflationRate > macro.targetInflation &&
+          macro.expectedInflation > macro.targetInflation
+          ? Math.max(macro.inflationRate, macro.expectedInflation)
+          : macro.inflationRate < macro.targetInflation &&
+              macro.expectedInflation < macro.targetInflation
+            ? Math.min(macro.inflationRate, macro.expectedInflation)
+            : macro.inflationRate
+        : macro.inflationRate;
     const jurisdiction = jurisdictions[index];
     const state = bankToJurisdictionState(bank, {
       jurisdiction,
       governmentControlled: false,
       ...policies.get(jurisdiction.anchorCountryId)!,
+      inflationGap: effectiveMacroInfl - macro.targetInflation,
     });
-    const macro = await loadMacroContext(db, bank, countryId, currentYear);
     let hasActiveNomination = false;
     if (board.some((s) => s.occupantType === "vacant")) {
       const activeNominations = await fomcNominationsCollection(db)

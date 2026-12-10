@@ -12,11 +12,12 @@ import { getBankId } from "@/lib/centralBank/helpers";
 import { resolveEffectiveInflationTarget } from "@/lib/centralBank/rules/policyTarget";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 
 export interface InflationVsTarget {
   inflation: number;
   target: number;
-  /** inflation minus target, in pp. */
+  /** Effective inflation minus target, in pp (incorporates expectedInflation when enabled). */
   gap: number;
 }
 
@@ -25,16 +26,23 @@ export async function loadInflationVsTarget(
   anchorCountryId: CountryId,
   currentYear: number | null | undefined
 ): Promise<InflationVsTarget | null> {
-  const [budget, cb] = await Promise.all([
+  const [budget, cb, gc] = await Promise.all([
     federalBudgetCollection(db).findOne(
       { _id: getNationalBudgetId(anchorCountryId) } as { _id: "federal" },
       {
-        projection: { "economicFactors.inflationRate": 1 },
+        projection: {
+          "economicFactors.inflationRate": 1,
+          "economicFactors.expectedInflation": 1,
+        },
       }
     ),
     centralBanksCollection(db).findOne(
       { _id: getBankId(anchorCountryId) },
       { projection: { targetInflationOverride: 1 } }
+    ),
+    gameConfigCollection(db).findOne(
+      { _id: "default" },
+      { projection: { consumerInflationExpectationsEnabled: 1 } }
     ),
   ]);
   const inflation = budget?.economicFactors?.inflationRate;
@@ -43,5 +51,17 @@ export async function loadInflationVsTarget(
     getInflationTarget(anchorCountryId, currentYear),
     cb?.targetInflationOverride
   );
-  return { inflation, target, gap: inflation - target };
+  const expected = budget?.economicFactors?.expectedInflation;
+  const useExpected =
+    gc?.consumerInflationExpectationsEnabled === true &&
+    typeof expected === "number" &&
+    Number.isFinite(expected);
+  const effectiveInflation = useExpected
+    ? inflation > target && expected > target
+      ? Math.max(inflation, expected)
+      : inflation < target && expected < target
+        ? Math.min(inflation, expected)
+        : inflation
+    : inflation;
+  return { inflation: effectiveInflation, target, gap: effectiveInflation - target };
 }

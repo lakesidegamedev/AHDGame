@@ -25,7 +25,7 @@ import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
 import {
   RATE_CHANGES_PER_TERM,
   FOMC_TERM_TURNS,
-  FOMC_MEETING_INTERVAL_TURNS,
+  fomcMeetingIntervalFor,
 } from "@/lib/db/types/centralBank";
 import type { NPP } from "@/lib/db/types/npp";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
@@ -152,12 +152,6 @@ export async function GET(_request: Request, context: RouteContext) {
     // Scheduling + budget context so players can see when sessions happen and
     // where their per-term rate-change budget went (ticket #1184).
     const currentTurn = await getCurrentTurn(db);
-    const nextMeetingAtTurn =
-      meeting === null
-        ? typeof bank.lastFomcMeetingTurn === "number"
-          ? bank.lastFomcMeetingTurn + FOMC_MEETING_INTERVAL_TURNS
-          : currentTurn // No session yet on record: one opens on the next turn.
-        : null;
     const termEndsAtTurn =
       typeof bank.fomcTermStartedAtTurn === "number"
         ? bank.fomcTermStartedAtTurn + FOMC_TERM_TURNS
@@ -195,6 +189,13 @@ export async function GET(_request: Request, context: RouteContext) {
       jurisdiction.anchorCountryId,
       gameState?.currentYear
     );
+    const meetingInterval = fomcMeetingIntervalFor(inflationVsTarget?.gap);
+    const nextMeetingAtTurn =
+      meeting === null
+        ? typeof bank.lastFomcMeetingTurn === "number"
+          ? bank.lastFomcMeetingTurn + meetingInterval
+          : currentTurn
+        : null;
     const governanceState = bankToJurisdictionState(bank, {
       jurisdiction,
       governmentControlled: await isBankGovernmentControlledLive(

@@ -1,4 +1,5 @@
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
+import { PRIME_RATE_CEILING } from "@/lib/db/types/centralBank";
 
 /**
  * Overnight Reverse Repo (ON RRP) liquidity-sterilization facility.
@@ -7,7 +8,7 @@ import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
  * externalBroadMoney into sterilized central-bank liabilities.
  */
 
-export const ON_RRP_MAX_RATE_PERCENT = 25;
+export const ON_RRP_MAX_RATE_PERCENT = PRIME_RATE_CEILING;
 export const ON_RRP_RATE_STEP = 0.25;
 /** Maximum share of total broad external money + ON RRP that can be sterilized at once. */
 export const ON_RRP_MAX_DRAIN_SHARE = 0.35;

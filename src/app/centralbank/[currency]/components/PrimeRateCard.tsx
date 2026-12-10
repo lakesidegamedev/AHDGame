@@ -6,7 +6,6 @@ import { fetchJson } from "@/lib/observability/fetchJson";
 import {
   MAX_RATE_CHANGE_DELTA,
   AGGRESSIVE_CUT_SCRUTINY,
-  RATE_CHANGE_COOLDOWN_TURNS,
   PRIME_RATE_STEP,
   snapToPrimeRateGrid,
 } from "@/lib/db/types/centralBank";
@@ -124,21 +123,15 @@ export function PrimeRateCard({
     }
   };
 
-  const turnsSinceLast = lastRateChangeTurn !== null ? currentTurn - lastRateChangeTurn : Infinity;
-  const cooldownRemaining = Math.max(0, RATE_CHANGE_COOLDOWN_TURNS - turnsSinceLast);
-  const onCooldown = cooldownRemaining > 0;
-  // The stored rate can sit off the quarter-point grid because an autonomous
-  // chair sets a continuous Taylor-rule value, but the API only accepts grid
-  // rates. Step from the nearest grid point rather than the raw rate: from an
-  // off-grid base every offer would be off-grid and the chair could never move
-  // the rate. The floor and ceiling still key off the real current rate, since
-  // that is what the delta limits are measured against.
   const gridBase = snapToPrimeRateGrid(primeRate);
   const limits = computeRateLimits({
     primeRate,
     inflation: inflationRate,
     target: targetInflation,
   });
+  const turnsSinceLast = lastRateChangeTurn !== null ? currentTurn - lastRateChangeTurn : Infinity;
+  const cooldownRemaining = Math.max(0, limits.cooldownTurns - turnsSinceLast);
+  const onCooldown = cooldownRemaining > 0;
   const rateFloor = limits.floor;
   const rateCeiling = limits.ceiling;
   const widenedSentence = widenedCapSentence(limits);
@@ -236,7 +229,7 @@ export function PrimeRateCard({
             <label className="shrink-0 text-body font-semibold text-foreground">Adjust rate</label>
             <span className="text-body-sm leading-snug text-muted">
               Hike max +{limits.maxHike.toFixed(2)}% · Cut max -{limits.maxCut.toFixed(2)}% · one
-              change per {RATE_CHANGE_COOLDOWN_TURNS} turns
+              change per {limits.cooldownTurns} turns
             </span>
             {widenedSentence && (
               <span className="text-body-sm leading-snug text-warning">{widenedSentence}</span>

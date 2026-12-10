@@ -22,20 +22,27 @@ describe("computeRateLimits", () => {
     expect(limits.floor).toBe(3.25);
   });
 
-  it("explains the widened cap in one sentence naming inflation and target", () => {
+  it("explains the widened crisis cap and shortened cooldown in plain text naming inflation and target", () => {
     const sentence = widenedCapSentence(
       computeRateLimits({ primeRate: 5, inflation: 16, target: 2 })
     );
     expect(sentence).toContain("16.0%");
     expect(sentence).toContain("2.0%");
-    expect(sentence).toContain("3.00");
+    expect(sentence).toContain("6.00");
+    expect(sentence).toContain("3 turns");
     expect(sentence).not.toMatch(new RegExp("[\u2013\u2014]"));
   });
 
-  it("clips the ceiling and the steps at the 25% policy-rate limit", () => {
-    const limits = computeRateLimits({ primeRate: 24, inflation: 40, target: 2 });
-    expect(limits.ceiling).toBe(25);
-    expect(limits.hikeSteps).toEqual([0.75, 1]);
+  it("allows emergency hikes above 25% and clips at the 100% policy-rate ceiling", () => {
+    const aboveOldWall = computeRateLimits({ primeRate: 24, inflation: 40, target: 2 });
+    expect(aboveOldWall.maxHike).toBe(12);
+    expect(aboveOldWall.ceiling).toBe(36);
+    expect(aboveOldWall.cooldownTurns).toBe(2);
+    expect(aboveOldWall.hikeSteps).toEqual([0.75, 1.5, 3, 6, 9, 12]);
+
+    const atCeiling = computeRateLimits({ primeRate: 99, inflation: 40, target: 2 });
+    expect(atCeiling.ceiling).toBe(100);
+    expect(atCeiling.hikeSteps).toEqual([0.75, 1]);
   });
 
   it("measures from the grid-snapped stored rate, like the server", () => {
