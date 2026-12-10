@@ -9,8 +9,8 @@ const plan: HistoricalDefaultCatchupPlan = {
     { countryId: "JP", defaultTurn: 30, choice: "restructure" },
   ],
 };
-const repudiation = { lastDefaultTurn: 50, crisisChoice: "repudiate" };
-const restructuring = { lastDefaultTurn: 30, crisisChoice: "restructure" };
+const repudiation = { lastDefaultTurn: 50, crisisChoice: "repudiate" } as const;
+const restructuring = { lastDefaultTurn: 30, crisisChoice: "restructure" } as const;
 
 describe("historical default GDP catch-up", () => {
   it.each([
