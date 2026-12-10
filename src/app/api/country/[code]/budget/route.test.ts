@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
+import { GET, POST } from "./route";
 
 const {
   getDbMock,
@@ -10,6 +11,7 @@ const {
   upsertBudgetDraftMock,
   compileAndTableBudgetMock,
   getEnactedLevelsMock,
+  tableNationalAnnualBudgetMock,
 } = vi.hoisted(() => ({
   getDbMock: vi.fn(),
   requireHumanSessionMock: vi.fn(),
@@ -19,6 +21,7 @@ const {
   upsertBudgetDraftMock: vi.fn(),
   compileAndTableBudgetMock: vi.fn(),
   getEnactedLevelsMock: vi.fn(),
+  tableNationalAnnualBudgetMock: vi.fn(),
 }));
 
 vi.mock("@/lib/mongodb", () => ({ getDb: getDbMock }));
@@ -28,6 +31,10 @@ vi.mock("@/lib/api/requireAuth", () => ({
 vi.mock("@/lib/api/rateLimit", () => ({
   checkRateLimit: vi.fn(() => ({ ok: true })),
   rateLimitResponse: vi.fn(),
+}));
+vi.mock("@/lib/budget/nationalAnnualBudget", () => ({
+  readNationalAnnualBudget: vi.fn(),
+  tableNationalAnnualBudget: tableNationalAnnualBudgetMock,
 }));
 vi.mock("@/lib/gameState", () => ({ getGameState: getGameStateMock }));
 vi.mock("@/lib/db/collections/cabinetMembers", () => ({
@@ -89,7 +96,6 @@ describe("POST /api/country/[code]/budget", () => {
   });
 
   it("lets the Prime Minister table the omnibus bill while the Chancellorship is vacant", async () => {
-    const { POST } = await import("./route");
     const response = await POST(
       postBudget({
         action: "table",
@@ -116,9 +122,25 @@ describe("POST /api/country/[code]/budget", () => {
     );
   });
 
+  it.each(["us", "ca"])("routes %s spending limits to the annual budget command", async (code) => {
+    const limits = [{ departmentId: "health", discretionaryLimit: 0 }];
+    tableNationalAnnualBudgetMock.mockResolvedValue({ status: 201, body: { billId: "budget" } });
+    const response = await POST(postBudget({ fiscalYear: 2027, limits }), {
+      params: Promise.resolve({ code }),
+    });
+    if (!response) throw new Error("route returned no response");
+    expect(response.status).toBe(201);
+    expect(tableNationalAnnualBudgetMock).toHaveBeenCalledWith(
+      expect.anything(),
+      code.toUpperCase(),
+      expect.objectContaining({ _id: primeMinisterId }),
+      2027,
+      limits
+    );
+  });
+
   it("rejects an ordinary viewer even when the Chancellorship is vacant", async () => {
     governmentFindOneMock.mockResolvedValue({ pmCharacterId: new ObjectId() });
-    const { POST } = await import("./route");
     const response = await POST(postBudget({ action: "save", taxRates: {}, programLevels: {} }), {
       params: Promise.resolve({ code: "uk" }),
     });
@@ -158,7 +180,6 @@ describe("GET /api/country/[code]/budget", () => {
         },
       ])
     );
-    const { GET } = await import("./route");
     const response = await GET(new Request("http://localhost/api/country/uk/budget"), {
       params: Promise.resolve({ code: "uk" }),
     });
@@ -179,7 +200,6 @@ describe("GET /api/country/[code]/budget", () => {
 
   it("returns a null voteBill when no budget bill exists yet", async () => {
     getDbMock.mockResolvedValue(dbWithBills([]));
-    const { GET } = await import("./route");
     const response = await GET(new Request("http://localhost/api/country/uk/budget"), {
       params: Promise.resolve({ code: "uk" }),
     });
