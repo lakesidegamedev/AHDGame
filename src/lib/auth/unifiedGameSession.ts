@@ -1,12 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { SignJWT } from "jose";
 import type { Db } from "mongodb";
-import { getAuthCookieOptions, getJwtSecret } from "@/lib/auth";
+import { getSessionCookieOptions, getJwtSecret } from "@/lib/auth";
 import { AUTH_COOKIE_NAME } from "@/lib/authCookieName";
 import { unifiedSessionsCollection } from "@/lib/db/repositories/unifiedSessions";
 
 type CookieStore = Readonly<{
-  set(name: string, value: string, options: Awaited<ReturnType<typeof getAuthCookieOptions>>): void;
+  set(
+    name: string,
+    value: string,
+    options: Awaited<ReturnType<typeof getSessionCookieOptions>>
+  ): void;
 }>;
 
 type UnifiedGameUser = Readonly<Record<string, unknown>>;
@@ -58,7 +62,7 @@ export async function issueUnifiedGameSession(input: {
     .setIssuedAt(now)
     .setExpirationTime("7d")
     .sign(getJwtSecret());
-  input.cookieStore.set(AUTH_COOKIE_NAME, token, await getAuthCookieOptions());
+  input.cookieStore.set(AUTH_COOKIE_NAME, token, await getSessionCookieOptions());
   return {
     id: input.sourceId,
     email,

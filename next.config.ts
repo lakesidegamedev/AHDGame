@@ -3,6 +3,7 @@ import { withSentryConfig } from "@sentry/nextjs/config";
 import createNextIntlPlugin from "next-intl/plugin";
 import { execSync } from "child_process";
 import { readFileSync } from "fs";
+import { configuredBuildCommit, deploymentEnvironment } from "./src/lib/config/deployment";
 import {
   PRIVATE_PAGE_CACHE_CONTROL,
   STATIC_PUBLIC_ASSET_CACHE_CONTROL,
@@ -16,9 +17,6 @@ import {
   SENTRY_DEFAULT_PROJECT,
 } from "./src/lib/observability/sentryIngest";
 
-// Railway's build context no longer exposes the .git directory, so `git
-// rev-parse` fails on every deploy build (#2772). Prefer Railway's injected
-// commit SHA and fall back to git only for local/CI builds that still have it.
 const gitRevParseHead = (): string | null => {
   try {
     return execSync("git rev-parse HEAD", {
@@ -35,37 +33,27 @@ const gitRevParseHead = (): string | null => {
 // source-map artifacts the Sentry webpack plugin uploads under this release, so
 // stacks symbolicate. Exported via env so the three Sentry configs (which run
 // in separate runtimes) all read the same value.
-const SENTRY_RELEASE =
-  process.env.RAILWAY_GIT_COMMIT_SHA ||
-  process.env.BUILD_GIT_COMMIT_SHA ||
-  gitRevParseHead() ||
-  "unknown";
+const deploymentEnv = deploymentEnvironment(process.env);
+if (!process.env.BUILD_GIT_COMMIT_SHA && process.env.RAILWAY_GIT_COMMIT_SHA) {
+  console.warn("[build] RAILWAY_GIT_COMMIT_SHA is deprecated. Use BUILD_GIT_COMMIT_SHA.");
+}
+const SENTRY_RELEASE = configuredBuildCommit(process.env) || gitRevParseHead() || "unknown";
 process.env.SENTRY_RELEASE = SENTRY_RELEASE;
 process.env.NEXT_PUBLIC_SENTRY_RELEASE = SENTRY_RELEASE;
 process.env.NEXT_PUBLIC_SENTRY_ENVIRONMENT =
-  process.env.SENTRY_ENVIRONMENT ||
-  process.env.RAILWAY_ENVIRONMENT_NAME ||
-  process.env.NODE_ENV ||
-  "development";
+  process.env.SENTRY_ENVIRONMENT || deploymentEnv || process.env.NODE_ENV || "development";
 
 // Short commit shown in the version badge — derived from the same SHA as the
 // release identifier so the badge and Sentry release can never disagree.
 const gitCommit = SENTRY_RELEASE === "unknown" ? "unknown" : SENTRY_RELEASE.slice(0, 7);
 
-// An unresolvable production release prevents source maps from matching events.
-if (SENTRY_RELEASE === "unknown" && process.env.RAILWAY_ENVIRONMENT_NAME === "production") {
-  throw new Error(
-    "Production Sentry release requires RAILWAY_GIT_COMMIT_SHA or BUILD_GIT_COMMIT_SHA"
-  );
-}
-
 const pkg = JSON.parse(readFileSync("./package.json", "utf-8"));
 
-// Railway injects RAILWAY_ENVIRONMENT_NAME on all deployments ("production", "staging", etc.).
-// Show a "Preview" badge on any non-production Railway deployment.
-const railwayEnv = process.env.RAILWAY_ENVIRONMENT_NAME;
-const isPreview = !!railwayEnv && railwayEnv !== "production";
-const isProductionBuild = railwayEnv === "production";
+const isPreview = !!deploymentEnv && deploymentEnv !== "production";
+const isProductionBuild = deploymentEnv === "production";
+if (SENTRY_RELEASE === "unknown" && isProductionBuild) {
+  throw new Error("Production Sentry release requires BUILD_GIT_COMMIT_SHA or a Git checkout");
+}
 const widenSentryClientFileUpload = process.env.SENTRY_WIDEN_CLIENT_FILE_UPLOAD === "true";
 // Source-map upload is optional so a missing observability credential cannot
 // prevent the application from deploying. The Sentry wrapper disables map
@@ -131,7 +119,7 @@ const nextConfig: NextConfig = {
         },
       }
     : {}),
-  cleanDistDir: !railwayEnv,
+  cleanDistDir: !deploymentEnv,
   // The standalone Turbopack build gives an explicitly external MongoDB
   // package a generated require alias. That alias is not emitted into the
   // desktop bundle on Windows, so local worlds fail before the server starts.

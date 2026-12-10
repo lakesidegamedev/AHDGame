@@ -1,23 +1,43 @@
+import { deploymentTagSlug } from "@/lib/config/deployment";
 import { serverEnv } from "@/lib/config/read";
 
-/**
- * Per-deployment auth cookie name.
- *
- * A shared `auth-token` name on `.ahousedividedgame.com` made sandbox and
- * live session cookies collide: a request to either subdomain with the
- * other env's JWT would fail lookup, clear the cookie, and log the user out
- * of both. Suffixing with the Railway service tag isolates cookies per
- * environment.
- *
- * Mirrors the Sentry cron monitor slug in cron.ts.
- */
-export function computeAuthCookieName(env: NodeJS.ProcessEnv = serverEnv()): string {
-  const tag = (env.RAILWAY_SERVICE_NAME ?? env.RAILWAY_ENVIRONMENT_NAME ?? "local")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-  return `auth-token-${tag || "local"}`;
+const LIVE_COOKIE_TAG = "ahd-production";
+
+function defaultCookieTag(env: Record<string, string | undefined>): string {
+  if (
+    env.NODE_ENV !== "production" ||
+    env.SINGLEPLAYER === "1" ||
+    env.SINGLEPLAYER?.toLowerCase() === "true"
+  ) {
+    return "local";
+  }
+
+  if (env.AHD_DEPLOYMENT_ENVIRONMENT) {
+    return env.AHD_DEPLOYMENT_ENVIRONMENT === "production"
+      ? LIVE_COOKIE_TAG
+      : env.AHD_DEPLOYMENT_ENVIRONMENT;
+  }
+
+  try {
+    const host = new URL(env.NEXT_PUBLIC_BASE_URL ?? "").hostname;
+    if (host === "ahousedividedgame.com" || host === "www.ahousedividedgame.com") {
+      return LIVE_COOKIE_TAG;
+    }
+  } catch {
+    // Unmarked builds use the local cookie name.
+  }
+  return "local";
 }
 
-/** Resolved at module load — env is stable for the process lifetime. */
+/** A deployment tag isolates cookies that share a registrable domain. */
+export function computeAuthCookieName(
+  env: Record<string, string | undefined> = serverEnv()
+): string {
+  const tag =
+    env.AHD_AUTH_COOKIE_TAG?.trim() ||
+    env.AHD_SERVICE_NAME?.trim() ||
+    (env.RAILWAY_SERVICE_NAME ?? env.RAILWAY_ENVIRONMENT_NAME ?? defaultCookieTag(env));
+  return `auth-token-${deploymentTagSlug(tag)}`;
+}
+
 export const AUTH_COOKIE_NAME = computeAuthCookieName();
