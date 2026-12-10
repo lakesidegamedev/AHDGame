@@ -42,7 +42,7 @@ describe("processNppSavingsInterest", () => {
     expect(inc).not.toHaveProperty("currencyBalances.savings.USD");
   });
 
-  it("quarterly: flushes pending → savings + interestEarned and zeroes pending", async () => {
+  it("quarterly: settles the payable amount to savings and lifetime interest", async () => {
     const id = new ObjectId();
     find
       .mockReturnValueOnce(cursor([])) // accrual pass: nobody to accrue
@@ -57,9 +57,23 @@ describe("processNppSavingsInterest", () => {
     expect(op.updateOne.update.$inc).toEqual({
       "currencyBalances.savings.USD": 50,
       "currencyBalances.interestEarned.USD": 50,
+      "currencyBalances.pendingSavingsInterest.USD": -50,
     });
-    expect(op.updateOne.update.$set).toEqual({
-      "currencyBalances.pendingSavingsInterest.USD": 0,
+  });
+
+  it("retains a fractional yen after crediting payable whole yen", async () => {
+    find
+      .mockReturnValueOnce(cursor([]))
+      .mockReturnValueOnce(
+        cursor([
+          { _id: new ObjectId(), currencyBalances: { pendingSavingsInterest: { JPY: 1.25 } } },
+        ])
+      );
+    const result = await processNppSavingsInterest(db, 12, prime);
+    expect(result.totalInterest).toBe(1);
+    expect(bulkWrite.mock.calls[0][0][0].updateOne.update.$inc).toMatchObject({
+      "currencyBalances.savings.JPY": 1,
+      "currencyBalances.pendingSavingsInterest.JPY": -1,
     });
   });
 });
