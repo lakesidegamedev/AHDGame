@@ -7,7 +7,7 @@ export function assertRegistrationVerificationAvailable(): void {
     process.env.NODE_ENV === "production" &&
     !isSingleplayer() &&
     !authConfig.turnstileSecretKey() &&
-    process.env.AHD_ALLOW_UNPROTECTED_REGISTRATION !== "1"
+    !authConfig.allowUnprotectedRegistration()
   ) {
     throw new ApiError(503, "Registration is temporarily unavailable.");
   }
