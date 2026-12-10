@@ -48,6 +48,7 @@ export async function archiveDocs(
   const col = db.collection<Document>(collection);
   const rows = col.find(filter, {
     promoteValues: false,
+    bsonRegExp: true,
     ...(maxRows === undefined ? {} : { maxTimeMS: 30_000 }),
   });
   if (params.sort) rows.sort(params.sort);
