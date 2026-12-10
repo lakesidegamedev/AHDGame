@@ -1018,7 +1018,7 @@ struct RoutedPoolIndex {
 struct FairGroupTopology {
     orders: Vec<u32>,
     #[cfg(feature = "parallel")]
-    own_offer_orders: Vec<u32>,
+    own_offers: Vec<u32>,
     #[cfg(feature = "parallel")]
     wave_accounts: Vec<u32>,
     #[cfg(feature = "parallel")]
@@ -2446,13 +2446,28 @@ impl BinMarket {
                 factor_cohorts_by_level.push(level_factors);
             }
         }
+        #[cfg(feature = "parallel")]
+        let own_offers = {
+            let mut candidates = Vec::new();
+            for &order in &orders {
+                let order = order as usize;
+                if !self.order_has_own_lane[order] {
+                    continue;
+                }
+                let eligible = self.order_elig_set[order];
+                if let Some(offers) = self.own_by_lane[lane].get(&self.order_acct[order]) {
+                    candidates.extend(offers.iter().copied().filter(|&offer| {
+                        eligible == NONE || self.elig_contains(eligible, offer)
+                    }));
+                }
+            }
+            candidates.sort_unstable();
+            candidates.dedup();
+            candidates
+        };
         FairGroupTopology {
             #[cfg(feature = "parallel")]
-            own_offer_orders: orders
-                .iter()
-                .copied()
-                .filter(|&order| self.order_has_own_lane[order as usize])
-                .collect(),
+            own_offers,
             #[cfg(feature = "parallel")]
             wave_accounts: acct_limits.into_keys().collect(),
             #[cfg(feature = "parallel")]
@@ -6191,13 +6206,12 @@ impl BinMarket {
                 continue;
             }
             let group = topology.order_fair_group[oi];
-            let lane = self.order_lane[oi] as usize;
             if group != NONE
                 && topology.fair_groups[group as usize].orders[0] == order
                 && !topology.fair_groups[group as usize]
-                    .own_offer_orders
+                    .own_offers
                     .iter()
-                    .any(|&member| self.has_live_own_offer(lane, member as usize))
+                    .any(|&offer| self.offer_remaining(offer) > 0.0)
             {
                 jobs.push(group);
                 if jobs.len() == limit {
@@ -6292,9 +6306,9 @@ impl BinMarket {
                     skipped_buyers.contains(id) || (gap && upper_bound_spend.contains_key(id))
                 })
                 || group_topology
-                    .own_offer_orders
+                    .own_offers
                     .iter()
-                    .any(|&member| self.has_live_own_offer(lane, member as usize));
+                    .any(|&offer| self.offer_remaining(offer) > 0.0);
             // A group with a structural conflict only marks which buyers it blocks.
             if !conflict {
                 buyers.clear();
