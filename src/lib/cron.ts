@@ -1,5 +1,6 @@
 import * as cron from "node-cron";
 import { logger } from "@/lib/observability/logger";
+import { alertOps } from "@/lib/observability/alertOps";
 import { dispatchNativePush } from "@/lib/nativePush/dispatcher";
 import * as Sentry from "@sentry/nextjs";
 import { trackCheckpoint } from "@/lib/turn/subhour/checkpointTelemetry";
@@ -29,7 +30,12 @@ import { runAltScoring } from "@/lib/altDetection/run";
 import { runAltDigest } from "@/lib/altDetection/digest";
 import { runShareFillRecoveryPass } from "@/lib/corporations/commands/shareTrading/shareFillAudit";
 import { captureServerProductEvent } from "@/lib/analytics/captureServer";
-import { isCronWorkerProcess, shouldStartHostedBackgroundServices } from "@/lib/startupMode";
+import {
+  assertCronOwner,
+  isCronWorkerProcess,
+  shouldStartHostedBackgroundServices,
+} from "@/lib/startupMode";
+import { isTurnWorkerProcess } from "@/lib/turn/turnWorkerHandoff";
 import { PatreonReconcileLockBusyError, runPatreonReconcile } from "@/lib/patreon/reconcile";
 import { runtimeConfig } from "@/lib/config/runtime";
 import { servicesConfig } from "@/lib/config/services";
@@ -177,7 +183,18 @@ function getCronSchedule(fastMode?: boolean): string {
  * Initialize and start the cron job for turn processing
  * Runs at the top of every hour by default, or every 30 minutes if fastMode is enabled
  */
-export async function initializeCronJobs() {
+export async function initializeCronJobs(): Promise<boolean> {
+  const env = serverEnv();
+  assertCronOwner(env);
+  if (
+    env.NODE_ENV === "production" &&
+    (!shouldStartHostedBackgroundServices(env) ||
+      env.CRON_OWNER === "none" ||
+      (env.CRON_OWNER === "worker") !== isTurnWorkerProcess(env))
+  ) {
+    logger.warn("Cron", "This process does not own the cron schedule");
+    return false;
+  }
   nativePushCron?.stop();
   nativePushCron = null;
   if (runtimeConfig.nativePushEnabled() && !runtimeConfig.singleplayer()) {
@@ -429,6 +446,30 @@ export async function initializeCronJobs() {
         const lockAgeMs = lastTouchMs === undefined ? Infinity : Date.now() - lastTouchMs;
         if (lockAgeMs < STUCK_LOCK_SWEEP_MIN_AGE_MS) return;
 
+        if (currentState.processingAbandonedAt) {
+          const result = await runTurnWithHeapDiagnostics("stuckLockSweep");
+          logger.info("Cron", "Stuck-lock sweep result", { result });
+          return;
+        }
+        const abandoned = await gameStateCollection(await getDb()).updateOne(
+          {
+            _id: "current",
+            isProcessing: true,
+            processingKind: "turn",
+            processingHoldReason: null,
+            processingAbandonedAt: null,
+            processingHolderId: currentState.processingHolderId ?? null,
+            processingHeartbeatAt: currentState.processingHeartbeatAt ?? null,
+            updatedAt: currentState.updatedAt,
+          },
+          { $set: { processingAbandonedAt: new Date(), updatedAt: new Date() } }
+        );
+        if (abandoned.modifiedCount !== 1) return;
+        alertOps(new Error("Stuck turn lock taken over by sweep"), {
+          level: "fatal",
+          tags: { component: "stuck-lock-sweep" },
+        });
+
         logger.warn(
           "Cron",
           "Stuck-lock sweep: stale processing lock; allowing processTurn to take over",
@@ -509,6 +550,10 @@ export async function initializeCronJobs() {
         if (stage < 1) return;
         if (!(await tryFastStaleLockTakeover(db, stage))) return;
         logger.warn("Cron", "Stale-lock watchdog took over a turn lock; resuming the turn");
+        alertOps(new Error("Stale turn lock taken over by watchdog"), {
+          level: "fatal",
+          tags: { component: "stale-lock-watchdog" },
+        });
         try {
           Sentry.captureMessage("Stale turn lock taken over by watchdog", {
             level: "warning",
@@ -869,6 +914,7 @@ export async function initializeCronJobs() {
     "Alt digest (new suspicious rings) will run daily at 13:00 UTC (flag-gated)."
   );
   logger.info("Cron", "Share-fill recovery sweep will run at :07/:22/:37/:52 UTC.");
+  return true;
 }
 
 /**
