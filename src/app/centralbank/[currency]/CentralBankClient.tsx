@@ -11,6 +11,7 @@ import { useState, useEffect, useCallback } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import type { InstitutionIdentity } from "@/lib/constants/institutionIdentity";
 import { useCurrency } from "@/contexts/CurrencyContext";
@@ -208,6 +209,7 @@ interface Props {
 }
 
 export default function CentralBankClient({ countryId, apiBasePath, members, chrome }: Props) {
+  const t = useTranslations("centralBank");
   const bankApiBasePath = apiBasePath ?? centralBankApiUrl(countryId);
   const { showToast } = useToast();
   const {
@@ -714,7 +716,7 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
             <TabButton
               active={isCombinedPolicyView}
               onClick={() => setActiveTab("overview")}
-              label="All tools"
+              label={t("layout.allTools")}
             />
           ) : (
             <>
@@ -766,10 +768,10 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
             />
           )}
           <div className="ml-auto flex items-center gap-2 pt-1 sm:pt-0">
-            <span className="text-body-sm text-muted">Layout</span>
+            <span className="text-body-sm text-muted">{t("layout.label")}</span>
             <div
               role="group"
-              aria-label="Central bank layout"
+              aria-label={t("layout.ariaLabel")}
               className={`${PILL_TRACK} h-8 shrink-0`}
             >
               <button
@@ -778,7 +780,7 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
                 onClick={() => setLayoutMode("separated")}
                 className={`h-7 px-2.5 text-body-sm font-medium ${pillClass(layoutMode === "separated")}`}
               >
-                Separated
+                {t("layout.separated")}
               </button>
               <button
                 type="button"
@@ -786,7 +788,7 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
                 onClick={handleSelectCombined}
                 className={`h-7 px-2.5 text-body-sm font-medium ${pillClass(layoutMode === "combined")}`}
               >
-                Combined
+                {t("layout.combined")}
               </button>
             </div>
           </div>

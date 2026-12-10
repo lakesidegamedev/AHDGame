@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { CREDIT_RATINGS } from "@/lib/db/types/centralBank";
 import { formatPercent, formatPercentDelta } from "@/lib/ui/numbers";
 import { CB_TH, CentralBankSection } from "./CentralBankSection";
@@ -11,23 +12,22 @@ export function CreditRatingScaleSection({
   rateScale: Record<string, number>;
   primeRate: number;
 }) {
+  const t = useTranslations("centralBank");
+
   return (
-    <CentralBankSection
-      title="Credit rating scale"
-      meta="What a private borrower with each rating pays over the prime rate. Sovereign yields follow the debt-ratio ladder on the Budget page."
-    >
+    <CentralBankSection title={t("creditRatingScale.title")} meta={t("creditRatingScale.meta")}>
       <div className="overflow-x-auto">
         <table className="w-full text-body">
           <thead>
             <tr>
               <th scope="col" className={CB_TH}>
-                Rating
+                {t("creditRatingScale.rating")}
               </th>
               <th scope="col" className={`${CB_TH} text-right`}>
-                Spread
+                {t("creditRatingScale.spread")}
               </th>
               <th scope="col" className={`${CB_TH} text-right`}>
-                Effective rate
+                {t("creditRatingScale.effectiveRate")}
               </th>
             </tr>
           </thead>

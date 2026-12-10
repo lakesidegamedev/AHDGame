@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { useTranslations } from "next-intl";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { isFedChairCountry } from "@/lib/centralBank/rules/fedChair";
@@ -79,6 +80,8 @@ export function CentralBankCombinedView({
   initialSectionId,
   onChanged,
 }: CentralBankCombinedViewProps) {
+  const t = useTranslations("centralBank");
+
   useEffect(() => {
     if (!initialSectionId) return;
     const target = document.getElementById(initialSectionId);
@@ -90,12 +93,14 @@ export function CentralBankCombinedView({
   const jumpLinks: Array<{ id: string; label: string }> = [
     {
       id: "cb-section-policy",
-      label: hasCommitteeTab ? `Policy & ${committeeLabel}` : "Policy & mandate",
+      label: hasCommitteeTab
+        ? t("combined.jump.policyCommittee", { committee: committeeLabel })
+        : t("combined.jump.policyMandate"),
     },
-    ...(data.moneySupply ? [{ id: "cb-section-money", label: "Money & liquidity" }] : []),
-    ...(hasFxOrBalance ? [{ id: "cb-section-fx", label: "FX & balance sheet" }] : []),
-    { id: "cb-section-supervision", label: "Supervision" },
-    { id: "cb-section-macro", label: "Macro & inflation" },
+    ...(data.moneySupply ? [{ id: "cb-section-money", label: t("combined.jump.money") }] : []),
+    ...(hasFxOrBalance ? [{ id: "cb-section-fx", label: t("combined.jump.fx") }] : []),
+    { id: "cb-section-supervision", label: t("combined.jump.supervision") },
+    { id: "cb-section-macro", label: t("combined.jump.macro") },
   ];
 
   const scrollToPolicy = () => {
@@ -109,10 +114,10 @@ export function CentralBankCombinedView({
     <div className="mx-auto max-w-7xl space-y-10 px-4 sm:px-6" data-testid="central-bank-combined">
       {/* Quick-jump navigation across all policy desks on one page */}
       <nav
-        aria-label="Jump to central bank section"
+        aria-label={t("combined.jumpNavAria")}
         className="flex flex-wrap items-center gap-2 rounded-lg border border-card-border bg-card-elevated/40 px-3 py-2"
       >
-        <span className="mr-1 text-body-sm font-medium text-muted">Jump to:</span>
+        <span className="mr-1 text-body-sm font-medium text-muted">{t("combined.jumpTo")}</span>
         {jumpLinks.map((section) => (
           <a
             key={section.id}
@@ -128,9 +133,11 @@ export function CentralBankCombinedView({
       <section id="cb-section-policy" className="scroll-mt-6">
         <CombinedBandHeader
           title={
-            hasCommitteeTab ? `Policy rate, ${committeeLabel} & mandate` : "Policy rate & mandate"
+            hasCommitteeTab
+              ? t("combined.sections.policyCommitteeTitle", { committee: committeeLabel })
+              : t("combined.sections.policyMandateTitle")
           }
-          description="Set or vote on the prime rate, manage the inflation target and forward guidance, and review leadership."
+          description={t("combined.sections.policyDescription")}
         />
         <div className="grid min-w-0 items-start gap-x-8 gap-y-8 lg:grid-cols-12">
           <div className="min-w-0 space-y-8 lg:col-span-8">
@@ -178,10 +185,7 @@ export function CentralBankCombinedView({
           </div>
 
           <div className="min-w-0 space-y-8 lg:col-span-4">
-            <CentralBankSection
-              title="Mandate & forward guidance"
-              meta="Inflation target and official policy stance communicated to markets."
-            >
+            <CentralBankSection title={t("combined.mandateTitle")} meta={t("combined.mandateMeta")}>
               <PolicyTargetGuidancePanel
                 countryId={countryId}
                 targetInflation={data.targetInflation ?? 2}
@@ -239,8 +243,8 @@ export function CentralBankCombinedView({
       {data.moneySupply && (
         <section id="cb-section-money" className="scroll-mt-6 border-t border-card-border pt-8">
           <CombinedBandHeader
-            title="Money & liquidity"
-            description="Open market bond operations (QE/QT), overnight reverse repo (ON RRP) sterilization, and M1/M2 composition."
+            title={t("combined.sections.moneyTitle")}
+            description={t("combined.sections.moneyDescription")}
           />
           <CentralBankMoneySupplyTab
             countryId={countryId}
@@ -259,8 +263,8 @@ export function CentralBankCombinedView({
       {hasFxOrBalance && (
         <section id="cb-section-fx" className="scroll-mt-6 border-t border-card-border pt-8">
           <CombinedBandHeader
-            title="FX & balance sheet"
-            description="Currency regime, exchange-rate intervention bands, foreign reserve buffers, and central bank financials."
+            title={t("combined.sections.fxTitle")}
+            description={t("combined.sections.fxDescription")}
           />
           <CentralBankFxBalanceTab
             countryId={countryId}
@@ -285,8 +289,8 @@ export function CentralBankCombinedView({
       {/* 4. Banking supervision, reserve requirement, standing facilities & safety net */}
       <section id="cb-section-supervision" className="scroll-mt-6 border-t border-card-border pt-8">
         <CombinedBandHeader
-          title="Banking supervision & facilities"
-          description="Chartered bank monitoring, reserve requirements, standing facilities (IORB, discount window, Reg Q), and deposit insurance."
+          title={t("combined.sections.supervisionTitle")}
+          description={t("combined.sections.supervisionDescription")}
         />
         <CentralBankSupervisionTab
           countryId={countryId}
@@ -301,12 +305,12 @@ export function CentralBankCombinedView({
       {/* 5. Macro trends, consumer expectations, inflation drivers & credit spreads */}
       <section id="cb-section-macro" className="scroll-mt-6 border-t border-card-border pt-8">
         <CombinedBandHeader
-          title="Macro outlook & inflation drivers"
-          description="Historical trends, consumer expectations forecast, signed CPI driver contributions, and private borrowing spreads."
+          title={t("combined.sections.macroTitle")}
+          description={t("combined.sections.macroDescription")}
         />
         <div className="grid min-w-0 items-start gap-x-8 gap-y-8 lg:grid-cols-12">
           <div className="min-w-0 space-y-8 lg:col-span-7">
-            <CentralBankSection title="Economic trends">
+            <CentralBankSection title={t("combined.economicTrendsTitle")}>
               <EconomicTrendsChart
                 interestRateHistory={data.interestRateHistory}
                 inflationHistory={data.inflationHistory}
@@ -326,11 +330,11 @@ export function CentralBankCombinedView({
             )}
 
             <CentralBankSection
-              title="Inflation drivers"
+              title={t("combined.inflationDriversTitle")}
               meta={
                 regimeV2Enabled
-                  ? "Inflation V2 regime active: physical shortages, unanchoring expectations, and convex monetary/FX pass-through reconciled to current CPI."
-                  : "Signed contribution of every tracked inflation channel, reconciled to the current CPI."
+                  ? t("combined.inflationDriversMetaV2")
+                  : t("combined.inflationDriversMeta")
               }
             >
               <InflationBreakdownPanel

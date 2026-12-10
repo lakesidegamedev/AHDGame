@@ -5,9 +5,24 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MONEY_ACCOUNTING_VERSION } from "@/lib/moneySupply/rules/calculate";
 import { getBankIdentity } from "@/lib/constants/institutionIdentity";
+import messages from "../../../../messages/en/centralBank.json";
 import type { BankData } from "./components/centralBankTypes";
 import { CENTRAL_BANK_LAYOUT_STORAGE_KEY } from "./components/centralBankLayout";
 import CentralBankClient, { type CentralBankChrome } from "./CentralBankClient";
+
+vi.mock("next-intl", () => ({
+  useTranslations:
+    () =>
+    (key: string, values: Record<string, string | number> = {}) => {
+      const message = key
+        .split(".")
+        .reduce<unknown>(
+          (value, part) => (value as Record<string, unknown>)[part],
+          messages.centralBank
+        );
+      return String(message).replace(/\{(\w+)\}/g, (_, name: string) => String(values[name]));
+    },
+}));
 
 const routerReplaceMock = vi.fn();
 let currentTabQuery: string | null = null;
