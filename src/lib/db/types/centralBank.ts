@@ -216,6 +216,9 @@ export interface FomcMeeting {
   resolvedAtTurn?: number;
 }
 
+export type FomcNominationStatus =
+  import("./cabinet").CabinetNominationStatus | "confirmed_pending_term";
+
 /**
  * A President's nomination of a nominee (player, NPP politician, or technocrat)
  * to a specific committee seat. Senate-confirmed via the same lifecycle as
@@ -245,11 +248,14 @@ export interface FomcNomination extends IterationStampFields {
   alignment: ChairAlignment;
   proposedByPresidentId: ObjectId;
   proposedByPresidentName: string;
-  status: import("./cabinet").CabinetNominationStatus;
+  status: FomcNominationStatus;
+  /** Turn when a pre-expiry confirmed nominee takes office (set while status is confirmed_pending_term). */
+  effectiveTurn?: number;
   votesFor: number;
   votesAgainst: number;
   votesAbstain: number;
   votes: Record<string, "for" | "against" | "abstain">;
+  whippedFromVote?: Record<string, string>;
   votingStartedAt?: Date;
   votingEndsOnTurn?: number;
   proposedAt: Date;

@@ -94,10 +94,11 @@ describe("partyBallots", () => {
 });
 
 describe("confirmationVotes", () => {
-  it("gives senators cabinet and court nominations they have not voted on", async () => {
+  it("gives senators cabinet, court, and Federal Reserve nominations they have not voted on", async () => {
     const characterId = new ObjectId();
     const cabinet = new ObjectId();
     const court = new ObjectId();
+    const fedChair = new ObjectId();
     const { db } = fakeDueSoonDb({
       cabinetNominations: [
         {
@@ -115,6 +116,16 @@ describe("confirmationVotes", () => {
         },
       ],
       scotusNominations: [{ _id: court, nomineeName: "J. Doe", votingEndsOnTurn: 103 }],
+      fomcNominations: [
+        { _id: fedChair, nomineeName: "J. Powell", makeChair: true, votingEndsOnTurn: 105 },
+        {
+          _id: new ObjectId(),
+          nomineeName: "Already Voted",
+          makeChair: false,
+          votingEndsOnTurn: 105,
+          votes: { [characterId.toString()]: "against" },
+        },
+      ],
     });
     const items = await confirmationVotes(
       dueSoonContext(db, { characterId, seats: [{ officeType: "senate", countryId: "US" }] })
@@ -122,6 +133,7 @@ describe("confirmationVotes", () => {
     expect(items.map((item) => [item.subject, item.href, item.dueTurn])).toEqual([
       ["A. Smith", `/congress/nominations/${cabinet.toString()}`, 104],
       ["J. Doe", `/congress/scotus-nominations/${court.toString()}`, 103],
+      ["J. Powell", `/congress/nominations/${fedChair.toString()}?kind=fomc`, 105],
     ]);
   });
 
