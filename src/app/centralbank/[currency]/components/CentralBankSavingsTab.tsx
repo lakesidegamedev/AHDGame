@@ -15,6 +15,7 @@ import { useCurrency } from "@/contexts/CurrencyContext";
 import { useToast } from "@/contexts/ToastContext";
 import { CB_TH, CentralBankFigure, CentralBankSection } from "./CentralBankSection";
 import { formatNativeFaceAmount as formatNative } from "./centralBankUtils";
+import { formatSavingsAccrual } from "@/lib/currency/formatCurrencyFaceAmount";
 import {
   SAVINGS_CREDIT_INTERVAL_TURNS,
   SAVINGS_REAL_RATE_FLOOR_PERCENT,
@@ -226,7 +227,7 @@ export function CentralBankSavingsTab({ countryId }: Props) {
         />
         <CentralBankFigure
           label="Accrued (uncredited)"
-          value={formatNative(data.pendingInterest, homeCurrency)}
+          value={formatSavingsAccrual(data.pendingInterest, homeCurrency)}
           hint={
             data.creditIntervalTurns === 1
               ? "Interest is credited each turn"
@@ -238,7 +239,7 @@ export function CentralBankSavingsTab({ countryId }: Props) {
           label="This turn (est.)"
           value={
             data.estimatedAccrualThisTurn > 0
-              ? formatNative(data.estimatedAccrualThisTurn, homeCurrency)
+              ? formatSavingsAccrual(data.estimatedAccrualThisTurn, homeCurrency)
               : "-"
           }
           hint={
