@@ -328,7 +328,7 @@ export async function initializeCronJobs() {
   );
 
   backupStatusCron?.stop();
-  if (process.env.NODE_ENV === "production" && shouldStartHostedBackgroundServices(process.env)) {
+  if (runtimeConfig.nodeEnv() === "production" && shouldStartHostedBackgroundServices(serverEnv())) {
     backupStatusCron = cron.schedule(
       "0 13 * * *",
       () => {
@@ -840,7 +840,7 @@ export async function initializeCronJobs() {
   // hosted turn worker owns this schedule. The API endpoint remains available
   // for authenticated dry-runs and explicit operator applies.
   if (
-    process.env.NODE_ENV === "production" &&
+    runtimeConfig.nodeEnv() === "production" &&
     isCronWorkerProcess(serverEnv()) &&
     shouldStartHostedBackgroundServices(serverEnv()) &&
     // Sandboxes do not inherit the creator token or reconcile live supporters.

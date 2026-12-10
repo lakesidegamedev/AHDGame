@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import { ListObjectsV2Command, S3Client } from "@aws-sdk/client-s3";
+import { serverEnv } from "@/lib/config/read";
 import { alertOps } from "@/lib/observability/alertOps";
 import { logger } from "@/lib/observability/logger";
 
@@ -61,7 +62,7 @@ function reportBackupProblem(message: string): void {
   alertOps(new Error(message), { level: "fatal", tags: { component: "backup-status" } });
 }
 
-export async function checkBackupStatus(env: NodeJS.ProcessEnv = process.env): Promise<void> {
+export async function checkBackupStatus(env: NodeJS.ProcessEnv = serverEnv()): Promise<void> {
   const path = env.AHD_BACKUP_R2_SESSION_FILE?.trim();
   if (!path) {
     reportBackupProblem("Backup monitoring is not configured");
