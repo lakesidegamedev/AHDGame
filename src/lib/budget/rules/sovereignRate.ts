@@ -14,7 +14,10 @@ import {
   INVESTOR_CONFIDENCE_BASELINE,
   SOVEREIGN_CONFIDENCE_PREMIUM_MAX,
 } from "@/lib/nationalization/constants";
-import { IMF_SOVEREIGN_DEFAULT_RATE } from "@/lib/sovereignDefault/constants";
+import {
+  DEFAULT_SCAR_DURATION,
+  IMF_SOVEREIGN_DEFAULT_RATE,
+} from "@/lib/sovereignDefault/constants";
 import {
   debtSustainabilityPremium,
   nominalGrowthFromReal,
@@ -30,6 +33,53 @@ export const MAX_SOVEREIGN_RATE = 0.25;
  * 250% is far above any healthy world so this only bites in runaway scenarios.
  */
 export const EXTREME_DISTRESS_DEBT_TO_GDP = 2.5;
+
+/**
+ * Post-default scar: turns over which a sovereign carries the defaulted rating
+ * no matter how its debt/GDP now reads.
+ *
+ * Repudiation writes off the principal, so the debt/GDP ladder answers "AAA"
+ * the moment the debt hits zero — the rating board forgot the default within
+ * one fiscal close. The demand scar (`DEFAULT_SCAR_DURATION` turns of
+ * `DEFAULT_SCAR_PER_TURN`) was already running, but it never reached the
+ * visible rating or the price. This does both, off the same window.
+ */
+export interface SovereignDefaultScar {
+  lastDefaultTurn?: number | null;
+  currentTurn?: number | null;
+}
+
+/** Rating a sovereign carries while the post-default scar is live. */
+export const DEFAULT_SCAR_RATING: CreditRating = "CCC";
+
+/** Turns left on the scar; 0 when there was no default or it has expired. */
+export function defaultScarTurnsRemaining(scar?: SovereignDefaultScar): number {
+  const last = scar?.lastDefaultTurn;
+  const now = scar?.currentTurn;
+  if (last == null || now == null) return 0;
+  if (!Number.isFinite(last) || !Number.isFinite(now)) return 0;
+  const elapsed = Math.max(0, now - last);
+  return Math.max(0, DEFAULT_SCAR_DURATION - elapsed);
+}
+
+export function isDefaultScarActive(scar?: SovereignDefaultScar): boolean {
+  return defaultScarTurnsRemaining(scar) > 0;
+}
+
+/**
+ * The CCC tier: extreme distress on the ladder, and the floor a defaulted
+ * sovereign is held at for the scar window.
+ */
+export const CCC_THRESHOLD = {
+  maxRatio: Infinity,
+  rating: "CCC" as CreditRating,
+  interestRate: 0.14,
+  gdpPenalty: 0.7,
+  trustPenalty: 15,
+};
+
+/** What a defaulted sovereign is charged while the scar is live. */
+export const DEFAULT_SCAR_THRESHOLD = CCC_THRESHOLD;
 
 export const DEBT_THRESHOLDS = [
   {
@@ -75,15 +125,9 @@ export const DEBT_THRESHOLDS = [
     trustPenalty: 10,
   },
   // Extreme-distress band: sustained debt/GDP beyond 250% drops the sovereign
-  // to CCC, the floor the rating type supports (post-default repudiation also
-  // stamps CCC). Well above any live-world ratio, so behavior below is unchanged.
-  {
-    maxRatio: Infinity,
-    rating: "CCC" as CreditRating,
-    interestRate: 0.14,
-    gdpPenalty: 0.7,
-    trustPenalty: 15,
-  },
+  // to CCC, the floor the rating type supports. Well above any live-world
+  // ratio, so ladder behavior below is unchanged.
+  CCC_THRESHOLD,
 ];
 
 /**
@@ -101,7 +145,14 @@ function normalizeDebtToGdpForRisk(debtToGdpRatio: number, _anchor?: SovereignRi
   return Math.max(0, debtToGdpRatio);
 }
 
-export function getDebtThreshold(debtToGdpRatio: number, anchor?: SovereignRiskAnchor) {
+export function getDebtThreshold(
+  debtToGdpRatio: number,
+  anchor?: SovereignRiskAnchor,
+  scar?: SovereignDefaultScar
+) {
+  // A live default scar outranks the ladder: the debt was written off, so the
+  // ratio says nothing about how the sovereign behaved.
+  if (isDefaultScarActive(scar)) return DEFAULT_SCAR_THRESHOLD;
   const assessedRatio = normalizeDebtToGdpForRisk(debtToGdpRatio, anchor);
   return (
     DEBT_THRESHOLDS.find((t) => assessedRatio <= t.maxRatio) ||
@@ -111,9 +162,10 @@ export function getDebtThreshold(debtToGdpRatio: number, anchor?: SovereignRiskA
 
 export function calculateCreditRating(
   debtToGdpRatio: number,
-  anchor?: SovereignRiskAnchor
+  anchor?: SovereignRiskAnchor,
+  scar?: SovereignDefaultScar
 ): CreditRating {
-  return getDebtThreshold(debtToGdpRatio, anchor).rating;
+  return getDebtThreshold(debtToGdpRatio, anchor, scar).rating;
 }
 
 /**
@@ -165,6 +217,9 @@ export interface SovereignRateInputs {
   investorConfidence: number | null | undefined;
   imfBailoutActive: boolean | null | undefined;
   sovereignRiskAnchor?: SovereignRiskAnchor;
+  /** When the country last defaulted, and the turn being priced. */
+  lastDefaultTurn?: number | null;
+  currentTurn?: number | null;
 }
 
 export interface SovereignRateBreakdown {
@@ -185,6 +240,8 @@ export interface SovereignRateBreakdown {
   effectiveRate: number;
   /** True when the hard ceiling trimmed the sum. */
   maxCapApplied: boolean;
+  /** True while a post-default scar is holding the rating and the price. */
+  defaultScarActive: boolean;
   /** The debt path the trajectory premium was read from. */
   path: DebtPathResult;
 }
@@ -195,7 +252,11 @@ export interface SovereignRateBreakdown {
  * the trajectory premium is a direction signal, not a compounding rate.
  */
 export function explainSovereignRate(inputs: SovereignRateInputs): SovereignRateBreakdown {
-  const threshold = getDebtThreshold(inputs.debtToGdpRatio, inputs.sovereignRiskAnchor);
+  const scar: SovereignDefaultScar = {
+    lastDefaultTurn: inputs.lastDefaultTurn,
+    currentTurn: inputs.currentTurn,
+  };
+  const threshold = getDebtThreshold(inputs.debtToGdpRatio, inputs.sovereignRiskAnchor, scar);
   const ladderRate = threshold.interestRate;
   const imfCapApplied = inputs.imfBailoutActive === true && ladderRate > IMF_SOVEREIGN_DEFAULT_RATE;
   const afterImfCapRate = imfCapApplied ? IMF_SOVEREIGN_DEFAULT_RATE : ladderRate;
@@ -222,6 +283,7 @@ export function explainSovereignRate(inputs: SovereignRateInputs): SovereignRate
     uncappedRate,
     effectiveRate,
     maxCapApplied: uncappedRate > MAX_SOVEREIGN_RATE,
+    defaultScarActive: isDefaultScarActive(scar),
     path,
   };
 }
