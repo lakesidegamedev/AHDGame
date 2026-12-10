@@ -22,16 +22,6 @@
  * `shouldRunCronInWebProcess` return false there. Deploy the worker rarely; deploy web
  * as often as you like.
  *
- * The switch is opt-OUT for web on purpose. If this worker is misconfigured and never
- * starts, an unset variable leaves web running turns exactly as it does today, rather
- * than leaving a world with no turns at all.
- *
- * ONE OWNER AT A TIME is not enforced here and does not need to be: `processTurn`
- * takes the `gameState` processing lock before doing anything, so a window where both
- * web and worker have cron running is safe. The second one to fire logs "Skipping,
- * another turn is already processing" and returns. That is what makes the cutover
- * boring: set the variable on the worker first, confirm it is taking turns, then set
- * it on web.
  */
 import { configuredBuildCommit } from "@/lib/config/deployment";
 import { isCronWorkerProcess } from "@/lib/startupMode";

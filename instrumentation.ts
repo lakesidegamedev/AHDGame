@@ -1,5 +1,9 @@
 import * as Sentry from "@sentry/nextjs";
-import { shouldStartHostedBackgroundServices, shouldRunCronInWebProcess } from "@/lib/startupMode";
+import {
+  shouldStartHostedBackgroundServices,
+  shouldRunCronInWebProcess,
+  assertCronOwner,
+} from "@/lib/startupMode";
 
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
@@ -45,6 +49,8 @@ export async function register() {
     // Local UI work and singleplayer can skip the hosted database and background services.
     const hostedBackgroundEnabled = shouldStartHostedBackgroundServices(process.env);
 
+    assertCronOwner(process.env);
+
     // Auto-seed on startup if the database is empty
     if (hostedBackgroundEnabled)
       try {
@@ -85,6 +91,7 @@ export async function register() {
             logger.info("startup-migrations", note, { id });
           }
         }
+        globalThis.__ahdStartupMigrationsReady = true;
         logBootHeap("after required startup migrations");
       } catch (err) {
         logger.error("startup-migrations", "Required migrations failed", err);
