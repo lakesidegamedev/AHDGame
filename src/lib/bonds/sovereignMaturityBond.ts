@@ -316,7 +316,8 @@ async function fundBankMaturityClaims(
       couponRate: await marketSovereignRolloverCoupon(
         db,
         countryId as CountryId,
-        input.maturityWave
+        input.maturityWave,
+        turn
       ),
       scope: "bank",
       consolidateReplacement: consolidateRollover === true,

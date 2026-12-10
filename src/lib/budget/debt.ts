@@ -41,7 +41,8 @@ export async function processAnnualDebt(
    * the coupons the stock carries plus the marginal rate on unrepresented stock.
    * Omitted: legacy whole-stock pricing.
    */
-  couponBook?: SovereignCouponBook | null
+  couponBook?: SovereignCouponBook | null,
+  turn?: number
 ): Promise<{
   newPrincipal: number;
   interestPayment: number;
@@ -83,7 +84,7 @@ export async function processAnnualDebt(
     imfBailoutActive: federalBudget.imfSovereignBailoutActive,
     sovereignRiskAnchor: federalBudget.sovereignRiskAnchor,
   });
-  const creditRating = capSovereignRecoveryRating(rate.ladderRating, federalBudget);
+  const creditRating = capSovereignRecoveryRating(rate.ladderRating, federalBudget, turn);
   const interestRate = rate.effectiveRate;
   const ceilingExceeded =
     newPrincipal >

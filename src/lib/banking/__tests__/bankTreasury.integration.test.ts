@@ -1143,6 +1143,27 @@ describe("bank treasury mark after a maturity pays out (ticket 1910)", () => {
 });
 
 describe("investment-bank sovereign primary subscriptions", () => {
+  it("hides and rejects an unsettled primary offer until the issuer's lockout expires", async () => {
+    const db = primaryWorld();
+    Object.assign(primaryState(db).budget, { marketAccessLockedUntilTurn: TURN + 1 });
+    const source = db as unknown as Db;
+
+    expect(await getBankTreasuryOverview(source, BANK, PRIMARY_POLICY, TURN)).toMatchObject({
+      primaryOffers: [],
+    });
+    expect(await tradeBankTreasuryBill(source, primaryTicket)).toMatchObject({
+      status: "rejected",
+      units: 0,
+    });
+    expect(primaryState(db).budget.debt.principal).toBe(0);
+    expect(primaryState(db).bond.unsoldUnits).toBe(100);
+
+    const reopened = await getBankTreasuryOverview(source, BANK, PRIMARY_POLICY, TURN + 1);
+    expect(reopened?.primaryOffers).toHaveLength(1);
+    const filled = await tradeBankTreasuryBill(source, { ...primaryTicket, turn: TURN + 1 });
+    expect(filled.status).toBe("completed");
+  });
+
   it("does not treat posted capital or borrowed vault cash as additional equity", () => {
     const db = primaryWorld();
     const state = primaryState(db);

@@ -12,6 +12,7 @@ import {
   type FiscalConsolidationEffect,
 } from "@/lib/budget/fiscalStabilizer";
 import { fiscalConsolidationApprovalEffect } from "@/lib/budget/rules/fiscalStabilizer";
+import { projectSovereignDefaultAftermath } from "@/lib/sovereignDefault/rules/aftermath";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import type { Db } from "mongodb";
 import { COUNTRY_CONFIGS, COUNTRY_ORDER, type CountryId } from "@/lib/constants/countries";
@@ -222,6 +223,8 @@ export async function snapshotApprovalsForTurn(
             countryId: 1,
             unionsBanned: 1,
             unionEnforcementPosture: 1,
+            lastDefaultTurn: 1,
+            crisisChoice: 1,
             "economicFactors.inflationRate": 1,
             "economicFactors.offTargetInflationStreak": 1,
             "fiscalConsolidation.lastPackage.appliedTurn": 1,
@@ -280,7 +283,22 @@ export async function snapshotApprovalsForTurn(
   ]);
 
   const fiscalConsolidation = new Map<string, FiscalConsolidationEffect>();
+  const sovereignDefault = new Map<string, ActiveModifier>();
   for (const budget of budgets) {
+    const countryId = String(budget.countryId ?? budget._id);
+    const aftermath = projectSovereignDefaultAftermath(budget, turn);
+    if (aftermath) {
+      sovereignDefault.set(countryId, {
+        id: "sovereign_default",
+        label: "Sovereign default",
+        effect: aftermath.approvalPoints,
+        sinceTurn: aftermath.defaultTurn,
+        expiresTurn: aftermath.expiresTurn,
+        detail: "Public confidence is recovering after the sovereign debt write-down",
+        marginEffect: 0,
+        source: "fiscal",
+      });
+    }
     const last = budget.fiscalConsolidation?.lastPackage;
     if (!last) continue;
     const { approvalCost, appliedTurn } = last;
@@ -290,7 +308,7 @@ export async function snapshotApprovalsForTurn(
       TURNS_PER_YEAR
     );
     if (effect < 0) {
-      fiscalConsolidation.set(String(budget.countryId ?? budget._id), {
+      fiscalConsolidation.set(countryId, {
         effect,
         appliedTurn,
         expiresTurn: appliedTurn + TURNS_PER_YEAR,
@@ -414,10 +432,12 @@ export async function snapshotApprovalsForTurn(
     )
   );
   await boundedParallelMap(plan.ids, 16, (id) => {
+    const defaultModifier = sovereignDefault.get(id);
     const modifiers = [
       ...bankFailureApprovalModifiers(bankFailures.get(id)),
       ...marketAdjustmentApprovalModifiers(marketAdjustment.get(id)),
       ...fiscalConsolidationApprovalModifiers(fiscalConsolidation.get(id)),
+      ...(defaultModifier ? [defaultModifier] : []),
     ];
     return snapshotApprovalHistory(
       db,

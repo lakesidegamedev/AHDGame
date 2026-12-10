@@ -52,6 +52,8 @@ export function toneFor(effect: number): ModifierTone {
 const FISCAL_TITLES: Record<string, string> = {
   fiscal_consolidation:
     "Approval cost of the austerity budget the government enacted to close its deficit, larger for a bigger package. Fades evenly to nothing over one game year.",
+  sovereign_default:
+    "National approval cost after the sovereign writes down its debt. Fades over 12 game years after repudiation or 10 after restructuring.",
   nationalDebt:
     "Public debt at or above 115% of GDP costs 1 approval point. Lasts while debt stays at that level.",
   nationalDeficit:

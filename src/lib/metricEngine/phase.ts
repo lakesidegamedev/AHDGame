@@ -14,6 +14,7 @@ import type { AnyBulkWriteOperation, Db } from "mongodb";
 import type { State } from "@/lib/db/types/state";
 import type { FederalBudget } from "@/lib/db/types/budget";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { sovereignDefaultGdpRetention } from "@/lib/sovereignDefault/rules/aftermath";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import type { GameState } from "@/lib/db/types/gameState";
@@ -502,10 +503,13 @@ async function prepareRunMetricEngine(
   const priceIndexBefore = new Map<string, number>();
   const priceIndexAfter = new Map<string, number>();
   const budgetByCountry = new Map<string, FederalBudget>();
+  const defaultGdpRetentionByCountry = new Map<string, number>();
   const inflationByCountry = new Map<string, number>();
   for (const b of budgets) {
     const cid = b.countryId || (b._id === "federal" ? "US" : b._id);
     budgetByCountry.set(cid, b);
+    const defaultGdpRetention = sovereignDefaultGdpRetention(b, turn);
+    if (defaultGdpRetention !== 1) defaultGdpRetentionByCountry.set(cid, defaultGdpRetention);
     priceIndexBefore.set(cid, resolvePriceIndex(b.priceIndex));
     // An unseeded budget has no inflation to compound.
     inflationByCountry.set(cid, b.economicFactors?.inflationRate ?? 0);
@@ -635,6 +639,7 @@ async function prepareRunMetricEngine(
       capacityByRegion,
       DEFAULT_UNEMPLOYMENT,
       democraticHealthDragByCountry,
+      defaultGdpRetentionByCountry,
       directiveNudgesByCountry,
       employmentPolicies,
       econScaleByCountry,

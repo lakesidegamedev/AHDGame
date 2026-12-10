@@ -47,11 +47,11 @@ Why a forced outcome? A crisis cannot be left open: bondholders, banks and compa
 
 Restructure and the IMF bailout are the gentlest on companies and leaders. Taking the bailout sets the recovery clock and avoids the lockout, and it is the path that creates the loan in the [IMF Sovereign Facility](/wiki/imf-sovereign-facility).
 
-Each resolution also posts civil-unrest news events (3 for Repudiate, 2 for Monetize, 1 each for Restructure and the bailout). The lockout is how long the country cannot sell new bonds. Monetize cannot be chosen once inflation is above 8%, and if inflation climbs past 8% while the legislature is still voting, the country falls back to Repudiate. Monetize only works while inflation is 8% or lower.
+Each resolution also posts civil-unrest news events (3 for Repudiate, 2 for Monetize, 1 each for Restructure and the bailout). During a lockout, the Treasury cannot open new primary offers or sell the unplaced portion of an earlier offer. Refinancing that pays an existing maturity can still settle within the value of the debt being retired. Monetize cannot be chosen once inflation is above 8%, and if inflation climbs past 8% while the legislature is still voting, the country falls back to Repudiate. Monetize only works while inflation is 8% or lower.
 
 Monetize prints the financing gap (bonds that must be paid out in cash within 12 turns plus the yearly deficit). Inflation rises by the printed amount divided by GDP, times 5, and the currency falls by 40% of that fraction. A gap of 9 billion on a GDP of 300 billion is 3% of GDP, so inflation jumps 15 points and the currency drops 6%.
 
-Repudiate and Restructure also record a GDP penalty (Repudiate 12% over 3 turns, Restructure 6% over 2). The IMF bailout and Monetize have none. The penalty shows on the country's recovery panel but is not applied to GDP. The real damage comes from the effects below.
+Repudiate reduces real output by 12% over the next 3 turns. Restructure reduces it by 6% over the next 2 turns. Each installment applies to real regional output, which feeds the national GDP calculation. The IMF bailout and Monetize have no fixed output reduction.
 
 ## Who loses what
 
@@ -73,7 +73,9 @@ Every resolution leaves a **scar**. It lowers the country's bond demand ratio by
 sovereign-default-scar-decay
 \`\`\`
 
-The country is in **recovery** for at least 48 turns. A country that repudiated stays at CCC during recovery. A country that restructured can be rated B or lower. Recovery ends only after the country has also run 5 disciplined fiscal turns in a row (revenue covering all spending except debt interest). On exit the credit rating resets to BBB. The game also marks a 100-turn credibility period, but it only lowers the coupon the demand score sees by 0.5 points, which trims demand slightly; it does not cut the interest on real bonds.
+The country is in **recovery** for at least 48 turns. A country that repudiated stays at CCC during recovery. A country that restructured can be rated B or lower. Recovery ends after the country has also run 5 disciplined fiscal turns in a row (revenue covering all spending except debt interest).
+
+Credit and national approval recover gradually from the resolution turn. After repudiation, the credit ceiling rises through B, BB, BBB, A and AA over 12 game years. After restructuring, it rises through BB, BBB, A and AA over 10 game years. Weaker fiscal fundamentals can still produce a lower rating. These ratings affect the coupon on fresh borrowing. National government approval starts 12 points lower after repudiation or 8 points lower after restructuring and the effect tapers to zero over the same period. The recovery panel shows the current ceiling, the next change and the approval effect.
 
 | Key number | Value |
 | --- | --- |

@@ -29,7 +29,8 @@ export function sovereignDebtTerms(
     investorConfidence?: number;
     imfBailoutActive?: boolean;
     sovereignRiskAnchor?: SovereignRiskAnchor;
-  }
+  },
+  turn?: number
 ): SovereignDebtTerms {
   const stock = Math.max(0, principal);
   const ratioGdp = input.gdpSmoothed && input.gdpSmoothed > 0 ? input.gdpSmoothed : input.gdp;
@@ -41,7 +42,8 @@ export function sovereignDebtTerms(
     debtToGdpRatio,
     creditRating: capSovereignRecoveryRating(
       calculateCreditRating(debtToGdpRatio, input.sovereignRiskAnchor),
-      input
+      input,
+      turn
     ),
   };
 }

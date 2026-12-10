@@ -231,7 +231,7 @@ export async function fundSovereignSeries(
     projections,
     args.accounting
   );
-  await refreshSovereignDebtTerms(db, args.budget._id);
+  await refreshSovereignDebtTerms(db, args.budget._id, args.turn);
   const unsold = funded.reduce((sum, doc) => sum + (doc.unsoldUnits ?? 0), 0);
   if (unsold > 0)
     await handleSovereignShortfall(db, {
@@ -257,10 +257,11 @@ const DEBT_TERMS_PROJECTION = {
   investorConfidence: 1,
   sovereignCrisisState: 1,
   crisisChoice: 1,
+  lastDefaultTurn: 1,
 } as const;
 
-function debtTermsUpdate(budget: FederalBudget) {
-  const terms = applySovereignDebtAdjustment(budget, 0, 0);
+function debtTermsUpdate(budget: FederalBudget, turn: number) {
+  const terms = applySovereignDebtAdjustment(budget, 0, 0, turn);
   return {
     $set: {
       "debt.interestRate": terms.debt.interestRate,
@@ -272,16 +273,21 @@ function debtTermsUpdate(budget: FederalBudget) {
 
 export async function refreshSovereignDebtTerms(
   db: Db,
-  budgetId: FederalBudget["_id"]
+  budgetId: FederalBudget["_id"],
+  turn: number
 ): Promise<void> {
   const budgets = federalBudgetCollection(db);
   const refreshed = await budgets.findOne({ _id: budgetId }, { projection: DEBT_TERMS_PROJECTION });
-  if (refreshed) await budgets.updateOne({ _id: budgetId }, debtTermsUpdate(refreshed));
+  if (refreshed) await budgets.updateOne({ _id: budgetId }, debtTermsUpdate(refreshed, turn));
 }
 
-export async function refreshSovereignDebtTermsBatch(db: Db, ids: FederalBudget["_id"][]) {
+export async function refreshSovereignDebtTermsBatch(
+  db: Db,
+  ids: FederalBudget["_id"][],
+  turn: number
+) {
   if (ids.length === 0) return;
-  if (ids.length === 1) return refreshSovereignDebtTerms(db, ids[0]!);
+  if (ids.length === 1) return refreshSovereignDebtTerms(db, ids[0]!, turn);
   const budgets = federalBudgetCollection(db);
   const rows = await budgets
     .find({ _id: { $in: ids } }, { projection: DEBT_TERMS_PROJECTION })
@@ -289,7 +295,7 @@ export async function refreshSovereignDebtTermsBatch(db: Db, ids: FederalBudget[
   if (rows.length)
     await budgets.bulkWrite(
       rows.map((row) => ({
-        updateOne: { filter: { _id: row._id }, update: debtTermsUpdate(row) },
+        updateOne: { filter: { _id: row._id }, update: debtTermsUpdate(row, turn) },
       })),
       { ordered: false }
     );

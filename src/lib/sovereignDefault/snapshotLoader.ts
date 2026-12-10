@@ -15,6 +15,7 @@ import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
 import type { FederalBudget } from "@/lib/db/types/budget";
 import type { PoliticalMetricsDoc } from "@/lib/db/types/politicalMetrics";
 import { getEffectiveRate } from "@/lib/db/types/centralBank";
+import { currentSovereignCreditRating } from "@/lib/budget/rules/sovereignRate";
 import {
   getNationalBudgetId,
   sovereignRolloverFromBonds,
@@ -88,6 +89,8 @@ type SnapshotBudget = Pick<
   | "creditRating"
   | "recoveryCredibilityBonusUntilTurn"
   | "lastDefaultTurn"
+  | "crisisChoice"
+  | "sovereignCrisisState"
 >;
 
 function assembleSovereignSnapshot(input: {
@@ -111,7 +114,12 @@ function assembleSovereignSnapshot(input: {
     inflationRate: federalBudget.economicFactors.inflationRate / 100,
     trust: computeTrust(input.boards),
     sovereignCouponRate: applyRecoveryCredibilityBonus(
-      centralBank ? getEffectiveRate(centralBank.primeRate, federalBudget.creditRating) : 0,
+      centralBank
+        ? getEffectiveRate(
+            centralBank.primeRate,
+            currentSovereignCreditRating(federalBudget, currentTurn)
+          )
+        : 0,
       federalBudget.recoveryCredibilityBonusUntilTurn ?? null,
       currentTurn
     ),
@@ -193,6 +201,8 @@ export async function loadCountrySovereignSnapshots(
                 creditRating: 1,
                 recoveryCredibilityBonusUntilTurn: 1,
                 lastDefaultTurn: 1,
+                crisisChoice: 1,
+                sovereignCrisisState: 1,
                 surplus: 1,
                 "debt.principal": 1,
               },
