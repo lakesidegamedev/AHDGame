@@ -104,7 +104,10 @@ export async function GET(_request: Request, context: RouteContext) {
     // works" surface — player senators cast ballots via the vote route.
     const [activeNoms, viewerSenator, viewerPresident] = await Promise.all([
       fomcNominationsCollection(db)
-        .find({ countryId, status: "active" })
+        .find({
+          countryId,
+          status: { $in: ["active", "awaiting_choice", "confirmed_pending_term"] },
+        })
         .sort({ proposedAt: 1 })
         .toArray(),
       electedOfficialsCollection(db).findOne({
@@ -132,6 +135,8 @@ export async function GET(_request: Request, context: RouteContext) {
       makeChair: n.makeChair === true,
       nomineeName: n.nomineeName,
       occupantType: n.occupantType,
+      status: n.status,
+      effectiveTurn: n.effectiveTurn ?? null,
       votesFor: n.votesFor ?? 0,
       votesAgainst: n.votesAgainst ?? 0,
       votesAbstain: n.votesAbstain ?? 0,
