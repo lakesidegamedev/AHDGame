@@ -18,9 +18,15 @@ import type { PageAlert } from "@/lib/notifications/pageAlerts";
 
 const Counts = createContext(pageAlertCounter([]));
 
-export function PageAlertBadge({ hrefs }: { hrefs: readonly (string | undefined)[] }) {
+export function PageAlertBadge({
+  hrefs,
+  placement,
+}: {
+  hrefs: readonly (string | undefined)[];
+  placement?: "row" | "tab";
+}) {
   const count = useContext(Counts);
-  return <WorldNavBadge count={count(hrefs)} />;
+  return <WorldNavBadge count={count(hrefs)} placement={placement} />;
 }
 
 export function PageAlerts({
