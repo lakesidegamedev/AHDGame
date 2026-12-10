@@ -328,7 +328,10 @@ export async function initializeCronJobs() {
   );
 
   backupStatusCron?.stop();
-  if (runtimeConfig.nodeEnv() === "production" && shouldStartHostedBackgroundServices(serverEnv())) {
+  if (
+    runtimeConfig.nodeEnv() === "production" &&
+    shouldStartHostedBackgroundServices(serverEnv())
+  ) {
     backupStatusCron = cron.schedule(
       "0 13 * * *",
       () => {
