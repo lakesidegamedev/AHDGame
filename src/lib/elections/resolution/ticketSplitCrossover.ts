@@ -16,6 +16,8 @@
  * of the surveyed range rather than the headline figures.
  */
 
+import { largestRemainderAllocate } from "@/lib/redistricting/budget";
+
 /** A single directed crossover: `rate` of `fromParty`'s first votes move. */
 export interface PartyCrossoverRate {
   /** Party slug as in `DE_PARTY_SLUG_TO_NAME`, e.g. "cdu". */
@@ -121,8 +123,10 @@ export function deriveZweitstimmen(
     else outgoingByParty.set(rule.from, [rule]);
   }
 
+  let totalBallots = 0;
   for (const { partyId: fromParty, votes } of erststimmen) {
     if (votes <= 0) continue;
+    totalBallots += votes;
     const outgoing = outgoingByParty.get(fromParty) ?? [];
 
     // Clamp so a party can never lend out more than it received.
@@ -136,23 +140,26 @@ export function deriveZweitstimmen(
     }
   }
 
-  return Object.entries(zweitstimmen).map(([partyId, votes]) => ({
+  const rows = Object.entries(zweitstimmen).sort(([a], [b]) => a.localeCompare(b));
+  const apportioned = largestRemainderAllocate(
+    Math.round(totalBallots),
+    rows.map(([, votes]) => votes)
+  );
+  return rows.map(([partyId], index) => ({
     partyId,
-    votes: Math.round(votes),
+    votes: apportioned[index],
   }));
 }
 
 /**
  * Zweitstimmen must sum to the Erststimmen total — crossover redistributes
- * ballots, it does not mint them. Tolerates per-party rounding.
+ * ballots.
  */
 export function validateZweitstimmenSum(
   erststimmen: ErststimmeInput[],
-  zweitstimmen: ZweitstimmeOutput[],
-  tolerance: number = 0.01
+  zweitstimmen: ZweitstimmeOutput[]
 ): boolean {
-  const erstsumme = erststimmen.reduce((s, e) => s + e.votes, 0);
+  const erstsumme = erststimmen.reduce((s, e) => s + Math.max(0, e.votes), 0);
   const zweisumme = zweitstimmen.reduce((s, z) => s + z.votes, 0);
-  if (erstsumme === 0) return zweisumme === 0;
-  return Math.abs(erstsumme - zweisumme) / erstsumme <= tolerance;
+  return zweisumme === Math.round(erstsumme);
 }

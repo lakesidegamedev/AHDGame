@@ -59,6 +59,19 @@ function run(units: NightUnitInput[], nowMs: number, ratio = RATIO) {
   return computePresidentialNight(input);
 }
 
+it("reconciles partial candidate vote counts to the reported total", () => {
+  const units = [{ unitId: "OH", name: "Ohio", weight: 17, votes: { A: 50, B: 49, C: 48 } }];
+  const returns = Array.from({ length: 20 }, (_, i) => run(units, START + (WINDOW * i) / 20))
+    .map((result) => result.units[0])
+    .filter((unit) => unit.totalVotes > 0);
+  expect(returns.length).toBeGreaterThan(0);
+  for (const unit of returns) {
+    expect(unit.candidates.reduce((total, candidate) => total + candidate.votes, 0)).toBe(
+      unit.totalVotes
+    );
+  }
+});
+
 describe("finalTurnVoteRatio", () => {
   it("prices the last turn from the real weighting (not a hardcoded 7.5%)", () => {
     const last = FINAL_POOL_SHARE / ELECTION_DAY_TURNS;
