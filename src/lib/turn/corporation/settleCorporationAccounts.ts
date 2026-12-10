@@ -315,8 +315,7 @@ export function settleCorporationAccounts(
         lastEarningsAnnualAnchor: lastEarnings,
         liquidCapitalLocal: s.liquidCapital,
         sectorNpvAnchor: s.sectorNPV,
-        // Bond and loan balances are assembled for this pass; a report built
-        // anywhere else passes 0 rather than guessing.
+        // Bond and loan balances are assembled for this pass.
         liabilitiesAnchor:
           (context.lookups.issuedBondDebtByCorpId.get(id) ?? 0) +
           (context.lookups.corporateLoanDebtByCorpId?.get(id) ?? 0),
