@@ -315,8 +315,7 @@ export default function QuarterlyReportPanel({ corporationId, isCeo, onRefresh }
                   <td className="px-2 py-1 text-muted">{row.label}</td>
                   {reports.slice(0, 4).map((r) => {
                     const v = row.get(r);
-                    const isMoney =
-                      row.label !== "Dividend rate %" && row.label !== "Headcount";
+                    const isMoney = row.label !== "Dividend rate %" && row.label !== "Headcount";
                     const abs = Math.abs(v);
                     let scale = 1;
                     let unit = "";

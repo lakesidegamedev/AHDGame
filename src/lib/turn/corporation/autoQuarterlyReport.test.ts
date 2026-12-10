@@ -102,10 +102,7 @@ describe("buildAutoQuarterlyReport", () => {
     expect(report.netIncome).toBeCloseTo(annualEarnings / TURNS_PER_YEAR, 9);
     // The margin the share-price factor reads is the per-turn margin. Reading
     // the annualised history straight against turnover would give >1 here.
-    expect(report.netIncome / report.revenue).toBeCloseTo(
-      annualEarnings / TURNS_PER_YEAR / 150,
-      9
-    );
+    expect(report.netIncome / report.revenue).toBeCloseTo(annualEarnings / TURNS_PER_YEAR / 150, 9);
     expect(annualEarnings / 150).toBeGreaterThan(1);
     expect(report.totalCosts).toBeCloseTo(150 - annualEarnings / TURNS_PER_YEAR, 9);
     expect(report.totalAssets).toBeCloseTo(1500, 9);

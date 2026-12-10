@@ -247,7 +247,6 @@ describe("rate limiter works in the post-multiplier price space", () => {
   });
 });
 
-
 describe("quarterlyReportFactor", () => {
   it("returns 1 with no reports", () => {
     expect(quarterlyReportFactor(undefined)).toBe(1);
