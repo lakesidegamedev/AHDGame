@@ -715,6 +715,8 @@ export async function processCentralBankChairSelection(
         result.vacanciesRemaining++;
         await persistVacancy(db, bank._id, gameNow);
       } else if (await isNppAutonomyEnabled(db)) {
+        // Non-committee banks keep the caretaker technocrat when autonomy is on
+        // and no eligible human exists.
         await appointNppChair(db, bank, countryId, currentTurn);
       } else {
         logger.warn("CentralBankChairSelection", `No candidates for ${countryId}, leaving vacant`);
