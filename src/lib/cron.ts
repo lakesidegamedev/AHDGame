@@ -1,6 +1,5 @@
 import * as cron from "node-cron";
 import { logger } from "@/lib/observability/logger";
-import { checkBackupStatus } from "@/lib/ops/backupStatus";
 import { dispatchNativePush } from "@/lib/nativePush/dispatcher";
 import * as Sentry from "@sentry/nextjs";
 import { trackCheckpoint } from "@/lib/turn/subhour/checkpointTelemetry";
@@ -10,6 +9,7 @@ import { runNppSubhourTick } from "@/lib/turn/subhour/nppSubhourTick";
 import { updateCampaignFogOfWar } from "@/lib/campaigns/fogOfWar";
 import { processTurn, getGameState, initializeGameState } from "./turnSystem";
 import { shouldFireBackupTurn } from "./cron/backupFireGuard";
+import { checkBackupStatus } from "@/lib/ops/backupStatus";
 import { backupTurnSchedule, resolveTurnCronMinute, turnCronSchedule } from "./cron/turnCronMinute";
 import { getProcessingLockState, TURN_LOCK_STALE_MS } from "./turn/processingLock";
 import { recordTurnHeapDelta } from "@/lib/observability/heapWatchdog";
