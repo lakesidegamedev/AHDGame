@@ -128,7 +128,68 @@ export interface SharePriceInput {
    * SUBSIDIARY_SPRAWL_FREE_COUNT the fundamental takes a conglomerate discount.
    */
   subsidiaryCount?: number;
+
+/**
+ * Multiplier derived from the latest quarterly report.
+ * Achievable range is [QUARTERLY_REPORT_FACTOR_MIN, QUARTERLY_REPORT_FACTOR_MAX]
+ * (margin term +/-0.15, growth term +/-0.20). Absent => 1.
+ */
+  quarterlyReportFactor?: number;
 }
+
+export const QUARTERLY_REPORT_FACTOR_MIN = 0.65;
+export const QUARTERLY_REPORT_FACTOR_MAX = 1.35;
+
+export function clampQuarterlyReportFactor(value: number): number {
+  if (!Number.isFinite(value)) return 1;
+  return Math.max(
+    QUARTERLY_REPORT_FACTOR_MIN,
+    Math.min(QUARTERLY_REPORT_FACTOR_MAX, value)
+  );
+}
+
+/**
+ * Derive a share-price multiplier from a corporation's quarterly reports.
+ *
+ * Both inputs must be the same currency and the same period - see
+ * ../turn/corporation/autoQuarterlyReport.ts, which builds report figures in
+ * home currency per turn. Mixing units here silently pins every profitable
+ * corp to the positive cap.
+ *
+ *   - Profitability: net-income margin of the latest report against a 10%
+ *     baseline. Each 10 points of margin above/below baseline moves the
+ *     multiplier by 0.05, capped at +/-0.15.
+ *   - Growth trend: revenue change between the latest and previous report.
+ *     Each 10% of revenue growth moves the multiplier by 0.04, capped at
+ *     +/-0.20. With only one report the growth term is 0.
+ *
+ * The terms sum onto 1.0 and the result is clamped to
+ * [QUARTERLY_REPORT_FACTOR_MIN, QUARTERLY_REPORT_FACTOR_MAX], i.e. 0.65-1.35.
+ * Returns 1 when there are no usable reports (no revenue basis => no signal).
+ */
+export function quarterlyReportFactor(
+  reports: { publishedTurn?: number; revenue?: number; netIncome?: number }[] | undefined
+): number {
+  if (!Array.isArray(reports) || reports.length === 0) return 1;
+  const sorted = reports
+    .slice()
+    .sort((a, b) => (a.publishedTurn ?? 0) - (b.publishedTurn ?? 0));
+  const latest = sorted[sorted.length - 1];
+  const latestRevenue = Number(latest.revenue ?? 0);
+  if (!(latestRevenue > 0)) return 1;
+  const latestMargin = Number(latest.netIncome ?? 0) / latestRevenue;
+  const marginTerm = Math.max(-0.15, Math.min(0.15, (latestMargin - 0.1) * 0.5));
+  let growthTerm = 0;
+  if (sorted.length >= 2) {
+    const prevRevenue = Number(sorted[sorted.length - 2].revenue ?? 0);
+    if (prevRevenue > 0) {
+      const growth = (latestRevenue - prevRevenue) / prevRevenue;
+      growthTerm = Math.max(-0.2, Math.min(0.2, growth * 0.4));
+    }
+  }
+  return clampQuarterlyReportFactor(1 + marginTerm + growthTerm);
+}
+
 
 /**
  * Compute share prices for all corps. Returns corpId → price (₳, rounded to 2dp).
@@ -201,7 +262,8 @@ export function computeSharePrices(
     // Applied to the fundamental before the rate limiter so the price converges to the discounted value instead of compounding through the previous-price anchor.
     const fundamentalValue =
       (FUNDAMENTAL_TANGIBLE_BOOK_WEIGHT * tangibleBookPerShare + earningsComponent) *
-      subsidiarySprawlMultiplier(i.subsidiaryCount ?? 0);
+      subsidiarySprawlMultiplier(i.subsidiaryCount ?? 0) *
+      clampQuarterlyReportFactor(i.quarterlyReportFactor ?? 1);
 
     // Post-split smoothing: bias toward the pre-computed split price for
     // STOCK_SPLIT_PRICE_SMOOTHING_TURNS turns so the new equilibrium is
