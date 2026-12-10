@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { BSON } from "mongodb";
-import { archivedDeletionFilter } from "./rules/archivedDeletionFilter";
+import { buildArchivedDeletionFilter } from "./rules/archivedDeletionFilter";
 import { keepDownsampleTurn, type DownsampleCohort } from "./rules/downsample";
 /**
  * Retention orchestrator: archive old history rows to R2, then delete or
@@ -280,22 +280,34 @@ async function runDownsample(
       }
     },
     onArchivedBatch: async (snapshots, key) => {
+      let comparisonDeferred = 0;
       const oversized = await applyArchivedSnapshots(snapshots, async (group) => {
         const kept = group.filter(keep);
         const removed = group.filter((snapshot) => !keep(snapshot));
         if (kept.length) {
-          await col.updateMany(
-            archivedDeletionFilter(filter, kept),
-            { $set: { [DOWNSAMPLE_ARCHIVE_KEY]: key } },
-            { writeConcern: { w: "majority" } }
-          );
+          const built = buildArchivedDeletionFilter(filter, kept);
+          comparisonDeferred += built.deferredCount;
+          if (built.includedSnapshots.length) {
+            await col.updateMany(
+              built.filter,
+              { $set: { [DOWNSAMPLE_ARCHIVE_KEY]: key } },
+              { writeConcern: { w: "majority" } }
+            );
+          }
         }
         if (removed.length) {
-          const result = await col.deleteMany(archivedDeletionFilter(filter, removed));
-          res.deletedCount = (res.deletedCount ?? 0) + result.deletedCount;
+          const built = buildArchivedDeletionFilter(filter, removed);
+          comparisonDeferred += built.deferredCount;
+          if (built.includedSnapshots.length) {
+            const result = await col.deleteMany(built.filter);
+            res.deletedCount = (res.deletedCount ?? 0) + result.deletedCount;
+          }
         }
       });
       if (oversized) res.error = "Downsample snapshot exceeds the Mongo write batch limit";
+      else if (comparisonDeferred > 0) {
+        res.error = `Archive comparison deferred for ${comparisonDeferred} snapshot(s)`;
+      }
     },
   });
 }
@@ -371,6 +383,9 @@ export async function runRetention(
             res.deletedCount = actions.deleted;
             res.archiveKeys = actions.actionArchiveKeys;
             res.reclaimedBytes = actions.reclaimedBytes;
+            if (actions.comparisonDeferred > 0) {
+              res.error = `Archive comparison deferred for ${actions.comparisonDeferred} action log snapshot(s)`;
+            }
           }
         }
         results.push(res);
@@ -422,6 +437,7 @@ export async function runRetention(
       res.archivedCount = 0;
       res.deletedCount = 0;
       res.archiveKeys = [];
+      let comparisonDeferred = 0;
       await archiveDocs({
         db,
         dbName: db.databaseName,
@@ -435,12 +451,19 @@ export async function runRetention(
           const currentGuards = policy.guard ? await guardIds(db, policy) : [];
           const currentFilter = excludeGuards(base, currentGuards);
           await applyArchivedSnapshots(snapshots, async (group) => {
-            const result = await col.deleteMany(archivedDeletionFilter(currentFilter, group));
-            res.deletedCount = (res.deletedCount ?? 0) + result.deletedCount;
+            const built = buildArchivedDeletionFilter(currentFilter, group);
+            comparisonDeferred += built.deferredCount;
+            if (built.includedSnapshots.length > 0) {
+              const result = await col.deleteMany(built.filter);
+              res.deletedCount = (res.deletedCount ?? 0) + result.deletedCount;
+            }
           });
         },
       });
 
+      if (comparisonDeferred > 0) {
+        res.error = `Archive comparison deferred for ${comparisonDeferred} snapshot(s)`;
+      }
       if (opts.compact && !batchLimit) await compactCollection(db, res);
     } catch (err) {
       res.error = err instanceof Error ? err.message : String(err);
