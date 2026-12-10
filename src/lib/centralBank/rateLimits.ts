@@ -13,6 +13,7 @@ import {
   rateChangeCooldownFor,
   snapToPrimeRateGrid,
 } from "@/lib/db/types/centralBank";
+import { resolveEffectiveInflationSignal } from "@/lib/nppAutonomy/rules/chairToolkit";
 
 export interface RateLimits {
   /** Highest hike (pp) allowed in one move this turn. */
@@ -26,8 +27,10 @@ export interface RateLimits {
   ceiling: number;
   /** True when inflation is far enough over target to widen the hike cap. */
   widened: boolean;
-  /** Present when `widened`: the pair behind the widened cap, for the explainer. */
+  /** Present when `widened`: actual CPI (%) behind the widened cap, for the explainer. */
   inflation: number | null;
+  /** Present when `widened` and consumer expectations differ from actual CPI. */
+  expectedInflation?: number | null;
   target: number | null;
   /** Quick-pick hike sizes (pp) up to the cap, on the quarter-point grid. */
   hikeSteps: number[];
@@ -38,11 +41,16 @@ const CRISIS_HIKE_PRESETS = [0.75, 1.5, 3, 6, 9, 12] as const;
 export function computeRateLimits(params: {
   primeRate: number;
   inflation?: number | null;
+  expectedInflation?: number | null;
   target?: number | null;
 }): RateLimits {
-  const { inflation, target } = params;
+  const { inflation, expectedInflation, target } = params;
+  const effectiveInflation =
+    typeof inflation === "number" && typeof target === "number"
+      ? resolveEffectiveInflationSignal(inflation, target, expectedInflation ?? undefined)
+      : null;
   const gap =
-    typeof inflation === "number" && typeof target === "number" ? inflation - target : null;
+    effectiveInflation !== null && typeof target === "number" ? effectiveInflation - target : null;
   const maxHike = maxHikeDeltaFor(gap);
   const cooldownTurns = rateChangeCooldownFor(gap);
   const widened = maxHike > MAX_RATE_CHANGE_DELTA;
@@ -65,6 +73,11 @@ export function computeRateLimits(params: {
     const top = Math.floor((room + 1e-9) / PRIME_RATE_STEP) * PRIME_RATE_STEP;
     if (top > 0 && !hikeSteps.includes(top)) hikeSteps.push(top);
   }
+  const hasDistinctExpected =
+    typeof expectedInflation === "number" &&
+    Number.isFinite(expectedInflation) &&
+    typeof inflation === "number" &&
+    Math.abs(expectedInflation - inflation) >= 0.05;
   return {
     maxHike,
     maxCut: MAX_RATE_CUT_DELTA,
@@ -73,6 +86,7 @@ export function computeRateLimits(params: {
     ceiling,
     widened,
     inflation: widened ? (inflation ?? null) : null,
+    expectedInflation: widened && hasDistinctExpected ? expectedInflation : null,
     target: widened ? (target ?? null) : null,
     hikeSteps,
   };
@@ -85,5 +99,7 @@ export function widenedCapSentence(limits: RateLimits): string | null {
     limits.cooldownTurns < RATE_CHANGE_COOLDOWN_TURNS
       ? ` Cooldown is shortened to ${limits.cooldownTurns} turns.`
       : "";
-  return `Inflation is ${limits.inflation.toFixed(1)}% against a ${limits.target.toFixed(1)}% target, so this turn you may raise the rate by up to ${limits.maxHike.toFixed(2)} points in one move instead of ${MAX_RATE_CHANGE_DELTA.toFixed(2)}.${cooldownNote}`;
+  const expectedNote =
+    limits.expectedInflation != null ? ` (expected ${limits.expectedInflation.toFixed(1)}%)` : "";
+  return `Inflation is ${limits.inflation.toFixed(1)}%${expectedNote} against a ${limits.target.toFixed(1)}% target, so this turn you may raise the rate by up to ${limits.maxHike.toFixed(2)} points in one move instead of ${MAX_RATE_CHANGE_DELTA.toFixed(2)}.${cooldownNote}`;
 }

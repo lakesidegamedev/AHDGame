@@ -33,6 +33,7 @@ export function PrimeRateCard({
   governance,
   governanceEndpoint,
   inflationRate,
+  expectedInflation,
   targetInflation,
   neutralPrimeRate,
 }: {
@@ -59,6 +60,7 @@ export function PrimeRateCard({
   governanceEndpoint?: string;
   /** Stored inflation and target the rate API measures the widened hike cap against. */
   inflationRate?: number | null;
+  expectedInflation?: number | null;
   targetInflation?: number | null;
   neutralPrimeRate?: number | null;
 }) {
@@ -127,6 +129,7 @@ export function PrimeRateCard({
   const limits = computeRateLimits({
     primeRate,
     inflation: inflationRate,
+    expectedInflation,
     target: targetInflation,
   });
   const turnsSinceLast = lastRateChangeTurn !== null ? currentTurn - lastRateChangeTurn : Infinity;

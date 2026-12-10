@@ -54,4 +54,35 @@ describe("computeRateLimits", () => {
     expect(computeRateLimits({ primeRate: 5 }).widened).toBe(false);
     expect(computeRateLimits({ primeRate: 5, inflation: null, target: 2 }).maxHike).toBe(0.75);
   });
+
+  it("keeps actual CPI in limits.inflation while widening from unanchored expectedInflation", () => {
+    const limits = computeRateLimits({
+      primeRate: 5,
+      inflation: 4.5,
+      expectedInflation: 16.0,
+      target: 2,
+    });
+    expect(limits.widened).toBe(true);
+    expect(limits.maxHike).toBe(6);
+    expect(limits.cooldownTurns).toBe(3);
+    expect(limits.inflation).toBe(4.5);
+    expect(limits.expectedInflation).toBe(16.0);
+    expect(widenedCapSentence(limits)).toBe(
+      "Inflation is 4.5% (expected 16.0%) against a 2.0% target, so this turn you may raise the rate by up to 6.00 points in one move instead of 0.75. Cooldown is shortened to 3 turns."
+    );
+  });
+
+  it("uses the shared 50/50 blend when inflation and expectedInflation straddle target", () => {
+    // Inflation 1.0% vs target 2.0% with expectations at 15.0% -> effective signal 8.0% (+6.0pp gap -> +3pp tier).
+    const limits = computeRateLimits({
+      primeRate: 5,
+      inflation: 1.0,
+      expectedInflation: 15.0,
+      target: 2,
+    });
+    expect(limits.widened).toBe(true);
+    expect(limits.maxHike).toBe(3);
+    expect(limits.inflation).toBe(1.0);
+    expect(limits.expectedInflation).toBe(15.0);
+  });
 });

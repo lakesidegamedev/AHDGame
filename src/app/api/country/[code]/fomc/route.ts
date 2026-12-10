@@ -243,6 +243,7 @@ export async function GET(_request: Request, context: RouteContext) {
       rateLimits: computeRateLimits({
         primeRate: bank.primeRate,
         inflation: inflationVsTarget?.inflation,
+        expectedInflation: inflationVsTarget?.expectedInflation,
         target: inflationVsTarget?.target,
       }),
     };

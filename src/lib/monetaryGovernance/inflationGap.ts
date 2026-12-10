@@ -10,14 +10,18 @@ import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { getInflationTarget } from "@/lib/budget/inflation";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { resolveEffectiveInflationTarget } from "@/lib/centralBank/rules/policyTarget";
+import { resolveEffectiveInflationSignal } from "@/lib/nppAutonomy/rules/chairToolkit";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 
 export interface InflationVsTarget {
+  /** Actual stored national CPI (%). */
   inflation: number;
+  /** Stored consumer expected inflation (%) when Consumer Expectations is enabled, else null. */
+  expectedInflation: number | null;
   target: number;
-  /** Effective inflation minus target, in pp (incorporates expectedInflation when enabled). */
+  /** Effective inflation signal minus target, in pp (incorporates expectedInflation when enabled). */
   gap: number;
 }
 
@@ -52,16 +56,16 @@ export async function loadInflationVsTarget(
     cb?.targetInflationOverride
   );
   const expected = budget?.economicFactors?.expectedInflation;
-  const useExpected =
+  const expectedInflation =
     gc?.consumerInflationExpectationsEnabled === true &&
     typeof expected === "number" &&
-    Number.isFinite(expected);
-  const effectiveInflation = useExpected
-    ? inflation > target && expected > target
-      ? Math.max(inflation, expected)
-      : inflation < target && expected < target
-        ? Math.min(inflation, expected)
-        : inflation
-    : inflation;
-  return { inflation: effectiveInflation, target, gap: effectiveInflation - target };
+    Number.isFinite(expected)
+      ? expected
+      : null;
+  const effectiveInflation = resolveEffectiveInflationSignal(
+    inflation,
+    target,
+    expectedInflation ?? undefined
+  );
+  return { inflation, expectedInflation, target, gap: effectiveInflation - target };
 }

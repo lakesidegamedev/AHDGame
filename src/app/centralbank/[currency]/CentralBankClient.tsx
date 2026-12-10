@@ -891,6 +891,11 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
                     committeeDead={data.committeeDead ?? false}
                     onOpenCommittee={() => setActiveTab("committee")}
                     inflationRate={data.rateInflation}
+                    expectedInflation={
+                      data.consumerInflationExpectationsEnabled
+                        ? (data.expectedInflation ?? null)
+                        : null
+                    }
                     targetInflation={data.rateTargetInflation}
                     neutralPrimeRate={data.neutralPrimeRate}
                     lastRateChangeTurn={data.lastRateChangeTurn}
