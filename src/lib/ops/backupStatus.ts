@@ -7,24 +7,31 @@ import { logger } from "@/lib/observability/logger";
 
 type Backup = { LastModified?: Date; Size?: number; Key?: string };
 
+function validArchiveSize(size: number | undefined): size is number {
+  return typeof size === "number" && Number.isSafeInteger(size) && size > 0;
+}
+
 export function assessBackups(objects: Backup[], now = Date.now()): string[] {
   const backups = objects
     .filter(
-      (item) =>
-        item.Key?.endsWith(".archive.gz") && item.LastModified && typeof item.Size === "number"
+      (item): item is Backup & { LastModified: Date } =>
+        item.Key?.endsWith(".archive.gz") === true &&
+        item.LastModified !== undefined &&
+        Number.isFinite(item.LastModified.getTime())
     )
-    .sort((a, b) => b.LastModified!.getTime() - a.LastModified!.getTime());
+    .sort((a, b) => b.LastModified.getTime() - a.LastModified.getTime());
   const latest = backups[0];
-  if (!latest || now - latest.LastModified!.getTime() > 30 * 60 * 60_000)
+  if (!latest || now - latest.LastModified.getTime() > 30 * 60 * 60_000)
     return ["backup_missing_or_stale"];
-  const latestDay = latest.LastModified!.toISOString().slice(0, 10);
-  const previousDay = new Date(Date.parse(`${latestDay}T00:00:00Z`) - 86_400_000)
-    .toISOString()
-    .slice(0, 10);
+  if (!validArchiveSize(latest.Size)) return ["backup_invalid_size"];
+
+  const latestDay = latest.LastModified.toISOString().slice(0, 10);
+  // Compare with the newest valid archive from an earlier UTC date, even after a missed day.
   const previous = backups.find(
-    (item) => item.LastModified!.toISOString().slice(0, 10) === previousDay
+    (item): item is Backup & { LastModified: Date; Size: number } =>
+      item.LastModified.toISOString().slice(0, 10) < latestDay && validArchiveSize(item.Size)
   );
-  return previous && latest.Size! < previous.Size! * 0.8 ? ["backup_size_drop"] : [];
+  return previous && latest.Size < previous.Size * 0.8 ? ["backup_size_drop"] : [];
 }
 
 const sessionSchema = z.object({
