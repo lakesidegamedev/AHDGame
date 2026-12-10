@@ -29,9 +29,9 @@ import { stateApprovalHistoryCollection } from "@/lib/db/repositories/stateAppro
 import { governmentAccountabilityCollection } from "@/lib/db/repositories/governmentAccountability";
 import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
 
-/** The party holding a country's national executive, with that government's approval. */
-export interface NationalExecutiveParty {
-  party: string;
+/** Parties holding a country's national executive, with that government's approval. */
+export interface NationalExecutiveParties {
+  parties: ReadonlySet<string>;
   approval: number;
 }
 
@@ -64,12 +64,12 @@ async function loadActorParties(
 /**
  * Observe government accountability for every country and return the
  * per-party favorability drains. When `executives` is passed it is filled with
- * each country's executive party and approval, for callers that scale other
+ * each country's governing parties and approval, for callers that scale other
  * consequences by who holds power.
  */
 export async function observeGovernmentAccountability(
   db: Db,
-  executives?: Map<CountryId, NationalExecutiveParty>,
+  executives?: Map<CountryId, NationalExecutiveParties>,
   sharedRows?: AccountabilityGovernmentRows,
   preloaded?: AccountabilityPreloads
 ): Promise<Map<string, number>> {
@@ -203,7 +203,8 @@ export async function observeGovernmentAccountability(
     countryId: CountryId,
     stateId: string | null,
     shares: Record<string, number>,
-    approval: number
+    approval: number,
+    nationalGoverningParties?: ReadonlySet<string>
   ) => {
     for (const [partyId, responsibility] of Object.entries(shares)) {
       if (responsibility <= 0) continue;
@@ -219,7 +220,15 @@ export async function observeGovernmentAccountability(
         responsibility,
         approval,
       });
-      drains.set(id, accountabilityDrain(approval, responsibility, turn - sinceTurn));
+      drains.set(
+        id,
+        accountabilityDrain(
+          approval,
+          responsibility,
+          turn - sinceTurn,
+          nationalGoverningParties?.has(partyId)
+        )
+      );
     }
   };
   const countries = new Set([
@@ -243,11 +252,6 @@ export async function observeGovernmentAccountability(
       : ((president?.characterId
           ? characterParty.get(String(president.characterId))
           : nppParty.get(String(president?.nppId))) ?? president?.party);
-    if (executives && executiveParty && executiveParty !== "independent")
-      executives.set(countryId, {
-        party: executiveParty,
-        approval: approvalByCountry.get(countryId) ?? 50,
-      });
     if (formation) {
       const fields: { governingPartyId?: string; formationType?: null } = {};
       if (executiveParty && formation.governingPartyId !== executiveParty)
@@ -299,20 +303,31 @@ export async function observeGovernmentAccountability(
     const coalition = coalitions.find(
       (c) => c.countryId === countryId && c.sequentialId === formation?.coalitionId
     );
+    const coalitionParties = parliamentary
+      ? (formation?.coalitionPartyIds ??
+        coalition?.members.map((m) => String(m.partySequentialId)) ??
+        [])
+      : [];
+    const executiveKey = responsibilityKey(executiveParty, executiveIdentity);
+    const nationalGoverningParties = new Set(coalitionParties);
+    if (executiveParty && executiveParty !== "independent")
+      nationalGoverningParties.add(executiveParty);
+    const approval = approvalByCountry.get(countryId) ?? 50;
+    if (executives && nationalGoverningParties.size > 0) {
+      executives.set(countryId, { parties: nationalGoverningParties, approval });
+    }
     observe(
       countryId,
       null,
       responsibilityShares({
-        executiveParty: responsibilityKey(executiveParty, executiveIdentity),
-        coalitionParties: parliamentary
-          ? (formation?.coalitionPartyIds ??
-            coalition?.members.map((m) => String(m.partySequentialId)))
-          : [],
+        executiveParty: executiveKey,
+        coalitionParties,
         seatsByParty: seats,
         chamberSize: config.legislature.lowerChamber.seats,
         legislativeChambers,
       }),
-      approvalByCountry.get(countryId) ?? 50
+      approval,
+      nationalGoverningParties
     );
   }
   for (const a of regionalApprovals) {

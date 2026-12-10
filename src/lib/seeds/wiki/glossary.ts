@@ -27,7 +27,7 @@ export const WIKI_GLOSSARY = {
   },
   NPI: {
     definition:
-      "National Political Influence. National name recognition. It decays 1% per turn, grows from local PI and your highest office, and matters most in presidential races.",
+      "National Political Influence. National name recognition. Its base decay is 1% per turn and rises for parties in power as government approval falls. It grows from local PI and your highest office and matters most in presidential races.",
     aliases: ["national political influence", "national influence"],
   },
   NPP: {

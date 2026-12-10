@@ -48,7 +48,6 @@ import {
   DONOR_BASE_BONUS_PER_LEVEL,
 } from "@/lib/utils/fundGeneration";
 import {
-  calculateFavorabilityAboveThresholdPenalty,
   calculateNationalInfluenceDecay,
   calculateNationalInfluenceGain,
   calculateNetNationalInfluencePerTurn,
@@ -579,8 +578,6 @@ export default async function ProfilePage({
   const favorability = character.favorability ?? 50;
   const infamy = character.infamy ?? 0;
   const infamyPenalty = infamy > 20 ? ((infamy - 20) * 0.05).toFixed(2) : null;
-  const favAboveThresholdPenalty = calculateFavorabilityAboveThresholdPenalty(favorability);
-  const favDecayDisplay = favAboveThresholdPenalty > 0 ? favAboveThresholdPenalty.toFixed(1) : null;
 
   const baseActionsPerTurn = Math.max(
     gameConfig?.baseActionsPerTurn ?? 0,
@@ -651,12 +648,16 @@ export default async function ProfilePage({
   const nationalGainPerTurn = calculateNetNationalInfluencePerTurn(
     character.nationalInfluence ?? 0,
     influence,
-    roleBonuses.positionNiBonus
+    roleBonuses.positionNiBonus,
+    character.politicalInfluenceDecayMultiplier
   ).toFixed(2);
   const nationalBreakdown = {
     fromStateInfluence: calculateNationalInfluenceGain(influence),
     fromPosition: roleBonuses.positionNiBonus,
-    decay: calculateNationalInfluenceDecay(character.nationalInfluence ?? 0),
+    decay: calculateNationalInfluenceDecay(
+      character.nationalInfluence ?? 0,
+      character.politicalInfluenceDecayMultiplier
+    ),
   };
 
   const profileBaseOffice =
@@ -930,7 +931,6 @@ export default async function ProfilePage({
               influenceDecay={influenceDecay}
               nationalGainPerTurn={nationalGainPerTurn}
               favorability={favorability}
-              favDecayDisplay={favDecayDisplay}
               infamy={infamy}
               infamyPenalty={infamyPenalty}
               maxNPI={maxNPI}

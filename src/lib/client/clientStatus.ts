@@ -900,6 +900,8 @@ export async function handleClientStatus(request: Request) {
           politicalInfluenceDecayMultiplier: character.politicalInfluenceDecayMultiplier ?? 1,
           nationalInfluence: character.nationalInfluence ?? 0,
           favorability: character.favorability ?? 50,
+          infamy: character.infamy,
+          governmentFavorabilityDrain: character.governmentFavorabilityDrain,
           positionNiBonus: positionNiBonus ?? 0,
           fundsPerTurn: campaignIncomeBreakdown.netPerTurn,
         },

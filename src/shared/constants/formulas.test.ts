@@ -15,7 +15,6 @@ import {
   UK_FEDERAL_MULTIPLIER,
   applyNationalInfluenceTurn,
   calculateNetNationalInfluencePerTurn,
-  executivePartyInfluenceDecayMultiplier,
 } from "./formulas";
 
 describe("calculateFavorabilityAboveThresholdPenalty", () => {
@@ -81,11 +80,7 @@ describe("political influence helpers", () => {
     expect(calculateNationalInfluenceGain(100)).toBeCloseTo(2.0, 5);
   });
 
-  it("scales executive-party decay by approval", () => {
-    expect(executivePartyInfluenceDecayMultiplier(0)).toBeCloseTo(2, 5);
-    expect(executivePartyInfluenceDecayMultiplier(50)).toBeCloseTo(1.5, 5);
-    expect(executivePartyInfluenceDecayMultiplier(100)).toBeCloseTo(1, 5);
-    expect(executivePartyInfluenceDecayMultiplier(150)).toBeCloseTo(1, 5);
+  it("applies the supplied multiplier to state influence decay", () => {
     expect(calculatePoliticalInfluenceDecay(40, 1.5)).toBeCloseTo(0.45, 5);
   });
 });
@@ -105,6 +100,7 @@ describe("national influence turn", () => {
 
   it("reports the net change for display", () => {
     expect(calculateNetNationalInfluencePerTurn(200, 25, 1)).toBeCloseTo(-1, 5);
+    expect(calculateNetNationalInfluencePerTurn(200, 25, 1, 2)).toBeCloseTo(-3, 5);
     expect(calculateNetNationalInfluencePerTurn(0, 50, 1)).toBeCloseTo(1.5, 5);
   });
 });
