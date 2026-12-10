@@ -1019,6 +1019,12 @@ struct FairGroupTopology {
     orders: Vec<u32>,
     #[cfg(feature = "parallel")]
     own_offer_orders: Vec<u32>,
+    #[cfg(feature = "parallel")]
+    wave_accounts: Vec<u32>,
+    #[cfg(feature = "parallel")]
+    wave_quantity_groups: Vec<u32>,
+    #[cfg(feature = "parallel")]
+    wave_spend_groups: Vec<u32>,
     routed: bool,
     member_limits: Vec<FairMemberTopology>,
     limit_count: usize,
@@ -2447,6 +2453,12 @@ impl BinMarket {
                 .copied()
                 .filter(|&order| self.order_has_own_lane[order as usize])
                 .collect(),
+            #[cfg(feature = "parallel")]
+            wave_accounts: acct_limits.into_keys().collect(),
+            #[cfg(feature = "parallel")]
+            wave_quantity_groups: qty_limits.into_keys().collect(),
+            #[cfg(feature = "parallel")]
+            wave_spend_groups: spend_limits.into_keys().collect(),
             orders,
             routed,
             member_limits,
@@ -6226,6 +6238,7 @@ impl BinMarket {
         let mut lanes = FxHashSet::default();
         let mut quantity = FxHashSet::default();
         let mut spend = FxHashSet::default();
+        let mut buyers = FxHashMap::<u32, f64>::default();
         let mut upper_bound_spend = FxHashMap::<u32, f64>::default();
         let mut shared = FxHashSet::default();
         let mut jobs = Vec::new();
@@ -6265,54 +6278,61 @@ impl BinMarket {
             if examined > limit {
                 break;
             }
-            let mut buyers = FxHashMap::<u32, f64>::default();
             let mut conflict = region_plans.contains_key(&group)
                 || lanes.contains(&lane)
+                || group_topology
+                    .wave_quantity_groups
+                    .iter()
+                    .any(|id| quantity.contains(id))
+                || group_topology
+                    .wave_spend_groups
+                    .iter()
+                    .any(|id| spend.contains(id))
+                || group_topology.wave_accounts.iter().any(|id| {
+                    skipped_buyers.contains(id) || (gap && upper_bound_spend.contains_key(id))
+                })
                 || group_topology
                     .own_offer_orders
                     .iter()
                     .any(|&member| self.has_live_own_offer(lane, member as usize));
-            for &member in &group_topology.orders {
-                let member = member as usize;
-                let acct = self.order_acct[member];
-                let qg = self.order_qty_group[member];
-                let sg = self.order_spend_group[member];
-                conflict |= quantity.contains(&qg)
-                    || spend.contains(&sg)
-                    || skipped_buyers.contains(&acct)
-                    || (gap && upper_bound_spend.contains_key(&acct));
-                let (wanted, budget) = if self.carried_present[member] {
-                    (self.carried_wanted[member], self.carried_budget[member])
-                } else {
-                    let wanted = self.order_units[member];
-                    let wanted = if qg != NONE {
-                        wanted.min(self.qty_group_rem[qg as usize])
+            // A group with a structural conflict only marks which buyers it blocks.
+            if !conflict {
+                buyers.clear();
+                for &member in &group_topology.orders {
+                    let member = member as usize;
+                    let acct = self.order_acct[member];
+                    let qg = self.order_qty_group[member];
+                    let (wanted, budget) = if self.carried_present[member] {
+                        (self.carried_wanted[member], self.carried_budget[member])
                     } else {
-                        wanted
+                        let wanted = self.order_units[member];
+                        let wanted = if qg != NONE {
+                            wanted.min(self.qty_group_rem[qg as usize])
+                        } else {
+                            wanted
+                        };
+                        let budget = if self.order_flags[member] & OF_HAS_MAX_SPEND != 0 {
+                            self.order_max_spend[member]
+                        } else {
+                            f64::MAX
+                        };
+                        (wanted, budget)
                     };
-                    let budget = if self.order_flags[member] & OF_HAS_MAX_SPEND != 0 {
-                        self.order_max_spend[member]
-                    } else {
-                        f64::MAX
-                    };
-                    (wanted, budget)
-                };
-                *buyers.entry(acct).or_default() +=
-                    budget.min(wanted * self.order_max_price[member]);
-            }
-            if conflict
-                || buyers.iter().any(|(&acct, &amount)| {
+                    *buyers.entry(acct).or_default() +=
+                        budget.min(wanted * self.order_max_price[member]);
+                }
+                conflict = buyers.iter().any(|(&acct, &amount)| {
                     upper_bound_spend.get(&acct).is_some_and(|prior| {
                         let bound = prior + amount;
                         !bound.is_finite() || self.budgets[acct as usize] < bound
                     })
-                })
-            {
-                conflict = true;
+                });
+            }
+            if conflict {
                 gap = true;
-                skipped_buyers.extend(buyers.keys().copied());
+                skipped_buyers.extend(group_topology.wave_accounts.iter().copied());
             } else {
-                for (acct, amount) in buyers {
+                for (&acct, &amount) in &buyers {
                     use std::collections::hash_map::Entry;
                     match upper_bound_spend.entry(acct) {
                         Entry::Vacant(slot) => {
@@ -6325,16 +6345,8 @@ impl BinMarket {
                     }
                 }
             }
-            for &member in &group_topology.orders {
-                let qg = self.order_qty_group[member as usize];
-                let sg = self.order_spend_group[member as usize];
-                if qg != NONE {
-                    quantity.insert(qg);
-                }
-                if sg != NONE {
-                    spend.insert(sg);
-                }
-            }
+            quantity.extend(group_topology.wave_quantity_groups.iter().copied());
+            spend.extend(group_topology.wave_spend_groups.iter().copied());
             lanes.insert(lane);
             if conflict {
                 continue;
