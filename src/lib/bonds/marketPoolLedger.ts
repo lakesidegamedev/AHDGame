@@ -1,4 +1,4 @@
-import { boundSession } from "@/lib/db/sessionDb";
+import { boundSession, unboundDb } from "@/lib/db/sessionDb";
 /**
  * Bond-pool accounting records actual upkeep, issuer receipts, secondary trades
  * and refunds via witnessBondPoolCash. Modeled liquidity remains excluded
@@ -63,13 +63,19 @@ export async function loadBondPoolLedgerContext(
 interface PoolLedgerScope {
   db: Db;
   context: () => Promise<BondPoolLedgerContext | null>;
+  shareWithSessions?: true;
 }
 const poolLedgerScope = new AsyncLocalStorage<PoolLedgerScope>();
 
 /** Reuse the phase's stable rates and shared batch, never another world's context. */
 export async function currentBondPoolLedgerContext(db: Db): Promise<BondPoolLedgerContext | null> {
   const scope = poolLedgerScope.getStore();
-  return scope?.db === db ? scope.context() : loadBondPoolLedgerContext(db);
+  if (scope?.db === db) return scope.context();
+  if (scope?.shareWithSessions && scope.db === unboundDb(db)) {
+    const snapshot = await scope.context();
+    if (snapshot) return snapshot;
+  }
+  return loadBondPoolLedgerContext(db);
 }
 
 /** Load lazily once per phase and flush every landed cash witness, including on errors. */
@@ -87,7 +93,7 @@ export async function withBondPoolLedgerSnapshot<T>(
       return state.batch;
     }));
   try {
-    return await poolLedgerScope.run({ db, context }, work);
+    return await poolLedgerScope.run({ db, context, shareWithSessions: true }, work);
   } finally {
     if (loaded) await loaded;
     if (state.batch) await emitLedgerEntries(db, state.batch.pendingEntries!);
