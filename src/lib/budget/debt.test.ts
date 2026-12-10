@@ -511,7 +511,6 @@ describe("debt module", () => {
   });
 });
 
-
 describe("post-default scar", () => {
   const scar = (lastDefaultTurn: number | null, currentTurn: number) => ({
     lastDefaultTurn,
