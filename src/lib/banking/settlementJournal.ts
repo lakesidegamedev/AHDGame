@@ -566,16 +566,13 @@ async function finishProjections(
   // The first claimant can reserve every projection in one atomic write.
   // Batch target reads precede this CAS. A racing replay that claimed a projection
   // invalidates the batch and leaves the per-projection path to read fresh proof.
+  // Construction servicing also holds the bank lease and each affected loan lock.
   let ownsAllProjections = false;
   const ownedSingleReceipt =
     ownedRecords !== undefined &&
     records.length === 1 &&
     !isUpdateProjection(records[0].projection) &&
     RECEIPT_COLLECTIONS.has(records[0].projection.collection);
-  const batches =
-    ownedRecords && records.length > 1
-      ? await prepareProjectionBatches(db, transition.key, ownedRecords)
-      : undefined;
   const loanBatch =
     ownedRecords && records.length > 1
       ? await prepareLoanProjectionBatch(
@@ -583,6 +580,15 @@ async function finishProjections(
           transition.key,
           records.map((r) => r.projection),
           { _id: transition.key, status: "partial", projections: ownedRecords }
+        )
+      : undefined;
+  const batches =
+    ownedRecords && records.length > 1
+      ? await prepareProjectionBatches(
+          db,
+          transition.key,
+          ownedRecords,
+          transition.kind === "loan_service_construction_batch" ? loanBatch : undefined
         )
       : undefined;
   if (ownedRecords && records.length > 1) {
