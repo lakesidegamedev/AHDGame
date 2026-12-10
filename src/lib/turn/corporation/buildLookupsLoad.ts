@@ -503,6 +503,8 @@ export function loadCorporationFederalBudgets(db: Db, politicalMediaMarketEnable
           debtToGdpRatio: 1,
           surplus: 1,
           gdp: 1,
+          lastDefaultTurn: 1,
+          crisisChoice: 1,
           "taxRates.domesticCorporateTax": 1,
           "taxRates.foreignCorporateTax": 1,
           // Pass-through owners are taxed at the top personal rate.

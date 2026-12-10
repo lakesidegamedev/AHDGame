@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import type { FederalBudget } from "@/lib/db/types/budget";
 import {
   getDebtThreshold,
   calculateCreditRating,
@@ -189,6 +190,27 @@ describe("debt module", () => {
 
   describe("processAnnualDebt", () => {
     const mockDb = {} as any;
+
+    it("keeps a repudiating sovereign at CCC during recovery after its debt is written off", async () => {
+      const federalBudget = {
+        debt: { principal: 0, interestRate: 0.02, ceiling: 2000000 },
+        spending: { total: 500000 },
+        revenue: { total: 550000 },
+        sovereignCrisisState: "recovering",
+        crisisChoice: "repudiate",
+      } as const;
+
+      const result = await processAnnualDebt(mockDb, federalBudget as FederalBudget, 5000000);
+
+      expect(result.newPrincipal).toBe(0);
+      expect(result.creditRating).toBe("CCC");
+      const afterRecovery = await processAnnualDebt(
+        mockDb,
+        { ...federalBudget, sovereignCrisisState: "normal" } as FederalBudget,
+        5000000
+      );
+      expect(afterRecovery.creditRating).toBe("AAA");
+    });
 
     it("calculates interest payment correctly", async () => {
       const federalBudget = {

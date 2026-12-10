@@ -3,7 +3,9 @@ import {
   calculateCreditRating,
   calculateInterestRate,
   getSovereignConfidencePremium,
-} from "@/lib/budget/debt";
+  capSovereignRecoveryRating,
+  type SovereignRecoveryRatingContext,
+} from "@/lib/budget/rules/sovereignRate";
 
 export {
   isOutstandingSovereignBond,
@@ -21,7 +23,7 @@ export interface SovereignDebtTerms {
 /** Apply the sovereign interest and credit ladders to the outstanding principal. */
 export function sovereignDebtTerms(
   principal: number,
-  input: {
+  input: SovereignRecoveryRatingContext & {
     gdp: number;
     gdpSmoothed?: number;
     investorConfidence?: number;
@@ -37,6 +39,9 @@ export function sovereignDebtTerms(
       calculateInterestRate(debtToGdpRatio, input.imfBailoutActive, input.sovereignRiskAnchor) +
       getSovereignConfidencePremium(input.investorConfidence),
     debtToGdpRatio,
-    creditRating: calculateCreditRating(debtToGdpRatio, input.sovereignRiskAnchor),
+    creditRating: capSovereignRecoveryRating(
+      calculateCreditRating(debtToGdpRatio, input.sovereignRiskAnchor),
+      input
+    ),
   };
 }

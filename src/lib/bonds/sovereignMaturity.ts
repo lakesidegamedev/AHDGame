@@ -856,6 +856,8 @@ export async function resyncSovereignPrincipalFromBonds(
     investorConfidence: budget.investorConfidence,
     imfBailoutActive: budget.imfSovereignBailoutActive,
     sovereignRiskAnchor: budget.sovereignRiskAnchor,
+    sovereignCrisisState: budget.sovereignCrisisState,
+    crisisChoice: budget.crisisChoice,
   });
   await federalBudgetCollection(db).updateOne(
     { _id: budgetId },
