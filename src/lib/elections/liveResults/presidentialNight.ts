@@ -19,6 +19,7 @@ import {
   turnVoteWeight,
 } from "@/lib/elections/engine/voteCalculations";
 import { hashFraction } from "./computeResults";
+import { largestRemainderAllocate } from "@/lib/redistricting/budget";
 import {
   FIRST_CLOSE_ET_HOUR,
   LAST_CLOSE_ET_HOUR,
@@ -330,13 +331,18 @@ export function computePresidentialNight(input: PresidentialNightInput): Preside
       );
       // Reveal the real tally progressively: all of it at the reporting cap.
       totalVotes = Math.round(st.total * Math.min(1, q));
-      candidates = Object.entries(shares)
-        .map(([candidateId, share]) => ({
-          candidateId,
-          votes: Math.round(share * totalVotes),
-          voteShare: share * 100,
-        }))
-        .sort((a, b) => b.voteShare - a.voteShare || a.candidateId.localeCompare(b.candidateId));
+      const rows = Object.entries(shares).sort(
+        ([a, aShare], [b, bShare]) => bShare - aShare || a.localeCompare(b)
+      );
+      const apportioned = largestRemainderAllocate(
+        totalVotes,
+        rows.map(([, share]) => share)
+      );
+      candidates = rows.map(([candidateId, share], index) => ({
+        candidateId,
+        votes: apportioned[index],
+        voteShare: share * 100,
+      }));
       leaderId = candidates[0]?.candidateId;
       const second = candidates[1];
       leaderMargin = (candidates[0]?.votes ?? 0) - (second?.votes ?? 0);
