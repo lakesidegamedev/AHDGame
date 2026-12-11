@@ -119,7 +119,7 @@ Beyond sector-level supply and demand, several macroeconomic forces inject addit
 
 Retail sectors run **stores**. A store does not manufacture goods: it buys household consumer commodities (**Food**, **Consumer goods**, and **Electronics**) from producers and resells them to households. Industrial and service outputs (steel, energy, chemicals, construction, healthcare, freight, real estate, and similar business inputs) do not go through retail and trade direct with zero retail penalty.
 
-In worlds running the stock-holding retail system (which phases in smoothly over 48 to 96 turns), stores buy wholesale inventory onto shelves with a 1-turn restock lag, pay format-specific running inputs, and compete for household demand on shelf price, assortment focus, and shopper trust:
+In worlds with **Retail V2** enabled, stores buy wholesale inventory onto shelves with a 1-turn restock lag, pay format-specific running inputs, and compete for household demand on shelf price, assortment focus, and shopper trust:
 
 - **Formats and reach:** **Brick & Mortar** and **Standard** operate locally inside their state with low running overhead and low spoilage. **E-Commerce** and **E-Commerce Fulfillment** sell nationally across states, but consume substantially more packaging, advertising, IT/electronics, and interstate freight per unit sold.
 - **Direct-to-consumer (DTC) reach:** Without retail stores, consumer-good producers face consumer DTC friction (roughly 60% reach on food and consumer goods, 65% on electronics). Consumer producers can toggle **Auto-sell to retail pool** on each site to sell unsold output into the shared wholesale pool (cheapest to highest) or sign direct contracts with retailers.

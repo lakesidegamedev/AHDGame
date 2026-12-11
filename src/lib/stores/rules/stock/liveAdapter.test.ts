@@ -2,19 +2,18 @@ import { describe, expect, it } from "vitest";
 import {
   applyStockRetailTurn,
   buildStockStoreLedgerView,
-  resolveRetailRolloutPhase,
+  resolveRetailV2Phase,
 } from "./liveAdapter";
 
 describe("liveAdapter", () => {
-  it("returns null rollout phase when stockRetailStage is off and ramps over 48-96 turns when enabled", () => {
-    expect(resolveRetailRolloutPhase({ stockRetailStage: 0 }, 10)).toBeNull();
-    const mid = resolveRetailRolloutPhase(
-      { stockRetailStage: 1, stockRetailStartTurn: 100, stockRetailDurationTurns: 72 },
-      136
-    );
-    expect(mid?.active).toBe(true);
-    expect(mid?.stockShare).toBeCloseTo(0.5);
-    expect(mid?.legacyShare).toBeCloseTo(0.5);
+  it("returns null when Retail V2 is off and activates immediately (100% stock share) when enabled", () => {
+    expect(resolveRetailV2Phase({ retailV2Enabled: false }, 10)).toBeNull();
+    expect(resolveRetailV2Phase(undefined, 10)).toBeNull();
+    const active = resolveRetailV2Phase({ retailV2Enabled: true }, 10);
+    expect(active).not.toBeNull();
+    expect(active?.active).toBe(false);
+    expect(active?.stockShare).toBe(1);
+    expect(active?.legacyShare).toBe(0);
   });
 
   it("runs a live multi-store turn with routed contracts, freight demand, and reconciled ledger rows", () => {
@@ -122,7 +121,7 @@ describe("liveAdapter", () => {
           priceOffset: -0.05,
         },
       ],
-      rollout: { stockRetailStage: 1 },
+      config: { retailV2Enabled: true },
     });
 
     expect(res.reconciled).toBe(true);

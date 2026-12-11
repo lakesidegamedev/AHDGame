@@ -296,12 +296,8 @@ export type ProducerPhysicalEnv = Pick<
   lowUseCostStage?: number;
   /** gameConfig.wholePlantsStage on: capacity moves in whole plants. */
   wholePlants?: boolean;
-  /** gameConfig.stockRetailStage: >= 1 activates stock-holding retail stores (0 = off). */
-  stockRetailStage?: number;
-  /** gameConfig.stockRetailStartTurn: turn when stock-holding retail phase-in begins. */
-  stockRetailStartTurn?: number;
-  /** gameConfig.stockRetailDurationTurns: rollout length in turns (48 to 96, default 72). */
-  stockRetailDurationTurns?: number;
+  /** gameConfig.retailV2Enabled: true activates Retail V2 stock-holding stores (false = off). */
+  retailV2Enabled?: boolean;
   /** Last settled funded producer turn when missed turns leave it behind the previous turn. */
   producerOpeningTurn?: number;
   producerOpeningTurnsBySector?: ReadonlyMap<string, number>;

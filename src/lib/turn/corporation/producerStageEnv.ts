@@ -117,9 +117,7 @@ export function producerStageEnv(
         householdSpendingPowerRampTurns?: number;
         householdSpendingPowerStartTurn?: number;
         storeMarkup?: number;
-        stockRetailStage?: number;
-        stockRetailStartTurn?: number;
-        stockRetailDurationTurns?: number;
+        retailV2Enabled?: boolean;
         conglomerateScopeStage?: number;
         fiscalScaleStage?: number;
       } & LabourWageConfig)
@@ -173,9 +171,7 @@ export function producerStageEnv(
     householdSpendingPowerRampTurns: config?.householdSpendingPowerRampTurns,
     householdSpendingPowerStartTurn: config?.householdSpendingPowerStartTurn,
     storeMarkup: clampStoreMarkup(config?.storeMarkup),
-    stockRetailStage: config?.stockRetailStage ?? 0,
-    stockRetailStartTurn: config?.stockRetailStartTurn,
-    stockRetailDurationTurns: config?.stockRetailDurationTurns,
+    retailV2Enabled: config?.retailV2Enabled === true,
     conglomerateScopeStage: config?.conglomerateScopeStage ?? 0,
     spilloverShare:
       (config?.producerSpilloverStage ?? 0) >= 1

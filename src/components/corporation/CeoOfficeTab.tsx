@@ -294,6 +294,7 @@ export default function CeoOfficeTab({
         corpId={corpId}
         sectors={sectors}
         supplyAgreementsEnabled={Boolean(corporation.supplyAgreementsEnabled)}
+        retailV2Enabled={Boolean(corporation.retailV2Enabled)}
         onRefresh={onRefresh}
       />
 

@@ -1226,7 +1226,7 @@ async function completeFundedPublication(
   const outcomeWrites: (() => Promise<unknown>)[] = [
     () => timedTail("publishMarketOutcome", publishMarketOutcome),
   ];
-  if ((context.input.env.stockRetailStage ?? 0) >= 1) {
+  if (context.input.env.retailV2Enabled === true) {
     const stateCountryByStateId = new Map<string, string>();
     for (const scope of context.scopeById.values()) {
       if (scope.kind === "households" && scope.stateId && scope.countryId) {
@@ -1239,10 +1239,8 @@ async function completeFundedPublication(
           db: context.db,
           worldEpoch: context.worldEpoch,
           turn: context.turn,
-          rollout: {
-            stockRetailStage: context.input.env.stockRetailStage,
-            stockRetailStartTurn: context.input.env.stockRetailStartTurn,
-            stockRetailDurationTurns: context.input.env.stockRetailDurationTurns,
+          config: {
+            retailV2Enabled: true,
             legacyMarkup: context.input.env.storeMarkup,
           },
           storeSales: settled.result.storeSales,

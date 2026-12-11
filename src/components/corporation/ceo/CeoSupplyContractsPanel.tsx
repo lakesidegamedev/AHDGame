@@ -112,11 +112,13 @@ export default function CeoSupplyContractsPanel({
   corpId,
   sectors,
   supplyAgreementsEnabled,
+  retailV2Enabled = true,
   onRefresh,
 }: {
   corpId: string;
   sectors: SectorDetail[];
   supplyAgreementsEnabled: boolean;
+  retailV2Enabled?: boolean;
   onRefresh: () => void;
 }) {
   const consumerProducerSectors = sectors.filter(
@@ -216,7 +218,7 @@ export default function CeoSupplyContractsPanel({
     return () => controller.abort();
   }, [corpId, composer.role, composer.commodity, supplyAgreementsEnabled]);
 
-  if (!supplyAgreementsEnabled && consumerProducerSectors.length === 0) {
+  if (!supplyAgreementsEnabled && !(retailV2Enabled && consumerProducerSectors.length > 0)) {
     return null;
   }
 
@@ -368,7 +370,7 @@ export default function CeoSupplyContractsPanel({
         </p>
       )}
 
-      {consumerProducerSectors.length > 0 && (
+      {retailV2Enabled && consumerProducerSectors.length > 0 && (
         <div className="space-y-2 rounded-lg border border-card-border bg-background p-3">
           <div className="text-body-sm font-semibold">
             Producer wholesale pool (consumer-good sites)

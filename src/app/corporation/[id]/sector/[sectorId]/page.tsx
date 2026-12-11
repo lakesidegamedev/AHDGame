@@ -909,7 +909,7 @@ export default function SectorDetailPage() {
                       runCapacityAction({ action: "resize", activePercent })
                     }
                   />
-                  {sector.sectorType === "retail" && (
+                  {sector.sectorType === "retail" && plants.retailV2Enabled === true && (
                     <RetailSiteControlPanel
                       corpId={corpId}
                       sectorId={sectorId}
@@ -919,10 +919,13 @@ export default function SectorDetailPage() {
                     />
                   )}
                   {sector.sectorType === "retail" &&
-                    (plants.storeLedger || plants.stockStoreLedger) && (
+                    (plants.storeLedger ||
+                      (plants.retailV2Enabled === true && plants.stockStoreLedger)) && (
                       <StoreLedgerPanel
                         ledger={plants.storeLedger}
-                        stockLedger={plants.stockStoreLedger}
+                        stockLedger={
+                          plants.retailV2Enabled === true ? plants.stockStoreLedger : null
+                        }
                         liquidCurrencyCode={corporation.liquidCurrencyCode}
                       />
                     )}

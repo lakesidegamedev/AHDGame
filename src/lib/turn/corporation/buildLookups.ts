@@ -211,6 +211,7 @@ export async function buildCorporationLookups(
           producerExtractionRebalanceStage?: number;
           producerExtractionRebalanceStartTurn?: number;
           producerExtractionCapacityRebasedTurn?: number;
+          retailV2Enabled?: boolean;
           conglomerateScopeStage?: number;
         }>(db).findOne(
           { _id: "default" },
@@ -239,6 +240,7 @@ export async function buildCorporationLookups(
               producerExtractionRebalanceStage: 1,
               producerExtractionRebalanceStartTurn: 1,
               producerExtractionCapacityRebasedTurn: 1,
+              retailV2Enabled: 1,
               conglomerateScopeStage: 1,
             },
           }
@@ -838,7 +840,7 @@ export async function buildCorporationLookups(
     }
   }
   const conglomerateScopeByCorpId =
-    (overheadCfg?.conglomerateScopeStage ?? 0) >= 1
+    overheadCfg?.retailV2Enabled === true || (overheadCfg?.conglomerateScopeStage ?? 0) >= 1
       ? conglomerateScopeByCorp(sectorsByCorp)
       : undefined;
 

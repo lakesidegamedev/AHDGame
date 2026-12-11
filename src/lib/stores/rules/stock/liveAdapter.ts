@@ -1,6 +1,6 @@
 /**
  * Portable adapter bridging live game sectors, bilateral supply agreements,
- * and gameConfig rollout flags into the stock-holding retail turn rules.
+ * and the Retail V2 switch into the stock-holding retail turn rules.
  * Plain data in, plain data out: no database, clock, rng, env, or network.
  */
 import type { CommodityType } from "@/lib/constants/commodities";
@@ -32,8 +32,6 @@ import {
   variableCostPerUnit,
 } from "./strategies";
 import {
-  LEGACY_MARKUP_DEFAULT,
-  RETAIL_TRANSITION_DEFAULT_TURNS,
   retailTransitionPhase,
   settleLegacyPassThroughSlice,
   splitBudgetsForTransition,
@@ -64,10 +62,8 @@ export interface LiveRetailSectorInput {
   serviceBonus?: number;
 }
 
-export interface LiveRetailRolloutConfig {
-  stockRetailStage?: number;
-  stockRetailStartTurn?: number;
-  stockRetailDurationTurns?: number;
+export interface LiveRetailSwitchConfig {
+  retailV2Enabled?: boolean;
   legacyMarkup?: number;
 }
 
@@ -98,23 +94,13 @@ export interface StockStoreLedgerView {
   unitsSoldDaily: number;
 }
 
-/** Resolves the rollout phase for one turn from gameConfig flags. */
-export function resolveRetailRolloutPhase(
-  config: LiveRetailRolloutConfig | null | undefined,
+/** Resolves Retail V2 activation for one turn from the gameConfig switch (immediate on/off). */
+export function resolveRetailV2Phase(
+  config: LiveRetailSwitchConfig | null | undefined,
   turn: number
 ): RetailTransitionPhase | null {
-  if (!((config?.stockRetailStage ?? 0) >= 1)) return null;
-  if (typeof config?.stockRetailStartTurn !== "number") {
-    return retailTransitionPhase(null, turn);
-  }
-  return retailTransitionPhase(
-    {
-      startTurn: config.stockRetailStartTurn,
-      durationTurns: config.stockRetailDurationTurns ?? RETAIL_TRANSITION_DEFAULT_TURNS,
-      legacyMarkup: config.legacyMarkup ?? LEGACY_MARKUP_DEFAULT,
-    },
-    turn
-  );
+  if (config?.retailV2Enabled !== true) return null;
+  return retailTransitionPhase(null, turn);
 }
 
 /** Converts a live retail sector document into a StockedStore ready for `runShelfTurn`. */
@@ -236,12 +222,12 @@ export function applyStockRetailTurn(input: {
   inputAvailability: Readonly<Partial<Record<CommodityType, number>>>;
   suppliers: readonly WholesaleSupplier[];
   contracts: readonly SupplyContract[];
-  rollout?: LiveRetailRolloutConfig | null;
+  config?: LiveRetailSwitchConfig | null;
   params?: RetailParams;
 }): LiveStockRetailTurnResult {
   const params = input.params ?? DEFAULT_RETAIL_PARAMS;
   const phase =
-    resolveRetailRolloutPhase(input.rollout, input.turn) ?? retailTransitionPhase(null, input.turn);
+    resolveRetailV2Phase(input.config, input.turn) ?? retailTransitionPhase(null, input.turn);
 
   const built = input.sectors.map((sector) =>
     buildStockedStoreFromSector({

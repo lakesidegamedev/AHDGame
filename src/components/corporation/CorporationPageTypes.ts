@@ -419,6 +419,8 @@ export interface CorporationDetail {
   contractIssuanceEnabled?: boolean;
   /** Global plants-tier feature gate for the manufacturing Product Studio. */
   productLinesV2Enabled?: boolean;
+  /** Global feature gate for Retail V2 (stock-holding retail & producer retail pool). */
+  retailV2Enabled?: boolean;
   /** Global feature gate for the paid Media Product Studio. */
   mediaProductSlatesEnabled?: boolean;
   /** ID of an open privatization vote, if any. Used to mount the vote panel. */

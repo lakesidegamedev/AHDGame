@@ -1,6 +1,6 @@
 /**
  * Thin DB shell that runs the portable stock-holding retail rules during a
- * funded corporation turn when gameConfig.stockRetailStage >= 1.
+ * funded corporation turn when gameConfig.retailV2Enabled is true.
  * Batches all reads and writes with tight projections (zero per-row queries).
  */
 import type { Db, ObjectId, AnyBulkWriteOperation } from "mongodb";
@@ -12,8 +12,8 @@ import type { SupplyAgreement } from "@/lib/db/types/supplyAgreement";
 import type { StoreSales } from "@/lib/market/producerMarket/storeSalesRules";
 import {
   applyStockRetailTurn,
-  type LiveRetailRolloutConfig,
   type LiveRetailSectorInput,
+  type LiveRetailSwitchConfig,
   type LiveStockRetailTurnResult,
 } from "./rules/stock/liveAdapter";
 import type { SupplyContract, WholesaleSupplier } from "./rules/stock/contracts";
@@ -35,7 +35,7 @@ export async function runStockRetailTurn(input: {
   db: Db;
   worldEpoch: string;
   turn: number;
-  rollout: LiveRetailRolloutConfig;
+  config: LiveRetailSwitchConfig;
   budgetsByCountry: Readonly<Record<string, StateBudgets>>;
   wholesaleByCountry: Readonly<Record<string, Readonly<Record<StoreGood, number>>>>;
   inputPricesByCountry: Readonly<Record<string, Readonly<Partial<Record<CommodityType, number>>>>>;
@@ -43,7 +43,7 @@ export async function runStockRetailTurn(input: {
     Record<string, Readonly<Partial<Record<CommodityType, number>>>>
   >;
 }): Promise<StockRetailTurnRunResult> {
-  if (!((input.rollout.stockRetailStage ?? 0) >= 1)) {
+  if (input.config.retailV2Enabled !== true) {
     return { byCountry: {}, updatedSectors: 0 };
   }
 
@@ -232,7 +232,7 @@ export async function runStockRetailTurn(input: {
       inputAvailability,
       suppliers,
       contracts,
-      rollout: input.rollout,
+      config: input.config,
     });
     byCountry[countryId] = result;
 
@@ -256,7 +256,7 @@ export async function runStockRetailTurn(input: {
 }
 
 /**
- * Convenience bridge called from funded market settlement when stockRetailStage >= 1.
+ * Convenience bridge called from funded market settlement when retailV2Enabled is true.
  * Derives per-country household budgets from the settled store channels and clears
  * stock-holding shelves, routed bilateral contracts, and retail freight pull.
  */
@@ -264,12 +264,12 @@ export async function runStockRetailTurnFromFundedSettlement(input: {
   db: Db;
   worldEpoch: string;
   turn: number;
-  rollout: LiveRetailRolloutConfig;
+  config: LiveRetailSwitchConfig;
   storeSales?: StoreSales;
   clearingPrices: Readonly<Record<string, number>>;
   stateCountryByStateId: ReadonlyMap<string, string>;
 }): Promise<StockRetailTurnRunResult> {
-  if (!((input.rollout.stockRetailStage ?? 0) >= 1)) {
+  if (input.config.retailV2Enabled !== true) {
     return { byCountry: {}, updatedSectors: 0 };
   }
   const budgetsByCountry: Record<string, StateBudgets> = {};
@@ -317,7 +317,7 @@ export async function runStockRetailTurnFromFundedSettlement(input: {
     db: input.db,
     worldEpoch: input.worldEpoch,
     turn: input.turn,
-    rollout: input.rollout,
+    config: input.config,
     budgetsByCountry,
     wholesaleByCountry,
     inputPricesByCountry,

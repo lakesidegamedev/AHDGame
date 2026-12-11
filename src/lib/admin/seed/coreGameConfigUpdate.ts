@@ -64,8 +64,6 @@ export const STALE_PER_WORLD_GAME_CONFIG_UNSET: Readonly<Record<string, "">> = O
   producerConsumerEconomyStartTurn: "",
   // Extraction rebalance phase-in start (operator-set turn on the old world).
   producerExtractionRebalanceStartTurn: "",
-  // Stock-holding retail phase-in start (operator-set turn on the old world).
-  stockRetailStartTurn: "",
   // Permanent extraction capacity rebase completion stamp (belongs to the old world's stock).
   producerExtractionCapacityRebasedTurn: "",
   // Retired store changeover schedule; clear any value left from it.
@@ -119,7 +117,6 @@ export const TURN_ANCHORED_GAME_CONFIG_KEPT: Readonly<Record<string, string>> = 
   marketGuardGraceTurns: "admin tuning knob (a duration, not an anchor)",
   marketGovernorGlideTurns: "admin tuning knob (a duration, not an anchor)",
   householdSpendingPowerRampTurns: "admin tuning knob (a duration, not an anchor)",
-  stockRetailDurationTurns: "admin tuning knob (a duration, not an anchor)",
   producerDemandScaleRampHoldTurns: "admin tuning knob (a duration, not an anchor)",
   producerCreditRunTurns: "admin tuning knob (a duration, not an anchor)",
   producerCreditStuckTurns: "admin tuning knob (a duration, not an anchor)",
