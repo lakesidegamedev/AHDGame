@@ -15,6 +15,7 @@ export interface ProspectingSurveyRow {
   _id: string;
   initiatorType: ProspectInitiatorType;
   corporationId?: string;
+  corporationName?: string;
   countryId: string;
   stateId: string;
   resource: ExtractableResource;
