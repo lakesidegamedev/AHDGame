@@ -4,7 +4,7 @@ import { simulateBaselineInflationOutlook } from "@/lib/budget/rules/inflationOu
 import { ConsumerExpectationsOutlookPanel } from "./ConsumerExpectationsOutlookPanel";
 
 describe("ConsumerExpectationsOutlookPanel", () => {
-  it("renders expected CPI, durable demand shift, real rate, and 6-turn projection without dashes", () => {
+  it("renders expected CPI, durable demand shift, real rate, and 12-turn projection without dashes", () => {
     const outlook = simulateBaselineInflationOutlook({
       v2Inputs: {
         targetInflation: 2.0,
@@ -29,7 +29,7 @@ describe("ConsumerExpectationsOutlookPanel", () => {
       expectedInflation: -1.5,
       offTargetInflationStreak: -10,
       forwardGuidance: "neutral",
-      horizonTurns: 6,
+      horizonTurns: 12,
     });
 
     const html = renderToStaticMarkup(
@@ -40,7 +40,8 @@ describe("ConsumerExpectationsOutlookPanel", () => {
     expect(html).toContain("-1.50%");
     expect(html).toContain("-15% deferred");
     expect(html).toContain("+5.00");
-    expect(html).toContain("6-turn CPI projection");
+    expect(html).toContain("12-turn CPI projection");
+    expect(html).toContain("12-turn policy-hold projection");
     expect(html).toContain("-45%");
     expect(html).toContain("+30%");
     expect(html).not.toContain("PREVIEW");

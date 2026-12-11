@@ -16,6 +16,50 @@ export const ON_RRP_MAX_DRAIN_SHARE = 0.35;
 export const ON_RRP_TURN_ADJUSTMENT_SPEED = 0.18;
 /** Maximum single-turn shift as a share of the combined external money pool. */
 export const ON_RRP_MAX_TURN_FLOW_SHARE = 0.05;
+/** Maximum direct CPI drag (pp) when ON RRP sterilization hits the 35% cap. */
+const MAX_ON_RRP_INFLATION_PRESSURE_PP = 2.5;
+
+interface OvernightRepoMacroEffect {
+  /** Fraction of combined external broad money + ON RRP currently sterilized (0..1). */
+  sterilizedShare: number;
+  /** Direct CPI drag (pp) from active sterilization: 0 when idle, down to -2.50 pp at cap. */
+  inflationPressurePp: number;
+}
+
+/**
+ * Direct policy tightening pressure (pp) from active ON RRP sterilization.
+ * Scales linearly with sterilized share up to the 35% cap and returns smoothly
+ * to 0 as balances unwind without injecting phantom M2-growth spikes.
+ */
+export function computeOvernightRepoMacroEffect(
+  overnightRepoBalance: number | null | undefined,
+  externalBroadMoney: number | null | undefined
+): OvernightRepoMacroEffect {
+  const balance =
+    typeof overnightRepoBalance === "number" &&
+    Number.isFinite(overnightRepoBalance) &&
+    overnightRepoBalance > 0
+      ? overnightRepoBalance
+      : 0;
+  const external =
+    typeof externalBroadMoney === "number" &&
+    Number.isFinite(externalBroadMoney) &&
+    externalBroadMoney > 0
+      ? externalBroadMoney
+      : 0;
+  const combinedPool = balance + external;
+  if (balance <= 0 || combinedPool <= 0) {
+    return { sterilizedShare: 0, inflationPressurePp: 0 };
+  }
+  const sterilizedShare = balance / combinedPool;
+  const normalized = Math.min(1, sterilizedShare / ON_RRP_MAX_DRAIN_SHARE);
+  const inflationPressurePp =
+    -Math.round(normalized * MAX_ON_RRP_INFLATION_PRESSURE_PP * 100) / 100;
+  return {
+    sterilizedShare: Math.round(sterilizedShare * 10000) / 10000,
+    inflationPressurePp,
+  };
+}
 
 export interface OvernightRepoSettingsValidation {
   ok: true;

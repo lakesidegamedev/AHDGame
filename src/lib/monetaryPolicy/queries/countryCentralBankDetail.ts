@@ -495,6 +495,8 @@ export async function loadCountryCentralBankDetail(params: {
     bankReserveRequirement: policyBank.bankReserveRequirement,
     baselineReserveRequirement: defaultReserveRequirement(getEraUnitScale(gameState?.preset)),
     iorbRate: policyBank.iorbRate,
+    overnightRepoBalance: policyBank.overnightRepoBalance,
+    externalBroadMoney: policyBank.externalBroadMoney,
     primeRate: policyBank.primeRate,
     forwardGuidance: policyBank.forwardGuidance,
     credibilityMultiplier: transmissionMultiplier(breakdownCentralBankScrutiny),
@@ -591,7 +593,7 @@ export async function loadCountryCentralBankDetail(params: {
     expectedInflation: expectedInflationValue,
     offTargetInflationStreak: offTargetInflationStreakValue,
     forwardGuidance: policyBank.forwardGuidance ?? "neutral",
-    horizonTurns: 6,
+    horizonTurns: 12,
   });
 
   const nominationWindowOpen = isNominationWindowOpen(bank, currentTurn);

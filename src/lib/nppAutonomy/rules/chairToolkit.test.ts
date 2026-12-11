@@ -202,11 +202,9 @@ function simulateAutonomousStabilization(config: {
       externalBroadMoney,
     });
     onRrpBalance = repoStep.nextBalance;
-    const prevExt = externalBroadMoney;
     externalBroadMoney = Math.max(1, externalBroadMoney + repoStep.externalBroadMoneyDelta);
-    // Annualize M2 contraction from ON RRP sterilization (capped cleanly).
-    const turnM2ChangePct = ((externalBroadMoney - prevExt) / prevExt) * 48 * 100;
-    const effectiveM2Growth = Math.max(-25, Math.min(25, config.gdpGrowth + turnM2ChangePct));
+    // Unsterilized M2 growth stays invariant under ON RRP; sterilization transmits via policyPressure.
+    const effectiveM2Growth = config.gdpGrowth;
 
     const effectivePrime = computeEffectivePrimeRate(prime, rateHistory);
     if (positiveRealTurn === null && effectivePrime > expected) {
@@ -219,6 +217,8 @@ function simulateAutonomousStabilization(config: {
       bankReserveRequirement: plan.bankReserveRequirement,
       baselineReserveRequirement: 0.1,
       iorbRate: plan.iorbRate,
+      overnightRepoBalance: onRrpBalance,
+      externalBroadMoney,
       primeRate: prime,
       forwardGuidance: plan.forwardGuidance,
       credibilityMultiplier: transmissionMultiplier(scrutiny),

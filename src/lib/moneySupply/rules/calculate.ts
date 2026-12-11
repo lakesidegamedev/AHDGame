@@ -144,13 +144,32 @@ export function calculateMoneyAggregates(input: MoneySupplyComponents): MoneyAgg
 
 /**
  * Minimum observation window before annualized M2 growth is defined.
- *
- * Snapshot lookback targets `turn - 12` (a game-quarter). Annualizing a stock
- * jump over a shorter window ; e.g. a 2.4× bootstrap rebase over 2 turns ;
- * raises the ratio to the 24th power and produces 10^8-10^16 "% growth" that
- * is a first-observation artefact, not monetary expansion. Only observations with the same accounting version may form this window.
+ * Only observations with the same accounting version may form this window.
  */
 export const MIN_MONEY_GROWTH_BASE_TURNS = 12;
+
+/**
+ * Preferred half-year lookback window for annualized M2 growth so transient
+ * quarter-to-quarter swings do not amplify via a fourth-power exponent.
+ */
+export const M2_GROWTH_LOOKBACK_TURNS = 24;
+
+/**
+ * Broad money stock including temporarily sterilized ON RRP cash.
+ * Used as the base for annualized M2 growth so ON RRP drain/unwind does not
+ * register as money destruction or money printing; active sterilization acts
+ * through its dedicated policy-pressure channel instead.
+ */
+export function unsterilizedBroadMoney(m2: number, overnightRepoBalance?: number | null): number {
+  const base = Number.isFinite(m2) && m2 > 0 ? m2 : 0;
+  const repo =
+    typeof overnightRepoBalance === "number" &&
+    Number.isFinite(overnightRepoBalance) &&
+    overnightRepoBalance > 0
+      ? overnightRepoBalance
+      : 0;
+  return base + repo;
+}
 
 /**
  * Annualized M2 growth in percent, or `null` when the rate is not defined.
