@@ -49,6 +49,8 @@ interface SharesTabProps {
     name: string;
     liquidCapital: number;
     liquidCurrencyCode?: string;
+    bankCashReserves?: number;
+    bankCurrency?: string;
     isInvestmentBank?: boolean;
   } | null;
   corpId: string;

@@ -19,6 +19,8 @@ import { SharePurchaseOrdersView } from "./SharePurchaseOrdersView";
 export function renderSharePurchaseModalView(context: SharePurchaseModalViewContext): ReactNode {
   const {
     activeBudget,
+    bankCashInternal,
+    bankCurrency,
     atMarketSide,
     autoConvertEnabled,
     buyAsCorp,
@@ -301,6 +303,8 @@ export function renderSharePurchaseModalView(context: SharePurchaseModalViewCont
                 equityMarketPoolActive={corporation.equityMarketPoolActive === true}
                 personalCashAnchor={personalCashAnchor}
                 myCorpLiquidInternal={myCorpLiquidInternal}
+                bankCashInternal={bankCashInternal}
+                bankCurrency={bankCurrency}
                 myCorpLiquidCurrency={myCorpLiquidCurrency}
                 floatAvailable={floatAvailable}
                 maxBuyableShares={maxBuyableShares}
