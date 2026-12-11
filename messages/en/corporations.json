@@ -1354,7 +1354,15 @@
       "sponsorCorporation": "Corporation",
       "sponsorFederal": "Federal government",
       "sponsorState": "State government",
-      "sponsorYoursSuffix": "{label} (Yours)"
+      "sponsorYoursSuffix": "{label} (Yours)",
+      "treasuryTitle": "Geological surveys",
+      "treasuryDescription": "Fund a state survey crew from the federal treasury to search for new extraction capacity anywhere in the country.",
+      "treasuryFundButton": "Fund geological survey",
+      "treasuryScopeAria": "Filter geological surveys",
+      "treasuryFilterFederal": "Federal ({count} active)",
+      "treasuryFilterAll": "All ({count} active)",
+      "treasuryEmptyFederal": "No federal geological surveys yet.",
+      "treasuryShowAllAction": "Show all surveys ({count} active)"
     },
     "bankingHub": {
       "scopeAriaLabel": "Filter private banks by country",
