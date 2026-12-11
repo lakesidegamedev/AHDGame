@@ -175,13 +175,15 @@ export const GET = withNoStore(async function GET(_request: Request, { params }:
               myCorp.bankCharter !== undefined &&
               charterMay(myCorp.bankCharter, "proprietaryTrading")
             ) {
+              const bankCode = myCorp.bankCharter.currency;
+              const bankRate = forexEnabled && exchangeRates ? (exchangeRates[bankCode] ?? 1) : 1;
+              const bankCash = myCorp.bankCharter.cashReserves ?? 0;
               investmentBank = {
                 id: myCorp._id.toString(),
                 name: myCorp.name,
-                liquidCapital:
-                  corpFxRate > 0 ? myCorp.liquidCapital / corpFxRate : myCorp.liquidCapital,
-                liquidCapitalLocal: myCorp.liquidCapital,
-                liquidCurrencyCode: corpCode ?? null,
+                liquidCapital: bankRate > 0 ? bankCash / bankRate : bankCash,
+                liquidCapitalLocal: bankCash,
+                liquidCurrencyCode: bankCode,
                 bondUnits:
                   myCorp.bankCharter.propBook
                     ?.filter((p) => p.asset === "bond" && p.ref === bond._id.toString())
@@ -235,13 +237,15 @@ export const GET = withNoStore(async function GET(_request: Request, { params }:
               myCorp.bankCharter !== undefined &&
               charterMay(myCorp.bankCharter, "proprietaryTrading")
             ) {
+              const bankCode = myCorp.bankCharter.currency;
+              const bankRate = forexEnabled && exchangeRates ? (exchangeRates[bankCode] ?? 1) : 1;
+              const bankCash = myCorp.bankCharter.cashReserves ?? 0;
               investmentBank = {
                 id: myCorp._id.toString(),
                 name: myCorp.name,
-                liquidCapital:
-                  corpFxRate > 0 ? myCorp.liquidCapital / corpFxRate : myCorp.liquidCapital,
-                liquidCapitalLocal: myCorp.liquidCapital,
-                liquidCurrencyCode: corpCode ?? null,
+                liquidCapital: bankRate > 0 ? bankCash / bankRate : bankCash,
+                liquidCapitalLocal: bankCash,
+                liquidCurrencyCode: bankCode,
                 bondUnits:
                   myCorp.bankCharter.propBook
                     ?.filter((p) => p.asset === "bond" && p.ref === bond._id.toString())
