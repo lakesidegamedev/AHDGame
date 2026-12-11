@@ -944,6 +944,8 @@ export async function calculateCountryInflation(
     bankReserveRequirement: centralBank?.bankReserveRequirement,
     baselineReserveRequirement: defaultReserveRequirement(getEraUnitScale(gameState?.preset)),
     iorbRate: centralBank?.iorbRate,
+    overnightRepoBalance: centralBank?.overnightRepoBalance,
+    externalBroadMoney: centralBank?.externalBroadMoney,
     primeRate,
     forwardGuidance: centralBank?.forwardGuidance,
     credibilityMultiplier: transmissionMultiplier(centralBankScrutiny),

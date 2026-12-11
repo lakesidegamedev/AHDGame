@@ -82,6 +82,10 @@ const CORPORATIONS = [
   "corporations.bankingHub.noDomesticTitle",
   "corporations.bankingHub.noDomesticDescription",
   "corporations.bankingHub.showAllCountries",
+  ...Object.keys(corporationsEn.corporations.quarterlyReports).map(
+    (k) => `corporations.quarterlyReports.${k}`
+  ),
+  ...Object.keys(corporationsEn.corporations.board).map((k) => `corporations.board.${k}`),
 ];
 
 const ELECTIONS = [

@@ -67,7 +67,7 @@ function classifyOutlookRisk(
 export function simulateBaselineInflationOutlook(
   input: BaselineOutlookInput
 ): BaselineInflationOutlook {
-  const horizonTurns = Math.max(1, Math.min(24, Math.trunc(input.horizonTurns ?? 6)));
+  const horizonTurns = Math.max(1, Math.min(24, Math.trunc(input.horizonTurns ?? 12)));
   const target = input.v2Inputs.targetInflation ?? 2.0;
   const neutral = input.v2Inputs.neutralPrimeRate ?? 3.0;
   const prime = input.v2Inputs.primeRate;

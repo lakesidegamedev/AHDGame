@@ -120,7 +120,7 @@ export function ConsumerExpectationsOutlookPanel({
       title="Consumer expectations & macro outlook"
       meta={
         enabled
-          ? "Household behavioral readouts and 6-turn policy-hold projection (shown on the Inflation chart above). Essentials stay 0% deferred."
+          ? `Household behavioral readouts and ${outlook.horizonTurns}-turn policy-hold projection (shown on the Inflation chart above). Essentials stay 0% deferred.`
           : "Preview readouts based on current policy (projected path shown on the Inflation chart above). Enable Consumer Expectations in Admin to activate."
       }
       action={

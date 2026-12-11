@@ -183,4 +183,60 @@ describe("loadInflationDiagnostics", () => {
     expect(spies.macroFindOne).not.toHaveBeenCalled();
     expect(spies.statesFind).toHaveBeenCalledTimes(1);
   });
+
+  it("includes active ON RRP sterilization pressure and consumer expectations state when enabled", async () => {
+    const { db } = makeDb();
+    const centralBanksCol = db.collection("centralBanks") as unknown as {
+      find: () => { toArray: () => Promise<unknown[]> };
+    };
+    centralBanksCol.find = () => ({
+      toArray: vi.fn().mockResolvedValue([
+        {
+          _id: "US",
+          countryId: "US",
+          primeRate: 4.0,
+          chairInfamy: 40,
+          policyInflationPressure: 0.2,
+          overnightRepoBalance: 1_750_000,
+          externalBroadMoney: 8_250_000,
+          nationalSavingsBalance: 100_000,
+          interestRateHistory: [{ turn: 99, rate: 4.0 }],
+          inflationHistory: [{ turn: 99, rate: 3.1 }],
+        },
+      ]),
+    });
+    const gameConfigCol = db.collection("gameConfig") as unknown as {
+      findOne: ReturnType<typeof vi.fn>;
+    };
+    gameConfigCol.findOne.mockResolvedValue({
+      moneySupplyEnabled: true,
+      inflationRegimeV2Enabled: true,
+      consumerInflationExpectationsEnabled: true,
+    });
+    const budgetCol = db.collection("federalBudget") as unknown as {
+      find: () => { toArray: () => Promise<unknown[]> };
+    };
+    budgetCol.find = () => ({
+      toArray: vi.fn().mockResolvedValue([
+        {
+          _id: "federal",
+          gdp: 30_000_000_000_000,
+          surplus: -900_000_000_000,
+          economicFactors: {
+            inflationRate: 3.1,
+            expectedInflation: 2.5,
+            offTargetInflationStreak: 3,
+            wageGrowth: 4.5,
+          },
+        },
+      ]),
+    });
+
+    const payload = await loadInflationDiagnostics(db, 100);
+    const us = payload.rows.find((row) => row.countryId === "US")!;
+    // Base policy stance (+0.20) + 17.5% ON RRP sterilization (-1.25) = -1.05 pp.
+    expect(us.inputs.policyStancePressure).toBeCloseTo(-1.05, 2);
+    expect(us.breakdown.policy).toBeCloseTo(-1.05, 2);
+    expect(us.breakdown.expectations).toBeDefined();
+  });
 });

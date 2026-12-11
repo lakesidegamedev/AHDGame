@@ -434,6 +434,10 @@ export async function GET(_request: Request, { params }: RouteParams) {
       ceoCompensationRecommendation: ceoCompRec,
       doInsuranceCoverage: doCoverage,
       doInsuranceCost: doCost,
+      poisonPillActive: Boolean((corporation as { poisonPillActive?: boolean }).poisonPillActive),
+      goldenParachuteEnabled: Boolean(
+        (corporation as { goldenParachuteEnabled?: boolean }).goldenParachuteEnabled
+      ),
       observers,
       proposals,
       sharePriceInfluence: sharePriceInfluence * reputationSharePriceMultiplier({ reputation }),
