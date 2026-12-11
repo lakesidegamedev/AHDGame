@@ -5,7 +5,11 @@
  * orders in its producer market.
  */
 import type { CommodityType } from "@/lib/constants/commodities";
-import type { SupplyContract, WholesaleSupplier } from "@/lib/stores/rules/stock/contracts";
+import type {
+  OpenPoolPriority,
+  SupplyContract,
+  WholesaleSupplier,
+} from "@/lib/stores/rules/stock/contracts";
 import type { LogisticsMarketConfig } from "@/lib/stores/rules/stock/logistics";
 import type { RetailTransitionConfig } from "@/lib/stores/rules/stock/transition";
 import type { RestockOrder } from "@/lib/stores/rules/stock/turn";
@@ -70,6 +74,13 @@ export interface ScenarioSpec {
   logistics?: { initialCapacity: number; config: LogisticsMarketConfig };
   /** Optional 48-96 turn phase-in from legacy pass-through retail to stocked shelves. */
   transition?: RetailTransitionConfig;
+  /** How direct and retail orders share open-pool supply during shortages (default: "pro_rata"). */
+  openPoolPriority?: OpenPoolPriority;
+  /** Optional owner financing constraint (opening cash + credit line per ownerId). When omitted, financing is unconstrained and peak cash shortfall is still reported. */
+  financing?: {
+    openingCashByOwner?: Readonly<Record<string, number>>;
+    creditLimitByOwner?: Readonly<Record<string, number>>;
+  };
   stores: StoreSpec[];
   params?: Partial<RetailParams>;
   /** What the viewer opens on. */
@@ -184,8 +195,8 @@ export interface WholesaleFill {
 
 /**
  * Captive deliveries come out of the country's supply first, then what is left
- * is split pro rata over direct household orders and every restock order bid
- * at or above the price.
+ * is split across direct household orders and restock orders bid at or above
+ * the price according to `openPoolPriority` (default: "pro_rata").
  */
 export function clearWholesale(input: {
   good: StoreGood;
@@ -195,10 +206,19 @@ export function clearWholesale(input: {
   orders: readonly RestockOrder[];
   captive: Map<string, number>;
   blocked: (storeId: string) => boolean;
-}): { fills: WholesaleFill[]; directFill: Record<string, number>; marketFill: number } {
+  openPoolPriority?: OpenPoolPriority;
+}): {
+  fills: WholesaleFill[];
+  directFill: Record<string, number>;
+  directFillRate: number;
+  retailFillRate: number;
+  marketFill: number;
+} {
+  const priority: OpenPoolPriority = input.openPoolPriority ?? "pro_rata";
   const fills: WholesaleFill[] = [];
   const open: { order: RestockOrder; units: number }[] = [];
   let supplyLeft = Math.max(0, input.supplyUnits);
+  let captiveFilled = 0;
   for (const order of input.orders) {
     if (order.good !== input.good || input.blocked(order.storeId)) continue;
     const own = input.captive.get(order.ownerId) ?? 0;
@@ -206,6 +226,7 @@ export function clearWholesale(input: {
     if (fromOwn > 0) {
       input.captive.set(order.ownerId, own - fromOwn);
       supplyLeft -= fromOwn;
+      captiveFilled += fromOwn;
       fills.push({
         storeId: order.storeId,
         good: input.good,
@@ -217,18 +238,54 @@ export function clearWholesale(input: {
     const rest = order.units - fromOwn;
     if (rest > 0 && order.bidCeiling >= input.price) open.push({ order, units: rest });
   }
-  const directTotal = Object.values(input.directUnits).reduce((n, u) => n + u, 0);
-  const demand = directTotal + open.reduce((n, o) => n + o.units, 0);
-  const marketFill = demand > 0 ? Math.min(1, supplyLeft / demand) : 1;
-  for (const o of open)
+  const directTotal = Object.values(input.directUnits).reduce((n, u) => n + Math.max(0, u), 0);
+  const openRetailTotal = open.reduce((n, o) => n + o.units, 0);
+  let directShareFill = 1;
+  let openRetailShareFill = 1;
+  if (priority === "direct_first") {
+    const directFilled = Math.min(supplyLeft, directTotal);
+    directShareFill = directTotal > 0 ? directFilled / directTotal : 1;
+    supplyLeft -= directFilled;
+    const retailFilled = Math.min(supplyLeft, openRetailTotal);
+    openRetailShareFill = openRetailTotal > 0 ? retailFilled / openRetailTotal : 1;
+  } else if (priority === "retail_first") {
+    const retailFilled = Math.min(supplyLeft, openRetailTotal);
+    openRetailShareFill = openRetailTotal > 0 ? retailFilled / openRetailTotal : 1;
+    supplyLeft -= retailFilled;
+    const directFilled = Math.min(supplyLeft, directTotal);
+    directShareFill = directTotal > 0 ? directFilled / directTotal : 1;
+  } else {
+    const demand = directTotal + openRetailTotal;
+    const ratio = demand > 0 ? Math.min(1, supplyLeft / demand) : 1;
+    directShareFill = ratio;
+    openRetailShareFill = ratio;
+  }
+
+  let openFilled = 0;
+  for (const o of open) {
+    const got = o.units * openRetailShareFill;
+    openFilled += got;
     fills.push({
       storeId: o.order.storeId,
       good: input.good,
-      units: o.units * marketFill,
+      units: got,
       unitCost: input.price,
       captive: false,
     });
+  }
   const directFill: Record<string, number> = {};
-  for (const key of Object.keys(input.directUnits)) directFill[key] = marketFill;
-  return { fills, directFill, marketFill };
+  for (const key of Object.keys(input.directUnits)) directFill[key] = directShareFill;
+  const totalRetailWanted = input.orders
+    .filter((o) => o.good === input.good && !input.blocked(o.storeId))
+    .reduce((n, o) => n + o.units, 0);
+  const totalRetailFilled = captiveFilled + openFilled;
+  const directFillRate = directTotal > 0 ? directShareFill : 1;
+  const retailFillRate =
+    totalRetailWanted > 0 ? Math.min(1, totalRetailFilled / totalRetailWanted) : 1;
+  const totalDemand = directTotal + totalRetailWanted;
+  const marketFill =
+    totalDemand > 0
+      ? Math.min(1, (directTotal * directShareFill + totalRetailFilled) / totalDemand)
+      : 1;
+  return { fills, directFill, directFillRate, retailFillRate, marketFill };
 }

@@ -255,9 +255,9 @@ export const SCENARIOS: Record<string, () => ScenarioSpec> = {
   phase_in: () =>
     baseScenario({
       id: "phase_in",
-      title: "72-turn phase-in (live cutover)",
+      title: "72-turn phase-in (unconstrained financing)",
       description:
-        "Starts on legacy 40% pass-through retail with empty shelves and two overbuilt incumbents. Over 72 turns (starting turn 4), legacy cash funds shelf build-up and idle fixed costs ramp in after a 25% grace window. Titan adapts by mothballing and cutting markup; DinoMart refuses to adapt and bleeds fixed costs.",
+        "Unconstrained financing scenario: starts on legacy 40% pass-through retail with empty shelves and two overbuilt incumbents. Over 72 turns (starting turn 4), stocked shelves ramp in and idle fixed costs ramp in after a 25% grace window (peak working-capital draw is tracked per owner). Titan adapts by mothballing and cutting markup; DinoMart refuses to adapt and bleeds fixed costs.",
       turns: 96,
       transition: {
         startTurn: 4,

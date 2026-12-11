@@ -5,8 +5,9 @@
  * first quarter so overbuilt corporations can mothball, and lets legacy cash
  * flow fund initial shelf restocking without minting money or goods.
  */
+import type { CommodityType } from "@/lib/constants/commodities";
 import { allocateByWeight, storeCoverage, wholesaleBudget } from "../storeRules";
-import { strategyRules } from "./strategies";
+import { storeInputAvailability, strategyRules } from "./strategies";
 import {
   STORE_GOODS,
   type GoodMap,
@@ -169,8 +170,10 @@ export interface LegacySliceResult {
 }
 
 /**
- * Settles the retiring pass-through slice using capacity-weighted coverage in
- * each store's home state, matching the incumbent retail model.
+ * Settles the retiring pass-through slice using input-adjusted physical
+ * throughput in each store's home state, converting legacy budgets into
+ * physical wholesale units so combined legacy + stocked volume stays within
+ * each store's physical throughput limit at any wholesale price.
  */
 export function settleLegacyPassThroughSlice(input: {
   stores: readonly StockedStore[];
@@ -178,12 +181,16 @@ export function settleLegacyPassThroughSlice(input: {
   legacyBudgets: StateBudgets;
   wholesale: Readonly<Record<StoreGood, number>>;
   legacyMarkup: number;
+  inputAvailability?: Readonly<Partial<Record<CommodityType, number>>>;
 }): LegacySliceResult {
+  const availability = input.inputAvailability ?? {};
   const storesByState = new Map<string, { id: string; weight: number; throughput: number }[]>();
   const throughputByStore = new Map<string, number>();
   for (const s of input.stores) {
     const rules = strategyRules(s.strategyId);
-    const weight = Math.max(0, s.capacityUnits) * rules.throughputPerUnit;
+    const effectiveThroughput =
+      rules.throughputPerUnit * storeInputAvailability(rules, availability);
+    const weight = Math.max(0, s.capacityUnits) * effectiveThroughput;
     throughputByStore.set(s.id, rules.throughputPerUnit);
     if (!(weight > 0)) continue;
     const list = storesByState.get(s.homeStateId) ?? [];
@@ -196,12 +203,13 @@ export function settleLegacyPassThroughSlice(input: {
   const unitsByStore: Record<string, number> = {};
   for (const stateId of [...input.stateIds].sort()) {
     const local = storesByState.get(stateId) ?? [];
-    const stateCap = local.reduce((n, x) => n + x.weight, 0);
-    const totalLegacyBudget = STORE_GOODS.reduce(
-      (n, g) => n + Math.max(0, input.legacyBudgets[stateId]?.[g] ?? 0),
-      0
-    );
-    const cov = storeCoverage(stateCap, totalLegacyBudget);
+    const stateCapUnits = local.reduce((n, x) => n + x.weight, 0);
+    const totalLegacyUnitsWanted = STORE_GOODS.reduce((n, g) => {
+      const b = Math.max(0, input.legacyBudgets[stateId]?.[g] ?? 0);
+      const price = Math.max(1e-9, input.wholesale[g]);
+      return n + wholesaleBudget(b, input.legacyMarkup) / price;
+    }, 0);
+    const cov = storeCoverage(stateCapUnits, totalLegacyUnitsWanted);
     for (const good of STORE_GOODS) {
       const budget = Math.max(0, input.legacyBudgets[stateId]?.[good] ?? 0);
       const viaStore = budget * cov;

@@ -31,6 +31,10 @@ export function householdChannelLedger(input: {
   storeUnits: Readonly<Record<string, number>>;
   /** Share of each direct or legacy order the market filled, per `stateId|good`; 1 when absent. */
   directFill: Readonly<Record<string, number>>;
+  /** Optional actual cash debited per `stateId|good` from multi-ask supplier clearing. */
+  directCashSpent?: Readonly<Record<string, number>>;
+  /** Optional actual physical units received per `stateId|good` from multi-ask supplier clearing. */
+  directUnitsBought?: Readonly<Record<string, number>>;
   wholesale: Readonly<Record<StoreGood, number>>;
   /** Optional retiring legacy pass-through rows during a phase-in. */
   legacy?: readonly LegacyChannelSlice[];
@@ -39,15 +43,39 @@ export function householdChannelLedger(input: {
   for (const l of input.legacy ?? []) legacyByKey.set(`${l.stateId}|${l.good}`, l);
   return input.channels.map((c) => {
     const key = `${c.stateId}|${c.good}`;
-    const fill = Math.min(1, Math.max(0, input.directFill[key] ?? 1));
     const price = input.wholesale[c.good];
     const leg = legacyByKey.get(key);
+    const totalWholesaleWanted =
+      c.directSpendWanted + (leg ? leg.storeWholesaleWanted + leg.directSpendWanted : 0);
+    const hasExplicitCash = input.directCashSpent != null && key in input.directCashSpent;
+    const cashSpentTotal = hasExplicitCash
+      ? Math.min(totalWholesaleWanted, Math.max(0, input.directCashSpent![key] ?? 0))
+      : totalWholesaleWanted * Math.min(1, Math.max(0, input.directFill[key] ?? 1));
+    const fill =
+      totalWholesaleWanted > 0
+        ? Math.min(1, Math.max(0, cashSpentTotal / totalWholesaleWanted))
+        : Math.min(1, Math.max(0, input.directFill[key] ?? 1));
+
     const stockedDirect = c.directSpendWanted * fill;
-    const legacyStoreWanted = leg ? leg.storeWholesaleWanted + leg.storeMarkupWanted : 0;
-    const legacyStoreSpend = legacyStoreWanted * fill;
+    const legacyWholesaleSpent = leg ? leg.storeWholesaleWanted * fill : 0;
+    const legacyMarkupPaid = leg ? leg.storeMarkupWanted * fill : 0;
+    const legacyStoreSpend = legacyWholesaleSpent + legacyMarkupPaid;
     const legacyDirect = leg ? leg.directSpendWanted * fill : 0;
     const legacyShortage = (leg?.budget ?? 0) - legacyStoreSpend - legacyDirect;
     const directSpend = stockedDirect + legacyDirect;
+
+    const hasExplicitUnits = input.directUnitsBought != null && key in input.directUnitsBought;
+    const totalBoughtUnits = hasExplicitUnits
+      ? Math.max(0, input.directUnitsBought![key] ?? 0)
+      : price > 0
+        ? (directSpend + legacyWholesaleSpent) / price
+        : 0;
+    const totalWholesaleSpent = directSpend + legacyWholesaleSpent;
+    const legacyShareOfWholesale =
+      totalWholesaleSpent > 0 ? legacyWholesaleSpent / totalWholesaleSpent : 0;
+    const legacyStoreUnits = totalBoughtUnits * legacyShareOfWholesale;
+    const directUnits = totalBoughtUnits - legacyStoreUnits;
+
     return {
       stateId: c.stateId,
       good: c.good,
@@ -58,8 +86,8 @@ export function householdChannelLedger(input: {
       frictionKept: c.frictionKept,
       shortageKept: c.directSpendWanted - stockedDirect + legacyShortage,
       storeUnits: input.storeUnits[key] ?? 0,
-      legacyStoreUnits: leg && price > 0 ? (leg.storeWholesaleWanted * fill) / price : 0,
-      directUnits: price > 0 ? directSpend / price : 0,
+      legacyStoreUnits,
+      directUnits,
     };
   });
 }

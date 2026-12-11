@@ -253,6 +253,7 @@ export function applyStockRetailTurn(input: {
           legacyBudgets,
           wholesale: input.wholesale,
           legacyMarkup: phase.legacyMarkup,
+          inputAvailability: input.inputAvailability,
         })
       : null;
   const restockFloors =
@@ -288,26 +289,23 @@ export function applyStockRetailTurn(input: {
 
   const fills: { storeId: string; good: StoreGood; units: number; unitCost: number }[] = [];
   const directFill: Record<string, number> = {};
-  const legacyFillByGood: Record<StoreGood, number> = {
-    food: 1,
-    consumer_goods: 1,
-    electronics: 1,
-  };
+  const directCashSpent: Record<string, number> = {};
+  const directUnitsBought: Record<string, number> = {};
   const supplierOutcomes: SupplierTurnOutcome[] = [];
 
   for (const good of STORE_GOODS) {
     const price = Math.max(1e-9, input.wholesale[good]);
-    const directUnits: Record<string, number> = {};
+    const directSpendWanted: Record<string, number> = {};
     for (const c of shelfTurn.channels) {
       if (c.good !== good) continue;
-      directUnits[`${c.stateId}|${good}`] = c.directSpendWanted / price;
+      directSpendWanted[`${c.stateId}|${good}`] = c.directSpendWanted;
     }
     if (legacySlice) {
       for (const lc of legacySlice.channels) {
         if (lc.good !== good) continue;
         const key = `${lc.stateId}|${good}`;
-        directUnits[key] =
-          (directUnits[key] ?? 0) + (lc.storeWholesaleWanted + lc.directSpendWanted) / price;
+        directSpendWanted[key] =
+          (directSpendWanted[key] ?? 0) + lc.storeWholesaleWanted + lc.directSpendWanted;
       }
     }
     const cleared = clearWholesaleWithSuppliers({
@@ -315,30 +313,41 @@ export function applyStockRetailTurn(input: {
       marketPrice: price,
       suppliers: input.suppliers,
       contracts: input.contracts,
-      directUnits,
+      directSpendWanted,
       orders: shelfTurn.orders,
     });
     for (const f of cleared.fills)
       fills.push({ storeId: f.storeId, good: f.good, units: f.units, unitCost: f.unitCost });
     for (const [k, v] of Object.entries(cleared.directFill)) directFill[k] = v;
-    legacyFillByGood[good] = cleared.marketFill;
+    for (const [k, v] of Object.entries(cleared.directCashSpent)) directCashSpent[k] = v;
+    for (const [k, v] of Object.entries(cleared.directUnitsBought)) directUnitsBought[k] = v;
     supplierOutcomes.push(...cleared.suppliers);
   }
 
-  const settledLegacyMarkup: Record<string, number> | undefined = legacySlice
+  const settledLegacy = legacySlice
     ? (() => {
-        const out: Record<string, number> = {};
+        const markupByStore: Record<string, number> = {};
+        const unitsByStore: Record<string, number> = {};
         for (const lc of legacySlice.channels) {
-          const fill = legacyFillByGood[lc.good];
+          const key = `${lc.stateId}|${lc.good}`;
+          const fill = directFill[key] ?? 1;
           for (const [id, m] of Object.entries(lc.markupByStore)) {
-            out[id] = (out[id] ?? 0) + m * fill;
+            markupByStore[id] = (markupByStore[id] ?? 0) + m * fill;
+          }
+          for (const [id, u] of Object.entries(lc.unitsByStore)) {
+            unitsByStore[id] = (unitsByStore[id] ?? 0) + u * fill;
           }
         }
-        return out;
+        return {
+          markupByStore,
+          unitsByStore,
+          inputPrices: input.inputPrices,
+          idleFixedCostShare: phase.idleFixedCostShare,
+        };
       })()
     : undefined;
 
-  const closed = receiveRestock(shelfTurn, fills, settledLegacyMarkup);
+  const closed = receiveRestock(shelfTurn, fills, settledLegacy);
   const storeUnitsByKey: Record<string, number> = {};
   for (const s of shelfTurn.sales) {
     const k = `${s.stateId}|${s.good}`;
@@ -348,13 +357,15 @@ export function applyStockRetailTurn(input: {
     channels: shelfTurn.channels,
     storeUnits: storeUnitsByKey,
     directFill,
+    directCashSpent,
+    directUnitsBought,
     wholesale: input.wholesale,
     legacy: legacySlice?.channels,
   });
 
-  const freightSummary = summarizeRetailFreight(shelfTurn.freightDemand);
+  const freightSummary = summarizeRetailFreight(closed.freightDemand);
   const freightUnitsByState: Record<string, { localUnits: number; interstateUnits: number }> = {};
-  for (const f of shelfTurn.freightDemand) {
+  for (const f of closed.freightDemand) {
     const cur = freightUnitsByState[f.homeStateId] ?? { localUnits: 0, interstateUnits: 0 };
     cur.localUnits += f.localUnits;
     cur.interstateUnits += f.interstateUnits;

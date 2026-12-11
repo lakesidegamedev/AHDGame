@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { channelRowReconciles, householdChannelLedger } from "./channelLedger";
 import {
   clearWholesaleWithSuppliers,
   contractVolumeCap,
@@ -175,6 +176,128 @@ describe("clearWholesaleWithSuppliers", () => {
     expect(aldiFills.every((f) => Math.abs(f.unitCost - 0.92) < 1e-6)).toBe(true);
     expect(res.fills.find((f) => f.storeId === "boutique_wy")?.channel).toBe("open_pool");
   });
+
+  it("reconciles buyer cash and supplier revenue when supplier asks differ from wholesale reference price", () => {
+    const wholesale = { food: 1, consumer_goods: 1, electronics: 1 };
+    const channelRow = {
+      stateId: "a",
+      good: "food" as const,
+      budget: 100,
+      storeSpend: 0,
+      directBudget: 100,
+      directSpendWanted: 60,
+      frictionKept: 40,
+    };
+
+    // Ask above wholesale reference (2.0 vs 1.0): household spends 60, gets 30 units, supplier books 60.
+    const highAsk = clearWholesaleWithSuppliers({
+      good: "food",
+      marketPrice: 1,
+      suppliers: [supplier({ id: "dear", good: "food", outputUnits: 100, askPrice: 2 })],
+      contracts: [],
+      directSpendWanted: { "a|food": 60 },
+      orders: [],
+    });
+    expect(highAsk.directCashSpent["a|food"]).toBeCloseTo(60);
+    expect(highAsk.directUnitsBought["a|food"]).toBeCloseTo(30);
+    expect(highAsk.suppliers[0].revenue).toBeCloseTo(60);
+    const highLedger = householdChannelLedger({
+      channels: [channelRow],
+      storeUnits: {},
+      directFill: highAsk.directFill,
+      directCashSpent: highAsk.directCashSpent,
+      directUnitsBought: highAsk.directUnitsBought,
+      wholesale,
+    })[0];
+    expect(channelRowReconciles(highLedger)).toBe(true);
+    expect(highLedger.directSpend).toBeCloseTo(60);
+    expect(highLedger.frictionKept).toBeCloseTo(40);
+    expect(highLedger.shortageKept).toBeCloseTo(0);
+    expect(highLedger.directUnits).toBeCloseTo(30);
+
+    // Ask below wholesale reference (0.5 vs 1.0): household spends 60, gets 120 units, supplier books 60.
+    const lowAsk = clearWholesaleWithSuppliers({
+      good: "food",
+      marketPrice: 1,
+      suppliers: [supplier({ id: "cheap", good: "food", outputUnits: 200, askPrice: 0.5 })],
+      contracts: [],
+      directSpendWanted: { "a|food": 60 },
+      orders: [],
+    });
+    expect(lowAsk.directCashSpent["a|food"]).toBeCloseTo(60);
+    expect(lowAsk.directUnitsBought["a|food"]).toBeCloseTo(120);
+    expect(lowAsk.suppliers[0].revenue).toBeCloseTo(60);
+    const lowLedger = householdChannelLedger({
+      channels: [channelRow],
+      storeUnits: {},
+      directFill: lowAsk.directFill,
+      directCashSpent: lowAsk.directCashSpent,
+      directUnitsBought: lowAsk.directUnitsBought,
+      wholesale,
+    })[0];
+    expect(channelRowReconciles(lowLedger)).toBe(true);
+    expect(lowLedger.directSpend).toBeCloseTo(60);
+    expect(lowLedger.directUnits).toBeCloseTo(120);
+
+    // Multi-tier asks: $20 clears 40 units at 0.5, remaining $40 clears 20 units at 2.0 (total $60, 60 units).
+    const tiered = clearWholesaleWithSuppliers({
+      good: "food",
+      marketPrice: 1,
+      suppliers: [
+        supplier({ id: "tier1", good: "food", outputUnits: 40, askPrice: 0.5 }),
+        supplier({ id: "tier2", good: "food", outputUnits: 100, askPrice: 2 }),
+      ],
+      contracts: [],
+      directSpendWanted: { "a|food": 60 },
+      orders: [],
+    });
+    expect(tiered.directCashSpent["a|food"]).toBeCloseTo(60);
+    expect(tiered.directUnitsBought["a|food"]).toBeCloseTo(60);
+    expect(tiered.suppliers.reduce((n, s) => n + s.revenue, 0)).toBeCloseTo(60);
+  });
+
+  it("splits shortages pro rata between direct and retail by default, and honors explicit priority modes", () => {
+    const orders = [
+      { storeId: "s1", ownerId: "o1", good: "food" as const, units: 100, bidCeiling: 1.5 },
+    ];
+    const namedProRata = clearWholesaleWithSuppliers({
+      good: "food",
+      marketPrice: 1,
+      suppliers: [supplier({ id: "farm", good: "food", outputUnits: 100, askPrice: 1 })],
+      contracts: [],
+      directSpendWanted: { "a|food": 100 },
+      orders,
+    });
+    expect(namedProRata.directFillRate).toBeCloseTo(0.5);
+    expect(namedProRata.retailFillRate).toBeCloseTo(0.5);
+    expect(namedProRata.marketFill).toBeCloseTo(0.5);
+    expect(namedProRata.directUnitsBought["a|food"]).toBeCloseTo(50);
+    expect(namedProRata.fills[0].units).toBeCloseTo(50);
+
+    const directFirst = clearWholesaleWithSuppliers({
+      good: "food",
+      marketPrice: 1,
+      suppliers: [supplier({ id: "farm", good: "food", outputUnits: 100, askPrice: 1 })],
+      contracts: [],
+      directSpendWanted: { "a|food": 100 },
+      orders,
+      openPoolPriority: "direct_first",
+    });
+    expect(directFirst.directFillRate).toBeCloseTo(1);
+    expect(directFirst.retailFillRate).toBeCloseTo(0);
+
+    const retailFirst = clearWholesaleWithSuppliers({
+      good: "food",
+      marketPrice: 1,
+      suppliers: [supplier({ id: "farm", good: "food", outputUnits: 100, askPrice: 1 })],
+      contracts: [],
+      directSpendWanted: { "a|food": 100 },
+      orders,
+      openPoolPriority: "retail_first",
+    });
+    expect(retailFirst.directFillRate).toBeCloseTo(0);
+    expect(retailFirst.retailFillRate).toBeCloseTo(1);
+  });
 });
 
 describe("evaluateNppContractOffer", () => {
@@ -210,5 +333,45 @@ describe("evaluateNppContractOffer", () => {
     });
     expect(rejectSteep.accepted).toBe(false);
     expect(rejectSteep.suggestedPriceOffset).toBeCloseTo(-0.1);
+  });
+
+  it("evaluates buyer offers on buyer profit and supply reliability rather than seller sell-through", () => {
+    // At market price with 0 profit delta and full open-pool fill, buyer rejects even if seller sell-through rises.
+    const buyerNoBenefit = evaluateNppContractOffer({
+      role: "buyer",
+      beforeProfit: 250,
+      afterProfit: 250,
+      beforeSellThrough: 0.86,
+      afterSellThrough: 0.92,
+      beforeFillRate: 1,
+      afterFillRate: 1,
+      priceOffset: 0,
+    });
+    expect(buyerNoBenefit.accepted).toBe(false);
+    expect(buyerNoBenefit.reason.toLowerCase()).not.toContain("sell-through");
+
+    // When a market-price contract resolves a buyer restock shortage, buyer accepts with a reliability reason.
+    const buyerShortageRelief = evaluateNppContractOffer({
+      role: "buyer",
+      beforeProfit: 250,
+      afterProfit: 250,
+      beforeFillRate: 0.7,
+      afterFillRate: 1,
+      priceOffset: 0,
+    });
+    expect(buyerShortageRelief.accepted).toBe(true);
+    expect(buyerShortageRelief.reason.toLowerCase()).toContain("reliability");
+
+    // A supplier with zero profit delta still accepts when the contract materially lifts supplier sell-through.
+    const supplierSellThrough = evaluateNppContractOffer({
+      role: "supplier",
+      beforeProfit: 100,
+      afterProfit: 100,
+      beforeSellThrough: 0.7,
+      afterSellThrough: 0.95,
+      priceOffset: -0.03,
+    });
+    expect(supplierSellThrough.accepted).toBe(true);
+    expect(supplierSellThrough.reason.toLowerCase()).toContain("sell-through");
   });
 });

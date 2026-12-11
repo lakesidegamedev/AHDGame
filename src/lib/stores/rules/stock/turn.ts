@@ -9,8 +9,10 @@ import { assortmentProfile } from "./assortment";
 import { chainScaleEffect } from "./chainScale";
 import {
   allocateShelfSales,
+  directChoiceWeight,
   goodwillAfter,
   smoothTowards,
+  storeChoiceWeight,
   tripAppeal,
   type ShelfChannel,
   type ShelfOffer,
@@ -164,22 +166,34 @@ export function runShelfTurn(input: RetailTurnInput): RetailTurnResult {
     electronics: {},
   };
   const tripNowById = new Map<string, number>();
-  /** Throughput per store per good, and whether stock rather than throughput is the limit. */
+  /** Throughput per store per good (total for planning, net of legacy for this turn's shelf cap). */
   const sellable = new Map<string, GoodMap<number>>();
   const stockBound = new Map<string, GoodMap<boolean>>();
+  /** Non-promotional regular price and baseline appeal for empty-shelf restock recovery. */
+  const regularPriceByStore = new Map<string, GoodMap<number>>();
+  const baselineTripById = new Map<string, number>();
 
   for (const store of stores) {
     const rules = strategyRules(store.strategyId);
     const chain = chainScaleEffect(statesByOwner.get(store.ownerId)?.size ?? 1);
-    const throughput =
+    const totalThroughput =
       Math.max(0, store.capacityUnits) *
       rules.throughputPerUnit *
       storeInputAvailability(rules, input.inputAvailability);
+    // Reserve a single input-adjusted physical throughput limit across legacy + stocked channels.
+    const legacyReserved = Math.min(
+      totalThroughput,
+      Math.max(0, input.transition?.legacyUnitsByStore?.[store.id] ?? 0)
+    );
+    const shelfThroughput = Math.max(0, totalThroughput - legacyReserved);
     const shares = throughputShares(store);
     const priceOf: GoodMap<number> = {};
-    const priceOverWholesale: GoodMap<number> = {};
+    const regularPriceOf: GoodMap<number> = {};
+    const sellableHeadlineOverWholesale: GoodMap<number> = {};
+    const regularOverWholesale: GoodMap<number> = {};
     const sellableRate: GoodMap<number> = {};
     const boundByStock: GoodMap<boolean> = {};
+    const sellableGoods: StoreGood[] = [];
     for (const good of store.range) {
       const wholesale = input.wholesale[good];
       const { price, headline } = shelfPrice({
@@ -190,8 +204,17 @@ export function runShelfTurn(input: RetailTurnInput): RetailTurnResult {
         targetCoverTurns: targetCoverForGood(store, good),
         expectedSales: store.expectedSales[good] ?? 0,
       });
+      const regularPrice = shelfPrice({
+        line: store.shelves[good],
+        wholesale,
+        pricing: { ...store.pricing, lossLeader: undefined },
+        good,
+        targetCoverTurns: targetCoverForGood(store, good),
+        expectedSales: store.expectedSales[good] ?? 0,
+      }).price;
       priceOf[good] = price;
-      priceOverWholesale[good] = headline / wholesale;
+      regularPriceOf[good] = regularPrice;
+      regularOverWholesale[good] = regularPrice / wholesale;
       prices.push({
         storeId: store.id,
         good,
@@ -200,26 +223,45 @@ export function runShelfTurn(input: RetailTurnInput): RetailTurnResult {
         markup: averageMarkup(store.pricing, good),
       });
       const held = store.shelves[good]?.units ?? 0;
-      const rate = throughput * (shares[good] ?? 0);
-      sellableRate[good] = rate;
-      boundByStock[good] = held < rate;
-      available[good][store.id] = Math.min(held, rate);
+      const shelfRate = shelfThroughput * (shares[good] ?? 0);
+      const planningRate = totalThroughput * (shares[good] ?? 0);
+      sellableRate[good] = planningRate;
+      boundByStock[good] = held < shelfRate;
+      const avail = Math.min(held, shelfRate);
+      available[good][store.id] = avail;
+      if (avail > 1e-9) {
+        sellableGoods.push(good);
+        sellableHeadlineOverWholesale[good] = headline / wholesale;
+      }
     }
     sellable.set(store.id, sellableRate);
     stockBound.set(store.id, boundByStock);
-    const tripNow = tripAppeal({
+    regularPriceByStore.set(store.id, regularPriceOf);
+    // Promotional traffic only counts goods actually sellable this turn (empty promos attract zero traffic).
+    const tripNow =
+      sellableGoods.length > 0
+        ? tripAppeal({
+            stocked: sellableGoods,
+            priceOverWholesale: sellableHeadlineOverWholesale,
+            priceElasticity: params.tripPriceElasticity,
+          })
+        : 0;
+    const baselineTrip = tripAppeal({
       stocked: store.range,
-      priceOverWholesale,
+      priceOverWholesale: regularOverWholesale,
       priceElasticity: params.tripPriceElasticity,
     });
     tripNowById.set(store.id, tripNow);
+    baselineTripById.set(store.id, baselineTrip);
     const assortment = assortmentProfile(store.range.length);
     for (const stateId of reachableStates(store, rules, input.stateIds)) {
       const memory = store.memory[stateId];
-      const perceived = params.loyalty && memory ? memory.tripAppeal : tripNow;
+      const perceived =
+        sellableGoods.length === 0 ? 0 : params.loyalty && memory ? memory.tripAppeal : tripNow;
       const tripFactor = perceived > 0 ? perceived ** params.tripWeight : 0;
       const outside = stateId !== store.homeStateId;
       for (const good of store.range) {
+        if (!((available[good][store.id] ?? 0) > 1e-9)) continue;
         const goodwill = params.loyalty ? (memory?.goodwill[good] ?? 1) : 1;
         const service =
           rules.service[good] *
@@ -241,6 +283,7 @@ export function runShelfTurn(input: RetailTurnInput): RetailTurnResult {
 
   const sales: ShelfSale[] = [];
   const channels: RetailChannelRow[] = [];
+  const unmetWantedByStoreStateGood = new Map<string, number>();
   for (const good of STORE_GOODS) {
     const budgets: Record<string, number> = {};
     for (const stateId of input.stateIds) budgets[stateId] = input.budgets[stateId]?.[good] ?? 0;
@@ -261,6 +304,65 @@ export function runShelfTurn(input: RetailTurnInput): RetailTurnResult {
         directSpendWanted: c.directBudget * (1 - friction),
         frictionKept: c.directBudget * friction,
       });
+
+    // Measure non-promotional unmet demand for out-of-stock carried goods so empty stores can recover.
+    const directW = directChoiceWeight(friction, params.choiceElasticity);
+    const activeWeightByState = new Map<string, number>();
+    for (const o of offers) {
+      if (o.good !== good) continue;
+      const w = storeChoiceWeight(
+        o.appeal,
+        o.price,
+        input.wholesale[good],
+        o.priceElasticity ?? params.choiceElasticity
+      );
+      if (w > 0) activeWeightByState.set(o.stateId, (activeWeightByState.get(o.stateId) ?? 0) + w);
+    }
+    for (const stateId of input.stateIds) {
+      const budget = Math.max(0, budgets[stateId] ?? 0);
+      if (!(budget > 0)) continue;
+      const recoveryCandidates: { storeId: string; weight: number; price: number }[] = [];
+      for (const store of stores) {
+        if (!store.range.includes(good)) continue;
+        if ((available[good][store.id] ?? 0) > 1e-9) continue;
+        const rules = strategyRules(store.strategyId);
+        if (rules.reach !== "country" && store.homeStateId !== stateId) continue;
+        const regPrice = regularPriceByStore.get(store.id)?.[good] ?? 0;
+        const baseTrip = baselineTripById.get(store.id) ?? 0;
+        if (!(regPrice > 0) || !(baseTrip > 0)) continue;
+        const chain = chainScaleEffect(statesByOwner.get(store.ownerId)?.size ?? 1);
+        const assortment = assortmentProfile(store.range.length);
+        const memory = store.memory[stateId];
+        const goodwill = params.loyalty ? (memory?.goodwill[good] ?? 1) : 1;
+        const outside = stateId !== store.homeStateId;
+        const service =
+          rules.service[good] *
+          assortment.serviceMultiplier *
+          chain.brandServiceMultiplier *
+          (outside ? rules.outsideStateService : 1) *
+          (store.serviceBonus ?? 1);
+        const appeal = service * goodwill * baseTrip ** params.tripWeight;
+        const w = storeChoiceWeight(
+          appeal,
+          regPrice,
+          input.wholesale[good],
+          params.choiceElasticity * assortment.elasticityMultiplier
+        );
+        if (w > 0) recoveryCandidates.push({ storeId: store.id, weight: w, price: regPrice });
+      }
+      if (recoveryCandidates.length === 0) continue;
+      const denom =
+        directW +
+        (activeWeightByState.get(stateId) ?? 0) +
+        recoveryCandidates.reduce((n, c) => n + c.weight, 0);
+      if (!(denom > 0)) continue;
+      for (const cand of recoveryCandidates) {
+        const wanted = (budget * (cand.weight / denom)) / cand.price;
+        if (wanted > 0) {
+          unmetWantedByStoreStateGood.set(`${cand.storeId}|${stateId}|${good}`, wanted);
+        }
+      }
+    }
   }
 
   const salesByStore = new Map<string, ShelfSale[]>();
@@ -299,7 +401,9 @@ export function runShelfTurn(input: RetailTurnInput): RetailTurnResult {
     }
     const assortment = assortmentProfile(store.range.length);
     let writeOff = 0;
-    for (const good of store.range) {
+    // Spoil every held shelf line (including discontinued goods still occupying space).
+    for (const good of STORE_GOODS) {
+      if (!((shelves[good]?.units ?? 0) > 0)) continue;
       const spoiled = spoil(
         shelves[good],
         RETAIL_SPOILAGE_PER_TURN[good] * rules.spoilageMultiplier * assortment.spoilageMultiplier
@@ -311,21 +415,31 @@ export function runShelfTurn(input: RetailTurnInput): RetailTurnResult {
 
     const memory: Record<string, StateMemory> = {};
     const tripNow = tripNowById.get(store.id) ?? 0;
+    const baselineTrip = baselineTripById.get(store.id) ?? 0;
+    // When every shelf is empty, goodwill records the outage and trip appeal relaxes toward regular (non-promo) baseline.
+    const memoryTargetTrip = tripNow > 0 ? tripNow : baselineTrip;
     for (const stateId of reachableStates(store, rules, input.stateIds)) {
       const previous = store.memory[stateId];
       const goodwill: GoodMap<number> = {};
       for (const good of store.range) {
         const row = own.find((s) => s.stateId === stateId && s.good === good);
+        const unmet = unmetWantedByStoreStateGood.get(`${store.id}|${stateId}|${good}`) ?? 0;
+        if (unmet > 0) {
+          wantedByGood[good] = (wantedByGood[good] ?? 0) + unmet;
+        }
+        const totalWantedHere = (row?.wantedUnits ?? 0) + unmet;
         // Only empty shelves cost trust; a full store turning shoppers away at the till does not.
         const fill =
-          row && row.wantedUnits > 0 && stockBound.get(store.id)?.[good]
-            ? row.units / row.wantedUnits
+          totalWantedHere > 0 && stockBound.get(store.id)?.[good]
+            ? (row?.units ?? 0) / totalWantedHere
             : 1;
         goodwill[good] = params.loyalty ? goodwillAfter(previous?.goodwill[good] ?? 1, fill) : 1;
       }
       memory[stateId] = {
         tripAppeal:
-          params.loyalty && previous ? smoothTowards(previous.tripAppeal, tripNow) : tripNow,
+          params.loyalty && previous
+            ? smoothTowards(previous.tripAppeal, memoryTargetTrip)
+            : memoryTargetTrip,
         goodwill,
       };
     }
@@ -336,6 +450,12 @@ export function runShelfTurn(input: RetailTurnInput): RetailTurnResult {
     const shares = throughputShares(store);
     const shelfSpaceTotal =
       Math.max(0, store.capacityUnits) * rules.throughputPerUnit * rules.shelfTurns;
+    const discontinuedUnits = STORE_GOODS.reduce(
+      (n, g) => (store.range.includes(g) ? n : n + (shelves[g]?.units ?? 0)),
+      0
+    );
+    const availableShelfSpace = Math.max(0, shelfSpaceTotal - discontinuedUnits);
+    const storeOrders: RestockOrder[] = [];
     for (const good of store.range) {
       const wholesale = input.wholesale[good];
       expectedSales[good] = smooth(
@@ -355,20 +475,34 @@ export function runShelfTurn(input: RetailTurnInput): RetailTurnResult {
         targetCoverTurns: targetCoverForGood(store, good),
         onHand: shelves[good]?.units ?? 0,
         lastOrder: store.lastOrder[good] ?? 0,
-        shelfSpace: shelfSpaceTotal * (shares[good] ?? 0),
+        shelfSpace: availableShelfSpace * (shares[good] ?? 0),
         wholesale,
         reference: referenceWholesale[good] ?? wholesale,
         opportunistic: store.opportunisticBuying === true,
       });
-      lastOrder[good] = units;
-      if (units > 0)
-        orders.push({
+      if (units > 0) {
+        storeOrders.push({
           storeId: store.id,
           ownerId: store.ownerId,
           good,
           units,
           bidCeiling: bidCeiling(referenceWholesale[good] ?? wholesale, params.friction[good]),
         });
+      }
+    }
+    // Enforce total physical shelf storage across all held lines (carried + discontinued + downsizing).
+    const totalHeld = STORE_GOODS.reduce((n, g) => n + (shelves[g]?.units ?? 0), 0);
+    const totalHeadroom = Math.max(0, shelfSpaceTotal - totalHeld);
+    const rawOrderSum = storeOrders.reduce((n, o) => n + o.units, 0);
+    const spaceScale =
+      rawOrderSum > totalHeadroom && rawOrderSum > 0 ? totalHeadroom / rawOrderSum : 1;
+    for (const order of storeOrders) {
+      const units = order.units * spaceScale;
+      lastOrder[order.good] = units;
+      if (units > 0) orders.push({ ...order, units });
+    }
+    for (const good of store.range) {
+      if (lastOrder[good] == null) lastOrder[good] = 0;
     }
 
     const legacyMarkup = input.transition?.legacyMarkupByStore?.[store.id] ?? 0;
@@ -443,13 +577,21 @@ export interface RestockFill {
   unitCost: number;
 }
 
-/** Puts the market's deliveries on the shelves and closes each store's ledger. */
+export interface SettledLegacySettlement {
+  markupByStore: Readonly<Record<string, number>>;
+  unitsByStore: Readonly<Record<string, number>>;
+  inputPrices: Readonly<Partial<Record<CommodityType, number>>>;
+  idleFixedCostShare?: number;
+}
+
+/** Puts the market's deliveries on the shelves and closes each store's ledger and delivered freight. */
 export function receiveRestock(
-  turn: Pick<RetailTurnResult, "stores" | "ledgers">,
+  turn: Pick<RetailTurnResult, "stores" | "ledgers"> &
+    Partial<Pick<RetailTurnResult, "sales" | "freightDemand">>,
   fills: readonly RestockFill[],
-  /** Actual legacy pass-through markup settled after wholesale clearing, when a phase-in is active. */
-  settledLegacyMarkupByStore?: Readonly<Record<string, number>>
-): { stores: StockedStore[]; ledgers: StoreTurnLedger[] } {
+  /** Actual legacy settlement after wholesale clearing (markup-only map or full unit+cost resettling). */
+  settledLegacy?: Readonly<Record<string, number>> | SettledLegacySettlement
+): { stores: StockedStore[]; ledgers: StoreTurnLedger[]; freightDemand: StoreFreightDemand[] } {
   const byStore = new Map<string, RestockFill[]>();
   for (const f of fills) {
     const list = byStore.get(f.storeId) ?? [];
@@ -464,6 +606,26 @@ export function receiveRestock(
     return { ...store, shelves };
   });
   const storeById = new Map(stores.map((s) => [s.id, s]));
+  const statesByOwner = new Map<string, Set<string>>();
+  for (const store of stores) {
+    const set = statesByOwner.get(store.ownerId) ?? new Set<string>();
+    set.add(store.homeStateId);
+    statesByOwner.set(store.ownerId, set);
+  }
+  const soldOutsideByStore = new Map<string, number>();
+  for (const s of turn.sales ?? []) {
+    const st = storeById.get(s.storeId);
+    if (st && s.stateId !== st.homeStateId) {
+      soldOutsideByStore.set(s.storeId, (soldOutsideByStore.get(s.storeId) ?? 0) + s.units);
+    }
+  }
+  const isFullLegacy =
+    settledLegacy != null &&
+    "markupByStore" in settledLegacy &&
+    "unitsByStore" in settledLegacy &&
+    "inputPrices" in settledLegacy;
+
+  const freightDemand: StoreFreightDemand[] = [];
   const ledgers = turn.ledgers.map((ledger) => {
     const own = byStore.get(ledger.storeId) ?? [];
     const unitsBought: GoodMap<number> = {};
@@ -473,10 +635,84 @@ export function receiveRestock(
       unitsBought[f.good] = (unitsBought[f.good] ?? 0) + f.units;
       purchases += f.units * f.unitCost;
     }
-    const closing = totals(storeById.get(ledger.storeId)?.shelves ?? {});
+    const store = storeById.get(ledger.storeId);
+    const closing = totals(store?.shelves ?? {});
+
+    if (isFullLegacy && store) {
+      const legacy = settledLegacy as SettledLegacySettlement;
+      const legacyMarkupEarned = legacy.markupByStore[ledger.storeId] ?? 0;
+      const actualLegacyUnits = Math.max(0, legacy.unitsByStore[ledger.storeId] ?? 0);
+      const soldTotal = STORE_GOODS.reduce((n, g) => n + (ledger.unitsSold[g] ?? 0), 0);
+      const soldOutside = soldOutsideByStore.get(ledger.storeId) ?? 0;
+      const rules = strategyRules(store.strategyId);
+      const chain = chainScaleEffect(statesByOwner.get(store.ownerId)?.size ?? 1);
+      const assortment = assortmentProfile(store.range.length);
+      const scope = conglomerateScopeEffect(store.ownerDistinctSectorTypes ?? 2);
+      const deliveredUnits = soldTotal + actualLegacyUnits;
+      const usedCap = rules.throughputPerUnit > 0 ? deliveredUnits / rules.throughputPerUnit : 0;
+      const running = storeRunningCosts({
+        rules,
+        capacityUnits: store.capacityUnits,
+        unitsSold: deliveredUnits,
+        unitsSoldOutsideHome: soldOutside,
+        inputPrices: legacy.inputPrices,
+        idleFixedCostShare: legacy.idleFixedCostShare,
+        usedCapacityUnits: usedCap,
+        complexityCostPerUnit: assortment.complexityCostPerUnit,
+        fixedCostMultiplier: chain.fixedCostMultiplier,
+        scopeCostMultiplier: scope.runningCostMultiplier,
+      });
+      const freight = storeFreightUnits({
+        rules,
+        unitsSold: deliveredUnits,
+        unitsSoldOutsideHome: soldOutside,
+      });
+      freightDemand.push({
+        storeId: store.id,
+        homeStateId: store.homeStateId,
+        strategyId: store.strategyId,
+        ...freight,
+      });
+      return {
+        ...ledger,
+        legacyMarkupEarned,
+        fixedRunningCost: running.fixed,
+        variableRunningCost: running.variable,
+        outsideFreightCost: running.outsideFreight,
+        complexityCost: running.complexity,
+        scopeAdjustment: running.scopeAdjustment,
+        freightUnitsLocal: freight.localUnits,
+        freightUnitsInterstate: freight.interstateUnits,
+        profit:
+          ledger.salesRevenue +
+          legacyMarkupEarned -
+          ledger.costOfGoodsSold -
+          ledger.spoilageWriteOff -
+          running.total,
+        purchases,
+        unitsBought,
+        closingStockValue: closing.value,
+        closingUnits: closing.units,
+      };
+    }
+
+    const existingFreight = turn.freightDemand?.find((f) => f.storeId === ledger.storeId);
+    if (existingFreight) {
+      freightDemand.push(existingFreight);
+    } else if (store) {
+      freightDemand.push({
+        storeId: store.id,
+        homeStateId: store.homeStateId,
+        strategyId: store.strategyId,
+        localUnits: ledger.freightUnitsLocal,
+        interstateUnits: ledger.freightUnitsInterstate,
+        totalUnits: ledger.freightUnitsLocal + ledger.freightUnitsInterstate,
+      });
+    }
+
     const legacyMarkupEarned =
-      settledLegacyMarkupByStore != null
-        ? (settledLegacyMarkupByStore[ledger.storeId] ?? 0)
+      settledLegacy != null
+        ? ((settledLegacy as Readonly<Record<string, number>>)[ledger.storeId] ?? 0)
         : ledger.legacyMarkupEarned;
     const legacyDelta = legacyMarkupEarned - ledger.legacyMarkupEarned;
     return {
@@ -489,5 +725,5 @@ export function receiveRestock(
       closingUnits: closing.units,
     };
   });
-  return { stores, ledgers };
+  return { stores, ledgers, freightDemand };
 }

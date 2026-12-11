@@ -697,16 +697,15 @@ function evaluateOffice(
     const savingsMap: Record<string, number> = {};
     const unitsMap: Record<string, number> = {};
     for (const good of STORE_GOODS) {
-      const directUnits: Record<string, number> = {};
+      const directSpendWanted: Record<string, number> = {};
       for (const c of lastTurn.channels)
-        if (c.good === good)
-          directUnits[`${c.stateId}|${good}`] = c.directSpendWanted / turnW[good];
+        if (c.good === good) directSpendWanted[`${c.stateId}|${good}`] = c.directSpendWanted;
       const cleared = clearWholesaleWithSuppliers({
         good,
         marketPrice: turnW[good],
         suppliers,
         contracts,
-        directUnits,
+        directSpendWanted,
         orders: lastTurn.orders,
       });
       fills.push(...cleared.fills);
@@ -917,14 +916,30 @@ function buildComposerProposal(ev: EvalResult): ProposalDraft {
   const supplierDelta = ((supAfter?.profit ?? 0) - (supBefore?.profit ?? 0)) * TURNS_PER_DAY;
   const buyerDelta = ((buyerAfter?.profit ?? 0) - (buyerBefore?.profit ?? 0)) * TURNS_PER_DAY;
 
+  const buyerOrderBefore = ev.ordersByStore[buyerStoreId]?.[good] ?? 0;
+  const buyerOrderAfter = after.ordersByStore[buyerStoreId]?.[good] ?? 0;
+  const buyerFillBefore =
+    buyerOrderBefore > 0
+      ? Math.min(1, (buyerBefore?.unitsBought[good] ?? 0) / buyerOrderBefore)
+      : 1;
+  const buyerFillAfter =
+    buyerOrderAfter > 0 ? Math.min(1, (buyerAfter?.unitsBought[good] ?? 0) / buyerOrderAfter) : 1;
+
   const nppDecision = evaluateNppContractOffer({
     role: counterpartyRole,
     beforeProfit:
       counterpartyRole === "supplier" ? (supBefore?.profit ?? 0) : (buyerBefore?.profit ?? 0),
     afterProfit:
       counterpartyRole === "supplier" ? (supAfter?.profit ?? 0) : (buyerAfter?.profit ?? 0),
-    beforeSellThrough: supBefore?.sellThrough ?? 1,
-    afterSellThrough: supAfter?.sellThrough ?? 1,
+    ...(counterpartyRole === "supplier"
+      ? {
+          beforeSellThrough: supBefore?.sellThrough ?? 1,
+          afterSellThrough: supAfter?.sellThrough ?? 1,
+        }
+      : {
+          beforeFillRate: buyerFillBefore,
+          afterFillRate: buyerFillAfter,
+        }),
     priceOffset: ui.composerPriceOffset,
   });
 

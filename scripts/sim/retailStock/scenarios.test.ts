@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { clearWholesaleWithSuppliers } from "@/lib/stores/rules/stock/contracts";
 import type { StoreGood } from "@/lib/stores/rules/stock/types";
 import { runScenario, type ScenarioResult, type TurnRecord } from "./runScenario";
 import { SCENARIOS, SCENARIO_IDS, SHOCK_START } from "./scenarios";
-import type { ScenarioSpec } from "./world";
+import { clearWholesale, type ScenarioSpec } from "./world";
 
 const run = (id: string, patch: (s: ScenarioSpec) => ScenarioSpec = (s) => s) =>
   runScenario(patch(SCENARIOS[id]()));
@@ -285,6 +286,17 @@ describe("e-commerce boom & logistics surge", () => {
     expect(store(peak, "primebox").ledger.profit).toBeLessThan(0);
     expect(store(settled, "primebox").ledger.profit).toBeGreaterThan(20);
   });
+
+  it("scales initial inventory to turn-0 starting capacity rather than full later capacity", () => {
+    const t0 = result.records[0];
+    const primebox = store(t0, "primebox");
+    const openingUnits = Object.values(primebox.ledger.openingUnits).reduce(
+      (n, u) => n + (u ?? 0),
+      0
+    );
+    // 1600 capacity * 0.08 turn-0 factor * 1.28 throughput * 6 shelfTurns = 983.04 max units.
+    expect(openingUnits).toBeLessThanOrEqual(983.04 + 1e-6);
+  });
 });
 
 describe("phase-in (48-96 turn rollout)", () => {
@@ -315,6 +327,57 @@ describe("phase-in (48-96 turn rollout)", () => {
     expect(end.householdUnits.riverland.food).toBeGreaterThan(
       start.householdUnits.riverland.food * 1.04
     );
+  });
+
+  it("distinguishes unconstrained financing from cash-and-credit-constrained phase-in", () => {
+    expect(phased.summary.financingConstrained).toBe(false);
+    expect(phased.summary.peakCashShortfallByOwner["owner-shopnet"] ?? 0).toBeGreaterThan(1000);
+    expect(coldFlip.summary.peakCashShortfallByOwner["owner-dino"] ?? 0).toBeGreaterThan(2000);
+
+    const creditLimit = 400;
+    const constrained = run("phase_in", (s) => ({
+      ...s,
+      financing: {
+        openingCashByOwner: {
+          "owner-titan": 150,
+          "owner-grocer": 100,
+          "owner-dino": 150,
+          "owner-hilllean": 100,
+          "owner-shopnet": 150,
+        },
+        creditLimitByOwner: {
+          "owner-titan": creditLimit,
+          "owner-grocer": creditLimit,
+          "owner-dino": creditLimit,
+          "owner-hilllean": creditLimit,
+          "owner-shopnet": creditLimit,
+        },
+      },
+    }));
+    expect(constrained.summary.financingConstrained).toBe(true);
+    expect(constrained.records.flatMap((r) => r.issues)).toEqual([]);
+    for (const r of constrained.records) {
+      for (const cash of Object.values(r.cashByOwner)) {
+        expect(cash).toBeGreaterThanOrEqual(-creditLimit - 1e-4);
+      }
+    }
+    expect(constrained.summary.totalMissedRestockByStore.shopnet ?? 0).toBeGreaterThan(0);
+  });
+
+  it("books zero delivered freight and zero loss during grace window when legacy supply is zero", () => {
+    const zeroSupply = run("phase_in", (s) => ({
+      ...s,
+      turns: 6,
+      supplyFactor: () => ({ food: 0, consumer_goods: 0, electronics: 0 }),
+    }));
+    const t0 = zeroSupply.records[0];
+    expect(zeroSupply.records.flatMap((r) => r.issues)).toEqual([]);
+    expect(t0.requestedFreight.totalUnits).toBeGreaterThan(0);
+    expect(t0.freight.totalUnits).toBeCloseTo(0, 6);
+    for (const st of t0.stores) {
+      expect(st.ledger.variableRunningCost).toBeCloseTo(0, 6);
+      expect(st.ledger.profit).toBeCloseTo(0, 6);
+    }
   });
 });
 
@@ -370,6 +433,80 @@ describe("supply contracts in a glut", () => {
     expect(store(after, "megamart").price.consumer_goods ?? 2).toBeLessThan(
       store(before, "megamart").price.consumer_goods ?? 0
     );
+  });
+
+  it("conserves counterparty cash and units when supplier asks differ from wholesale reference prices", () => {
+    const skewedAsks = run("supply_contracts_glut", (s) => ({
+      ...s,
+      turns: 20,
+      suppliers: (t) =>
+        (s.suppliers?.(t) ?? []).map((sup) =>
+          sup.id === "apex_goods"
+            ? { ...sup, askPrice: 2 }
+            : sup.id === "rival_goods"
+              ? { ...sup, askPrice: 0.5 }
+              : sup
+        ),
+    }));
+    expect(skewedAsks.records.flatMap((r) => r.issues)).toEqual([]);
+  });
+
+  it("reports separate direct and retail fill rates and splits open-pool shortages pro rata matching clearWholesale", () => {
+    const orders = [
+      {
+        storeId: "s1",
+        ownerId: "o1",
+        good: "consumer_goods" as const,
+        units: 100,
+        bidCeiling: 1.5,
+      },
+    ];
+    const unnamed = clearWholesale({
+      good: "consumer_goods",
+      price: 1,
+      supplyUnits: 100,
+      directUnits: { "a|consumer_goods": 100 },
+      orders,
+      captive: new Map(),
+      blocked: () => false,
+    });
+    const named = clearWholesaleWithSuppliers({
+      good: "consumer_goods",
+      marketPrice: 1,
+      suppliers: [
+        {
+          id: "f1",
+          name: "Factory",
+          good: "consumer_goods",
+          outputUnits: 100,
+          askPrice: 1,
+          unitCost: 0.6,
+          sellToRetailPool: true,
+        },
+      ],
+      contracts: [],
+      directSpendWanted: { "a|consumer_goods": 100 },
+      orders,
+    });
+    expect(named.directFillRate).toBeCloseTo(unnamed.directFillRate, 6);
+    expect(named.retailFillRate).toBeCloseTo(unnamed.retailFillRate, 6);
+
+    const shortage = run("supply_contracts_glut", (s) => ({
+      ...s,
+      turns: 16,
+      contracts: () => [],
+      suppliers: (t) =>
+        (s.suppliers?.(t) ?? []).map((sup) => ({
+          ...sup,
+          outputUnits: 120,
+          sellToRetailPool: true,
+        })),
+    }));
+    expect(shortage.records.flatMap((r) => r.issues)).toEqual([]);
+    const mid = shortage.records[8];
+    expect(mid.directSupplyFill.consumer_goods).toBeLessThan(0.95);
+    expect(mid.retailSupplyFill.consumer_goods).toBeLessThan(0.95);
+    expect(mid.directSupplyFill.consumer_goods).toBeCloseTo(mid.retailSupplyFill.consumer_goods, 3);
   });
 });
 

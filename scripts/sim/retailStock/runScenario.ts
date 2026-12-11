@@ -28,6 +28,7 @@ import {
   type StoreTurnLedger,
 } from "@/lib/stores/rules/stock/stockLedger";
 import {
+  storeInputAvailability,
   strategyRules,
   targetCoverForGood,
   variableCostPerUnit,
@@ -73,6 +74,8 @@ export interface StoreTurnRecord {
   capacityUnits: number;
   restockOrdered: GoodMap<number>;
   restockFilled: GoodMap<number>;
+  /** Restock units cut before wholesale clearing because the owner hit its financing cap. */
+  missedRestockUnits: GoodMap<number>;
 }
 
 export interface StateShareRow {
@@ -92,6 +95,9 @@ export interface TurnRecord {
   wholesale: GoodValues;
   directPrice: GoodValues;
   supplyFill: GoodValues;
+  /** Separate channel fill rates for direct household/legacy orders vs retail restock orders. */
+  directSupplyFill: GoodValues;
+  retailSupplyFill: GoodValues;
   stores: StoreTurnRecord[];
   channels: HouseholdChannelLedgerRow[];
   shares: StateShareRow[];
@@ -99,8 +105,12 @@ export interface TurnRecord {
   householdUnits: Record<string, GoodValues>;
   /** Average price households paid per unit received, per good, country-wide. */
   consumerPrice: GoodValues;
-  /** Retail freight demand pulled from the logistics sector this turn. */
+  /** Delivered retail freight demand settled against actual filled sales. */
   freight: RetailFreightSummary;
+  /** Pre-clearing requested freight before unfilled legacy orders are trimmed. */
+  requestedFreight: RetailFreightSummary;
+  /** End-of-turn owner cash balances (tracking operating cash flow less purchases). */
+  cashByOwner: Record<string, number>;
   /** Present when the scenario runs a dynamic freight market. */
   logistics?: LogisticsMarketTurn;
   /** Present when the scenario runs a phased rollout from legacy retail. */
@@ -132,34 +142,56 @@ export interface ScenarioResult {
     peakRetailFreight: number;
     peakFreightPrice: number;
     peakRestockOrder: number;
+    /** Whether restock orders were constrained by owner cash + credit limits. */
+    financingConstrained: boolean;
+    /** Maximum negative cash drawdown observed per owner (0 when cash never dipped negative). */
+    peakCashShortfallByOwner: Record<string, number>;
+    /** Cumulative restock units skipped per store due to financing limits. */
+    totalMissedRestockByStore: Record<string, number>;
     reconciledTurns: number;
   };
 }
 
-function seedStore(spec: StoreSpec, wholesale: GoodValues, empty: boolean): StockedStore {
+function seedStore(
+  spec: StoreSpec,
+  wholesale: GoodValues,
+  empty: boolean,
+  startingCapacityFactor = 1
+): StockedStore {
   const rules = strategyRules(spec.strategyId);
   const range = spec.range ?? [...STORE_GOODS];
-  const perGood = (spec.capacityUnits * rules.throughputPerUnit * 0.6) / range.length;
+  const effectiveCapacity = Math.max(0, spec.capacityUnits * startingCapacityFactor);
+  const storageLimit = effectiveCapacity * rules.throughputPerUnit * rules.shelfTurns;
+  const perGood = (effectiveCapacity * rules.throughputPerUnit * 0.6) / range.length;
   const shelves: StockedStore["shelves"] = {};
   const expectedSales: GoodMap<number> = {};
   const referenceWholesale: GoodMap<number> = {};
   const lastOrder: GoodMap<number> = {};
+  const rawUnits: GoodMap<number> = {};
+  let rawTotal = 0;
   for (const g of range) {
     const target = targetCoverForGood(
       { strategyId: spec.strategyId, targetCoverTurns: spec.targetCoverTurns },
       g
     );
-    shelves[g] = { units: empty ? 0 : perGood * target, averageCost: empty ? 0 : wholesale[g] };
-    expectedSales[g] = empty ? 0 : perGood;
+    const u = empty ? 0 : perGood * target;
+    rawUnits[g] = u;
+    rawTotal += u;
+  }
+  const storageScale = rawTotal > storageLimit && rawTotal > 0 ? storageLimit / rawTotal : 1;
+  for (const g of range) {
+    const u = (rawUnits[g] ?? 0) * storageScale;
+    shelves[g] = { units: u, averageCost: empty ? 0 : wholesale[g] };
+    expectedSales[g] = empty ? 0 : perGood * storageScale;
     referenceWholesale[g] = wholesale[g];
-    lastOrder[g] = empty ? 0 : perGood;
+    lastOrder[g] = empty ? 0 : perGood * storageScale;
   }
   return {
     id: spec.id,
     ownerId: spec.ownerId,
     homeStateId: spec.homeStateId,
     strategyId: spec.strategyId,
-    capacityUnits: spec.capacityUnits,
+    capacityUnits: effectiveCapacity,
     range,
     pricing: { ...rules.defaultPricing, ...spec.pricing },
     targetCoverTurns: spec.targetCoverTurns,
@@ -188,13 +220,29 @@ export function runScenario(spec: ScenarioSpec): ScenarioResult {
   };
   const startsInTransition = spec.transition != null;
   let stores = spec.stores.map((s) =>
-    seedStore(s, spec.wholesale(0), startsInTransition || s.emptyStart === true)
+    seedStore(
+      s,
+      spec.wholesale(0),
+      startsInTransition || s.emptyStart === true,
+      spec.capacityFactor?.(0, s.id) ?? 1
+    )
   );
   const specById = new Map(spec.stores.map((s) => [s.id, s]));
   const records: TurnRecord[] = [];
   const cumulativeProfit: Record<string, number> = {};
   const totalUnits: Record<string, GoodValues> = {};
   for (const id of spec.stateIds) totalUnits[id] = goodValues(() => 0);
+  const financingConstrained = spec.financing != null;
+  const cashByOwner: Record<string, number> = {};
+  const peakCashShortfallByOwner: Record<string, number> = {};
+  const totalMissedRestockByStore: Record<string, number> = {};
+  for (const s of spec.stores) {
+    if (!(s.ownerId in cashByOwner)) {
+      cashByOwner[s.ownerId] = spec.financing?.openingCashByOwner?.[s.ownerId] ?? 0;
+      peakCashShortfallByOwner[s.ownerId] = Math.max(0, -cashByOwner[s.ownerId]);
+    }
+    totalMissedRestockByStore[s.id] = 0;
+  }
   let reconciledTurns = 0;
   let peakRetailFreight = 0;
   let peakFreightPrice = 1;
@@ -255,6 +303,7 @@ export function runScenario(spec: ScenarioSpec): ScenarioResult {
             legacyBudgets,
             wholesale,
             legacyMarkup: phase.legacyMarkup,
+            inputAvailability: availability,
           })
         : undefined;
     const restockFloorByStore =
@@ -289,7 +338,163 @@ export function runScenario(spec: ScenarioSpec): ScenarioResult {
         : {}),
     });
 
-    const freight = summarizeRetailFreight(shelfTurn.freightDemand);
+    const requestedFreight = summarizeRetailFreight(shelfTurn.freightDemand);
+
+    // Optional owner financing gate: reserve available cash + credit across each owner's restock orders.
+    const missedRestockByStore = new Map<string, GoodMap<number>>();
+    let effectiveOrders = shelfTurn.orders;
+    if (financingConstrained) {
+      const prePurchaseOpCashByOwner = new Map<string, number>();
+      for (const l of shelfTurn.ledgers) {
+        const ownerId = specById.get(l.storeId)?.ownerId;
+        if (!ownerId) continue;
+        const runningCost =
+          l.fixedRunningCost +
+          l.variableRunningCost +
+          l.outsideFreightCost +
+          l.complexityCost +
+          l.scopeAdjustment;
+        const opCash = l.salesRevenue - runningCost;
+        prePurchaseOpCashByOwner.set(
+          ownerId,
+          (prePurchaseOpCashByOwner.get(ownerId) ?? 0) + opCash
+        );
+      }
+      const orderCostByOwner = new Map<string, number>();
+      for (const o of shelfTurn.orders) {
+        const unitCostEst = Math.max(wholesale[o.good], o.bidCeiling);
+        orderCostByOwner.set(
+          o.ownerId,
+          (orderCostByOwner.get(o.ownerId) ?? 0) + o.units * unitCostEst
+        );
+      }
+      const scaleByOwner = new Map<string, number>();
+      for (const [ownerId, wantCost] of orderCostByOwner) {
+        const credit = Math.max(0, spec.financing?.creditLimitByOwner?.[ownerId] ?? 0);
+        const availCash =
+          (cashByOwner[ownerId] ?? 0) + (prePurchaseOpCashByOwner.get(ownerId) ?? 0) + credit;
+        const budgetForOrders = Math.max(0, availCash);
+        scaleByOwner.set(
+          ownerId,
+          wantCost > budgetForOrders && wantCost > 0 ? budgetForOrders / wantCost : 1
+        );
+      }
+      effectiveOrders = [];
+      for (const o of shelfTurn.orders) {
+        const sc = scaleByOwner.get(o.ownerId) ?? 1;
+        const fundedUnits = o.units * sc;
+        const missed = o.units - fundedUnits;
+        if (missed > 1e-9) {
+          const m = missedRestockByStore.get(o.storeId) ?? {};
+          m[o.good] = (m[o.good] ?? 0) + missed;
+          missedRestockByStore.set(o.storeId, m);
+          totalMissedRestockByStore[o.storeId] =
+            (totalMissedRestockByStore[o.storeId] ?? 0) + missed;
+        }
+        if (fundedUnits > 1e-9) effectiveOrders.push({ ...o, units: fundedUnits });
+      }
+    }
+
+    const captive = new Map<string, number>();
+    const normal = normalUnits(budgets);
+    const supply = spec.supplyFactor(turn);
+    const fills: { storeId: string; good: StoreGood; units: number; unitCost: number }[] = [];
+    const directFill: Record<string, number> = {};
+    const directCashSpent: Record<string, number> = {};
+    const directUnitsBought: Record<string, number> = {};
+    const supplyFill = goodValues(() => 1);
+    const directSupplyFill = goodValues(() => 1);
+    const retailSupplyFill = goodValues(() => 1);
+    const supplierOutcomes: SupplierTurnOutcome[] = [];
+    const turnSuppliers = spec.suppliers?.(turn);
+    const turnContracts = spec.contracts?.(turn) ?? [];
+    const legacyByKey = new Map<string, LegacyChannelSlice>();
+    for (const l of legacySlice?.channels ?? []) legacyByKey.set(`${l.stateId}|${l.good}`, l);
+    let hasNamedSuppliersThisTurn = false;
+    for (const good of STORE_GOODS) {
+      captive.clear();
+      for (const c of spec.captiveSupply?.(turn) ?? [])
+        if (c.good === good) captive.set(c.ownerId, (captive.get(c.ownerId) ?? 0) + c.units);
+      const directSpendWanted: Record<string, number> = {};
+      const directUnits: Record<string, number> = {};
+      for (const c of shelfTurn.channels) {
+        if (c.good !== good) continue;
+        const key = `${c.stateId}|${good}`;
+        const leg = legacyByKey.get(key);
+        const legWanted = leg ? leg.storeWholesaleWanted + leg.directSpendWanted : 0;
+        const cashWanted = c.directSpendWanted + legWanted;
+        directSpendWanted[key] = cashWanted;
+        directUnits[key] = cashWanted / wholesale[good];
+      }
+      const suppliersForGood = turnSuppliers?.filter((s) => s.good === good);
+      if (suppliersForGood && suppliersForGood.length > 0) {
+        hasNamedSuppliersThisTurn = true;
+        const cleared = clearWholesaleWithSuppliers({
+          good,
+          marketPrice: wholesale[good],
+          suppliers: suppliersForGood,
+          contracts: turnContracts,
+          directSpendWanted,
+          orders: effectiveOrders,
+          blocked: (storeId) => spec.restockBlocked?.(turn, storeId) === true,
+          openPoolPriority: spec.openPoolPriority,
+        });
+        fills.push(...cleared.fills);
+        Object.assign(directFill, cleared.directFill);
+        Object.assign(directCashSpent, cleared.directCashSpent);
+        Object.assign(directUnitsBought, cleared.directUnitsBought);
+        supplyFill[good] = cleared.marketFill;
+        directSupplyFill[good] = cleared.directFillRate;
+        retailSupplyFill[good] = cleared.retailFillRate;
+        supplierOutcomes.push(...cleared.suppliers);
+      } else {
+        const cleared = clearWholesale({
+          good,
+          price: wholesale[good],
+          supplyUnits: normal[good] * supply[good],
+          directUnits,
+          orders: effectiveOrders,
+          captive,
+          blocked: (storeId) => spec.restockBlocked?.(turn, storeId) === true,
+          openPoolPriority: spec.openPoolPriority,
+        });
+        fills.push(...cleared.fills);
+        Object.assign(directFill, cleared.directFill);
+        supplyFill[good] = cleared.marketFill;
+        directSupplyFill[good] = cleared.directFillRate;
+        retailSupplyFill[good] = cleared.retailFillRate;
+      }
+    }
+
+    let settledLegacy:
+      | {
+          markupByStore: Record<string, number>;
+          unitsByStore: Record<string, number>;
+          inputPrices: Partial<Record<CommodityType, number>>;
+          idleFixedCostShare: number;
+        }
+      | undefined;
+    if (legacySlice && phase) {
+      const markupByStore: Record<string, number> = {};
+      const unitsByStore: Record<string, number> = {};
+      for (const ch of legacySlice.channels) {
+        const fill = directFill[`${ch.stateId}|${ch.good}`] ?? 1;
+        for (const [storeId, m] of Object.entries(ch.markupByStore))
+          markupByStore[storeId] = (markupByStore[storeId] ?? 0) + m * fill;
+        for (const [storeId, u] of Object.entries(ch.unitsByStore))
+          unitsByStore[storeId] = (unitsByStore[storeId] ?? 0) + u * fill;
+      }
+      settledLegacy = {
+        markupByStore,
+        unitsByStore,
+        inputPrices,
+        idleFixedCostShare: phase.idleFixedCostShare,
+      };
+    }
+    const received = receiveRestock(shelfTurn, fills, settledLegacy);
+
+    // Delivered freight settles against actual filled units (shelf sales + filled legacy units).
+    const freight = summarizeRetailFreight(received.freightDemand);
     peakRetailFreight = Math.max(peakRetailFreight, freight.totalUnits);
     let logisticsTurn: LogisticsMarketTurn | undefined;
     if (spec.logistics && logisticsState) {
@@ -303,71 +508,23 @@ export function runScenario(spec: ScenarioSpec): ScenarioResult {
       peakFreightPrice = Math.max(peakFreightPrice, logisticsTurn.price);
     }
 
-    const captive = new Map<string, number>();
-    const normal = normalUnits(budgets);
-    const supply = spec.supplyFactor(turn);
-    const fills: { storeId: string; good: StoreGood; units: number; unitCost: number }[] = [];
-    const directFill: Record<string, number> = {};
-    const supplyFill = goodValues(() => 1);
-    const supplierOutcomes: SupplierTurnOutcome[] = [];
-    const turnSuppliers = spec.suppliers?.(turn);
-    const turnContracts = spec.contracts?.(turn) ?? [];
-    const legacyByKey = new Map<string, LegacyChannelSlice>();
-    for (const l of legacySlice?.channels ?? []) legacyByKey.set(`${l.stateId}|${l.good}`, l);
-    for (const good of STORE_GOODS) {
-      captive.clear();
-      for (const c of spec.captiveSupply?.(turn) ?? [])
-        if (c.good === good) captive.set(c.ownerId, (captive.get(c.ownerId) ?? 0) + c.units);
-      const directUnits: Record<string, number> = {};
-      for (const c of shelfTurn.channels) {
-        if (c.good !== good) continue;
-        const key = `${c.stateId}|${good}`;
-        const leg = legacyByKey.get(key);
-        const legWanted = leg ? leg.storeWholesaleWanted + leg.directSpendWanted : 0;
-        directUnits[key] = (c.directSpendWanted + legWanted) / wholesale[good];
-      }
-      const suppliersForGood = turnSuppliers?.filter((s) => s.good === good);
-      if (suppliersForGood && suppliersForGood.length > 0) {
-        const cleared = clearWholesaleWithSuppliers({
-          good,
-          marketPrice: wholesale[good],
-          suppliers: suppliersForGood,
-          contracts: turnContracts,
-          directUnits,
-          orders: shelfTurn.orders,
-          blocked: (storeId) => spec.restockBlocked?.(turn, storeId) === true,
-        });
-        fills.push(...cleared.fills);
-        Object.assign(directFill, cleared.directFill);
-        supplyFill[good] = cleared.marketFill;
-        supplierOutcomes.push(...cleared.suppliers);
-      } else {
-        const cleared = clearWholesale({
-          good,
-          price: wholesale[good],
-          supplyUnits: normal[good] * supply[good],
-          directUnits,
-          orders: shelfTurn.orders,
-          captive,
-          blocked: (storeId) => spec.restockBlocked?.(turn, storeId) === true,
-        });
-        fills.push(...cleared.fills);
-        Object.assign(directFill, cleared.directFill);
-        supplyFill[good] = cleared.marketFill;
-      }
+    // Update owner cash balances strictly by actual operating cash flow minus wholesale purchases.
+    for (const l of received.ledgers) {
+      const ownerId = specById.get(l.storeId)?.ownerId;
+      if (!ownerId) continue;
+      const runningTotal =
+        l.fixedRunningCost +
+        l.variableRunningCost +
+        l.outsideFreightCost +
+        l.complexityCost +
+        l.scopeAdjustment;
+      const cashDelta = l.salesRevenue + l.legacyMarkupEarned - runningTotal - l.purchases;
+      cashByOwner[ownerId] = (cashByOwner[ownerId] ?? 0) + cashDelta;
+      peakCashShortfallByOwner[ownerId] = Math.max(
+        peakCashShortfallByOwner[ownerId] ?? 0,
+        -cashByOwner[ownerId]
+      );
     }
-
-    let settledLegacyMarkupByStore: Record<string, number> | undefined;
-    if (legacySlice) {
-      settledLegacyMarkupByStore = {};
-      for (const ch of legacySlice.channels) {
-        const fill = directFill[`${ch.stateId}|${ch.good}`] ?? 1;
-        for (const [storeId, m] of Object.entries(ch.markupByStore))
-          settledLegacyMarkupByStore[storeId] =
-            (settledLegacyMarkupByStore[storeId] ?? 0) + m * fill;
-      }
-    }
-    const received = receiveRestock(shelfTurn, fills, settledLegacyMarkupByStore);
 
     const storeUnits: Record<string, number> = {};
     for (const s of shelfTurn.sales) {
@@ -378,6 +535,7 @@ export function runScenario(spec: ScenarioSpec): ScenarioResult {
       channels: shelfTurn.channels,
       storeUnits,
       directFill,
+      ...(hasNamedSuppliersThisTurn ? { directCashSpent, directUnitsBought } : {}),
       wholesale,
       legacy: legacySlice?.channels,
     });
@@ -388,6 +546,73 @@ export function runScenario(spec: ScenarioSpec): ScenarioResult {
     for (const l of received.ledgers) {
       if (!stockValueReconciles(l)) issues.push(`stock value ${l.storeId} off`);
       if (!stockUnitsReconcile(l)) issues.push(`stock units ${l.storeId} off`);
+      const st = received.stores.find((x) => x.id === l.storeId);
+      if (st) {
+        const rules = strategyRules(st.strategyId);
+        const maxThroughput =
+          Math.max(0, st.capacityUnits) *
+          rules.throughputPerUnit *
+          storeInputAvailability(rules, availability);
+        const shelfSold = STORE_GOODS.reduce((n, g) => n + (l.unitsSold[g] ?? 0), 0);
+        const legSold = settledLegacy?.unitsByStore[l.storeId] ?? 0;
+        if (shelfSold + legSold > maxThroughput + 1e-4 * Math.max(1, maxThroughput)) {
+          issues.push(
+            `throughput cap exceeded ${l.storeId}: ${(shelfSold + legSold).toFixed(2)} > ${maxThroughput.toFixed(2)}`
+          );
+        }
+        if (turn === 0) {
+          const storageCap =
+            Math.max(0, st.capacityUnits) * rules.throughputPerUnit * rules.shelfTurns;
+          const openUnits = STORE_GOODS.reduce((n, g) => n + (l.openingUnits[g] ?? 0), 0);
+          if (openUnits > storageCap + 1e-4 * Math.max(1, storageCap)) {
+            issues.push(
+              `initial storage cap exceeded ${l.storeId}: ${openUnits.toFixed(2)} > ${storageCap.toFixed(2)}`
+            );
+          }
+        }
+      }
+    }
+    if (supplierOutcomes.length > 0) {
+      const goodsWithSuppliers = new Set(supplierOutcomes.map((s) => s.good));
+      for (const good of goodsWithSuppliers) {
+        const supRev = supplierOutcomes
+          .filter((s) => s.good === good)
+          .reduce((n, s) => n + s.revenue, 0);
+        const supUnits = supplierOutcomes
+          .filter((s) => s.good === good)
+          .reduce((n, s) => n + s.soldUnits, 0);
+        const retailBuyCash = fills
+          .filter((f) => f.good === good)
+          .reduce((n, f) => n + f.units * f.unitCost, 0);
+        const retailBuyUnits = fills
+          .filter((f) => f.good === good)
+          .reduce((n, f) => n + f.units, 0);
+        let directBuyCash = 0;
+        let directBuyUnits = 0;
+        for (const ch of channels) {
+          if (ch.good !== good) continue;
+          const leg = legacyByKey.get(`${ch.stateId}|${good}`);
+          const legMarkupPaid =
+            leg && leg.storeWholesaleWanted + leg.storeMarkupWanted > 0
+              ? ch.legacyStoreSpend *
+                (leg.storeMarkupWanted / (leg.storeWholesaleWanted + leg.storeMarkupWanted))
+              : 0;
+          directBuyCash += ch.directSpend + (ch.legacyStoreSpend - legMarkupPaid);
+          directBuyUnits += ch.directUnits + ch.legacyStoreUnits;
+        }
+        const buyerCash = retailBuyCash + directBuyCash;
+        const buyerUnits = retailBuyUnits + directBuyUnits;
+        if (Math.abs(supRev - buyerCash) > 1e-4 * Math.max(1, supRev, buyerCash)) {
+          issues.push(
+            `counterparty cash ${good} off: supplier ${supRev.toFixed(4)} vs buyer ${buyerCash.toFixed(4)}`
+          );
+        }
+        if (Math.abs(supUnits - buyerUnits) > 1e-4 * Math.max(1, supUnits, buyerUnits)) {
+          issues.push(
+            `counterparty units ${good} off: supplier ${supUnits.toFixed(4)} vs buyer ${buyerUnits.toFixed(4)}`
+          );
+        }
+      }
     }
     if (issues.length === 0) reconciledTurns++;
 
@@ -429,7 +654,7 @@ export function runScenario(spec: ScenarioSpec): ScenarioResult {
       m[f.good] = (m[f.good] ?? 0) + f.units;
       fillsByStore.set(f.storeId, m);
     }
-    const totalRestockOrdered = shelfTurn.orders.reduce((n, o) => n + o.units, 0);
+    const totalRestockOrdered = effectiveOrders.reduce((n, o) => n + o.units, 0);
     peakRestockOrder = Math.max(peakRestockOrder, totalRestockOrdered);
 
     const storeRecords: StoreTurnRecord[] = received.stores.map((store) => {
@@ -447,8 +672,7 @@ export function runScenario(spec: ScenarioSpec): ScenarioResult {
         stockUnits[g] = held;
         coverTurns[g] = expected > 0 ? held / expected : 0;
       }
-      for (const o of shelfTurn.orders)
-        if (o.storeId === store.id) restockOrdered[o.good] = o.units;
+      for (const o of effectiveOrders) if (o.storeId === store.id) restockOrdered[o.good] = o.units;
       return {
         storeId: store.id,
         ledger,
@@ -461,6 +685,7 @@ export function runScenario(spec: ScenarioSpec): ScenarioResult {
         capacityUnits: store.capacityUnits,
         restockOrdered,
         restockFilled: fillsByStore.get(store.id) ?? {},
+        missedRestockUnits: missedRestockByStore.get(store.id) ?? {},
       };
     });
 
@@ -469,12 +694,16 @@ export function runScenario(spec: ScenarioSpec): ScenarioResult {
       wholesale,
       directPrice: goodValues((g) => directPrice(wholesale[g], params.friction[g])),
       supplyFill,
+      directSupplyFill,
+      retailSupplyFill,
       stores: storeRecords,
       channels,
       shares,
       householdUnits,
       consumerPrice: goodValues((g) => (units[g] > 0 ? paid[g] / units[g] : 0)),
       freight,
+      requestedFreight,
+      cashByOwner: { ...cashByOwner },
       ...(logisticsTurn ? { logistics: logisticsTurn } : {}),
       ...(phase ? { transition: phase } : {}),
       ...(supplierOutcomes.length > 0 ? { suppliers: supplierOutcomes } : {}),
@@ -541,6 +770,9 @@ export function runScenario(spec: ScenarioSpec): ScenarioResult {
       peakRetailFreight,
       peakFreightPrice,
       peakRestockOrder,
+      financingConstrained,
+      peakCashShortfallByOwner,
+      totalMissedRestockByStore,
       reconciledTurns,
     },
   };

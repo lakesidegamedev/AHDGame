@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { channelRowReconciles, householdChannelLedger } from "./channelLedger";
 import { stockUnitsReconcile, stockValueReconciles } from "./stockLedger";
+import { storeInputAvailability, strategyRules } from "./strategies";
 import {
   FIXED_COST_GRACE_SHARE,
   RETAIL_TRANSITION_DEFAULT_TURNS,
@@ -128,5 +129,59 @@ describe("split and legacy pass-through reconciliation", () => {
     expect(aFood?.budget).toBeCloseTo(1000);
     expect(aFood?.legacyStoreSpend).toBeGreaterThan(0);
     expect(aFood?.shortageKept).toBeGreaterThan(0);
+  });
+
+  it("shares a single input-adjusted physical unit throughput cap across legacy and stocked channels at any wholesale price", () => {
+    const inputAvailability = { freight: 0.5 };
+    for (const wholesalePrice of [0.5, 1, 2]) {
+      const ws = {
+        food: wholesalePrice,
+        consumer_goods: wholesalePrice,
+        electronics: wholesalePrice,
+      };
+      const stocked = {
+        ...store("shop", 100, "brick_mortar"),
+        range: ["food"] as StockedStore["range"],
+        shelves: { food: { units: 300, averageCost: wholesalePrice } },
+        expectedSales: { food: 100 },
+        referenceWholesale: { food: wholesalePrice },
+      };
+      const rules = strategyRules(stocked.strategyId);
+      const maxThroughput =
+        stocked.capacityUnits *
+        rules.throughputPerUnit *
+        storeInputAvailability(rules, inputAvailability);
+
+      const legacy = settleLegacyPassThroughSlice({
+        stores: [stocked],
+        stateIds: ["a"],
+        legacyBudgets: { a: { food: 600, consumer_goods: 0, electronics: 0 } },
+        wholesale: ws,
+        legacyMarkup: 0.4,
+        inputAvailability,
+      });
+      const turn = runShelfTurn({
+        stores: [stocked],
+        stateIds: ["a"],
+        budgets: { a: { food: 600, consumer_goods: 0, electronics: 0 } },
+        wholesale: ws,
+        inputPrices: {},
+        inputAvailability,
+        params: DEFAULT_RETAIL_PARAMS,
+        transition: {
+          idleFixedCostShare: 0.5,
+          legacyMarkupByStore: legacy.markupByStore,
+          legacyUnitsByStore: legacy.unitsByStore,
+          legacyUsedCapacityByStore: legacy.usedCapacityByStore,
+        },
+      });
+      const legacyUnits = legacy.unitsByStore.shop ?? 0;
+      const shelfUnits = turn.sales.reduce((n, s) => n + s.units, 0);
+      expect(legacyUnits).toBeLessThanOrEqual(maxThroughput + 1e-6);
+      expect(legacyUnits + shelfUnits).toBeLessThanOrEqual(maxThroughput + 1e-6);
+      // When legacy saturates physical capacity, stocked shelves sell zero units on the same turn.
+      expect(legacyUnits).toBeCloseTo(maxThroughput, 5);
+      expect(shelfUnits).toBeCloseTo(0, 6);
+    }
   });
 });
