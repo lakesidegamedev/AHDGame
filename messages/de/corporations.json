@@ -290,6 +290,16 @@
       "sponsorFederal": "Bundesregierung",
       "sponsorState": "Landesregierung",
       "sponsorYoursSuffix": "{label} (Deins)"
+    },
+    "bankingHub": {
+      "scopeAriaLabel": "Privatbanken nach Land filtern",
+      "countryCount": "{country} ({count})",
+      "allCountriesCount": "Alle Länder ({count})",
+      "charteredInScope": "{shown} von {total} zugelassen",
+      "charteredTotal": "{count} zugelassen",
+      "noDomesticTitle": "Noch keine zugelassenen Banken in {country}",
+      "noDomesticDescription": "In deinem Land gibt es derzeit keine zugelassenen Privatbanken. Du kannst dir ausländische Banken ansehen, Kredite erfordern jedoch eine Bank in deiner eigenen Währung.",
+      "showAllCountries": "Alle Länder anzeigen ({count})"
     }
   }
 }

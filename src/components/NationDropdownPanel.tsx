@@ -14,6 +14,10 @@ import { buildNationalDetailsSections } from "@/components/navbar/nationDetailsS
 import { CollapsibleNavSection } from "@/components/navbar/CollapsibleNavSection";
 import { NATION_DETAIL_ICONS } from "@/components/navbar/nationDetailIcons";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
+import {
+  centralBankOfficeLabelKey,
+  type CentralBankOfficeNavEntry,
+} from "@/lib/navigation/centralBankOfficeNavEntry";
 
 export interface NationDropdownPanelProps {
   currentParty?: { id: string; name: string; countryId: string } | null;
@@ -21,6 +25,8 @@ export interface NationDropdownPanelProps {
   cabinetOffice?: { positionId: string; positionName: string; countryCode: string } | null;
   /** Viewer's own Supreme Court seat - drives the "Justice Office" entry. */
   justiceOffice?: { countryCode: string; seatNumber: number } | null;
+  /** Viewer's own Central Bank chair or committee seat. */
+  centralBankOffice?: CentralBankOfficeNavEntry | null;
   activePresidentElectionId?: string;
   activePresidentElectionSeatId?: string;
   isUKContext?: boolean;
@@ -38,6 +44,7 @@ export function NationDropdownPanel({
   currentParty,
   cabinetOffice,
   justiceOffice,
+  centralBankOffice,
   activePresidentElectionId: _activePresidentElectionId,
   activePresidentElectionSeatId: _activePresidentElectionSeatId,
   isUKContext: _isUKContext = false,
@@ -200,6 +207,28 @@ export function NationDropdownPanel({
                   />
                 </svg>
                 <span className="truncate">{t("menus.nation.justiceOffice")}</span>
+              </Link>
+            )}
+            {centralBankOffice && (
+              <Link
+                href={centralBankOffice.href}
+                onClick={() => onClose()}
+                className="flex items-center gap-2 px-4 py-2.5 text-body text-foreground transition-colors hover:bg-background/60"
+              >
+                <svg
+                  className="h-4 w-4 text-muted"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M3 10h18M5 10v8m4-8v8m6-8v8m4-8v8M2 18h20M12 3l10 5H2l10-5z"
+                  />
+                </svg>
+                <span className="truncate">{t(centralBankOfficeLabelKey(centralBankOffice))}</span>
               </Link>
             )}
             {currentParty && (

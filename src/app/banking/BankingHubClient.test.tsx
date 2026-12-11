@@ -319,18 +319,57 @@ describe("BankingHubClient", () => {
     );
   });
 
-  it("sorts the private-bank table by savings APY, loan rate, and health", async () => {
+  it("shows domestic banks first sorted by deposit size and lets players toggle all countries", async () => {
+    const domesticSortedPayload = {
+      ...payload,
+      privateBanks: [
+        {
+          ...payload.privateBanks[0],
+          corporationId: "bank-us-small",
+          name: "Small State Bank",
+          saverApyPercent: 8.5,
+          lendingRatePercent: 8.5,
+          totalDeposits: 500_000,
+        },
+        {
+          ...payload.privateBanks[0],
+          corporationId: "bank-us-large",
+          name: "Continental Trust",
+          saverApyPercent: 4.6,
+          totalDeposits: 2_400_000,
+        },
+        payload.privateBanks[1],
+      ],
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({ ok: true, json: async () => domesticSortedPayload })
+    );
+
     renderBankingHub();
-    await waitFor(() => expect(screen.getByText("Meridian Mutual")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Continental Trust")).toBeTruthy());
+
+    // Foreign bank (Meridian Mutual, UK) is hidden by default when player is in US.
+    expect(screen.queryByText("Meridian Mutual")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "United States (2)" }).getAttribute("aria-pressed")
+    ).toBe("true");
+    expect(screen.getByText("2 of 3 chartered")).toBeTruthy();
 
     const bankRows = () =>
       screen
         .getAllByRole("row")
-        .filter((row) => row.textContent?.includes("Mutual") || row.textContent?.includes("Trust"));
+        .filter(
+          (row) =>
+            row.textContent?.includes("Mutual") ||
+            row.textContent?.includes("Trust") ||
+            row.textContent?.includes("Small State Bank")
+        );
 
-    // The column shows what a saver earns, not the posted rate, and sorts on
-    // it: descending puts Continental (4.60% earned, 3.10% posted) on top.
+    // Default sort is Deposits descending (Continental Trust $2.4M ahead of Small State Bank $500K even though Small State Bank has higher APY).
+    expect(bankRows()).toHaveLength(2);
     expect(bankRows()[0].textContent).toContain("Continental Trust");
+    expect(bankRows()[1].textContent).toContain("Small State Bank");
     expect(bankRows()[0].textContent).toContain("4.60%");
     expect(bankRows()[0].textContent).not.toContain("3.10%");
 
@@ -339,16 +378,44 @@ describe("BankingHubClient", () => {
     expect(screen.getByText(/Est\. yours 9\.00%/)).toBeTruthy();
 
     // Health column shows the published score.
-    expect(screen.getByText("91")).toBeTruthy();
+    expect(screen.getAllByText("91").length).toBeGreaterThan(0);
+
+    // Switching to All countries reveals foreign banks and keeps sorting working.
+    fireEvent.click(screen.getByRole("button", { name: "All countries (3)" }));
+    expect(screen.getByText("Meridian Mutual")).toBeTruthy();
+    expect(bankRows()).toHaveLength(3);
+    expect(bankRows()[0].textContent).toContain("Continental Trust");
 
     fireEvent.click(screen.getByRole("button", { name: /Savings APY/ }));
-    expect(bankRows()[0].textContent).toContain("Meridian Mutual");
+    expect(bankRows()[0].textContent).toContain("Small State Bank");
 
     fireEvent.click(screen.getByRole("button", { name: /Loan rate/ }));
     expect(bankRows()[0].textContent).toContain("Meridian Mutual");
 
     fireEvent.click(screen.getByRole("button", { name: /Health/ }));
     expect(bankRows()[0].textContent).toContain("Continental Trust");
+  });
+
+  it("shows a one-click toggle to all countries when the player's country has no private banks", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          ...payload,
+          privateBanks: [payload.privateBanks[1]], // Only UK bank while player is US
+        }),
+      })
+    );
+
+    renderBankingHub();
+    await waitFor(() =>
+      expect(screen.getByText("No chartered banks in United States yet")).toBeTruthy()
+    );
+    expect(screen.queryByText("Meridian Mutual")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Show all countries (1)" }));
+    expect(screen.getByText("Meridian Mutual")).toBeTruthy();
   });
 
   it("lets a player withdraw from savings held at a private bank", async () => {

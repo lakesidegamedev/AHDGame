@@ -1355,6 +1355,16 @@
       "sponsorFederal": "Federal government",
       "sponsorState": "State government",
       "sponsorYoursSuffix": "{label} (Yours)"
+    },
+    "bankingHub": {
+      "scopeAriaLabel": "Filter private banks by country",
+      "countryCount": "{country} ({count})",
+      "allCountriesCount": "All countries ({count})",
+      "charteredInScope": "{shown} of {total} chartered",
+      "charteredTotal": "{count} chartered",
+      "noDomesticTitle": "No chartered banks in {country} yet",
+      "noDomesticDescription": "No private banks are chartered in your country right now. You can browse foreign banks below, though borrowing requires a bank in your own currency.",
+      "showAllCountries": "Show all countries ({count})"
     }
   }
 }
