@@ -137,6 +137,12 @@ export function applyFogToFinancials(financials: Financials, factor: number): Fi
     ...(financials.realizedRevenueBase != null
       ? { realizedRevenueBase: fog(financials.realizedRevenueBase, factor) }
       : {}),
+    ...(financials.realizedBondCouponIncome != null
+      ? { realizedBondCouponIncome: fog(financials.realizedBondCouponIncome, factor) }
+      : {}),
+    ...(financials.realizedBondCouponExpected != null
+      ? { realizedBondCouponExpected: fog(financials.realizedBondCouponExpected, factor) }
+      : {}),
     realizedIncomeTurn: financials.realizedIncomeTurn,
     historicalIncomeUnavailable: financials.historicalIncomeUnavailable,
     historicalBondFeesUnavailable: financials.historicalBondFeesUnavailable,

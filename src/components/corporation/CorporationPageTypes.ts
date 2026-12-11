@@ -732,6 +732,10 @@ export interface Financials {
    */
   realizedIncome?: number;
   realizedRevenueBase?: number;
+  /** Settled bond coupon cash booked last turn (daily display units, local currency). */
+  realizedBondCouponIncome?: number;
+  /** Accrued bond coupon income owed last turn before issuer cash limits (daily display units). */
+  realizedBondCouponExpected?: number;
   historicalIncomeUnavailable?: boolean;
   historicalBondFeesUnavailable?: boolean;
   /** Turn the realized figure was booked on (for the "actual, last turn" chip). */
