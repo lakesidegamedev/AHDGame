@@ -57,7 +57,7 @@ describe("purchaseBondUnitsForFund", () => {
     const collection = vi.fn(() => ({ findOne: async () => bond }));
 
     await expect(
-      purchaseBondUnitsForFund({ collection } as unknown as Db, fund, bond, 801)
+      purchaseBondUnitsForFund({ collection } as unknown as Db, fund, bond, 51)
     ).resolves.toEqual({ ok: false, reason: "position_limit" });
     expect(collection).toHaveBeenCalledWith("bonds");
   });

@@ -13,5 +13,5 @@ areas: [fullstack]
 - Hide defaulted bonds by default in the Market Bonds table and add a Show defaulted toggle when defaulted issues are present.
 - Add inline Buy (and Sell when holding sold-out issues) buttons on each bond row so players can trade directly in a modal without leaving their page, filter, or sort position.
 - Replace multi-line sovereign credit notices in Bonds table rows with compact credit rating badges (full risk disclosure stays on hover and inside the Trade modal).
-- Lift the 25% per-holder sovereign bond cap (`SOVEREIGN_BOND_HOLDER_CAP` raised to 100% of an issue).
+- Permanently remove the 25% per-holder sovereign bond cap on player and player-corporation bond purchases while keeping the 25% diversification limit for automated index funds and NPP corporate treasuries.
 - Add clickable commodity monogram icons beside each commodity name on the Commodities tab, remove the redundant Detail link, move long price-cap explanations into an `At cap` tooltip, and replace stacked supply/demand numbers with proportional bars and an integer-reconciled breakdown tooltip.

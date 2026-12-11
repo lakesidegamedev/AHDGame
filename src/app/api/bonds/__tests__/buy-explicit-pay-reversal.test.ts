@@ -171,7 +171,7 @@ describe("bond buy: explicit-pay conversion is validated first and reversed on f
     );
   });
 
-  it("does not convert at all when the holder cap refuses the order", async () => {
+  it("does not convert at all when an order is refused before debit", async () => {
     const autoConvert = await import("@/lib/currency/autoConvert");
     db.collectionMocks["bonds"]!.findOne.mockResolvedValue({
       _id: bondId,
@@ -181,17 +181,49 @@ describe("bond buy: explicit-pay conversion is validated first and reversed on f
       issuerType: "sovereign",
       faceValue: 1000,
       marketPrice: 1.0,
-      publicFloat: 10_000,
+      publicFloat: 500,
       totalIssued: 2_000_000,
       holders: [],
       matured: false,
       defaulted: false,
     });
 
-    const res = await buy(2001);
+    const res = await buy(1000);
 
     expect(res.status).toBe(400);
-    expect((await res.json()).error).toMatch(/position limit/i);
+    expect((await res.json()).error).toMatch(/only 500 units available/i);
     expect(vi.mocked(autoConvert.convertForExplicitPay)).not.toHaveBeenCalled();
+  });
+
+  it("allows buying more than 25% of a sovereign bond issue without a holder cap", async () => {
+    const autoConvert = await import("@/lib/currency/autoConvert");
+    db.collectionMocks["bonds"]!.findOne.mockResolvedValue({
+      _id: bondId,
+      currencyCode: "USD",
+      countryId: "US",
+      corporationId: issuerCorpId,
+      issuerType: "sovereign",
+      faceValue: 1000,
+      marketPrice: 1.0,
+      publicFloat: 2000,
+      totalIssued: 2_000_000,
+      holders: [],
+      matured: false,
+      defaulted: false,
+    });
+    vi.mocked(autoConvert.convertForExplicitPay).mockResolvedValue({
+      needed: true,
+      success: true,
+      shortfall: 0,
+      convertedAmount: conversion.paid,
+      spreadCharged: conversion.spread,
+      conversion,
+    });
+    db.collectionMocks["characters"]!.findOneAndUpdate.mockResolvedValue(null);
+
+    // 1000 / 2000 units = 50% of the sovereign issue; must clear validation and reach conversion.
+    await buy(1000);
+
+    expect(vi.mocked(autoConvert.convertForExplicitPay)).toHaveBeenCalledTimes(1);
   });
 });

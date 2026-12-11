@@ -310,11 +310,11 @@ describe("classifySovereignDemandGap", () => {
 
   it("reports position_limit when every candidate fund is at the holder cap", () => {
     const capped = gapFund({ key: "us_top_25" });
-    // 4 units issued: holder already holds all 4 units allowed by the cap.
+    // 4 units issued: the 25% cap is 1 unit, already held.
     const cappedIssue = issue({
       totalIssued: 4 * BOND_UNIT_FACE_VALUE,
       publicFloat: 3,
-      heldUnitsByFundKey: new Map([["us_top_25", 4]]),
+      heldUnitsByFundKey: new Map([["us_top_25", 1]]),
     });
     expect(classifySovereignDemandGap(cappedIssue, [capped], fx, noRatings, false)).toBe(
       "position_limit"

@@ -108,9 +108,9 @@ describe("domestic sovereign coverage rules (#1001)", () => {
   it("holds every new fund under the per-issue position limit", () => {
     const fundId = new ObjectId();
     const fresh = coverageBond({});
-    // 1M face / 1k face = 1000 units; lifted cap (100%) = 1000 units for a new holder.
-    expect(sovereignBondRemainingCapacityUnits(fresh, "fundId", fundId)).toBe(1000);
-    const capped = coverageBond({ holders: [{ fundId, units: 1000 } as never] });
+    // 1M face / 1k face = 1000 units; 25% cap = 250 units for a new holder.
+    expect(sovereignBondRemainingCapacityUnits(fresh, "fundId", fundId)).toBe(250);
+    const capped = coverageBond({ holders: [{ fundId, units: 250 } as never] });
     expect(sovereignBondRemainingCapacityUnits(capped, "fundId", fundId)).toBe(0);
   });
 
