@@ -86,6 +86,11 @@ interface NavbarWrapperState {
   activeElection: { id: string; seatId?: string; label: string } | null;
   cabinetOffice: { positionId: string; positionName: string; countryCode: string } | null;
   justiceOffice: { countryCode: string; seatNumber: number } | null;
+  centralBankOffice: {
+    countryCode: string;
+    role: "chair" | "governor";
+    href: string;
+  } | null;
   governorOffice: { stateId: string; stateName: string; countryCode: string } | null;
   activePresidentElectionId: string | null;
   activePresidentElectionSeatId: string | null;
@@ -120,6 +125,10 @@ type NavbarWrapperAction =
   | { type: "SET_ACTIVE_ELECTION"; activeElection: NavbarWrapperState["activeElection"] }
   | { type: "SET_CABINET_OFFICE"; cabinetOffice: NavbarWrapperState["cabinetOffice"] }
   | { type: "SET_JUSTICE_OFFICE"; justiceOffice: NavbarWrapperState["justiceOffice"] }
+  | {
+      type: "SET_CENTRAL_BANK_OFFICE";
+      centralBankOffice: NavbarWrapperState["centralBankOffice"];
+    }
   | { type: "SET_GOVERNOR_OFFICE"; governorOffice: NavbarWrapperState["governorOffice"] }
   | { type: "SET_ACTIVE_PRESIDENT_ELECTION_ID"; id: string | null; seatId: string | null }
   | { type: "SET_WIKI_DISABLED"; wikiDisabled: boolean }
@@ -144,6 +153,7 @@ const initialState: NavbarWrapperState = {
   activeElection: null,
   cabinetOffice: null,
   justiceOffice: null,
+  centralBankOffice: null,
   governorOffice: null,
   activePresidentElectionId: null,
   activePresidentElectionSeatId: null,
@@ -186,6 +196,8 @@ function navbarWrapperReducer(
       return { ...state, cabinetOffice: action.cabinetOffice };
     case "SET_JUSTICE_OFFICE":
       return { ...state, justiceOffice: action.justiceOffice };
+    case "SET_CENTRAL_BANK_OFFICE":
+      return { ...state, centralBankOffice: action.centralBankOffice };
     case "SET_GOVERNOR_OFFICE":
       return { ...state, governorOffice: action.governorOffice };
     case "SET_ACTIVE_PRESIDENT_ELECTION_ID":
@@ -210,6 +222,7 @@ function navbarWrapperReducer(
         activeElection: null,
         cabinetOffice: null,
         justiceOffice: null,
+        centralBankOffice: null,
         governorOffice: null,
         activePresidentElectionId: null,
         activePresidentElectionSeatId: null,
@@ -439,6 +452,10 @@ export function NavbarWrapper({
       dispatch({ type: "SET_ACTIVE_ELECTION", activeElection: navData.activeElection ?? null });
       dispatch({ type: "SET_CABINET_OFFICE", cabinetOffice: navData.cabinetOffice ?? null });
       dispatch({ type: "SET_JUSTICE_OFFICE", justiceOffice: navData.justiceOffice ?? null });
+      dispatch({
+        type: "SET_CENTRAL_BANK_OFFICE",
+        centralBankOffice: navData.centralBankOffice ?? null,
+      });
       dispatch({
         type: "SET_GOVERNOR_OFFICE",
         governorOffice: (navData.governorOffice as NavbarWrapperState["governorOffice"]) ?? null,
@@ -681,6 +698,7 @@ export function NavbarWrapper({
               activeElection={state.activeElection ?? undefined}
               cabinetOffice={state.cabinetOffice ?? undefined}
               justiceOffice={state.justiceOffice ?? undefined}
+              centralBankOffice={state.centralBankOffice ?? undefined}
               governorOffice={state.governorOffice ?? undefined}
               isImperialMode={state.isImperialMode}
               wikiDisabled={state.wikiDisabled}
@@ -710,6 +728,9 @@ export function NavbarWrapper({
               activeElection={useLightweightNav ? undefined : (state.activeElection ?? undefined)}
               cabinetOffice={useLightweightNav ? undefined : (state.cabinetOffice ?? undefined)}
               justiceOffice={useLightweightNav ? undefined : (state.justiceOffice ?? undefined)}
+              centralBankOffice={
+                useLightweightNav ? undefined : (state.centralBankOffice ?? undefined)
+              }
               governorOffice={useLightweightNav ? undefined : (state.governorOffice ?? undefined)}
               activePresidentElectionId={
                 useLightweightNav ? undefined : (state.activePresidentElectionId ?? undefined)

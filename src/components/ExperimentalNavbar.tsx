@@ -38,6 +38,10 @@ import {
   scotusJusticeOfficeUrl,
 } from "@/lib/urls";
 import {
+  centralBankOfficeLabelKey,
+  type CentralBankOfficeNavEntry,
+} from "@/lib/navigation/centralBankOfficeNavEntry";
+import {
   HELP_DISCORD_URL,
   HELP_PATREON_URL,
   HELP_SUPPORTER_WALL_URL,
@@ -135,6 +139,7 @@ export interface ExperimentalNavbarProps {
   activeElection?: { id: string; seatId?: string; label: string };
   cabinetOffice?: { positionId: string; positionName: string; countryCode: string };
   justiceOffice?: { countryCode: string; seatNumber: number };
+  centralBankOffice?: CentralBankOfficeNavEntry;
   governorOffice?: { stateId: string; stateName: string; countryCode: string };
   isImperialMode?: boolean;
   wikiDisabled?: boolean;
@@ -169,6 +174,7 @@ function useExperimentalNavbarContext({
   activeElection,
   cabinetOffice,
   justiceOffice,
+  centralBankOffice,
   governorOffice,
   isImperialMode = false,
   wikiDisabled = false,
@@ -597,6 +603,11 @@ function useExperimentalNavbarContext({
             {t("menus.nation.justiceOffice")}
           </MenuRow>
         )}
+        {centralBankOffice && (
+          <MenuRow href={centralBankOffice.href} onNavigate={closeAll}>
+            {t(centralBankOfficeLabelKey(centralBankOffice))}
+          </MenuRow>
+        )}
         {currentParty && (
           <MenuRow
             href={partyUrl(currentParty.countryId ?? pageCountry, currentParty.id)}
@@ -898,6 +909,7 @@ function useExperimentalNavbarContext({
     activeElection,
     cabinetOffice,
     justiceOffice,
+    centralBankOffice,
     governorOffice,
     myCorporationId,
     myCorporationHasGroup,
@@ -1051,6 +1063,7 @@ function useExperimentalNavbarContext({
       imperialCharacter,
       isImperialMode,
       justiceOffice,
+      centralBankOffice,
       desktopMenus,
       megaPanel,
       mobileDock,
