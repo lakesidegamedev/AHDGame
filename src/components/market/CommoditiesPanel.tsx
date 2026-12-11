@@ -103,9 +103,9 @@ function balance(c: CommodityData): BalanceDisplay {
       return {
         kind: "old-stock",
         label: "Old stock left",
-        pillTone: "border-warning/30 bg-warning/10 text-warning",
-        barTone: "bg-primary/70",
-        deltaTone: "text-warning",
+        pillTone: "border-success/30 bg-success/10 text-success",
+        barTone: "bg-success",
+        deltaTone: "text-success",
         title,
         stock: classified.stock,
       };
@@ -115,7 +115,7 @@ function balance(c: CommodityData): BalanceDisplay {
         kind: "balanced",
         label: "Balanced",
         pillTone: "border-card-border bg-card-elevated text-muted",
-        barTone: "bg-primary/75",
+        barTone: "bg-muted/60",
         deltaTone: "text-muted",
         ...(classified.drawingDownStock
           ? {
@@ -193,19 +193,15 @@ export function CommoditiesPanel({
           <div className="flex flex-wrap items-center gap-3 shrink-0">
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2 w-2 rounded-sm bg-error" aria-hidden="true" />
-              Supply (short)
+              Shortage
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2 w-2 rounded-sm bg-success" aria-hidden="true" />
-              Supply (surplus)
+              Glut / surplus
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-sm bg-warning/80" aria-hidden="true" />
-              Old stock
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-sm bg-foreground/30" aria-hidden="true" />
-              Demand
+              <span className="h-2 w-2 rounded-sm bg-muted/60" aria-hidden="true" />
+              Balanced supply
             </span>
           </div>
         </div>
@@ -226,7 +222,7 @@ export function CommoditiesPanel({
                 </th>
                 <th className="px-3 py-2.5 text-right font-medium">
                   Supply / demand
-                  <Tooltip content="Per turn. Top bar compares supply (solid = new output, amber = old stock) against the lower demand bar. Hover or tap a row for the full breakdown." />
+                  <Tooltip content="Per turn. Top bar is supply (red = shortage, green = glut or surplus, grey = balanced); lower bar is demand. Hover or tap a row for new output, old stock, and background economy totals." />
                 </th>
                 <th className="px-3 py-2.5 font-medium">Balance</th>
                 {supplyEnabled && <th className="px-3 py-2.5 text-right font-medium">Offers</th>}
@@ -345,23 +341,19 @@ export function CommoditiesPanel({
                             </div>
                             <div className="space-y-0.5" aria-hidden="true">
                               <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-card-elevated">
-                                {flow.bars.newSupplyPct > 0 && (
+                                {flow.bars.newSupplyPct + flow.bars.oldStockPct > 0 && (
                                   <div
                                     className={`h-full ${bal.barTone}`}
-                                    style={{ width: `${flow.bars.newSupplyPct}%` }}
-                                  />
-                                )}
-                                {flow.bars.oldStockPct > 0 && (
-                                  <div
-                                    className="h-full bg-warning/80"
-                                    style={{ width: `${flow.bars.oldStockPct}%` }}
+                                    style={{
+                                      width: `${Math.min(100, flow.bars.newSupplyPct + flow.bars.oldStockPct)}%`,
+                                    }}
                                   />
                                 )}
                               </div>
                               <div className="flex h-1 w-full overflow-hidden rounded-full bg-card-elevated">
                                 {flow.bars.demandPct > 0 && (
                                   <div
-                                    className="h-full bg-foreground/30"
+                                    className="h-full bg-foreground/20"
                                     style={{ width: `${flow.bars.demandPct}%` }}
                                   />
                                 )}
@@ -385,7 +377,7 @@ export function CommoditiesPanel({
                                   </span>
                                 </div>
                                 {flow.oldStock >= 0.5 && (
-                                  <div className="flex items-center justify-between text-warning">
+                                  <div className="flex items-center justify-between text-muted">
                                     <span>Old stock carried</span>
                                     <span className="tabular-nums">
                                       {formatCount(flow.oldStock)}

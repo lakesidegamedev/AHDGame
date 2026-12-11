@@ -154,6 +154,37 @@ describe("CommoditiesPanel balance", () => {
     ]);
     expect(screen.getByText("Short")).toBeTruthy();
   });
+
+  it("uses only red (shortage), green (glut/surplus), and grey (balanced) in Supply/demand bars and Balance pills", () => {
+    const { container } = renderPanel([
+      row({
+        commodity: "iron",
+        label: "Iron Ore",
+        globalSupply: 60,
+        globalDemand: 100,
+      }),
+      row({
+        commodity: "chemicals",
+        label: "Industrial Chemicals",
+        globalSupply: 160,
+        globalDemand: 100,
+        carriedStock: 80,
+      }),
+      row({
+        commodity: "energy",
+        label: "Electricity",
+        globalSupply: 100,
+        globalDemand: 100,
+      }),
+    ]);
+    const tbody = container.querySelector("tbody")!;
+    expect(tbody.querySelector(".bg-error")).toBeTruthy();
+    expect(tbody.querySelector(".bg-success")).toBeTruthy();
+    expect(tbody.querySelector(".bg-muted\\/60")).toBeTruthy();
+    expect(tbody.querySelector(".bg-primary\\/70")).toBeNull();
+    expect(tbody.querySelector(".bg-primary\\/75")).toBeNull();
+    expect(tbody.querySelector(".bg-warning\\/80")).toBeNull();
+  });
 });
 
 it("renders commodity icon and name as the detail link and removes the Detail column link", () => {
