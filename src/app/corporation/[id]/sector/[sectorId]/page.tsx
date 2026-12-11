@@ -1046,7 +1046,7 @@ export default function SectorDetailPage() {
                 stateId={sector.stateId}
                 countryId={sectorCountryId}
                 isCeo={isCeo}
-                corpId={corpId}
+                corpId={corporation?._id ?? corpId}
                 rdScore={corporation?.rdScore ?? 0}
                 liquidCurrencyCode={corporation?.liquidCurrencyCode}
                 currentTurn={gameTurn?.currentTurn ?? 0}

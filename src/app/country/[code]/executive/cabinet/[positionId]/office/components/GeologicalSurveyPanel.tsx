@@ -25,7 +25,15 @@ export function GeologicalSurveyPanel({
 }: GeologicalSurveyPanelProps) {
   const [showModal, setShowModal] = useState(false);
   const gameTurn = useGameTurnStatus();
-  const { surveys, loading, refresh } = useProspectingSurveys({ countryId });
+  const {
+    surveys = [],
+    mySurveys = [],
+    currentTurn: surveyCurrentTurn = null,
+    loading,
+    refresh,
+  } = useProspectingSurveys({ countryId, includeMine: true });
+  const stateLabels = Object.fromEntries(stateOptions.map((s) => [s.id, s.name]));
+  const mySurveyIds = new Set(mySurveys.map((s) => s._id));
 
   return (
     <section className="rounded-xl border border-card-border bg-card p-5 shadow-sm">
@@ -48,8 +56,11 @@ export function GeologicalSurveyPanel({
 
       <ProspectingSurveyList
         surveys={surveys}
-        currentTurn={gameTurn?.currentTurn ?? 0}
+        currentTurn={surveyCurrentTurn ?? gameTurn?.currentTurn ?? 0}
         loading={loading}
+        showState
+        stateLabels={stateLabels}
+        mySurveyIds={mySurveyIds}
       />
 
       {canAct && showModal && (
