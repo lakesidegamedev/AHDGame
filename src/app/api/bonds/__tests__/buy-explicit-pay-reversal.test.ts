@@ -188,7 +188,7 @@ describe("bond buy: explicit-pay conversion is validated first and reversed on f
       defaulted: false,
     });
 
-    const res = await buy(1000);
+    const res = await buy(2001);
 
     expect(res.status).toBe(400);
     expect((await res.json()).error).toMatch(/position limit/i);

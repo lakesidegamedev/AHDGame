@@ -33,7 +33,7 @@ import {
 } from "@/lib/financialTxLog/atomicCashGuard";
 import { reserveBondUnitsForHolder } from "@/lib/bonds/bondHolderOps";
 import { bondPoolCurrency, creditBondPool } from "@/lib/bonds/marketPool";
-import { sovereignBondCapError } from "@/lib/bonds/holderCap";
+import { SOVEREIGN_BOND_HOLDER_CAP, sovereignBondCapError } from "@/lib/bonds/holderCap";
 import { emitTx, emitTxBulk, loadTxThresholds, type TxInput } from "@/lib/financialTxLog/emit";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
@@ -119,7 +119,7 @@ export function pickNppCorpBond(args: {
   if (capErr) {
     const faceValue = best.bond.faceValue || BOND_UNIT_FACE_VALUE;
     const totalUnits = (best.bond.totalIssued ?? 0) / faceValue;
-    const capUnits = Math.floor(0.25 * totalUnits);
+    const capUnits = Math.floor(SOVEREIGN_BOND_HOLDER_CAP * totalUnits);
     const held =
       best.bond.holders?.find((h) => h.corporationId?.toString() === args.corpId)?.units ?? 0;
     units = Math.max(0, capUnits - held);

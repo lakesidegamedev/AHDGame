@@ -14,7 +14,7 @@ const other = new ObjectId();
 // `totalIssued` is denominated in currency (dollars), not units — sovereign.ts
 // sets it to `normalizedIssueAmount` while `publicFloat` carries the unit count.
 // Each unit is BOND_UNIT_FACE_VALUE (1000) currency, so 1_000_000 issued = 1000
-// units and a 25% cap = 250 units, matching the unit-count assertions below.
+// units and the 100% cap = 1000 units.
 function bond(partial: Partial<Bond>): Bond {
   return {
     issuerType: "sovereign",
@@ -26,26 +26,27 @@ function bond(partial: Partial<Bond>): Bond {
 }
 
 describe("sovereignBondCapError", () => {
-  it("allows a purchase up to the cap", () => {
-    // cap = 25% of 1000 units (1_000_000 / 1000 face) = 250 units
+  it("allows a purchase up to the full issue size", () => {
+    // cap = 100% of 1000 units (1_000_000 / 1000 face) = 1000 units
     expect(sovereignBondCapError(bond({}), "characterId", buyer, 250)).toBeNull();
+    expect(sovereignBondCapError(bond({}), "characterId", buyer, 1000)).toBeNull();
   });
 
   it("blocks a purchase that exceeds the cap", () => {
-    const err = sovereignBondCapError(bond({}), "characterId", buyer, 251);
+    const err = sovereignBondCapError(bond({}), "characterId", buyer, 1001);
     expect(err).toContain("Sovereign bond position limit");
   });
 
   it("counts the buyer's existing holding toward the cap", () => {
-    const b = bond({ holders: [{ characterId: buyer, units: 200 } as never] });
-    // already holds 200; +51 would reach 251 > 250 cap
-    expect(sovereignBondCapError(b, "characterId", buyer, 51)).toContain("position limit");
-    expect(sovereignBondCapError(b, "characterId", buyer, 50)).toBeNull();
+    const b = bond({ holders: [{ characterId: buyer, units: 800 } as never] });
+    // already holds 800; +201 would reach 1001 > 1000 cap
+    expect(sovereignBondCapError(b, "characterId", buyer, 201)).toContain("position limit");
+    expect(sovereignBondCapError(b, "characterId", buyer, 200)).toBeNull();
   });
 
   it("does not cap another holder's units against this buyer", () => {
     const b = bond({ holders: [{ characterId: other, units: 900 } as never] });
-    expect(sovereignBondCapError(b, "characterId", buyer, 250)).toBeNull();
+    expect(sovereignBondCapError(b, "characterId", buyer, 1000)).toBeNull();
   });
 
   it("never caps corporate bonds", () => {
@@ -63,13 +64,13 @@ describe("sovereignBondCapError", () => {
     expect(currentHolderUnits(b, "characterId", other)).toBe(0);
   });
 
-  it("cap fraction is 25%", () => {
-    expect(SOVEREIGN_BOND_HOLDER_CAP).toBe(0.25);
+  it("cap fraction is lifted to 100%", () => {
+    expect(SOVEREIGN_BOND_HOLDER_CAP).toBe(1);
   });
 
   it("reports remaining capacity for fund allocators", () => {
     const fundId = new ObjectId();
     const b = bond({ holders: [{ fundId, units: 175 } as never] });
-    expect(sovereignBondRemainingCapacityUnits(b, "fundId", fundId)).toBe(75);
+    expect(sovereignBondRemainingCapacityUnits(b, "fundId", fundId)).toBe(825);
   });
 });

@@ -81,10 +81,14 @@ export function WealthPanel({ exchange = "global" }: { exchange?: string }) {
 }
 
 export function BondsPanel() {
-  const { data, error, loading } = useMarketJson<BondsResponse>(BONDS_URL);
+  const { data, error, loading, reload } = useMarketJson<BondsResponse>(BONDS_URL);
   return (
     <PanelState loading={loading} error={error}>
-      <BondTable bonds={data?.bonds ?? []} totalOutstanding={data?.totalOutstanding} />
+      <BondTable
+        bonds={data?.bonds ?? []}
+        totalOutstanding={data?.totalOutstanding}
+        onTradeSuccess={reload}
+      />
     </PanelState>
   );
 }
