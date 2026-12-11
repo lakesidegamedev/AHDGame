@@ -170,6 +170,8 @@ function useCorporationDetailPageContext() {
     name: string;
     liquidCapital: number;
     liquidCurrencyCode?: string;
+    bankCashReserves?: number;
+    bankCurrency?: string;
     isInvestmentBank?: boolean;
   } | null>(null);
   const isCeo =
@@ -399,6 +401,8 @@ function useCorporationDetailPageContext() {
               name: string;
               liquidCapital?: number;
               liquidCurrencyCode?: string;
+              bankCashReserves?: number;
+              bankCurrency?: string;
               isInvestmentBank?: boolean;
               isNationalCorp?: boolean;
             } | null;
@@ -430,6 +434,8 @@ function useCorporationDetailPageContext() {
                 name: data.corporation.name,
                 liquidCapital: data.corporation.liquidCapital ?? 0,
                 liquidCurrencyCode: data.corporation.liquidCurrencyCode,
+                bankCashReserves: data.corporation.bankCashReserves,
+                bankCurrency: data.corporation.bankCurrency,
                 isInvestmentBank: data.corporation.isInvestmentBank,
               });
             } else {

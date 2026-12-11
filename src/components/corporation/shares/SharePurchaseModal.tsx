@@ -46,6 +46,8 @@ interface SharePurchaseModalProps {
     liquidCapital: number;
     /** liquidCapital is stored in this currency (corp's home). Missing on pre-forex corps — treat as USD/₳. */
     liquidCurrencyCode?: string;
+    bankCashReserves?: number;
+    bankCurrency?: string;
     isInvestmentBank?: boolean;
   } | null;
   myOrders: MyShareOrder[];
@@ -157,6 +159,9 @@ function useSharePurchaseModalContext({
     ? toInternalFrom(myCorporation.liquidCapital, myCorpLiquidCurrency)
     : 0;
 
+  const bankCurrency = (myCorporation?.bankCurrency ?? myCorpLiquidCurrency) as CurrencyCode;
+  const bankCashInternal = toInternalFrom(myCorporation?.bankCashReserves ?? 0, bankCurrency);
+
   // ─── Shares the viewer's corp holds ──────────────────────────────────────────
   const myCorporationShares = myCorporation
     ? (corporation.shareholders.find((sh) => sh.corporationId === myCorporation.id)?.shares ?? 0)
@@ -195,9 +200,11 @@ function useSharePurchaseModalContext({
 
   // ─── Budget / affordability ───────────────────────────────────────────────────
   const activeBudget =
-    mode === "float" && (buyAsCorp || buyAsInvestmentBank)
-      ? myCorpLiquidInternal
-      : personalCashAnchor;
+    mode === "float" && buyAsInvestmentBank
+      ? bankCashInternal
+      : mode === "float" && buyAsCorp
+        ? myCorpLiquidInternal
+        : personalCashAnchor;
 
   const selectedPayBalance = (myCurrencyBalances?.[selectedPayCurrency] ?? 0) as number;
 
@@ -350,7 +357,7 @@ function useSharePurchaseModalContext({
       maxMarketShares,
       refineMaxAffordableInteger({
         initialGuess: buyAsInvestmentBank
-          ? Math.floor(myCorpLiquidInternal / midPriceAnchor)
+          ? Math.floor(bankCashInternal / midPriceAnchor)
           : maxAffordableShares(buyAsCorp, askPriceAnchor, marketAskPriceLocal),
         upperBound: maxMarketShares,
         canAfford: (candidateShares) => {
@@ -358,7 +365,7 @@ function useSharePurchaseModalContext({
           const candidateCost =
             candidateShares * (buyAsInvestmentBank ? midPriceAnchor : askPriceAnchor);
           const candidateCostInHome = homeRate ? candidateCost * homeRate : candidateCost;
-          if (buyAsInvestmentBank) return candidateCost <= myCorpLiquidInternal;
+          if (buyAsInvestmentBank) return candidateCost <= bankCashInternal;
           if (buyAsCorp) {
             const estimate = estimateCorpWalletSpend({
               union: euroMonetaryUnion,
@@ -444,7 +451,7 @@ function useSharePurchaseModalContext({
     mode === "float" &&
     quantity > 0 &&
     (buyAsInvestmentBank
-      ? buyCost > myCorpLiquidInternal
+      ? buyCost > bankCashInternal
       : buyAsCorp
         ? !(corpAtMarketBuyEstimate?.canAfford ?? false)
         : !myCurrencyBalances
@@ -837,6 +844,8 @@ function useSharePurchaseModalContext({
     kind: "context" as const,
     context: {
       activeBudget,
+      bankCashInternal,
+      bankCurrency,
       atMarketSide,
       autoConvertEnabled,
       buyAsCorp,

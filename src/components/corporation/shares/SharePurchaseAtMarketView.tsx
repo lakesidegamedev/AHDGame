@@ -33,6 +33,8 @@ interface SharePurchaseAtMarketViewProps {
     name: string;
     liquidCapital: number;
     liquidCurrencyCode?: string;
+    bankCashReserves?: number;
+    bankCurrency?: string;
     isInvestmentBank?: boolean;
   } | null;
   myShares: number;
@@ -50,6 +52,8 @@ interface SharePurchaseAtMarketViewProps {
   equityMarketPoolActive: boolean;
   personalCashAnchor: number;
   myCorpLiquidInternal: number;
+  bankCashInternal: number;
+  bankCurrency: CurrencyCode;
   myCorpLiquidCurrency: CurrencyCode;
   floatAvailable: number;
   maxBuyableShares: number;
@@ -106,6 +110,8 @@ export function SharePurchaseAtMarketView({
   equityMarketPoolActive,
   personalCashAnchor,
   myCorpLiquidInternal,
+  bankCashInternal,
+  bankCurrency,
   myCorpLiquidCurrency,
   floatAvailable,
   maxBuyableShares,
@@ -314,7 +320,7 @@ export function SharePurchaseAtMarketView({
                     <div
                       className={`mt-0.5 tabular-nums ${buyAsInvestmentBank ? "text-primary-foreground" : "text-muted/60"}`}
                     >
-                      {formatAmount(myCorpLiquidInternal, myCorpLiquidCurrency)}
+                      {formatAmount(bankCashInternal, bankCurrency)}
                     </div>
                   </button>
                 )}
