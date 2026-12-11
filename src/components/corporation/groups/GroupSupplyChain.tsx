@@ -98,6 +98,7 @@ export function GroupSupplyChain({
           </strong>{" "}
           <span className="text-muted">{t("activeSupply.note")}</span>
         </NoticeStrip>
+        <p className="text-body-sm text-muted">{t("activeSupply.selectorHelp")}</p>
         {agreementMember ? (
           <InternalSupplyPanel key={agreementMember.id} corpId={agreementMember.id} />
         ) : (
