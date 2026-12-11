@@ -76,34 +76,64 @@ describe("advertising commodity detail", () => {
       .toArray.mockResolvedValue([{ _id: "CA", countryId: "US" }]);
   });
 
-  it("returns one-hop state estimates beside the latest observed load and freight supply", async () => {
+  it("returns per-turn one-hop state estimates beside the latest observed load and freight supply on legacy sourcing worlds", async () => {
     db.collection("corporateSectors").find().toArray.mockResolvedValue([]);
     db.collection("commodityPrices").findOne.mockResolvedValue({
       basePrice: 1,
-      globalSupply: 50,
-      globalDemand: 50,
-      stateSupply: { CA: 75 },
+      globalSupply: 50 * 24,
+      globalDemand: 50 * 24,
+      stateSupply: { CA: 75 * 24 },
     });
     db.collection("commodityPrices")
       .find()
-      .toArray.mockResolvedValue([{ commodity: "coal", stateSupply: { CA: 100 } }]);
+      .toArray.mockResolvedValue([{ commodity: "coal", stateSupply: { CA: 100 * 24 } }]);
     db.collection("sourcingNetworkLoad")
       .find()
       .toArray.mockResolvedValue([
-        { turn: 91, freightTeuByState: { CA: { bulk: 12, special: 3, grid: 0 } } },
+        { turn: 91, freightTeuByState: { CA: { bulk: 12 * 24, special: 3 * 24, grid: 0 } } },
       ]);
 
     const data = await getCommodityDetailData("freight");
 
+    expect(data.freightMode).toBe("sourcing");
     expect(data.freightNetwork).toEqual({
       turn: 91,
       states: {
         CA: { observedLoad: 15, capacity: 75, fullCapacityOneHopEstimate: 4 },
       },
     });
+    expect(data.freightNetwork?.states.CA.capacity).toBe(data.stateSupply.CA);
     expect(db.collection("commodityPrices").find).toHaveBeenCalledWith({
       commodity: { $in: expect.any(Array) },
     });
+  });
+
+  it("omits legacy sourcing freightNetwork on funded worlds so freight matches the funded regional breakdown", async () => {
+    db.collection("corporateSectors").find().toArray.mockResolvedValue([]);
+    db.collection("gameConfig").findOne.mockResolvedValue({
+      marketSystemMode: "plants",
+      producerMarketLiveFromTurn: 1,
+    });
+    db.collection("commodityPrices").findOne.mockResolvedValue({
+      basePrice: 3_000,
+      turn: 91,
+      globalSupply: 1_143_741,
+      globalDemand: 1_197_371,
+      stateSupply: { CA: 108_190.78 },
+      stateDemand: { CA: 33_184.59 },
+    });
+    db.collection("sourcingNetworkLoad")
+      .find()
+      .toArray.mockResolvedValue([
+        { turn: 91, freightTeuByState: { CA: { bulk: 162_286, special: 0, grid: 0 } } },
+      ]);
+
+    const data = await getCommodityDetailData("freight");
+
+    expect(data.freightMode).toBe("funded");
+    expect(data.freightNetwork).toBeUndefined();
+    expect(data.stateSupply.CA).toBe(4_507.95);
+    expect(data.stateDemand.CA).toBe(1_382.69);
   });
 
   it("reports only the global residual, even when configured budgets exceed stored demand", async () => {
@@ -111,6 +141,18 @@ describe("advertising commodity detail", () => {
       params: Promise.resolve({ type: "advertising" }),
     });
     expect(response.status).toBe(200);
+    expect(db.collection("corporateSectors").find).toHaveBeenCalledWith(
+      {},
+      {
+        projection: expect.objectContaining({
+          corporationId: 1,
+          sectorType: 1,
+          producedUnits: 1,
+          operatingCapacityUnits: 1,
+          revenue: 1,
+        }),
+      }
+    );
     const data: Awaited<ReturnType<typeof getCommodityDetailData>> = await response.json();
     const plantDemand = data.topConsumers.reduce((sum, row) => sum + row.units, 0);
     const residual = data.demandDriver?.sourceUnits ?? -1;

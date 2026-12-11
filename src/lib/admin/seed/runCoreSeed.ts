@@ -10,8 +10,8 @@ import { gameConfig } from "@/lib/seeds/reference/gameConfig";
 import { STALE_PER_WORLD_GAME_CONFIG_UNSET, coreGameConfigUpdate } from "./coreGameConfigUpdate";
 import { politicalParties } from "@/lib/seeds/reference/politicalParties";
 import { resolveSeedPartyTier } from "@/lib/seeds/defaultPartyTiers";
-import { generateStatePartyOrg } from "@/lib/seeds/reference/statePartyOrg";
-import { stateBaselines } from "@/lib/seeds/reference/stateBaselines";
+import { generateStatePartyOrg } from "@/lib/countries/us/data/usStatePartyOrg";
+import { stateBaselines } from "@/lib/countries/us/data/usStateBaselines";
 import { legislationTypes } from "@/lib/seeds/reference/legislationTypes";
 import { adminLegislationTypes } from "@/lib/seeds/reference/legislationTypes.admin";
 import { getAchievementDocsForSeed } from "@/lib/seeds/achievements";
@@ -24,7 +24,7 @@ import { seedInternationalOrganizations } from "./seedInternationalOrganizations
 import { seedTradeLanes } from "./seedTradeLanes";
 import { seedCountryAlignments } from "@/lib/alignment/seedAlignment";
 import { COUNTRY_ORDER } from "@/lib/constants/countries";
-import { getPresetById } from "@/lib/constants/historicalSeats";
+import { getPresetById } from "@/lib/seats/rules/historicalSeats";
 import { seedStrategicSectors } from "./seedStrategicSectors";
 import { seedMilitaryUnits } from "./seedMilitaryUnits";
 import {
@@ -36,7 +36,8 @@ import { seedCabinetEstates } from "./seedCabinetEstates";
 import { seedEnergyPlants } from "./seedEnergyPlants";
 import { seedInfraProjects } from "./seedInfraProjects";
 import { seedCongressionalDistricts } from "@/lib/redistricting/seedDistricts";
-import type { PoliticalParty, Achievement } from "@/lib/db/types";
+import type { Achievement } from "@/lib/db/types/achievement";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -330,12 +331,7 @@ export async function runSeed(
             ? { _id: { $in: usStateIds } }
             : {};
       try {
-        const res = await db
-          .collection(entry.name)
-          // Untyped handles across a heterogeneous list; each filter is validated
-          // by the scope contract test rather than by the collection's generic.
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          .deleteMany(filter as any);
+        const res = await db.collection<{ _id: string | ObjectId }>(entry.name).deleteMany(filter);
         deleted += res.deletedCount ?? 0;
       } catch (error) {
         throw new Error(`RESET cleanup failed while clearing ${entry.name}`, {
@@ -507,13 +503,13 @@ export async function runSeed(
   const is1953 = preset === "1953-default";
   const is1979 = preset === "1979-default";
   const { applyEra1991BaselineAdjustments } = is1991
-    ? await import("@/lib/seeds/reference/stateBaselines1991")
+    ? await import("@/lib/countries/us/data/usStateBaselines1991")
     : { applyEra1991BaselineAdjustments: <T>(x: T): T => x };
   const { applyEra1953BaselineAdjustments } = is1953
-    ? await import("@/lib/seeds/reference/stateBaselines1953")
+    ? await import("@/lib/countries/us/data/usStateBaselines1953")
     : { applyEra1953BaselineAdjustments: <T>(x: T): T => x };
   const { applyEra1979BaselineAdjustments } = is1979
-    ? await import("@/lib/seeds/reference/stateBaselines1979")
+    ? await import("@/lib/countries/us/data/usStateBaselines1979")
     : { applyEra1979BaselineAdjustments: <T>(x: T): T => x };
   const { getRegionMetricPresets, applyMetricPresetToBaseline } =
     await import("@/lib/seeds/metricPresets");
@@ -699,8 +695,8 @@ export async function runRegionDerivedStage(
   // `reference` so teardown does not sweep it, and a pin left from the previous world
   // would otherwise hold this one to the old world's numbers, which is a worse version
   // of the bug the pin exists to fix. See `seedRosterUpkeepPin.ts`.
-  await gameConfigCollection<Document>(db).updateOne(
-    { _id: "default" as unknown as never },
+  await gameConfigCollection(db).updateOne(
+    { _id: "default" },
     { $set: { seedRosterUpkeep: captureSeedRosterUpkeepPin(preset) } },
     { upsert: true }
   );

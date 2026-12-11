@@ -11,7 +11,8 @@ import { AREA_STYLES, BADGE_STYLES, TAG_CHIP_CLASSES } from "./postStyles";
 
 interface ChangelogPostCardProps {
   post: ChangelogPost;
-  isLatest?: boolean;
+  patches: ChangelogPost[];
+  latestSlug?: string;
   showAreas?: boolean;
   /** Dev-view posts have no public page, so the card stays inert there. */
   linkToPost?: boolean;
@@ -24,12 +25,15 @@ interface ChangelogPostCardProps {
  */
 export function ChangelogPostCard({
   post,
-  isLatest = false,
+  patches,
+  latestSlug,
   showAreas = false,
   linkToPost = true,
 }: ChangelogPostCardProps) {
   const [expanded, setExpanded] = useState(false);
   const minutes = estimateReadingMinutes(post.body);
+  const isLatest = post.slug === latestSlug;
+  const hasLatest = isLatest || patches.some((patch) => patch.slug === latestSlug);
 
   const header = (
     <>
@@ -62,7 +66,7 @@ export function ChangelogPostCard({
     <article className="relative pl-8">
       <div
         className={`absolute left-0 top-1.5 h-[15px] w-[15px] rounded-full border-2 ${
-          isLatest ? "border-primary bg-primary/20" : "border-card-border bg-card"
+          hasLatest ? "border-primary bg-primary/20" : "border-card-border bg-card"
         }`}
       />
 
@@ -125,6 +129,41 @@ export function ChangelogPostCard({
             );
           })}
       </div>
+      {patches.length > 0 && (
+        <div className="mt-4 border-l border-card-border pl-4">
+          <h3 className="text-body-lg font-semibold text-muted">Patch releases</h3>
+          <ul className="mt-2 space-y-3">
+            {patches.map((patch) => {
+              const titlePrefix = `${patch.version}: `;
+              const title = patch.title.startsWith(titlePrefix)
+                ? patch.title.slice(titlePrefix.length)
+                : patch.title;
+              return (
+                <li key={patch.slug}>
+                  <Link
+                    href={`/changelog/${patch.slug}`}
+                    className="text-body font-medium text-primary hover:underline"
+                  >
+                    <span className="mr-2 font-mono">v{patch.version}</span>
+                    {title}
+                  </Link>
+                  <div className="flex flex-wrap items-center gap-2 text-body-sm text-muted">
+                    <span>{formatDate(patch.date)}</span>
+                    {patch.slug === latestSlug && (
+                      <span className="rounded-full bg-primary/15 px-2 py-0.5 font-medium text-primary">
+                        Latest
+                      </span>
+                    )}
+                  </div>
+                  {patch.summary && (
+                    <p className="mt-1 text-body-sm leading-relaxed text-muted">{patch.summary}</p>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
     </article>
   );
 }

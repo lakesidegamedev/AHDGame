@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { Subsidy } from "../types";
+import type { Subsidy } from "@/lib/db/types/subsidy";
 import type { CollectionSource } from "./source";
 
 /**

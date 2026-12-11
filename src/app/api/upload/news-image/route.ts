@@ -17,6 +17,7 @@ import { parseFormData } from "@/lib/api/validate";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { optimizeImage, IMAGE_PRESETS } from "@/lib/imageOptimize";
 import { isR2Enabled, uploadFile } from "@/lib/r2";
+import { assertLocalUploadsAllowed } from "@/lib/config/localUploads";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 
 const ALLOWED_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
@@ -48,9 +49,10 @@ export async function POST(request: Request) {
     }
 
     const db = await getDb();
-    const character = await charactersCollection(db).findOne({
-      userId: new ObjectId(auth.user.userId),
-    });
+    const character = await charactersCollection(db).findOne(
+      { userId: new ObjectId(auth.user.userId) },
+      { projection: { _id: 1 } }
+    );
     if (!character) {
       return errorResponse(403, "Character required");
     }
@@ -69,6 +71,7 @@ export async function POST(request: Request) {
     if (isR2Enabled()) {
       url = await uploadFile(`news-images/${cid}-${timestamp}.${ext}`, optimized);
     } else {
+      assertLocalUploadsAllowed();
       const fs = await import("fs/promises");
       const path = await import("path");
       const dir = path.join(process.cwd(), "uploads", "news-images");

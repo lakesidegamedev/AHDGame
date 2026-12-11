@@ -40,7 +40,7 @@ import type { IncomeTaxBatchReceipt } from "./incomeTax";
 
 import type { IncomeShares } from "@/lib/budget/rules/incomeTaxTiers";
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { JurisdictionMode } from "./legislation";
 
 /** Frozen snapshot of a country's federal budget at a fiscal year boundary. */

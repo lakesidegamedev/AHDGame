@@ -11,8 +11,8 @@ import {
   PURGE_SEVERITY_DELTA,
   getConfidenceConsequenceLevel,
   CONFIDENCE_CONSEQUENCE_DESCRIPTIONS,
-} from "@/lib/turn/rulingPartyPriorities";
-import type { PurgeEvent } from "@/lib/turn/rulingPartyPriorities";
+  type PurgeEvent,
+} from "@/lib/onePartyState/rulingPartyPriorities";
 
 describe("CPC Priority Profile", () => {
   it("has valid axis weights that sum to 1.0", () => {
@@ -123,21 +123,24 @@ describe("Turn Drift Computation", () => {
 
 describe("popularLegitimacyBleedIntoParty (Phase 3 coupling)", () => {
   it("returns 0 when popular ≥ 30", async () => {
-    const { popularLegitimacyBleedIntoParty } = await import("@/lib/turn/rulingPartyPriorities");
+    const { popularLegitimacyBleedIntoParty } =
+      await import("@/lib/onePartyState/rulingPartyPriorities");
     expect(popularLegitimacyBleedIntoParty(30)).toBe(0);
     expect(popularLegitimacyBleedIntoParty(50)).toBe(0);
     expect(popularLegitimacyBleedIntoParty(95)).toBe(0);
   });
 
   it("returns -0.5 in [15, 30)", async () => {
-    const { popularLegitimacyBleedIntoParty } = await import("@/lib/turn/rulingPartyPriorities");
+    const { popularLegitimacyBleedIntoParty } =
+      await import("@/lib/onePartyState/rulingPartyPriorities");
     expect(popularLegitimacyBleedIntoParty(29)).toBe(-0.25);
     expect(popularLegitimacyBleedIntoParty(20)).toBe(-0.25);
     expect(popularLegitimacyBleedIntoParty(15)).toBe(-0.25);
   });
 
   it("returns -1.0 below 15", async () => {
-    const { popularLegitimacyBleedIntoParty } = await import("@/lib/turn/rulingPartyPriorities");
+    const { popularLegitimacyBleedIntoParty } =
+      await import("@/lib/onePartyState/rulingPartyPriorities");
     expect(popularLegitimacyBleedIntoParty(14)).toBe(-0.5);
     expect(popularLegitimacyBleedIntoParty(0)).toBe(-0.5);
   });

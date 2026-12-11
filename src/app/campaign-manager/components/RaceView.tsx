@@ -8,22 +8,25 @@ import type { ElectionResponse } from "@/lib/elections/electionResponseTypes";
 import type { RaceWireItem } from "@/lib/elections/raceWireFeed";
 import {
   lastDelta,
-  isFinishedPrimary,
   myRaceSummary,
   partyLines,
   pollingSeries,
   raceLines,
   raceStanding,
   seatSummary,
+} from "@/lib/campaignManager/rules/standing";
+import {
+  isFinishedPrimary,
   type CmCandidate,
   type CmRace,
-} from "@/lib/campaignManager/rules";
+} from "@/lib/campaignManager/rules/raceIndex";
 import { EYEBROW } from "../ui";
 import { PollingChart } from "./PollingChart";
 import { RaceHeader, useRaceHeading } from "./RaceHeader";
 import { RaceSchedule } from "./RaceSchedule";
 import { RaceDetail } from "./RaceDetail";
 import { RaceNotes } from "./RaceNotes";
+import { PublicPositions } from "./PublicPositions";
 import { seatMarginNote } from "@/lib/elections/blendDetailViewModel";
 
 export interface RaceViewProps {
@@ -140,6 +143,7 @@ function UpcomingBody(props: RaceViewProps & { race: CmRace }) {
         )}
       </section>
       {full?.id === race.electionId ? <RaceSchedule election={full} /> : null}
+      <PublicPositions electionId={race.electionId} />
       <RaceWire items={props.wire} />
       {props.history}
       {props.admin}
@@ -554,6 +558,7 @@ function RaceBody(
       </section>
 
       {full?.id === race.electionId ? <RaceSchedule election={full} /> : null}
+      <PublicPositions electionId={race.electionId} />
       {full?.id === race.electionId && race.primaryPartyId == null ? (
         <RaceDetail election={full} regionName={props.regionNames[race.regionId]} />
       ) : null}

@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { leadershipEligibilityFilters } from "./leadershipVoterFilter";
 import { withSessionDb, afterCommit } from "@/lib/db/sessionDb";
 import { applyOptionalCountryScope } from "@/lib/elections/party/nationalPartyElectionScope";
@@ -6,23 +7,23 @@ import { getDb } from "@/lib/mongodb";
 import { createNotification, createNotifications } from "@/lib/notifications";
 import { getBannedCharacterIds } from "@/lib/utils/bannedCharacters";
 import { isUserActive } from "@/lib/players/playerActivity";
+import type { Character } from "@/lib/db/types/character";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type {
   StatePartyElection,
   StatePartyElectionPosition,
   StatePartyCandidate,
-  StatePartyOrg,
-  PoliticalParty,
-  Character,
-} from "@/lib/db/types";
+} from "@/lib/db/types/statePartyElection";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { DEFAULT_LEGACY_COUNTRY_ID, type CountryId } from "@/lib/constants/countries";
 import { createTurnBackedWindow } from "@/lib/time/turnBackedWindow";
 import {
   resolveDefaultCycleEndTurn,
   type CycleAnchorCandidate,
 } from "@/lib/elections/defaultCycleAnchor";
-import { loadUsPoliticalStateIds } from "@/lib/elections/usPoliticalHome";
+import { loadUsPoliticalStateIds } from "@/lib/countries/us/politicalHome";
 import { TERRITORY_ADMISSIONS } from "@/lib/elections/statehoodAdmission";
-import { buildMajorPartyOrgsForState } from "@/lib/seeds/reference/statePartyOrg";
+import { buildMajorPartyOrgsForState } from "@/lib/countries/us/data/usStatePartyOrg";
 import { insertManyIgnoringDuplicateKey } from "@/lib/elections/duplicateKey";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { charactersCollection } from "@/lib/db/repositories/characters";
@@ -68,16 +69,15 @@ async function ensureResidentTerritorialPartyOrgs(
   );
   if (territoryIds.length === 0) return statePartyOrgs;
 
-  const residents = await charactersCollection(db)
+  const residents = await charactersCollection<
+    Pick<Character, "_id" | "countryId" | "homeState"> & { party?: string | null }
+  >(db)
     .find({
       countryId: "US",
       homeState: { $in: territoryIds },
       // `Character.party` is typed as a string, but characters written before
-      // the field was made non-optional persist it as null, so the runtime
-      // filter has to exclude both null and "". The cast keeps that behaviour
-      // while satisfying `$nin`'s element type; dropping null from the array
-      // would silently count party-less legacy residents as party members.
-      party: { $exists: true, $nin: [null, ""] as unknown as string[] },
+      // the field was made non-optional persist it as null.
+      party: { $exists: true, $nin: [null, ""] },
     })
     .project<Pick<Character, "homeState">>({ homeState: 1 })
     .toArray();
@@ -322,9 +322,10 @@ export async function createMissingElections(
   await notifyMembersElectionsOpenedBatch(Array.from(byParty.values()));
 
   if (toCreate.length > 0) {
-    console.log(
-      `[StatePartyElections] Created ${toCreate.length} missing elections` +
-        (founding ? " (founding)" : "")
+    logger.info(
+      "StatePartyElections",
+      `Created ${toCreate.length} missing elections` + (founding ? " (founding)" : ""),
+      { count: toCreate.length, founding }
     );
   }
 
@@ -623,7 +624,7 @@ async function processCompletedElectionsInTransaction(
               const winnerUserId = await resolveUserIdFromCharacter(winnerId);
               if (winnerUserId) await awardAchievement(winnerUserId, "party_leader", winnerId);
             })
-            .catch((e) => console.error("Achievement check failed:", e))
+            .catch((e) => logger.error("StatePartyElections", "Achievement check failed:", e))
         )
       );
       if (previousHolderId && !previousHolderId.equals(winnerId)) {
@@ -649,8 +650,10 @@ async function processCompletedElectionsInTransaction(
           );
         }
       }
-      console.log(
-        `[StatePartyElections] ${stateId}_${partyId} ${position}: ${winnerName} elected (${topVoteCount} votes)`
+      logger.info(
+        "StatePartyElections",
+        `${stateId}_${partyId} ${position}: ${winnerName} elected (${topVoteCount} votes)`,
+        { stateId, partyId, position, winnerId, topVoteCount }
       );
     }
   }
@@ -699,7 +702,9 @@ async function processCompletedElectionsInTransaction(
   await Promise.all(notifications);
 
   if (endedElections.length > 0) {
-    console.log(`[StatePartyElections] Resolved ${endedElections.length} elections`);
+    logger.info("StatePartyElections", `Resolved ${endedElections.length} elections`, {
+      count: endedElections.length,
+    });
   }
 
   return endedElections.length;
@@ -816,9 +821,11 @@ export async function vacateInactiveLeadership(
       setUpdates[field] = null;
       vacated += 1;
       notifications.push(notifyLeadershipRemoved(holder, org.stateId, org.partyId, position));
-      console.log(
-        `[StatePartyElections] Vacated inactive ${position} for ${org._id} ` +
-          `(holder ${holder.toString()}, turn ${currentTurn})`
+      logger.info(
+        "StatePartyElections",
+        `Vacated inactive ${position} for ${org._id} ` +
+          `(holder ${holder.toString()}, turn ${currentTurn})`,
+        { position, orgId: org._id, holderId: holder.toString(), currentTurn }
       );
     }
     if (Object.keys(setUpdates).length > 0) {
@@ -832,7 +839,9 @@ export async function vacateInactiveLeadership(
   if (orgOps.length > 0) {
     await statePartyOrgCollection(db).bulkWrite(orgOps);
     await Promise.all(notifications);
-    console.log(`[StatePartyElections] Vacated ${vacated} inactive leadership seat(s)`);
+    logger.info("StatePartyElections", `Vacated ${vacated} inactive leadership seat(s)`, {
+      vacated,
+    });
   }
 
   return vacated;
@@ -863,7 +872,7 @@ export async function processStatePartyElections(
     );
     return { electionsCreated, electionsCompleted };
   } catch (error) {
-    console.error("[StatePartyElections] Error:", error);
+    logger.error("StatePartyElections", "Error:", error);
     return { electionsCreated: 0, electionsCompleted: 0 };
   }
 }

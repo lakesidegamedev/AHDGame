@@ -27,7 +27,7 @@ import {
   loadStrengthUpkeepStage,
   strengthUpkeepActive,
 } from "@/lib/corporations/strengthUpkeep";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { shouldRedactCorporation } from "@/lib/corporations/redaction";
 import { getControllingCorporateParent } from "@/lib/corporations/corporateOwnership";
 import {
@@ -44,11 +44,9 @@ import { loadRdDevelopmentProjects } from "@/lib/corporations/rdDevelopmentFundi
 import { readCorpEconomicAnchor, writeCorpEconomicLocal } from "@/lib/currency/corpEconomyFields";
 import { getCorpFxRate } from "@/lib/currency/corporationCapital";
 import { SECTOR_STRATEGIES } from "@/lib/constants/sectorStrategies";
+import { TECH_DECADES, isDecadeReached, getDecadeForYear } from "@/lib/constants/techTree/decades";
+import { TECH_TREE, type TechLane } from "@/lib/constants/techTree/nodes";
 import {
-  TECH_DECADES,
-  TECH_TREE,
-  isDecadeReached,
-  getDecadeForYear,
   getDecadeLaneNodes,
   getCommittedLane,
   getNodePrereqIds,
@@ -57,30 +55,34 @@ import {
   getUnlockedStrategyIds,
   isNodeOpenForResearch,
   isBaselineGrant,
-  isLegacyTechDecade,
   getSectorTechEffectBreakdown,
   getActiveTechDecadeIds,
   isTechNodeEffectExpired,
-  SLOT_PARENT,
+} from "@/lib/techTree/rules/selectors";
+import { isLegacyTechDecade } from "@/lib/techTree/rules/legacyTech";
+import { SLOT_PARENT, type TechCorpView } from "@/lib/constants/techTree/selectorsTables";
+import {
   techNodeCashCost,
   techNodeValuePerTurn,
   type TechPlantBasis,
-  tierImageUrl,
+  TECH_NODE_CASH_REVENUE_FRACTION,
+  TECH_NODE_VALUED_FLOOR_FRACTION,
+} from "@/lib/constants/techTree/costs";
+import { tierImageUrl } from "@/lib/constants/techTree/images";
+import {
   describeTechEffect,
   techEffectCategory,
   TECH_INPUT_EFFICIENCY_CAP,
   CORP_LANE_EFFECT_SCALE,
   TECH_PLANT_OUTPUT_CAP,
-  TECH_NODE_CASH_REVENUE_FRACTION,
-  TECH_NODE_VALUED_FLOOR_FRACTION,
-  type TechCorpView,
-  type TechLane,
+} from "@/lib/constants/techTree/effects";
+import {
   isFrontierOpen,
   frontierProgrammeCost,
   frontierPurchaseCount,
   FRONTIER_OUTPUT_PCT,
   FRONTIER_INPUT_PCT,
-} from "@/lib/constants/techTree";
+} from "@/lib/constants/techTree/frontier";
 import { STARTING_YEAR, TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { loadLegacyTechContext } from "@/lib/corporations/techTree/legacyTechContext";
 import { corpDailyGrossRevenuePricingLocal } from "@/lib/corporations/dailyGrossRevenue";

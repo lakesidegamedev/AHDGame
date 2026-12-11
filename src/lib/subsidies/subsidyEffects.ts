@@ -1,6 +1,7 @@
 import type { Db, Document } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { Subsidy, SubsidyProvision, EndSubsidyProvision } from "@/lib/db/types";
+import type { SubsidyProvision, EndSubsidyProvision } from "@/lib/db/types/legislation";
+import type { Subsidy } from "@/lib/db/types/subsidy";
 import type { SentimentPulse } from "@/lib/db/types/sentimentPulse";
 import { sectorPolicyTargetMatches, type OperatingSectorType } from "@/lib/constants/corporations";
 import type { CountryId } from "@/lib/constants/countries";

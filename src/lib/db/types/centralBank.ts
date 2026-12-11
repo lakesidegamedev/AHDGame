@@ -1,6 +1,6 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "@/lib/constants/countries";
-import type { CurrencyCode } from "@/lib/constants/currencies";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
+import type { CurrencyCode } from "@/lib/constants/currencyCodes";
 import type { ChairAlignment } from "@/lib/centralBank/chairAlignment";
 import type { IterationStampFields } from "./gameState";
 
@@ -49,16 +49,21 @@ export const NPP_CHAIR_UNEMPLOYMENT_GAP_MAX = 4;
 export const NPP_CHAIR_RATE_FLOOR = 0.25;
 
 /**
- * Inflation overshoot (pp above target) at which an autonomous chair or the
- * committee's Taylor motion stops being bound by MAX_RATE_CHANGE_DELTA. At the
- * ordinary 0.75pp cap a 60% inflation economy needs ~85 moves, over a decade of
- * game time, to reach its own Taylor target.
+ * Inflation overshoot (pp above target) tiers that widen the per-move hike cap
+ * so central banks can always outrun escalating inflation instead of losing the
+ * race to V2 CPI steps.
  */
 const NPP_CHAIR_HIGH_INFLATION_GAP = 5;
-/** Per-move hike cap (pp) for Taylor-driven moves while inflation is that far over target. */
+const NPP_CHAIR_CRISIS_INFLATION_GAP = 12;
+const NPP_CHAIR_HYPER_INFLATION_GAP = 22;
+/** Per-move hike cap (pp) at the elevated inflation tier (5+ pp over target). */
 export const NPP_CHAIR_HIGH_INFLATION_HIKE_DELTA = 3;
-/** Highest policy rate a Taylor-driven move may reach (the ceiling every other rate writer already honours). */
-export const PRIME_RATE_CEILING = 25;
+/** Per-move hike cap (pp) at the crisis inflation tier (12+ pp over target). */
+export const NPP_CHAIR_CRISIS_HIKE_DELTA = 6;
+/** Per-move hike cap (pp) at the runaway/hyperinflation tier (22+ pp over target). */
+export const NPP_CHAIR_HYPER_HIKE_DELTA = 12;
+/** Highest policy rate any rate writer may reach, leaving headroom above runaway expected CPI. */
+export const PRIME_RATE_CEILING = 100;
 
 /**
  * Per-move hike cap (pp) given inflation minus target. Autonomous chairs, human
@@ -66,11 +71,13 @@ export const PRIME_RATE_CEILING = 25;
  * the widened cap cannot drift between the server checks and the rate UI.
  */
 export function maxHikeDeltaFor(inflationGap: number | null | undefined): number {
-  return typeof inflationGap === "number" &&
-    Number.isFinite(inflationGap) &&
-    inflationGap >= NPP_CHAIR_HIGH_INFLATION_GAP
-    ? NPP_CHAIR_HIGH_INFLATION_HIKE_DELTA
-    : MAX_RATE_CHANGE_DELTA;
+  if (typeof inflationGap !== "number" || !Number.isFinite(inflationGap)) {
+    return MAX_RATE_CHANGE_DELTA;
+  }
+  if (inflationGap >= NPP_CHAIR_HYPER_INFLATION_GAP) return NPP_CHAIR_HYPER_HIKE_DELTA;
+  if (inflationGap >= NPP_CHAIR_CRISIS_INFLATION_GAP) return NPP_CHAIR_CRISIS_HIKE_DELTA;
+  if (inflationGap >= NPP_CHAIR_HIGH_INFLATION_GAP) return NPP_CHAIR_HIGH_INFLATION_HIKE_DELTA;
+  return MAX_RATE_CHANGE_DELTA;
 }
 
 /** Maximum rate cut (percentage points) per chair action — chairs may cut more aggressively at the cost of scrutiny. */
@@ -79,8 +86,41 @@ export const MAX_RATE_CUT_DELTA = 1.75;
 /** Scrutiny (chairInfamy) penalty applied immediately when a chair cuts by more than MAX_RATE_CHANGE_DELTA. */
 export const AGGRESSIVE_CUT_SCRUTINY = 10;
 
-/** Number of turns a chair must wait between rate changes. */
+/** Number of turns a chair must wait between rate changes under ordinary conditions. */
 export const RATE_CHANGE_COOLDOWN_TURNS = 6;
+/** Emergency cooldown (turns) during high inflation (10+ pp over target) or deep deflation (-4+ pp). */
+export const EMERGENCY_RATE_CHANGE_COOLDOWN_TURNS = 3;
+/** Severe runaway cooldown (turns) once inflation exceeds target by 20+ pp. */
+export const SEVERE_RATE_CHANGE_COOLDOWN_TURNS = 2;
+
+/**
+ * Effective rate-change cooldown (turns) given inflation minus target.
+ * Shortens during severe inflation or deep deflation so policy can stay ahead
+ * of unanchored expectations without changing normal-regime cadence.
+ */
+export function rateChangeCooldownFor(inflationGap: number | null | undefined): number {
+  if (typeof inflationGap !== "number" || !Number.isFinite(inflationGap)) {
+    return RATE_CHANGE_COOLDOWN_TURNS;
+  }
+  if (inflationGap >= 20) return SEVERE_RATE_CHANGE_COOLDOWN_TURNS;
+  if (inflationGap >= 10 || inflationGap <= -4) return EMERGENCY_RATE_CHANGE_COOLDOWN_TURNS;
+  return RATE_CHANGE_COOLDOWN_TURNS;
+}
+
+/**
+ * Effective FOMC meeting cadence (turns) given inflation minus target.
+ * Convenes emergency sessions twice as often during inflation/deflation crises.
+ */
+export function fomcMeetingIntervalFor(inflationGap: number | null | undefined): number {
+  if (
+    typeof inflationGap === "number" &&
+    Number.isFinite(inflationGap) &&
+    (inflationGap >= 10 || inflationGap <= -4)
+  ) {
+    return Math.max(2, Math.floor(FOMC_MEETING_INTERVAL_TURNS / 2));
+  }
+  return FOMC_MEETING_INTERVAL_TURNS;
+}
 
 /**
  * Turns a government that holds the policy rate may leave it untouched before
@@ -216,6 +256,9 @@ export interface FomcMeeting {
   resolvedAtTurn?: number;
 }
 
+export type FomcNominationStatus =
+  import("./cabinet").CabinetNominationStatus | "confirmed_pending_term";
+
 /**
  * A President's nomination of a nominee (player, NPP politician, or technocrat)
  * to a specific committee seat. Senate-confirmed via the same lifecycle as
@@ -245,11 +288,14 @@ export interface FomcNomination extends IterationStampFields {
   alignment: ChairAlignment;
   proposedByPresidentId: ObjectId;
   proposedByPresidentName: string;
-  status: import("./cabinet").CabinetNominationStatus;
+  status: FomcNominationStatus;
+  /** Turn when a pre-expiry confirmed nominee takes office (set while status is confirmed_pending_term). */
+  effectiveTurn?: number;
   votesFor: number;
   votesAgainst: number;
   votesAbstain: number;
   votes: Record<string, "for" | "against" | "abstain">;
+  whippedFromVote?: Record<string, string>;
   votingStartedAt?: Date;
   votingEndsOnTurn?: number;
   proposedAt: Date;
@@ -292,7 +338,7 @@ export interface ChairSelectionPending {
 }
 
 /** Individual lobbying contribution (aggregated for public display) */
-interface CentralBankLobbyEntry {
+export interface CentralBankLobbyEntry {
   targetCharacterId: ObjectId;
   targetCharacterName: string;
   lobbyistCharacterId: ObjectId;
@@ -364,6 +410,38 @@ export interface CentralBank {
    * Regulation Q corridors. Absent => era default (see banking/reserves.ts).
    */
   bankReserveRequirement?: number;
+  /** Overnight Reverse Repo (ON RRP) offering rate (% annualized). Null/absent = facility inactive. */
+  overnightRepoRate?: number | null;
+  /** Optional explicit ON RRP M2 sterilization target set by the chair (native currency). */
+  overnightRepoTargetDrain?: number;
+  /** Current liquidity sterilized inside the ON RRP facility (removed from externalBroadMoney / M2). */
+  overnightRepoBalance?: number;
+  /** Lifetime interest paid to ON RRP counterparties. */
+  overnightRepoInterestPaidLifetime?: number;
+  /** Turn idempotency stamp for ON RRP settlement. */
+  lastOvernightRepoTurn?: number;
+  /** Turn idempotency stamp for macro reserve-requirement broad-money pass. */
+  lastReserveMacroTurn?: number;
+  /** Interest on Reserve Balances (% annualized) paid to commercial banks on vault cash reserves. */
+  iorbRate?: number | null;
+  /** Lifetime IORB interest paid into commercial bank reserve vaults. */
+  iorbInterestPaidLifetime?: number;
+  /** Chair-tunable discount window penalty spread over prime (pp). Absent => default 3 pp. */
+  discountWindowSpreadPp?: number | null;
+  /** Chair-tunable Regulation Q deposit offset corridor override (pp vs prime). */
+  regQDepositCorridor?: { minOffset: number; maxOffset: number } | null;
+  /** Chair-tunable Regulation Q lending offset corridor override (pp vs prime). */
+  regQLendingCorridor?: { minOffset: number; maxOffset: number } | null;
+  /** Chair-set inflation target override (%). Absent => era baseline target. */
+  targetInflationOverride?: number | null;
+  /** Turn the inflation target was last revised (enforces cooldown). */
+  lastTargetChangeTurn?: number;
+  /** Formal committee/chair forward guidance stance affecting inflation expectations. */
+  forwardGuidance?: "hawkish" | "neutral" | "dovish";
+  /** Short guidance statement published alongside forwardGuidance. */
+  forwardGuidanceNote?: string;
+  /** Turn forward guidance was last published. */
+  forwardGuidanceTurn?: number;
   /** Turn number of the chair's most recent rate change. Used to enforce a cooldown between adjustments. */
   lastRateChangeTurn?: number;
   /**
@@ -415,6 +493,8 @@ export interface CentralBank {
   interestRateHistory: TurnSnapshot[];
   /** Per-turn snapshots of the inflation rate (capped at 48 = 1 game year) */
   inflationHistory: TurnSnapshot[];
+  /** Per-turn snapshots of consumer expected annual CPI (capped to macro chart history). */
+  expectedInflationHistory?: TurnSnapshot[];
   /** Per-turn snapshots of national GDP growth (capped at 48 = 1 game year) */
   gdpGrowthHistory: TurnSnapshot[];
   /** Mirrored from FederalBudget.economicFactors.tradeGrowth each turn (read-cache) */

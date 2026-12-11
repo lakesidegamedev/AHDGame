@@ -40,6 +40,7 @@ describe("GET /api/country/[code]/parties", () => {
 
     db.collectionMocks.politicalParties = db.collection("politicalParties");
     db.collectionMocks.politicalParties.find.mockReturnValue({
+      project: vi.fn().mockReturnThis(),
       sort: vi.fn().mockReturnThis(),
       toArray: vi.fn().mockResolvedValue([partyDoc]),
     });

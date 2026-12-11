@@ -31,7 +31,7 @@ import {
 import { EXTRACTABLE_RESOURCES } from "@/lib/constants/commoditiesCore";
 import { getEffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
 import { getTariffBlendWeights } from "@/lib/tariffs/tariffEffects";
-import { NEUTRAL_TECH_EFFECTS } from "@/lib/constants/techTree";
+import { NEUTRAL_TECH_EFFECTS } from "@/lib/constants/techTree/effects";
 import { emptyProducerSectorOpening } from "@/lib/market/producerMarket/openingState";
 import type { CorporateSector } from "@/lib/db/types";
 import type { ShadowPlantCarry } from "@/lib/market/producerMarket/shadowCarryRules";

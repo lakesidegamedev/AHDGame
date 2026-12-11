@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ElectedOfficial } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { buildHouseOrCommons } from "./houseService";
 
 describe("buildHouseOrCommons", () => {

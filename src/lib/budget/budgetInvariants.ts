@@ -3,7 +3,8 @@ import { federalSurplus, type SurplusInputs } from "./federalSurplus";
 import { sovereignBondOutstanding, sovereignDebtTerms } from "@/lib/bonds/sovereignPrincipal";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
-import { resolveRatioGdp } from "./gdpDenominator";
+import { resolveRatioGdp } from "./rules/gdpDenominator";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * Stored fiscal fields that must agree with their definitions at every close:
@@ -119,7 +120,9 @@ export async function reconcileFederalBudgetInvariants(
 ): Promise<InvariantReconciliation> {
   const result: InvariantReconciliation = { checked: 0, corrected: 0, skipped: 0 };
   try {
-    const [budgets, bonds] = await Promise.all([
+    const bondsColl = bondsCollection(db);
+    const useBondAggregate = typeof bondsColl.aggregate === "function";
+    const [budgets, bondAggregation, bondRows] = await Promise.all([
       federalBudgetCollection(db)
         .find(
           {},
@@ -137,39 +140,90 @@ export async function reconcileFederalBudgetInvariants(
               investorConfidence: 1,
               imfSovereignBailoutActive: 1,
               sovereignRiskAnchor: 1,
+              sovereignCrisisState: 1,
+              crisisChoice: 1,
+              lastDefaultTurn: 1,
               updatedAt: 1,
             },
           }
         )
         .toArray(),
-      bondsCollection(db)
-        .find(
-          { issuerType: "sovereign", matured: false, defaulted: false },
-          // The outstanding helper re-checks the query-filtered fields, so
-          // they must be projected: a doc arriving without `issuerType`
-          // reads as non-sovereign and contributes 0, which would re-point
-          // every stored principal at zero.
-          {
-            projection: {
-              countryId: 1,
-              issuerType: 1,
-              matured: 1,
-              defaulted: 1,
-              totalIssued: 1,
-              restructureHaircutPercent: 1,
-            },
-          }
-        )
-        .toArray(),
+      useBondAggregate
+        ? bondsColl
+            .aggregate<{ _id: string; principal: number }>([
+              { $match: { issuerType: "sovereign", matured: false, defaulted: false } },
+              {
+                // Mirror sovereignBondOutstanding's positive face and fractional haircut gates.
+                $group: {
+                  _id: "$countryId",
+                  principal: {
+                    $sum: {
+                      $cond: [
+                        { $and: [{ $isNumber: "$totalIssued" }, { $gt: ["$totalIssued", 0] }] },
+                        {
+                          $multiply: [
+                            "$totalIssued",
+                            {
+                              $subtract: [
+                                1,
+                                {
+                                  $cond: [
+                                    {
+                                      $and: [
+                                        { $isNumber: "$restructureHaircutPercent" },
+                                        { $gt: ["$restructureHaircutPercent", 0] },
+                                        { $lt: ["$restructureHaircutPercent", 1] },
+                                      ],
+                                    },
+                                    "$restructureHaircutPercent",
+                                    0,
+                                  ],
+                                },
+                              ],
+                            },
+                          ],
+                        },
+                        0,
+                      ],
+                    },
+                  },
+                },
+              },
+            ])
+            .toArray()
+        : Promise.resolve(null),
+      useBondAggregate
+        ? Promise.resolve(null)
+        : bondsColl
+            .find(
+              { issuerType: "sovereign", matured: false, defaulted: false },
+              {
+                projection: {
+                  countryId: 1,
+                  issuerType: 1,
+                  matured: 1,
+                  defaulted: 1,
+                  totalIssued: 1,
+                  restructureHaircutPercent: 1,
+                },
+              }
+            )
+            .toArray(),
     ]);
     result.checked = budgets.length;
-
     const outstandingByCountry = new Map<string, number>();
-    for (const bond of bonds) {
-      if (!bond.countryId) continue;
-      const key = String(bond.countryId);
-      const prior = outstandingByCountry.get(key) ?? 0;
-      outstandingByCountry.set(key, prior + sovereignBondOutstanding(bond));
+    if (bondAggregation) {
+      for (const row of bondAggregation) {
+        if (row._id) outstandingByCountry.set(String(row._id), row.principal);
+      }
+    } else {
+      for (const bond of bondRows ?? []) {
+        if (!bond.countryId) continue;
+        outstandingByCountry.set(
+          bond.countryId,
+          (outstandingByCountry.get(bond.countryId) ?? 0) + sovereignBondOutstanding(bond)
+        );
+      }
     }
 
     const ops = [];
@@ -190,11 +244,18 @@ export async function reconcileFederalBudgetInvariants(
           // Report and leave alone. Writing this would hide a broken source field
           // behind a freshly consistent stored value.
           result.skipped += 1;
-          console.warn(
-            `[BudgetInvariant] turn ${turn} ${budget.countryId ?? String(budget._id)} ` +
-              `${breach.field}: NOT reconciled, drift ${breach.absDelta} is over ` +
-              `${IMPLAUSIBLE_DRIFT_RATIO * 100}% of derived ${breach.derived} ` +
-              `(stored ${breach.stored}). The source field is the suspect, not the stored value.`
+          logger.warn(
+            "BudgetInvariant",
+            "Reconciliation skipped because drift suggests a broken source field",
+            {
+              turn,
+              countryId: budget.countryId ?? String(budget._id),
+              field: breach.field,
+              absDelta: breach.absDelta,
+              driftThresholdRatio: IMPLAUSIBLE_DRIFT_RATIO,
+              derived: breach.derived,
+              stored: breach.stored,
+            }
           );
           continue;
         }
@@ -226,7 +287,11 @@ export async function reconcileFederalBudgetInvariants(
             investorConfidence: budget.investorConfidence,
             imfBailoutActive: budget.imfSovereignBailoutActive,
             sovereignRiskAnchor: budget.sovereignRiskAnchor,
-          }
+            sovereignCrisisState: budget.sovereignCrisisState,
+            crisisChoice: budget.crisisChoice,
+            lastDefaultTurn: budget.lastDefaultTurn,
+          },
+          turn
         );
         set["debt.interestRate"] = terms.interestRate;
         set.debtToGdpRatio = terms.debtToGdpRatio;
@@ -242,6 +307,9 @@ export async function reconcileFederalBudgetInvariants(
                 "debt.principal": storedPrincipal,
                 gdp: budget.gdp ?? { $exists: false },
                 gdpSmoothed: budget.gdpSmoothed ?? { $exists: false },
+                sovereignCrisisState: budget.sovereignCrisisState ?? { $exists: false },
+                crisisChoice: budget.crisisChoice ?? null,
+                lastDefaultTurn: budget.lastDefaultTurn ?? null,
               };
         ops.push({ updateOne: { filter, update: { $set: set } } });
       }
@@ -250,13 +318,14 @@ export async function reconcileFederalBudgetInvariants(
     if (ops.length > 0) {
       const written = await federalBudgetCollection(db).bulkWrite(ops, { ordered: false });
       result.corrected = written.modifiedCount;
-      console.info(
-        `[BudgetInvariant] turn ${turn}: reconciled ${result.corrected} of ${result.checked} ` +
-          `federal budgets to their derived values`
-      );
+      logger.info("BudgetInvariant", "Reconciled federal budgets to their derived values", {
+        turn,
+        corrected: result.corrected,
+        checked: result.checked,
+      });
     }
   } catch (error) {
-    console.warn("[BudgetInvariant] reconcile skipped:", (error as Error).message);
+    logger.warn("BudgetInvariant", "Reconcile skipped", { turn, error });
   }
   return result;
 }

@@ -84,6 +84,9 @@ export const USER_FIELD_CONTRACT: PreservedFieldContract = Object.freeze({
   activeImperialCharacterId: clear("Imperial sessions are chosen again in the new world."),
   activeCharacterType: clear("Pairs with the active character pointers cleared above."),
   activeCharacterCount: reset(0, "Every character is retired or deleted by the reset."),
+  walletStimulusClaims: keep(
+    "Account-level receipts prevent a world reset from reopening a paid claim."
+  ),
   lastCorporationFoundedTurn: clear(
     "Refounding cooldown measured in old-world turns; the turn counter restarts."
   ),
@@ -294,6 +297,11 @@ export const PRESERVED_COLLECTION_CONTRACT: Readonly<Record<string, PreservedCol
     identityObservations: { kind: "keep-whole", reason: KEEP_MODERATION },
     providerLinkHistory: { kind: "keep-whole", reason: KEEP_MODERATION },
     altScoringRuns: { kind: "keep-whole", reason: KEEP_MODERATION },
+    actionArchiveReceipts: {
+      kind: "keep-whole",
+      reason:
+        "Pending private uploads remain tracked across resets so abandoned objects can be cleaned up.",
+    },
     actionAuditLog: { kind: "keep-whole", reason: KEEP_MODERATION },
     auditAnomalies: { kind: "keep-whole", reason: KEEP_MODERATION },
     watchlist: { kind: "keep-whole", reason: KEEP_MODERATION },

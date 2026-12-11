@@ -57,8 +57,8 @@
     },
     "monetaryAuthority": "Monetary policy is set by {name}. The national governor manages national reserves and financial accounts.",
     "rateCorridor": {
-      "credibilityNote": "Credibility uses the neutral rate ({neutral}%) with inflation and GDP gaps; the prime–inflation spread above is descriptive.",
-      "sharedCredibilityNote": "Credibility uses the shared currency area's neutral rate with inflation and GDP gaps; the prime–inflation spread above is descriptive."
+      "credibilityNote": "Credibility uses the neutral rate ({neutral}%) with inflation and GDP gaps; the prime-to-inflation spread above is descriptive.",
+      "sharedCredibilityNote": "Credibility uses the shared currency area's neutral rate with inflation and GDP gaps; the prime-to-inflation spread above is descriptive."
     },
     "savings": {
       "apy": "APY",
@@ -68,6 +68,51 @@
       "holderUnknown": "Savings holder could not be verified",
       "centralRate": "Half of the real rate {real}% (prime {prime}% minus inflation {inflation}%)",
       "centralRateWithBonus": "Half of the real rate {real}% (prime {prime}% minus inflation {inflation}%) + {bonus}% Central Bank bonus"
+    },
+    "layout": {
+      "label": "Layout",
+      "ariaLabel": "Central bank layout",
+      "separated": "Separated",
+      "combined": "Combined",
+      "allTools": "All tools"
+    },
+    "combined": {
+      "jumpNavAria": "Jump to central bank section",
+      "jumpTo": "Jump to:",
+      "jump": {
+        "policyCommittee": "Policy & {committee}",
+        "policyMandate": "Policy & mandate",
+        "money": "Money & liquidity",
+        "fx": "FX & balance sheet",
+        "supervision": "Supervision",
+        "macro": "Macro & inflation"
+      },
+      "sections": {
+        "policyCommitteeTitle": "Policy rate, {committee} & mandate",
+        "policyMandateTitle": "Policy rate & mandate",
+        "policyDescription": "Set or vote on the prime rate, manage the inflation target and forward guidance, and review leadership.",
+        "moneyTitle": "Money & liquidity",
+        "moneyDescription": "Open market bond operations (QE/QT), overnight reverse repo (ON RRP) sterilization, and M1/M2 composition.",
+        "fxTitle": "FX & balance sheet",
+        "fxDescription": "Currency regime, exchange-rate intervention bands, foreign reserve buffers, and central bank financials.",
+        "supervisionTitle": "Banking supervision & facilities",
+        "supervisionDescription": "Chartered bank monitoring, reserve requirements, standing facilities (IORB, discount window, Reg Q), and deposit insurance.",
+        "macroTitle": "Macro outlook & inflation drivers",
+        "macroDescription": "Historical trends, consumer expectations forecast, signed CPI driver contributions, and private borrowing spreads."
+      },
+      "mandateTitle": "Mandate & forward guidance",
+      "mandateMeta": "Inflation target and official policy stance communicated to markets.",
+      "economicTrendsTitle": "Economic trends",
+      "inflationDriversTitle": "Inflation drivers",
+      "inflationDriversMetaV2": "Inflation V2 regime active: physical shortages, unanchoring expectations, and convex monetary/FX pass-through reconciled to current CPI.",
+      "inflationDriversMeta": "Signed contribution of every tracked inflation channel, reconciled to the current CPI."
+    },
+    "creditRatingScale": {
+      "title": "Credit rating scale",
+      "meta": "What a private borrower with each rating pays over the prime rate. Sovereign yields follow the debt-ratio ladder on the Budget page.",
+      "rating": "Rating",
+      "spread": "Spread",
+      "effectiveRate": "Effective rate"
     }
   }
 }

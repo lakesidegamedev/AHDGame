@@ -7,7 +7,8 @@
 
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { ElectedOfficial, PoliticalParty } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
 import type { ParliamentaryGovernment } from "@/lib/db/types/parliamentaryGovernment";
 import { type CountryId } from "@/lib/constants/countries";

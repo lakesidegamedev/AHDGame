@@ -1,8 +1,10 @@
 "use client";
 
 import { isFedChairCountry } from "@/lib/centralBank/rules/fedChair";
+import { canNominateForFomcSeat } from "@/lib/centralBank/rules/fomcSeatSchedule";
 
 import { InlineError } from "@/components/ui/InlineError";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 import type { CountryId } from "@/lib/constants/countriesCore";
@@ -27,6 +29,7 @@ interface MeetingState {
   resolvesOnTurn: number;
   agree: number;
   disagree: number;
+  abstain?: number;
   needed: number;
   viewerHasVoted: boolean;
   viewerCanVote: boolean;
@@ -52,6 +55,8 @@ interface NominationState {
   makeChair: boolean;
   nomineeName: string;
   occupantType: "player" | "npp";
+  status?: string;
+  effectiveTurn?: number | null;
   votesFor: number;
   votesAgainst: number;
   votesAbstain: number;
@@ -265,6 +270,9 @@ export function FomcCommitteeTab({ countryId }: { countryId: CountryId }) {
     );
 
   const { board, meeting } = state;
+  const allNominations = state.nominations ?? [];
+  const activeNominations = allNominations.filter((n) => !n.status || n.status === "active");
+  const pendingNominationBySeat = new Map(allNominations.map((n) => [n.seatId, n]));
   const budgetLeft = state.rateChangesPerTerm - state.rateChangesThisTerm;
   const currentTurn = state.currentTurn ?? null;
   const vacantSeats = board.filter((s) => s.occupantType === "vacant").length;
@@ -295,25 +303,40 @@ export function FomcCommitteeTab({ countryId }: { countryId: CountryId }) {
   const governanceDeadline = state.governance?.nextDeadline ?? null;
   const motionAction = state.governance?.allowedActions.find((a) => a.action === "set_motion");
   const canSetMotion = motionAction?.allowed === true;
-  const motionSizes = (() => {
+  const motionSizesFor = (choice: "hike" | "cut" | "hold") => {
     const limits = state.governance?.rateLimits;
-    const max = limits ? (motionChoice === "cut" ? limits.maxCut : limits.maxHike) : 1;
+    const max = limits ? (choice === "cut" ? limits.maxCut : limits.maxHike) : 1;
     const out: number[] = [];
     for (let v = 0.25; v <= max + 1e-9; v += 0.25) out.push(Math.round(v * 100) / 100);
     return out.length > 0 ? out : [0.25];
-  })();
+  };
+  const motionSizes = motionSizesFor(motionChoice);
+  const clampedMotionSize = motionSizes.some((v) => String(v) === motionSize)
+    ? motionSize
+    : String(motionSizes[motionSizes.length - 1] ?? 0.25);
+
+  const handleMotionChoiceChange = (nextChoice: "hike" | "cut" | "hold") => {
+    setMotionChoice(nextChoice);
+    if (nextChoice !== "hold") {
+      const nextSizes = motionSizesFor(nextChoice);
+      const currentNum = Math.abs(Number(motionSize));
+      if (!nextSizes.some((v) => Math.abs(v - currentNum) < 1e-9)) {
+        const capped = nextSizes[nextSizes.length - 1] ?? 0.25;
+        setMotionSize(String(capped));
+      }
+    }
+  };
 
   return (
-    <div className="space-y-12 pb-16">
-      {/* Vacant seats should be filled for a fully represented committee. The
-          chair fallback applies only when no governor is seated. */}
+    <div className="space-y-8">
       {vacantSeats > 0 && (
-        <div className="rounded-xl border border-danger/30 bg-danger/10 px-5 py-4">
-          <h2 className="text-body font-semibold text-danger">Board understaffed</h2>
+        <div className="rounded-xl border border-error/30 bg-error/10 px-5 py-4">
+          <h2 className="text-body font-semibold text-error">Board understaffed</h2>
           <p className="mt-1 text-body-sm text-foreground">
-            {vacantSeats} of {board.length} board seats are vacant. A motion needs {majorityNeeded}{" "}
-            vote{majorityNeeded === 1 ? "" : "s"} from seated governors. Vacant seats do not count.
-            Fill the open seats through presidential nomination and Senate confirmation.
+            {vacantSeats} of {board.length} board seats are vacant. Motions pass on a majority of
+            votes cast ({majorityNeeded} vote{majorityNeeded === 1 ? "" : "s"} from seated governors
+            clinches early). Vacant seats and abstentions do not block a motion. Fill open seats
+            through presidential nomination and Senate confirmation.
             {state.canNominate && " Use the nominate panel below to fill them."}
           </p>
         </div>
@@ -324,9 +347,9 @@ export function FomcCommitteeTab({ countryId }: { countryId: CountryId }) {
         title="Federal Open Market Committee"
         meta={
           <span className="block max-w-3xl">
-            The committee votes on rate moves. A motion passes on a majority of the seated
-            governors; vacant seats do not count. No-shows abstain. {budgetLeft} of{" "}
-            {state.rateChangesPerTerm} rate changes remain this term.
+            Motions pass on a majority of votes cast. Abstentions do not block a motion and the
+            Chair breaks ties. {majorityNeeded} vote{majorityNeeded === 1 ? "" : "s"} clinches
+            early. {budgetLeft} of {state.rateChangesPerTerm} rate changes remain this term.
             {budgetLeft <= 0 &&
               (turnsToTermEnd != null
                 ? ` The budget resets when the term ends in ${turnsToTermEnd} turn${turnsToTermEnd === 1 ? "" : "s"}.`
@@ -351,28 +374,32 @@ export function FomcCommitteeTab({ countryId }: { countryId: CountryId }) {
                   ` (${meeting.proposedDelta > 0 ? "+" : ""}${meeting.proposedDelta.toFixed(2)}pp)`}
               </span>
               <span className="ml-auto text-body-sm tabular-nums text-muted">
-                {meeting.agree} for / {meeting.disagree} against · {meeting.needed} needed
+                {meeting.agree} for / {meeting.disagree} against
+                {typeof meeting.abstain === "number" ? ` / ${meeting.abstain} pending` : ""} ·{" "}
+                {meeting.needed} clinches early
               </span>
             </div>
 
             <p className="mt-2 text-body-sm text-muted">
-              Voting closes by turn {meeting.resolvesOnTurn}
+              Next deadline: turn {governanceDeadline?.turn ?? meeting.resolvesOnTurn}
               {wallClockDeadline ? ` or ${wallClockDeadline}` : ""}, whichever comes first. No-shows
-              abstain.
+              abstain without blocking the motion.
             </p>
 
             {canSetMotion && (
               <div className="mt-4 rounded-lg border border-card-border px-4 py-3">
                 <p className="text-body-sm font-semibold text-foreground">Table your motion</p>
                 <p className="mt-1 text-body-sm text-muted">
-                  As chair you can replace the staff motion before any governor votes. The committee
-                  still has to pass it.
+                  As chair you can replace or revise the motion before another governor votes.
+                  Tabling a motion automatically records your vote for it.
                 </p>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <select
                     value={motionChoice}
                     disabled={voting}
-                    onChange={(e) => setMotionChoice(e.target.value as "hike" | "cut" | "hold")}
+                    onChange={(e) =>
+                      handleMotionChoiceChange(e.target.value as "hike" | "cut" | "hold")
+                    }
                     className="rounded-md border border-card-border bg-card px-2 py-1.5 text-body-sm text-foreground"
                     aria-label="Motion"
                   >
@@ -384,7 +411,7 @@ export function FomcCommitteeTab({ countryId }: { countryId: CountryId }) {
                   </select>
                   {motionChoice !== "hold" && (
                     <select
-                      value={motionSize}
+                      value={clampedMotionSize}
                       disabled={voting}
                       onChange={(e) => setMotionSize(e.target.value)}
                       className="rounded-md border border-card-border bg-card px-2 py-1.5 text-body-sm tabular-nums text-foreground"
@@ -406,7 +433,7 @@ export function FomcCommitteeTab({ countryId }: { countryId: CountryId }) {
                     Table motion
                   </button>
                 </div>
-                <InlineError error={motionError} className="mt-2 text-body-sm text-danger" />
+                <InlineError error={motionError} className="mt-2 text-body-sm text-error" />
                 {motionStatus && <p className="mt-2 text-body-sm text-muted">{motionStatus}</p>}
               </div>
             )}
@@ -433,44 +460,45 @@ export function FomcCommitteeTab({ countryId }: { countryId: CountryId }) {
                 )}
               </div>
             )}
-            {governanceDeadline && (
-              <p className="mt-2 text-body-sm text-muted">
-                Next deadline: turn {governanceDeadline.turn} (
-                {governanceDeadline.kind === "meeting_deadline"
-                  ? "this vote closes"
-                  : "next session opens"}
-                ).
-              </p>
-            )}
           </div>
         ) : (
           <div>
             <p className="text-body text-muted">No meeting is currently in session.</p>
-            {sessionLine && <p className="mt-1 text-body-sm text-muted">{sessionLine}</p>}
-            {governanceDeadline && (
+            {governanceDeadline ? (
               <p className="mt-1 text-body-sm text-muted">
-                Next deadline: turn {governanceDeadline.turn} (next session opens).
+                Next deadline: turn {governanceDeadline.turn} (next session opens
+                {turnsToNextSession != null && turnsToNextSession > 0
+                  ? ` in ${turnsToNextSession} turn${turnsToNextSession === 1 ? "" : "s"}`
+                  : " soon"}
+                , one every 8 turns).
               </p>
+            ) : (
+              sessionLine && <p className="mt-1 text-body-sm text-muted">{sessionLine}</p>
             )}
           </div>
         )}
       </CentralBankSection>
 
       {/* Senate confirmations: pending nominations the Senate votes on */}
-      {(state.nominations?.length ?? 0) > 0 && (
+      {activeNominations.length > 0 && (
         <CentralBankSection
           title="Senate confirmations"
           meta={
             state.viewerIsSenator
-              ? "Pending Fed nominations. As a Senator, cast your vote to confirm or reject."
+              ? "Pending Fed nominations. Cast your vote here or open the full Senate roll-call view."
               : "Pending Fed nominations awaiting a Senate confirmation vote."
           }
         >
           <ul className="divide-y divide-card-border/60">
-            {state.nominations!.map((n) => (
+            {activeNominations.map((n) => (
               <li key={n.id} className="flex flex-wrap items-center gap-2 py-3">
                 <div className="min-w-0">
-                  <span className="text-body font-medium text-foreground">{n.nomineeName}</span>
+                  <Link
+                    href={`/congress/nominations/${n.id}?kind=fomc`}
+                    className="text-body font-medium text-foreground hover:text-primary hover:underline"
+                  >
+                    {n.nomineeName}
+                  </Link>
                   <span className="ml-2 text-body-sm text-muted">
                     {n.seatLabel}
                     {n.occupantType === "npp" && " · NPP"}
@@ -480,24 +508,32 @@ export function FomcCommitteeTab({ countryId }: { countryId: CountryId }) {
                     {n.votingEndsOnTurn != null ? ` · closes turn ${n.votingEndsOnTurn}` : ""}
                   </span>
                 </div>
-                {state.viewerIsSenator && (
-                  <div className="ml-auto flex items-center gap-1">
-                    {n.viewerHasVoted ? (
-                      <span className="text-body-sm text-muted">Vote cast</span>
-                    ) : (
-                      (["for", "against", "abstain"] as const).map((v) => (
-                        <button
-                          key={v}
-                          disabled={voting}
-                          onClick={() => confirmVote(n.id, v)}
-                          className="rounded-md border border-card-border px-2.5 py-1 text-body-sm font-medium capitalize text-foreground transition-colors hover:bg-card-elevated disabled:opacity-40"
-                        >
-                          {v}
-                        </button>
-                      ))
-                    )}
-                  </div>
-                )}
+                <div className="ml-auto flex items-center gap-2">
+                  <Link
+                    href={`/congress/nominations/${n.id}?kind=fomc`}
+                    className="text-body-sm text-primary hover:underline"
+                  >
+                    Senate vote
+                  </Link>
+                  {state.viewerIsSenator && (
+                    <div className="flex items-center gap-1">
+                      {n.viewerHasVoted ? (
+                        <span className="text-body-sm text-muted">Vote cast</span>
+                      ) : (
+                        (["for", "against", "abstain"] as const).map((v) => (
+                          <button
+                            key={v}
+                            disabled={voting}
+                            onClick={() => confirmVote(n.id, v)}
+                            className="rounded-md border border-card-border px-2.5 py-1 text-body-sm font-medium capitalize text-foreground transition-colors hover:bg-card-elevated disabled:opacity-40"
+                          >
+                            {v}
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </div>
               </li>
             ))}
           </ul>
@@ -552,7 +588,7 @@ export function FomcCommitteeTab({ countryId }: { countryId: CountryId }) {
         </CentralBankSection>
       )}
 
-      <InlineError error={error} className="text-body-sm text-danger" />
+      <InlineError error={error} className="text-body-sm text-error" />
 
       {/* Nominate (executive only) */}
       {state.canNominate && (
@@ -560,8 +596,8 @@ export function FomcCommitteeTab({ countryId }: { countryId: CountryId }) {
           title="Nominate a governor"
           meta={
             isFedChairCountry(countryId)
-              ? "Choose a seat and temperament, then pick a player. The chair seat must be vacant; the Senate votes and the nominee must accept before taking office."
-              : "Choose a seat and temperament, then pick a player. The nominee goes to the Senate for confirmation before taking the seat."
+              ? "Choose a vacant seat, a caretaker NPP seat, or a seat within 48 turns of term expiry. The Senate votes on all nominations; confirmed player Chairs must accept, and pre-expiry successors take office when the current term ends."
+              : "Choose a vacant seat, a caretaker NPP seat, or a seat within 48 turns of term expiry. The nominee goes to the Senate for confirmation before taking the seat."
           }
         >
           <div className="max-w-2xl space-y-3">
@@ -573,12 +609,28 @@ export function FomcCommitteeTab({ countryId }: { countryId: CountryId }) {
                   onChange={(e) => setNomSeatId(e.target.value)}
                   className="ml-1 rounded-md border border-card-border bg-background px-2 py-1 text-body text-foreground"
                 >
-                  {board.map((s) => (
-                    <option key={s.seatId} value={s.seatId}>
-                      {s.isChair ? "Chair: " : ""}
-                      {s.name} ({s.alignment})
-                    </option>
-                  ))}
+                  {board.map((s) => {
+                    const eligibility =
+                      currentTurn != null
+                        ? canNominateForFomcSeat(s, currentTurn)
+                        : ({ allowed: true, mode: "vacant" } as const);
+                    const statusSuffix =
+                      s.occupantType === "vacant"
+                        ? "vacant"
+                        : s.occupantType === "npp"
+                          ? "caretaker NPP"
+                          : eligibility.allowed
+                            ? s.termExpiresAtTurn != null
+                              ? `renewal open, ends turn ${s.termExpiresAtTurn}`
+                              : "renewal open"
+                            : `opens turn ${eligibility.opensAtTurn}`;
+                    return (
+                      <option key={s.seatId} value={s.seatId}>
+                        {s.isChair ? "Chair: " : ""}
+                        {s.name} ({s.alignment}, {statusSuffix})
+                      </option>
+                    );
+                  })}
                 </select>
               </label>
 
@@ -610,6 +662,44 @@ export function FomcCommitteeTab({ countryId }: { countryId: CountryId }) {
               )}
             </div>
 
+            {(() => {
+              const selectedSeat = board.find((s) => s.seatId === (nomSeatId || board[0]?.seatId));
+              const pendingForSeat = selectedSeat
+                ? pendingNominationBySeat.get(selectedSeat.seatId)
+                : undefined;
+              const eligibility =
+                selectedSeat && currentTurn != null
+                  ? canNominateForFomcSeat(selectedSeat, currentTurn)
+                  : null;
+              if (pendingForSeat?.status === "confirmed_pending_term") {
+                return (
+                  <p className="text-body-sm text-muted">
+                    {pendingForSeat.nomineeName} is already confirmed to take this seat
+                    {pendingForSeat.effectiveTurn != null
+                      ? ` on turn ${pendingForSeat.effectiveTurn}`
+                      : " when the current term ends"}
+                    .
+                  </p>
+                );
+              }
+              if (pendingForSeat?.status === "awaiting_choice") {
+                return (
+                  <p className="text-body-sm text-muted">
+                    {pendingForSeat.nomineeName} was confirmed by the Senate and is awaiting
+                    acceptance.
+                  </p>
+                );
+              }
+              if (eligibility && !eligibility.allowed) {
+                return (
+                  <p className="text-body-sm text-muted">
+                    Renewal nominations for this seat open on turn {eligibility.opensAtTurn}.
+                  </p>
+                );
+              }
+              return null;
+            })()}
+
             <PlayerSelector
               onSelect={(c) => void nominate(c.id)}
               countryId={countryId}
@@ -624,25 +714,65 @@ export function FomcCommitteeTab({ countryId }: { countryId: CountryId }) {
       {/* Board roster */}
       <CentralBankSection title="Board of governors">
         <ul className="max-w-2xl divide-y divide-card-border/60">
-          {board.map((seat) => (
-            <li key={seat.seatId} className="flex items-center gap-3 py-2.5">
-              <span className="text-body font-medium text-foreground">{seat.name}</span>
-              {(seat.isChair || seat.occupantType === "player") && (
-                <span className="text-body-sm text-muted">
-                  {[seat.isChair ? "Chair" : null, seat.occupantType === "player" ? "Player" : null]
-                    .filter(Boolean)
-                    .join(" · ")}
+          {board.map((seat) => {
+            const pendingForSeat = pendingNominationBySeat.get(seat.seatId);
+            const eligibility =
+              currentTurn != null ? canNominateForFomcSeat(seat, currentTurn) : null;
+            const roleTags = [
+              seat.isChair ? "Chair" : null,
+              seat.occupantType === "player"
+                ? "Player"
+                : seat.occupantType === "npp"
+                  ? "Caretaker NPP"
+                  : null,
+            ].filter(Boolean);
+            return (
+              <li key={seat.seatId} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-body font-medium text-foreground">{seat.name}</span>
+                    {roleTags.length > 0 && (
+                      <span className="text-body-sm text-muted">{roleTags.join(" · ")}</span>
+                    )}
+                  </div>
+                  {(seat.termExpiresAtTurn != null || pendingForSeat) && (
+                    <p className="text-body-sm text-muted tabular-nums">
+                      {seat.termExpiresAtTurn != null && (
+                        <>
+                          Term ends turn {seat.termExpiresAtTurn}
+                          {seat.occupantType === "player" &&
+                            eligibility?.allowed &&
+                            " · Renewal open"}
+                        </>
+                      )}
+                      {pendingForSeat?.status === "confirmed_pending_term" && (
+                        <>
+                          {seat.termExpiresAtTurn != null ? " · " : ""}
+                          Incoming: {pendingForSeat.nomineeName}
+                          {pendingForSeat.effectiveTurn != null
+                            ? ` (turn ${pendingForSeat.effectiveTurn})`
+                            : ""}
+                        </>
+                      )}
+                      {pendingForSeat?.status === "awaiting_choice" && (
+                        <>
+                          {seat.termExpiresAtTurn != null ? " · " : ""}
+                          Awaiting acceptance: {pendingForSeat.nomineeName}
+                        </>
+                      )}
+                    </p>
+                  )}
+                </div>
+                <span className="ml-auto flex items-center gap-2">
+                  {seat.occupantType === "vacant" ? (
+                    <span className="text-body-sm text-muted">Vacant</span>
+                  ) : (
+                    <AlignmentLabel alignment={seat.alignment} />
+                  )}
                 </span>
-              )}
-              <span className="ml-auto flex items-center gap-2">
-                {seat.occupantType === "vacant" ? (
-                  <span className="text-body-sm text-muted">Vacant</span>
-                ) : (
-                  <AlignmentLabel alignment={seat.alignment} />
-                )}
-              </span>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       </CentralBankSection>
     </div>

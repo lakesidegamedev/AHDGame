@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { getPlay } from "@/lib/constants/settlementCrisis";
 
 vi.mock("@/lib/currency/featureFlag", () => ({ isForexEnabled: vi.fn() }));

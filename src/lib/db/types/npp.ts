@@ -1,8 +1,8 @@
 import type { ObjectId } from "mongodb";
 import type { PolicyPositions } from "./character";
 import type { OfficeType, LineOfCreditState } from "./character";
-import type { CountryId } from "../../constants/countries";
-import type { CurrencyCode } from "../../constants/currencies";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
+import type { CurrencyCode } from "@/lib/constants/currencyCodes";
 import type { OperatingSectorType } from "../../constants/corporations";
 
 export interface NPPPersonality {

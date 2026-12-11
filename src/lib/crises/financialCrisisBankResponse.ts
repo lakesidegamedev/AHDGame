@@ -1,5 +1,5 @@
 import { ObjectId } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { FederalBudget } from "@/lib/db/types/budget";
 import type { CrisisActionContext } from "./optionActions";
 import type { Db } from "mongodb";

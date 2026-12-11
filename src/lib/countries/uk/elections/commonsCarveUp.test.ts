@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { buildCommonsCarveUpSlices } from "@/lib/countries/uk/elections/commonsCarveUp";
-import type { ElectionDisplay } from "@/lib/db/types";
+import type { ElectionDisplay } from "@/lib/db/types/display";
 
 describe("buildCommonsCarveUpSlices", () => {
   it("normalizes polling shares into carve-up slices", () => {

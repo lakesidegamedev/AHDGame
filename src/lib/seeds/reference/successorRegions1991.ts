@@ -1,5 +1,5 @@
 import type { CountryId } from "@/lib/constants/countries";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { ruRegions } from "@/lib/countries/ru/data/ruRegions";
 import { plRegions } from "@/lib/countries/pl/data/plRegions";
 import { csRegions } from "@/lib/countries/cs/data/csRegions";

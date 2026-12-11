@@ -5,7 +5,7 @@
  */
 import type { PrimaryMetricDefinition } from "../catalog";
 import { getMetricDefinition } from "@/lib/constants/metricDefinitions";
-import type { MetricCategoryId } from "@/lib/db/types";
+import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
 import { metricQualityRange } from "@/lib/corporations/sectorMetricMarginProfiles";
 import { propertyCrimeBand } from "./propertyCrimeBand";
 

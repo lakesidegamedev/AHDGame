@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { BSON } from "mongodb";
 import { archivedDeletionFilter } from "./rules/archivedDeletionFilter";
 /**
@@ -11,11 +12,16 @@ import { archivedDeletionFilter } from "./rules/archivedDeletionFilter";
  *  - GUARD rows (each corp's latest / each character's earliest) are excluded
  *    from both archive and delete, so derived balances/cost-basis stay intact.
  */
-import type { Db, Document } from "mongodb";
+import type { Collection, Db, Document } from "mongodb";
+import type { GameIteration } from "@/lib/db/types/gameState";
+import { retentionConfig } from "@/lib/config/retention";
+import { runtimeConfig } from "@/lib/config/runtime";
 import { getDb } from "@/lib/mongodb";
-import { isR2Enabled } from "@/lib/r2";
+import { isR2ArchiveEnabled } from "@/lib/r2";
 import { loadTurnLengthMinutes } from "@/lib/financialTxLog/expiresAt";
-import { archiveDocs } from "./archive";
+import { archiveOldActionLogs } from "./actionLogs";
+import { archiveDocs, ARCHIVE_DELETE_BATCH_SIZE } from "./archive";
+import { boundedHistoryFilter } from "./historyPruneFilter";
 import {
   RETENTION_POLICIES,
   RetentionMode,
@@ -24,10 +30,14 @@ import {
 } from "./policy";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 
+const DAY_MS = 86_400_000;
+const CANDIDATE_COUNT_LIMIT_MS = 15_000;
+
 export interface CollectionResult {
   collection: string;
   mode: RetentionMode;
   cutoff: number;
+  cutoffUnit?: "epoch-ms";
   matchCount: number;
   guardProtectedCount: number;
   wouldArchive: number;
@@ -37,6 +47,9 @@ export interface CollectionResult {
   deletedCount?: number;
   archiveKeys?: string[];
   compacted?: boolean;
+  batchLimit?: number;
+  skipped?: "turn-processing" | "action-log-prune-disabled";
+  reclaimedBytes?: number;
   error?: string;
 }
 
@@ -50,12 +63,12 @@ export interface RetentionSummary {
 /** Build the "older than the window" match filter for a policy. */
 function oldFilter(
   policy: RetentionPolicy,
-  cutoff: number,
+  cutoff: number | Date,
   now: number,
   msPerTurn: number
 ): Document {
   const base: Document = { [policy.timeKey]: { $lt: cutoff } };
-  if (!policy.createdAtFallback) return base;
+  if (!policy.createdAtFallback || policy.windowTurns === undefined) return base;
   const fallbackField = policy.createdAtFallback === true ? "createdAt" : policy.createdAtFallback;
   const cutoffDate = new Date(now - policy.windowTurns * msPerTurn);
   return {
@@ -80,8 +93,16 @@ async function guardIds(db: Db, policy: RetentionPolicy): Promise<unknown[]> {
     .aggregate(
       [
         { $match: { [policy.timeKey]: { $ne: null } } },
-        { $sort: { [policy.timeKey]: dir } },
-        { $group: { _id: `$${policy.guard.groupField}`, keepId: { $first: "$_id" } } },
+        { $project: { [policy.timeKey]: 1, [policy.guard.groupField]: 1 } },
+        {
+          $setWindowFields: {
+            partitionBy: `$${policy.guard.groupField}`,
+            sortBy: { [policy.timeKey]: dir },
+            output: { guardRank: { $rank: {} } },
+          },
+        },
+        { $match: { guardRank: 1 } },
+        { $project: { _id: 0, keepId: "$_id" } },
       ],
       { allowDiskUse: true }
     )
@@ -109,9 +130,14 @@ function deleteFilter(
         $and: [base, { $expr: { $ne: [{ $mod: [`$${policy.timeKey}`, k] }, cutoff % k] } }],
       };
     }
-    case RetentionMode.ARCHIVE_ONLY_NO_DELETE:
-      return { _id: { $exists: false } }; // matches nothing
   }
+}
+
+function countBoundedCandidates(collection: Collection, filter: Document, batchLimit: number) {
+  return collection.countDocuments(filter, {
+    limit: batchLimit,
+    maxTimeMS: CANDIDATE_COUNT_LIMIT_MS,
+  });
 }
 
 export async function runRetention(
@@ -124,10 +150,12 @@ export async function runRetention(
   const gs = (await gameStateCollection<Document>(db).findOne({ _id: "current" as never })) as {
     currentTurn?: number;
     turn?: number;
+    iteration?: GameIteration;
+    isProcessing?: boolean;
   } | null;
   const currentTurn = gs?.currentTurn ?? gs?.turn ?? 0;
   const msPerTurn = (await loadTurnLengthMinutes(db)) * 60_000;
-  const r2Enabled = isR2Enabled();
+  const r2Enabled = isR2ArchiveEnabled();
 
   const policies = RETENTION_POLICIES.filter(
     (p) => !opts.collections || opts.collections.includes(p.collection)
@@ -135,58 +163,94 @@ export async function runRetention(
 
   const results: CollectionResult[] = [];
   for (const policy of policies) {
-    const cutoff = currentTurn - policy.windowTurns;
+    const days = policy.windowDays?.();
+    const cutoff =
+      days === undefined ? currentTurn - (policy.windowTurns ?? 0) : now - days * DAY_MS;
+    const dateCutoff = days === undefined ? undefined : new Date(cutoff);
+    const { batchLimit } = policy;
     const res: CollectionResult = {
       collection: policy.collection,
       mode: policy.mode,
       cutoff,
+      ...(dateCutoff ? { cutoffUnit: "epoch-ms" as const } : {}),
       matchCount: 0,
       guardProtectedCount: 0,
       wouldArchive: 0,
       wouldDelete: 0,
       wouldKeep: 0,
+      ...(batchLimit ? { batchLimit } : {}),
     };
     try {
+      if (batchLimit && !dryRun && gs?.isProcessing) {
+        res.skipped = "turn-processing";
+        results.push(res);
+        continue;
+      }
+
+      if (policy.collection === "actionLogs") {
+        res.batchLimit = retentionConfig.actionLogRowsPerPass();
+        if (!retentionConfig.actionLogPruneEnabled() || runtimeConfig.singleplayer()) {
+          res.skipped = "action-log-prune-disabled";
+        } else if (!dryRun && gs?.isProcessing) {
+          res.skipped = "turn-processing";
+        } else if (!dryRun && !r2Enabled) {
+          res.error = "Private R2 retention bucket or credentials missing";
+        } else {
+          const actions = await archiveOldActionLogs(db, { cutoff, now, dryRun });
+          res.matchCount = actions.candidates;
+          res.wouldArchive = actions.candidates;
+          res.wouldDelete = actions.candidates;
+          if (!dryRun) {
+            res.archivedCount = actions.deleted;
+            res.deletedCount = actions.deleted;
+            res.archiveKeys = actions.actionArchiveKeys;
+            res.reclaimedBytes = actions.reclaimedBytes;
+          }
+        }
+        results.push(res);
+        continue;
+      }
+
       const col = db.collection(policy.collection);
-      const base = oldFilter(policy, cutoff, now, msPerTurn);
-      const matchCount = await col.countDocuments(base);
+      const base =
+        batchLimit && !dateCutoff
+          ? await boundedHistoryFilter(db, policy.collection, cutoff, now, {
+              iteration: gs?.iteration,
+            })
+          : oldFilter(policy, dateCutoff ?? cutoff, now, msPerTurn);
+      const matchCount = batchLimit
+        ? await countBoundedCandidates(col, base, batchLimit)
+        : await col.countDocuments(base);
       res.matchCount = matchCount;
 
       const guards = policy.guard ? await guardIds(db, policy) : [];
       const del = deleteFilter(policy, base, cutoff, guards);
       const wouldDelete =
-        policy.mode === RetentionMode.ARCHIVE_ONLY_NO_DELETE ? 0 : await col.countDocuments(del);
+        policy.mode === RetentionMode.ARCHIVE_DELETE ? matchCount : await col.countDocuments(del);
 
       // For downsample we archive the FULL old window (full granular preserved);
       // otherwise the archived set is exactly the deleted set.
-      const wouldArchive =
-        policy.mode === RetentionMode.DOWNSAMPLE ||
-        policy.mode === RetentionMode.ARCHIVE_ONLY_NO_DELETE
-          ? matchCount
-          : wouldDelete;
+      const wouldArchive = policy.mode === RetentionMode.DOWNSAMPLE ? matchCount : wouldDelete;
 
       res.wouldDelete = wouldDelete;
       res.wouldArchive = wouldArchive;
       res.wouldKeep = matchCount - wouldDelete;
       res.guardProtectedCount = policy.guard ? matchCount - wouldDelete : 0;
 
-      if (dryRun) {
+      if (dryRun || (batchLimit && matchCount === 0)) {
         results.push(res);
         continue;
       }
 
       if (!r2Enabled) {
-        res.error = "R2 not configured — refusing to delete without an archive";
+        res.error =
+          "Private R2 retention bucket or credentials missing. Refusing to delete without an archive";
         results.push(res);
         continue;
       }
 
-      const stamp = new Date(now).toISOString().replace(/[:.]/g, "-");
-      const archiveSet =
-        policy.mode === RetentionMode.DOWNSAMPLE ||
-        policy.mode === RetentionMode.ARCHIVE_ONLY_NO_DELETE
-          ? base
-          : del;
+      const stamp = `${new Date(now).toISOString().replaceAll(":", "-").replaceAll(".", "-")}-${randomUUID()}`;
+      const archiveSet = policy.mode === RetentionMode.DOWNSAMPLE ? base : del;
       let deletedCount = 0;
       const removeArchived = async (snapshots: Document[]) => {
         const currentGuards = policy.guard ? await guardIds(db, policy) : [];
@@ -204,7 +268,9 @@ export async function runRetention(
           const size = BSON.calculateObjectSize(snapshot) + 200;
           // A large document remains online rather than exceeding Mongo's command limit.
           if (size > 4_000_000) continue;
-          if (bytes + size > 4_000_000) await removeGroup();
+          if (group.length === ARCHIVE_DELETE_BATCH_SIZE || bytes + size > 4_000_000) {
+            await removeGroup();
+          }
           group.push(snapshot);
           bytes += size;
         }
@@ -215,21 +281,18 @@ export async function runRetention(
         dbName: db.databaseName,
         collection: policy.collection,
         filter: archiveSet,
-        cutoff,
+        cutoff: dateCutoff ?? cutoff,
         stamp,
-        ...(policy.mode !== RetentionMode.ARCHIVE_ONLY_NO_DELETE
-          ? { onArchivedBatch: removeArchived }
-          : {}),
+        ...(batchLimit ? { maxRows: batchLimit } : {}),
+        onArchivedBatch: removeArchived,
       });
       res.archivedCount = archived.archivedCount;
       res.archiveKeys = archived.keys;
 
-      if (policy.mode !== RetentionMode.ARCHIVE_ONLY_NO_DELETE) {
-        res.deletedCount = deletedCount;
-        if (opts.compact) {
-          await db.command({ compact: policy.collection }).catch(() => {});
-          res.compacted = true;
-        }
+      res.deletedCount = deletedCount;
+      if (opts.compact && !batchLimit) {
+        await db.command({ compact: policy.collection }).catch(() => {});
+        res.compacted = true;
       }
     } catch (err) {
       res.error = err instanceof Error ? err.message : String(err);

@@ -339,4 +339,91 @@ describe("MarketPositionPanel zero total market explanation", () => {
     expect(note).not.toContain("unfilled");
     expect(note).not.toContain("Pricing posture");
   });
+
+  it("displays realized sector revenue so it reconciles with total market and share, plus Takeover risk", () => {
+    render(
+      <MarketPositionPanel
+        market={{
+          ...makeMarket([player("Monroe", 11.8), npp("Atlas", 4.2)]),
+          totalMarket: 187_850_000 * 24,
+          marketShare: 77.7,
+          attackExposure: {
+            rivalName: "Redwood Meridian",
+            plantsAtRisk: 2059,
+            plantCount: 19608,
+            successProbability: 0.63,
+          },
+        }}
+        sector={{ ...sector, sectorType: "logistics", sectorLabel: "Logistics" }}
+        corporation={corporation}
+        financials={{
+          revenue: 19_400_000 * 24,
+          realizedRevenue: 146_000_000 * 24,
+          maintenance: 0,
+          laborCost: 0,
+          growthCost: 0,
+          profit: 111_600_000 * 24,
+          federalTaxRate: 20,
+          stateTaxRate: 5,
+          federalTaxApprox: null,
+          stateTaxApprox: null,
+          corpOverheadShare: null,
+          taxableIncome: null,
+        }}
+      />
+    );
+
+    expect(screen.getByTestId("sector-market-revenue").textContent).toBe("M146000000/turn");
+    expect(screen.getByText("63% · 2,059 depots")).toBeTruthy();
+    expect(screen.getByText("Top rival: Redwood Meridian")).toBeTruthy();
+  });
+
+  it("deduplicates unserved demand notes when buildDemand contains multiple rows for the same commodity", () => {
+    render(
+      <MarketPositionPanel
+        market={makeMarket([])}
+        corporation={corporation}
+        sector={sector}
+        financials={null}
+        compact
+        supplies={[
+          {
+            commodity: "construction_services",
+            settledSales: {
+              produced: 100,
+              offered: 100,
+              sold: 80,
+              ownSites: 0,
+              unsold: 20,
+              revenue: 8000,
+              unservedBy: { buyer_budget: 20 },
+            },
+          },
+        ]}
+        room={{
+          measuredDemandGapUnits: 0,
+          buildDemand: [
+            {
+              commodity: "construction_services",
+              scope: "regional",
+              funded: 100,
+              delivered: 80,
+              unmet: 20,
+              capacityUnits: 100,
+            },
+            {
+              commodity: "construction_services",
+              scope: "national",
+              funded: 100,
+              delivered: 80,
+              unmet: 20,
+              capacityUnits: 100,
+            },
+          ],
+        }}
+      />
+    );
+
+    expect(screen.getAllByText(/Construction Services:/).length).toBe(1);
+  });
 });

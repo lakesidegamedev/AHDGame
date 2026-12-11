@@ -11,7 +11,8 @@ import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
 import { loadEquityQuote } from "@/lib/equities/marketPool";
 import { getCorpFxRate, loadFxRatesRecord } from "@/lib/currency/corporationCapital";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
-import type { Character, User } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { User } from "@/lib/db/types/user";
 import {
   loadStockWithholdingContexts,
   withholdStockReceipt,

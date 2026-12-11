@@ -1,5 +1,6 @@
 import type { Db } from "mongodb";
-import type { StateBudget, LegislationType } from "@/lib/db/types";
+import type { StateBudget } from "@/lib/db/types/budget";
+import type { LegislationType } from "@/lib/db/types/legislation";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { corporateTaxApprovalForCountry } from "@/lib/resetLegislation/rules/voterReactions";
 import type { FiscalScope } from "./types";

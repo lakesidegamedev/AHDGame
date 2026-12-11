@@ -388,7 +388,13 @@ function OptionPreview({
  * POST /api/crises/[id]/interact. Renders nothing for crises without an active
  * interaction (non-interactive crises, or when the feature flag is off).
  */
-export default function CrisisInteractionPanel({ crisisId }: { crisisId: string }) {
+export default function CrisisInteractionPanel({
+  crisisId,
+  crisisActive,
+}: {
+  crisisId: string;
+  crisisActive?: boolean;
+}) {
   const [interaction, setInteraction] = useState<SerializedInteraction | null>(null);
   const [canInteract, setCanInteract] = useState(false);
   const [multiResponder, setMultiResponder] = useState(false);
@@ -456,7 +462,7 @@ export default function CrisisInteractionPanel({ crisisId }: { crisisId: string 
       } else if (data.nextNode) {
         showToast("Decision submitted", "success");
       } else {
-        showToast("Crisis resolved", "success");
+        showToast("Response complete", "success");
       }
       setHasContributed(true);
       await load();
@@ -701,6 +707,12 @@ export default function CrisisInteractionPanel({ crisisId }: { crisisId: string 
                   : "Response complete"}
               </span>
             </div>
+            {crisisActive && (
+              <p className="mt-2 text-caption text-muted">
+                The response window is closed. This event stays on the active list until its
+                scheduled end.
+              </p>
+            )}
             {terminalNode?.outcomeMessage ? (
               <p className="text-body text-foreground/80 mt-2 leading-relaxed">
                 {terminalNode.outcomeMessage}

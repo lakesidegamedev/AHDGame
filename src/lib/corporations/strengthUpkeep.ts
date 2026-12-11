@@ -11,12 +11,9 @@
  * (0 or absent = off). Each stage includes the ones before it.
  */
 import type { Db } from "mongodb";
-import {
-  getSectorTechEffects,
-  getSectorTechEffectsForYear,
-  type LegacyTechContext,
-  type TechCorpView,
-} from "@/lib/constants/techTree";
+import { getSectorTechEffects, getSectorTechEffectsForYear } from "@/lib/techTree/rules/selectors";
+import type { LegacyTechContext } from "@/lib/techTree/rules/legacyTech";
+import type { TechCorpView } from "@/lib/constants/techTree/selectorsTables";
 import type { OperatingSectorType } from "@/lib/constants/corporations";
 import {
   DOMINANCE_SHIELD_UPKEEP_CAP,

@@ -1,8 +1,8 @@
 import type { IncomeTaxBatchReceipt } from "./incomeTax";
 import type { IncomeTier } from "@/lib/budget/rules/incomeTaxTiers";
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "../../constants/countries";
-import type { CurrencyCode } from "../../constants/currencies";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
+import type { CurrencyCode } from "@/lib/constants/currencyCodes";
 import type { CharacterStats, StatXp } from "../../stats/statsConstants";
 import type {
   TutorialExperience,
@@ -189,6 +189,7 @@ export interface CareerEvent {
 }
 
 export interface Character {
+  partyPositionRevision?: number;
   /** Write fence shared by concurrent news publications and their cooldown checks. */
   newsPublicationRevision?: number;
   /** Atomic stock-credit evidence, retained until an immutable tax plan is published. */
@@ -242,10 +243,11 @@ export interface Character {
   /** CEO NI tier granted at the last action refresh, null when none. */
   ceoNiTier?: "major" | "standard" | null;
   /**
-   * Political-influence decay multiplier applied at the last action refresh:
-   * above 1 for members of the party holding the national executive.
+   * Home-state influence decay multiplier applied at the last action refresh.
    */
   politicalInfluenceDecayMultiplier?: number;
+  /** Favorability cost of government accountability at the last action refresh. */
+  governmentFavorabilityDrain?: number;
   /** Chamber leadership plus Supreme Court AP granted at the last action refresh. */
   roleActionBonus?: number;
   /**

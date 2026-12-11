@@ -7,7 +7,7 @@
  *
  * Pure: every DB-derived input is passed in.
  */
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import { getExpropriationRiskMarginModifier } from "@/lib/constants/corporations";
 import { corpAlignmentModifier } from "@/lib/economicModels/effects";
 import type { EconomicModelState } from "@/lib/constants/economicModels";

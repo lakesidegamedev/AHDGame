@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 /** Hungary regions (1979) — six regions: Budapest, Pest county, Western and
  *  Southern Transdanubia, Northern Hungary, and the Great Plain (Alföld).

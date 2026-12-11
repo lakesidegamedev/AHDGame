@@ -2,7 +2,9 @@ import { outputVolumeOnBasis, resolveOutputBasis } from "./rules/outputVolume";
 import type { Db } from "mongodb";
 import type { ConflictDoc } from "@/lib/db/types/conflict";
 import { warDamageByCountry, type WarDamage } from "@/lib/military/warDamage";
-import type { CorporateSector, Corporation, Bond, GameState, GameConfig } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { CorporateSector, Corporation } from "@/lib/db/types/corporation";
+import type { GameState } from "@/lib/db/types/gameState";
 import type { State } from "@/lib/db/types/state";
 import { DEFAULT_PRESET } from "@/lib/constants/alignmentSeeds";
 import type { FederalBudget, StateBudget } from "@/lib/db/types/budget";
@@ -14,11 +16,14 @@ import {
 } from "@/lib/currency/corporationCapital";
 import { readCorpEconomicAnchor } from "@/lib/currency/corpEconomyFields";
 import { sovereignBondOutstanding } from "@/lib/bonds/sovereignPrincipal";
-import { resolveRatioGdp } from "@/lib/budget/gdpDenominator";
+import { resolveRatioGdp } from "@/lib/budget/rules/gdpDenominator";
+import { getInflationTarget } from "@/lib/budget/inflation";
+import type { CountryId } from "@/lib/constants/countries";
 import { loadActiveFtaPairs } from "@/lib/tariffs/ftaOverrides";
 import type { OrganizationMembership } from "@/lib/db/types/internationalOrganization";
 import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
 import { regionalFiscalRatios, type FiscalRatios, type RegionalFiscalRatios } from "./fiscalMirror";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { isMarketSystemMode, marketAtLeast } from "@/lib/market/featureFlag";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
@@ -81,38 +86,15 @@ type FiscalStateBudgets = readonly (Pick<StateBudget, "_id" | "surplus" | "state
   financing?: Pick<NonNullable<StateBudget["financing"]>, "principal">;
 })[];
 type TradeBudgets = readonly (Pick<FederalBudget, "_id" | "countryId" | "taxRates"> & {
-  economicFactors?: Pick<NonNullable<FederalBudget["economicFactors"]>, "inflationRate">;
+  economicFactors?: Pick<
+    NonNullable<FederalBudget["economicFactors"]>,
+    "inflationRate" | "expectedInflation"
+  >;
 })[];
 type TradeRates = readonly Pick<ExchangeRate, "_id" | "countryId" | "rate" | "baseRate">[];
 
-interface SectorRevenueTaxPreloads {
-  skipSalesTax?: boolean;
-  states?: PreloadedMetricInput<SectorStates>;
-  fxByCurrency?: PreloadedMetricInput<ReadonlyMap<CurrencyCode, number>>;
-  federalBudgets?: PreloadedMetricInput<
-    readonly Pick<FederalBudget, "_id" | "countryId" | "taxRates">[]
-  >;
-  stateBudgets?: PreloadedMetricInput<readonly Pick<StateBudget, "_id" | "taxRates">[]>;
-  gameConfig?: PreloadedMetricInput<Pick<GameConfig, "marketSystemMode" | "outputBasis"> | null>;
-  gameState?: PreloadedMetricInput<Pick<GameState, "preset"> | null>;
-}
-
-/** Prepare sector revenues, background economic activity and sales taxes for the engine. */
-export async function sectorRevenueTaxProvider(
-  db: Db,
-  turn = 0,
-  preloaded?: SectorRevenueTaxPreloads
-): Promise<SectorRevenueTax> {
-  const [
-    ownedSectors,
-    states,
-    corporations,
-    fxByCurrency,
-    federalBudgets,
-    stateBudgets,
-    marketConfig,
-    gameStatePreset,
-  ] = await Promise.all([
+export function loadSectorRevenueInputs(db: Db) {
+  return Promise.all([
     corporateSectorsCollection(db)
       .find({})
       .project<
@@ -136,11 +118,6 @@ export async function sectorRevenueTaxProvider(
         stateId: 1,
         countryId: 1,
         revenue: 1,
-        // P2/D7: the plants realized-revenue signal (and the baseline snapshot
-        // the phase persists) must read what the sector ACTUALLY earned. Under
-        // plants `revenue` is the capacity NAMEPLATE (capacity × mixPrice) and
-        // capacity only depreciates, so a nameplate-based delta reads a
-        // permanent ~-2.4%/yr recession that no player action caused.
         realizedRevenue: 1,
         producedUnits: 1,
         strategyId: 1,
@@ -155,10 +132,6 @@ export async function sectorRevenueTaxProvider(
         corporationId: 1,
       })
       .toArray(),
-    preloaded?.states ??
-      statesCollection(db)
-        .find({}, { projection: { _id: 1, gdp: 1, countryId: 1 } })
-        .toArray(),
     corporationsCollection(db)
       .find({})
       .project<Pick<Corporation, "_id" | "countryId">>({
@@ -166,6 +139,42 @@ export async function sectorRevenueTaxProvider(
         countryId: 1,
       })
       .toArray(),
+  ] as const);
+}
+
+interface SectorRevenueTaxPreloads {
+  sectorInputs?: ReturnType<typeof loadSectorRevenueInputs>;
+  skipSalesTax?: boolean;
+  states?: PreloadedMetricInput<SectorStates>;
+  fxByCurrency?: PreloadedMetricInput<ReadonlyMap<CurrencyCode, number>>;
+  federalBudgets?: PreloadedMetricInput<
+    readonly Pick<FederalBudget, "_id" | "countryId" | "taxRates">[]
+  >;
+  stateBudgets?: PreloadedMetricInput<readonly Pick<StateBudget, "_id" | "taxRates">[]>;
+  gameConfig?: PreloadedMetricInput<Pick<GameConfig, "marketSystemMode" | "outputBasis"> | null>;
+  gameState?: PreloadedMetricInput<Pick<GameState, "preset"> | null>;
+}
+
+/** Prepare sector revenues, background economic activity and sales taxes for the engine. */
+export async function sectorRevenueTaxProvider(
+  db: Db,
+  turn = 0,
+  preloaded?: SectorRevenueTaxPreloads
+): Promise<SectorRevenueTax> {
+  const [
+    [ownedSectors, corporations],
+    states,
+    fxByCurrency,
+    federalBudgets,
+    stateBudgets,
+    marketConfig,
+    gameStatePreset,
+  ] = await Promise.all([
+    preloaded?.sectorInputs ?? loadSectorRevenueInputs(db),
+    preloaded?.states ??
+      statesCollection(db)
+        .find({}, { projection: { _id: 1, gdp: 1, countryId: 1 } })
+        .toArray(),
     preloaded?.fxByCurrency ?? loadValuationFxRates(db),
     preloaded?.skipSalesTax
       ? []
@@ -424,6 +433,12 @@ export interface FiscalTradeInputs {
   ftaPartnerCount: number;
   blocMember: boolean;
   inflationRate: number; // % - lagged (last fiscalYear's persisted economicFactors.inflationRate)
+  /** Consumer expected annual CPI (%), when consumer expectations mode is active. */
+  expectedInflation?: number;
+  /** Central bank target inflation (%) for expectations deviation checks. */
+  targetInflation?: number;
+  /** True when gameConfig.consumerInflationExpectationsEnabled is active. */
+  consumerExpectationsEnabled?: boolean;
 }
 
 export async function fiscalTradeInputsProvider(
@@ -431,9 +446,14 @@ export async function fiscalTradeInputsProvider(
   preloaded?: {
     federalBudgets?: PreloadedMetricInput<TradeBudgets>;
     exchangeRates?: PreloadedMetricInput<TradeRates>;
+    gameConfig?: PreloadedMetricInput<Pick<
+      GameConfig,
+      "consumerInflationExpectationsEnabled"
+    > | null>;
+    gameState?: PreloadedMetricInput<Pick<GameState, "currentYear"> | null>;
   }
 ): Promise<Map<string, FiscalTradeInputs>> {
-  const [budgets, exRates, ftaPairs, memberships] = await Promise.all([
+  const [budgets, exRates, ftaPairs, memberships, gc, gs] = await Promise.all([
     preloaded?.federalBudgets ??
       federalBudgetCollection(db)
         .find({})
@@ -441,6 +461,7 @@ export async function fiscalTradeInputsProvider(
           countryId: 1,
           taxRates: 1,
           "economicFactors.inflationRate": 1,
+          "economicFactors.expectedInflation": 1,
         })
         .toArray(),
     preloaded?.exchangeRates ??
@@ -460,6 +481,8 @@ export async function fiscalTradeInputsProvider(
         organizationId: 1,
       })
       .toArray(),
+    preloaded?.gameConfig ?? Promise.resolve(null),
+    preloaded?.gameState ?? Promise.resolve(null),
   ]);
 
   // FTA partner count per country (each pair key is "A|B").
@@ -483,17 +506,28 @@ export async function fiscalTradeInputsProvider(
     }
   }
 
+  const expectationsOn = gc?.consumerInflationExpectationsEnabled === true;
+  const currentYear = gs?.currentYear;
   const byCountry = new Map<string, FiscalTradeInputs>();
   for (const b of budgets) {
     const countryId = b.countryId || (String(b._id) === "federal" ? "US" : String(b._id));
+    const inflationRate = b.economicFactors?.inflationRate ?? 2;
+    const expectedInflation = b.economicFactors?.expectedInflation ?? inflationRate;
+    const targetInflation = getInflationTarget(countryId as CountryId, currentYear);
     byCountry.set(countryId, {
       tariff: b.taxRates?.tariffs ?? 0,
       foreignCorporateTax: b.taxRates?.foreignCorporateTax ?? 0,
       forexStrength: forex.get(countryId) ?? 0,
       ftaPartnerCount: ftaCount.get(countryId) ?? 0,
       blocMember: bloc.has(countryId),
-      // Lagged: last fiscalYear's persisted inflation (default 2% when unseeded).
-      inflationRate: b.economicFactors?.inflationRate ?? 2,
+      inflationRate,
+      ...(expectationsOn
+        ? {
+            expectedInflation,
+            targetInflation,
+            consumerExpectationsEnabled: true,
+          }
+        : {}),
     });
   }
   return byCountry;

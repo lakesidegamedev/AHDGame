@@ -4,15 +4,14 @@
  */
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type {
-  Election,
-  ElectionCandidate,
-  ElectionVoteTally,
   PoliticianOverride,
   PoliticianElectionEntry,
-  State,
-  PoliticalParty,
-} from "@/lib/db/types";
+} from "@/lib/db/types/politicianOverride";
+import type { State } from "@/lib/db/types/state";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { formatElectionTypeLabel, MULTI_SEAT_TYPES } from "@/lib/utils/electionLabels";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { statesCollection } from "@/lib/db/repositories/states";

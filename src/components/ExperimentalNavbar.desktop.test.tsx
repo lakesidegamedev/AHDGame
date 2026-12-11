@@ -81,6 +81,14 @@ async function openNation() {
 }
 
 describe("experimental desktop menu integration", () => {
+  it("puts the inbox bell with the desktop toolbar actions", () => {
+    const { container } = renderNav("cards", "en", { unreadCount: 12 });
+    const desktop = container.querySelector("[class*='lg:flex']");
+    const bell = desktop?.querySelector("a[href='/notifications']");
+    expect(bell?.getAttribute("aria-label")).toBe("Notifications (12 unread)");
+    expect(bell?.textContent).toContain("12");
+  });
+
   it("preserves nation links in grouped cards, including conditional links", async () => {
     renderNav("cards");
     const { panel } = await openNation();
@@ -164,5 +172,26 @@ describe("experimental desktop menu integration", () => {
     const icon = panel.querySelector('svg[fill="currentColor"]');
     expect(icon?.getAttribute("shape-rendering")).toBe("crispEdges");
     expect(icon?.querySelector("rect")?.hasAttribute("fill")).toBe(false);
+  });
+
+  it("adds a direct Federal Reserve shortcut for Fed Chair and FOMC Governor in Your shortcuts", async () => {
+    const { unmount } = renderNav("cards", "en", {
+      centralBankOffice: { countryCode: "us", role: "chair", href: "/centralbank/usd" },
+    });
+    const { panel } = await openNation();
+    const chairLink = within(panel).getByRole("link", { name: "Federal Reserve" });
+    expect(chairLink.getAttribute("href")).toBe("/centralbank/usd");
+    unmount();
+
+    renderNav("cards", "en", {
+      centralBankOffice: {
+        countryCode: "us",
+        role: "governor",
+        href: "/centralbank/usd?tab=committee",
+      },
+    });
+    const { panel: govPanel } = await openNation();
+    const govLink = within(govPanel).getByRole("link", { name: "Federal Reserve (FOMC)" });
+    expect(govLink.getAttribute("href")).toBe("/centralbank/usd?tab=committee");
   });
 });

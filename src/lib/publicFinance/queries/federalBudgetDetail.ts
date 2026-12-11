@@ -11,12 +11,13 @@ import type { StateBudget } from "@/lib/db/types/budget";
 import type { State } from "@/lib/db/types/state";
 import type { RegionalBudget } from "@/lib/db/types/regionalBudget";
 import { regionalGrantAmount } from "@/lib/budget/regionalGrantField";
-import type { GameConfig, GameState } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
+import type { GameState } from "@/lib/db/types/gameState";
 import { COUNTRY_CONFIGS, isParliamentarySystem, type CountryId } from "@/lib/constants/countries";
 import { FISCAL_YEAR_START_TURN_IN_YEAR, calculateFiscalYear } from "@/lib/budget/fiscalYear";
 import { calculateFederalLawAnnualCosts, normalizeFederalSpending } from "@/lib/budget/spending";
 import { federalSurplus } from "@/lib/budget/federalSurplus";
-import { liveNationalGdpUnits } from "@/lib/budget/gdpDenominator";
+import { liveNationalGdpUnits } from "@/lib/budget/rules/gdpDenominator";
 import { TURNS_PER_YEAR, STARTING_YEAR } from "@/lib/constants/turnTime";
 import { formulaGrants } from "@/lib/seeds/reference/formulaGrants";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
@@ -34,6 +35,7 @@ import { loadBudgetDisplayAccounts } from "./budgetDisplayAccounts";
 import { loadOrganizationContributions } from "./organizationContributions";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { isSovereignMarketLocked } from "@/lib/sovereignDefault/rules/marketAccess";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -231,7 +233,7 @@ export function projectSovereign(
   currentTurn: number
 ): SovereignProjection {
   const lockUntil = budget.marketAccessLockedUntilTurn ?? null;
-  const locked = lockUntil != null && lockUntil > currentTurn;
+  const locked = isSovereignMarketLocked(lockUntil, currentTurn);
   return {
     state: budget.sovereignCrisisState ?? "normal",
     demandRatio: budget.lastAuctionDemandRatio ?? null,
@@ -272,7 +274,7 @@ export async function loadFederalBudgetDetail(params: {
           : COUNTRY_CONFIGS[budgetCountryId].regionLabel;
 
   const snapshotDocs = await federalBudgetSnapshotsCollection(db)
-    .find(
+    .find<FyHistorySnap>(
       { countryId },
       {
         projection: {
@@ -294,7 +296,7 @@ export async function loadFederalBudgetDetail(params: {
     )
     .toArray();
   const availableFiscalYears = snapshotDocs.map((s) => s.fiscalYear).sort((a, b) => b - a);
-  const fyHistorySnaps = snapshotDocs as unknown as FyHistorySnap[];
+  const fyHistorySnaps = snapshotDocs;
 
   const { searchParams } = new URL(requestUrl);
   const rawFiscalYear = searchParams.get("fiscalYear");

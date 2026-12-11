@@ -193,6 +193,7 @@ const TX_TYPE_TO_AUDIT_ACTION: Partial<Record<FinancialTxType, string>> = {
   // Admin / system
   admin_transfer: "admin.transfer",
   referral_reward: "money.referral_reward",
+  wallet_stimulus: "money.wallet_stimulus",
   onboarding_reward: "money.onboarding_reward",
   starting_capital: "money.starting_capital",
   contest_prize: "money.contest_prize",

@@ -1,5 +1,12 @@
 import { createHash } from "node:crypto";
-import { ObjectId, type ClientSession, type Collection, type Document, type Filter } from "mongodb";
+import {
+  ObjectId,
+  type ClientSession,
+  type Collection,
+  type Document,
+  type Filter,
+  type UpdateFilter,
+} from "mongodb";
 
 /**
  * Partial-write safety for money flows on deployments without transaction
@@ -250,14 +257,18 @@ export async function applyIdempotentLeg<TDoc extends MoneyFlowAccount>(
     ...(leg.minBalance !== undefined ? { [leg.field]: { $gte: leg.minBalance } } : {}),
     ...(leg.extraFilter ?? {}),
   } as Filter<TDoc>;
-  const update = {
+  const update: UpdateFilter<MoneyFlowAccount> = {
     $inc: { [leg.field]: leg.delta, ...(leg.extraIncs ?? {}) },
     ...(leg.set !== undefined ? { $set: leg.set } : {}),
     $push: {
       appliedMoneyFlowKeys: { $each: [key] },
     },
-  } as unknown as Parameters<Collection<TDoc>["updateOne"]>[1];
-  const result = await leg.collection.updateOne(filter, update, sessionOpt(options));
+  };
+  const result = await leg.collection.updateOne(
+    filter,
+    update as UpdateFilter<TDoc>,
+    sessionOpt(options)
+  );
   if (result.matchedCount === 1) return "applied";
 
   const existing = await leg.collection.findOne({ _id: leg.docId } as Filter<TDoc>, {
@@ -405,15 +416,19 @@ export async function applyKeyedUpdate<TDoc extends MoneyFlowAccount>(
     update.update.$push !== null && typeof update.update.$push === "object"
       ? (update.update.$push as Record<string, unknown>)
       : undefined;
-  const merged = {
+  const merged: UpdateFilter<MoneyFlowAccount> = {
     ...update.update,
     $push: { ...(existingPush ?? {}), ...keyPush },
-  } as unknown as Parameters<Collection<TDoc>["updateOne"]>[1];
+  };
   const filter = {
     ...update.filter,
     appliedMoneyFlowKeys: { $ne: key },
   } as Filter<TDoc>;
-  const result = await update.collection.updateOne(filter, merged, sessionOpt(options));
+  const result = await update.collection.updateOne(
+    filter,
+    merged as UpdateFilter<TDoc>,
+    sessionOpt(options)
+  );
   if (result.matchedCount === 1) return "applied";
 
   const rawFilter = update.filter as Record<string, unknown>;

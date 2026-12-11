@@ -19,7 +19,7 @@ import { getDb } from "@/lib/mongodb";
 import {
   getAuthUser,
   getJwtSecret,
-  getAuthCookieOptions,
+  getSessionCookieOptions,
   clearAuthCookie,
   refreshSessionPreservingIssuedAt,
 } from "@/lib/auth";
@@ -30,6 +30,11 @@ import {
   resolveJusticeOfficeNavEntry,
   type JusticeOfficeNavEntry,
 } from "@/lib/navigation/justiceOfficeNavEntry";
+import {
+  resolveCentralBankOfficeNavEntry,
+  type CentralBankOfficeNavEntry,
+  type CentralBankSeatDoc,
+} from "@/lib/navigation/centralBankOfficeNavEntry";
 import { resolveMySubsidiaryGroupNav } from "@/lib/navigation/resolveMySubsidiaryGroupNav";
 import { countViewerCrisisActions } from "@/lib/crises/queries/crisisBoard";
 import { resolveMyUnionNav } from "@/lib/navigation/resolveMyUnionNav";
@@ -37,9 +42,11 @@ import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
 import type { CountryId } from "@/lib/constants/countries";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { getGameStateCollection } from "@/lib/db/collections";
-import { isPatreonActive, isPlusOrBetter } from "@/lib/db/types";
+import { isPatreonActive, isPlusOrBetter } from "@/lib/db/types/patreon";
 
-import type { Campaign, Character, PoliticalParty } from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
+import type { Character } from "@/lib/db/types/character";
+import type { PoliticalParty } from "@/lib/db/types/party";
 
 import { applyExperimentalUiCookie } from "@/lib/api/experimentalUiCookie";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
@@ -60,6 +67,7 @@ import { partyChartersCollection } from "@/lib/db/repositories/partyCharters";
 import { retiredCharactersCollection } from "@/lib/db/repositories/retiredCharacters";
 import { playerMailCollection } from "@/lib/db/repositories/playerMail";
 import { supremeCourtSeatsCollection } from "@/lib/db/repositories/supremeCourtSeats";
+import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { settlementCrisesCollection } from "@/lib/db/repositories/settlementCrises";
 import { isFreeAccessOn } from "@/lib/freeAccess";
 import { hasLakesideEntitlement } from "@/lib/lakesideEntitlements";
@@ -189,6 +197,7 @@ export async function GET() {
           activeElection: null,
           cabinetOffice: null,
           justiceOffice: null,
+          centralBankOffice: null,
           governorOffice: null,
           activePresidentElectionId: presidentElection ? presidentElection._id.toString() : null,
           activePresidentElectionSeatId: presidentElection?.seatId ?? null,
@@ -286,6 +295,7 @@ export async function GET() {
           activeElection: null,
           cabinetOffice: null,
           justiceOffice: null,
+          centralBankOffice: null,
           governorOffice: null,
           activePresidentElectionId: presidentElection ? presidentElection._id.toString() : null,
           activePresidentElectionSeatId: presidentElection?.seatId ?? null,
@@ -339,6 +349,7 @@ export async function GET() {
     let cabinetOffice: { positionId: string; positionName: string; countryCode: string } | null =
       null;
     let justiceOffice: JusticeOfficeNavEntry | null = null;
+    let centralBankOffice: CentralBankOfficeNavEntry | null = null;
     let governorOffice: { stateId: string; stateName: string; countryCode: string } | null = null;
     let myCorporationId: number | null = null;
     let myCorporationObjectId: ObjectId | null = null;
@@ -371,6 +382,7 @@ export async function GET() {
         myCandidate,
         myCabinetMember,
         myJusticeSeat,
+        myCentralBankSeat,
         myCorporation,
       ] = await Promise.all([
         character.homeState
@@ -411,6 +423,28 @@ export async function GET() {
         supremeCourtSeatsCollection<{ countryId: string; seatNumber: number }>(db).findOne(
           { justiceCharacterId: character._id },
           { projection: { countryId: 1, seatNumber: 1 } }
+        ),
+        centralBanksCollection<CentralBankSeatDoc>(db).findOne(
+          {
+            $or: [
+              { chairCharacterId: character._id, chairMode: { $ne: "npp" } },
+              {
+                fomcBoard: {
+                  $elemMatch: { occupantType: "player", characterId: character._id },
+                },
+              },
+            ],
+          },
+          {
+            projection: {
+              countryId: 1,
+              chairCharacterId: 1,
+              chairMode: 1,
+              "fomcBoard.isChair": 1,
+              "fomcBoard.occupantType": 1,
+              "fomcBoard.characterId": 1,
+            },
+          }
         ),
         !isImperialMode
           ? corporationsCollection<{
@@ -458,6 +492,7 @@ export async function GET() {
 
       cabinetOffice = resolveCabinetOfficeNavEntry(myCabinetMember);
       justiceOffice = resolveJusticeOfficeNavEntry(myJusticeSeat);
+      centralBankOffice = resolveCentralBankOfficeNavEntry(myCentralBankSeat, character._id);
 
       // Governor / Minister-President office lookup (strictly office-holder).
       if (character.countryId) {
@@ -689,7 +724,7 @@ export async function GET() {
           getJwtSecret()
         );
         if (refreshed.ok) {
-          cookieStore.set(AUTH_COOKIE_NAME, refreshed.token, await getAuthCookieOptions());
+          cookieStore.set(AUTH_COOKIE_NAME, refreshed.token, await getSessionCookieOptions());
         }
       }
     } catch {
@@ -821,6 +856,7 @@ export async function GET() {
         activeElection,
         cabinetOffice,
         justiceOffice,
+        centralBankOffice,
         governorOffice,
         activePresidentElectionId: presidentElection ? presidentElection._id.toString() : null,
         activePresidentElectionSeatId: presidentElection?.seatId ?? null,

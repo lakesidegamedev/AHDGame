@@ -142,8 +142,8 @@ function primaryStaticScope(activeElections: readonly Election[]) {
   return { hasPresident, uniqueSnapshotRegionKeys, snapshotRegionIds };
 }
 
-function loadPrimaryStaticTables(db: Db, scope: ReturnType<typeof primaryStaticScope>) {
-  const { hasPresident, uniqueSnapshotRegionKeys, snapshotRegionIds } = scope;
+function loadPrimaryImmutableTables(db: Db, scope: ReturnType<typeof primaryStaticScope>) {
+  const { uniqueSnapshotRegionKeys, snapshotRegionIds } = scope;
   return Promise.all([
     politicalPartiesCollection<PoliticalPartyType>(db)
       .find(
@@ -162,15 +162,6 @@ function loadPrimaryStaticTables(db: Db, scope: ReturnType<typeof primaryStaticS
         }
       )
       .toArray(),
-    // The presidential path needs every state's org rows; ballot accrual only
-    // needs the rows for the regions actually holding a primary this turn.
-    hasPresident
-      ? statePartyOrgCollection(db).find({}, { projection: PRIMARY_ORG_PROJECTION }).toArray()
-      : snapshotRegionIds.length > 0
-        ? statePartyOrgCollection(db)
-            .find({ stateId: { $in: snapshotRegionIds } }, { projection: PRIMARY_ORG_PROJECTION })
-            .toArray()
-        : Promise.resolve([] as StatePartyOrg[]),
     uniqueSnapshotRegionKeys.size > 0
       ? getStatesCollection(db).then((states) =>
           states
@@ -197,6 +188,21 @@ function loadPrimaryStaticTables(db: Db, scope: ReturnType<typeof primaryStaticS
           .find({ _id: { $in: snapshotRegionIds } })
           .toArray()
       : Promise.resolve([] as StateDemographics[]),
+  ] as const);
+}
+
+function loadPrimaryLiveTables(db: Db, scope: ReturnType<typeof primaryStaticScope>) {
+  const { hasPresident, snapshotRegionIds } = scope;
+  return Promise.all([
+    // The presidential path needs every state's org rows; ballot accrual only
+    // needs the rows for the regions actually holding a primary this turn.
+    hasPresident
+      ? statePartyOrgCollection(db).find({}, { projection: PRIMARY_ORG_PROJECTION }).toArray()
+      : snapshotRegionIds.length > 0
+        ? statePartyOrgCollection(db)
+            .find({ stateId: { $in: snapshotRegionIds } }, { projection: PRIMARY_ORG_PROJECTION })
+            .toArray()
+        : Promise.resolve([] as StatePartyOrg[]),
     snapshotRegionIds.length > 0
       ? stateDemographicTurnoutCollection(db)
           .find({ _id: { $in: snapshotRegionIds } })
@@ -210,11 +216,47 @@ function loadPrimaryStaticTables(db: Db, scope: ReturnType<typeof primaryStaticS
   ] as const);
 }
 
-export async function preloadPrimarySnapshotTables(db: Db, now: Date, turn: number) {
+type PrimaryStaticScope = ReturnType<typeof primaryStaticScope>;
+
+function coversPrimaryRegions(loaded: PrimaryStaticScope, current: PrimaryStaticScope): boolean {
+  return [...current.uniqueSnapshotRegionKeys].every((key) =>
+    loaded.uniqueSnapshotRegionKeys.has(key)
+  );
+}
+
+export async function preloadPrimarySnapshotRegions(db: Db, now: Date, turn: number) {
   const elections = await loadOpenPrimaryElections(db, now, turn);
   if (!elections.length) return null;
   const scope = primaryStaticScope(elections);
-  return { scope, tables: await loadPrimaryStaticTables(db, scope) };
+  return { scope, tables: await loadPrimaryImmutableTables(db, scope) };
+}
+
+async function loadPrimarySnapshotTables(
+  db: Db,
+  scope: PrimaryStaticScope,
+  regions?: ReturnType<typeof preloadPrimarySnapshotRegions>
+) {
+  const [[parties, stateDocs, demographics], [orgs, turnout, defaults]] = await Promise.all([
+    Promise.resolve(regions).then((preloaded) =>
+      preloaded && coversPrimaryRegions(preloaded.scope, scope)
+        ? preloaded.tables
+        : loadPrimaryImmutableTables(db, scope)
+    ),
+    loadPrimaryLiveTables(db, scope),
+  ]);
+  return [parties, orgs, stateDocs, demographics, turnout, defaults] as const;
+}
+
+export async function preloadPrimarySnapshotTables(
+  db: Db,
+  now: Date,
+  turn: number,
+  regions?: ReturnType<typeof preloadPrimarySnapshotRegions>
+) {
+  const elections = await loadOpenPrimaryElections(db, now, turn);
+  if (!elections.length) return null;
+  const scope = primaryStaticScope(elections);
+  return { scope, tables: await loadPrimarySnapshotTables(db, scope, regions) };
 }
 
 /**
@@ -271,7 +313,7 @@ export async function recordPrimarySnapshots(
       preloaded.scope.uniqueSnapshotRegionKeys.has(key)
     )
       ? preloaded.tables
-      : loadPrimaryStaticTables(db, staticScope);
+      : loadPrimarySnapshotTables(db, staticScope);
   const [
     [
       parties,
@@ -457,6 +499,159 @@ export async function recordPrimarySnapshots(
       : null;
   const presProjections = projectPresidential?.(presInputs?.momentumTallies ?? []);
 
+  const scoreElection = (
+    election: Election,
+    candidates: typeof allCandidates,
+    presProjection?: PresidentialProjection
+  ) => {
+    const isPresident = usesLegacyPresidentialCampaign(election);
+    // Resolve state lean for state-level alignment (skip president).
+    let raceStateEconLean: number | null | undefined;
+    let raceStateSocialLean: number | null | undefined;
+    if (!isPresident && election.seatId) {
+      const localRegionId = parseSeatId(election.seatId).localRegionId;
+      if (localRegionId) {
+        const stateDoc = stateMap.get(`${election.countryId ?? "US"}:${localRegionId}`);
+        if (
+          stateDoc &&
+          typeof stateDoc.cachedEconomicLean === "number" &&
+          typeof stateDoc.cachedSocialLean === "number"
+        ) {
+          raceStateEconLean = stateDoc.cachedEconomicLean;
+          raceStateSocialLean = stateDoc.cachedSocialLean;
+        }
+      }
+    }
+
+    const regionIdForAds = election.seatId
+      ? parseSeatId(election.seatId).localRegionId
+      : election.state;
+    const campaignSubstrate = usesCampaignAds(election, candidates)
+      ? campaignSubstrates.get(
+          `${election.countryId}:${regionIdForAds}:${usesCampaignRules(election) ? 1 : 0}`
+        )
+      : undefined;
+    const regionalAdBonuses: Record<string, number> = {};
+    const byParty: Record<string, PrimarySnapshotEntry[]> = {};
+
+    const partiesWithPlayerCandidate = new Set(
+      candidates.filter((candidate) => !candidate.isNPP).map((candidate) => candidate.party)
+    );
+    for (const c of candidates) {
+      const party = partyMap.get(`${election.countryId ?? "US"}:${c.party}`);
+      const partyEcon = party?.economicPosition ?? 0;
+      const partySocial = party?.socialPosition ?? 0;
+
+      let econ = 0,
+        social = 0,
+        favorability = 50,
+        politicalInfluence = 0,
+        nationalInfluence: number | undefined,
+        candidateInfamy: number | undefined;
+      if (c.isNPP && c.nppId) {
+        const npp = nppMap?.get(c.nppId.toString());
+        if (npp) {
+          econ = npp.policies.economic;
+          social = npp.policies.social;
+          favorability = npp.favorability;
+          politicalInfluence = npp.politicalInfluence;
+        }
+      } else {
+        const char = charMap?.get(c.characterId.toString());
+        if (char) {
+          econ = char.policies.economic;
+          social = char.policies.social;
+          favorability = char.favorability;
+          politicalInfluence = char.politicalInfluence;
+          nationalInfluence = char.nationalInfluence;
+          candidateInfamy = char.infamy;
+        }
+      }
+
+      const adCells =
+        campaignSubstrate?.campaignCells ??
+        nationalCampaignCells.get(
+          `${election.countryId}:${election.state}${usesCampaignRules(election) ? "" : ":0"}`
+        );
+      if (!isPresident && adCells && c.targetedAds?.length) {
+        const cells = adCells;
+        regionalAdBonuses[c._id.toString()] = meanAdBonus(
+          cells,
+          targetedAdBonuses(
+            cells,
+            { economicLean: econ, socialLean: social },
+            c.targetedAds,
+            regionIdForAds ?? election.state,
+            currentTurn
+          )
+        );
+      }
+
+      // Presidential projections use delegate-consistent standings.
+      const presStanding = presProjection?.standingByCandidate.get(String(c._id));
+      const usePresProjection = presProjection?.partiesWithProjection.has(c.party) ?? false;
+      let primaryScore = usePresProjection
+        ? (presStanding?.standing ?? 0)
+        : scorePrimaryCandidate({
+            isPresidential: isPresident,
+            isNPP: Boolean(c.isNPP),
+            hasPlayerInParty: partiesWithPlayerCandidate.has(c.party),
+            candidateEcon: econ,
+            candidateSocial: social,
+            partyEcon,
+            partySocial,
+            favorability,
+            politicalInfluence,
+            nationalInfluence,
+            partyInfluence: charMap?.get(c.characterId.toString())?.partyInfluence,
+            partyChairRole: c.isNPP
+              ? null
+              : resolvePartyChairPrimaryRole(c.characterId.toString(), partyChairMaps),
+            infamy: candidateInfamy,
+            stateEconLean: raceStateEconLean,
+            stateSocialLean: raceStateSocialLean,
+          });
+      const adBonus = regionalAdBonuses[c._id.toString()] ?? 0;
+      if (adBonus > 0)
+        primaryScore = campaignPrimaryScore(
+          primaryScore,
+          adBonus,
+          PRIMARY_SHARE_SOFTMAX_TEMPERATURE
+        );
+      if (!byParty[c.party]) byParty[c.party] = [];
+      byParty[c.party].push({
+        candidateId: c._id.toString(),
+        characterName: c.characterName,
+        party: c.party,
+        primaryScore,
+        sharePct: presStanding?.sharePct ?? 0,
+      });
+    }
+
+    for (const [partyId, entries] of Object.entries(byParty)) {
+      // Projection path already set delegate/vote sharePct; just order it.
+      if (presProjection?.partiesWithProjection.has(partyId)) {
+        entries.sort((a, b) => b.primaryScore - a.primaryScore);
+        continue;
+      }
+      const shares = primarySharePctSoftmax(entries.map((e) => e.primaryScore));
+      entries.forEach((entry, i) => {
+        entry.sharePct = shares[i];
+      });
+      entries.sort((a, b) => b.primaryScore - a.primaryScore);
+    }
+
+    return byParty;
+  };
+  const regionalScores = new Map(
+    activeElections
+      .filter((election) => !usesLegacyPresidentialCampaign(election))
+      .map((election) => {
+        const id = String(election._id);
+        return [id, scoreElection(election, candidatesByElection.get(id) ?? [])] as const;
+      })
+  );
+
   return withSessionDb(rootDb, async (txDb) => {
     const txElections = await getElectionsCollection(txDb);
     await txElections.updateMany(
@@ -545,143 +740,9 @@ export async function recordPrimarySnapshots(
 
       const isPresident = usesLegacyPresidentialCampaign(election);
 
-      // Resolve state lean for state-level alignment (skip president).
-      let raceStateEconLean: number | null | undefined;
-      let raceStateSocialLean: number | null | undefined;
-      if (!isPresident && election.seatId) {
-        const localRegionId = parseSeatId(election.seatId).localRegionId;
-        if (localRegionId) {
-          const stateDoc = stateMap.get(`${election.countryId ?? "US"}:${localRegionId}`);
-          if (
-            stateDoc &&
-            typeof stateDoc.cachedEconomicLean === "number" &&
-            typeof stateDoc.cachedSocialLean === "number"
-          ) {
-            raceStateEconLean = stateDoc.cachedEconomicLean;
-            raceStateSocialLean = stateDoc.cachedSocialLean;
-          }
-        }
-      }
-
-      const regionIdForAds = election.seatId
-        ? parseSeatId(election.seatId).localRegionId
-        : election.state;
-      const campaignSubstrate = usesCampaignAds(election, candidates)
-        ? campaignSubstrates.get(
-            `${election.countryId}:${regionIdForAds}:${usesCampaignRules(election) ? 1 : 0}`
-          )
-        : undefined;
-      const regionalAdBonuses: Record<string, number> = {};
-      const byParty: Record<string, PrimarySnapshotEntry[]> = {};
-
-      const presProjection = isPresident ? polling?.get(String(electionObjectId)) : undefined;
-
-      const partiesWithPlayerCandidate = new Set(
-        candidates.filter((candidate) => !candidate.isNPP).map((candidate) => candidate.party)
-      );
-      for (const c of candidates) {
-        const party = partyMap.get(`${election.countryId ?? "US"}:${c.party}`);
-        const partyEcon = party?.economicPosition ?? 0;
-        const partySocial = party?.socialPosition ?? 0;
-
-        let econ = 0,
-          social = 0,
-          favorability = 50,
-          politicalInfluence = 0,
-          nationalInfluence: number | undefined,
-          candidateInfamy: number | undefined;
-        if (c.isNPP && c.nppId) {
-          const npp = nppMap.get(c.nppId.toString());
-          if (npp) {
-            econ = npp.policies.economic;
-            social = npp.policies.social;
-            favorability = npp.favorability;
-            politicalInfluence = npp.politicalInfluence;
-          }
-        } else {
-          const char = charMap.get(c.characterId.toString());
-          if (char) {
-            econ = char.policies.economic;
-            social = char.policies.social;
-            favorability = char.favorability;
-            politicalInfluence = char.politicalInfluence;
-            nationalInfluence = char.nationalInfluence;
-            candidateInfamy = char.infamy;
-          }
-        }
-
-        const adCells =
-          campaignSubstrate?.campaignCells ??
-          nationalCampaignCells.get(
-            `${election.countryId}:${election.state}${usesCampaignRules(election) ? "" : ":0"}`
-          );
-        if (!isPresident && adCells && c.targetedAds?.length) {
-          const cells = adCells;
-          regionalAdBonuses[c._id.toString()] = meanAdBonus(
-            cells,
-            targetedAdBonuses(
-              cells,
-              { economicLean: econ, socialLean: social },
-              c.targetedAds,
-              regionIdForAds ?? election.state,
-              currentTurn
-            )
-          );
-        }
-
-        // President with a live projection → delegate-consistent standing (#3022).
-        const presStanding = presProjection?.standingByCandidate.get(String(c._id));
-        const usePresProjection = presProjection?.partiesWithProjection.has(c.party) ?? false;
-        let primaryScore = usePresProjection
-          ? (presStanding?.standing ?? 0)
-          : scorePrimaryCandidate({
-              isPresidential: isPresident,
-              isNPP: Boolean(c.isNPP),
-              hasPlayerInParty: partiesWithPlayerCandidate.has(c.party),
-              candidateEcon: econ,
-              candidateSocial: social,
-              partyEcon,
-              partySocial,
-              favorability,
-              politicalInfluence,
-              nationalInfluence,
-              partyInfluence: charMap.get(c.characterId.toString())?.partyInfluence,
-              partyChairRole: c.isNPP
-                ? null
-                : resolvePartyChairPrimaryRole(c.characterId.toString(), partyChairMaps),
-              infamy: candidateInfamy,
-              stateEconLean: raceStateEconLean,
-              stateSocialLean: raceStateSocialLean,
-            });
-        const adBonus = regionalAdBonuses[c._id.toString()] ?? 0;
-        if (adBonus > 0)
-          primaryScore = campaignPrimaryScore(
-            primaryScore,
-            adBonus,
-            PRIMARY_SHARE_SOFTMAX_TEMPERATURE
-          );
-        if (!byParty[c.party]) byParty[c.party] = [];
-        byParty[c.party].push({
-          candidateId: c._id.toString(),
-          characterName: c.characterName,
-          party: c.party,
-          primaryScore,
-          sharePct: presStanding?.sharePct ?? 0,
-        });
-      }
-
-      for (const [partyId, entries] of Object.entries(byParty)) {
-        // Projection path already set delegate/vote sharePct; just order it.
-        if (presProjection?.partiesWithProjection.has(partyId)) {
-          entries.sort((a, b) => b.primaryScore - a.primaryScore);
-          continue;
-        }
-        const shares = primarySharePctSoftmax(entries.map((e) => e.primaryScore));
-        entries.forEach((entry, i) => {
-          entry.sharePct = shares[i];
-        });
-        entries.sort((a, b) => b.primaryScore - a.primaryScore);
-      }
+      const byParty = isPresident
+        ? scoreElection(election, candidates, polling?.get(String(electionObjectId)))
+        : structuredClone(regionalScores.get(String(electionObjectId))!);
 
       // ── Real primary ballots (non-presidential) ───────────────────────────
       // This turn's score shares allocate this turn's slice of each party's
@@ -895,7 +956,7 @@ async function preparePresidentialProjections(
   const charMap = enrichmentPreload.charactersById;
   const nppMap = enrichmentPreload.nppsById;
   const { projectPrimaryByState } = await import("@/lib/primaryProjection");
-  const { fetchEnrichedCandidates } = await import("@/lib/elections/engine");
+  const { fetchEnrichedCandidates } = await import("@/lib/elections/engine/candidateEnrichment");
   const { stateIds, statesDocs, demographicsDocs, campaignContext, stateOrgRows } = presInputs;
   const stateMap = new Map(statesDocs.map((s) => [s._id as string, s]));
   const demographicsMap = new Map(demographicsDocs.map((d) => [d._id as string, d]));

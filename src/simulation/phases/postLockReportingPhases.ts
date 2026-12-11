@@ -5,6 +5,7 @@
 // bond policy consume rate history and money supply. Living conflicts consume
 // vital signs, which use stock listings. The ledger audit reads closing balances
 // and entries stamped for that turn, then attaches its findings to vital signs.
+import { logger } from "@/lib/observability/logger";
 import { resolveLongHorizonContext } from "@/lib/telemetry/longHorizon/telemetry";
 import { appendCountryTurnTelemetry } from "@/lib/telemetry/research/countryTurn";
 import { appendSecurityTelemetry } from "@/lib/telemetry/research/securities";
@@ -27,7 +28,7 @@ import {
 } from "@/lib/turn/stockExchangeSnapshot";
 import { snapshotMetricHistory } from "@/lib/metricHistory";
 import { appendMacroTelemetry } from "@/lib/telemetry/longHorizon/telemetry";
-import { reconcilePartyMemberCounts } from "@/lib/turn/partyOrg";
+import { reconcilePartyMemberCounts } from "@/lib/turn/partyOrg/reconcileMemberCounts";
 import { processTopSectorsRecompute } from "@/lib/turn/state/topSectorsRecompute";
 import type { PostLockReportingStep } from "@/simulation/engine/postLockReporting";
 import { getSnapshotCadencePredicate } from "./snapshotCadence";
@@ -47,6 +48,13 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
     phases: ["gameHealthSnapshot"],
     async execute(context, runtime) {
       const { db, newTurn, currentYear, warnings, phaseStatuses } = context;
+      try {
+        const { reconcileFundsVoteSettlements } =
+          await import("@/lib/parties/reconcileFundsVoteSettlements");
+        await reconcileFundsVoteSettlements(db, newTurn);
+      } catch (error) {
+        logger.error("party-funds", "Could not retry approved funding votes after the turn", error);
+      }
       const healthResult = await runtime.runPhase("gameHealthSnapshot", () =>
         processGameHealthSnapshot(
           db,
@@ -116,6 +124,9 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
     ],
     async execute(context, runtime) {
       const { db, newTurn, gameNow, phaseResults } = context;
+      let longHorizonContextP: ReturnType<typeof resolveLongHorizonContext> | undefined;
+      const getLongHorizonContext = () =>
+        (longHorizonContextP ??= resolveLongHorizonContext(db, newTurn));
       const loanInterestP = publishBankLoanInterestHistory(db, newTurn).catch((error: unknown) => {
         Sentry.captureException(error, {
           tags: { operation: "publish-bank-loan-interest" },
@@ -157,13 +168,14 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
         });
       await Promise.all([
         runtime.runPhase("approvalSnapshot", async () => {
-          const longHorizonCtx = await resolveLongHorizonContext(db, newTurn);
+          const longHorizonCtx = await getLongHorizonContext();
           const result = await snapshotApprovalsForTurn(
             db,
             newTurn,
             longHorizonCtx ?? undefined,
             context.config?.privateBankingEnabled === true,
-            context.config?.marketAdjustmentStage ?? 0
+            context.config?.marketAdjustmentStage ?? 0,
+            ...(context.config?.consumerInflationExpectationsEnabled === true ? [true] : [])
           );
           phaseResults.approvalSnapshot = { countriesProcessed: result?.countriesProcessed ?? 0 };
         }),
@@ -174,7 +186,7 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
         moneySupplyP,
         vitalSignsP,
         runtime.runPhase("metricHistory", async () => {
-          const longHorizonCtx = await resolveLongHorizonContext(db, newTurn);
+          const longHorizonCtx = await getLongHorizonContext();
           const [snapshotsTaken] = await Promise.all([
             snapshotMetricHistory(db, newTurn),
             longHorizonCtx ? appendMacroTelemetry(db, longHorizonCtx, newTurn) : Promise.resolve(),

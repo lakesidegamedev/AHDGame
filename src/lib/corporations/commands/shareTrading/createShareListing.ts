@@ -24,7 +24,10 @@ import {
 } from "@/lib/corporations/shareholderOps";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { getCharacterByUserId } from "@/lib/db/characterLookup";
-import type { Character, Corporation, NegotiatedSaleTerms, Notification } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Corporation } from "@/lib/db/types/corporation";
+import type { Notification } from "@/lib/db/types/notifications";
+import type { NegotiatedSaleTerms } from "@/lib/db/types/shareListings";
 import { checkNegotiatedSale } from "@/lib/corporations/negotiatedSaleGuards";
 import { getGameTime } from "@/lib/time/gameTime";
 import { CURRENCY_SYMBOLS, type CurrencyCode } from "@/lib/constants/currencies";

@@ -46,7 +46,8 @@ import { getNationalDocId } from "@/lib/constants/nationalScope";
 import { metricCategories, getMetricDefinition } from "@/lib/constants/metricDefinitions";
 import { MIRROR_CONTROLLED_METRIC_IDS } from "@/lib/metricEngine/fiscalMirror";
 import { DRIFT_OWNED_METRICS } from "@/lib/constants/devolution";
-import { isPoliticalApprovalCountry } from "@/lib/politicalLegislation/politicalApprovalProvider";
+import { POLITICAL_METRIC_COUNTRY_IDS } from "@/lib/politicalMetrics/types";
+import { NON_PLAYABLE_BOARD_COUNTRY_IDS } from "@/lib/politicalMetrics/seeds/nonPlayableBoardsSchema";
 import { isMetricActive, getEraBand } from "@/lib/era/metricCatalog";
 import { resolveGameYear } from "@/lib/era/era";
 import { findMergedRegionMetrics, findMergedRegionMetricsMany } from "@/lib/macroMetrics/merge";
@@ -547,17 +548,27 @@ async function applyStatePolicyEffects(
   // when the flag is off, so every isMetricActive check below returns true.
   const eraYear = gameState ? resolveGameYear(gameState) : null;
 
-  // Bulk-fetch ALL data upfront in parallel (eliminates per-state queries)
+  const legacyCountries = {
+    countryId: { $nin: [...POLITICAL_METRIC_COUNTRY_IDS, ...NON_PLAYABLE_BOARD_COUNTRY_IDS] },
+  };
+  // Legacy regions can inherit policies from the federal fallback scope.
   const [states, allStatePolicies, allLegTypes, allStateMetrics, allStateBaselines] =
     await Promise.all([
-      statesCollection(db).find({}).toArray(),
-      statePoliciesCollection(db).find({}).toArray(),
+      statesCollection(db).find(legacyCountries).toArray(),
+      statePoliciesCollection(db)
+        .find({
+          $or: [
+            legacyCountries,
+            { stateId: { $in: ["federal", "uk_national", "jp_national", "de_national"] } },
+          ],
+        })
+        .toArray(),
       knownLegislationTypes
         ? Promise.resolve(knownLegislationTypes)
         : legislationTypesCollection(db).find({}).toArray(),
       // SP5: merged two-store view — economic/population inputs live on macroMetrics.
-      findMergedRegionMetricsMany(db, {}),
-      stateBaselinesCollection(db).find({}).toArray(),
+      findMergedRegionMetricsMany(db, legacyCountries),
+      stateBaselinesCollection(db).find(legacyCountries).toArray(),
     ]);
 
   // Build legislation type map for O(1) lookups

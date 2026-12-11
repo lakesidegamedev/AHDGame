@@ -1,3 +1,4 @@
+import { assertLocalUploadsAllowed } from "@/lib/config/localUploads";
 import { NextResponse } from "next/server";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { parseFormData } from "@/lib/api/validate";
@@ -46,6 +47,7 @@ export async function storeScreenshotUpload(
         Buffer.from(await file.arrayBuffer())
       );
     } else {
+      assertLocalUploadsAllowed();
       const fs = await import("fs/promises");
       const path = await import("path");
 

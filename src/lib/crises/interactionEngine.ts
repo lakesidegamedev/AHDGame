@@ -16,14 +16,14 @@ import {
   optionAnsweredByLever,
 } from "./v2/legacyConvert";
 export { canCharacterInteract } from "./rules/authorization";
-import { ObjectId, type Db, type UpdateFilter } from "mongodb";
+import { ObjectId, type Db } from "mongodb";
 import type {
   Crisis,
   CrisisEffect,
   CrisisInteraction,
   CrisisDecisionNode,
 } from "@/lib/db/types/crisis";
-import type { FederalBudget } from "@/lib/db/types";
+import type { FederalBudget } from "@/lib/db/types/budget";
 import {
   getCountryConfig,
   getHeadOfStateOfficeType,
@@ -790,11 +790,14 @@ async function answerCollectiveNodeInTransaction(
         },
       });
     } catch (err) {
-      await interactions.updateOne({ _id: interactionId }, {
-        $pull: { contributors: { characterId, contributedAt: now } },
-        $inc: { collectiveCurrent: -contribution },
-        $set: { updatedAt: new Date() },
-      } as unknown as UpdateFilter<CrisisInteraction>);
+      await interactions.updateOne(
+        { _id: interactionId },
+        {
+          $pull: { contributors: { characterId, contributedAt: now } },
+          $inc: { collectiveCurrent: -contribution },
+          $set: { updatedAt: new Date() },
+        }
+      );
       throw err;
     }
 
@@ -831,10 +834,13 @@ async function answerChoiceNodeInTransaction(context: DecisionContext): Promise<
     // Every check runs before any money moves: a rejected choice must not cost
     // the treasury its budget.
     if (option.requiredApproval) {
-      const approvalDoc = await governmentApprovalsCollection<Document>(db).findOne({
-        _id: countryId as unknown as import("mongodb").ObjectId,
+      const approvalDoc = await governmentApprovalsCollection<{
+        _id: string;
+        approvalRating: number;
+      }>(db).findOne({
+        _id: countryId,
       });
-      const approval = (approvalDoc?.approvalRating as number | undefined) ?? 0;
+      const approval = approvalDoc?.approvalRating ?? 0;
       if (approval < option.requiredApproval) {
         throw badRequest(
           `Insufficient approval. Required: ${option.requiredApproval}, Current: ${approval}`

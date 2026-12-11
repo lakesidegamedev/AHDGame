@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { AsyncLocalStorage } from "async_hooks";
 import * as Sentry from "@sentry/nextjs";
 import type {
@@ -594,7 +595,10 @@ export function createTurnPhaseRuntime(input: {
         )
         .then(onHeartbeatResult)
         .catch((err) => {
-          console.warn(`[Turn] Failed to refresh heartbeat for phase "${name}"`, err);
+          logger.warn("Turn", `Failed to refresh heartbeat for phase "${name}"`, {
+            error: err,
+            phase: name,
+          });
           Sentry.captureException(err, {
             extra: { phase: name, component: "turnHeartbeat" },
           });
@@ -630,7 +634,10 @@ export function createTurnPhaseRuntime(input: {
           )
           .then(onHeartbeatResult)
           .catch((err) => {
-            console.warn(`[Turn] Failed to refresh heartbeat for draining phase "${name}"`, err);
+            logger.warn("Turn", `Failed to refresh heartbeat for draining phase "${name}"`, {
+              error: err,
+              phase: name,
+            });
             Sentry.captureException(err, {
               extra: { phase: name, component: "turnHeartbeat" },
             });
@@ -640,7 +647,9 @@ export function createTurnPhaseRuntime(input: {
         .then(
           (result) => {
             lateCompletion.value = { result };
-            console.warn(`[Turn] Timed-out phase "${name}" finished after its timeout`);
+            logger.warn("Turn", `Timed-out phase "${name}" finished after its timeout`, {
+              phase: name,
+            });
           },
           (lateErr) => {
             lateFailure.value = lateErr;
@@ -652,7 +661,9 @@ export function createTurnPhaseRuntime(input: {
                       `${name} failed after timeout; the turn stops for repair.`
                     );
             }
-            console.error(`[Turn] Timed-out phase "${name}" failed after its timeout`, lateErr);
+            logger.error("Turn", `Timed-out phase "${name}" failed after its timeout`, lateErr, {
+              phase: name,
+            });
             Sentry.captureException(lateErr, {
               extra: { phase: name, settledAfterTimeout: true },
             });
@@ -737,9 +748,11 @@ export function createTurnPhaseRuntime(input: {
         const topCollections = phaseTopCollectionsByRoundTrips(name)
           .map(({ collection, roundTrips: count }) => `${collection}:${count}`)
           .join(", ");
-        console.warn(
-          `[Turn] Phase "${name}" issued ${roundTrips} Mongo round trips, over its budget of ${roundTripBudget}. ` +
-            `Top collections: ${topCollections}. See src/simulation/engine/turnPhaseBudgets.ts.`
+        logger.warn(
+          "Turn",
+          `Phase "${name}" issued ${roundTrips} Mongo round trips, over its budget of ${roundTripBudget}. ` +
+            `Top collections: ${topCollections}. See src/simulation/engine/turnPhaseBudgets.ts.`,
+          { phase: name, roundTrips, roundTripBudget, topCollections }
         );
         Sentry.addBreadcrumb({
           category: "turn.phase",
@@ -801,7 +814,10 @@ export function createTurnPhaseRuntime(input: {
         }
         if (checkpoint)
           throw new TurnResumeRefusedError(`Could not persist the completion of ${name}.`);
-        console.warn(`[Turn] Failed to mark phase "${name}" completed`, err);
+        logger.warn("Turn", `Failed to mark phase "${name}" completed`, {
+          error: err,
+          phase: name,
+        });
       });
       if (checkpoint || turnLockFenceActive()) await completedWrite;
       return result;
@@ -831,7 +847,7 @@ export function createTurnPhaseRuntime(input: {
             ? err
             : new TurnResumeRefusedError(`${name} failed; the turn stops for repair.`);
       }
-      console.error(`[Turn] Phase "${name}" failed: ${message}`, err);
+      logger.error("Turn", `Phase "${name}" failed: ${message}`, err, { phase: name });
       Sentry.captureException(err, { extra: { phase: name } });
       if (isMutatingPhase) {
         recordAudit({
@@ -855,7 +871,10 @@ export function createTurnPhaseRuntime(input: {
           ...(substeps ? { substeps } : {}),
         }).catch((setErr) => {
           if (setErr instanceof TurnLockLostError) return;
-          console.warn(`[Turn] Failed to mark phase "${name}" failed`, setErr);
+          logger.warn("Turn", `Failed to mark phase "${name}" failed`, {
+            error: setErr,
+            phase: name,
+          });
         });
       const initialFailureWrite = persistFailure(
         drained ? peekPhaseSubsteps(name) : takePhaseSubsteps(name)

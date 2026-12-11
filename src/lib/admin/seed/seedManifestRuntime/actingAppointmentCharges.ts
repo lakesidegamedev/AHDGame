@@ -22,6 +22,8 @@ export const RUNTIME_ACTINGAPPOINTMENTCHARGES: CollectionEntry[] = [
 
   { name: "ministerialOrders", category: "runtime" },
 
+  { name: "cabinetDirectives", category: "runtime" },
+
   { name: "governmentApprovals", category: "runtime" },
 
   {
@@ -485,4 +487,5 @@ export const RUNTIME_ACTINGAPPOINTMENTCHARGES: CollectionEntry[] = [
   { name: "casinoRounds", category: "runtime" },
 
   { name: "actionLogs", category: "runtime" },
+  { name: "actionLogArchives", category: "runtime" },
 ];

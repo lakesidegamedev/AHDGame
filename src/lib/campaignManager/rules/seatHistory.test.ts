@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { adjacentCycles, orderSeatCycles, summarizeSeatCycle, type SeatCycleInput } from "./index";
+import {
+  adjacentCycles,
+  orderSeatCycles,
+  summarizeSeatCycle,
+  type SeatCycleInput,
+} from "./seatHistory";
 
 const input = (over: Partial<SeatCycleInput> = {}): SeatCycleInput => ({
   electionId: "e1",

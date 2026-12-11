@@ -11,7 +11,7 @@
  */
 
 import type { ObjectId } from "mongodb";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 
 /**
  * Returns the character ID that currently holds chair AUTHORITY for the

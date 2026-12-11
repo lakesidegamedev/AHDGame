@@ -98,7 +98,7 @@ import {
   aggregateEstates,
   computeEffectiveOutput as computeEstateOutput,
   computeEffectiveUpkeep as computeEstateUpkeep,
-} from "@/lib/constants/cabinetEstates";
+} from "@/lib/cabinet/rules/estates";
 import { getCabinetEstatesCollection } from "@/lib/db/collections/cabinetEstates";
 import { resolvePortfolioEnvelope } from "@/lib/turn/portfolioEnvelope";
 import {
@@ -116,7 +116,7 @@ import {
   turnsRemaining,
   progressPct,
   buildFundingDef,
-} from "@/lib/constants/cabinetInfra";
+} from "@/lib/cabinet/rules/infra";
 import { getInfraProjectsCollection } from "@/lib/db/collections/infraProjects";
 import { resolveInfraEnvelope } from "@/lib/turn/infraEnvelope";
 import { resolveFinancePosition } from "@/lib/constants/cabinetMonetary";
@@ -124,7 +124,7 @@ import { getSovereignConfidencePremium } from "@/lib/budget/debt";
 import { INVESTOR_CONFIDENCE_BASELINE } from "@/lib/nationalization/constants";
 import { getTreasuryOperationsCollection } from "@/lib/db/collections/treasuryOperations";
 
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { getBankId } from "@/lib/centralBank/helpers";

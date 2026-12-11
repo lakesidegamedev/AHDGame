@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 import { render, screen, cleanup } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { InboxItem } from "@/lib/inbox";
+import type { InboxItem } from "@/lib/inbox/inboxItem";
 import { MailThreadView } from "./MailThreadView";
 
 const mail: InboxItem = {

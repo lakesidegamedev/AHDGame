@@ -27,7 +27,7 @@ import {
 } from "@/lib/turn/gdpGrowth";
 import { evaluateRegistry } from "@/lib/metricEngine/evaluate";
 import { compoundGdpLevel } from "@/lib/metricEngine/gdpLevel";
-import { toNominalOutput, toRealOutput } from "@/lib/metricEngine/priceLevel";
+import { toNominalOutput, toRealOutput } from "@/lib/metricEngine/rules/priceLevel";
 import { advanceCapitalStock, seedCapitalStock } from "@/lib/metricEngine/capitalStock";
 import { combineAdditionalCapitalInvestment } from "@/lib/metricEngine/publicCapital";
 import {
@@ -733,7 +733,9 @@ export function buildMetricStateWrites(context: RunMetricEngineStageContext) {
 
     // Compound the region's GDP LEVEL by the INTEGRATED gdpGrowth this turn (exact
     // per-turn form). state.gdp is the SSOT (millions); national GDP = Σ state.gdp.
-    const compoundedGdp = compoundGdpLevel(output, integratedGdp, TURNS_PER_YEAR);
+    const compoundedGdp =
+      compoundGdpLevel(output, integratedGdp, TURNS_PER_YEAR) *
+      (context.defaultGdpRetentionByCountry.get(countryId) ?? 1);
     // Conflict destruction and its budget-funded repair move the stock once; the
     // applied ledger is written with the stock so a replayed turn changes nothing.
     const capacityEntries = context.capacityByRegion.get(state._id) ?? [];

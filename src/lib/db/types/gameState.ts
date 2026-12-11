@@ -1,6 +1,6 @@
 import type { EuroMonetaryUnion } from "@/lib/currency/euro/rules";
 import type { ObjectId } from "mongodb";
-import type { CountryId, CountryStatus } from "../../constants/countries";
+import type { CountryId, CountryStatus } from "@/lib/constants/countriesCoreTables";
 import type { TurnPhaseTelemetryMap } from "./turnPhaseTelemetry";
 import type { ResetSystem, ResetSystemSeedReceipt } from "../../resetVersions/rules";
 
@@ -383,6 +383,7 @@ export interface GameState {
   /** Serializes turn acquisition with a counterparty policy edit. */
   tradePolicyFence?: number;
   billConfidenceFence?: number;
+  annualBudgetRevision?: number;
   /** Which workflow currently owns the processing lock */
   processingKind?: "turn" | "forexMigration" | "stockTaxMigration" | "economyReset" | null;
   /** When the active turn lock was acquired; used to recover stale locks after crashed runs */

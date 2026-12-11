@@ -1,9 +1,9 @@
+import type { Corporation } from "@/lib/db/types/corporation";
 import type {
-  Corporation,
   CorporationExit,
   CorporationExitOwnerKind,
   CorporationExitReason,
-} from "@/lib/db/types";
+} from "@/lib/db/types/corporationExit";
 
 export type CorporationExitSnapshot = Pick<
   Corporation,

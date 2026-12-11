@@ -25,7 +25,9 @@ import { getAuthUser } from "@/lib/auth";
 import { getAllCountryAccess, getEconomyVisibleCountryIds } from "@/lib/countryAccess";
 import type { CountryId } from "@/lib/constants/countries";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
-import type { CommodityPriceHistory, Corporation, CorporateSector, State } from "@/lib/db/types";
+import type { CommodityPriceHistory } from "@/lib/db/types/commodityPriceHistory";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
+import type { State } from "@/lib/db/types/state";
 import {
   COMMODITY_LABELS,
   COMMODITY_ICONS,
@@ -103,6 +105,34 @@ import {
   getSeededStateResources,
   loadSlidingDepositRuntimeInputs,
 } from "@/lib/extraction/slidingDepositContext";
+
+const COMMODITY_DETAIL_SECTOR_PROJECTION = {
+  _id: 0,
+  corporationId: 1,
+  countryId: 1,
+  stateId: 1,
+  sectorType: 1,
+  revenue: 1,
+  strategyId: 1,
+  transitionFromStrategyId: 1,
+  transitionStartTurn: 1,
+  clearingFactor: 1,
+  soldFraction: 1,
+  producedUnits: 1,
+  operatingCapacityUnits: 1,
+  capitalStock: 1,
+  mothballed: 1,
+  productionPolicyLevel: 1,
+  embargoSuspended: 1,
+  embargoExportExposure: 1,
+  militaryDivertedFraction: 1,
+  militaryDivertedTurn: 1,
+} satisfies Partial<Record<keyof CorporateSector, 0 | 1>>;
+
+type CommodityDetailSector = Pick<
+  CorporateSector,
+  Exclude<keyof typeof COMMODITY_DETAIL_SECTOR_PROJECTION, "_id">
+>;
 
 /** Sector-type flow rows for the Production Flow panel: base tables plus strategies that add commodities not present in the base map. */
 function buildSectorFlowRows(
@@ -244,9 +274,16 @@ export async function getCommodityDetailData(
         _id: string;
         producerPriceMaxMove?: number;
         producerScarcityMaxMove?: number;
+        producerMarketLiveFromTurn?: number;
       }>(db).findOne(
         { _id: "default" },
-        { projection: { producerPriceMaxMove: 1, producerScarcityMaxMove: 1 } }
+        {
+          projection: {
+            producerPriceMaxMove: 1,
+            producerScarcityMaxMove: 1,
+            producerMarketLiveFromTurn: 1,
+          },
+        }
       ),
     ]);
     // Country views read the funded country book of the price row's turn when
@@ -260,6 +297,11 @@ export async function getCommodityDetailData(
     const worldMarket = nationalView?.fundedCountryBooks
       ? worldFundedMarket(nationalView.fundedCountryBooks)
       : undefined;
+    const isFundedWorld =
+      Boolean(nationalView?.fundedCountryBooks) ||
+      (typeof priceConfigDoc?.producerMarketLiveFromTurn === "number" &&
+        currentTurn >= priceConfigDoc.producerMarketLiveFromTurn);
+    const freightMode = isFundedWorld ? ("funded" as const) : ("sourcing" as const);
     // Each company's settled part of those books, when the turn recorded it.
     const companyBooks =
       includeHeavy && worldMarket && gameState?.worldEpochId && currentPrice
@@ -279,7 +321,7 @@ export async function getCommodityDetailData(
         })
       : null;
 
-    let allSectors: CorporateSector[] = [];
+    let allSectors: CommodityDetailSector[] = [];
     let allCorps: Pick<
       Corporation,
       | "_id"
@@ -296,7 +338,9 @@ export async function getCommodityDetailData(
     let allStates: State[] = [];
     if (includeHeavy) {
       [allSectors, allCorps, allStates] = await Promise.all([
-        corporateSectorsCollection(db).find({}).toArray(),
+        corporateSectorsCollection(db)
+          .find({}, { projection: COMMODITY_DETAIL_SECTOR_PROJECTION })
+          .toArray(),
         corporationsCollection(db)
           .find({})
           .project<
@@ -711,7 +755,9 @@ export async function getCommodityDetailData(
       nonCorporateDemandShare =
         totalDemand > 0 ? Math.round((nonCorporateDemand / totalDemand) * 1000) / 10 : 0;
 
-      if (commodity === "freight") {
+      // Legacy sourcing-network load is only active outside the funded producer
+      // market; on funded worlds freight clears on the country book shown above.
+      if (commodity === "freight" && freightMode === "sourcing") {
         const corporateOutputByState: Record<string, Record<string, number>> = {};
         const estimateSectors = realizedSectors.flatMap((sector) => {
           if (allowedStateIds && !allowedStateIds.has(sector.stateId)) return [];
@@ -1124,6 +1170,7 @@ export async function getCommodityDetailData(
         : {},
       stateSupply: includeHeavy ? filterCommodityStateMap(currentPrice?.stateSupply ?? {}) : {},
       stateDemand: includeHeavy ? filterCommodityStateMap(currentPrice?.stateDemand ?? {}) : {},
+      ...(commodity === "freight" ? { freightMode } : {}),
       ...(freightNetwork ? { freightNetwork } : {}),
       nationalPrices: includeHeavy ? (currentPrice?.nationalPrices ?? {}) : {},
       nationalSupply: nationalView?.nationalSupply ?? {},

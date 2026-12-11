@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import { getCountryConfig, type CountryId } from "@/lib/constants/countries";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { allRegionCodes, SOVIET_REPUBLIC_LOOKUP_SHARD } from "./regionManifest";
 import type { WorldEntityId } from "@/lib/world/worldEntityManifest";
 import { statesCollection } from "@/lib/db/repositories/states";

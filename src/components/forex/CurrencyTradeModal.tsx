@@ -12,9 +12,14 @@ import {
 } from "@/lib/constants/currencies";
 import { calculateSpreadFee } from "@/lib/currency/spreadFees";
 import { playerTradeFeeRate, recentVolumeAnchorOf } from "@/lib/currency/tradeFees";
+import {
+  marketMakerDestinationCredit,
+  resolveMarketMakerSpend,
+} from "@/lib/currency/rules/marketMakerQuote";
 import { formatCurrencyFaceAmount } from "@/lib/currency/formatCurrencyFaceAmount";
 import { requestCharacterStatsRefetch } from "@/lib/characterStatsSync";
 import { useDialogA11y } from "@/components/ui";
+import { formatLimitRate } from "./formatters";
 
 type TradeMethod = "market" | "limit";
 
@@ -112,17 +117,21 @@ export function CurrencyTradeModal({
   const toRate = toQuote?.rate ?? 1;
   const crossRate = toRate / fromRate;
   const amt = parseFloat(amount) || 0;
+  const personalBalance = wallet?.personal?.[from] ?? 0;
+  const spend =
+    method === "market" && wallet ? resolveMarketMakerSpend(amt, personalBalance, from) : null;
+  const quotedAmount = spend && "spend" in spend ? spend.spend : amt;
   // The same fee the server charges, except that it cannot see what you already
   // converted in the last 24 turns, so a trader who has been busy pays more.
   const feeRate = playerTradeFeeRate({
     baseSpread: SPREAD[method],
-    tradeAnchor: fromRate > 0 ? amt / fromRate : 0,
+    tradeAnchor: fromRate > 0 ? quotedAmount / fromRate : 0,
     fromVolumeAnchor: recentVolumeAnchorOf(fromQuote),
     toVolumeAnchor: recentVolumeAnchorOf(toQuote),
   });
-  const spread = calculateSpreadFee(amt, feeRate);
-  const received = amt > 0 && method === "market" ? Math.round((amt - spread) * crossRate) : 0;
-  const personalBalance = wallet?.personal?.[from] ?? 0;
+  const spread = calculateSpreadFee(quotedAmount, feeRate);
+  const received =
+    spend && "error" in spend ? 0 : marketMakerDestinationCredit(quotedAmount - spread, crossRate);
 
   const swap = () => {
     setFrom(to);
@@ -343,7 +352,7 @@ export function CurrencyTradeModal({
               <div className="flex justify-between">
                 <span className="text-muted">You send</span>
                 <span className="font-medium tabular-nums">
-                  {formatCurrencyFaceAmount(amt, from)}
+                  {formatCurrencyFaceAmount(quotedAmount, from)}
                 </span>
               </div>
               <div className="flex justify-between">
@@ -354,7 +363,7 @@ export function CurrencyTradeModal({
               </div>
               {method === "market" && (
                 <div className="flex justify-between border-t border-card-border pt-1">
-                  <span className="font-semibold text-foreground">You receive</span>
+                  <span className="font-semibold text-foreground">Estimated receipt</span>
                   <span className="font-bold text-success tabular-nums">
                     {formatCurrencyFaceAmount(received, to)}
                   </span>
@@ -364,11 +373,7 @@ export function CurrencyTradeModal({
                 <div className="text-muted pt-1 border-t border-card-border">
                   Order placed; fills when rate hits{" "}
                   <span className="font-medium text-foreground">
-                    {parseFloat(limitRate) > 0
-                      ? parseFloat(limitRate) >= 10
-                        ? parseFloat(limitRate).toFixed(2)
-                        : parseFloat(limitRate).toFixed(4)
-                      : "—"}
+                    {formatLimitRate(parseFloat(limitRate))}
                   </span>
                   .
                 </div>

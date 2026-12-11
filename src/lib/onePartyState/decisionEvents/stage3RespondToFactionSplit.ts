@@ -8,7 +8,9 @@
  */
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { ElectedOfficial, NPP, PoliticalParty } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { DecisionHandler, DecisionOption } from "./types";
 import { adjustLeaderConfidence, installNewLeader } from "@/lib/turn/rulingPartyConfidence";
 import { adjustPopularLegitimacy } from "@/lib/turn/popularLegitimacy";

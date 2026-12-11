@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { getFederalMultiplier } from "@shared/constants/formulas";
-import type { LegislationType } from "./db/types";
+import type { LegislationType } from "@/lib/db/types/legislation";
 import {
   calculateMetricTarget,
   computeTickRates,

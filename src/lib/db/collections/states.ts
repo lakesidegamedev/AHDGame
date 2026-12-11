@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { State } from "../types";
+import type { State } from "@/lib/db/types/state";
 
 /** Typed `states` collection. Pass `db` when already connected to avoid an extra `getDb()` await. */
 export async function getStatesCollection(db?: Db) {

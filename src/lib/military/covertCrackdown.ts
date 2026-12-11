@@ -1,13 +1,12 @@
 import { afterCommit } from "@/lib/db/sessionDb";
 import { ensureGovernmentApproval } from "@/lib/approval/ensureGovernmentApproval";
 import { approvalDeltaUpdate } from "@/lib/approval/rules/adjustment";
-import type { Db, ObjectId } from "mongodb";
+import type { Db } from "mongodb";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { applyTensionEvent } from "@/lib/coldwar/tension";
 import { createSystemNewsPost } from "@/lib/news";
 import { CRACKDOWN_TENSION_SPIKE } from "@/lib/military/covertNuclear";
 import { governmentApprovalsCollection } from "@/lib/db/repositories/governmentApprovals";
-import type { Document } from "mongodb";
 
 /**
  * A crackdown embarrasses the government that got caught: modest approval hit,
@@ -41,8 +40,8 @@ export async function applyCovertCrackdown(
     CRACKDOWN_TENSION_SPIKE
   );
   await ensureGovernmentApproval(db, [countryId]);
-  await governmentApprovalsCollection<Document>(db).updateOne(
-    { _id: countryId as unknown as ObjectId },
+  await governmentApprovalsCollection<{ _id: string }>(db).updateOne(
+    { _id: countryId },
     approvalDeltaUpdate(CRACKDOWN_APPROVAL_HIT)
   );
   await afterCommit(db, () =>

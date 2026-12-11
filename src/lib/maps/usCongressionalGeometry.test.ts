@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { usCongressionalGeometryDirectory } from "@/lib/countries/us/congressionalGeometry";
 import { loadCookPvi } from "@/lib/redistricting/loadCookPvi";
-import { states2027 } from "@/lib/seeds/reference/states2027";
+import { states2027 } from "@/lib/countries/us/data/usStates2027";
 
 describe("2027 US congressional geometry", () => {
   it("keeps historical presets on their existing geometry", () => {

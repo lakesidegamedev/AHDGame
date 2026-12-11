@@ -13,10 +13,13 @@ import {
   ELECTION_RESULT_SNAPSHOT_VERSION,
   type ElectionResultSnapshot,
 } from "@/lib/db/types/electionResultSnapshot";
-import type { Election, GameState } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { GameState } from "@/lib/db/types/gameState";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import { electionResultSnapshotsCollection } from "@/lib/db/repositories/electionResultSnapshots";
+
+import { nppInfluenceAttemptsCollection } from "@/lib/db/repositories/nppInfluenceAttempts";
 
 const ENDED_STATUSES = new Set(["completed", "resolved", "cancelled"]);
 
@@ -34,8 +37,27 @@ async function handleGet(
     }
 
     const db = await getDb();
+    const electionId = new ObjectId(id);
+    if (new URL(request.url).searchParams.get("view") === "public-positions") {
+      const attempts = await nppInfluenceAttemptsCollection(db)
+        .find(
+          { "publicElectionPosition.electionId": electionId, outcome: "success" },
+          { projection: { publicElectionPosition: 1, createdAt: 1 } }
+        )
+        .sort({ createdAt: -1 })
+        .limit(50)
+        .toArray();
+      return conditionalJson(request, {
+        positions: attempts.map((attempt) => ({
+          id: attempt._id.toString(),
+          ...attempt.publicElectionPosition,
+          createdAt: attempt.createdAt,
+        })),
+      });
+    }
+
     const [election, gameState, user] = await Promise.all([
-      electionsCollection(db).findOne({ _id: new ObjectId(id) }),
+      electionsCollection(db).findOne({ _id: electionId }),
       gameStateCollection(db).findOne(
         { _id: "current" },
         {

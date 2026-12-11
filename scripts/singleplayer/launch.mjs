@@ -815,6 +815,7 @@ function startApp() {
     ...process.env,
     NODE_ENV: "production",
     SINGLEPLAYER: "1",
+    AHD_ALLOW_LOCAL_UPLOADS: "1",
     SINGLEPLAYER_HOME: HOME,
     SINGLEPLAYER_MANAGED_MONGO: mongo ? "1" : "0",
     MONGODB_URI: `mongodb://127.0.0.1:${MONGO_PORT}/${DB_NAME}`,

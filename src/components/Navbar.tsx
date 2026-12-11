@@ -6,7 +6,7 @@ import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import { useClickOutside } from "@/hooks/useClickOutside";
 import { fetchJson } from "@/lib/observability/fetchJson";
-import { useNavbarState } from "./navbar/useNavbarState";
+import { useNavbarState, type NotificationPreview } from "./navbar/useNavbarState";
 import {
   type AdminCharacter,
   type ImperialCharacterNav,
@@ -16,6 +16,7 @@ import {
   type NavbarGovernorOffice,
   type NavbarHomeState,
   type NavbarJusticeOffice,
+  type NavbarCentralBankOffice,
   type NavbarUser,
 } from "./navbar/navbarTypes";
 import { isActionRequiredType } from "@/lib/inbox/priority";
@@ -62,7 +63,7 @@ import { useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
 import { useCountryContext } from "@/hooks/useCountryContext";
 import { useActiveCharters } from "@/hooks/useActiveCharters";
 import { useActiveReferendumCampaign } from "@/hooks/useActiveReferendumCampaign";
-import { UK_NATIONS, UK_REGIONS } from "@/lib/constants/uk";
+import { UK_NATIONS, UK_REGIONS } from "@/lib/countries/uk/data/ukRegionDirectory";
 import { ImperialMark } from "./navbar/ImperialMark";
 import { viewerIsSingleplayerOwner } from "@/components/navbar/staffNavItems";
 import { Wordmark } from "@/components/Wordmark";
@@ -79,6 +80,7 @@ interface NavbarProps {
   activeElection?: NavbarActiveElection;
   cabinetOffice?: NavbarCabinetOffice;
   justiceOffice?: NavbarJusticeOffice;
+  centralBankOffice?: NavbarCentralBankOffice;
   governorOffice?: NavbarGovernorOffice;
   activePresidentElectionId?: string;
   activePresidentElectionSeatId?: string;
@@ -125,6 +127,7 @@ export const Navbar = React.memo(function Navbar({
   activeElection,
   cabinetOffice,
   justiceOffice,
+  centralBankOffice,
   governorOffice,
   activePresidentElectionId,
   activePresidentElectionSeatId,
@@ -241,8 +244,9 @@ export const Navbar = React.memo(function Navbar({
   // Fetch recent notifications when dropdown opens
   useEffect(() => {
     if (!notifOpen) return;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    fetchJson<any>("/api/notifications?limit=5&offset=0", { feature: "navbar-notifications" })
+    fetchJson<{ notifications?: NotificationPreview[] }>("/api/notifications?limit=5&offset=0", {
+      feature: "navbar-notifications",
+    })
       .then((data) => {
         if (data?.notifications)
           dispatch({ type: "SET_NOTIF_PREVIEWS", items: data.notifications.slice(0, 5) });
@@ -471,6 +475,7 @@ export const Navbar = React.memo(function Navbar({
                 currentParty={currentParty}
                 cabinetOffice={cabinetOffice}
                 justiceOffice={justiceOffice}
+                centralBankOffice={centralBankOffice}
                 activePresidentElectionId={activePresidentElectionId}
                 activePresidentElectionSeatId={activePresidentElectionSeatId}
                 isUKContext={isUKContext}
@@ -704,6 +709,7 @@ export const Navbar = React.memo(function Navbar({
           activeElection={activeElection}
           cabinetOffice={cabinetOffice}
           justiceOffice={justiceOffice}
+          centralBankOffice={centralBankOffice}
           governorOffice={governorOffice}
           activePresidentElectionId={activePresidentElectionId}
           activePresidentElectionSeatId={activePresidentElectionSeatId}

@@ -1,7 +1,9 @@
-import type { Db } from "mongodb";
+import { sectorIdHex } from "./sectorTurnSharedCache";
+import { type Db, type AnyBulkWriteOperation } from "mongodb";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 import { FISCAL_SCALE_STAGE } from "@/lib/budget/rules/fiscalScale";
+import { householdSpendingPowerOn } from "@/lib/market/producerMarket/householdSpendingPowerRules";
 import {
   demandScaleRampActive,
   demandScaleRampMeasureOn,
@@ -12,7 +14,20 @@ import { producerHouseholdSourceCollection } from "@/lib/db/repositories/produce
 import { producerWideEconomyBaselineCollection } from "@/lib/db/repositories/producerWideEconomyBaseline";
 import { loadLiveHouseholdWalletCashAnchorByCountry } from "./demandScaleRampTurn";
 import { loadConsumerEconomyPoolsAndBanks } from "./consumerEconomyTurnHelpers";
-import { readProducerOpeningTurn } from "./fundedProducerOpening";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
+import { newEntrantProducerBooks } from "@/lib/market/producerMarket/openingState";
+import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+import { producerMarketOutcomesCollection } from "@/lib/db/repositories/producerMarketOutcomes";
+import type { FundedCountryBookRow } from "@/lib/market/producerMarket/fundedBookRules";
+import {
+  WIDE_ECONOMY_SHORT_TURNS,
+  WIDE_ECONOMY_SURPLUS_TURNS,
+} from "@/lib/market/producerMarket/wideEconomyRules";
+import { writeFundedTurnBatches } from "./settleFundedProducerTurn";
+import { loadBackgroundTraders } from "./backgroundTraders";
+import { producerWalletId } from "./producerMarketPhase";
+import { readProducerOpeningTurn, readPublicCarryIn } from "./fundedProducerOpening";
 import { loadTreasuryFundingBudgets } from "./fundedTreasuryBudgets";
 import { prefetchPublicTransitReads } from "./publicTransitDemand";
 import type { ProducerPhysicalEnv } from "./producerPhysicalPreparation";
@@ -40,7 +55,9 @@ export function fundedProducerReadBasis({
 
 type FundedReadStages = Pick<
   ProducerPhysicalEnv,
+  | "publicCarryShare"
   | "householdIncomeFloor"
+  | "householdSpendingPowerStage"
   | "demandScaleRampStage"
   | "demandScaleRampPaused"
   | "consumerEconomyStage"
@@ -53,9 +70,21 @@ type FundedReadStages = Pick<
   | "fiscalScaleStage"
 >;
 
+export type FundedEntrantSites = Pick<CorporationLookups, "corporations"> & {
+  allSectors: CorporateSector[];
+};
+
+type FundedReadInput = {
+  worldEpoch: string;
+  turn: number;
+  env: FundedReadStages;
+  preset?: string;
+  entrantSites?: Promise<FundedEntrantSites | undefined>;
+};
+
 export function startFundedProducerReads(
   db: Db,
-  input: { worldEpoch: string; turn: number; env: FundedReadStages },
+  input: FundedReadInput,
   basis: Promise<ReturnType<typeof fundedProducerReadBasis>>,
   cashReady: Promise<unknown> = Promise.resolve()
 ) {
@@ -112,7 +141,7 @@ export function startFundedProducerReads(
           centralBankExternalBroadMoneyByCountry: new Map<string, number>(),
           centralBankCashLocalById: new Map<string, number>(),
         }),
-    rampMeasureOn
+    rampMeasureOn || bankDepositsOn || householdSpendingPowerOn(input.env)
       ? basis.then(({ rates, countryCurrency }) =>
           loadLiveHouseholdWalletCashAnchorByCountry(db, {
             worldEpoch,
@@ -136,7 +165,9 @@ export function startFundedProducerReads(
     (input.env.fiscalScaleStage ?? 0) >= FISCAL_SCALE_STAGE.TAX_AND_SPEND
       ? cashReady.then(() => loadTreasuryFundingBudgets(db, turn))
       : null;
+  const prepareReads = prepareFundedProducerReads(db, input, basis, opening);
   const reads = {
+    prepareReads,
     opening,
     householdSource,
     poolsAndBanks,
@@ -145,6 +176,176 @@ export function startFundedProducerReads(
     transit,
     treasury,
   };
-  void Promise.allSettled([basis, cashReady, ...Object.values(reads)]);
+  void Promise.allSettled([
+    basis,
+    cashReady,
+    ...Object.values(reads),
+    ...Object.values(prepareReads),
+  ]);
   return reads;
+}
+
+export function prepareFundedProducerReads(
+  db: Db,
+  input: FundedReadInput,
+  basis: Promise<ReturnType<typeof fundedProducerReadBasis>>,
+  opening: Promise<number>
+) {
+  const { worldEpoch, turn } = input;
+  const rampMeasureOn = demandScaleRampMeasureOn(input.env);
+  const wideEconomyOn = (input.env.wideEconomyStage ?? 0) >= 1;
+  // Plan admissions from the site read. Commit them only on a fresh market path.
+  const entrantCandidates = input.entrantSites?.then((sites) =>
+    sites ? findEntrantCandidates(sites, worldEpoch, turn) : undefined
+  );
+  void entrantCandidates?.catch(() => undefined);
+  return {
+    async admitEntrants(sites: Parameters<typeof admitNewProducerEntrants>[1]) {
+      const [, candidates] = await Promise.all([opening, entrantCandidates]);
+      return admitNewProducerEntrants(db, sites, worldEpoch, turn, candidates);
+    },
+    background: basis.then(({ countryCurrency, rates }) =>
+      loadBackgroundTraders(db, {
+        worldEpoch,
+        budgetCurrency: (countryId) => countryCurrency.get(countryId),
+        rates,
+      })
+    ),
+    publicCarryIn:
+      (input.env.publicCarryShare ?? 0) > 0
+        ? Promise.all([opening, basis]).then(([openingTurn, { countryCurrency, rateOf }]) =>
+            readPublicCarryIn(
+              db,
+              worldEpoch,
+              openingTurn,
+              [...countryCurrency.keys()],
+              (countryId) =>
+                producerWalletId(worldEpoch, {
+                  kind: "publicBuyer",
+                  countryId,
+                  currency: countryCurrency.get(countryId)!,
+                }),
+              (countryId) => rateOf(countryCurrency.get(countryId))
+            )
+          )
+        : Promise.resolve(undefined),
+    lastOutcome: opening.then((openingTurn) =>
+      producerMarketOutcomesCollection<{
+        _id: string;
+        clearingPrices?: Record<string, number>;
+        laneClearingPrices?: Record<string, number>;
+        lanePostureAnchors?: Record<string, number>;
+        bookPressure?: Record<string, number>;
+        books?: FundedCountryBookRow[];
+      }>(db).findOne(
+        { _id: `${worldEpoch}:${openingTurn}` },
+        {
+          projection: {
+            clearingPrices: 1,
+            laneClearingPrices: 1,
+            lanePostureAnchors: 1,
+            bookPressure: 1,
+            ...(rampMeasureOn
+              ? { books: 1 }
+              : input.preset === "2027-default" && openingTurn === turn - 1
+                ? {
+                    books: {
+                      $filter: {
+                        input: { $ifNull: ["$books", []] },
+                        as: "book",
+                        cond: { $eq: ["$$book.commodity", "freight"] },
+                      },
+                    },
+                  }
+                : {}),
+          },
+        }
+      )
+    ),
+    wideEconomyHistory: wideEconomyOn
+      ? opening.then((openingTurn) =>
+          producerMarketOutcomesCollection<{
+            _id: string;
+            wideShortage?: Record<string, number>;
+            wideSurplus?: Record<string, number>;
+          }>(db)
+            .find(
+              {
+                _id: {
+                  $in: Array.from(
+                    { length: Math.max(WIDE_ECONOMY_SHORT_TURNS, WIDE_ECONOMY_SURPLUS_TURNS) },
+                    (_, i) => `${worldEpoch}:${openingTurn - i}`
+                  ),
+                },
+              },
+              { projection: { wideShortage: 1, wideSurplus: 1 } }
+            )
+            .toArray()
+        )
+      : Promise.resolve([]),
+  };
+}
+
+function findEntrantCandidates(sites: FundedEntrantSites, worldEpoch: string, turn: number) {
+  const corpIds = new Set(sites.corporations.map((corp) => sectorIdHex(corp._id)));
+  const sectors = sites.allSectors.filter(
+    (sector) =>
+      (!sector.producerCapacity || !sector.producerInventory) &&
+      corpIds.has(sectorIdHex(sector.corporationId)) &&
+      newEntrantProducerBooks(sector, "sector", worldEpoch, turn - 1)
+  );
+  const corporations = sites.corporations.filter(
+    (corp) =>
+      !corp.producerPayables && newEntrantProducerBooks(corp, "corporation", worldEpoch, turn - 1)
+  );
+  return { sectors, corporations };
+}
+
+/**
+ * Corporations and sectors founded since the opening join the funded market
+ * with empty producer books at the last settled turn. Anything carrying legacy
+ * stock or arrears is left alone, so preparation still fails closed on it.
+ */
+async function admitNewProducerEntrants(
+  db: Db,
+  lookups: Pick<CorporationLookups, "corporations" | "sectorsByCorp">,
+  worldEpoch: string,
+  turn: number,
+  candidates?: ReturnType<typeof findEntrantCandidates>
+): Promise<void> {
+  const corpOps: AnyBulkWriteOperation<Corporation>[] = [];
+  const sectorOps: AnyBulkWriteOperation<CorporateSector>[] = [];
+  for (const corp of candidates?.corporations ?? lookups.corporations) {
+    const sectors = lookups.sectorsByCorp.get(sectorIdHex(corp._id)) ?? [];
+    if (sectors.length === 0) continue;
+    const books = newEntrantProducerBooks(corp, "corporation", worldEpoch, turn - 1);
+    if (books)
+      corpOps.push({
+        updateOne: {
+          filter: { _id: corp._id, producerPayables: { $exists: false } },
+          update: { $set: books },
+        },
+      });
+  }
+  const sectors =
+    candidates?.sectors ??
+    lookups.corporations.flatMap((corp) => lookups.sectorsByCorp.get(sectorIdHex(corp._id)) ?? []);
+  for (const sector of sectors) {
+    const opening = newEntrantProducerBooks(sector, "sector", worldEpoch, turn - 1);
+    if (!opening || !("producerCapacity" in opening)) continue;
+    Object.assign(sector, opening);
+    sectorOps.push({
+      updateOne: {
+        filter: { _id: sector._id, producerCapacity: { $exists: false } },
+        update: { $set: opening },
+      },
+    });
+  }
+  const writes = await Promise.allSettled([
+    corpOps.length ? writeFundedTurnBatches(corporationsCollection(db), corpOps) : undefined,
+    sectorOps.length
+      ? writeFundedTurnBatches(corporateSectorsCollection(db), sectorOps)
+      : undefined,
+  ]);
+  for (const write of writes) if (write.status === "rejected") throw write.reason;
 }

@@ -8,7 +8,7 @@ import {
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
 import { resetCorpFxRateCacheForTests } from "@/lib/currency/corporationCapital";
-import { ALL_EXCHANGES } from "@/lib/constants/exchangeRegistry";
+import { ALL_EXCHANGES } from "@/lib/constants/exchangeRegistryTables";
 
 vi.mock("@/lib/mongodb", () => ({
   getDb: vi.fn(),
@@ -616,6 +616,35 @@ describe("stockExchangeSnapshot", () => {
       expect(earliestBranch[1].$sort).toEqual({ corporationId: -1, turn: 1 });
     });
 
+    it("skips fallback history for corporations with every comparison point", async () => {
+      const corpId = new ObjectId();
+      const history = createMockChain([
+        {
+          _id: corpId,
+          h1: { turn: 99, sharePrice: 100 },
+          h24: { turn: 76, sharePrice: 80 },
+          h48: { turn: 52, sharePrice: 50 },
+        },
+      ]);
+      mockCollections({
+        corporations: createCorporationChain([createCorporation({ _id: corpId })]),
+        corporationHistory: history,
+      });
+      await generateStockExchangeSnapshots(100, mockDb);
+      expect(history.aggregate).toHaveBeenCalledTimes(4);
+      expect(
+        history.aggregate.mock.calls.every(
+          ([pipeline]) => pipeline[0].$match.turn.$gte === undefined
+        )
+      ).toBe(true);
+      const global = mockUpdateOne.mock.calls.find(([filter]) => filter._id === "global")![1].$set;
+      expect(global.listings[0]).toMatchObject({
+        priceChange1h: 0,
+        priceChange24h: 25,
+        priceChange48h: 100,
+      });
+    });
+
     it("reads settled income after loan interest publishes", async () => {
       const history = createMockChain([]);
       mockCollections({
@@ -628,7 +657,7 @@ describe("stockExchangeSnapshot", () => {
       });
       const snapshot = generateStockExchangeSnapshots(100, mockDb, interestPublished);
 
-      await vi.waitFor(() => expect(history.aggregate).toHaveBeenCalledTimes(4));
+      await vi.waitFor(() => expect(history.aggregate).toHaveBeenCalledTimes(3));
       const settledRead = () =>
         history.aggregate.mock.calls.find(([pipeline]) => pipeline[0].$match.turn.$lte === 100);
       expect(settledRead()).toBeUndefined();
@@ -1123,6 +1152,21 @@ describe("stockExchangeSnapshot", () => {
       _id: new ObjectId(),
       name: "Test Investor",
       ...overrides,
+    });
+
+    it("filters out corporations without shareholders and projects only valuation inputs", async () => {
+      const chain = createMockChain([]);
+      mockCollections({ corporations: chain });
+      await generateInvestorRankingSnapshot(100, mockDb);
+      expect(chain.find).toHaveBeenCalledWith({ "shareholders.0": { $exists: true } });
+      expect(chain.project).toHaveBeenCalledWith({
+        _id: 1,
+        "shareholders.characterId": 1,
+        "shareholders.shares": 1,
+        sharePrice: 1,
+        liquidCurrencyCode: 1,
+        countryId: 1,
+      });
     });
 
     it("writes empty rankings when no corporations have shareholders", async () => {

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/auth", () => ({
-  getAuthCookieOptions: vi.fn(async () => ({
+  getSessionCookieOptions: vi.fn(async () => ({
     httpOnly: true,
     secure: false,
     sameSite: "lax" as const,

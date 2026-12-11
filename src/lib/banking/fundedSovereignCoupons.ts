@@ -35,7 +35,7 @@ export type {
   CouponBatchRecord,
 } from "@/lib/banking/sovereignCouponPrefetch";
 import { createHash } from "node:crypto";
-import { type Db, type Filter } from "mongodb";
+import { ObjectId, type Db, type Filter } from "mongodb";
 import type { Bond } from "@/lib/db/types/bond";
 import type { FederalBudget, FundedSovereignCouponClaim } from "@/lib/db/types/budget";
 
@@ -72,6 +72,7 @@ import { preserveSovereignCouponPoolCash } from "./sovereignCouponPoolPrecision"
 export { SOVEREIGN_COUPON_CLAIMS_COLLECTION } from "./sovereignCouponPayout";
 import {
   loadCouponCashWitnessContext,
+  loadCouponNppCurrencies,
   type CouponCashWitnessContext,
 } from "./fundedCouponPayeeWitness";
 
@@ -886,9 +887,37 @@ export async function settleFundedSovereignCoupons(
           )
         );
   let cashWitness = input.cashWitness;
-  const witnessForPayment = async () => (cashWitness ??= await loadCouponCashWitnessContext(db));
+  const checkedNpps = new Set<string>();
+  const witnessForPayment = async (claims: readonly FundedSovereignCouponClaim[]) => {
+    const nppIds = [
+      ...new Set(
+        claims.flatMap(({ holders }) =>
+          holders.flatMap(({ kind, id }) =>
+            kind === "npp" &&
+            id &&
+            ObjectId.isValid(id) &&
+            !checkedNpps.has(id) &&
+            !cashWitness?.nppCurrencies.has(id)
+              ? [id]
+              : []
+          )
+        )
+      ),
+    ];
+    const ids = nppIds.map((id) => new ObjectId(id));
+    if (!cashWitness) cashWitness = await loadCouponCashWitnessContext(db, undefined, ids);
+    else if (ids.length) {
+      const currencies = await loadCouponNppCurrencies(db, ids);
+      cashWitness = {
+        ...cashWitness,
+        nppCurrencies: new Map([...cashWitness.nppCurrencies, ...currencies]),
+      };
+    }
+    for (const id of nppIds) checkedNpps.add(id);
+    return cashWitness;
+  };
   const settleClaim = async (claim: FundedSovereignCouponClaim, attempt: number) => {
-    const witness = await witnessForPayment();
+    const witness = await witnessForPayment([claim]);
     const payout = payoutTransition(claim, budgetId, attempt, input.anchorRate, witness);
     return settleTransition(
       db,
@@ -933,7 +962,7 @@ export async function settleFundedSovereignCoupons(
     // A wholly rejected source guard has no landed cash leg. Keep the immutable claim for the next turn.
   }
   if (grouped.length) {
-    const witness = await witnessForPayment();
+    const witness = await witnessForPayment(grouped);
     const transition = batchPayoutTransition(
       grouped,
       budgetId,

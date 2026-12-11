@@ -7,7 +7,8 @@ import {
   getSelectedPolicyOption,
   type BudgetCostContext,
 } from "./costs";
-import type { LegislationPolicyOption, LegislationType, EnactedLaw } from "@/lib/db/types";
+import type { EnactedLaw } from "@/lib/db/types/budget";
+import type { LegislationPolicyOption, LegislationType } from "@/lib/db/types/legislation";
 import { LEGISLATION_COST_CLASS } from "@/lib/era/legislationCostCatalog";
 
 describe("getGdpIndexedCostScale", () => {

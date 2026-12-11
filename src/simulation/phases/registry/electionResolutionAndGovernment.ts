@@ -1,4 +1,7 @@
-import { preloadPrimarySnapshotTables } from "@/lib/turn/primarySnapshots";
+import {
+  preloadPrimarySnapshotRegions,
+  preloadPrimarySnapshotTables,
+} from "@/lib/turn/primarySnapshots";
 import { TurnLockLostError } from "@/lib/turn/turnLockHolder";
 import { processPlayerIncomeTax } from "@/lib/budget/playerIncomeTax";
 
@@ -51,7 +54,7 @@ import { processSuccessionsAndFills } from "@/lib/elections/resolution/executive
 import { processSenateExpulsions } from "@/lib/congress/senateExpulsion/cases";
 import { processImpeachmentLifecycle } from "@/lib/turn/impeachmentLifecycle";
 import { processByElectionsWithFill } from "@/lib/elections/resolution/byElectionFill";
-import { processCommonsByElectionWatcher } from "@/lib/turn/commonsByElections";
+import { processCommonsByElectionWatcher } from "@/lib/elections/resolution/commonsByElections";
 import { detectPreIterationComplete } from "@/lib/turn/preIterationLifecycle";
 
 import { runAutoReelectionEntry } from "@/lib/turn/autoReelectionEntry";
@@ -74,6 +77,12 @@ export function getElectionResolutionAndGovernmentPhases(): TurnPhaseAdapter[] {
           withdrawInactiveCandidates(db, gameNow)
         );
 
+        const primaryRegions =
+          typeof db?.collection === "function"
+            ? Promise.resolve()
+                .then(() => preloadPrimarySnapshotRegions(db, gameNow, newTurn))
+                .catch(() => null)
+            : undefined;
         await runtime.runPhase("candidatePartySweep", async () => {
           const { sweepPartyMismatchedCandidates } = await import("@/lib/utils/electionCandidacy");
           await sweepPartyMismatchedCandidates();
@@ -87,7 +96,9 @@ export function getElectionResolutionAndGovernmentPhases(): TurnPhaseAdapter[] {
         );
         let primaryTables: ReturnType<typeof preloadPrimarySnapshotTables> | undefined;
         await runtime.runPhase("voteAccumulation", () => {
-          primaryTables = preloadPrimarySnapshotTables(db, gameNow, newTurn).catch(() => null);
+          primaryTables = preloadPrimarySnapshotTables(db, gameNow, newTurn, primaryRegions).catch(
+            () => null
+          );
           return accumulateGeneralElectionVotes(gameNow, newTurn);
         });
         phaseResults.voteAccumulation = { electionsProcessed: 0 };

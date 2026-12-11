@@ -12,7 +12,7 @@ import { getMechanicalLawLevel, getMechanicalLawLevels } from "@/lib/mechanicalL
 import { foreignInvestmentRuleForLevel } from "@/lib/mechanicalLaws/rules";
 import { controllingRoot } from "@/lib/mechanicalLaws/guards";
 import { ObjectId, type Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { MergerReview, MergerReviewTrigger } from "@/lib/db/types/mergerReview";
 import { getGameState } from "@/lib/gameState";
 import { getMarketSystemModeForDb, marketAtLeast } from "@/lib/market/featureFlag";
@@ -25,7 +25,12 @@ import { afterCommit } from "@/lib/db/sessionDb";
 import { createNotification } from "@/lib/notifications";
 import { computeMergerConcentration } from "./concentration";
 import { resolveMergerAuthority } from "./authority";
-import { ANTITRUST_LAW_BY_COUNTRY, MERGER_REVIEW_TURNS, thresholdForLevel } from "./constants";
+import {
+  ANTITRUST_LAW_BY_COUNTRY,
+  MERGER_REVIEW_TURNS,
+  canRefileBlockedMerger,
+  thresholdForLevel,
+} from "./constants";
 import { mergerReviewsCollection } from "@/lib/db/repositories/mergerReviews";
 
 export const MERGER_REVIEWS = "mergerReviews";
@@ -106,6 +111,7 @@ export async function assertMergerClearance(
     targetCorporationId: target._id,
     status: { $in: ["pending", "blocked", "cleared", "clearedWithRemedy"] },
   });
+  let deadlineBlockedReview: MergerReview | null = null;
   if (existing) {
     if (existing.status === "cleared" || existing.status === "clearedWithRemedy") {
       return { ok: true, review: existing };
@@ -118,12 +124,16 @@ export async function assertMergerClearance(
         error: `This merger is under review by the ${existing.countryId} competition authority. A decision is due by turn ${existing.decideByTurn}.`,
       };
     }
-    return {
-      ok: false,
-      status: 400,
-      review: existing,
-      error: "This merger was blocked by the competition authority and cannot proceed.",
-    };
+    if (canRefileBlockedMerger(existing)) {
+      deadlineBlockedReview = existing;
+    } else {
+      return {
+        ok: false,
+        status: 400,
+        review: existing,
+        error: "This merger was blocked by the competition authority and cannot proceed.",
+      };
+    }
   }
 
   if (!(await reviewApplies(db, acquirer, target))) return { ok: true };
@@ -174,8 +184,7 @@ export async function assertMergerClearance(
   const referralThreshold = concentrationReferral ? threshold! : 100;
 
   const now = new Date();
-  const review: MergerReview = {
-    _id: new ObjectId(),
+  const reviewFields = {
     acquirerCorporationId: acquirer._id,
     targetCorporationId: target._id,
     acquirerName: acquirer.name,
@@ -188,14 +197,63 @@ export async function assertMergerClearance(
     combinedSharePercent: concentration.combinedSharePercent,
     overlaps: concentration.overlaps,
     trigger,
-    reason: concentrationReferral ? "concentration" : "foreignScreening",
-    status: "pending",
+    reason: (concentrationReferral
+      ? "concentration"
+      : "foreignScreening") as MergerReview["reason"],
+    status: "pending" as const,
     openedAtTurn: currentTurn,
     decideByTurn: currentTurn + MERGER_REVIEW_TURNS,
-    createdAt: now,
     updatedAt: now,
   };
-  await reviews.insertOne(review);
+
+  let review: MergerReview;
+  if (deadlineBlockedReview) {
+    const reopen = await reviews.updateOne(
+      { _id: deadlineBlockedReview._id, status: "blocked", resolvedBy: "deadline" },
+      {
+        $set: reviewFields,
+        $unset: {
+          resolvedAtTurn: "",
+          resolvedBy: "",
+          decidedByCharacterId: "",
+          decisionNote: "",
+          remedySectorType: "",
+        },
+      }
+    );
+    if (reopen.matchedCount === 0) {
+      const latest = await reviews.findOne({ _id: deadlineBlockedReview._id });
+      if (latest && (latest.status === "cleared" || latest.status === "clearedWithRemedy")) {
+        return { ok: true, review: latest };
+      }
+      if (latest && latest.status === "pending") {
+        return {
+          ok: false,
+          status: 409,
+          review: latest,
+          error: `This merger is under review by the ${latest.countryId} competition authority. A decision is due by turn ${latest.decideByTurn}.`,
+        };
+      }
+      return {
+        ok: false,
+        status: 400,
+        review: latest ?? deadlineBlockedReview,
+        error: "This merger was blocked by the competition authority and cannot proceed.",
+      };
+    }
+    review = {
+      _id: deadlineBlockedReview._id,
+      ...reviewFields,
+      createdAt: deadlineBlockedReview.createdAt,
+    };
+  } else {
+    review = {
+      _id: new ObjectId(),
+      ...reviewFields,
+      createdAt: now,
+    };
+    await reviews.insertOne(review);
+  }
 
   const notify = (userId: ObjectId, title: string, message: string) =>
     createNotification({

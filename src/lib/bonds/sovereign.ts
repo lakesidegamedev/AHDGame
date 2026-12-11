@@ -1,4 +1,5 @@
 import type { AnyBulkWriteOperation } from "mongodb";
+import type { BondMarketPool } from "@/lib/db/types/bondMarketPool";
 import { planSovereignUnderwriting } from "./primaryMarket";
 import { poolPrimaryBatchMember } from "./sovereignMaturityRefunding";
 import { isDuplicateKeyError } from "@/lib/api/errors";
@@ -39,13 +40,9 @@ import { financialTxLogCollection } from "@/lib/db/repositories/financialTxLog";
 import { ObjectId, type Db } from "mongodb";
 import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
 import { emitTx } from "@/lib/financialTxLog/emit";
-import type {
-  Bond,
-  BondMaturityTurns,
-  CreditRating,
-  Corporation,
-  FederalBudget,
-} from "@/lib/db/types";
+import type { Bond, BondMaturityTurns } from "@/lib/db/types/bond";
+import type { FederalBudget } from "@/lib/db/types/budget";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import {
   calculateSovereignCouponRate,
@@ -64,11 +61,8 @@ export { sovereignMaturityCentralBankId } from "./sovereignMaturityPayoutTargets
 import { appropriationsStartTurn } from "@/lib/appropriations/config";
 import { fiscalSupply, suppliedSpendingTotal } from "@/lib/appropriations/rules/programFunding";
 import { federalSurplus } from "@/lib/budget/federalSurplus";
-import {
-  calculateCreditRating,
-  calculateInterestRate,
-  getSovereignConfidencePremium,
-} from "@/lib/budget/debt";
+import { currentSovereignCreditRating } from "@/lib/budget/rules/sovereignRate";
+import { isSovereignMarketLocked } from "@/lib/sovereignDefault/rules/marketAccess";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencies";
 import { sovereignCredibilitySpread } from "@/lib/centralBank/marketEffects";
@@ -108,7 +102,7 @@ import { bondMarketPoolsCollection } from "@/lib/db/repositories/bondMarketPools
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { runInLanes } from "@/lib/turn/settlementLanes";
-export { refreshSovereignDebtTerms } from "./sovereignFunding";
+export { refreshSovereignDebtTerms, refreshSovereignDebtTermsBatch } from "./sovereignFunding";
 
 export const SOVEREIGN_ISSUANCE_INTERVAL_TURNS = 12;
 /** Policy-rate history (turns) the debt manager compares the current rate against: four years. */
@@ -280,28 +274,27 @@ export interface SovereignBondIssueResult {
 export function applySovereignDebtAdjustment(
   budget: FederalBudget,
   principalDelta: number,
-  annualInterestDelta: number
+  annualInterestDelta: number,
+  turn?: number
 ): Pick<FederalBudget, "debt" | "spending" | "surplus" | "debtToGdpRatio" | "creditRating"> {
   const newPrincipal = Math.max(0, budget.debt.principal + principalDelta);
   const newDebtInterest = Math.max(0, budget.spending.debtInterest + annualInterestDelta);
   const newSpendingTotal = Math.max(0, budget.spending.total + annualInterestDelta);
   const newSurplus = budget.revenue.total - newSpendingTotal;
-  // Read the EMA-smoothed national GDP (design §5.4 / §6.1) so a one-year GDP
-  // swing - now that state.gdp moves every turn (P1c) - can't trip the
-  // sovereign-default threshold. Falls back to raw gdp for cutover safety.
-  const ratioGdp = budget.gdpSmoothed && budget.gdpSmoothed > 0 ? budget.gdpSmoothed : budget.gdp;
-  const debtToGdpRatio = ratioGdp > 0 ? newPrincipal / ratioGdp : 0;
-  const creditRating: CreditRating = calculateCreditRating(
-    debtToGdpRatio,
-    budget.sovereignRiskAnchor
+  const { debtToGdpRatio, creditRating, interestRate } = sovereignDebtTerms(
+    newPrincipal,
+    {
+      gdp: budget.gdp,
+      gdpSmoothed: budget.gdpSmoothed,
+      investorConfidence: budget.investorConfidence,
+      imfBailoutActive: budget.imfSovereignBailoutActive,
+      sovereignRiskAnchor: budget.sovereignRiskAnchor,
+      sovereignCrisisState: budget.sovereignCrisisState,
+      crisisChoice: budget.crisisChoice,
+      lastDefaultTurn: budget.lastDefaultTurn,
+    },
+    turn
   );
-  // Low investor confidence adds a sovereign risk premium (spec §12.4 feed 2).
-  const interestRate =
-    calculateInterestRate(
-      debtToGdpRatio,
-      budget.imfSovereignBailoutActive,
-      budget.sovereignRiskAnchor
-    ) + getSovereignConfidencePremium(budget.investorConfidence);
 
   return {
     debt: {
@@ -439,7 +432,7 @@ async function issueSovereignBondSeries(
     primeRate,
     countryCorporation,
     currencyCode: budget.currencyCode,
-    issuerRiskSpreadPp: sovereignCreditSpreadPp(budget.creditRating),
+    issuerRiskSpreadPp: sovereignCreditSpreadPp(currentSovereignCreditRating(budget, turn)),
     // B4: a discredited central bank makes its government borrow dearer. No
     // bank document means no scrutiny to read, so the spread is 0, not a guess.
     credibilitySpreadPp: centralBank ? sovereignCredibilitySpread(centralBank.chairInfamy ?? 0) : 0,
@@ -800,6 +793,7 @@ export async function issueScheduledSovereignBondSeries(
   const planCountry = (countryId: CountryId): ScheduledSovereignSeries | undefined => {
     const budget = budgetByCountry.get(countryId);
     if (!budget) return;
+    if (isSovereignMarketLocked(budget.marketAccessLockedUntilTurn, turn)) return;
     const key = `sovereign-primary:scheduled:${countryId}:${turn}`;
     const deficitAmount = quarterlyDeficitIssuance(budget, countryId, turn);
     // Always roll over bonds maturing in the next quarter on top of any deficit-
@@ -877,7 +871,7 @@ export async function issueScheduledSovereignBondSeries(
         maturityTurns,
         primeRate,
         countryCorporation,
-        issuerRiskSpreadPp: sovereignCreditSpreadPp(budgetDoc.creditRating),
+        issuerRiskSpreadPp: sovereignCreditSpreadPp(currentSovereignCreditRating(budgetDoc, turn)),
         democraticSpreadPp,
       });
       bondDocs.push(bondDoc);
@@ -896,7 +890,9 @@ export async function issueScheduledSovereignBondSeries(
     countries.push(countryId);
     countriesByCurrency.set(currency, countries);
   }
-  await runInLanes([...countriesByCurrency], 8, async ([currency, countries]) => {
+  const currencyGroups = [...countriesByCurrency];
+  const preparedByCurrency = new Map<CurrencyCode, ScheduledSovereignSeries[]>();
+  await runInLanes(currencyGroups, 8, async ([currency, countries]) => {
     const plans: ScheduledSovereignSeries[] = [];
     for (const countryId of countries) {
       const key = `sovereign-primary:scheduled:${countryId}:${turn}`;
@@ -904,6 +900,23 @@ export async function issueScheduledSovereignBondSeries(
       const plan = planCountry(countryId);
       if (plan) plans.push(plan);
     }
+    preparedByCurrency.set(currency, plans);
+  });
+
+  const crossCurrencyCommitted = await settleScheduledCrossCurrencyWave(
+    db,
+    currencyGroups.map(([currency]) => ({
+      currency,
+      plans: preparedByCurrency.get(currency) ?? [],
+      pool: poolByCurrency.get(currency) ?? null,
+    }))
+  );
+  if (crossCurrencyCommitted !== undefined) {
+    return issuancesCreated + crossCurrencyCommitted;
+  }
+
+  await runInLanes(currencyGroups, 8, async ([currency]) => {
+    const plans = preparedByCurrency.get(currency) ?? [];
     const pool = poolByCurrency.get(currency) ?? null;
     const committed = await settleScheduledCurrencyWave(db, currency, plans, pool);
     if (committed !== undefined) {
@@ -938,14 +951,11 @@ type ScheduledSovereignSeries = Omit<
 >;
 type ScheduledPool = NonNullable<Parameters<typeof fundSovereignSeries>[1]["scheduledPool"]>;
 
-async function settleScheduledCurrencyWave(
-  db: Db,
+function buildScheduledCurrencyWavePlan(
   currency: CurrencyCode,
   plans: ScheduledSovereignSeries[],
   pool: ScheduledPool | null
-): Promise<number | undefined> {
-  if (!plans.length) return 0;
-  if (plans.length < 2 || boundSession(db) || typeof db.client?.startSession !== "function") return;
+) {
   if (
     plans.some(
       ({ accounting, centralBank }) =>
@@ -954,7 +964,7 @@ async function settleScheduledCurrencyWave(
         centralBank.chairControlsLocked !== true
     )
   )
-    return;
+    return undefined;
 
   const opening = pool?.cashLocal ?? 0;
   let cash = Math.max(0, opening);
@@ -1001,7 +1011,7 @@ async function settleScheduledCurrencyWave(
         qeSupportRatio: 0,
       };
     });
-    if (closing < poolCash || !cashDeltaIsRepresented(closing, -poolCash)) return;
+    if (closing < poolCash || !cashDeltaIsRepresented(closing, -poolCash)) return undefined;
     closing -= poolCash;
     total += poolCash;
     // The following country quotes from the same sequence of pool balances as the serial pass.
@@ -1022,7 +1032,7 @@ async function settleScheduledCurrencyWave(
       },
       accounting
     );
-    const terms = applySovereignDebtAdjustment(budget, face, annualCoupon);
+    const terms = applySovereignDebtAdjustment(budget, face, annualCoupon, turn);
     const auction = {
       lastPrimaryFillRatio: requested ? Math.round((placedTotal / requested) * 10000) / 10000 : 1,
       lastPrimaryAuctionTurn: turn,
@@ -1084,7 +1094,7 @@ async function settleScheduledCurrencyWave(
         requestedTotal: requested,
       });
   }
-  if (total > 0 && Math.abs(opening - total - closing) > 0.005) return;
+  if (total > 0 && Math.abs(opening - total - closing) > 0.005) return undefined;
   const ledger: Record<string, unknown>[] = [];
   const receipts: Record<string, unknown>[] = [];
   for (const { projections } of members) {
@@ -1093,27 +1103,67 @@ async function settleScheduledCurrencyWave(
       if (insert && collection === "financialTxLog") receipts.push(insert);
     }
   }
+  return {
+    currency,
+    opening,
+    closing,
+    total,
+    budgets,
+    issues,
+    members,
+    shortfalls,
+    ledger,
+    receipts,
+    plans,
+  };
+}
+
+type ScheduledCurrencyWavePlan = NonNullable<ReturnType<typeof buildScheduledCurrencyWavePlan>>;
+
+async function commitScheduledWaves(
+  db: Db,
+  waves: ScheduledCurrencyWavePlan[],
+  aliasSuffix: string
+): Promise<number | undefined> {
+  const nonEmpty = waves.filter((wave) => wave.plans.length > 0);
+  if (!nonEmpty.length) return 0;
+  const members = nonEmpty.flatMap((wave) => wave.members);
+  const budgets = nonEmpty.flatMap((wave) => wave.budgets);
+  const issues = nonEmpty.flatMap((wave) => wave.issues);
+  const receipts = nonEmpty.flatMap((wave) => wave.receipts);
+  const ledger = nonEmpty.flatMap((wave) => wave.ledger);
+  const shortfalls = nonEmpty.flatMap((wave) => wave.shortfalls);
+  const poolOps: AnyBulkWriteOperation<BondMarketPool>[] = nonEmpty.flatMap((wave) =>
+    wave.total > 0
+      ? [
+          {
+            updateOne: {
+              filter: {
+                _id: wave.currency,
+                cashLocal: wave.opening,
+                ...representedCashDelta("cashLocal", -wave.total),
+                pendingMoneyMoveReceipt: { $exists: false },
+                pendingSettlementProjection: { $exists: false },
+              },
+              update: {
+                $set: { cashLocal: wave.closing, updatedAt: wave.plans[0]!.now },
+                $inc: { "lifetime.issuanceOut": wave.total, moneyMoveRevision: 1 },
+              },
+            },
+          },
+        ]
+      : []
+  );
+  const turn = nonEmpty[0]!.plans[0]!.turn;
   try {
     await withSessionDb(db, async (tx) => {
       await requireFreshBankStageKeys(
         tx,
         members.map(({ key }) => key)
       );
-      if (total > 0) {
-        const debited = await bondMarketPoolsCollection(tx).updateOne(
-          {
-            _id: currency,
-            cashLocal: opening,
-            ...representedCashDelta("cashLocal", -total),
-            pendingMoneyMoveReceipt: { $exists: false },
-            pendingSettlementProjection: { $exists: false },
-          },
-          {
-            $set: { cashLocal: closing, updatedAt: plans[0]!.now },
-            $inc: { "lifetime.issuanceOut": total, moneyMoveRevision: 1 },
-          }
-        );
-        if (debited.matchedCount !== 1) throw new BankStageBatchGuardMiss();
+      if (poolOps.length) {
+        const debited = await bondMarketPoolsCollection(tx).bulkWrite(poolOps);
+        if (debited.matchedCount !== poolOps.length) throw new BankStageBatchGuardMiss();
       }
       const updated = await federalBudgetCollection(tx).bulkWrite(budgets);
       if (updated.matchedCount !== budgets.length) throw new BankStageBatchGuardMiss();
@@ -1124,7 +1174,7 @@ async function settleScheduledCurrencyWave(
         await ledgerEntriesCollection<Record<string, unknown>>(tx).insertMany(ledger);
       await insertBankStageAliases(
         tx,
-        `sovereign-primary:scheduled-wave:${currency}:${plans[0]!.turn}`,
+        `sovereign-primary:scheduled-wave:${aliasSuffix}:${turn}`,
         members
       );
     });
@@ -1132,15 +1182,56 @@ async function settleScheduledCurrencyWave(
     if (error instanceof BankStageBatchGuardMiss || isDuplicateKeyError(error)) return;
     throw error;
   }
-  forgetSettlementTarget(db, "cash", "bondMarketPools", currency);
-  for (const { budget } of plans) {
-    forgetSettlementTarget(db, "cash", "federalBudget", budget._id);
-    forgetSettlementTarget(db, "projection", "federalBudget", budget._id);
+  for (const wave of nonEmpty) {
+    forgetSettlementTarget(db, "cash", "bondMarketPools", wave.currency);
+    for (const { budget } of wave.plans) {
+      forgetSettlementTarget(db, "cash", "federalBudget", budget._id);
+      forgetSettlementTarget(db, "projection", "federalBudget", budget._id);
+    }
   }
   await runInLanes(shortfalls, 8, async (args) => {
     await handleSovereignShortfall(db, args);
   });
   return issues.length;
+}
+
+async function settleScheduledCrossCurrencyWave(
+  db: Db,
+  waves: Array<{
+    currency: CurrencyCode;
+    plans: ScheduledSovereignSeries[];
+    pool: ScheduledPool | null;
+  }>
+): Promise<number | undefined> {
+  if (boundSession(db) || typeof db.client?.startSession !== "function") return;
+  const totalPlans = waves.reduce((sum, { plans }) => sum + plans.length, 0);
+  if (totalPlans < 2) return;
+  const built: ScheduledCurrencyWavePlan[] = [];
+  for (const { currency, plans, pool } of waves) {
+    if (!plans.length) continue;
+    const plan = buildScheduledCurrencyWavePlan(currency, plans, pool);
+    if (!plan) return;
+    built.push(plan);
+  }
+  if (!built.length) return 0;
+  const label = built
+    .map(({ currency }) => currency)
+    .sort()
+    .join("+");
+  return commitScheduledWaves(db, built, label);
+}
+
+async function settleScheduledCurrencyWave(
+  db: Db,
+  currency: CurrencyCode,
+  plans: ScheduledSovereignSeries[],
+  pool: ScheduledPool | null
+): Promise<number | undefined> {
+  if (!plans.length) return 0;
+  if (plans.length < 2 || boundSession(db) || typeof db.client?.startSession !== "function") return;
+  const built = buildScheduledCurrencyWavePlan(currency, plans, pool);
+  if (!built) return;
+  return commitScheduledWaves(db, [built], currency);
 }
 
 export interface SovereignReconcileTranche {
@@ -1267,7 +1358,7 @@ export async function reconcileSovereignDebt(
           primeRate,
           maturityTurns,
           credibilitySpreadPp + democraticSpreadPp,
-          sovereignCreditSpreadPp(budget.creditRating)
+          sovereignCreditSpreadPp(currentSovereignCreditRating(budget, turn))
         );
         const annualCouponCost = (couponRate / 100) * trancheAmount;
 
@@ -1346,13 +1437,20 @@ export async function reconcileSovereignDebt(
     const newDebtInterest = Math.max(0, (budget.spending?.debtInterest ?? 0) + totalInterestDelta);
     const newSpendingTotal = Math.max(0, (budget.spending?.total ?? 0) + totalInterestDelta);
     const newSurplus = (budget.revenue?.total ?? 0) - newSpendingTotal;
-    const terms = sovereignDebtTerms(newPrincipal, {
-      gdp: budget.gdp ?? 0,
-      gdpSmoothed: budget.gdpSmoothed,
-      investorConfidence: budget.investorConfidence,
-      imfBailoutActive: budget.imfSovereignBailoutActive,
-      sovereignRiskAnchor: budget.sovereignRiskAnchor,
-    });
+    const terms = sovereignDebtTerms(
+      newPrincipal,
+      {
+        gdp: budget.gdp ?? 0,
+        gdpSmoothed: budget.gdpSmoothed,
+        investorConfidence: budget.investorConfidence,
+        imfBailoutActive: budget.imfSovereignBailoutActive,
+        sovereignRiskAnchor: budget.sovereignRiskAnchor,
+        sovereignCrisisState: budget.sovereignCrisisState,
+        crisisChoice: budget.crisisChoice,
+        lastDefaultTurn: budget.lastDefaultTurn,
+      },
+      turn
+    );
     if (totalIssued > 0 || newPrincipal !== Math.round(storedPrincipal)) {
       await federalBudgetCollection(db).updateOne(
         { _id: budgetId },

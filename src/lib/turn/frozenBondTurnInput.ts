@@ -42,7 +42,8 @@ export async function frozenBondTurnInput<T extends Document>(
   name: string,
   turn: number,
   load: (db: Db) => Promise<T[]>,
-  worldId?: string
+  worldId?: string,
+  onLoaded?: (values: T[]) => void
 ): Promise<T[]> {
   const rootDb = unboundDb(db);
   const phase = `bond-input-${name}`;
@@ -52,31 +53,52 @@ export async function frozenBondTurnInput<T extends Document>(
   if (!previous.applied) {
     const readStartedAt = performance.now();
     const values = await load(rootDb);
+    onLoaded?.(values);
     recordPhaseSubstep(`load.frozenInput.${name}.read`, performance.now() - readStartedAt);
     const encodeStartedAt = performance.now();
     const offsets = Array.from({ length: Math.ceil(values.length / CHUNK_SIZE) }, (_, index) => ({
       index,
       start: index * CHUNK_SIZE,
     }));
-    const chunks: Array<Document & { _id: string }> = [];
-    await runInLanes(offsets, 4, async ({ start, index }) => {
-      const raw = BSON.serialize({ values: values.slice(start, start + CHUNK_SIZE) });
-      const compressed = await compress(raw, { level: 1 });
-      if (compressed.length > CHUNK_ENCODED_BYTES)
-        throw new Error("Frozen bond servicing chunk exceeds the storage limit");
-      // A receipt must refer to one snapshot even when competing writers load different books.
-      const hash = createHash("sha256").update(raw).digest("hex");
-      chunks[index] = {
-        _id: `bond-input:${world}:${name}:${turn}:${start}:${hash}`,
-        kind: "frozen-bond-turn-input",
-        currency: "MULTI",
-        legs: [],
-        projections: [],
-        compressedValues: new Binary(compressed),
-        turn,
-        worldId: world,
+    const groups: Array<Array<Document & { _id: string }>> = [];
+    const encode = async (rows: T[], start: number): Promise<Array<Document & { _id: string }>> => {
+      const splitChunk = async () => {
+        if (rows.length === 1)
+          throw new Error("Frozen bond servicing chunk exceeds the storage limit");
+        const split = Math.floor(rows.length / 2);
+        return [
+          ...(await encode(rows.slice(0, split), start)),
+          ...(await encode(rows.slice(split), start + split)),
+        ];
       };
+      let raw: Uint8Array;
+      try {
+        raw = BSON.serialize({ values: rows });
+      } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+        return splitChunk();
+      }
+      if (raw.length >= 17 * 1024 * 1024) return splitChunk();
+      const compressed = await compress(raw, { level: 1 });
+      if (compressed.length > CHUNK_ENCODED_BYTES) return splitChunk();
+      const hash = createHash("sha256").update(raw).digest("hex");
+      return [
+        {
+          _id: `bond-input:${world}:${name}:${turn}:${start}:${hash}`,
+          kind: "frozen-bond-turn-input",
+          currency: "MULTI",
+          legs: [],
+          projections: [],
+          compressedValues: new Binary(compressed),
+          turn,
+          worldId: world,
+        },
+      ];
+    };
+    await runInLanes(offsets, 4, async ({ start, index }) => {
+      groups[index] = await encode(values.slice(start, start + CHUNK_SIZE), start);
     });
+    const chunks = groups.flat();
     recordPhaseSubstep(`load.frozenInput.${name}.encode`, performance.now() - encodeStartedAt);
     if (chunks.length)
       await bankMoneyMovesCollection<Document & { _id: string }>(rootDb).bulkWrite(

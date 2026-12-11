@@ -4,8 +4,9 @@ import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { RetentionMode } from "./policy";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
-vi.mock("@/lib/r2", () => ({ isR2Enabled: vi.fn(() => true) }));
-vi.mock("./archive", () => ({
+vi.mock("@/lib/r2", () => ({ isR2ArchiveEnabled: vi.fn(() => true) }));
+vi.mock("./archive", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./archive")>()),
   archiveDocs: vi.fn(
     async (params: { onArchivedBatch?: (rows: Record<string, unknown>[]) => Promise<void> }) => {
       await params.onArchivedBatch?.([{ _id: "archived", turn: 1 }]);
@@ -15,7 +16,7 @@ vi.mock("./archive", () => ({
 }));
 
 import { getDb } from "@/lib/mongodb";
-import { isR2Enabled } from "@/lib/r2";
+import { isR2ArchiveEnabled } from "@/lib/r2";
 import { archiveDocs } from "./archive";
 import { runRetention } from "./retention";
 
@@ -29,7 +30,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   db = createMockDb();
   (getDb as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(db);
-  (isR2Enabled as unknown as ReturnType<typeof vi.fn>).mockReturnValue(true);
+  (isR2ArchiveEnabled as unknown as ReturnType<typeof vi.fn>).mockReturnValue(true);
   withCurrentTurn(1009);
 });
 
@@ -135,16 +136,16 @@ describe("runRetention — fast-mode cadence", () => {
   });
 });
 
-describe("runRetention — archive-only never deletes", () => {
-  it("archives actionLogs but issues no deleteMany", async () => {
-    const col = db.collection("actionLogs");
-    col.countDocuments = vi.fn().mockResolvedValue(50);
-
-    await runRetention({ dryRun: false, collections: ["actionLogs"] });
-
-    expect(archiveDocs).toHaveBeenCalledTimes(1);
-    expect(col.deleteMany).not.toHaveBeenCalled();
-  });
+it("can suspend action log pruning without affecting other retention policies", async () => {
+  vi.stubEnv("ACTION_LOG_RETENTION_ENABLED", "0");
+  try {
+    const summary = await runRetention({ dryRun: false, collections: ["actionLogs"] });
+    expect(summary.results[0].skipped).toBe("action-log-prune-disabled");
+    expect(archiveDocs).not.toHaveBeenCalled();
+    expect(db.collection("actionLogs").deleteMany).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });
 
 describe("research telemetry retention", () => {
@@ -159,5 +160,62 @@ describe("research telemetry retention", () => {
     col.countDocuments = vi.fn().mockResolvedValue(3);
     const summary = await runRetention({ dryRun: true, collections: ["securityTelemetry"] });
     expect(summary.results[0]).toMatchObject({ cutoff: 1009 - 504, wouldDelete: 3 });
+  });
+});
+
+describe("bounded execution safeguards", () => {
+  it("skips destructive work while a turn is processing", async () => {
+    db.collection("gameState").findOne = vi.fn().mockResolvedValue({
+      currentTurn: 3000,
+      isProcessing: true,
+    });
+    const result = await runRetention({ dryRun: false, collections: ["analyticsRecords"] });
+    expect(result.results[0]).toMatchObject({ skipped: "turn-processing", cutoff: 840 });
+    expect(db.collection("analyticsRecords").countDocuments).not.toHaveBeenCalled();
+    expect(archiveDocs).not.toHaveBeenCalled();
+  });
+
+  it("requires R2 before deleting an eligible batch", async () => {
+    withCurrentTurn(3000);
+    vi.mocked(isR2ArchiveEnabled).mockReturnValue(false);
+    const col = db.collection("analyticsRecords");
+    col.countDocuments = vi.fn().mockResolvedValue(1);
+    const result = await runRetention({ dryRun: false, collections: ["analyticsRecords"] });
+    expect(result.results[0]).toMatchObject({
+      wouldDelete: 1,
+      error: expect.stringContaining("R2"),
+    });
+    expect(archiveDocs).not.toHaveBeenCalled();
+    expect(col.deleteMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("primary snapshot retention", () => {
+  it.each([
+    [undefined, 90],
+    ["30", 30],
+    ["0", 90],
+  ])("applies the recordedAt cutoff for the configured window %s", async (config, days) => {
+    vi.stubEnv("PRIMARY_SNAPSHOT_RETENTION_DAYS", config);
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-10T00:00:00Z"));
+    try {
+      const col = db.collection("primarySnapshots");
+      col.countDocuments = vi.fn().mockResolvedValue(1);
+      const cutoff = new Date(Date.now() - days * 86_400_000);
+      const result = await runRetention({ collections: ["primarySnapshots"] });
+      expect(result.results[0]).toMatchObject({
+        cutoff: cutoff.getTime(),
+        cutoffUnit: "epoch-ms",
+        wouldDelete: 1,
+      });
+      expect(col.countDocuments).toHaveBeenCalledWith(
+        { recordedAt: { $lt: cutoff } },
+        expect.objectContaining({ limit: expect.any(Number) })
+      );
+    } finally {
+      vi.unstubAllEnvs();
+      vi.useRealTimers();
+    }
   });
 });

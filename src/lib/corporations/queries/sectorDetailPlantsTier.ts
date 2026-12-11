@@ -1,13 +1,10 @@
 /** The plants-tier panels of the sector detail view. */
-import type {
-  Corporation,
-  CorporateSector,
-  GameConfig,
-  State,
-  CommodityPrice,
-  Character,
-  GameState,
-} from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { CommodityPrice } from "@/lib/db/types/commodityPrice";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { State } from "@/lib/db/types/state";
 import type { CountryId } from "@/lib/constants/countries";
 import {
   type StateMetricValues,
@@ -23,6 +20,12 @@ import {
 } from "@/lib/corporations/queries/sectorDetailOwnSupply";
 import type { SourcingNetworkDoc } from "@/lib/logistics/sourcingLedger";
 import {
+  buildFundedFreightState,
+  buildSourcingFreightState,
+  type SectorFreightState,
+} from "@/lib/logistics/rules/stateFreightView";
+import { withFundedNationalBalances } from "@/lib/market/producerMarket/loadFundedCountryBooks";
+import {
   demandAdjustedSharePercent,
   shareCoverages,
 } from "@/lib/corporations/rules/dominanceDemandCoverage";
@@ -32,10 +35,19 @@ import {
 } from "@/lib/corporations/marketShare";
 import { isStrategyBuildSite } from "@/lib/corporations/sectorLocation";
 import { buildMarketContext } from "@/lib/market/marketContext";
-import { supportsCostPlusPricing, validCostPlusBasis } from "@/lib/market/costPlusPricing/rules";
+import {
+  hasFundedCostPlusReceipt,
+  supportsCostPlusPricing,
+  validCostPlusBasis,
+} from "@/lib/market/costPlusPricing/rules";
+import { isStorable } from "@/lib/market/inventory";
 import { resolveCountryPrimeRate } from "@/lib/corporations/sectorGrowthCost";
 import { NEUTRAL_STAT } from "@/lib/stats/statsConstants";
-import { getSectorTechEffects, getStrategyAvailability } from "@/lib/constants/techTree";
+import { getSectorTechEffects } from "@/lib/techTree/rules/selectors";
+import {
+  getStrategyAvailability,
+  type StrategyAvailabilityWorld,
+} from "@/lib/constants/techTree/strategyAvailability";
 import { upkeptDominanceShield } from "@/lib/corporations/strengthUpkeep";
 import { loadReachableBooks, bookFor } from "@/lib/trade/queries/loadReachableBooks";
 import { sectorDemandGapUnits } from "@/lib/market/sectorDemandGap";
@@ -80,11 +92,8 @@ import { loadInvestmentBondReference } from "@/lib/corporations/investment/bondR
 import type { Db, Document, WithId } from "mongodb";
 import type { CommodityPriceAttribution } from "@/lib/market/priceAttribution";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import type {
-  LegacyTechContext,
-  StrategyAvailabilityWorld,
-  TechCorpView,
-} from "@/lib/constants/techTree";
+import type { LegacyTechContext } from "@/lib/techTree/rules/legacyTech";
+import type { TechCorpView } from "@/lib/constants/techTree/selectorsTables";
 import type { EffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
 import type { StateMetricMarginContribution } from "@/lib/corporations/stateMetricMarginTypes";
 import type { OwnershipMarginTerms } from "@/lib/nationalization/ownershipMarginTerms";
@@ -432,23 +441,28 @@ export async function buildSectorDetailPlantsTier({
   const marketMode = await getMarketSystemMode();
   const plantsEnabled = marketAtLeast(marketMode, "plants");
   let plants: Awaited<ReturnType<typeof buildSectorPlantsSection>> | null = null;
-  let freightState: { observedLoad: number; capacity: number; turn: number | null } | undefined;
+  let freightState: SectorFreightState | undefined;
   const ownSupplyByCommodity = new Map<string, OwnSupplyRow>();
   if (plantsEnabled && !shouldRedact && !publicFinancialFog) {
-    const [latestSourcingNetwork] = await sourcingNetworkLoadCollection<SourcingNetworkDoc>(db)
-      .find({})
-      .sort({ turn: -1 })
-      .limit(1)
-      .toArray();
+    const isFundedWorld =
+      typeof governorConfig?.producerMarketLiveFromTurn === "number" &&
+      currentTurn >= governorConfig.producerMarketLiveFromTurn;
+    const latestSourcingNetwork = isFundedWorld
+      ? undefined
+      : (
+          await sourcingNetworkLoadCollection<SourcingNetworkDoc>(db)
+            .find({})
+            .sort({ turn: -1 })
+            .limit(1)
+            .toArray()
+        )[0];
     if (isCeo) {
       await explainOwnSupplyReach({
         db,
         corporation,
         sector,
         siblings: allCorpSectors,
-        funded:
-          typeof governorConfig?.producerMarketLiveFromTurn === "number" &&
-          currentTurn >= governorConfig.producerMarketLiveFromTurn,
+        funded: isFundedWorld,
         shortInputs: demandsWithShortage
           .filter((d) => typeof d.inputAvailability === "number" && d.inputAvailability < 0.999)
           .map((d) => d.commodity),
@@ -459,14 +473,47 @@ export async function buildSectorDetailPlantsTier({
         out: ownSupplyByCommodity,
       });
     }
-    const observedFreight = latestSourcingNetwork?.freightTeuByState[sector.stateId];
     const freightPrice = commodityPrices.find((price) => price.commodity === "freight");
-    freightState = {
-      observedLoad:
-        Math.max(0, observedFreight?.bulk ?? 0) + Math.max(0, observedFreight?.special ?? 0),
-      capacity: Math.max(0, freightPrice?.stateSupply?.[sector.stateId] ?? 0),
-      turn: latestSourcingNetwork?.turn ?? null,
-    };
+    if (isFundedWorld) {
+      const fundedFreight = freightPrice
+        ? (await withFundedNationalBalances(db, [freightPrice], gameState?.worldEpochId))[0]
+        : null;
+      const countryBook = fundedFreight?.fundedCountryBooks?.[sectorCountryId];
+      const countryStateIds = allStates
+        .filter((s) => s.countryId === sectorCountryId)
+        .map((s) => s._id);
+      const fallbackCountrySupply = countryStateIds.reduce(
+        (sum, id) => sum + Math.max(0, freightPrice?.stateSupply?.[id] ?? 0),
+        0
+      );
+      const fallbackCountryDemand = countryStateIds.reduce(
+        (sum, id) => sum + Math.max(0, freightPrice?.stateDemand?.[id] ?? 0),
+        0
+      );
+      freightState = buildFundedFreightState({
+        stateSupplyDaily: freightPrice?.stateSupply?.[sector.stateId],
+        stateDemandDaily: freightPrice?.stateDemand?.[sector.stateId],
+        countryId: sectorCountryId,
+        nationalSource: countryBook ? "funded_book" : "modelled",
+        countrySupplyDaily:
+          countryBook?.supply ??
+          fundedFreight?.nationalSupply?.[sectorCountryId] ??
+          fallbackCountrySupply,
+        countryDemandDaily:
+          countryBook?.demand ??
+          fundedFreight?.nationalDemand?.[sectorCountryId] ??
+          fallbackCountryDemand,
+        turn: freightPrice?.turn ?? currentTurn,
+      });
+    } else {
+      const observedFreight = latestSourcingNetwork?.freightTeuByState[sector.stateId];
+      freightState = buildSourcingFreightState({
+        observedBulk: observedFreight?.bulk,
+        observedSpecial: observedFreight?.special,
+        stateSupplyDaily: freightPrice?.stateSupply?.[sector.stateId],
+        turn: latestSourcingNetwork?.turn ?? null,
+      });
+    }
     const nationalMarketShare =
       buildNationalDominanceShareBySectorId({
         sectors: allSectorsRaw,
@@ -487,11 +534,13 @@ export async function buildSectorDetailPlantsTier({
     });
     if (
       pricing &&
-      governorConfig?.explicitPlantCostsEnabled === true &&
+      (governorConfig?.explicitPlantCostsEnabled === true || isFundedWorld) &&
       supportsCostPlusPricing(sector.sectorType)
     ) {
       pricing.costPlusEnabled = true;
-      pricing.costPlusReady = validCostPlusBasis(sector.costPlusCostBasis);
+      pricing.costPlusReady =
+        validCostPlusBasis(sector.costPlusCostBasis) ||
+        hasFundedCostPlusReceipt(sector.producerSettlement);
       pricing.pricingMode = sector.pricingMode === "costPlus" ? "costPlus" : "market";
     }
     const primeRate = await resolveCountryPrimeRate(db, sectorCountryId);
@@ -962,6 +1011,9 @@ export async function buildSectorDetailPlantsTier({
       depositBound:
         sectorType === "extraction" &&
         Object.values(thisSectorMultipliers).some((m) => typeof m === "number" && m < 0.999),
+      hasStorableOutput: Object.entries(effectiveSupply).some(
+        ([commodity, rate]) => (rate ?? 0) > 0 && isStorable(commodity as CommodityType)
+      ),
     });
     plants.buildQuote.runningBillsAnchor = runFlows.bills;
     plants.buildQuote.runRevenueAnchor = runFlows.revenue;

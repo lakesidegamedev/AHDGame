@@ -33,7 +33,7 @@ import {
 } from "@/lib/market/producerMarket/fundedSectorRules";
 import { fundedSectorValuation } from "./fundedSectorValuation";
 import { prepareInternalSupplySectorResults } from "./internalSupplySectorPass";
-import { DEMAND_PROBE_MARGIN, DEMAND_THROTTLE_FLOOR } from "./demandThrottle";
+import { DEMAND_PROBE_MARGIN, DEMAND_THROTTLE_FLOOR } from "./rules/demandThrottle";
 
 /**
  * Plants tier (P2, buildable sectors): capacity is authoritative and revenue is
@@ -156,6 +156,41 @@ function run(mode: "capital" | "plants", sector: CorporateSector, currentTurn = 
 }
 
 describe("funded receipt sector accounting", () => {
+  it.each([false, true])(
+    "books the sovereign default loss with explicit plant costs %s",
+    (explicitPlantCosts) => {
+      const corp = { ...makeCorp(), headquartersState: STATE_ID, type: "manufacturing" as const };
+      const sector = makeSector({ plantsStartTurn: 900, capitalStock: 1000 });
+      const receipt = { turn: 1000, revenue: 1000, profit: 250, producedUnits: 10, soldUnits: 10 };
+      const env = makeEnv("plants", receipt.turn);
+      env.isFunded = true;
+      env.lookups.fundedValuationStage = 1;
+      env.lookups.revenueEffects = { enabled: true, monopolyCharge: false, dominanceCost: false };
+      env.market.explicitPlantCostsEnabled = explicitPlantCosts;
+      env.lookups.sovereignDefaultMarginByCorpId.set(corp._id.toHexString(), -18);
+
+      const result = processFundedSector(env, corp, sector, 1, "USD", 1, receipt);
+      const effects = result.fundedRevenueEffects ?? [];
+
+      expect(effects).toContainEqual({
+        key: "sovereignDefault",
+        label: "Sovereign default",
+        pp: -18,
+        amount: -180,
+      });
+      expect(result.hourlyRevenue).toBe(
+        receipt.revenue + effects.reduce((total, effect) => total + effect.amount, 0)
+      );
+      expect(result.fundedSalesRevenue).toBe(receipt.revenue);
+      expect(sectorUpdateOf(env).plantsPnl).toMatchObject({
+        revenue: result.hourlyRevenue * TURNS_PER_DAY,
+        revenueEffects: expect.arrayContaining([
+          expect.objectContaining({ key: "sovereignDefault", amount: -180 * TURNS_PER_DAY }),
+        ]),
+      });
+    }
+  );
+
   it.each([
     { fundedTariffs: true, capacity: "whole plants" },
     { fundedTariffs: false, capacity: "continuous plants" },

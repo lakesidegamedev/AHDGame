@@ -13,7 +13,7 @@ import { foreignRegionalRevenueFields } from "@/lib/budget/rules/regionalRevenue
  */
 
 import type { AnyBulkWriteOperation, Db } from "mongodb";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import type { RegionalBudget } from "@/lib/db/types/regionalBudget";
 import type { StatePolicy } from "@/lib/db/types/statePolicy";
 import { appropriationsStartTurn } from "@/lib/appropriations/config";

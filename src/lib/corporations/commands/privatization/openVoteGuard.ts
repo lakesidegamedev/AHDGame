@@ -1,5 +1,6 @@
 import type { Db, ObjectId } from "mongodb";
-import type { Corporation, CorporationPrivatizationVote } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
+import type { CorporationPrivatizationVote } from "@/lib/db/types/corporationPrivatizationVote";
 import { corporationPrivatizationVotesCollection } from "@/lib/db/repositories/corporationPrivatizationVotes";
 
 /**

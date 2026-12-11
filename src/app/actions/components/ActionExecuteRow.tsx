@@ -12,7 +12,8 @@ import {
   simulateActionBatch,
   type ActionStateEconomics,
 } from "@/lib/actions";
-import type { ActionType, Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { ActionType } from "@/lib/db/types/gameState";
 
 type BatchCount = 5 | 10;
 

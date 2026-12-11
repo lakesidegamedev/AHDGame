@@ -14,7 +14,7 @@ import { ObjectId } from "mongodb";
 import { stubMarketizationDb } from "@/lib/test-utils/stubMarketizationDb";
 import { isPrivateEnterpriseBlocked } from "@/lib/economy/queries/privateEnterpriseGate";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 
 describe("secondary sector market - command economy", () => {
   beforeEach(() => vi.clearAllMocks());

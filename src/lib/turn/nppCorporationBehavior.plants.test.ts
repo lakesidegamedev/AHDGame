@@ -10,7 +10,7 @@
 import { describe, it, expect } from "vitest";
 import { ObjectId } from "mongodb";
 import { NPP_FOUNDING_UNMET_SHARE } from "./npp/rules/marketSaturation";
-import { MAX_BUILD_UNITS_PER_ORDER } from "@/lib/constants/capacityEconomy";
+import { NPP_MAX_BUILD_UNITS_PER_ORDER } from "./npp/nppCorporationTuning";
 import { candidate, candidatesByCountry, demandSignals } from "./npp/__fixtures__/marketCandidates";
 import type { MarketCandidate } from "./npp/marketCandidates";
 import {
@@ -18,7 +18,7 @@ import {
   type CommodityPriceRatioFn,
   type NppPlantsContext,
 } from "./nppCorporationBehavior";
-import { ceoArchetypeModifiers } from "./ceoArchetype";
+import { ceoArchetypeModifiers } from "../npp/ceoArchetype";
 import type { Corporation, CorporateSector } from "@/lib/db/types";
 import {
   CAPACITY_ANCHOR_YEAR,
@@ -118,7 +118,7 @@ function decide(
  */
 const EXPECTED_UNITS = Math.max(
   foundingStarterUnits("manufacturing"),
-  Math.floor(Math.min(ROOM_UNITS * NPP_FOUNDING_UNMET_SHARE, MAX_BUILD_UNITS_PER_ORDER))
+  Math.floor(Math.min(ROOM_UNITS * NPP_FOUNDING_UNMET_SHARE, NPP_MAX_BUILD_UNITS_PER_ORDER))
 );
 const EXPECTED_FEE = sectorEntryFeeAnchor("2019-default");
 const EXPECTED_BUILD = computeBuildCost({

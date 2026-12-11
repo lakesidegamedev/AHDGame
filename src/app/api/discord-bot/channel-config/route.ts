@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { requireBotToken } from "@/lib/api/requireBotToken";
-import type { GameConfig } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 
 // GET /api/discord-bot/channel-config — Returns the Discord channel IDs for news and suggestions webhooks.

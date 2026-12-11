@@ -70,8 +70,8 @@ it("collects a caucus once across overlapping phase retries and uses the process
 it("rolls back an unacknowledged member debit before trying the caucus again", async () => {
   const f = setup(),
     characters = f.memory.collection("characters"),
-    update = characters.updateOne.bind(characters);
-  vi.spyOn(characters, "updateOne").mockImplementationOnce(async (...args) => {
+    update = characters.bulkWrite.bind(characters);
+  vi.spyOn(characters, "bulkWrite").mockImplementationOnce(async (...args) => {
     await update(...args);
     throw new Error("lost member debit acknowledgement");
   });

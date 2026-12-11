@@ -33,6 +33,10 @@ import {
 import { releaseCarriedLines } from "@/lib/market/rules/publicCarryRelease";
 import { flooredPlantShare } from "@/lib/market/producerMarket/demandFloorRules";
 import {
+  groupAdvisoryBuyerFunding,
+  mergeCountryFundingRows,
+} from "@/lib/market/producerMarket/groupAdvisoryBuyerRules";
+import {
   investmentBuyerFunding,
   type BuildingSector,
 } from "@/lib/market/producerMarket/capitalSpendRules";
@@ -82,7 +86,7 @@ import { createSectorPayrollRates } from "./sectorLabour";
 export { applyOversupplyCut } from "./producerOversupplyCut";
 import { gdpToAnchor } from "@/lib/currency/gdpAnchorRate";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
-import { isPlannedEconomy } from "@/lib/constants/commandEconomy";
+import { isPlannedEconomy } from "@/lib/economy/rules/commandEconomy";
 import {
   createProducerPhysicalScratch,
   prepareProducerPhysicalSector,
@@ -205,6 +209,8 @@ export async function buildProducerTurnDemand(
     freightGapsByCountry?: ReadonlyMap<string, number>;
     /** Last turn's buyer pressure per lane (`commodity|book`: requested / delivered). */
     lastBookPressure?: Readonly<Record<string, number>>;
+    /** Authoritative pre-move household wallet cash by wallet id (anchor, live turns only). */
+    liveHouseholdWalletCashByWallet?: ReadonlyMap<string, number>;
     /** M4 demand-scale ramp prior state, prior books, and live household wallet balances. */
     demandScaleRampContext?: DemandScaleRampTurnContext;
   }
@@ -325,7 +331,7 @@ export async function buildProducerTurnDemand(
   >();
   const wageBillByWallet = new Map<string, number>();
   const activePlantVaByState = new Map<string, number>();
-  const extractionCeilingBySector = new Map<string, number>();
+  const extractionCeilingBySector = new Map<string, { utilization: number; weight: number }>();
   const activeConsumerOutputByState = new Map<string, number>();
   const spendingPowerPlants = new Map<string, SpendingPowerPlant[]>();
   const planCountry = new Map<string, string>();
@@ -387,7 +393,10 @@ export async function buildProducerTurnDemand(
         });
         const plan = prepared.plan;
         if (extractionCeilingFactor !== undefined)
-          extractionCeilingBySector.set(sectorId, extractionCeilingFactor);
+          extractionCeilingBySector.set(sectorId, {
+            utilization: extractionCeilingFactor,
+            weight: activeValueAddedAnchor,
+          });
         const freightGap = input.freightGapsByCountry?.get(sectorCountry);
         if (
           freightGap &&
@@ -584,9 +593,12 @@ export async function buildProducerTurnDemand(
   // A new run opens household wallets with a few turns of wages.
   let householdSeed = 0;
   const householdOpening = new Map<string, number>();
+  const liveWallets = input.liveHouseholdWalletCashByWallet;
   for (const w of householdWallets.values()) {
     const carried = carry?.accounts[w.accountId];
+    const liveCash = carried == null ? liveWallets?.get(w.accountId) : undefined;
     if (carried != null) householdOpening.set(w.accountId, carried);
+    else if (liveCash != null) householdOpening.set(w.accountId, liveCash);
     else {
       const seed = HOUSEHOLD_OPENING_TURNS * (wageBillByWallet.get(w.accountId) ?? 0);
       householdOpening.set(w.accountId, seed);
@@ -897,10 +909,9 @@ export async function buildProducerTurnDemand(
   const budgetCountries = new Set(lookups.federalBudgets.map((b) => String(b.countryId)));
   // Construction work on outstanding build orders, bought from producers. The
   // builds were paid when placed; this gives that cash its destination.
-  const investmentFunding = investmentBuyerFunding(
-    buildingSectors,
-    input.turn,
-    extractionRebalance.capitalGoodsBasket
+  const investmentFunding = mergeCountryFundingRows(
+    investmentBuyerFunding(buildingSectors, input.turn, extractionRebalance.capitalGoodsBasket),
+    groupAdvisoryBuyerFunding(lookups.corporations, input.turn)
   )
     // A construction buyer settles in its country's budget currency.
     .filter((f) => budgetCountries.has(f.countryId))
@@ -1164,6 +1175,8 @@ export async function buildProducerTurnDemand(
     for (const o of backgroundOrders) o.eligibleOfferIds = eligible.get(o.id) ?? [];
   }
   let eligibleOffersByOrder: Record<string, readonly string[]> | undefined;
+  const tariffsOn = routes && (env.tariffStage ?? 0) >= 1 && (env.fundedBookStage ?? 0) >= 1;
+  const wideBuyerCountries = new Set<string>();
   if (routes) {
     const open = (c: string, from: string, to: string) =>
       routes.affinityFor(c as CommodityType, from as never, to as never) > 0;
@@ -1208,24 +1221,25 @@ export async function buildProducerTurnDemand(
       restrict(o, listFor(o.commodity, corpCountry.get(o.accountId) ?? ""));
     // Wider-economy buyers exclude background offers from their route lists.
     const backgroundOfferIds = new Set(backgroundOffers.map((o) => o.id));
-    const plantOffersByList = new WeakMap<readonly string[], readonly string[]>();
-    for (const o of wideEconomyOrders) {
-      if (o.book !== "world") continue;
-      const list = listFor(o.commodity, o.countryId ?? "");
-      if (!list) continue;
-      let plantOffers = plantOffersByList.get(list);
-      if (!plantOffers) {
-        plantOffers = list.filter((id) => !backgroundOfferIds.has(id));
-        plantOffersByList.set(list, plantOffers);
-      }
-      restrict(o, plantOffers);
+    const plantOffersByRoute = new Map<string, readonly string[] | undefined>();
+    for (const order of wideEconomyOrders) {
+      const country = order.countryId ?? "";
+      if (tariffsOn && country) wideBuyerCountries.add(country);
+      if (order.book !== "world") continue;
+      const key = `${order.commodity}|${country}`;
+      if (!plantOffersByRoute.has(key))
+        plantOffersByRoute.set(
+          key,
+          listFor(order.commodity, country)?.filter((id) => !backgroundOfferIds.has(id))
+        );
+      restrict(order, plantOffersByRoute.get(key));
     }
   }
 
   // Import tariffs (producerTariffStage): one rate per open route that can
   // carry a sale this turn. Needs the funded book's country tags.
   let importTariffs: ImportTariffTable | undefined;
-  if (routes && (env.tariffStage ?? 0) >= 1 && (env.fundedBookStage ?? 0) >= 1) {
+  if (tariffsOn && routes) {
     const sellerCountriesByCommodity = new Map<string, Set<string>>();
     for (const o of worldRouteOffers) {
       const set = sellerCountriesByCommodity.get(o.commodity) ?? new Set<string>();
@@ -1240,7 +1254,7 @@ export async function buildProducerTurnDemand(
         ...funding.map((f) => f.countryId),
         ...stateTransportFunding.map((s) => s.countryId),
         ...investmentFunding.map((f) => f.countryId),
-        ...wideEconomyOrders.flatMap((o) => (o.countryId ? [o.countryId] : [])),
+        ...wideBuyerCountries,
         ...backgroundOffers.flatMap((o) => (o.countryId ? [o.countryId] : [])),
         ...backgroundOrders.flatMap((o) => (o.countryId ? [o.countryId] : [])),
       ]),

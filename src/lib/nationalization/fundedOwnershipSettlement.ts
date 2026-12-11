@@ -4,7 +4,9 @@
  */
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { Character, Corporation, IndexFund } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Corporation } from "@/lib/db/types/corporation";
+import type { IndexFund } from "@/lib/db/types/indexFund";
 import type { ImperialCharacter } from "@/lib/db/types/imperialCharacter";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { CountryId } from "@/lib/constants/countries";

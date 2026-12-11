@@ -20,7 +20,7 @@ import {
   type CommodityPriceRatioFn,
   type NppPlantsContext,
 } from "./nppCorporationBehavior";
-import { ceoArchetypeModifiers } from "./ceoArchetype";
+import { ceoArchetypeModifiers } from "../npp/ceoArchetype";
 import type { Corporation, CorporateSector } from "@/lib/db/types";
 import { candidate, candidatesByCountry } from "./npp/__fixtures__/marketCandidates";
 import type { MarketCandidate } from "./npp/marketCandidates";

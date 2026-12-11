@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import {
   identifyOppositionParty,
   computeOppositionVoteForce,

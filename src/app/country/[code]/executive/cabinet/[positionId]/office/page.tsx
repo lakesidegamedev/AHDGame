@@ -21,6 +21,7 @@ import { TierSettingPanel } from "./components/TierSettingPanel";
 import { ActingLockProvider } from "./components/ActingLock";
 import { ActingOfficeNotice } from "./components/ActingOfficeNotice";
 import { RegionalTargetPanel } from "./components/RegionalTargetPanel";
+import { DirectivesPanel } from "./components/DirectivesPanel";
 import { AdvocacyTogglePanel } from "./components/AdvocacyTogglePanel";
 import { MinisterialOrderPanel } from "./components/MinisterialOrderPanel";
 import { EmergencyMechanicPanel } from "./components/EmergencyMechanicPanel";
@@ -41,9 +42,9 @@ import {
   getCabinetPositions,
   getCabinetPositionGroup,
 } from "@/lib/constants/cabinetMechanics";
-import { resolveEstatePortfolio } from "@/lib/constants/cabinetEstates";
+import { resolveEstatePortfolio } from "@/lib/cabinet/rules/estates";
 import { resolveEnergyPosition } from "@/lib/constants/cabinetEnergy";
-import { resolveInfraPosition } from "@/lib/constants/cabinetInfra";
+import { resolveInfraPosition } from "@/lib/cabinet/rules/infra";
 import { resolveFinancePosition } from "@/lib/constants/cabinetMonetary";
 import { getCabinetIdentity } from "@/lib/constants/cabinetIdentity";
 import { TRADE_MINISTER_POSITION_BY_COUNTRY } from "@/lib/constants/internationalOrganizations";
@@ -423,6 +424,13 @@ export default function CabinetOfficePage() {
               )}
               {activeTab === "overview" && (
                 <>
+                  <DirectivesPanel
+                    countryCode={countryCode}
+                    positionId={positionId}
+                    mechanics={mechanics}
+                    regions={regions}
+                    settingsRevision={JSON.stringify(data.currentSettings)}
+                  />
                   {mechanics.tierSetting && (
                     <TierSettingPanel
                       config={mechanics.tierSetting}

@@ -10,7 +10,7 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { errorResponse } from "@/lib/api/errors";
 import { z } from "zod";
 import { MAX_REGION_ID_LENGTH } from "@/lib/constants/states";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { performRelocation } from "@/lib/character/performRelocation";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";

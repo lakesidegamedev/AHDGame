@@ -1,3 +1,4 @@
+import { markTrustedPlainRows, MAX_INLINE_RECEIPT_ROWS } from "./receiptPlainRows";
 import { compareElectricity } from "@/lib/electricityNetwork/comparison";
 import type { ElectricityReport } from "@/lib/electricityNetwork/rules/report";
 import type { ElectricityNetwork } from "@/lib/electricityNetwork/rules/types";
@@ -971,14 +972,33 @@ export async function settleProducerTurn(
               }),
       };
     });
+    const targets = input.targets.every(
+      (target) =>
+        preparedCapacityTransitions.has(target) &&
+        target.capacity.buildQueue.length <= MAX_INLINE_RECEIPT_ROWS
+    )
+      ? markTrustedPlainRows(input.targets)
+      : input.targets;
     const capacityByProducer = new Map(capacities.map((row) => [row.producerId, row.closing]));
-    const production: EconomyInput = {
-      ...input.production,
-      producers: input.production.producers.map((plan) => ({
-        ...plan,
-        capacityUnits: capacityByProducer.get(plan.id)?.capacityUnits ?? NaN,
-      })),
-    };
+    if (
+      capacities.every(({ closing }) => closing.state.buildQueue.length <= MAX_INLINE_RECEIPT_ROWS)
+    )
+      markTrustedPlainRows(capacities);
+    const producers = input.production.producers.map((plan) => ({
+      ...plan,
+      capacityUnits: capacityByProducer.get(plan.id)?.capacityUnits ?? NaN,
+    }));
+    if (
+      producers.every(
+        (plan) =>
+          plan.inputs.length <= MAX_INLINE_RECEIPT_ROWS &&
+          plan.outputs.length <= MAX_INLINE_RECEIPT_ROWS &&
+          plan.inputStock.length <= MAX_INLINE_RECEIPT_ROWS &&
+          plan.outputStock.length <= MAX_INLINE_RECEIPT_ROWS
+      )
+    )
+      markTrustedPlainRows(producers);
+    const production: EconomyInput = { ...input.production, producers };
     clock.lap("capacityMs");
     const electricityPassLimit = production.maximumPlanningPasses;
     // Freeze one market run. Runs again at most once, below, with the
@@ -1001,7 +1021,7 @@ export async function settleProducerTurn(
         worldEpoch: input.worldEpoch,
         request: frozenRequest,
         bindings: input.bindings,
-        targets: input.targets,
+        targets,
         capacities,
         result: (() => {
           phaseSteps.mark("producerMarket.prepare");
@@ -1074,6 +1094,7 @@ export async function settleProducerTurn(
       let stageStarted = 0;
       const encoding = encodeReceiptAsync(payload, undefined, {
         trustedPlain: true,
+        stageBatchSize: 64,
         sectorTailFields: tail,
         onCompressedBatch: async (chunks) => {
           if (activeStages++ === 0) stageStarted = performance.now();
@@ -1179,20 +1200,6 @@ export async function settleProducerTurn(
   const sectors = corporateSectorsCollection(db);
   const capacities = new Map(frozen.capacities.map((row) => [row.producerId, row.closing]));
   const { closingInventories } = verification;
-  const cash = claimedCash ?? cashWithLedger(prepared, record.digest);
-  clock.lap("settlePrepMs");
-  const settled = await settleTransition(db, cash);
-  clock.lap("settleTransitionMs");
-  if (settled.status !== "applied" && settled.status !== "replayed")
-    throw new Error(settled.error ?? "Producer cash settlement is incomplete");
-  const publishStarted = performance.now();
-  const payablesPublished = publishProducerPayables(db, {
-    worldEpoch: frozen.worldEpoch,
-    turn,
-    bindings: prepared.bindings,
-    openingPayables: prepared.request.payables ?? [],
-    closingPayables: prepared.result.payables,
-  }).then(() => addStageTiming(timings, "publishPayablesMs", performance.now() - publishStarted));
   const results = new Map(frozen.result.producers.map((p) => [p.id, p]));
   const sectorPublication = (target: ProducerSectorTarget, writeBuildQueue = true) => {
     const {
@@ -1214,19 +1221,23 @@ export async function settleProducerTurn(
         : {}),
     };
   };
-  const sectorsPublished = (async () => {
-    // Only turn-owned absolute receipt fields are published here. Replaying a
-    // completed batch changes no cash, stock quantity or user command field.
-    // Targets have distinct sector _ids, so split large cohorts into bounded
-    // concurrent bulk writes to overlap server and network time.
-    {
+  let sectorsPublished: Promise<void> | undefined;
+  let sectorsPublishStarted = 0;
+  const startSectorsPublish = () => {
+    if (sectorsPublished) return sectorsPublished;
+    sectorsPublishStarted = performance.now();
+    sectorsPublished = (async () => {
+      // Only turn-owned absolute receipt fields are published here. Replaying a
+      // completed batch changes no cash, stock quantity or user command field.
+      // Targets have distinct sector _ids, so split large cohorts into bounded
+      // concurrent bulk writes to overlap server and network time.
       const targets = frozen.targets;
-      const SECTOR_WRITE_BATCH = 500;
+      const SECTOR_WRITE_BATCH = 250;
       const batches: (typeof targets)[number][][] = [];
       for (let i = 0; i < targets.length; i += SECTOR_WRITE_BATCH)
         batches.push(targets.slice(i, i + SECTOR_WRITE_BATCH));
       let matchedCount = 0;
-      await runInLanes(batches, 12, async (batch) => {
+      await runInLanes(batches, 16, async (batch) => {
         const ops = batch.map((target) => {
           const closing = publishedCapacity(frozen, target, capacities.get(target.producerId)!);
           const liveQueue = verification.openingSectors.get(target.sectorId)?.buildQueue;
@@ -1282,12 +1293,34 @@ export async function settleProducerTurn(
       });
       if (matchedCount !== targets.length)
         throw new Error("Producer receipt publication lost its target");
-    }
-  })().then(() => addStageTiming(timings, "sectorBulkWriteMs", performance.now() - publishStarted));
+    })().then(() =>
+      addStageTiming(timings, "sectorBulkWriteMs", performance.now() - sectorsPublishStarted)
+    );
+    return sectorsPublished;
+  };
+  const cash = claimedCash ?? cashWithLedger(prepared, record.digest);
+  clock.lap("settlePrepMs");
+  const settled = await settleTransition(db, cash, {
+    onCreditsAcknowledged: () => {
+      void startSectorsPublish();
+    },
+  });
+  clock.lap("settleTransitionMs");
+  if (settled.status !== "applied" && settled.status !== "replayed")
+    throw new Error(settled.error ?? "Producer cash settlement is incomplete");
+  const publishStarted = performance.now();
+  const payablesPublished = publishProducerPayables(db, {
+    worldEpoch: frozen.worldEpoch,
+    turn,
+    bindings: prepared.bindings,
+    openingPayables: prepared.request.payables ?? [],
+    closingPayables: prepared.result.payables,
+  }).then(() => addStageTiming(timings, "publishPayablesMs", performance.now() - publishStarted));
+  const ensureSectorsPublished = startSectorsPublish();
   const idle = frozen.sectorTailFields?.idleSectorPublication;
   const published = await Promise.allSettled([
     payablesPublished,
-    sectorsPublished,
+    ensureSectorsPublished,
     idle?.sectorIds
       ? publishIdleProducerSectors(db, frozen.worldEpoch, turn, {
           ids: idle.sectorIds.split(","),

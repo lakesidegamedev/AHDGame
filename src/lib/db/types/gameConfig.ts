@@ -162,7 +162,7 @@ export interface GameConfig extends ProducerGameConfig {
    * monobank (no Taylor-rule auto-rate), and soft budget constraints (state
    * firms are exempt from insolvency dissolution). Default OFF — absent means
    * off, so existing worlds are unchanged until an operator opts in.
-   * See `@/lib/constants/commandEconomy`.
+   * See `@/lib/economy/rules/commandEconomy`.
    */
   commandEconomyEnabled?: boolean;
   /**
@@ -496,6 +496,19 @@ export interface GameConfig extends ProducerGameConfig {
   /** Per-currency M1/M2 snapshots, monetary transmission, and central-bank operations. */
   moneySupplyEnabled?: boolean;
   /**
+   * Toggleable Inflation & Hyperinflation V2 regime: adds physical commodity
+   * shortage pressure, unanchoring inflation expectations, convex M2/FX pass-throughs,
+   * and fiscal monetization feedback so sustained shortages or monetary neglect can
+   * trigger high inflation or hyperinflation. Absent/false runs legacy V1 inflation.
+   */
+  inflationRegimeV2Enabled?: boolean;
+  /**
+   * Enables adaptive two-sided consumer inflation/deflation expectations,
+   * intertemporal durable deferral/front-loading, real-rate household spending,
+   * stronger macro price-instability penalties, and emergent inflation/deflation crises.
+   */
+  consumerInflationExpectationsEnabled?: boolean;
+  /**
    * Structural market rework rollout mode (audit t806, "Nothing Wants to
    * Sell"). Graduated, each tier a superset of the previous (see
    *   off         — today's economy, unchanged (default)
@@ -567,6 +580,7 @@ export interface GameConfig extends ProducerGameConfig {
    * window of turns. See src/lib/market/countryRecession.ts. Cleared on reset.
    */
   countryRecessions?: import("@/lib/market/countryRecession").CountryRecession[];
+  historicalDefaultCatchup?: import("@/lib/sovereignDefault/rules/historicalCatchup").HistoricalDefaultCatchupPlan;
   /**
    * Turn a live world starts moving macro demand onto anchor state GDP over
    * STATE_GDP_ANCHOR_PHASE_TURNS (operator-set; worlds seeded with

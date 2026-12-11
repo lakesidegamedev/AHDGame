@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { usePathname } from "next/navigation";
+import { useLocalStorageValue } from "@/hooks/useLocalStorageValue";
 import { isLightweightLayoutPath } from "@/lib/constants/layoutPaths";
 import { logError } from "@/lib/utils/errorLog";
 import { useAuthMe } from "@/contexts/AuthDataContext";
@@ -47,13 +48,8 @@ const VALID_THEMES: Theme[] = [
 
 const EXCLUDED_PATHS = ["/", "/login", "/register", "/banned"];
 
-function getStoredTheme(): Theme {
-  if (typeof window === "undefined") return "default";
-  const stored = localStorage.getItem(STORAGE_KEY);
-  if (VALID_THEMES.includes(stored as Theme)) {
-    return stored as Theme;
-  }
-  return "default";
+function isTheme(value: unknown): value is Theme {
+  return typeof value === "string" && VALID_THEMES.some((theme) => theme === value);
 }
 
 function applyTheme(theme: Theme) {
@@ -71,57 +67,41 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { user: authUser, loading: authLoading } = useAuthMe();
-  const [theme, setThemeState] = useState<Theme>("default");
-  const [initialized, setInitialized] = useState(false);
-  const [serverThemeSynced, setServerThemeSynced] = useState(false);
-  const useStoredThemeOnly =
-    EXCLUDED_PATHS.includes(pathname ?? "") || isLightweightLayoutPath(pathname);
+  const stored = useLocalStorageValue(STORAGE_KEY);
+  const [accountTheme, setAccountTheme] = useState<Theme | null | undefined>(undefined);
+  const [chosenTheme, setChosenTheme] = useState<Theme | null>(null);
+  const excludedPath = EXCLUDED_PATHS.includes(pathname ?? "");
+  const useStoredThemeOnly = excludedPath || isLightweightLayoutPath(pathname);
 
-  // On public/lightweight pages, skip the auth lookup and use localStorage only.
-  // When the user later navigates into the game shell, sync once from the server
-  // using the shared AuthDataContext (no extra network request).
-  // Syncs theme from localStorage or the shared auth context — sets state after reading
-  // an external system (localStorage / server preference), which is the intended use of effects.
-  /* eslint-disable react-hooks/set-state-in-effect */
-  useEffect(() => {
-    if (useStoredThemeOnly) {
-      setThemeState(getStoredTheme());
-      setInitialized(true);
-      return;
-    }
+  // The account preference takes over once the shared auth bootstrap resolves.
+  if (stored !== undefined && !useStoredThemeOnly && !authLoading && accountTheme === undefined) {
+    const saved = authUser?.theme;
+    setAccountTheme(isTheme(saved) ? saved : null);
+    setChosenTheme(null);
+  }
 
-    if (serverThemeSynced) {
-      setInitialized(true);
-      return;
-    }
-
-    // Wait for the shared auth fetch to complete before reading theme
-    if (authLoading) return;
-
-    const themeVal = authUser?.theme;
-    if (themeVal && VALID_THEMES.includes(themeVal)) {
-      setThemeState(themeVal);
-      if (typeof window !== "undefined") {
-        localStorage.setItem(STORAGE_KEY, themeVal);
-      }
-    } else {
-      setThemeState(getStoredTheme());
-    }
-    setServerThemeSynced(true);
-    setInitialized(true);
-  }, [serverThemeSynced, useStoredThemeOnly, authLoading, authUser]);
-  /* eslint-enable react-hooks/set-state-in-effect */
+  const storedTheme = isTheme(stored) ? stored : "default";
+  const theme = chosenTheme ?? (useStoredThemeOnly ? storedTheme : (accountTheme ?? storedTheme));
+  const initialized = stored !== undefined && (useStoredThemeOnly || accountTheme !== undefined);
 
   useEffect(() => {
-    if (!initialized) return;
-    const effectiveTheme = EXCLUDED_PATHS.includes(pathname ?? "") ? "default" : theme;
-    applyTheme(effectiveTheme);
-  }, [pathname, theme, initialized]);
+    if (accountTheme) {
+      localStorage.setItem(STORAGE_KEY, accountTheme);
+      window.dispatchEvent(
+        new StorageEvent("storage", { key: STORAGE_KEY, newValue: accountTheme })
+      );
+    }
+  }, [accountTheme]);
+
+  useEffect(() => {
+    if (initialized) applyTheme(excludedPath ? "default" : theme);
+  }, [excludedPath, theme, initialized]);
 
   const setTheme = useCallback((next: Theme) => {
-    setThemeState(next);
+    setChosenTheme(next);
     if (typeof window !== "undefined") {
       localStorage.setItem(STORAGE_KEY, next);
+      window.dispatchEvent(new StorageEvent("storage", { key: STORAGE_KEY, newValue: next }));
       applyTheme(next);
       // Persist to user model when logged in
       fetch("/api/settings/theme", {

@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import BuildCapacityDialog from "./BuildCapacityDialog";
 import type { PlantsData } from "../types";
 import { plantSizeUnits } from "@/lib/constants/facilityQuantum";
+import { MAX_BUILD_UNITS_PER_ORDER } from "@/lib/constants/capacityEconomy";
 import type { CorporationType } from "@/lib/constants/corporations";
 
 vi.mock("@/contexts/CurrencyContext", () => ({
@@ -374,6 +375,32 @@ describe("build advice lines", () => {
     expect(screen.getByTestId("build-freight-warning").textContent).toContain("will not ship");
   });
 
+  it("does not show the legacy freight cap warning on funded worlds", () => {
+    render(
+      <BuildCapacityDialog
+        open
+        onClose={vi.fn()}
+        plants={plants}
+        stateName="California"
+        freightState={{
+          mode: "funded",
+          turn: 534,
+          stateSupply: 4_508,
+          stateDemand: 1_383,
+          countryId: "US",
+          countrySupply: 47_656,
+          countryDemand: 49_890,
+        }}
+        sectorType="manufacturing"
+        sectorLabel="Manufacturing"
+        submitting={false}
+        errorMessage=""
+        onSubmit={vi.fn()}
+      />
+    );
+    expect(screen.queryByTestId("build-freight-warning")).toBeNull();
+  });
+
   it("points a worker shortage at the wage level", () => {
     renderDialog(vi.fn(), { ...plants, workers: 5 });
     expect(document.body.textContent).toContain("Raising the wage level");
@@ -575,6 +602,16 @@ describe("BuildCapacityDialog count control", () => {
     expect(screen.queryByTestId("build-cash-after")).toBeNull();
   });
 
+  it("submits large energy orders within MAX_BUILD_UNITS_PER_ORDER without hitting a client/server mismatch", () => {
+    const energySize = plantSizeUnits("energy");
+    const { input, onSubmit } = renderDialog(vi.fn(), plants, "energy");
+    fireEvent.change(input, { target: { value: "50000" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Build 50,000 /i }));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveBeenCalledWith(50_000 * energySize, undefined);
+    expect(50_000 * energySize).toBeLessThanOrEqual(MAX_BUILD_UNITS_PER_ORDER);
+  });
+
   it("cannot submit while the field is empty", () => {
     const { input } = renderDialog();
     fireEvent.change(input, { target: { value: "" } });
@@ -651,6 +688,39 @@ function render(ui: ReactElement) {
     </NextIntlClientProvider>
   );
 }
+
+it("keeps the network hub dialog open while submitting after browser translation", () => {
+  const onSubmit = vi.fn();
+  const dialog = (submitting: boolean) => (
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+      <BuildCapacityDialog
+        open
+        onClose={vi.fn()}
+        plants={plants}
+        sectorType="telecommunications"
+        sectorLabel="Telecommunications"
+        submitting={submitting}
+        errorMessage=""
+        onSubmit={onSubmit}
+      />
+    </NextIntlClientProvider>
+  );
+  const { rerender } = renderView(dialog(false));
+  const button = screen.getByRole("button", { name: "Build 1 network hub" });
+  const label = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
+  const textNodes: Node[] = [];
+  for (let text = label.nextNode(); text; text = label.nextNode()) textNodes.push(text);
+  for (const text of textNodes) {
+    const translated = document.createElement("font");
+    translated.textContent = text.textContent;
+    text.parentNode?.replaceChild(translated, text);
+  }
+  fireEvent.click(button);
+  expect(onSubmit).toHaveBeenCalledWith(plantSizeUnits("telecommunications"), undefined);
+  rerender(dialog(true));
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  expect(button.hasAttribute("disabled")).toBe(true);
+});
 
 describe("BuildCapacityDialog first income and founding price", () => {
   it("shows first income next turn for any order size", () => {

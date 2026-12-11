@@ -9,12 +9,20 @@
  * Pure rules: plain data in, plain data out.
  */
 
-import type { CreditRating, SovereignRiskAnchor } from "@/lib/db/types/budget";
+import type { CreditRating, FederalBudget, SovereignRiskAnchor } from "@/lib/db/types/budget";
 import {
   INVESTOR_CONFIDENCE_BASELINE,
   SOVEREIGN_CONFIDENCE_PREMIUM_MAX,
 } from "@/lib/nationalization/constants";
-import { IMF_SOVEREIGN_DEFAULT_RATE } from "@/lib/sovereignDefault/constants";
+import {
+  IMF_SOVEREIGN_DEFAULT_RATE,
+  REPUDIATE_CREDIT_RATING,
+  RESTRUCTURE_CREDIT_RATING,
+} from "@/lib/sovereignDefault/constants";
+import {
+  projectSovereignDefaultAftermath,
+  type SovereignDefaultHistory,
+} from "@/lib/sovereignDefault/rules/aftermath";
 import {
   debtSustainabilityPremium,
   nominalGrowthFromReal,
@@ -114,6 +122,43 @@ export function calculateCreditRating(
   anchor?: SovereignRiskAnchor
 ): CreditRating {
   return getDebtThreshold(debtToGdpRatio, anchor).rating;
+}
+
+export type SovereignRecoveryRatingContext = Pick<FederalBudget, "sovereignCrisisState"> &
+  SovereignDefaultHistory;
+
+/** Lower principal from a write-down cannot upgrade an issuer during recovery. */
+export function capSovereignRecoveryRating(
+  rating: CreditRating,
+  budget: SovereignRecoveryRatingContext,
+  turn?: number
+): CreditRating {
+  const aftermath = turn === undefined ? null : projectSovereignDefaultAftermath(budget, turn);
+  const ceiling =
+    budget.sovereignCrisisState === "recovering" && budget.crisisChoice === "repudiate"
+      ? REPUDIATE_CREDIT_RATING
+      : budget.sovereignCrisisState === "recovering" && budget.crisisChoice === "restructure"
+        ? RESTRUCTURE_CREDIT_RATING
+        : aftermath?.creditCeiling;
+  if (!ceiling) return rating;
+  const grade = DEBT_THRESHOLDS.findIndex((level) => level.rating === rating);
+  const cap = DEBT_THRESHOLDS.findIndex((level) => level.rating === ceiling);
+  return grade >= cap ? rating : ceiling;
+}
+
+/** Reprice dated defaults even on the first turn before the rating cache is refreshed. */
+export function currentSovereignCreditRating(
+  budget: SovereignRecoveryRatingContext & Pick<FederalBudget, "creditRating" | "debtToGdpRatio">,
+  turn: number
+): CreditRating {
+  const ordinaryRating =
+    typeof budget.lastDefaultTurn === "number" &&
+    (budget.crisisChoice === "repudiate" || budget.crisisChoice === "restructure") &&
+    budget.lastDefaultTurn <= turn &&
+    Number.isFinite(budget.debtToGdpRatio)
+      ? calculateCreditRating(budget.debtToGdpRatio)
+      : budget.creditRating;
+  return capSovereignRecoveryRating(ordinaryRating, budget, turn);
 }
 
 /**

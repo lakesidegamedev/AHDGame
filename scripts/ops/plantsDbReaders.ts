@@ -21,7 +21,7 @@
  * Read-only. Nothing in this file writes.
  */
 import type { Db } from "mongodb";
-import type { CurrencyCode } from "../../src/lib/db/types";
+import type { CurrencyCode } from "@/lib/db/types/budget";
 import type { CorporateSector, Corporation } from "../../src/lib/db/types/corporation";
 import {
   fxRateForSectorHostFromMap,

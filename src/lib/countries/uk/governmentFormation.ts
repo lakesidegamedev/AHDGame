@@ -12,7 +12,7 @@
 
 import type { Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { UKGovernment } from "@/lib/db/types/ukGovernment";
+import type { UKGovernment } from "@/lib/countries/uk/db/governmentTypes";
 
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
 import { getTotalUkCommonsSeats } from "@/lib/constants/states";
@@ -25,7 +25,7 @@ import {
 
 import { loadUkBrokenPromiseMeter } from "@/lib/countries/uk/manifesto/deliveryMeter";
 import { tickNhsFromBudget } from "@/lib/countries/uk/nhs/nhsStore";
-import { triggerSnapElection } from "@/lib/turn/snapElection";
+import { triggerSnapElection } from "@/lib/elections/resolution/snapElection";
 import { canDissolveOnConfidence } from "@/lib/turn/rules/snapElection";
 import { getGameState } from "@/lib/gameState";
 import { STARTING_YEAR, TURNS_PER_YEAR } from "@/lib/constants/turnTime";

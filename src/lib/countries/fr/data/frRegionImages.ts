@@ -1,7 +1,7 @@
 /**
  * Representative hero images for France's eight macro-regions (Wikimedia
  * Commons via the stable Special:FilePath redirect), keyed by region id
- * (= `states._id`, matching `src/lib/seeds/fr/frRegions.ts` /
+ * (= `states._id`, matching `src/lib/countries/fr/data/frRegions.ts` /
  * `frRegions1953.ts`).
  */
 const FR_REGION_IMAGES: Record<string, string> = {

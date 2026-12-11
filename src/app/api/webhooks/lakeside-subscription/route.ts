@@ -10,7 +10,7 @@ import {
   getGracePeriodEnd,
   startPatreonGracePeriod,
 } from "@/lib/patreon/service";
-import { SUPPORTER_TIERS } from "@/lib/db/types";
+import { SUPPORTER_TIERS } from "@/lib/db/types/patreon";
 import { usersCollection } from "@/lib/db/repositories/users";
 
 // POST /api/webhooks/lakeside-subscription

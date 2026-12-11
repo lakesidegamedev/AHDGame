@@ -100,7 +100,7 @@ const INHERENTLY_HEAVY = ["src/lib/seeds/regionCensusData.ts"];
  */
 const LEGACY_TRANSITIVE_COUNTRY_BOUNDARY = {
   count: 47,
-  sha256: "41550d878fdc67d7d25cc16d2d4766ff26ba12efe33a56d5c0e8582c4dea2ed1",
+  sha256: "39e85259d364baea4b7da8e69ee0295c93231233e961959ed86571a6b34816dc",
 } as const;
 
 /** `import ... from` that is not `import type ... from`, and not a bare side-effect import. */
@@ -263,7 +263,7 @@ const SERVER_HEAVY_MODULES = [
   "src/lib/utils/approvalModifiers.ts",
   "src/lib/states/conditions/resolveModifierDef.ts",
   // The full technology tree.
-  "src/lib/constants/techTree/index.ts",
+  "src/lib/constants/techTree/nodes.ts",
   "src/lib/corporations/strengthUpkeep.ts",
   // Every country's name pools: loaded on demand by the character creator.
   "src/lib/npp/nameGenerator.ts",

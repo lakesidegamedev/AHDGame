@@ -1,10 +1,7 @@
 /** Seat allocation and winner selection for a general election. */
-import type {
-  Election,
-  ElectionCandidate,
-  ElectionVoteTally,
-  ElectedOfficial,
-} from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import type { Db } from "mongodb";
 import { getGameStateCollection } from "@/lib/db/collections";
 import { loadApportionment } from "@/lib/elections/apportionment";

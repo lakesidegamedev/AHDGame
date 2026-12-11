@@ -74,8 +74,7 @@ export function calculateInfamyFavorabilityDrain(infamy: number): number {
  * Political influence decay per turn.
  * Lower than the old 1% slope so high-influence characters can maintain a base
  * without spending nearly their full action budget on upkeep. `multiplier`
- * scales the decay for members of the party holding the national executive
- * (see {@link executivePartyInfluenceDecayMultiplier}); everyone else passes 1.
+ * scales the decay for members of parties holding the national executive.
  */
 export function calculatePoliticalInfluenceDecay(currentInfluence: number, multiplier = 1): number {
   return Math.max(0, Math.min(100, currentInfluence)) * POLITICAL_INFLUENCE_DECAY_RATE * multiplier;
@@ -100,20 +99,6 @@ export function applyPoliticalInfluenceDecay(
   const decayed = currentInfluence - calculatePoliticalInfluenceDecay(currentInfluence, multiplier);
   const lowerBound = Math.min(currentInfluence, floor);
   return Math.min(100, Math.max(lowerBound, decayed));
-}
-
-/**
- * Holding power costs home-state standing. Members of the party that holds the
- * national executive (the president's party in presidential systems, the head
- * of government's party in parliamentary ones) lose political influence faster,
- * scaled by that government's approval:
- *   0% approval   → 2.0x decay
- *   50% approval  → 1.5x decay
- *   100% approval → 1.0x decay
- */
-export function executivePartyInfluenceDecayMultiplier(approval: number): number {
-  const clamped = Math.max(0, Math.min(100, Number.isFinite(approval) ? approval : 50));
-  return 2 - clamped / 100;
 }
 
 /** National influence decays by 1% of current value per turn. */

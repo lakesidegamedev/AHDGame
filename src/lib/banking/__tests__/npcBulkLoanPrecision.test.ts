@@ -7,7 +7,7 @@ import {
   serviceNpcBulkBook,
   settleNpcBulkBookWave,
 } from "../npcBulkLoanService";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 

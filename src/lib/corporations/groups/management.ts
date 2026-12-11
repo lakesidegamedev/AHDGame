@@ -1,19 +1,15 @@
 import { groupCapabilities } from "./rules/capabilities";
 import { COMMODITY_LABELS, COMMODITY_UNITS, type CommodityType } from "@/lib/constants/commodities";
-import { loadGroupBondDebt } from "./financialComparison";
+import { loadGroupBondSummaries } from "./financialComparison";
 import { clampGroupDiscount } from "./rules/discounts";
 import { estimateGroupSupply } from "./rules/forecast";
-/**
- * Subsidiary group management lets the parent set identity and strategy while player CEOs choose receiving participation.
- * Settings do not themselves move cash or goods; supply settlement is a separate qualified engine capability.
- */
 import { groupOperator } from "./operator";
 export { groupOperator } from "./operator";
 import { randomUUID } from "node:crypto";
 import { ObjectId, type Db } from "mongodb";
-import type { CorporationHistory } from "@/lib/db/types/corporationHistory";
 import { groupHistoryInAnchor } from "./rules/financialHistory";
-import type { Corporation, GameState, GameConfig, State } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
+import type { CorporateSector } from "@/lib/db/types/corporationSector";
 import { requireCeo, type CeoActor } from "@/lib/api/corporations/resolveQuery";
 import { resolveFormalizedGroups } from "./groupMembership";
 import { canActOnCorporationAsParent } from "../subsidiaries/authorization";
@@ -21,7 +17,24 @@ import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationAc
 import { scheduleGroupReceiving, effectiveGroupReceiving } from "./rules/participation";
 import type { GroupManagementCommand } from "./managementSchema";
 import type { GroupManagement } from "./managementTypes";
+import {
+  corpLiquidCapitalToAnchor,
+  fxRateForCorpFromMap,
+  loadValuationFxRates,
+} from "@/lib/currency/corporationCapital";
+import { readCorpEconomicAnchor } from "@/lib/currency/corpEconomyFields";
+import { spinOffCooldownTurnsRemaining } from "../subsidiaries/constants";
+import {
+  GROUP_MERGE_COOLDOWN_TURNS,
+  GROUP_TRANSFER_COOLDOWN_TURNS,
+  activeAdvisorySpendPerTurn,
+  groupCooldownRemaining,
+  groupRestructuringMarginPenalty,
+} from "../subsidiaries/rules/restructuring";
+import { TYPE_SWITCH_PENALTY_TURNS } from "@/lib/constants/corporationsTables";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { listPendingSubsidiarySalesForParent } from "../commands/acquisitions/acquisitionOffers";
+import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
@@ -48,9 +61,27 @@ export async function loadGroupManagement(
     includeReserved: true,
     includeControl: true,
   });
-  const rootId = membership.rootByCorpId.get(corporation._id.toString());
-  const ids = rootId ? membership.membersByRootId.get(rootId) : undefined;
-  if (!rootId || !ids) return null;
+  const corpIdHex = corporation._id.toString();
+  let rootId = membership.rootByCorpId.get(corpIdHex);
+  const formalizedIds = rootId ? membership.membersByRootId.get(rootId) : undefined;
+  // Also discover unformalized majority-controlled subsidiaries (>50% voting)
+  // so companies like partially-owned banks appear on the Subsidiary Group page.
+  if (!formalizedIds) {
+    const ctrlParent = membership.parentControlByCorpId.get(corpIdHex);
+    if (ctrlParent) {
+      rootId = membership.rootByCorpId.get(ctrlParent.corporationId) ?? ctrlParent.corporationId;
+    } else {
+      rootId = corpIdHex;
+    }
+  }
+  const memberIdSet = new Set<string>(formalizedIds ?? (rootId ? [rootId] : []));
+  if (rootId) {
+    for (const [childId, ctrl] of membership.parentControlByCorpId) {
+      if (ctrl.corporationId === rootId) memberIdSet.add(childId);
+    }
+  }
+  const ids = [...memberIdSet];
+  if (!rootId || ids.length < 2) return null;
   const [corps, world, config, regions] = await Promise.all([
     corporationsCollection(db)
       .find(
@@ -60,6 +91,15 @@ export async function loadGroupManagement(
             name: 1,
             tickerSymbol: 1,
             sequentialId: 1,
+            countryId: 1,
+            type: 1,
+            secondaryType: 1,
+            isPrivate: 1,
+            brandColor: 1,
+            liquidCapital: 1,
+            liquidCurrencyCode: 1,
+            sharePrice: 1,
+            publicFloat: 1,
             ceoId: 1,
             ceoHistory: 1,
             ceoType: 1,
@@ -68,6 +108,17 @@ export async function loadGroupManagement(
             suspended: 1,
             caretakerCeo: 1,
             countryOwnerId: 1,
+            bankCharter: 1,
+            managementOverheadPp: 1,
+            parentDividendFloorPct: 1,
+            lastSpinOffTurn: 1,
+            lastGroupMergeTurn: 1,
+            lastGroupTransferTurn: 1,
+            typeSwitchTurn: 1,
+            typeSwitchCooldownUntilTurn: 1,
+            groupRestructuringPenalty: 1,
+            pendingGroupTransitions: 1,
+            groupAdvisorySchedules: 1,
             groupManagement: 1,
             groupReceiving: 1,
             groupDirection: 1,
@@ -77,6 +128,8 @@ export async function loadGroupManagement(
             totalShares: 1,
             superShareMultiplier: 1,
             subsidiaryFormalizedAtTurn: 1,
+            imfFacilityPrincipalOutstanding: 1,
+            imfBailoutActive: 1,
           },
         }
       )
@@ -134,33 +187,80 @@ export async function groupManagementView(
       (c) => ctx.parent || (!requireCeo(c, actor) && c.ceoType !== "npp" && !c.countryOwnerId)
     )
     .map((c) => c._id);
-  const [history, debtByCorp] = await Promise.all([
-    privateIds.length
-      ? corporationHistoryCollection(db)
-          .find(
-            {
-              corporationId: { $in: privateIds },
-              turn: { $gte: Math.max(0, ctx.turn - 48), $lte: ctx.turn },
-            },
-            {
-              projection: {
-                corporationId: 1,
-                turn: 1,
-                revenue: 1,
-                totalCosts: 1,
-                income: 1,
-                liquidCapital: 1,
-                currencyCode: 1,
-                fxRateAtWrite: 1,
+  const [history, bondSummariesByCorp, memberSectors, fxRates, pendingSubsidiarySales] =
+    await Promise.all([
+      privateIds.length
+        ? corporationHistoryCollection(db)
+            .find(
+              {
+                corporationId: { $in: privateIds },
+                turn: { $gte: Math.max(0, ctx.turn - 48), $lte: ctx.turn },
               },
-            }
-          )
-          .sort({ turn: -1 })
-          .limit(privateIds.length * 49)
-          .toArray()
-      : [],
-    loadGroupBondDebt(db, privateIds),
-  ]);
+              {
+                projection: {
+                  corporationId: 1,
+                  turn: 1,
+                  revenue: 1,
+                  totalCosts: 1,
+                  income: 1,
+                  liquidCapital: 1,
+                  currencyCode: 1,
+                  fxRateAtWrite: 1,
+                },
+              }
+            )
+            .sort({ turn: -1 })
+            .limit(privateIds.length * 49)
+            .toArray()
+        : [],
+      loadGroupBondSummaries(db, privateIds),
+      corporateSectorsCollection(db)
+        .find(
+          { corporationId: { $in: ctx.corps.map((c) => c._id) } },
+          {
+            projection: {
+              _id: 1,
+              corporationId: 1,
+              sectorType: 1,
+              stateId: 1,
+              countryId: 1,
+              displayName: 1,
+              revenue: 1,
+              capacity: 1,
+              mothballed: 1,
+            },
+          }
+        )
+        .toArray(),
+      loadValuationFxRates(db),
+      ctx.parent ? listPendingSubsidiarySalesForParent(db, ctx.root._id, ctx.turn) : [],
+    ]);
+  const sectorsByCorpId = new Map<string, CorporateSector[]>();
+  for (const s of memberSectors) {
+    const key = s.corporationId.toString();
+    const list = sectorsByCorpId.get(key) ?? [];
+    list.push(s as CorporateSector);
+    sectorsByCorpId.set(key, list);
+  }
+  const activeAdvisoryPerTurnAnchor = activeAdvisorySpendPerTurn(
+    ctx.root.groupAdvisorySchedules,
+    ctx.turn
+  );
+  const advisorySchedulesByTransitionId = new Map<
+    string,
+    Array<{ startTurn: number; endTurn: number; perTurnAnchor: number }>
+  >();
+  for (const s of ctx.root.groupAdvisorySchedules ?? []) {
+    const list = advisorySchedulesByTransitionId.get(s.id) ?? [];
+    list.push({
+      startTurn: s.startTurn,
+      endTurn: s.endTurn,
+      perTurnAnchor: s.perTurnAnchor,
+    });
+    advisorySchedulesByTransitionId.set(s.id, list);
+  }
+  const rootFx = fxRateForCorpFromMap(ctx.root, fxRates);
+  const parentCashAnchor = corpLiquidCapitalToAnchor(ctx.root.liquidCapital ?? 0, ctx.root, rootFx);
   const historyByCorp = new Map<string, NonNullable<ReturnType<typeof groupHistoryInAnchor>>[]>();
   for (const row of history) {
     const converted = groupHistoryInAnchor(row);
@@ -208,6 +308,19 @@ export async function groupManagementView(
     settings: defaultGroupManagement(ctx.root),
     currentTurn: ctx.turn,
     canManage: ctx.parent,
+    parentCashAnchor: ctx.parent ? Math.round(parentCashAnchor) : null,
+    parentCurrencyCode: ctx.parent ? (ctx.root.liquidCurrencyCode ?? null) : null,
+    parentCountryId: ctx.parent ? (ctx.root.countryId ?? null) : null,
+    managementOverheadPp: ctx.root.managementOverheadPp ?? 0,
+    spinOffCooldownLeft: spinOffCooldownTurnsRemaining(ctx.root.lastSpinOffTurn, ctx.turn),
+    pendingSubsidiarySales: ctx.parent ? pendingSubsidiarySales : [],
+    pendingTransitions: ctx.parent
+      ? (ctx.root.pendingGroupTransitions ?? []).map((t) => ({
+          ...t,
+          advisorySchedules: advisorySchedulesByTransitionId.get(t.id) ?? [],
+        }))
+      : [],
+    activeAdvisoryPerTurnAnchor: ctx.parent ? Math.round(activeAdvisoryPerTurnAnchor) : 0,
     /** No economic activation is implied by saving a direction or participation preference. */
     supplyEngineEnabled: ctx.supplyEngineEnabled,
     directionsEnabled: ctx.directionsEnabled,
@@ -230,14 +343,96 @@ export async function groupManagementView(
         c.groupDirection.ceoTenureKey === operator.ceoTenureKey
           ? c.groupDirection
           : undefined;
+      const cFx = fxRateForCorpFromMap(c, fxRates);
+      const cashAnchor = corpLiquidCapitalToAnchor(c.liquidCapital ?? 0, c, cFx);
+      const mcapLocal = Math.max(0, (c.sharePrice ?? 0) * (c.totalShares ?? 0));
+      const mcapAnchor = corpLiquidCapitalToAnchor(mcapLocal, c, cFx);
+      const cSectors = sectorsByCorpId.get(c._id.toString()) ?? [];
+      const focusPenaltyLeft =
+        c.typeSwitchTurn != null
+          ? Math.max(0, c.typeSwitchTurn + TYPE_SWITCH_PENALTY_TURNS - ctx.turn)
+          : 0;
+      const focusCooldownLeft =
+        c.typeSwitchCooldownUntilTurn != null
+          ? Math.max(0, c.typeSwitchCooldownUntilTurn - ctx.turn)
+          : 0;
+      const parentEquityShares = (c.shareholders ?? [])
+        .filter((h) => h.corporationId?.equals(ctx.root._id) && h.shares > 0)
+        .reduce((sum, h) => sum + h.shares, 0);
+      const parentEquityPct = c._id.equals(ctx.root._id)
+        ? 100
+        : (c.totalShares ?? 0) > 0
+          ? Math.min(100, (parentEquityShares / c.totalShares) * 100)
+          : 0;
+      const bondSummary = bondSummariesByCorp.get(c._id.toString());
+      const imfDebtLocal = Math.max(0, c.imfFacilityPrincipalOutstanding ?? 0);
+      const imfDebtAnchor =
+        imfDebtLocal > 0 ? Math.round(corpLiquidCapitalToAnchor(imfDebtLocal, c, cFx)) : 0;
       return {
         id: c._id.toString(),
         pathId: String(c.sequentialId ?? c._id),
         name: c.name,
         tickerSymbol: c.tickerSymbol,
+        countryId: c.countryId,
+        primaryType: c.type,
+        secondaryType: c.secondaryType ?? null,
+        isPrivate: c.isPrivate === true,
+        isFormalized: c.subsidiaryFormalizedAtTurn != null,
+        brandColor: c.brandColor ?? null,
         parentControl: ctx.parentControlByCorpId.get(c._id.toString()) ?? null,
+        parentEquityPct,
         logoUrl: c.logoUrl,
-        currentDebtAnchor: privateAccess ? (debtByCorp.get(c._id.toString()) ?? null) : null,
+        liquidCapitalAnchor: privateAccess ? Math.round(cashAnchor) : null,
+        marketCapAnchor: Math.round(mcapAnchor),
+        parentDividendFloorPct: c.parentDividendFloorPct ?? 0,
+        bankCharter:
+          c.bankCharter?.status === "active"
+            ? {
+                type: c.bankCharter.type,
+                currency: c.bankCharter.currency,
+                postedCapital: c.bankCharter.postedCapital ?? 0,
+                totalDeposits: c.bankCharter.totalDeposits ?? 0,
+                totalLoans: c.bankCharter.totalLoans ?? 0,
+                cashReserves: c.bankCharter.cashReserves ?? 0,
+              }
+            : null,
+        lastGroupMergeTurn: c.lastGroupMergeTurn ?? null,
+        mergeCooldownLeft: groupCooldownRemaining(
+          c.lastGroupMergeTurn,
+          GROUP_MERGE_COOLDOWN_TURNS,
+          ctx.turn
+        ),
+        transferCooldownLeft: groupCooldownRemaining(
+          c.lastGroupTransferTurn,
+          GROUP_TRANSFER_COOLDOWN_TURNS,
+          ctx.turn
+        ),
+        focusCooldownLeft,
+        focusPenaltyLeft,
+        restructuringMarginPenaltyPts: groupRestructuringMarginPenalty(
+          c.groupRestructuringPenalty,
+          ctx.turn
+        ),
+        sectors: cSectors.map((s) => ({
+          id: s._id.toString(),
+          name: s.displayName?.trim() || `${s.stateId} ${s.sectorType}`,
+          sectorType: s.sectorType,
+          stateId: s.stateId,
+          countryId: s.countryId,
+          revenueAnchor: Math.round(
+            readCorpEconomicAnchor(s.revenue ?? 0, c.liquidCurrencyCode, cFx)
+          ),
+          mothballed: s.mothballed === true,
+        })),
+        currentDebtAnchor: privateAccess ? (bondSummary?.debtAnchor ?? null) : null,
+        outstandingBondCount: privateAccess ? (bondSummary?.bondCount ?? 0) : null,
+        bondPayoffAnchor: privateAccess
+          ? bondSummary?.netPayoffAnchor != null
+            ? Math.round(bondSummary.netPayoffAnchor)
+            : null
+          : null,
+        imfDebtAnchor: privateAccess ? imfDebtAnchor : null,
+        imfBailoutActive: c.imfBailoutActive === true,
         history: privateAccess ? (historyByCorp.get(c._id.toString()) ?? []) : null,
         operator: operator.operator,
         isRoot: c._id.equals(ctx.root._id),

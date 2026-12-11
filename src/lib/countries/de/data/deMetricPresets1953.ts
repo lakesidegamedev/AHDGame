@@ -1,4 +1,4 @@
-import type { MetricPresetBundle } from "@/lib/seeds/de/deMetricPresets";
+import type { MetricPresetBundle } from "@/lib/countries/de/data/deMetricPresets";
 
 /**
  * 1953 West Germany — Adenauer's CDU/CSU government; "Wirtschaftswunder" early phase;

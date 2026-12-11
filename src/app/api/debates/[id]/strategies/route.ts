@@ -15,9 +15,7 @@ interface RouteParams {
 
 const bodySchema = z.object({
   // Debates are one-pick: exactly one strategy per side.
-  strategies: z
-    .array(z.enum(DEBATE_STRATEGIES as unknown as [string, ...string[]]))
-    .length(1, "Pick exactly one strategy"),
+  strategies: z.array(z.enum(DEBATE_STRATEGIES)).length(1, "Pick exactly one strategy"),
 });
 
 // POST /api/debates/[id]/strategies — submit the caller's debate strategy picks.

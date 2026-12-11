@@ -1,12 +1,12 @@
-// GET /api/corporations/buyer-search?q=...&exclude=<corpId>
-// Name search for supply-agreement counterparties and acquisition targets:
-// player-run corporations across ALL countries, plus AI-run (NPP) private corps,
-// whose acquisition offers auto-resolve at the asking price.
-// Player-run seats need a human who can accept (missing `ceoType` counts as
-// character). NPP seats need no acceptor but must be genuinely AI-run:
-// caretaker-run player corps stay excluded, as are AI-run subsidiaries of
-// another corporation.
-// Excludes state-owned corps, imperial seats, and the caller itself.
+// GET /api/corporations/buyer-search?q=...&exclude=<corpId[,corpId2,...]>[&playerOnly=true][&excludeSubsidiaries=true]
+// Name search for supply-agreement counterparties, acquisition targets, and
+// subsidiary sale buyers.
+// Default mode: player-run corporations across ALL countries, plus AI-run (NPP)
+// private corps whose acquisition offers auto-resolve at the asking price.
+// When `playerOnly=true`, autonomous AI-run (NPP) corporations are excluded so
+// only active player-controlled corporations (sitting human CEO or player-owned
+// caretaker) are returned.
+// Excludes state-owned corps, imperial seats, and any excluded corporation ids.
 // Auth: public read. Errors: none
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
@@ -15,6 +15,7 @@ import { handleRouteError } from "@/lib/api/errors";
 import { escapeRegex } from "@/lib/utils/escapeRegex";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 import { PLAYER_RUN_CEO_FILTER } from "@/lib/corporations/playerRunCeo";
+import { isEligiblePlayerBuyerCorp } from "@/lib/corporations/commands/acquisitions/rules/subsidiarySale";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 
 export async function GET(request: Request) {
@@ -22,15 +23,26 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const q = url.searchParams.get("q")?.trim() ?? "";
     if (q.length < 2) return NextResponse.json({ results: [] });
-    const excludeId = url.searchParams.get("exclude");
+    const excludeParam = url.searchParams.get("exclude") ?? "";
+    const excludeIds = excludeParam
+      .split(",")
+      .map((part) => part.trim())
+      .filter((part) => ObjectId.isValid(part))
+      .map((part) => new ObjectId(part));
+    const playerOnly = url.searchParams.get("playerOnly") === "true";
+    const excludeSubsidiaries = url.searchParams.get("excludeSubsidiaries") === "true";
 
     const db = await getDb();
-    const rows = await corporationsCollection(db)
-      .find({
-        // Not state-owned; player-run (a human CEO must be able to accept) or
-        // genuinely AI-run (offers auto-resolve). Any country is eligible.
-        countryOwnerId: { $exists: false },
-        $or: [
+    const ceoClauses = playerOnly
+      ? [
+          ...PLAYER_RUN_CEO_FILTER.$or,
+          {
+            ceoType: "npp" as const,
+            caretakerCeo: { $exists: true },
+            userId: { $exists: true },
+          },
+        ]
+      : [
           ...PLAYER_RUN_CEO_FILTER.$or,
           // A formalized subsidiary belongs to its parent, which decides a sale:
           // an AI-run one is not offered as an auto-resolving target.
@@ -39,17 +51,48 @@ export async function GET(request: Request) {
             caretakerCeo: { $exists: false },
             subsidiaryFormalizedAtTurn: { $exists: false },
           },
-        ],
-        ...(excludeId && ObjectId.isValid(excludeId)
-          ? { _id: { $ne: new ObjectId(excludeId) } }
-          : {}),
-        name: { $regex: escapeRegex(q), $options: "i" },
-      })
+        ];
+
+    const rows = await corporationsCollection(db)
+      .find(
+        {
+          // Not state-owned; player-run (or genuinely AI-run when playerOnly is false).
+          countryOwnerId: { $exists: false },
+          $or: ceoClauses,
+          ...(playerOnly ? { suspended: { $ne: true }, ceoVacant: { $ne: true } } : {}),
+          ...(excludeSubsidiaries ? { subsidiaryFormalizedAtTurn: { $exists: false } } : {}),
+          ...(excludeIds.length === 1
+            ? { _id: { $ne: excludeIds[0] } }
+            : excludeIds.length > 1
+              ? { _id: { $nin: excludeIds } }
+              : {}),
+          name: { $regex: escapeRegex(q), $options: "i" },
+        },
+        {
+          projection: {
+            _id: 1,
+            name: 1,
+            tickerSymbol: 1,
+            countryId: 1,
+            ceoType: 1,
+            caretakerCeo: 1,
+            countryOwnerId: 1,
+            ownershipState: 1,
+            ...(playerOnly ? { ceoVacant: 1, suspended: 1, userId: 1 } : {}),
+            ...(excludeSubsidiaries ? { subsidiaryFormalizedAtTurn: 1 } : {}),
+          },
+        }
+      )
       .limit(10)
       .toArray();
 
     const results = rows
-      .filter((c) => !isStateOwned(c))
+      .filter(
+        (c) =>
+          !isStateOwned(c) &&
+          (!playerOnly || isEligiblePlayerBuyerCorp(c)) &&
+          (!excludeSubsidiaries || c.subsidiaryFormalizedAtTurn == null)
+      )
       .map((c) => ({
         id: String(c._id),
         name: c.name,

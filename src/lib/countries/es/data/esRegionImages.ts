@@ -1,7 +1,7 @@
 /**
  * Representative hero images for Spain's eight macro-regions (Wikimedia
  * Commons via the stable Special:FilePath redirect), keyed by region id
- * (= `states._id`, matching `src/lib/seeds/es/esRegions.ts` /
+ * (= `states._id`, matching `src/lib/countries/es/data/esRegions.ts` /
  * `esRegions1953.ts`).
  */
 const ES_REGION_IMAGES: Record<string, string> = {

@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { NationalizationAuction } from "../types";
+import type { NationalizationAuction } from "@/lib/db/types/nationalizationAuction";
 import type { CollectionSource } from "./source";
 
 /**

@@ -32,9 +32,15 @@ describe("metrics primitives", () => {
     expect(screen.getByText(/flat/i)).toBeTruthy();
   });
 
-  it("TickChip renders a per-turn rate", () => {
+  it("TickChip shows the effect over one game year", () => {
     render(<TickChip tick={0.25} isHigherBetter={true} suffix="%" />);
-    expect(screen.getByText(/\/turn/)).toBeTruthy();
+    expect(screen.getByText("↑ 12 pp/yr")).toBeTruthy();
+  });
+
+  it("TickChip keeps a small positive effect visible without showing zero", () => {
+    render(<TickChip tick={0.0004} isHigherBetter={true} suffix=" years" />);
+    const chip = screen.getByText("↑ 0.2 mo/yr");
+    expect(chip.getAttribute("title")).toContain("rise by 0.23 months");
   });
 
   it("TickChip renders nothing for a zero tick", () => {

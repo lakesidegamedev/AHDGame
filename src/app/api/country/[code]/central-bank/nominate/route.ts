@@ -136,7 +136,10 @@ export async function POST(request: Request, context: RouteContext) {
         status: 400,
       });
 
-    const target = await charactersCollection(db).findOne({ _id: targetId });
+    const target = await charactersCollection(db).findOne(
+      { _id: targetId },
+      { projection: { userId: 1, countryId: 1, "currentOffice.type": 1, name: 1, avatarUrl: 1 } }
+    );
     if (!target)
       return NextResponse.json(badRequest("Character not found").toJson(), { status: 400 });
 
@@ -218,6 +221,16 @@ export async function POST(request: Request, context: RouteContext) {
         );
       }
       throw error;
+    }
+
+    // If a caretaker NPP currently holds this non-US bank, flag the vacancy once
+    // so the next chair-selection turn promotes the executive's nominee instead
+    // of making the country wait out a 4-year caretaker term.
+    if (!duplicate && bank.chairMode === "npp" && bank.chairCharacterId == null) {
+      await centralBanks.updateOne(
+        { _id: bankId, chairMode: "npp", chairCharacterId: null },
+        { $set: { vacancyAwaitingAutomaticSelection: true, updatedAt: new Date() } }
+      );
     }
 
     const updated = await centralBanks.findOne({ _id: bankId });

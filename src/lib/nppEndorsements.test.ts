@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import type { Election, ElectionCandidate, NPP } from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { NPP } from "@/lib/db/types/npp";
 import {
   buildActiveVisibleNppEndorsementFilter,
   getRequestedEndorsementLikelihood,

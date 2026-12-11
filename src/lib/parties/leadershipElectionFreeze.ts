@@ -18,7 +18,8 @@
 
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { NationalPartyElection, PoliticalParty } from "@/lib/db/types";
+import type { NationalPartyElection } from "@/lib/db/types/nationalPartyElection";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { nationalPartyElectionsCollection } from "@/lib/db/repositories/nationalPartyElections";
 
 /** How many turns before an election closes the freeze begins. */

@@ -11,6 +11,7 @@ import {
   type NativeFillSource,
   type FillChunkOptions,
 } from "./receiptBinaryFills";
+import type { BinaryTableSegment } from "./receiptBinaryTables";
 import { markTrustedPlainRows } from "./receiptPlainRows";
 import { sortFundedCountryBookRows, type FundedCountryBookRow } from "./fundedBookRules";
 import {
@@ -44,8 +45,20 @@ interface ProducerMarketRustModule {
     chunks: Uint8Array[],
     level: number
   ): Promise<ReceiptChunkEncoding[]>;
+  quote_lane_books?(
+    candidates: Float64Array,
+    demand: Float64Array,
+    jobs: Float64Array,
+    anchors: Float64Array,
+    buyerTieShare: number
+  ): Float64Array;
+  encode_binary_table_chunks?(
+    segments: BinaryTableSegment[],
+    level: number
+  ): Promise<ReceiptChunkEncoding[]>;
+  supports_packed_fill_strings?(): boolean;
   encode_binary_fills_chunks?(
-    source: NativeFillSource,
+    source: NativeFillSource | PackedNativeFillSource,
     options: FillChunkOptions
   ): Promise<ReceiptChunkEncoding[] | null>;
   PreparedBinMarket?: new (u32s: Uint32Array, f64s: Float64Array) => PreparedBinMarketBinding;
@@ -172,12 +185,58 @@ export function hashAndCompressReceiptChunksNativeAsync(
   return backend === "napi" ? (mod?.hash_and_compress_chunks_async?.(chunks, level) ?? null) : null;
 }
 
+type PackedFillStrings = { bytes: Buffer; offsets: Uint32Array };
+type PackedNativeFillSource = {
+  [K in keyof NativeFillSource]: NativeFillSource[K] extends readonly string[]
+    ? NativeFillSource[K] | PackedFillStrings
+    : NativeFillSource[K];
+};
+
+function packFillStrings(strings: readonly string[]): readonly string[] | PackedFillStrings {
+  const offsets = new Uint32Array(strings.length + 1);
+  let length = 0;
+  for (let i = 0; i < strings.length; i++) {
+    const s = strings[i];
+    // UTF-8 cannot represent a lone surrogate. Keep the UTF-16 ABI for that dictionary.
+    if (typeof s.isWellFormed === "function" ? !s.isWellFormed() : /[\uD800-\uDFFF]/u.test(s))
+      return strings;
+    length += Buffer.byteLength(s);
+    if (length > 0xffffffff) return strings;
+    offsets[i + 1] = length;
+  }
+  const bytes = Buffer.allocUnsafe(length);
+  for (let i = 0; i < strings.length; i++)
+    bytes.write(strings[i], offsets[i], offsets[i + 1] - offsets[i], "utf8");
+  return { bytes, offsets };
+}
+
+export function nativeLaneQuoter() {
+  const mod = loadRustModule();
+  return backend === "napi" ? mod?.quote_lane_books : undefined;
+}
+
+export function nativeBinaryTableEncoder() {
+  const mod = loadRustModule();
+  return backend === "napi" ? mod?.encode_binary_table_chunks : undefined;
+}
+
 export function encodeBinaryFillsChunksNative(
   source: NativeFillSource,
   options: FillChunkOptions
 ): Promise<ReceiptChunkEncoding[] | null> | null {
   const mod = loadRustModule();
-  return backend === "napi" ? (mod?.encode_binary_fills_chunks?.(source, options) ?? null) : null;
+  if (backend !== "napi" || !mod?.encode_binary_fills_chunks) return null;
+  const packed = mod.supports_packed_fill_strings?.()
+    ? {
+        ...source,
+        orderIds: packFillStrings(source.orderIds),
+        countryStrings: packFillStrings(source.countryStrings),
+        stateStrings: packFillStrings(source.stateStrings),
+        bookStrings: packFillStrings(source.bookStrings),
+        offerIds: packFillStrings(source.offerIds),
+      }
+    : source;
+  return mod.encode_binary_fills_chunks(packed, options);
 }
 
 export function runRustFeasibleProduction(input: {

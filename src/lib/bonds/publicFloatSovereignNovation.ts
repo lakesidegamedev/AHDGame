@@ -3,7 +3,9 @@
  * the funded maturity path pays only the frozen residual cash claim.
  */
 import { type AnyBulkWriteOperation, type Db } from "mongodb";
-import type { Bond, BondMarketPool, FederalBudget } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { BondMarketPool } from "@/lib/db/types/bondMarketPool";
+import type { FederalBudget } from "@/lib/db/types/budget";
 import { BOND_UNIT_FACE_VALUE, type BondMaturityTurns } from "@/lib/db/types/bond";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { COUNTRY_CONFIGS, getCountryConfig, type CountryId } from "@/lib/constants/countries";
@@ -491,7 +493,7 @@ export async function batchSovereignPublicFloatNovations(
   }
   const verified = new Set<string>();
   await runInLanes([...groups.values()], 8, async (rows) => {
-    if (rows.length < 2) return;
+    if (!rows.length) return;
     const first = rows[0]!.disposition;
     if (
       rows.some(

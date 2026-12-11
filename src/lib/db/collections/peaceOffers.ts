@@ -1,12 +1,12 @@
-import type { Db } from "mongodb";
+import type { Db, Document } from "mongodb";
 import type { PeaceOfferDoc } from "@/lib/db/types/peaceOffer";
 import type { CountryId } from "@/lib/constants/countries";
 import { isOfferLive } from "@/lib/military/peaceOffer";
 
 export const COLLECTION = "peaceOffers";
 
-export function getPeaceOffersCollection(db: Db) {
-  return db.collection<PeaceOfferDoc>(COLLECTION);
+export function getPeaceOffersCollection<T extends Document = PeaceOfferDoc>(db: Db) {
+  return db.collection<T>(COLLECTION);
 }
 
 /**

@@ -14,11 +14,13 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { requireAdmin } from "@/lib/api/requireAdmin";
 import { handleRouteError } from "@/lib/api/errors";
-import type { PoliticalParty, Character, NPP } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { NPP } from "@/lib/db/types/npp";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { projectPrimaryByState } from "@/lib/primaryProjection";
 import { loadCampaignProjectionContext } from "@/lib/campaignTargeting/audience";
 import { loadRegionalBonusMaps } from "@/lib/primaryRegionalBonusLoader";
-import { fetchEnrichedCandidates } from "@/lib/elections/engine";
+import { fetchEnrichedCandidates } from "@/lib/elections/engine/candidateEnrichment";
 import { summarizePrimaryProjection } from "@/lib/elections/presidentialPrimaryDisplay";
 import {
   resolvePartyFamily,
@@ -56,13 +58,15 @@ export async function GET(req: Request) {
       status: "active",
     });
     if (!election) {
-      // eslint-disable-next-line local/no-uncoded-error-response -- diagnostic payload answered with 200, not an error response
-      return NextResponse.json({
-        ok: false,
-        error: "no-active-presidential-election",
-        message:
-          "No active US presidential election was found. The debugger requires an active race.",
-      });
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "no-active-presidential-election",
+          message:
+            "No active US presidential election was found. The debugger requires an active race.",
+        },
+        { status: 200 }
+      );
     }
 
     // Resolve party — accept sequentialId or abbreviation

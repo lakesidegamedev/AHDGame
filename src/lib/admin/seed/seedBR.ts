@@ -1,13 +1,11 @@
 import { ObjectId, type Db } from "mongodb";
 import { writeSplitMetricsBulk } from "@/lib/macroMetrics/split";
-import {
-  State,
-  PoliticalParty,
-  StateDemographics,
-  StateDemographicTurnout,
-  StateMetrics,
-  StatePartyOrg,
-} from "@/lib/db/types";
+import { StateDemographics } from "@/lib/db/types/demographics";
+import { PoliticalParty } from "@/lib/db/types/party";
+import { State } from "@/lib/db/types/state";
+import { StateDemographicTurnout } from "@/lib/db/types/stateDemographicTurnout";
+import { StateMetrics } from "@/lib/db/types/stateMetrics";
+import { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import type { StateMetricBaseline } from "@/lib/db/types/statePolicy";
 import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
 import type { PartySeed } from "@/lib/seeds/reference/politicalParties";
@@ -50,13 +48,14 @@ export async function seedBRRegions(
 export async function seedBRParties(db: Db, log: (msg: string) => void, preset?: string) {
   const { selectPartyRosterForPreset, prunePresetMismatchedDefaultParties } =
     await import("@/lib/seeds/ensureDefaultParties");
-  const { brParties } = await import("@/lib/seeds/br/brParties");
+  const { brParties } = await import("@/lib/countries/br/data/brParties");
 
   let activePreset = preset;
   if (!activePreset) {
-    const gameState = await gameStateCollection<{ preset?: string }>(db).findOne({
-      _id: "current" as unknown as undefined,
-    });
+    const gameState = await gameStateCollection(db).findOne(
+      { _id: "current" },
+      { projection: { preset: 1 } }
+    );
     activePreset = gameState?.preset ?? DEFAULT_SEED_PRESET;
   }
 
@@ -106,7 +105,7 @@ export async function seedBRDemographics(
   }
 
   const { brRegionDemographics: brRegionDemographicsStatic } =
-    await import("@/lib/seeds/br/brRegionDemographics");
+    await import("@/lib/countries/br/data/brRegionDemographics");
   const is1991 = preset === "1991-default";
   const { applyEra1991DemographicAdjustments } = is1991
     ? await import("@/lib/seeds/reference/stateDemographics1991")
@@ -137,7 +136,7 @@ export async function seedBRDemographics(
     await stateDemographicsCollection(db).updateOne({ _id }, { $set: demoData }, { upsert: true });
   }
 
-  const { brDemographicTurnout } = await import("@/lib/seeds/br/brDemographicTurnout");
+  const { brDemographicTurnout } = await import("@/lib/countries/br/data/brDemographicTurnout");
   for (const turnout of brDemographicTurnout) {
     const { _id, ...turnoutData } = turnout;
     await stateDemographicTurnoutCollection(db).updateOne(
@@ -163,11 +162,11 @@ export async function seedBRStateMetrics(
       _id: { $in: BR_REGION_IDS } as never,
     });
   }
-  const { brStateMetrics } = await import("@/lib/seeds/br/brStateMetrics");
-  const { applyEra1991Adjustments } = await import("@/lib/seeds/reference/stateMetrics1991");
+  const { brStateMetrics } = await import("@/lib/countries/br/data/brStateMetrics");
+  const { applyEra1991Adjustments } = await import("@/lib/countries/us/data/usStateMetrics1991");
   const { getRegionMetricPresets, applyMetricPresetToMetrics } =
     await import("@/lib/seeds/metricPresets");
-  const { applyEra1953Adjustments } = await import("@/lib/seeds/reference/stateMetricsEra1953");
+  const { applyEra1953Adjustments } = await import("@/lib/countries/us/data/usStateMetricsEra1953");
   const transformed =
     preset === "1991-default"
       ? brStateMetrics.map(applyEra1991Adjustments)
@@ -204,20 +203,20 @@ export async function seedBRBaselines(
       _id: { $in: BR_REGION_IDS } as never,
     });
   }
-  const { brStateBaselines } = await import("@/lib/seeds/br/brStateBaselines");
+  const { brStateBaselines } = await import("@/lib/countries/br/data/brStateBaselines");
   const { getRegionMetricPresets, applyMetricPresetToBaseline } =
     await import("@/lib/seeds/metricPresets");
   const is1991 = preset === "1991-default";
   const is1953 = preset === "1953-default";
   const is1979 = preset === "1979-default";
   const { applyEra1991BaselineAdjustments } = is1991
-    ? await import("@/lib/seeds/reference/stateBaselines1991")
+    ? await import("@/lib/countries/us/data/usStateBaselines1991")
     : { applyEra1991BaselineAdjustments: <T>(x: T): T => x };
   const { applyEra1953BaselineAdjustments } = is1953
-    ? await import("@/lib/seeds/reference/stateBaselines1953")
+    ? await import("@/lib/countries/us/data/usStateBaselines1953")
     : { applyEra1953BaselineAdjustments: <T>(x: T): T => x };
   const { applyEra1979BaselineAdjustments } = is1979
-    ? await import("@/lib/seeds/reference/stateBaselines1979")
+    ? await import("@/lib/countries/us/data/usStateBaselines1979")
     : { applyEra1979BaselineAdjustments: <T>(x: T): T => x };
   for (const raw of brStateBaselines) {
     const adjusted = is1991
@@ -237,7 +236,8 @@ export async function seedBRBaselines(
 }
 
 export async function seedBRGovernmentFormation(db: Db, log: (msg: string) => void) {
-  const { buildBrGovernmentFormation } = await import("@/lib/seeds/br/brGovernmentFormation");
+  const { buildBrGovernmentFormation } =
+    await import("@/lib/countries/br/data/brGovernmentFormation");
   const now = new Date();
   const doc = await buildBrGovernmentFormation(db, now);
   const { _id, ...formationData } = doc;
@@ -264,7 +264,8 @@ export async function seedBRStatePartyOrg(
     activePreset = await getGameStatePresetOrDefault(db);
   }
 
-  const { calculateBRStatePartyOrgs } = await import("@/lib/seeds/br/brStatePartyOrgCalculations");
+  const { calculateBRStatePartyOrgs } =
+    await import("@/lib/countries/br/data/brStatePartyOrgCalculations");
   const orgs = await calculateBRStatePartyOrgs(db, activePreset);
   const now = new Date();
   for (const org of orgs) {
@@ -294,15 +295,14 @@ export async function ensureMissingBRStatePartyOrgRows(
     activePreset = await getGameStatePresetOrDefault(db);
   }
 
-  const { calculateBRStatePartyOrgs } = await import("@/lib/seeds/br/brStatePartyOrgCalculations");
+  const { calculateBRStatePartyOrgs } =
+    await import("@/lib/countries/br/data/brStatePartyOrgCalculations");
   const now = new Date();
   const orgs = await calculateBRStatePartyOrgs(db, activePreset);
 
   const ids = orgs.map((o) => o._id);
   const existing = await statePartyOrgCollection(db)
-    /* eslint-disable @typescript-eslint/no-explicit-any */
-    .find({ _id: { $in: ids as any } } as any)
-    /* eslint-enable @typescript-eslint/no-explicit-any */
+    .find({ _id: { $in: ids } })
     .project<{ _id: string }>({ _id: 1 })
     .toArray();
   const existingIds = new Set(existing.map((r) => String(r._id)));

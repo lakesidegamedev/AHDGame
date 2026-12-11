@@ -62,9 +62,10 @@ export interface PreferenceGroup {
  * Units of `wanted` each group sells, in input order. Each group draws in
  * proportion to remaining x (cheapest / price) ^ sensitivity x factor; a group
  * whose share exceeds its stock sells all of it and the rest is re-spread over
- * the others until stable. Spend above `budget` scales every group down
- * together, so the buyer never spends more than it has. Null means the curve
- * cannot weigh the groups (a free or invalid cheapest price).
+ * the others until stable. Both `wanted` and `budget` constrain the fill rate
+ * simultaneously so a budget-capped buyer still concentrates spend on cheaper
+ * or preferred sellers. Null means the curve cannot weigh the groups (a free
+ * or invalid cheapest price).
  */
 export function allocatePreferenceGroups(input: {
   groups: readonly PreferenceGroup[];
@@ -85,7 +86,15 @@ export function allocatePreferenceGroups(input: {
   );
   if (live.some((i) => !(weight[i] > 0) || !Number.isFinite(weight[i]))) return null;
   const supply = live.reduce((sum, i) => sum + groups[i].remaining, 0);
-  let free = Math.min(input.wanted, supply);
+  const totalSupplySpend = live.reduce(
+    (sum, i) => sum + groups[i].remaining * groups[i].unitPrice,
+    0
+  );
+  const targetFree = Math.min(input.wanted, supply);
+  const cashCap =
+    Number.isFinite(totalSupplySpend) && input.budget < totalSupplySpend
+      ? input.budget
+      : Number.POSITIVE_INFINITY;
   // Water-fill: the group that runs out first at a common rate per unit of
   // weight is capped at its stock, then the rate is recomputed for the rest.
   const byCapRatio = [...live].sort(
@@ -94,18 +103,62 @@ export function allocatePreferenceGroups(input: {
       groups[a].unitPrice - groups[b].unitPrice ||
       a - b
   );
-  let open = live.reduce((sum, i) => sum + weight[i], 0);
-  for (let n = 0; n < byCapRatio.length; n++) {
-    const i = byCapRatio[n];
-    if ((free / open) * weight[i] >= groups[i].remaining) {
-      units[i] = groups[i].remaining;
-      free -= groups[i].remaining;
-      open -= weight[i];
-      continue;
+  const waterFill = (
+    liveIndices: readonly number[],
+    order: readonly number[],
+    freeUnitsBudget: number,
+    freeCashBudget: number
+  ) => {
+    let freeUnits = freeUnitsBudget;
+    let freeCash = freeCashBudget;
+    let openUnits = liveIndices.reduce((sum, i) => sum + weight[i], 0);
+    let openSpend = liveIndices.reduce((sum, i) => sum + weight[i] * groups[i].unitPrice, 0);
+    for (let n = 0; n < order.length; n++) {
+      const i = order[n];
+      const rem = groups[i].remaining;
+      const w = weight[i];
+      const rateUnits = openUnits > 0 ? freeUnits / openUnits : 0;
+      const rateCash =
+        Number.isFinite(freeCash) && openSpend > 0 && Number.isFinite(openSpend)
+          ? freeCash / openSpend
+          : Number.POSITIVE_INFINITY;
+      const rate = Math.min(rateUnits, rateCash);
+      if (rate * w >= rem) {
+        units[i] = rem;
+        freeUnits = Math.max(0, freeUnits - rem);
+        if (Number.isFinite(freeCash)) {
+          freeCash = Math.max(0, freeCash - rem * groups[i].unitPrice);
+        }
+        openUnits -= w;
+        openSpend -= w * groups[i].unitPrice;
+        continue;
+      }
+      for (const rest of order.slice(n)) units[rest] = rate * weight[rest];
+      break;
     }
-    const rate = free / open;
-    for (const rest of byCapRatio.slice(n)) units[rest] = rate * weight[rest];
-    break;
+  };
+  waterFill(live, byCapRatio, targetFree, cashCap);
+  // Prune tiny dust shares in non-scarce markets and re-allocate cleanly over
+  // the surviving groups so total demand stays conserved without micro fills.
+  let allocatedTotal = 0;
+  for (const i of live) allocatedTotal += units[i];
+  if (live.length >= 2 && (input.wanted < supply || allocatedTotal < supply * (1 - 1e-12))) {
+    const cutoff = Math.max(allocatedTotal * 1e-4, Math.min(1e-2, allocatedTotal * 1e-2));
+    const kept = live.filter((i) => units[i] >= cutoff);
+    if (kept.length > 0 && kept.length < live.length) {
+      let keptSupply = 0;
+      let keptSpend = 0;
+      for (const i of kept) {
+        keptSupply += groups[i].remaining;
+        keptSpend += groups[i].remaining * groups[i].unitPrice;
+      }
+      if (keptSupply >= targetFree || (Number.isFinite(cashCap) && keptSpend >= cashCap)) {
+        const keptSet = new Set(kept);
+        const keptOrder = byCapRatio.filter((i) => keptSet.has(i));
+        units.fill(0);
+        waterFill(kept, keptOrder, targetFree, cashCap);
+      }
+    }
   }
   const spend = units.reduce((sum, u, i) => sum + u * groups[i].unitPrice, 0);
   // A hair under the budget, so float rounding can never spend past it.

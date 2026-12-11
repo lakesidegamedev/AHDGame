@@ -7,7 +7,7 @@ import {
   type Layer1Config,
 } from "@/lib/seeds/stateDemographicsPure";
 import { calculateStateLean, getDisplayLean } from "@/lib/utils/demographics";
-import type { CensusGroupView } from "@/lib/db/types";
+import type { CensusGroupView } from "@/lib/db/types/demographics";
 import type { EraId } from "@/lib/seeds/presetSelector";
 import type { CountryLayer1Model } from "@/lib/seeds/international/types";
 

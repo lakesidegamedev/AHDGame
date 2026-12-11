@@ -11,6 +11,7 @@ export function buildResetAuthorityClaims(
   accounts: readonly ResetDepartmentAccountSnapshot[],
   reserve: ResetDepartmentContinuitySnapshot,
   turn: number,
+  appropriatedDemand?: ReadonlyMap<string, Readonly<Record<string, number>>>,
   supplyByAccount: ReadonlyMap<string, Readonly<Record<string, number>>> = new Map()
 ): CashAuthorityClaim[] {
   const ids = new Set<string>();
@@ -31,7 +32,9 @@ export function buildResetAuthorityClaims(
     return {
       id: account._id,
       category: account.externallySettled ? "mandatory" : "existing",
-      amount: Object.entries(account.familyAnnualDemand).reduce(
+      amount: Object.entries(
+        appropriatedDemand?.get(account._id) ?? account.familyAnnualDemand
+      ).reduce(
         (sum, [id, annualDemand]) =>
           sum +
           programFundingRequestPerTurn(

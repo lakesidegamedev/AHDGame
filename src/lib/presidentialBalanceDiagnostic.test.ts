@@ -12,7 +12,8 @@
 import { electorateFromFixture } from "@/lib/demographics/electorateFixture";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import { calcStateTurnout, turnVoteWeight, type EnrichedCandidate } from "@/lib/elections/engine";
+import { calcStateTurnout, turnVoteWeight } from "@/lib/elections/engine/voteCalculations";
+import type { EnrichedCandidate } from "@/lib/elections/engine/types";
 // Presidential now runs on the §7.3.2 swing-flow engine (D2, 2026-06-18), so the
 // direct-call diagnostics below exercise the same function the production
 // presidential path uses.
@@ -20,7 +21,7 @@ import { distributeVotesBySwingFlow as distributeVotesByGroupLevelAllocation } f
 import { demographicCategories } from "@/lib/seeds/calibration/groupModelCategories";
 import { stateDemographics } from "@/lib/seeds/stateDemographics";
 import { ELECTORAL_VOTE_UNITS } from "@/lib/constants/states";
-import type { StateDemographics } from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 

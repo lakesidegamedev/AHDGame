@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { RO_GEO_URL, RO_LABEL_OVERRIDES, RO_REGION_CODES, isRomaniaRegion } from "./roGeometry";
-import { roRegions } from "@/lib/seeds/ro/roRegions";
-import { roRegions1953 } from "@/lib/seeds/ro/roRegions1953";
+import {
+  RO_GEO_URL,
+  RO_LABEL_OVERRIDES,
+  RO_REGION_CODES,
+  isRomaniaRegion,
+} from "@/lib/countries/ro/data/roGeometry";
+import { roRegions } from "@/lib/countries/ro/data/roRegions";
+import { roRegions1953 } from "@/lib/countries/ro/data/roRegions1953";
 
 describe("roGeometry", () => {
   it("codes exactly match the RO seed roster (both eras)", () => {

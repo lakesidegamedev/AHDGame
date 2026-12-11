@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
-import type { BargainingCampaign, BargainingRatification } from "@/lib/db/types";
+import type { BargainingCampaign, BargainingRatification } from "@/lib/db/types/union";
 import {
   buildRatificationView,
   isRatificationOpen,

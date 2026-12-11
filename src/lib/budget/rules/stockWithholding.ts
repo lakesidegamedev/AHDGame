@@ -1,11 +1,8 @@
 import type { CountryId } from "@/lib/constants/countries";
 import type { IncomeTier, IncomeTaxRates } from "./incomeTaxTiers";
 import { incomeTaxRate, playerIncomeTax } from "./incomeTaxTiers";
-import {
-  capitalGainsTaxRate,
-  type CapitalGainsTaxRates,
-  type StockTaxReceipt,
-} from "./capitalGainsTax";
+import { capitalGainsTaxRate, type CapitalGainsTaxRates } from "./capitalGainsTaxRates";
+import type { StockTaxReceipt } from "./capitalGainsTax";
 
 /** Frozen jurisdiction and rates. Amounts are in tax-currency units, not anchor units. */
 export interface StockWithholdingContext {

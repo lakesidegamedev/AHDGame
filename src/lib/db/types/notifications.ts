@@ -172,6 +172,10 @@ export const NOTIFICATION_TYPES = [
   "ask_refund",
   "ask_correction",
   "ask_watch",
+  "board_election_resolved",
+  "board_recall_resolved",
+  "board_agenda_resolved",
+  "shareholder_proposal_resolved",
 ] as const;
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];

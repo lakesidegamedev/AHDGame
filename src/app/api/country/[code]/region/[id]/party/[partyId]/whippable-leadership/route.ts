@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
-import type { BillWhip, CabinetNomination, ElectedOfficial, StatePartyOrg } from "@/lib/db/types";
+import type { BillWhip } from "@/lib/db/types/billWhip";
+import type { CabinetNomination } from "@/lib/db/types/cabinet";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import {
   findPartyBySequentialId,
   getPartyIdString,

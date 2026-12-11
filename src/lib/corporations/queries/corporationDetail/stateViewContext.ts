@@ -2,13 +2,10 @@ import type { Db } from "mongodb";
 import { findMergedRegionMetricsMany } from "@/lib/macroMetrics/merge";
 import { loadEconomicModelsByCountry } from "@/lib/economicModels/queries";
 import type { EconomicModelState } from "@/lib/constants/economicModels";
-import type {
-  Corporation,
-  CorporateSector,
-  FederalBudget,
-  GameState,
-  StateResourceCapacity,
-} from "@/lib/db/types";
+import type { FederalBudget } from "@/lib/db/types/budget";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { StateResourceCapacity } from "@/lib/db/types/stateResourceCapacity";
 import type { TurnReferenceData, TurnStateProjection } from "@/lib/corporations/turnReferenceData";
 import type { PoliticalMetricsDoc } from "@/lib/db/types/politicalMetrics";
 import { loadOwnedMetricInputs } from "@/lib/resetMetrics/loadOwnedInputs";

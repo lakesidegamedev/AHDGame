@@ -1,6 +1,6 @@
 import { ObjectId, type Db } from "mongodb";
 import { describe, expect, it, vi } from "vitest";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import type { MediaProductProject } from "./mediaProduct";
 import { processMediaProductProjectsV1, startNppMediaProductsV1 } from "./mediaProductPersistence";
 

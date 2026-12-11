@@ -1,6 +1,7 @@
 import { it, expect, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import type { Character, Union } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Union } from "@/lib/db/types/union";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { withInjectedCrash } from "@/lib/test-utils/faultyDb";
 import { organizeUnderground } from "./organizeUnderground";

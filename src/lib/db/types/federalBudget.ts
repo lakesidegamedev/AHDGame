@@ -8,9 +8,12 @@ import type {
   JurisdictionMode,
   LawImplementationMode,
 } from "@/lib/db/types/legislation";
-import type { SubhourStepStamp } from "@/lib/turn/subhour/stepFraction";
 import type { AgingCostPressure } from "@/lib/societyPressures/rules/agingCosts";
-import type { SubhourGrowthMetricBase, SubhourInflationBase } from "@/lib/turn/subhour/stepBase";
+import type {
+  SubhourGrowthMetricBase,
+  SubhourInflationBase,
+  SubhourStepStamp,
+} from "./turnShapeMirrors";
 
 export type CreditRating = "AAA" | "AA" | "A" | "BBB" | "BB" | "B" | "CCC";
 
@@ -228,6 +231,10 @@ export interface EconomicGrowthFactors {
    * It is a readout for real purchasing power, never an input to CPI.
    */
   householdPriceIndex?: number;
+  /** Adaptive consumer expected annual CPI (%) anchored by central-bank credibility and guidance. */
+  expectedInflation?: number;
+  /** Signed consecutive turn streak outside the price-stability band (+ high, - deflation). */
+  offTargetInflationStreak?: number;
 
   // ── Command-economy readouts (P1+) ────────────────────────────────────────
   // Present only for planned economies while `commandEconomyEnabled` is on;
@@ -557,7 +564,7 @@ export interface TreasuryAccrualReceipt {
   programMetricEffects?: { programId: string; multiplier: number }[];
   openingCash: number;
   cashDelta: number;
-  currencyCode: import("@/lib/constants/currencies").CurrencyCode;
+  currencyCode: import("@/lib/constants/currencyCodes").CurrencyCode;
   anchorRate: number | null;
   anchorRateSource?: "observed" | "authored_budget_only" | "unpriced";
   anchorRatePreset?: string;
@@ -595,7 +602,7 @@ export interface BankSovereignClaim {
   dueTurn?: number;
   bondIds?: string[];
   countryId: string;
-  currencyCode: import("@/lib/constants/currencies").CurrencyCode;
+  currencyCode: import("@/lib/constants/currencyCodes").CurrencyCode;
   amountLocal: number;
   /** Frozen acquisition basis; absent when any source holding basis is unknown. */
   costBasisLocal?: number;
@@ -973,7 +980,7 @@ export interface FundedSovereignCouponClaim {
   bondId: string;
   dueTurn: number;
   countryId: string;
-  currencyCode: import("@/lib/constants/currencies").CurrencyCode;
+  currencyCode: import("@/lib/constants/currencyCodes").CurrencyCode;
   amountLocal: number;
   anchorRate: number;
   holders: Array<{
@@ -981,8 +988,8 @@ export interface FundedSovereignCouponClaim {
     id?: string;
     amountLocal: number;
     amountAnchor: number;
-    currencyCode?: import("@/lib/constants/currencies").CurrencyCode;
-    payeeCurrencyCode?: import("@/lib/constants/currencies").CurrencyCode;
+    currencyCode?: import("@/lib/constants/currencyCodes").CurrencyCode;
+    payeeCurrencyCode?: import("@/lib/constants/currencyCodes").CurrencyCode;
     payeeLocalPerAnchor?: number;
     payeeCountryId?: string;
     payeeCurrencyFieldPresent?: boolean;

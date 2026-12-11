@@ -22,7 +22,11 @@ export function getBankId(countryId: CountryId): string {
  * lets refreshExpiredSeats vacate the seat and route the vacancy to the
  * selection / nomination pipeline. No-op for banks without a committee.
  */
-export async function vacateFomcChairSeat(db: Db, bankId: string): Promise<void> {
+export async function vacateFomcChairSeat(
+  db: Db,
+  bankId: string,
+  vacatedAtTurn?: number
+): Promise<void> {
   await centralBanksCollection(db).updateOne(
     { _id: bankId, "fomcBoard.isChair": true },
     {
@@ -32,7 +36,12 @@ export async function vacateFomcChairSeat(db: Db, bankId: string): Promise<void>
         "fomcBoard.$[chair].characterName": null,
         "fomcBoard.$[chair].nppId": null,
         "fomcBoard.$[chair].appointedByPresidentId": null,
-        "fomcBoard.$[chair].termExpiresAtTurn": 0,
+        ...(typeof vacatedAtTurn === "number"
+          ? {
+              "fomcBoard.$[chair].appointedAtTurn": vacatedAtTurn,
+              "fomcBoard.$[chair].termExpiresAtTurn": null,
+            }
+          : { "fomcBoard.$[chair].termExpiresAtTurn": 0 }),
       },
     },
     { arrayFilters: [{ "chair.isChair": true }] }
@@ -125,6 +134,7 @@ function getDefaultBank(
     lobbyingPool: [],
     interestRateHistory: [],
     inflationHistory: [],
+    expectedInflationHistory: [],
     gdpGrowthHistory: [],
     createdAt: now,
     updatedAt: now,

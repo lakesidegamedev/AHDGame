@@ -69,7 +69,7 @@ export {
   STRATEGY_SHIFT_PROFIT_SEEK_ADVANTAGE,
   strategyPriceScore,
 } from "@/lib/turn/npp/strategyRetooling";
-import { ceoArchetypeModifiers } from "@/lib/turn/ceoArchetype";
+import { ceoArchetypeModifiers } from "@/lib/npp/ceoArchetype";
 import {
   buildNppCorporationDecisionIndexes,
   nppDecisionCohortIds,
@@ -655,6 +655,7 @@ async function processNppCorporationDecisions(
   let conversionPaceShare = 0;
   let fundedRestartStage = 0;
   let productFillStage = 0;
+  let captiveDeliveryStage = 0;
   let shortageGrowthFinanceConfig: ShortageGrowthFinanceConfig | null = null;
   let bankRates: RelocationPrimeBank[] | undefined;
   const cohortCountryIds = [...new Set(nppCorps.map((c) => c.countryId))];
@@ -755,6 +756,7 @@ async function processNppCorporationDecisions(
     fundedRestartStage = nppGameConfig?.producerFundedRestartStage ?? 0;
     shortageGrowthFinanceConfig = resolveShortageGrowthFinanceConfig(nppGameConfig);
     productFillStage = nppGameConfig?.nppGrowthPerProductFillStage ?? 0;
+    captiveDeliveryStage = nppGameConfig?.producerCaptiveDeliveryStage ?? 0;
     const nationalShareOf = buildNppNationalShareResolver(globalSectors);
     plants = {
       enabled: true,
@@ -877,31 +879,29 @@ async function processNppCorporationDecisions(
   // Shortage per recipe (AI restarts) and per book (short-lane growth finance)
   // from the latest funded settlement, in one projected read.
   const shortageGrowthFinanceOn = shortageGrowthFinanceConfig != null && fundedWorldEpoch != null;
-  const latestFundedOutcome =
-    (fundedRestartStage >= 1 || shortageGrowthFinanceOn) &&
-    transitionFirstFundedTurn != null &&
-    strategyGate?.worldEpochId
-      ? (
-          await producerMarketOutcomesCollection<{
-            worldEpoch: string;
-            turn: number;
-            recipePressure?: Record<string, number>;
-            bookPressure?: Record<string, number>;
-          }>(db)
-            .find(
-              { worldEpoch: strategyGate.worldEpochId, turn: { $lte: turn } },
-              {
-                projection: {
-                  ...(fundedRestartStage >= 1 ? { recipePressure: 1 } : {}),
-                  ...(shortageGrowthFinanceOn ? { bookPressure: 1 } : {}),
-                },
-              }
-            )
-            .sort({ turn: -1 })
-            .limit(1)
-            .toArray()
-        )[0]
-      : undefined;
+  let latestFundedOutcome;
+  if ((fundedRestartStage >= 1 || shortageGrowthFinanceOn) && fundedWorldEpoch) {
+    const outcomes = producerMarketOutcomesCollection<{
+      _id: string;
+      worldEpoch: string;
+      turn: number;
+      recipePressure?: Record<string, number>;
+      bookPressure?: Record<string, number>;
+    }>(db);
+    const projection = {
+      ...(fundedRestartStage >= 1 ? { recipePressure: 1 } : {}),
+      ...(shortageGrowthFinanceOn ? { bookPressure: 1 } : {}),
+    };
+    latestFundedOutcome =
+      (await outcomes.findOne(
+        { _id: `${fundedWorldEpoch}:${turn}`, worldEpoch: fundedWorldEpoch, turn },
+        { projection }
+      )) ??
+      (await outcomes.findOne(
+        { worldEpoch: fundedWorldEpoch, turn: { $lte: turn } },
+        { sort: { turn: -1 }, projection }
+      ));
+  }
   const recipePressureByKey =
     fundedRestartStage >= 1 && latestFundedOutcome
       ? new Map(Object.entries(latestFundedOutcome.recipePressure ?? {}))
@@ -1029,6 +1029,7 @@ async function processNppCorporationDecisions(
           : undefined,
         ...(shortageGrowthFinance && !autopilot ? { shortageGrowthFinance } : {}),
         ...(productFillStage >= 1 ? { productFillStage } : {}),
+        ...(captiveDeliveryStage >= 1 ? { captiveDeliveryStage } : {}),
       };
       let decision = makeNppCorpDecision(
         decisionContext,

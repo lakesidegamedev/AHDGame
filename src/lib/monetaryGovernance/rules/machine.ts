@@ -1,4 +1,5 @@
 import { isFedChairCountry } from "@/lib/centralBank/rules/fedChair";
+import { computeStaggeredSeatExpiry } from "@/lib/centralBank/rules/fomcSeatSchedule";
 /**
  * Pure monetary governance state machine.
  *
@@ -17,7 +18,6 @@ import { isFedChairCountry } from "@/lib/centralBank/rules/fedChair";
 
 import {
   AGGRESSIVE_CUT_SCRUTINY,
-  FOMC_MEETING_INTERVAL_TURNS,
   FOMC_TERM_TURNS,
   FOMC_VACANCY_REMINDER_INTERVAL_TURNS,
   FOMC_VOTE_WINDOW_TURNS,
@@ -25,10 +25,11 @@ import {
   MAX_RATE_CUT_DELTA,
   NPP_CHAIR_HIGH_INFLATION_HIKE_DELTA,
   PRIME_RATE_CEILING,
+  fomcMeetingIntervalFor,
   maxHikeDeltaFor,
+  rateChangeCooldownFor,
   PRIME_RATE_STEP,
   RATE_CHANGES_PER_TERM,
-  RATE_CHANGE_COOLDOWN_TURNS,
   snapToPrimeRateGrid,
 } from "@/lib/db/types/centralBank";
 import { INTERFERENCE_SCRUTINY } from "@/lib/centralBank/credibility";
@@ -42,7 +43,6 @@ import {
   tallyMeeting,
   seatedBallots,
 } from "@/lib/centralBank/fomc";
-import type { FomcBallot, FomcSeat } from "@/lib/db/types/centralBank";
 import type {
   BallotState,
   DeadlineEvent,
@@ -69,7 +69,7 @@ export function majorityNeeded(board: readonly SeatState[]): number {
 
 /** Whether the seated (non-vacant) members can still carry a motion. */
 export function boardCanCarry(board: SeatState[]): boolean {
-  return boardCanCarryMotionsLib(board as unknown as FomcSeat[]);
+  return boardCanCarryMotionsLib(board);
 }
 
 function chairSeat(board: SeatState[]): SeatState | undefined {
@@ -162,10 +162,13 @@ function resolveMeetingInto(
   if (meeting.status !== "voting") return noChange;
   if (meeting.openedAtTurn >= clock.turn) return noChange;
 
+  const chair = chairSeat(next.board);
+  const seatedChairId = chair && chair.occupantType !== "vacant" ? chair.seatId : null;
   const tally = tallyMeeting(
-    seatedBallots(meeting.ballots, next.board) as unknown as FomcBallot[],
+    seatedBallots(meeting.ballots, next.board),
     meeting.motion,
-    seatedCount(next.board)
+    seatedCount(next.board),
+    seatedChairId
   );
   if (!tally.decided && !forceDeadline) return noChange;
 
@@ -258,7 +261,12 @@ function resolveMeetingInto(
 function committeeRateExecutionRefusal(
   state: Pick<
     JurisdictionState,
-    "commandEconomy" | "fxCommitment" | "primeRate" | "rateChangesThisTerm" | "lastRateChangeTurn"
+    | "commandEconomy"
+    | "fxCommitment"
+    | "primeRate"
+    | "rateChangesThisTerm"
+    | "lastRateChangeTurn"
+    | "inflationGap"
   >,
   delta: number,
   turn: number
@@ -266,17 +274,18 @@ function committeeRateExecutionRefusal(
   if (state.commandEconomy) return "command-economy";
   if (rateChangeRefusalFor(state.fxCommitment)) return "fx-committed";
   if (!Number.isFinite(delta) || !Number.isFinite(state.primeRate)) return "invalid-rate";
-  // Committee motions are always the Taylor step, which widens its hike clamp
-  // when inflation is far over target (see computeNppChairRateStep).
-  if (delta > NPP_CHAIR_HIGH_INFLATION_HIKE_DELTA + EPSILON) return "delta-hike";
+  // Committee motions respect the same inflation-gap hike cap as direct sets.
+  const maxHike =
+    state.inflationGap != null
+      ? maxHikeDeltaFor(state.inflationGap)
+      : NPP_CHAIR_HIGH_INFLATION_HIKE_DELTA;
+  if (delta > maxHike + EPSILON) return "delta-hike";
   if (delta < -(MAX_RATE_CUT_DELTA + EPSILON)) return "delta-cut";
   const requested = snapToPrimeRateGrid(state.primeRate) + delta;
   if (requested < 0 || requested > PRIME_RATE_CEILING) return "out-of-range";
   if (state.rateChangesThisTerm >= RATE_CHANGES_PER_TERM) return "term-cap";
-  if (
-    typeof state.lastRateChangeTurn === "number" &&
-    turn - state.lastRateChangeTurn < RATE_CHANGE_COOLDOWN_TURNS
-  )
+  const cooldown = rateChangeCooldownFor(state.inflationGap);
+  if (typeof state.lastRateChangeTurn === "number" && turn - state.lastRateChangeTurn < cooldown)
     return "cooldown";
   return null;
 }
@@ -286,7 +295,8 @@ function canChangeRate(state: JurisdictionState, turn: number): boolean {
   if (state.commandEconomy || rateChangeRefusalFor(state.fxCommitment)) return false;
   if (state.rateChangesThisTerm >= RATE_CHANGES_PER_TERM) return false;
   const last = state.lastRateChangeTurn;
-  if (typeof last === "number" && turn - last < RATE_CHANGE_COOLDOWN_TURNS) return false;
+  const cooldown = rateChangeCooldownFor(state.inflationGap);
+  if (typeof last === "number" && turn - last < cooldown) return false;
   return true;
 }
 
@@ -574,7 +584,8 @@ function handleTurnStart(
 
   if (!hadActiveMeeting && !next.activeMeeting && event.macro && boardCanCarry(next.board)) {
     const last = next.lastMeetingTurn;
-    const due = typeof last !== "number" || clock.turn - last >= FOMC_MEETING_INTERVAL_TURNS;
+    const interval = fomcMeetingIntervalFor(next.inflationGap);
+    const due = typeof last !== "number" || clock.turn - last >= interval;
     if (due) openMeetingInto(state, next, transition, event.macro, clock);
   }
 
@@ -626,11 +637,9 @@ function handleOpenMeeting(
     );
   }
   const last = state.lastMeetingTurn;
-  if (typeof last === "number" && clock.turn - last < FOMC_MEETING_INTERVAL_TURNS) {
-    return refuse(
-      "too-soon",
-      `The next meeting opens on turn ${last + FOMC_MEETING_INTERVAL_TURNS}.`
-    );
+  const interval = fomcMeetingIntervalFor(state.inflationGap);
+  if (typeof last === "number" && clock.turn - last < interval) {
+    return refuse("too-soon", `The next meeting opens on turn ${last + interval}.`);
   }
   const next = cloneState(state);
   const transition = blankTransition();
@@ -733,7 +742,7 @@ function handleSetMotion(
   ) {
     return refuse("not-chair", "Only a player chair can table the motion.");
   }
-  if (meeting.ballots.some((b) => !b.auto)) {
+  if (meeting.ballots.some((b) => !b.auto && b.seatId !== chair.seatId)) {
     return refuse("ballots-cast", "Governors have already voted on this motion.");
   }
   let delta = 0;
@@ -770,7 +779,16 @@ function handleSetMotion(
   }
   const next = cloneState(state);
   const transition = blankTransition();
-  const updated: MeetingState = { ...meeting, motion: command.motion, proposedDelta: delta };
+  const otherBallots = meeting.ballots.filter((b) => b.seatId !== chair.seatId);
+  const updated: MeetingState = {
+    ...meeting,
+    motion: command.motion,
+    proposedDelta: delta,
+    ballots: [
+      ...otherBallots,
+      { seatId: chair.seatId, vote: command.motion, auto: false, castAtMs: clock.now },
+    ],
+  };
   next.activeMeeting = updated;
   transition.set.activeFomcMeeting = updated;
   transition.events.push({
@@ -885,8 +903,8 @@ function handleSetRate(
   if (Math.abs(requested - stored) < EPSILON) {
     return refuse("already-at-rate", "The requested rate is already the current rate.");
   }
-  if (requested < 0 || requested > 25) {
-    return refuse("out-of-range", "The rate must be between 0% and 25%.");
+  if (requested < 0 || requested > PRIME_RATE_CEILING) {
+    return refuse("out-of-range", `The rate must be between 0% and ${PRIME_RATE_CEILING}%.`);
   }
   const authority = setRateAuthority(state, actor);
   if (!authority.ok) return refuse(authority.reason, authority.message);
@@ -912,11 +930,12 @@ function handleSetRate(
       );
     }
     const last = state.lastRateChangeTurn;
-    if (typeof last === "number" && clock.turn - last < RATE_CHANGE_COOLDOWN_TURNS) {
-      const wait = RATE_CHANGE_COOLDOWN_TURNS - (clock.turn - last);
+    const cooldown = rateChangeCooldownFor(state.inflationGap);
+    if (typeof last === "number" && clock.turn - last < cooldown) {
+      const wait = cooldown - (clock.turn - last);
       return refuse(
         "cooldown",
-        `Rate changes are limited to one every ${RATE_CHANGE_COOLDOWN_TURNS} turns. ${wait} more turn${wait === 1 ? "" : "s"} until the next change.`
+        `Rate changes are limited to one every ${cooldown} turns. ${wait} more turn${wait === 1 ? "" : "s"} until the next change.`
       );
     }
     if (state.rateChangesThisTerm >= RATE_CHANGES_PER_TERM) {
@@ -1016,10 +1035,13 @@ function handleInstallSeat(
   }
   const next = cloneState(state);
   const transition = blankTransition();
+  const termExpiresAtTurn = computeStaggeredSeatExpiry({
+    seatId: command.seat.seatId,
+    board: next.board,
+    currentTurn: clock.turn,
+  });
   next.board = next.board.map((s) =>
-    s.seatId === command.seat.seatId
-      ? { ...command.seat, termExpiresAtTurn: clock.turn + FOMC_TERM_TURNS }
-      : s
+    s.seatId === command.seat.seatId ? { ...command.seat, termExpiresAtTurn } : s
   );
   transition.set.fomcBoard = next.board;
   mirrorChair(next, transition, false);
@@ -1085,7 +1107,7 @@ export function decideGovernance(
 export function nextCadenceTurn(state: JurisdictionState): number | null {
   if (state.activeMeeting && state.activeMeeting.status === "voting") return null;
   if (typeof state.lastMeetingTurn !== "number") return null;
-  return state.lastMeetingTurn + FOMC_MEETING_INTERVAL_TURNS;
+  return state.lastMeetingTurn + fomcMeetingIntervalFor(state.inflationGap);
 }
 
 /**

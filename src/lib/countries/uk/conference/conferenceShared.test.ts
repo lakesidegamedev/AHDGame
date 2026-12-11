@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { ObjectId } from "mongodb";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { UKPartyConference } from "./types";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { countPartyMembers, ensureEligibleRoll } from "./conferenceShared";

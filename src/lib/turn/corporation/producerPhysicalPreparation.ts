@@ -17,6 +17,7 @@ import { producerPlanningReceipt } from "./rules/producerPlanningReceipt";
 import { plantPressure, shortageGrowth } from "@/lib/market/producerMarket/shortageGrowthRules";
 import { jointRunShare, lineSlices } from "@/lib/market/producerMarket/jointRunRules";
 import { lossWithUnsoldOutput } from "@/lib/market/producerMarket/oversupplyCutRules";
+import { applyStockpileRunOverride } from "@/lib/market/producerMarket/rules/stockpileRunShare";
 import {
   inTransitionWindow,
   TRANSITION_WINDOW_TURNS,
@@ -43,11 +44,9 @@ import {
 } from "@/lib/extraction/rules/extractionRebalance";
 import { effectiveExtractionSupplyScale } from "@/lib/extraction/rules/extractionCapacityRebase";
 import { RESILIENT_WAGE_SHARE_SURPLUS_CAP } from "@/lib/market/producerMarket/profitabilityRules";
-import {
-  getSectorTechEffectsForYear,
-  NEUTRAL_TECH_EFFECTS,
-  withSunsetPenalty,
-} from "@/lib/constants/techTree";
+import { getSectorTechEffectsForYear } from "@/lib/techTree/rules/selectors";
+import { NEUTRAL_TECH_EFFECTS } from "@/lib/constants/techTree/effects";
+import { withSunsetPenalty } from "@/lib/constants/techTree/sunset";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import { withEnergyTransition } from "@/lib/energyTransition/policies";
 import { lawAdjustedLabourFactor, lawWageCostMultiplier } from "@/lib/automationPolicy/policies";
@@ -56,7 +55,7 @@ import { createSectorAutomationResolver } from "./sectorTurn/turnCache";
 import { activeCapacityConstraintFactor } from "@/lib/corporations/investment/rules";
 import {
   LOW_USE_COLD_UPKEEP_FRACTION,
-  standingProducerSiteBill,
+  standingProducerSiteBills,
 } from "@/lib/corporations/plantCosts/rules";
 import { retoolOperatingCapacityRatio } from "@/lib/corporations/retooling/rules";
 import { applyExtractionResourceCapacityToSupply } from "@/lib/corporations/extractionResourceSupply";
@@ -868,14 +867,14 @@ export function prepareProducerPhysicalSector(input: {
           env.transitionFirstFundedTurn,
           inTransitionWindow
         )
-          ? idleRetireSectorShare(
-              sector,
-              currentTurn,
-              env.transitionFirstFundedTurn != null
-                ? env.transitionFirstFundedTurn + TRANSITION_WINDOW_TURNS
-                : undefined,
-              corp.ceoType === "npp"
-            )
+          ? idleRetireSectorShare(sector, currentTurn, {
+              windowEndTurn:
+                env.transitionFirstFundedTurn != null
+                  ? env.transitionFirstFundedTurn + TRANSITION_WINDOW_TURNS
+                  : undefined,
+              isNpc: corp.ceoType === "npp",
+              captive: (env.captiveDeliveryStage ?? 0) >= 1,
+            })
           : 0)),
     labourCost: 0,
     otherOperatingCost: 0,
@@ -1091,7 +1090,7 @@ export function prepareProducerPhysicalSector(input: {
   // the next run in turn. The settlement bills a store only for the share its
   // sales used, so a full plan costs nothing extra.
   const isStore = sector.sectorType === "retail" && plan.store != null;
-  const runShare = isStore
+  const baseRunShare = isStore
     ? 1
     : operatingType === "extraction" &&
         lookups.preset === "2027-default" &&
@@ -1104,6 +1103,11 @@ export function prepareProducerPhysicalSector(input: {
           allowPartialStock: !recipe.isTransitioning,
         })
       : normalRunShare;
+  const runShare = applyStockpileRunOverride({
+    normalRunShare: baseRunShare,
+    runFullToStockpile: sector.runFullToStockpile,
+    hasStorableOutput: plan.outputs.some((output) => output.storable),
+  });
   if ((env.demandPlanStage ?? 0) >= 1 || runPlan) plan.plannedRunShare = runShare;
   if (runPlan) plan.priorGlutTurns = glutTurnsThrough(lastReceipt);
   // Wages and site running costs follow the line the plant runs: idle lines
@@ -1135,7 +1139,9 @@ export function prepareProducerPhysicalSector(input: {
     headcount.desiredWorkers > 0 ? headcount.workers / headcount.desiredWorkers : 0;
   const payroll = resolveSectorPayroll({
     payrollRates: sharedCache?.payrollRates ?? scratch?.payrollRates,
-    labour: input.wagesEnabledLabour ?? { ...env.labour, wagesEnabled: true },
+    labour:
+      input.wagesEnabledLabour ??
+      (env.labour.wagesEnabled ? env.labour : { ...env.labour, wagesEnabled: true }),
     sector,
     sectorId,
     sectorCountryId: countryId,
@@ -1256,24 +1262,23 @@ export function prepareProducerPhysicalSector(input: {
               : (env.wageShareSurplusCap ?? WAGE_SHARE_DEFAULT_SURPLUS_CAP),
         })
       : payroll.sectorLaborCost;
-  const siteBill = (activeFraction: number) =>
-    standingProducerSiteBill({
-      nominalHourlyCapacityValue: nominalDaily / TURNS_PER_DAY,
-      activeFraction,
-      financialPenaltyPercent: Math.max(0, -disaster.marginPenalty),
-      coldUpkeepWaived:
-        env.transitionFirstFundedTurn != null &&
-        transitionReliefEligible(sector) &&
-        inTransitionWindow(currentTurn, env.transitionFirstFundedTurn),
-      coldShareOverride: lowUse
-        ? sector.mothballed === true
-          ? 0
-          : LOW_USE_COLD_UPKEEP_FRACTION
-        : undefined,
-    });
-  plan.otherOperatingCost = siteBill(runningFraction);
+  const siteBills = standingProducerSiteBills({
+    nominalHourlyCapacityValue: nominalDaily / TURNS_PER_DAY,
+    activeFraction: runningFraction,
+    financialPenaltyPercent: Math.max(0, -disaster.marginPenalty),
+    coldUpkeepWaived:
+      env.transitionFirstFundedTurn != null &&
+      transitionReliefEligible(sector) &&
+      inTransitionWindow(currentTurn, env.transitionFirstFundedTurn),
+    coldShareOverride: lowUse
+      ? sector.mothballed === true
+        ? 0
+        : LOW_USE_COLD_UPKEEP_FRACTION
+      : undefined,
+  });
+  plan.otherOperatingCost = siteBills.running;
   // Cold upkeep alone: the floor the site bill keeps when short inputs cut the run.
-  plan.idleOperatingCost = siteBill(0);
+  plan.idleOperatingCost = siteBills.idle;
   // Value active capacity at current market reference prices so nominal
   // circular-flow income stays aligned with current output prices instead of
   // silently eroding when prices move away from Turn-1 base prices.

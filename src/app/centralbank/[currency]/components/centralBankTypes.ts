@@ -1,3 +1,4 @@
+import type { BaselineInflationOutlook } from "@/lib/budget/rules/inflationOutlook";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { CreditRating } from "@/lib/db/types/centralBank";
 
@@ -43,10 +44,13 @@ export interface InflationBreakdown {
   tariff: number;
   wage: number;
   commodity: number;
+  shortage?: number;
   forex: number;
   savings: number;
+  housing?: number;
   policy: number;
   moneySupply?: number;
+  expectations?: number;
   inertia: number;
 }
 
@@ -126,6 +130,7 @@ export interface MoneySupplyView {
   /** QE-created money still parked in the bond pool; the only pool cash inside M2. */
   observedBondPoolCash?: number;
   netMoneyCreatedLifetime: number;
+  overnightRepoBalance?: number;
   /** New household income minted on the snapshot's turn and in total; absent on older rows. */
   newHouseholdIncomeTurn?: number;
   newHouseholdIncomeLifetime?: number;
@@ -164,6 +169,36 @@ export interface MoneySupplyView {
     centralBankHoldings?: number;
     qeSupportRatio?: number;
   }>;
+  curveSummary?: Array<{
+    bucket: "short" | "medium" | "long" | "all";
+    seriesCount: number;
+    availableBuyUnits: number;
+    availableBuyValue: number;
+    availableSellUnits: number;
+    availableSellValue: number;
+    weightedAvgCoupon: number;
+    weightedAvgRemainingTurns: number;
+  }>;
+}
+
+export interface PolicyToolsSnapshot {
+  overnightRepoRate: number | null;
+  overnightRepoTargetDrain: number;
+  overnightRepoBalance: number;
+  overnightRepoInterestPaidLifetime: number;
+  iorbRate: number;
+  iorbRateRaw: number | null;
+  iorbInterestPaidLifetime: number;
+  discountWindowSpreadPp: number;
+  discountWindowRate: number;
+  regQDepositCorridor: { minOffset: number; maxOffset: number } | null;
+  regQLendingCorridor: { minOffset: number; maxOffset: number } | null;
+  bankReserveRequirement: number | null;
+  targetInflationOverride: number | null;
+  lastTargetChangeTurn: number | null;
+  forwardGuidance: "hawkish" | "neutral" | "dovish";
+  forwardGuidanceNote: string | null;
+  forwardGuidanceTurn: number | null;
 }
 
 export interface BankData {
@@ -175,7 +210,15 @@ export interface BankData {
   lastRateChangeTurn: number | null;
   currentSavingsPressure: number;
   currentInflation: number;
+  expectedInflation?: number;
+  offTargetInflationStreak?: number;
+  consumerExpectationsOutlook?: BaselineInflationOutlook;
+  inflationRegimeV2Enabled?: boolean;
+  consumerInflationExpectationsEnabled?: boolean;
+  inflationRegime?: "deflation" | "anchored" | "elevated" | "high" | "runaway" | "hyperinflation";
   targetInflation: number;
+  eraTargetInflation?: number;
+  policyTools?: PolicyToolsSnapshot;
   /** Stored home-country inflation and target behind the widened hike cap. */
   rateInflation?: number | null;
   rateTargetInflation?: number | null;
@@ -199,6 +242,7 @@ export interface BankData {
   lobbyingTotals: LobbyingTotal[];
   interestRateHistory: TurnSnapshot[];
   inflationHistory: TurnSnapshot[];
+  expectedInflationHistory?: TurnSnapshot[];
   gdpGrowthHistory: TurnSnapshot[];
   savingsFlowHistory: TurnSnapshot[];
   isChair: boolean;

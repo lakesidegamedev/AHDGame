@@ -15,7 +15,11 @@ import { createNotifications, type NotificationInput } from "@/lib/notifications
 import { getCabinetPositionById } from "@/lib/constants";
 import { isDirectAppointmentSeat } from "@/lib/constants/cabinetMechanics";
 import { didPass } from "@/lib/billLifecycleHelpers";
-import { computeCabinetNominationTally } from "@/lib/congress/governmentVoteBreakdown";
+import {
+  loadNominationTurnPreloads,
+  loadNominationTurnTallies,
+  type NominationTurnPreload,
+} from "@/lib/congress/nominationTurnPreload";
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
 import { getGameState } from "@/lib/gameState";
 import { getCabinetSettingsCollection } from "@/lib/db/collections/cabinetSettings";
@@ -30,11 +34,8 @@ import type {
   CabinetNomination,
   CabinetNominationRejectionReason,
   CabinetMember,
-  ElectedOfficial,
-  NPP,
-  Character,
-  CareerEvent,
-} from "@/lib/db/types";
+} from "@/lib/db/types/cabinet";
+import type { Character, CareerEvent } from "@/lib/db/types/character";
 import type { OfficeType } from "@/lib/db/types/character";
 import type { CountryId } from "@/lib/constants/countries";
 import { captureOfficeTransition } from "@/lib/analytics/officeTransitionAnalytics";
@@ -42,7 +43,6 @@ import { cabinetOfficeTypeForCountry } from "@/lib/actions/officeActionBonus";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
-import { nppsCollection } from "@/lib/db/repositories/npps";
 import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
 import { cabinetNominationsCollection } from "@/lib/db/repositories/cabinetNominations";
 
@@ -78,62 +78,20 @@ export function nppCabinetVote(
   return Math.random() < 0.55 ? "for" : "against";
 }
 
-interface CabinetNPPPreload {
-  nppOfficials: ElectedOfficial[];
-  nppMap: Map<string, NPP>;
-  presidentParty: string | undefined;
-}
-
 export interface CabinetNominationLifecycleResult {
   nominationsProcessed: number;
 }
 
-async function castNPPCabinetVotes(
-  db: Awaited<ReturnType<typeof import("@/lib/mongodb").getDb>>,
+function castNPPCabinetVotes(
   nomination: CabinetNomination,
-  preload?: CabinetNPPPreload
-): Promise<void> {
-  const nppOfficials =
-    preload?.nppOfficials ??
-    (await electedOfficialsCollection(db)
-      .find({
-        countryId: nomination.countryId ?? "US",
-        officeType: { $in: ["senate", "house"] },
-        isNPP: true,
-        nppId: { $exists: true },
-      })
-      .toArray());
-
-  if (nppOfficials.length === 0) return;
-
-  const nppMap =
-    preload?.nppMap ??
-    (() => {
-      const nppIds = nppOfficials
-        .map((o) => o.nppId)
-        .filter((id): id is ObjectId => id instanceof ObjectId);
-      return nppsCollection(db)
-        .find({ _id: { $in: nppIds } }, { projection: { party: 1 } })
-        .toArray()
-        .then((npps) => new Map(npps.map((n) => [n._id.toString(), n])));
-    })();
-  const resolvedNppMap = nppMap instanceof Map ? nppMap : await nppMap;
-
-  const presidentParty =
-    preload?.presidentParty ??
-    (
-      await electedOfficialsCollection(db).findOne({
-        countryId: nomination.countryId ?? "US",
-        officeType: "president",
-        characterId: { $ne: null },
-      })
-    )?.party;
-
+  preload: NominationTurnPreload
+): AnyBulkWriteOperation<CabinetNomination>[] {
+  const { nppOfficials, nppMap: resolvedNppMap, presidentParty } = preload;
   const isVpNomination = nomination.positionId === "vicePresident";
   const existingVotes = nomination.votes ?? {};
   const existingHouseVotes = nomination.houseVotes ?? {};
   const now = new Date();
-  const voteOps: Array<{ updateOne: { filter: object; update: object } }> = [];
+  const voteOps: AnyBulkWriteOperation<CabinetNomination>[] = [];
 
   const seenNppIds = new Set<string>();
   for (const official of nppOfficials) {
@@ -182,9 +140,7 @@ async function castNPPCabinetVotes(
     }
   }
 
-  if (voteOps.length > 0) {
-    await cabinetNominationsCollection(db).bulkWrite(voteOps);
-  }
+  return voteOps;
 }
 
 async function seatConfirmedVicePresident(
@@ -310,41 +266,6 @@ export async function processCabinetNominationLifecycle(
   // before the expiry pass so a lapsed offer is final before anything seats.
   await expireUnansweredCabinetNominationChoices(db, now, currentTurn);
 
-  // Pre-fetch US NPP officials and NPPs once. This preload is US-scoped and is
-  // ONLY reused for US nominations below; non-US nominations resolve their own
-  // country-scoped NPP officials/president inside castNPPCabinetVotes so foreign
-  // votes maps are not polluted with US NPP senators.
-  const [nppOfficials, president] = await Promise.all([
-    electedOfficialsCollection(db)
-      .find({
-        countryId: "US",
-        officeType: { $in: ["senate", "house"] },
-        isNPP: true,
-        nppId: { $exists: true },
-      })
-      .toArray(),
-    electedOfficialsCollection(db).findOne({
-      countryId: "US",
-      officeType: "president",
-      characterId: { $ne: null },
-    }),
-  ]);
-  const nppIds = nppOfficials
-    .map((o) => o.nppId)
-    .filter((id): id is ObjectId => id instanceof ObjectId);
-  const npps =
-    nppIds.length > 0
-      ? await nppsCollection(db)
-          .find({ _id: { $in: nppIds } }, { projection: { party: 1 } })
-          .toArray()
-      : [];
-  const nppMap = new Map(npps.map((n) => [n._id.toString(), n]));
-  const cabinetPreload: CabinetNPPPreload = {
-    nppOfficials,
-    nppMap,
-    presidentParty: president?.party,
-  };
-
   // ── A. NPP catch-up votes on active nominations ─────────────────────────────
   // Turn-number first, date fallback for legacy nominations.
   const activeNominations = await cabinetNominationsCollection(db)
@@ -357,10 +278,15 @@ export async function processCabinetNominationLifecycle(
     })
     .toArray();
 
-  for (const nom of activeNominations) {
-    const preload = countryHasFeature("usLib", nom.countryId ?? "US") ? cabinetPreload : undefined;
-    await castNPPCabinetVotes(db, nom, preload);
-  }
+  const preloads = await loadNominationTurnPreloads(
+    db,
+    activeNominations.map((nom) => nom.countryId ?? "US"),
+    { includeHouse: activeNominations.some((nom) => nom.positionId === "vicePresident") }
+  );
+  const voteOps = activeNominations.flatMap((nom) =>
+    castNPPCabinetVotes(nom, preloads.get(nom.countryId ?? "US")!)
+  );
+  if (voteOps.length > 0) await cabinetNominationsCollection(db).bulkWrite(voteOps);
 
   // ── B. Close expired votes ───────────────────────────────────────────────
   const pending = await cabinetNominationsCollection(db)
@@ -464,16 +390,12 @@ async function resolveExpiredCabinetNominations(
     participants.map((character) => [character._id.toString(), character])
   );
 
+  const tallies = await loadNominationTurnTallies(db, expired);
   for (const nom of expired) {
     // Decide from the seat-weighted recompute scoped to the country's current
     // senate seats — drops de-seated and cross-country NPP votes that drifted
     // the cached counters above the 100-seat chamber.
-    const reTally = await computeCabinetNominationTally(
-      db,
-      nom.countryId ?? "US",
-      nom.votes,
-      nom.houseVotes
-    );
+    const reTally = tallies.get(nom._id.toString())!;
     const isVpNomination = nom.positionId === "vicePresident";
 
     const directAppointment =
@@ -562,6 +484,12 @@ async function resolveExpiredCabinetNominations(
       // VP nominations seat the character as VP; all other positions create a CabinetMember.
       if (nom.positionId === "vicePresident") {
         await seatConfirmedVicePresident(db, nom, now, currentTurn, nomineeChar?.userId);
+        // Seating a VP removes their other elected seats before later ballots resolve.
+        const remaining = expired
+          .slice(expired.indexOf(nom) + 1)
+          .filter((later) => (later.countryId ?? "US") === (nom.countryId ?? "US"));
+        const refreshed = await loadNominationTurnTallies(db, remaining);
+        for (const [id, tally] of refreshed) tallies.set(id, tally);
       } else {
         // Confirm: create or replace cabinet member
         const oldSeatHolder = priorCabinetBySeat.get(`${nom.countryId ?? "US"}:${nom.positionId}`);

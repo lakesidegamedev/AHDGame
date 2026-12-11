@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { MongoClient, ObjectId, BSON, type Db } from "mongodb";
-import type { IndexFund, Corporation, Bond, ExchangeRate } from "../../src/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { Corporation } from "@/lib/db/types/corporation";
+import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
+import type { IndexFund } from "@/lib/db/types/indexFund";
 
 const arg = (key: string) => process.argv.find((v) => v.startsWith(`--${key}=`))?.split("=")[1];
 const sourceName = arg("source");

@@ -66,7 +66,7 @@ function defaultCreateWorker(): WorkerLike {
   // relative URL would fail under Next.js's webpack output where module ids
   // are numeric.
   const entryPath = path.join(__dirname, "workerEntry.js");
-  return new Worker(entryPath) as unknown as WorkerLike;
+  return new Worker(entryPath);
 }
 
 export function runTurnInWorker(

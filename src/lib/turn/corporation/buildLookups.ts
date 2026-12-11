@@ -1,3 +1,4 @@
+import { resolveGroupRows } from "@/lib/corporations/groups/groupMembership";
 import { sectorIdHex } from "./sectorTurnSharedCache";
 import { buildUniversalTaxRatesByCountry } from "./universalTaxTurn";
 import { findMergedRegionMetricsMany } from "@/lib/macroMetrics/merge";
@@ -5,7 +6,7 @@ import type { CorporationProductReads } from "./buildLookupsLoad";
 import type { Db } from "mongodb";
 import { resolveLiveExtractionRebalanceShare } from "@/lib/extraction/rules/extractionRebalance";
 import { computeCountryEconScaleMetrics } from "@/lib/extraction/rules/econScale";
-import { sumActiveCorporateDailyAnchorByCountry } from "@/lib/extraction/slidingDepositContext";
+import { indexCorporationTurnSectors } from "./buildLookupsSectorIndex";
 import { econWorkerDemandScale, laborMarketHeatScore } from "@/lib/labour/rules/slidingLaborScale";
 import { employmentStaffingTightness } from "@/lib/labour/rules/employment";
 import type {
@@ -33,7 +34,7 @@ import type { CommodityType } from "@/lib/constants/commodities";
 import type { CountryId } from "@/lib/constants/countries";
 import { isCorporateIssuerBond } from "@/lib/bonds/corporateCredit";
 import { buildPrimeRateByCountry } from "@/lib/centralBank/helpers";
-import { isCurtained } from "@/lib/constants/commandEconomy";
+import { isCurtained } from "@/lib/economy/rules/commandEconomy";
 import { reconcileSignedTariffBills } from "@/lib/tariffs/reconcileTariffs";
 import { reconcileSignedEmbargoBills } from "@/lib/trade/reconcileEmbargoes";
 import { buildTradeAffinity } from "@/lib/trade/tradeAffinity";
@@ -65,8 +66,11 @@ import { NATIONAL_SCOPE } from "@/lib/constants/nationalScope";
 import type { EconomicModelState } from "@/lib/constants/economicModels";
 import type { CorporationLookups } from "./types";
 import { corpCapitalToAnchor } from "@/lib/currency/corporationCapital";
-import { buildSectorShareMaps } from "@/lib/corporations/marketShare";
 import { buildSovereignDefaultMarginByCorpId } from "@/lib/sovereignDefault/marginPenalty/buildPerCorpMap";
+import {
+  DEFAULT_MARGIN_DECAY_TURNS,
+  DEFAULT_MARGIN_FULL_PENALTY_TURNS,
+} from "@/lib/sovereignDefault/constants";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { STARTING_YEAR } from "@/lib/constants/turnTime";
 import { resolveLegacyTechMode } from "@/lib/techTree/rules/legacyTech";
@@ -249,6 +253,7 @@ export async function buildCorporationLookups(
       ceoChars,
       activeMediaProductProjects,
       productInputs,
+      loadedCorporations,
       states,
       activeBonds,
       exchangeRateDocs,
@@ -362,7 +367,7 @@ export async function buildCorporationLookups(
   const {
     corporations,
     allSectors,
-    sectorsByCorp,
+    indexSectors,
     manufacturingProductByCorpId,
     mediaProductProjectsByCorpId,
   } = productInputs;
@@ -397,31 +402,55 @@ export async function buildCorporationLookups(
     }
   }
   options?.onCorporations?.(corporations);
-  for (const sector of allSectors) {
-    if (options?.plantsEnabled && sector.transitionFromStrategyId) {
-      Object.assign(
+  const corpById = new Map(corporations.map((c) => [sectorIdHex(c._id), c]));
+  const exchangeRatesByCurrency = corporationExchangeRates(exchangeRateDocs, worldPreset);
+  const extractionRebalanceShare = resolveLiveExtractionRebalanceShare(
+    overheadCfg,
+    options?.productionTurn ?? embargoTurn
+  );
+  const {
+    sectorsByCorp,
+    marketShareBySectorId,
+    nationalDominanceShareBySectorId,
+    corporateDailyAnchorByCountry,
+    ftaCoverage,
+    sectorPresenceKeys,
+  } = indexCorporationTurnSectors({
+    indexSectors,
+    corpById,
+    stateCountryMap,
+    exchangeRatesByCurrency,
+    activeFtaPairs,
+    sumActiveRevenue: extractionRebalanceShare > 0,
+    prepareSector: (sector) => {
+      if (options?.plantsEnabled && sector.transitionFromStrategyId) {
+        Object.assign(
+          sector,
+          // The retool basis reads a dozen fields; spreading the whole sector
+          // document copied every telemetry block it carries, per retooling
+          // sector, on a 14,000-row world.
+          retoolProductionMeasurements({
+            sectorType: sector.sectorType,
+            strategyId: sector.strategyId,
+            transitionFromStrategyId: sector.transitionFromStrategyId,
+            transitionStartTurn: sector.transitionStartTurn,
+            retoolRescaleApplied: sector.retoolRescaleApplied,
+            currentTurn: options.productionTurn ?? embargoTurn,
+            operatingCapacityTurn: sector.operatingCapacityTurn,
+            operatingCapacityUnits: sector.operatingCapacityUnits,
+            capitalStock: sector.capitalStock,
+            producedUnits: sector.producedUnits,
+            soldUnits: sector.soldUnits,
+            contractAchievableUnits: sector.contractAchievableUnits,
+          })
+        );
+      }
+      (sector as { countryId: string }).countryId = sectorCountryForClearing(
         sector,
-        // The retool basis reads a dozen fields; spreading the whole sector
-        // document copied every telemetry block it carries, per retooling
-        // sector, on a 14,000-row world.
-        retoolProductionMeasurements({
-          sectorType: sector.sectorType,
-          strategyId: sector.strategyId,
-          transitionFromStrategyId: sector.transitionFromStrategyId,
-          transitionStartTurn: sector.transitionStartTurn,
-          retoolRescaleApplied: sector.retoolRescaleApplied,
-          currentTurn: options.productionTurn ?? embargoTurn,
-          operatingCapacityTurn: sector.operatingCapacityTurn,
-          operatingCapacityUnits: sector.operatingCapacityUnits,
-          capitalStock: sector.capitalStock,
-          producedUnits: sector.producedUnits,
-          soldUnits: sector.soldUnits,
-          contractAchievableUnits: sector.contractAchievableUnits,
-        })
+        stateCountryMap
       );
-    }
-    (sector as { countryId: string }).countryId = sectorCountryForClearing(sector, stateCountryMap);
-  }
+    },
+  });
 
   // Issuer-side map: corporate bonds only. Sovereign issuers are synthetic IDs
   // and don't participate in the corporate credit-rating system that consumes
@@ -451,8 +480,6 @@ export async function buildCorporationLookups(
     }
   }
 
-  const corpById = new Map(corporations.map((c) => [sectorIdHex(c._id), c]));
-
   // Sum of `totalIssued` for each corp's active (non-defaulted) corporate bonds :
   // subtracted from balance-sheet equity in the share-price formula so issuing a
   // bond is neutral on share price (cash up, debt up, net zero). Natcorps are
@@ -464,7 +491,6 @@ export async function buildCorporationLookups(
   // is a single-currency sum, but for corps whose bonds span currencies the
   // raw sum mixes denominations (and the share-price formula reads this map
   // as ₳). Normalize per-bond. (A27)
-  const exchangeRatesByCurrency = corporationExchangeRates(exchangeRateDocs, worldPreset);
   const issuedBondDebtByCorpId = new Map<string, number>();
   for (const [corpId, bonds] of bondsByCorpId) {
     const issuer = corpById.get(corpId);
@@ -480,23 +506,6 @@ export async function buildCorporationLookups(
       totalAnchor += corpCapitalToAnchor(b.totalIssued, bondCcy, bondFxRate);
     }
     if (totalAnchor > 0) issuedBondDebtByCorpId.set(corpId, totalAnchor);
-  }
-
-  // Build sector presence keys for tariff blend weight computation.
-  // getTariffBlendWeights uses these to decide whether origin_country and corp-specific
-  // tariffs should shift the global/local commodity blend for a given (country, sectorType).
-  const sectorPresenceKeys = new Set<string>();
-  for (const sector of allSectors) {
-    const sectorCountry = sector.countryId;
-    const corp = corpById.get(sector.corporationId.toString());
-    if (!corp) continue;
-    const corpCountry = corp.countryId;
-    // Only cross-border presence shifts the blend; domestic sectors don't need keys
-    if (sectorCountry === corpCountry) continue;
-    // Keyed by operating lane, the type getTariffBlendWeights is asked about.
-    const lane = sector.sectorType;
-    sectorPresenceKeys.add(`${sectorCountry}:${corpCountry}:${lane}`);
-    sectorPresenceKeys.add(`${sectorCountry}:corp:${sectorIdHex(corp._id)}:${lane}`);
   }
 
   // Member-aware: the ECB doc carries countryId "DE"; keying by bank.countryId
@@ -561,8 +570,7 @@ export async function buildCorporationLookups(
     if (cid && m.economicModel) economicModelByCountry.set(cid, m.economicModel);
   }
 
-  // Sovereign-default sector margin penalty (Phase 7): per-corp lookup combining
-  // local + global contagion contributions from every recovering country.
+  // Default effects follow the resolution date, including the taper after fiscal recovery.
   //
   // FX FIX: federalBudget.gdp is denominated in the country's local currency
   // (USD for US, JPY for JP, etc. : see budget.ts comment). Comparing
@@ -577,12 +585,12 @@ export async function buildCorporationLookups(
     const rate = ccy ? exchangeRatesByCurrency.get(ccy) : undefined;
     return rate && rate > 0 ? local / rate : local;
   };
-  const recoveringBudgets = federalBudgets.filter(
-    (b) =>
-      b.sovereignCrisisState === "recovering" &&
-      typeof b.lastDefaultTurn === "number" &&
-      b.crisisChoice
-  );
+  const defaultEffectTurn = options?.productionTurn ?? embargoTurn;
+  const recoveringBudgets = federalBudgets.filter((b) => {
+    if (typeof b.lastDefaultTurn !== "number" || !b.crisisChoice) return false;
+    const age = defaultEffectTurn - b.lastDefaultTurn;
+    return age >= 0 && age < DEFAULT_MARGIN_FULL_PENALTY_TURNS + DEFAULT_MARGIN_DECAY_TURNS;
+  });
   const sovereignDefaultMarginByCorpId =
     recoveringBudgets.length > 0
       ? buildSovereignDefaultMarginByCorpId({
@@ -592,7 +600,7 @@ export async function buildCorporationLookups(
             countryId: c.countryId,
             type: c.type,
           })),
-          currentTurn: embargoTurn,
+          currentTurn: defaultEffectTurn,
           globalGdp: federalBudgets.reduce((acc, b) => acc + gdpToAnchor(b), 0),
         })
       : new Map<string, number>();
@@ -997,14 +1005,6 @@ export async function buildCorporationLookups(
     }
     if (row.size > 0) unmetForeignDemandByCountry.set(countryId, row);
   }
-  const { marketShareBySectorId, nationalDominanceShareBySectorId } = buildSectorShareMaps({
-    sectors: allSectors,
-    corpById,
-    stateById,
-    exchangeRatesByCurrency,
-    preset: marketSharePreset,
-    plantsEnabled: options?.plantsEnabled === true,
-  });
   // Running dominance cost reads the control group's combined shares.
   const dominanceRunningCost =
     (dominanceRunningCostScale > 0 ||
@@ -1027,18 +1027,9 @@ export async function buildCorporationLookups(
         })()
       : null;
 
-  const extractionRebalanceShare = resolveLiveExtractionRebalanceShare(
-    overheadCfg,
-    options?.productionTurn ?? embargoTurn
-  );
   const econScaleByCountry = new Map<string, number>();
   const econWorkerScaleByCountry = new Map<string, number>();
   if (extractionRebalanceShare > 0) {
-    const corporateDailyAnchorByCountry = sumActiveCorporateDailyAnchorByCountry({
-      sectors: allSectors,
-      stateCountryById: stateCountryMap,
-      fxByCurrency: exchangeRatesByCurrency,
-    });
     const econMetrics = computeCountryEconScaleMetrics({
       states,
       corporateDailyAnchorByCountry,
@@ -1100,7 +1091,7 @@ export async function buildCorporationLookups(
       globalCommodityBalances,
       corporations,
       bondsHeldByCorpId,
-      activeFtaPairs,
+      ftaCoverage,
       states,
       allStateMetrics,
       extractionRebalanceConfig: overheadCfg,
@@ -1133,7 +1124,6 @@ export async function buildCorporationLookups(
     crossCorpStockHoldingsByHolderCorpId,
     politicalBaseModifiersByState,
     politicalBoardByState,
-    ftaCoverage,
     extractionCapacityUtilBySector,
     activeDisasterEffectsByState,
     climateProfile,
@@ -1391,6 +1381,18 @@ export async function buildCorporationLookups(
     // 2027 world: enacted automation laws, one read for all countries.
     ...(automationPolicyByCountry ? { automationPolicyByCountry } : {}),
   };
+  Object.defineProperties(lookups, {
+    formalizedGroupMembership: {
+      value: resolveGroupRows(loadedCorporations),
+      enumerable: false,
+      configurable: true,
+    },
+    observedExchangeRatesByCurrency: {
+      value: new Map(exchangeRateDocs.map(({ currencyCode, rate }) => [currencyCode, rate])),
+      enumerable: false,
+      configurable: true,
+    },
+  });
   cachedStatesByLookups.set(lookups, states);
   return lookups;
 }

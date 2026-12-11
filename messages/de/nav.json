@@ -85,6 +85,10 @@
         "nationalDetailsFor": "Nationale Details: {country}",
         "cabinetOffice": "Kabinettsposten",
         "justiceOffice": "Richteramt",
+        "federalReserve": "Federal Reserve",
+        "federalReserveFomc": "Federal Reserve (FOMC)",
+        "centralBankSeat": "Zentralbank",
+        "centralBankCommittee": "Zentralbankrat",
         "myParty": "Meine Partei",
         "myPoliticalOperations": "Meine politischen Operationen",
         "sections": {
@@ -509,6 +513,7 @@
         "myUnion": "Deine Gewerkschaft",
         "cabinetOffice": "Deine Aufgaben im Kabinett",
         "justiceOffice": "Deine richterlichen Aufgaben",
+        "centralBankSeat": "Dein geldpolitischer Arbeitsbereich",
         "governorOffice": "Deine regionalen Aufgaben",
         "stockMarket": "Aktien und Marktgeschehen",
         "legislature": "Kammern, Gesetze und Abstimmungen",

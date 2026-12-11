@@ -556,8 +556,14 @@ impl RegionState {
         }
         for state in &self.pools {
             let level = &mut market.lane_levels[state.lane][state.level];
+            let next_wg = level.pool.weights_gen.wrapping_add(1);
+            let prev_dirty = level.pool.vec_dirty;
             level.pool.clone_from(&state.pool);
+            level.pool.weights_gen = next_wg;
+            level.pool.vec_dirty = prev_dirty || state.pool.vec_dirty;
             level.accrued_sold.clone_from(&state.accrued);
+            level.accrued_dirty = level.accrued_dirty || !state.accrued.is_empty();
+            market.active_levels[state.lane].set(state.level, level.pool.total > 0.0);
         }
         market.trade_count += self.trades;
     }
@@ -579,6 +585,7 @@ pub(super) enum BalanceDelta {
 pub(super) struct FairCache {
     entries: Vec<Option<FairEntry>>,
     key: Vec<u64>,
+    scalar_key: Vec<u64>,
     opening_budgets: Vec<f64>,
     #[cfg(test)]
     pub(super) hits: usize,
@@ -589,6 +596,8 @@ pub(super) struct FairCache {
 #[derive(Default)]
 struct FairEntry {
     key: Vec<u64>,
+    scalar_key: Vec<u64>,
+    all_clean: bool,
     pristine_generation: Option<u64>,
     whole: bool,
     exact_budgets: Vec<(usize, u64)>,
@@ -599,6 +608,78 @@ struct FairEntry {
 }
 
 impl FairCache {
+    fn build_scalar_prefix(
+        fair: &FairSection,
+        market: &BinMarket,
+        out: &mut Vec<u64>,
+    ) {
+        out.clear();
+        for &(account, ref orders) in &fair.buyers {
+            let ceiling: f64 = orders
+                .iter()
+                .map(|&order| {
+                    let (wanted, budget) = if market.carried_present[order] {
+                        (market.carried_wanted[order], market.carried_budget[order])
+                    } else {
+                        let group = market.order_qty_group[order];
+                        let wanted = if group == NONE {
+                            market.order_units[order]
+                        } else {
+                            market.order_units[order].min(market.qty_group_rem[group as usize])
+                        };
+                        let budget = if market.order_flags[order] & OF_HAS_MAX_SPEND != 0 {
+                            market.order_max_spend[order]
+                        } else {
+                            f64::MAX
+                        };
+                        (wanted, budget)
+                    };
+                    budget.min(wanted * market.order_max_price[order])
+                })
+                .sum();
+            out.push(market.budgets[account].min(ceiling).to_bits());
+        }
+        for &i in &fair.section.orders {
+            out.extend(bits([market.order_units[i], market.order_max_spend[i]]));
+        }
+    }
+
+    #[cfg(feature = "parallel")]
+    pub(super) fn fast_hit(
+        &mut self,
+        market: &BinMarket,
+        topology: &LaneRegions,
+        group: usize,
+        whole_enabled: bool,
+    ) -> bool {
+        if self.pristine_hit(market, topology, group, whole_enabled) {
+            return true;
+        }
+        let Some(fair) = &topology.fair[group] else {
+            return false;
+        };
+        let section = &fair.section;
+        let whole = section.has_whole_orders && whole_enabled;
+        if fair.require_whole && !whole {
+            return false;
+        }
+        let Some(prior) = &self.entries[group] else {
+            return false;
+        };
+        if prior.whole != whole || !prior.all_clean {
+            return false;
+        }
+        Self::build_scalar_prefix(fair, market, &mut self.scalar_key);
+        if !section.write_scalar_state(market, &mut self.scalar_key) {
+            return false;
+        }
+        prior.scalar_key == self.scalar_key
+            && prior
+                .exact_budgets
+                .iter()
+                .all(|&(i, bits)| bits == market.budgets[i].to_bits())
+    }
+
     #[cfg(feature = "parallel")]
     pub(super) fn pristine_hit(
         &self,
@@ -650,53 +731,48 @@ impl FairCache {
                 return prior.replay(market);
             }
         }
+        Self::build_scalar_prefix(fair, market, &mut self.scalar_key);
+        let prefix_len = self.scalar_key.len();
+        let all_clean = section.write_scalar_state(market, &mut self.scalar_key);
+        if all_clean {
+            if let Some(prior) = entry {
+                if prior.whole == whole
+                    && prior.all_clean
+                    && prior.scalar_key == self.scalar_key
+                    && prior
+                        .exact_budgets
+                        .iter()
+                        .all(|&(i, bits)| bits == market.budgets[i].to_bits())
+                {
+                    prior.pristine_generation = generation;
+                    #[cfg(test)]
+                    {
+                        self.hits += 1;
+                    }
+                    return prior.replay(market);
+                }
+            }
+        }
         self.key.clear();
-        for &(account, ref orders) in &fair.buyers {
-            let ceiling: f64 = orders
-                .iter()
-                .map(|&order| {
-                    let (wanted, budget) = if market.carried_present[order] {
-                        (market.carried_wanted[order], market.carried_budget[order])
-                    } else {
-                        let group = market.order_qty_group[order];
-                        let wanted = if group == NONE {
-                            market.order_units[order]
-                        } else {
-                            market.order_units[order].min(market.qty_group_rem[group as usize])
-                        };
-                        let budget = if market.order_flags[order] & OF_HAS_MAX_SPEND != 0 {
-                            market.order_max_spend[order]
-                        } else {
-                            f64::MAX
-                        };
-                        (wanted, budget)
-                    };
-                    budget.min(wanted * market.order_max_price[order])
-                })
-                .sum();
-            self.key
-                .push(market.budgets[account].min(ceiling).to_bits());
-        }
-        for &i in &section.orders {
-            self.key
-                .extend(bits([market.order_units[i], market.order_max_spend[i]]));
-        }
+        self.key.extend_from_slice(&self.scalar_key[..prefix_len]);
         let mutable_start = self.key.len();
         section.write_state(market, &mut self.key);
-        if let Some(prior) = entry {
-            if prior.whole == whole
-                && prior.key == self.key
-                && prior
-                    .exact_budgets
-                    .iter()
-                    .all(|&(i, bits)| bits == market.budgets[i].to_bits())
-            {
-                prior.pristine_generation = generation;
-                #[cfg(test)]
+        if !all_clean {
+            if let Some(prior) = entry {
+                if prior.whole == whole
+                    && prior.key == self.key
+                    && prior
+                        .exact_budgets
+                        .iter()
+                        .all(|&(i, bits)| bits == market.budgets[i].to_bits())
                 {
-                    self.hits += 1;
+                    prior.pristine_generation = generation;
+                    #[cfg(test)]
+                    {
+                        self.hits += 1;
+                    }
+                    return prior.replay(market);
                 }
-                return prior.replay(market);
             }
         }
 
@@ -729,6 +805,7 @@ impl FairCache {
         let mut next = entry.take().unwrap_or_default();
         next.pristine_generation = generation;
         next.whole = whole;
+        next.all_clean = all_clean;
         next.exact_budgets.clear();
         for (&(account, _), &opening) in fair.buyers.iter().zip(&self.opening_budgets) {
             if market.fair_budget_shadow[account].is_nan() {
@@ -738,6 +815,7 @@ impl FairCache {
         next.state
             .capture(market, section, &self.key[mutable_start..]);
         std::mem::swap(&mut self.key, &mut next.key);
+        std::mem::swap(&mut self.scalar_key, &mut next.scalar_key);
         std::mem::swap(&mut market.balance_deltas, &mut next.state.balances);
         market.balance_deltas.clear();
         std::mem::swap(&mut market.fair_purchases, &mut next.purchases);
@@ -822,6 +900,31 @@ fn pool_bits(pool: &BinPool) -> [u64; 8] {
 }
 
 impl Region {
+    fn write_scalar_state(&self, market: &BinMarket, key: &mut Vec<u64>) -> bool {
+        for &i in &self.orders {
+            key.extend(order_bits(market, i));
+        }
+        for &i in &self.offers {
+            key.extend(offer_bits(market, i));
+        }
+        for (indices, values) in [
+            (&self.quantity_groups, &market.qty_group_rem),
+            (&self.spend_groups, &market.spend_group_rem),
+        ] {
+            key.extend(indices.iter().map(|&i| values[i].to_bits()));
+        }
+        let mut all_clean = true;
+        for &lane in &self.lanes {
+            for level in &market.lane_levels[lane] {
+                if level.pool.vec_dirty || level.accrued_dirty {
+                    all_clean = false;
+                }
+                key.extend(pool_bits(&level.pool));
+            }
+        }
+        all_clean
+    }
+
     fn write_state(&self, market: &BinMarket, key: &mut Vec<u64>) {
         for &i in &self.orders {
             key.extend(order_bits(market, i));
@@ -1040,9 +1143,19 @@ impl RoundState {
             pool.has_pooled_sales = has_sales != 0;
             pool.dirty = dirty != 0;
             delta.weights.replay(&mut pool.weights);
+            if delta.weights.changed {
+                pool.vec_dirty = true;
+                pool.weights_gen = pool.weights_gen.wrapping_add(1);
+            }
             pool.shares.take();
             delta.marks.replay(&mut pool.marks);
+            if delta.marks.changed {
+                pool.vec_dirty = true;
+            }
             delta.accrued.replay(&mut level.accrued_sold);
+            if delta.accrued.changed {
+                level.accrued_dirty = true;
+            }
             level.country_shares = None;
         }
         Ok(())

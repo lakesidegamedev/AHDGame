@@ -7,7 +7,7 @@ import { findPartyBySequentialId } from "@/lib/db/partyLookup";
 import { findCaucusBySlug } from "@/lib/db/caucusLookup";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { cleanupCaucusParticipationForCharacters } from "@/lib/caucus/cleanupCaucusParticipationForCharacters";
-import type { CaucusMembership } from "@/lib/db/types";
+import type { CaucusMembership } from "@/lib/db/types/caucus";
 import { caucusMembershipsCollection } from "@/lib/db/repositories/caucusMemberships";
 
 // DELETE /api/country/[code]/parties/[id]/caucuses/[slug]/members/[memberId] — Remove a member

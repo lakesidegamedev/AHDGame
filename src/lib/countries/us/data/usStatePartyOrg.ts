@@ -1,4 +1,4 @@
-import type { StatePartyOrg } from "@/lib/db/types";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { states } from "./usStates";
 import { isUsPartyOrganizationJurisdiction } from "@/lib/constants/states";
 import { ELECTION_2020_MARGIN, marginToLean } from "@/lib/data/2020ElectionResults";

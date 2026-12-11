@@ -47,9 +47,10 @@ import { appliedDominanceMarginPenalty } from "@/lib/corporations/rules/dominanc
 import { capSizeCosts } from "@/lib/corporations/rules/sizeCostCap";
 import type { RevenueEffectLegs } from "@/lib/corporations/rules/revenueEffects";
 import { dominanceCostPct, monopolyChargePct } from "@/lib/corporations/rules/dominanceCharges";
+import { groupRestructuringMarginPenalty } from "@/lib/corporations/subsidiaries/rules/restructuring";
 import { resolveSectorMandate } from "@/lib/nationalization/soeMandates";
 import { corpAlignmentModifier } from "@/lib/economicModels/effects";
-import type { getSectorTechEffects } from "@/lib/constants/techTree";
+import type { getSectorTechEffects } from "@/lib/techTree/rules/selectors";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CorporateSector, Corporation } from "@/lib/db/types";
 import type { PoliticalMetricId } from "@/lib/politicalMetrics/types";
@@ -71,6 +72,7 @@ export interface MarginStackInput {
     | "type"
     | "secondaryType"
     | "typeSwitchTurn"
+    | "groupRestructuringPenalty"
     | "countryOwnerId"
     | "logisticsStrength"
     | "soeMandate"
@@ -367,7 +369,7 @@ function stateMetricMarginFor(
 }
 
 export function fundedInlineMargins(input: MarginStackInput) {
-  const { corp, sector, lookups, sectorCountryId, plantsRampLambda } = input;
+  const { corp, corpId, sector, lookups, sectorCountryId, plantsRampLambda } = input;
   const stateOwned = isStateOwned(corp);
   const { sprawlMod, monopolyChargePp, fundedSizeLegs, dominanceCostPctValue } = sectorSizeMargins(
     input,
@@ -454,6 +456,7 @@ export function fundedInlineMargins(input: MarginStackInput) {
       exportPremium: exportPremiumMod,
       expropriationRisk: stateOwned ? 0 : location.expropriationRisk,
       disaster: disaster.marginPenalty + (disaster.productionPenalty - disasterPhysicalRamped),
+      sovereignDefault: lookups.sovereignDefaultMarginByCorpId.get(corpId) ?? 0,
       regionalCondition: location.regionalCondition,
       strike: input.strikeMarginModifier,
     });
@@ -680,7 +683,9 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
     corp.typeSwitchTurn != null &&
     turn != null &&
     turn - corp.typeSwitchTurn < TYPE_SWITCH_PENALTY_TURNS;
-  const typeSwitchMod = typeSwitchPenaltyActive ? TYPE_SWITCH_MARGIN_PENALTY : 0;
+  const typeSwitchMod =
+    (typeSwitchPenaltyActive ? TYPE_SWITCH_MARGIN_PENALTY : 0) +
+    groupRestructuringMarginPenalty(corp.groupRestructuringPenalty, turn);
   const {
     sprawlMod,
     managementOverheadMod,
@@ -739,16 +744,18 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
         economicModel: economicModelAlignmentMod,
         strategy: strategyMarginMod,
         typeSwitch: typeSwitchMod,
-        // The funded market already charges import tariffs when its stage is on.
-        ...(lookups.fundedTariffs ? {} : { domesticTariff: domesticTariffMod }),
-        ...(lookups.fundedTariffs ? {} : { foreignTariff: foreignTariffMod }),
         exportPremium: exportPremiumMod,
         expropriationRisk: expropriationRiskMod,
         disaster: disasterMarginMod,
+        sovereignDefault: sovereignDefaultMod,
         regionalCondition: regionalConditionMarginMod,
         strike: strikeMarginMod,
       }
     : {};
+  if (revenueEffectsOn && !lookups.fundedTariffs) {
+    revenueEffectLegs.domesticTariff = domesticTariffMod;
+    revenueEffectLegs.foreignTariff = foreignTariffMod;
+  }
   if (monopolyChargePp !== 0) revenueEffectLegs.regulatoryBurden = monopolyChargePp;
   const totalMarginMod = skipLegacyMargin
     ? 0

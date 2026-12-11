@@ -36,6 +36,7 @@ export function settleLiveDepartmentTurn(input: {
   fundingControls?: Readonly<Record<string, LawFundingControl>>;
   activeFamilyIds?: readonly string[];
   supplyByFamily?: Readonly<Record<string, number>>;
+  appropriatedDemand?: Readonly<Record<string, number>>;
 }): LiveDepartmentTurnResult {
   const { account, turn } = input;
   if (!Number.isSafeInteger(turn) || turn <= account.sourceTurn) {
@@ -43,7 +44,9 @@ export function settleLiveDepartmentTurn(input: {
   }
   // Family schedules, rather than an independently rounded account total,
   // keep per-turn requests and paid authority aligned to the unit.
-  const scheduledAuthority = Object.entries(account.familyAnnualDemand).reduce(
+  const scheduledAuthority = Object.entries(
+    input.appropriatedDemand ?? account.familyAnnualDemand
+  ).reduce(
     (sum, [id, amount]) =>
       sum + programFundingRequestPerTurn(amount, input.supplyByFamily?.[id] ?? 100, turn),
     0
@@ -115,10 +118,13 @@ export function settleLiveDepartmentTurn(input: {
     const votedSupply = input.supplyByFamily?.[familyId];
     const supply = votedSupply ?? 100;
     const suppliedAnnual = annualProgramFundingRequest(baseAnnual, supply);
-    const requestedAnnual = annualProgramFundingRequest(
+    const request = annualProgramFundingRequest(
       suppliedAnnual,
       supply !== 100 ? Math.min(100, percent) : percent
     );
+    const limit = input.appropriatedDemand?.[familyId];
+    const requestedAnnual =
+      limit === undefined ? request : Math.min(annualProgramFundingRequest(limit, supply), request);
     const basePeriod = includedAuthorityPerTurn(baseAnnual, turn);
     const requestedPeriod = includedAuthorityPerTurn(requestedAnnual, turn);
     return {

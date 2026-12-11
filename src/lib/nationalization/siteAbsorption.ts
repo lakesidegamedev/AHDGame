@@ -4,7 +4,7 @@ import type { Db } from "mongodb";
 
 import { ObjectId } from "mongodb";
 import { badRequest } from "@/lib/api/errors";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { NationalizationTaking } from "@/lib/db/types/corporationSector";
 
 import { seedPlantLedger } from "@/lib/corporations/plantLedger";

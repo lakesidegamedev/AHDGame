@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import { POST } from "./route";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import type { LocSnapshot } from "@/lib/lineOfCredit/buildSnapshot";
 
 vi.mock("@/lib/mongodb", () => ({

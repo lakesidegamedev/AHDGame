@@ -4,7 +4,7 @@ import { apiErrorText } from "@/lib/errors/catalog";
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 interface EligibleCountry {
   countryId: string;

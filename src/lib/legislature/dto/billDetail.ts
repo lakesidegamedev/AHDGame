@@ -1,7 +1,7 @@
 import type { CountryId } from "@/lib/constants/countries";
 import type { BillWhipPanelData } from "@/lib/congress/billWhipPanelData";
-import type { ProvisionDisplay } from "@/lib/legislature/provisionEnrichment";
-import type { Bill } from "@/lib/db/types";
+import type { ProvisionDisplay } from "@/lib/legislature/provisionEnrichment/types";
+import type { Bill } from "@/lib/db/types/legislation";
 import type {
   ChamberApprovedRevision,
   OmnibusAmendmentRecord,

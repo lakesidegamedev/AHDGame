@@ -7,8 +7,10 @@
  * If this disagrees with the DB-backed driver, the driver has a bug.
  */
 import { clamp } from "@/lib/numeric/rules";
-import type { PopularMoodAxisProfile } from "@/lib/constants/popularMoodProfiles";
-import { CN_POPULAR_MOOD_PROFILE } from "@/lib/constants/popularMoodProfiles";
+import {
+  type PopularMoodAxisProfile,
+  CN_POPULAR_MOOD_PROFILE,
+} from "@/lib/countries/cn/data/popularMoodProfiles";
 import { computePopularTurnDrift, type PopularTurnInputs } from "@/lib/turn/popularLegitimacyTurn";
 import {
   computeNextStage,
@@ -26,7 +28,7 @@ import {
   MIN_CONFIDENCE,
   MAX_CONFIDENCE,
 } from "@/lib/turn/rulingPartyConfidence";
-import { popularLegitimacyBleedIntoParty } from "@/lib/turn/rulingPartyPriorities";
+import { popularLegitimacyBleedIntoParty } from "@/lib/onePartyState/rulingPartyPriorities";
 import type { DwellCounters, RegimeStage } from "@/lib/db/types/regimeEscalation";
 import type {
   EconomicSignals,

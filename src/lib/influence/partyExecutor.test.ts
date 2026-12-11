@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
-import type { NPP, PoliticalParty, StatePartyOrg } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import {
   executeNationalPartyInfluence,
   executeStatePartyInfluence,
@@ -208,6 +210,11 @@ describe("getStatePartyInfluenceOptions", () => {
       homeState: "AK",
       party: "1",
       retiredAt: null,
+      $or: [
+        { countryId: "US" },
+        { countryId: { $exists: false } },
+        { countryId: { $type: "null" } },
+      ],
     });
     expect(options.nppsInState).toHaveLength(2);
     expect(options.nppsInState.find((npp) => npp.name === "Candidate NPP")).toEqual(

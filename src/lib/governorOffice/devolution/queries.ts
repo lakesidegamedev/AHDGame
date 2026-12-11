@@ -5,7 +5,7 @@
  * dashboards with the same regional calculations.
  */
 import type { Db } from "mongodb";
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import { resolveGameYear } from "@/lib/era/era";
 import type { DevolutionPolicy, GovernorOfficeState } from "@/lib/db/types/governorOfficeState";
 import type { CountryId } from "@/lib/constants/countriesCore";
@@ -25,10 +25,12 @@ import { loadPoliticalApprovalBases } from "@/lib/politicalLegislation/political
 import { mergeRegionMetrics } from "@/lib/macroMetrics/merge";
 import type { MacroMetricsDoc } from "@/lib/db/types/macroMetrics";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
-import type { IndependenceDesireDriftPerRegion } from "@/lib/governorOffice/devolution/independenceDesireDrift";
-import { computeIndependenceDesireDriftSnapshot } from "@/lib/governorOffice/devolution/independenceDesireDrift";
+import {
+  type IndependenceDesireDriftPerRegion,
+  computeIndependenceDesireDriftSnapshot,
+  resolveWestminsterPolicy,
+} from "@/lib/governorOffice/devolution/rules";
 import { getNationalStateId } from "@/lib/policy/nationalStateId";
-import { resolveWestminsterPolicy } from "@/lib/governorOffice/devolution/rules";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
@@ -39,7 +41,7 @@ import { governorOfficeStateCollection } from "@/lib/db/repositories/governorOff
 
 // Pure surface (driver types + snapshot compute) lives in the domain layer;
 // re-exported here so existing importers keep working.
-export * from "@/lib/governorOffice/devolution/independenceDesireDrift";
+export * from "@/lib/governorOffice/devolution/rules";
 
 const DEFAULT_POLICY: DevolutionPolicy = "pro";
 /** Fallback when the national approval snapshot doesn't exist yet (turn 1). */

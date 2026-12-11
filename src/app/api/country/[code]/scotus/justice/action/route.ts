@@ -88,7 +88,10 @@ export async function POST(request: Request, { params }: RouteParams) {
 
         const charactersCol = charactersCollection(db);
         {
-          const targetChar = await charactersCol.findOne({ _id: seat!.justiceCharacterId! });
+          const targetChar = await charactersCol.findOne(
+            { _id: seat!.justiceCharacterId! },
+            { projection: { _id: 1, favorability: 1, nationalInfluence: 1 } }
+          );
           if (!targetChar) {
             throw new Error("Seated Justice's character record not found");
           }

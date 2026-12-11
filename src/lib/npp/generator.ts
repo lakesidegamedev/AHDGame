@@ -7,17 +7,13 @@ import { clamp } from "@/lib/numeric/rules";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type {
-  NPP,
-  NPPPersonality,
-  PolicyPositions,
-  OfficeType,
-  PoliticalParty,
-  LegislationType,
-} from "@/lib/db/types";
+import type { PolicyPositions, OfficeType } from "@/lib/db/types/character";
+import type { LegislationType } from "@/lib/db/types/legislation";
+import type { NPP, NPPPersonality } from "@/lib/db/types/npp";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { generateUniqueNPPNameAndGender } from "./nameGenerator";
 import { portraitAvatarPath } from "./portraitTokens";
-import type { NPPGender, NPPEthnicity } from "@/lib/db/types";
+import type { NPPGender, NPPEthnicity } from "@/lib/db/types/npp";
 import type { CountryId } from "@/lib/constants/countries";
 import { getNextSequentialId } from "@/lib/db/sequentialId";
 import { deriveDomainPositions } from "./domainPositions";
@@ -774,11 +770,13 @@ function pickTechnocratName(): string {
  * bill voting, action AI, and fund generation — they exist to hold an
  * appointed office and act within that office's narrow scope.
  */
-export async function spawnTechnocratNpp(db: Db, countryId: CountryId, role: string): Promise<NPP> {
-  const _id = new ObjectId();
-  const now = new Date();
-  const doc: NPP = {
-    _id,
+export function buildTechnocratNppDoc(
+  countryId: CountryId,
+  role: string,
+  now: Date = new Date()
+): NPP {
+  return {
+    _id: new ObjectId(),
     countryId,
     name: pickTechnocratName(),
     homeState: "",
@@ -797,6 +795,10 @@ export async function spawnTechnocratNpp(db: Db, countryId: CountryId, role: str
     funds: 0,
     actionPoints: 0,
   };
+}
+
+export async function spawnTechnocratNpp(db: Db, countryId: CountryId, role: string): Promise<NPP> {
+  const doc = buildTechnocratNppDoc(countryId, role);
   await nppsCollection(db).insertOne(doc);
   return doc;
 }

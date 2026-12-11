@@ -1,7 +1,10 @@
 /** Funding a newly issued sovereign series and handling a placement shortfall. */
 import { type Db, ObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { CentralBank, FederalBudget, Bond, BondMarketPool } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { BondMarketPool } from "@/lib/db/types/bondMarketPool";
+import type { FederalBudget } from "@/lib/db/types/budget";
+import type { CentralBank } from "@/lib/db/types/centralBank";
 import { createNotifications } from "@/lib/notifications";
 import {
   type PrimaryAccountingContext,
@@ -11,6 +14,7 @@ import {
   commitSovereignPrimary,
 } from "./sovereignPrimarySettlement";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
+import { isSovereignMarketLocked } from "@/lib/sovereignDefault/rules/marketAccess";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import {
   readPoolForPrimary,
@@ -101,6 +105,7 @@ export async function fundSovereignSeries(
       .find({ _id: { $in: args.bondDocs.map((_, i) => primaryDocumentId(`${args.key}:${i}`)) } })
       .toArray();
   }
+  if (isSovereignMarketLocked(args.budget.marketAccessLockedUntilTurn, args.turn)) return [];
   const currency =
     resolveCountryCurrencyCode(args.budget) ?? COUNTRY_CURRENCY_MAP[args.countryId] ?? "USD";
   const pool =
@@ -162,7 +167,7 @@ export async function fundSovereignSeries(
   const projections: TransitionProjection[] = [
     {
       collection: "bonds",
-      inserts: funded as unknown as Record<string, unknown>[],
+      inserts: funded.map((bond) => ({ ...bond })),
       note: "Issued sovereign tranches",
     },
   ];
@@ -226,7 +231,7 @@ export async function fundSovereignSeries(
     projections,
     args.accounting
   );
-  await refreshSovereignDebtTerms(db, args.budget._id);
+  await refreshSovereignDebtTerms(db, args.budget._id, args.turn);
   const unsold = funded.reduce((sum, doc) => sum + (doc.unsoldUnits ?? 0), 0);
   if (unsold > 0)
     await handleSovereignShortfall(db, {
@@ -240,39 +245,58 @@ export async function fundSovereignSeries(
 }
 
 /** Refresh derived debt terms after a funded principal/coupon projection. */
+const DEBT_TERMS_PROJECTION = {
+  debt: 1,
+  "spending.debtInterest": 1,
+  "spending.total": 1,
+  "revenue.total": 1,
+  gdp: 1,
+  gdpSmoothed: 1,
+  sovereignRiskAnchor: 1,
+  imfSovereignBailoutActive: 1,
+  investorConfidence: 1,
+  sovereignCrisisState: 1,
+  crisisChoice: 1,
+  lastDefaultTurn: 1,
+} as const;
+
+function debtTermsUpdate(budget: FederalBudget, turn: number) {
+  const terms = applySovereignDebtAdjustment(budget, 0, 0, turn);
+  return {
+    $set: {
+      "debt.interestRate": terms.debt.interestRate,
+      debtToGdpRatio: terms.debtToGdpRatio,
+      creditRating: terms.creditRating,
+    },
+  };
+}
+
 export async function refreshSovereignDebtTerms(
   db: Db,
-  budgetId: FederalBudget["_id"]
+  budgetId: FederalBudget["_id"],
+  turn: number
 ): Promise<void> {
-  // Only what applySovereignDebtAdjustment reads: the full budget carries an
-  // ever-growing settledKeys list this refresh has no use for.
-  const refreshed = await federalBudgetCollection(db).findOne(
-    { _id: budgetId },
-    {
-      projection: {
-        debt: 1,
-        "spending.debtInterest": 1,
-        "spending.total": 1,
-        "revenue.total": 1,
-        gdp: 1,
-        gdpSmoothed: 1,
-        sovereignRiskAnchor: 1,
-        imfSovereignBailoutActive: 1,
-        investorConfidence: 1,
-      },
-    }
-  );
-  if (refreshed) {
-    const terms = applySovereignDebtAdjustment(refreshed, 0, 0);
-    await federalBudgetCollection(db).updateOne(
-      { _id: budgetId },
-      {
-        $set: {
-          "debt.interestRate": terms.debt.interestRate,
-          debtToGdpRatio: terms.debtToGdpRatio,
-          creditRating: terms.creditRating,
-        },
-      }
+  const budgets = federalBudgetCollection(db);
+  const refreshed = await budgets.findOne({ _id: budgetId }, { projection: DEBT_TERMS_PROJECTION });
+  if (refreshed) await budgets.updateOne({ _id: budgetId }, debtTermsUpdate(refreshed, turn));
+}
+
+export async function refreshSovereignDebtTermsBatch(
+  db: Db,
+  ids: FederalBudget["_id"][],
+  turn: number
+) {
+  if (ids.length === 0) return;
+  if (ids.length === 1) return refreshSovereignDebtTerms(db, ids[0]!, turn);
+  const budgets = federalBudgetCollection(db);
+  const rows = await budgets
+    .find({ _id: { $in: ids } }, { projection: DEBT_TERMS_PROJECTION })
+    .toArray();
+  if (rows.length)
+    await budgets.bulkWrite(
+      rows.map((row) => ({
+        updateOne: { filter: { _id: row._id }, update: debtTermsUpdate(row, turn) },
+      })),
+      { ordered: false }
     );
-  }
 }

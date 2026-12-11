@@ -104,45 +104,51 @@ export async function processFundGeneration(
     async () => {
       const rootDb = await getDb();
       const generationTurn = turn ?? (await getCurrentTurn(rootDb));
+      const freshCharactersPromise = getCharactersCollection(rootDb).then((col) =>
+        col
+          .find(
+            { _id: { $in: characters.map((character) => character._id) } },
+            {
+              projection: {
+                _id: 1,
+                name: 1,
+                homeState: 1,
+                countryId: 1,
+                homeCurrency: 1,
+                party: 1,
+                donorBaseLevel: 1,
+                currentOffice: 1,
+                politicalInfluence: 1,
+              },
+            }
+          )
+          .toArray()
+      );
       const [
-        campaignRates,
-        preset,
-        gameConfig,
-        parties,
-        statePartyOrgs,
-        txThresholds,
-        stateMap,
-        turnLengthMinutes,
-        anchorRates,
-      ] = await (preloadedInputs ?? preloadFundGenerationInputs(rootDb, preloadedStateMap));
+        [
+          campaignRates,
+          preset,
+          gameConfig,
+          parties,
+          statePartyOrgs,
+          txThresholds,
+          stateMap,
+          turnLengthMinutes,
+          anchorRates,
+        ],
+        freshCharacters,
+      ] = await Promise.all([
+        preloadedInputs ?? preloadFundGenerationInputs(rootDb, preloadedStateMap),
+        freshCharactersPromise,
+      ]);
+      if (freshCharacters.length === 0) {
+        return { totalGenerated: 0, totalStateTaxes: 0, totalNationalTaxes: 0 };
+      }
       return withTurnValueSettlement(
         rootDb,
         "player-fund-generation",
         generationTurn,
         async (db) => {
-          const freshCharacters = await (
-            await getCharactersCollection(db)
-          )
-            .find(
-              { _id: { $in: characters.map((character) => character._id) } },
-              {
-                projection: {
-                  _id: 1,
-                  name: 1,
-                  homeState: 1,
-                  countryId: 1,
-                  homeCurrency: 1,
-                  party: 1,
-                  donorBaseLevel: 1,
-                  currentOffice: 1,
-                  politicalInfluence: 1,
-                },
-              }
-            )
-            .toArray();
-          if (freshCharacters.length === 0)
-            return { totalGenerated: 0, totalStateTaxes: 0, totalNationalTaxes: 0 };
-
           const priceLevel = resolveCampaignPriceLevel(
             gameConfig?.campaignEraPriceLevelEnabled,
             preset

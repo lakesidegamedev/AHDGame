@@ -38,6 +38,10 @@ import {
   scotusJusticeOfficeUrl,
 } from "@/lib/urls";
 import {
+  centralBankOfficeLabelKey,
+  type CentralBankOfficeNavEntry,
+} from "@/lib/navigation/centralBankOfficeNavEntry";
+import {
   HELP_DISCORD_URL,
   HELP_PATREON_URL,
   HELP_SUPPORTER_WALL_URL,
@@ -79,7 +83,6 @@ import {
   buildDesktopMenus,
   stateLegislatureLabelFor,
   type DesktopMenuKey,
-  type NavTranslator,
 } from "@/components/navbar/dockMenus";
 import { SidebarWidget } from "@/components/sidebarWidgets/SidebarWidget";
 import { useSidebarWidgetData } from "@/components/sidebarWidgets/useSidebarWidgetData";
@@ -136,6 +139,7 @@ export interface ExperimentalNavbarProps {
   activeElection?: { id: string; seatId?: string; label: string };
   cabinetOffice?: { positionId: string; positionName: string; countryCode: string };
   justiceOffice?: { countryCode: string; seatNumber: number };
+  centralBankOffice?: CentralBankOfficeNavEntry;
   governorOffice?: { stateId: string; stateName: string; countryCode: string };
   isImperialMode?: boolean;
   wikiDisabled?: boolean;
@@ -170,6 +174,7 @@ function useExperimentalNavbarContext({
   activeElection,
   cabinetOffice,
   justiceOffice,
+  centralBankOffice,
   governorOffice,
   isImperialMode = false,
   wikiDisabled = false,
@@ -416,7 +421,7 @@ function useExperimentalNavbarContext({
   const crisisActionCount = useOptionalAuthMe()?.navData?.crisisActionCount ?? 0;
   const switchableCountries = useEnabledCountries();
 
-  const stateLegislatureLabel = stateLegislatureLabelFor(t as unknown as NavTranslator, homeState);
+  const stateLegislatureLabel = stateLegislatureLabelFor(t, homeState);
 
   const canAccessSandbox =
     !user?.singleplayer &&
@@ -596,6 +601,11 @@ function useExperimentalNavbarContext({
         {justiceOffice && (
           <MenuRow href={scotusJusticeOfficeUrl(justiceOffice.countryCode)} onNavigate={closeAll}>
             {t("menus.nation.justiceOffice")}
+          </MenuRow>
+        )}
+        {centralBankOffice && (
+          <MenuRow href={centralBankOffice.href} onNavigate={closeAll}>
+            {t(centralBankOfficeLabelKey(centralBankOffice))}
           </MenuRow>
         )}
         {currentParty && (
@@ -888,7 +898,7 @@ function useExperimentalNavbarContext({
   const buildMenu = (key: DesktopMenuKey) =>
     mobileDock || (useDesktopMegaMenu && (open === key || customizableNav));
   const desktopMenus = buildDesktopMenus({
-    t: t as unknown as NavTranslator,
+    t: t,
     build: buildMenu,
     showProfile,
     pageCountry: pageCountry as CountryId,
@@ -899,6 +909,7 @@ function useExperimentalNavbarContext({
     activeElection,
     cabinetOffice,
     justiceOffice,
+    centralBankOffice,
     governorOffice,
     myCorporationId,
     myCorporationHasGroup,
@@ -1052,6 +1063,7 @@ function useExperimentalNavbarContext({
       imperialCharacter,
       isImperialMode,
       justiceOffice,
+      centralBankOffice,
       desktopMenus,
       megaPanel,
       mobileDock,

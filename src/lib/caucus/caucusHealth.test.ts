@@ -1,15 +1,11 @@
 import { ObjectId } from "mongodb";
 import { describe, expect, it } from "vitest";
 import { createMockDb } from "@/lib/test-utils/mockDb";
-import type {
-  Caucus,
-  CaucusChairCandidate,
-  CaucusChairElection,
-  CaucusMembership,
-  Character,
-  NPP,
-  NPPRelationship,
-} from "@/lib/db/types";
+import type { Caucus, CaucusMembership } from "@/lib/db/types/caucus";
+import type { CaucusChairCandidate, CaucusChairElection } from "@/lib/db/types/caucusChairElection";
+import type { Character } from "@/lib/db/types/character";
+import type { NPP } from "@/lib/db/types/npp";
+import type { NPPRelationship } from "@/lib/db/types/nppInfluence";
 import { buildPartyCaucusHealthSnapshot } from "./caucusHealth";
 
 describe("buildPartyCaucusHealthSnapshot", () => {

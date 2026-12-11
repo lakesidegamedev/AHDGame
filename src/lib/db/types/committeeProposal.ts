@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "../../constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
 /** Axes a position shift can be proposed on. Both are read by the engines. */
 export type PositionShiftAxis = "economic" | "social";

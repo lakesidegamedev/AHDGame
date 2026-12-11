@@ -28,13 +28,12 @@ describe("cron ownership", () => {
     expect(isCronWorkerProcess({ CRON_OWNER: "worker" })).toBe(true);
   });
 
-  it("fails safe on a typo: web keeps the schedule", () => {
-    // A misconfigured worker must never leave a world with nobody running turns.
-    // Anything that is not exactly "worker" leaves web in charge.
-    for (const value of ["Worker", "WORKER", "true", "1", "", "wroker"]) {
-      expect(shouldRunCronInWebProcess({ CRON_OWNER: value }), value).toBe(true);
-      expect(isCronWorkerProcess({ CRON_OWNER: value }), value).toBe(false);
+  it("rejects missing and invalid production ownership", () => {
+    for (const CRON_OWNER of [undefined, "Worker", "", "wroker"]) {
+      expect(() => shouldRunCronInWebProcess({ NODE_ENV: "production", CRON_OWNER })).toThrow();
     }
+    expect(shouldRunCronInWebProcess({ NODE_ENV: "production", CRON_OWNER: "none" })).toBe(false);
+    expect(shouldRunCronInWebProcess({ NODE_ENV: "production", CRON_OWNER: "web" })).toBe(true);
   });
 
   it("still respects the local and singleplayer opt-outs", () => {

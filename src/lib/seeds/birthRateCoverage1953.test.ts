@@ -35,33 +35,33 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { ieMetricPresets1953 } from "@/lib/seeds/ie/ieMetricPresets1953";
-import { deMetricPresets1953 } from "@/lib/seeds/de/deMetricPresets1953";
+import { ieMetricPresets1953 } from "@/lib/countries/ie/data/ieMetricPresets1953";
+import { deMetricPresets1953 } from "@/lib/countries/de/data/deMetricPresets1953";
 import { jpMetricPresets1953 } from "@/lib/countries/jp/data/jpMetricPresets1953";
-import { brMetricPresets1953 } from "@/lib/seeds/br/brMetricPresets1953";
-import { cnMetricPresets1953 } from "@/lib/seeds/cn/cnMetricPresets1953";
-import { ngMetricPresets1953 } from "@/lib/seeds/ng/ngMetricPresets1953";
-import { ruMetricPresets1953 } from "@/lib/seeds/ru/ruMetricPresets1953";
-import { itMetricPresets1953 } from "@/lib/seeds/it/itMetricPresets1953";
-import { frMetricPresets1953 } from "@/lib/seeds/fr/frMetricPresets1953";
-import { esMetricPresets1953 } from "@/lib/seeds/es/esMetricPresets1953";
-import { seMetricPresets1953 } from "@/lib/seeds/se/seMetricPresets1953";
-import { trMetricPresets1953 } from "@/lib/seeds/tr/trMetricPresets1953";
-import { atMetricPresets1953 } from "@/lib/seeds/at/atMetricPresets1953";
-import { fiMetricPresets1953 } from "@/lib/seeds/fi/fiMetricPresets1953";
-import { grMetricPresets1953 } from "@/lib/seeds/gr/grMetricPresets1953";
-import { ukMetricPresets1953 } from "@/lib/seeds/uk/ukMetricPresets1953";
-import type { MetricPresetBundle } from "@/lib/seeds/ie/ieMetricPresets";
+import { brMetricPresets1953 } from "@/lib/countries/br/data/brMetricPresets1953";
+import { cnMetricPresets1953 } from "@/lib/countries/cn/data/cnMetricPresets1953";
+import { ngMetricPresets1953 } from "@/lib/countries/ng/data/ngMetricPresets1953";
+import { ruMetricPresets1953 } from "@/lib/countries/ru/data/ruMetricPresets1953";
+import { itMetricPresets1953 } from "@/lib/countries/it/data/itMetricPresets1953";
+import { frMetricPresets1953 } from "@/lib/countries/fr/data/frMetricPresets1953";
+import { esMetricPresets1953 } from "@/lib/countries/es/data/esMetricPresets1953";
+import { seMetricPresets1953 } from "@/lib/countries/se/data/seMetricPresets1953";
+import { trMetricPresets1953 } from "@/lib/countries/tr/data/trMetricPresets1953";
+import { atMetricPresets1953 } from "@/lib/countries/at/data/atMetricPresets1953";
+import { fiMetricPresets1953 } from "@/lib/countries/fi/data/fiMetricPresets1953";
+import { grMetricPresets1953 } from "@/lib/countries/gr/data/grMetricPresets1953";
+import { ukMetricPresets1953 } from "@/lib/countries/uk/data/ukMetricPresets1953";
+import type { MetricPresetBundle } from "@/lib/countries/ie/data/ieMetricPresets";
 
-import { getHuSeedConfig } from "@/lib/seeds/hu/huSeed";
-import { getPlSeedConfig } from "@/lib/seeds/pl/plSeed";
-import { getRoSeedConfig } from "@/lib/seeds/ro/roSeed";
-import { getYuSeedConfig } from "@/lib/seeds/yu/yuSeed";
-import { getBgSeedConfig } from "@/lib/seeds/bg/bgSeed";
-import { getBlrSeedConfig } from "@/lib/seeds/blr/blrSeed";
-import { getCsSeedConfig } from "@/lib/seeds/cs/csSeed";
-import { getBalSeedConfig } from "@/lib/seeds/bal/balSeed";
-import { ddStateMetrics1953 } from "@/lib/seeds/dd/ddStateMetrics1953";
+import { getHuSeedConfig } from "@/lib/countries/hu/data/huSeed";
+import { getPlSeedConfig } from "@/lib/countries/pl/data/plSeed";
+import { getRoSeedConfig } from "@/lib/countries/ro/data/roSeed";
+import { getYuSeedConfig } from "@/lib/countries/yu/data/yuSeed";
+import { getBgSeedConfig } from "@/lib/countries/bg/data/bgSeed";
+import { getBlrSeedConfig } from "@/lib/countries/blr/data/blrSeed";
+import { getCsSeedConfig } from "@/lib/countries/cs/data/csSeed";
+import { getBalSeedConfig } from "@/lib/countries/bal/data/balSeed";
+import { ddStateMetrics1953 } from "@/lib/countries/dd/data/ddStateMetrics1953";
 
 /**
  * FLAT OVERLAY bundles to check.

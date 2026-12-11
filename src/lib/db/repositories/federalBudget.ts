@@ -1,6 +1,6 @@
 import { COUNTRY_CONFIGS } from "@/lib/constants/countriesTables";
 import type { Collection, Document } from "mongodb";
-import type { FederalBudget } from "../types";
+import type { FederalBudget } from "@/lib/db/types/budget";
 import type { CollectionSource } from "./source";
 
 export function nationalBudgetCountryFilter(countries: readonly string[]) {

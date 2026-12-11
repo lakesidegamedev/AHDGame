@@ -1,8 +1,15 @@
 /** Deployment identity and feature switches set per environment. */
 
+export const DEFAULT_PUBLIC_BASE_URL = "https://ahousedividedgame.com";
+
+function publicBaseUrl(): string | undefined {
+  return process.env.NEXT_PUBLIC_BASE_URL;
+}
+
 export const runtimeConfig = {
+  publicBaseUrl,
+  publicBaseUrlOrDefault: () => publicBaseUrl() || DEFAULT_PUBLIC_BASE_URL,
   nodeEnv: () => process.env.NODE_ENV,
-  railwayEnvironmentName: () => process.env.RAILWAY_ENVIRONMENT_NAME,
   vercelEnv: () => process.env.VERCEL_ENV,
   singleplayer: () => process.env.SINGLEPLAYER === "1",
   singleplayerManagedMongo: () => process.env.SINGLEPLAYER_MANAGED_MONGO === "1",
@@ -11,6 +18,7 @@ export const runtimeConfig = {
   publicViewingMode: () => process.env.PUBLIC_VIEWING_MODE,
   gameIteration: () => process.env.GAME_ITERATION,
   gameStartDate: () => process.env.GAME_START_DATE,
+  annualAppropriationsEnforcement: () => process.env.AHD_ENFORCE_ANNUAL_APPROPRIATIONS === "true",
 
   retentionEnabled: () => process.env.RETENTION_ENABLED === "1",
   nativePushEnabled: () => process.env.NATIVE_PUSH_ENABLED === "true",

@@ -1,6 +1,7 @@
 import { supplyPercent } from "@/lib/appropriations/rules";
 import { appropriationsStartTurn } from "@/lib/appropriations/config";
 import { getFiscalCalendarConfig } from "@/lib/countrySystems/fiscalCalendar";
+import { runtimeConfig } from "@/lib/config/runtime";
 import { logger } from "@/lib/observability/logger";
 /**
  * V2 sovereign cash and Cabinet delivery. Actual bond payouts are reconciled
@@ -39,6 +40,8 @@ import { resetLawProgramsCollection } from "@/lib/db/repositories/resetLawProgra
 import { resetDepartmentAccountsCollection } from "@/lib/db/repositories/resetDepartmentAccounts";
 import { resetNationalTreasuriesCollection } from "@/lib/db/repositories/resetNationalTreasuries";
 import { resetDepartmentContinuityCollection } from "@/lib/db/repositories/resetDepartmentContinuity";
+import { loadEnactedAnnualBudgets } from "@/lib/budget/annualBudgetRecords";
+import { planAnnualDepartmentAppropriations } from "./rules/annualDepartmentAppropriations";
 
 export async function settleResetTreasuryCashTurn(input: {
   db: Db;
@@ -46,6 +49,7 @@ export async function settleResetTreasuryCashTurn(input: {
   turn: number;
   bondFlows: BondTurnResult;
   ready?: ResetV2Readiness;
+  enforceAnnualAppropriations?: boolean;
 }) {
   const { db, gameState, turn, bondFlows } = input;
   const countries = RESET_V2_COUNTRIES.filter(
@@ -71,6 +75,7 @@ export async function settleResetTreasuryCashTurn(input: {
       .find(nationalBudgetCountryFilter(countries), {
         projection: {
           countryId: 1,
+          fiscalYear: 1,
           legislativeSupply: 1,
           "revenue.total": 1,
           "debt.ceiling": 1,
@@ -93,6 +98,13 @@ export async function settleResetTreasuryCashTurn(input: {
       )
       .toArray(),
   ]);
+  const annualBudgets = await loadEnactedAnnualBudgets(
+    db,
+    worldId,
+    countries,
+    Math.max(...budgets.map((budget) => budget.fiscalYear ?? 0)),
+    turn
+  );
   // Bond capture is shared by every country, so a missing map is a whole-turn
   // fault and stops the step before any write.
   for (const values of [
@@ -139,11 +151,11 @@ export async function settleResetTreasuryCashTurn(input: {
     }
     const start = appropriationsStartTurn();
     const fiscalStart = getFiscalCalendarConfig(country).startTurnInYear;
-    const replay = opening.settledThroughTurn === turn;
+    const replaying = opening.settledThroughTurn === turn;
     const supplyByAccount = new Map<string, Record<string, number>>(
-      replay ? Object.entries(opening.lastSupplyByAccount ?? {}) : []
+      replaying ? Object.entries(opening.lastSupplyByAccount ?? {}) : []
     );
-    if (!replay && start !== null && turn >= start) {
+    if (!replaying && start !== null && turn >= start) {
       for (const account of roster) {
         const supply: Record<string, number> = {};
         for (const familyId of Object.keys(account.familyAnnualDemand)) {
@@ -160,7 +172,49 @@ export async function settleResetTreasuryCashTurn(input: {
         supplyByAccount.set(account._id, supply);
       }
     }
-    const claims = buildResetAuthorityClaims(roster, reserve, turn, supplyByAccount);
+    const enacted = annualBudgets.find(
+      (record) => record.countryId === country && record.fiscalYear <= budget.fiscalYear
+    );
+    const enforcement =
+      input.enforceAnnualAppropriations ?? runtimeConfig.annualAppropriationsEnforcement();
+    const limits = replaying ? [] : (enacted?.limits ?? []);
+    const { demandByAccount: plannedDemand } = planAnnualDepartmentAppropriations(
+      roster,
+      currentPrograms,
+      limits
+    );
+    const effectiveDemand = replaying
+      ? new Map(Object.entries(opening.lastAppropriatedDemandByAccount ?? {}))
+      : enforcement
+        ? plannedDemand
+        : undefined;
+    const claims = buildResetAuthorityClaims(
+      roster,
+      reserve,
+      turn,
+      effectiveDemand,
+      supplyByAccount
+    );
+    if (!replaying && enacted && !enforcement) {
+      const observedClaims = buildResetAuthorityClaims(
+        roster,
+        reserve,
+        turn,
+        plannedDemand,
+        supplyByAccount
+      );
+      const observedReduction = claims.reduce(
+        (sum, claim, index) => sum + claim.amount - observedClaims[index]!.amount,
+        0
+      );
+      logger.info("treasury-cash", "Annual appropriation observation", {
+        worldId,
+        countryId: country,
+        turn,
+        fiscalYear: enacted.fiscalYear,
+        observedReduction,
+      });
+    }
     const flow = (values: Record<string, number> | undefined): number => {
       if (!values) throw new Error("V2 cash needs actual bond flow capture");
       return values[country] ?? 0;
@@ -190,8 +244,11 @@ export async function settleResetTreasuryCashTurn(input: {
             },
           });
     const { next, externallyFundedBondCash } = plan;
-    if (!replay && (start !== null || opening.lastSupplyByAccount)) {
+    if (!replaying && (start !== null || opening.lastSupplyByAccount)) {
       next.lastSupplyByAccount = Object.fromEntries(supplyByAccount);
+    }
+    if (!replaying && (effectiveDemand?.size || opening.lastAppropriatedDemandByAccount)) {
+      next.lastAppropriatedDemandByAccount = Object.fromEntries(effectiveDemand ?? []);
     }
     if (externallyFundedBondCash > 0) {
       logger.warn("treasury-cash", "funded bond reconciliation gap", {
@@ -225,6 +282,7 @@ export async function settleResetTreasuryCashTurn(input: {
           turn,
           authorityPaid,
           fundingControls,
+          appropriatedDemand: effectiveDemand?.get(account._id),
           activeFamilyIds,
           supplyByFamily: supplyByAccount.get(account._id),
         });

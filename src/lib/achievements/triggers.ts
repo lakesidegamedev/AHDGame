@@ -5,6 +5,7 @@
  * Each trigger accepts userId + characterId. The userId is used as the
  * primary FK for the achievement record; characterId provides historical context.
  */
+import { logger } from "@/lib/observability/logger";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import type { ActionType } from "@/lib/db/types/gameState";
@@ -13,7 +14,7 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import type { Document } from "mongodb";
 import { billsCollection } from "@/lib/db/repositories/bills";
-import { actionLogsCollection } from "@/lib/db/repositories/actionLogs";
+import { countActionHistory, readActionHistory } from "@/lib/db/repositories/actionHistory";
 import { newsPostsCollection } from "@/lib/db/repositories/newsPosts";
 import { userSubscriptionsCollection } from "@/lib/db/repositories/userSubscriptions";
 
@@ -27,13 +28,10 @@ export async function checkActionAchievements(
     const db = await getDb();
 
     const [actionCounts, totalActionCount] = await Promise.all([
-      actionLogsCollection<Document>(db)
-        .aggregate<{ _id: string; count: number }>([
-          { $match: { characterId, actionType } },
-          { $group: { _id: "$actionType", count: { $sum: 1 } } },
-        ])
-        .toArray(),
-      actionLogsCollection<Document>(db).countDocuments({ characterId }),
+      readActionHistory<{ _id: string; count: number }>(db, { characterId, actionType }, [
+        { $group: { _id: "$actionType", count: { $sum: 1 } } },
+      ]),
+      countActionHistory(db, { characterId }),
     ]);
 
     const countForType = actionCounts.find((a) => a._id === actionType)?.count ?? 0;
@@ -52,7 +50,7 @@ export async function checkActionAchievements(
     } else if (actionType === "rest") {
       if (countForType >= 1) checks.push({ slug: "rested", required: 1 });
     } else if (actionType === "poll" || actionType === "pollLarge") {
-      const pollCount = await actionLogsCollection<Document>(db).countDocuments({
+      const pollCount = await countActionHistory(db, {
         characterId,
         actionType: { $in: ["poll", "pollLarge"] },
       });
@@ -70,7 +68,7 @@ export async function checkActionAchievements(
       characterId
     );
   } catch (error) {
-    console.error("[achievements] checkActionAchievements error:", error);
+    logger.error("achievements", "checkActionAchievements error:", error);
   }
 }
 
@@ -113,7 +111,7 @@ export async function checkPassiveProfileAchievements(
     }
     await awardAchievements(userId, slugs, characterId);
   } catch (error) {
-    console.error("[achievements] checkPassiveProfileAchievements error:", error);
+    logger.error("achievements", "checkPassiveProfileAchievements error:", error);
   }
 }
 
@@ -142,7 +140,7 @@ export async function checkElectionEntryAchievements(
 
     await awardAchievements(userId, slugs, characterId);
   } catch (error) {
-    console.error("[achievements] checkElectionEntryAchievements error:", error);
+    logger.error("achievements", "checkElectionEntryAchievements error:", error);
   }
 }
 
@@ -193,7 +191,7 @@ export async function checkElectionWinAchievements(
 
     await awardAchievements(userId, slugs, characterId);
   } catch (error) {
-    console.error("[achievements] checkElectionWinAchievements error:", error);
+    logger.error("achievements", "checkElectionWinAchievements error:", error);
   }
 }
 
@@ -208,7 +206,7 @@ export async function checkOfficeHeldAchievements(
     if (officeType === "vicePresident") slugs.push("vice_president");
     await awardAchievements(userId, slugs, characterId);
   } catch (error) {
-    console.error("[achievements] checkOfficeHeldAchievements error:", error);
+    logger.error("achievements", "checkOfficeHeldAchievements error:", error);
   }
 }
 
@@ -219,11 +217,11 @@ export async function checkInfluenceAchievements(
   try {
     const db = await getDb();
     const [influenceCount, barnstormCount] = await Promise.all([
-      actionLogsCollection<Document>(db).countDocuments({
+      countActionHistory(db, {
         characterId,
         actionType: { $in: ["supportPlayer", "attackPlayer", "barnstorm"] },
       }),
-      actionLogsCollection<Document>(db).countDocuments({ characterId, actionType: "barnstorm" }),
+      countActionHistory(db, { characterId, actionType: "barnstorm" }),
     ]);
 
     const slugs: string[] = [];
@@ -231,7 +229,7 @@ export async function checkInfluenceAchievements(
     if (barnstormCount >= 1) slugs.push("barnstormer");
     await awardAchievements(userId, slugs, characterId);
   } catch (error) {
-    console.error("[achievements] checkInfluenceAchievements error:", error);
+    logger.error("achievements", "checkInfluenceAchievements error:", error);
   }
 }
 
@@ -249,7 +247,7 @@ export async function checkSubscriberAchievements(
     if (count >= 20) slugs.push("celebrity");
     await awardAchievements(userId, slugs, characterId);
   } catch (error) {
-    console.error("[achievements] checkSubscriberAchievements error:", error);
+    logger.error("achievements", "checkSubscriberAchievements error:", error);
   }
 }
 
@@ -261,7 +259,7 @@ export async function checkFundsAchievements(
   try {
     if (funds >= 1_000_000) await awardAchievement(userId, "millionaire", characterId);
   } catch (error) {
-    console.error("[achievements] checkFundsAchievements error:", error);
+    logger.error("achievements", "checkFundsAchievements error:", error);
   }
 }
 
@@ -274,7 +272,7 @@ export async function checkBillSponsoredAchievements(
     const count = await billsCollection<Document>(db).countDocuments({ sponsorId: characterId });
     if (count >= 1) await awardAchievement(userId, "first_bill", characterId);
   } catch (error) {
-    console.error("[achievements] checkBillSponsoredAchievements error:", error);
+    logger.error("achievements", "checkBillSponsoredAchievements error:", error);
   }
 }
 
@@ -290,7 +288,7 @@ export async function checkNewsPostAchievements(
     });
     if (count >= 1) await awardAchievement(userId, "first_post", characterId);
   } catch (error) {
-    console.error("[achievements] checkNewsPostAchievements error:", error);
+    logger.error("achievements", "checkNewsPostAchievements error:", error);
   }
 }
 
@@ -306,6 +304,6 @@ export async function checkNewsReplyAchievements(
     });
     if (count >= 5) await awardAchievement(userId, "commenter", characterId);
   } catch (error) {
-    console.error("[achievements] checkNewsReplyAchievements error:", error);
+    logger.error("achievements", "checkNewsReplyAchievements error:", error);
   }
 }

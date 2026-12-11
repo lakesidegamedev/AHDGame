@@ -8,8 +8,8 @@ import type {
   Bill,
   BillProvision,
   LegislationType,
-  PoliticalParty,
-} from "@/lib/db/types";
+} from "@/lib/db/types/legislation";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { isPolicyProvision } from "@/lib/db/types/legislation";
 import type { BillDisplay } from "@/lib/legislature/dto/billDisplay";
 import { buildVoteShiftPreview } from "@/lib/legislature/voteShiftPreview";

@@ -5,24 +5,16 @@ import {
   formatNationList,
   type MarketedWorld,
 } from "@/lib/marketing/marketedWorld";
-
-/**
- * Production canonical host (apex, non-www). Every other canonical reference
- * — robots.ts, sitemap.ts, Open Graph URLs, and the hardcoded `BASE_URL`
- * fallbacks in the Discord bot routes — must match this exact string to avoid
- * splitting SEO / Search Console signals between www and non-www variants.
- * The Vercel project should 301-redirect `www.` to this apex.
- */
-const DEFAULT_SITE_URL = "https://ahousedividedgame.com";
+import { DEFAULT_PUBLIC_BASE_URL, runtimeConfig } from "@/lib/config/runtime";
 
 export function getSiteUrl(): string {
-  const raw = process.env.NEXT_PUBLIC_BASE_URL?.trim().replace(/\/$/, "");
+  const raw = runtimeConfig.publicBaseUrl()?.trim().replace(/\/$/, "");
   if (raw?.startsWith("http://") || raw?.startsWith("https://")) {
     // Canonical host is the apex domain: normalize a stray `www.` env value so
     // canonicals, sitemap, and robots never split between www and non-www.
     return raw.replace(/^(https?:\/\/)www\./, "$1");
   }
-  return DEFAULT_SITE_URL;
+  return DEFAULT_PUBLIC_BASE_URL;
 }
 
 export function getCanonicalUrl(pathname: string): string {

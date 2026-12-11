@@ -10,19 +10,19 @@ import { supportsNoStartingParties } from "@/lib/admin/startingPartiesPresets";
 import { isSoloCharterTestingEnabled } from "@/lib/deploymentIdentity";
 import type { Db, ObjectId } from "mongodb";
 import { ObjectId as ObjectIdCtor } from "mongodb";
+import type { GameState } from "@/lib/db/types/gameState";
 import type {
   FoundingCohortPick,
   PartyCharter,
   PartyCharterPlatform,
-  GameState,
-} from "@/lib/db/types";
+} from "@/lib/db/types/partyCharter";
 import type { CountryId } from "@/lib/constants/countries";
 import { clampPlatform } from "./overtonGuardrails";
 import { computeCharterDeadline, computeCharterDeadlineTurn } from "./charterDeadlines";
 import { adjacentStates } from "@/lib/constants/stateAdjacency";
 import { politicalParties as usParties } from "@/lib/seeds/reference/politicalParties";
-import { ukParties } from "@/lib/seeds/uk/ukParties";
-import { deParties } from "@/lib/seeds/de/deParties";
+import { ukParties } from "@/lib/countries/uk/data/ukParties";
+import { deParties } from "@/lib/countries/de/data/deParties";
 import { jpParties } from "@/lib/countries/jp/data/jpParties";
 import { getEnabledCountryIdsFromDb } from "@/lib/countryAccess";
 import { retainsDefaultPartyNameReservation } from "./rules/defaultNameReservation";

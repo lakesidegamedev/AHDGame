@@ -8,7 +8,7 @@ import {
   namedLoanPaymentDue,
   namedLoanPrincipalCap,
   remainingLoanTurns,
-} from "./lendingMath";
+} from "./rules/lendingMath";
 
 describe("namedLoanPaymentDue", () => {
   it("is straight-line principal plus annual interest / turns-per-year", () => {

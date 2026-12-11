@@ -230,7 +230,7 @@ describe("API reads of fat collections", () => {
 
   it("keeps projected reads within the per-route baseline", () => {
     const repoRoot = process.cwd();
-    const allowed = new Map(Object.entries(baseline));
+    const allowed = new Map<string, number>(Object.entries(baseline as Record<string, number>));
     const missingFiles = [...allowed.keys()].filter((file) => !existsSync(join(repoRoot, file)));
     expect(missingFiles, "Remove deleted routes from the API projection baseline.").toEqual([]);
 

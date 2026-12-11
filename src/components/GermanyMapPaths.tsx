@@ -4,22 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { RegionLink } from "@/components/mapRegionLink";
 import type { Feature, FeatureCollection, Geometry } from "geojson";
 
-interface D3GeoProjection {
-  center(center: [number, number]): D3GeoProjection;
-  scale(scale: number): D3GeoProjection;
-  translate(translate: [number, number]): D3GeoProjection;
-}
-
-interface D3GeoPath {
-  (feature: unknown): string | null;
-  centroid(feature: unknown): [number, number];
-}
-
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const d3Geo = require("d3-geo") as {
-  geoMercator: () => D3GeoProjection;
-  geoPath: (projection: D3GeoProjection) => D3GeoPath;
-};
+import { geoMercator, geoPath, type GeoProjection } from "d3-geo";
 
 export interface RegionMapData {
   color: string;
@@ -77,8 +62,7 @@ const HEIGHT = 440;
 // Germany centered on Fulda (~10.4°E, 51.2°N). Scale 1800 fits the real-border
 // bbox (~5.87°–15.04°E, 47.27°–55.06°N) inside the 300×440 viewBox with
 // ~6px horizontal and ~24px vertical padding.
-const projection = d3Geo
-  .geoMercator()
+const projection = geoMercator()
   .center([10.4, 51.2])
   .scale(1800)
   .translate([WIDTH / 2, HEIGHT / 2]);
@@ -140,7 +124,7 @@ function normalizeFeature(feature: Feature): Feature {
   return feature;
 }
 
-function labelCenter(feature: Feature, proj: D3GeoProjection): [number, number] {
+function labelCenter(feature: Feature, proj: GeoProjection): [number, number] {
   const fallback: [number, number] = [WIDTH / 2, HEIGHT / 2];
   const geom = feature.geometry;
   if (!geom || !("coordinates" in geom)) return fallback;
@@ -158,7 +142,7 @@ function labelCenter(feature: Feature, proj: D3GeoProjection): [number, number] 
     if (y > maxY) maxY = y;
   }
   const lonLat: [number, number] = [(minX + maxX) / 2, (minY + maxY) / 2];
-  const projected = (proj as unknown as (p: [number, number]) => [number, number] | null)(lonLat);
+  const projected = proj(lonLat);
   if (!projected || !Number.isFinite(projected[0]) || !Number.isFinite(projected[1])) {
     return fallback;
   }
@@ -215,14 +199,7 @@ export function GermanyMapPaths({
         features: feats.map((f) => f.feature),
       };
       const PAD = 12;
-      proj = (
-        d3Geo.geoMercator() as unknown as {
-          fitExtent: (
-            extent: [[number, number], [number, number]],
-            object: unknown
-          ) => D3GeoProjection;
-        }
-      ).fitExtent(
+      proj = geoMercator().fitExtent(
         [
           [PAD, PAD],
           [WIDTH - PAD, HEIGHT - PAD],
@@ -230,7 +207,7 @@ export function GermanyMapPaths({
         fc
       );
     }
-    const pathGen = d3Geo.geoPath(proj);
+    const pathGen = geoPath(proj);
     const out: LandShape[] = [];
     for (const { id, feature } of feats) {
       const d = pathGen(feature);

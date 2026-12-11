@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countriesCore";
-import { ALL_EXCHANGES } from "@/lib/constants/exchangeRegistry";
+import { ALL_EXCHANGES } from "@/lib/constants/exchangeRegistryTables";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { marketCapHistoryCollection } from "@/lib/db/repositories/marketCapHistory";
 import { normalizeHistoryTurns } from "@/lib/economy/rules/macroHistory";

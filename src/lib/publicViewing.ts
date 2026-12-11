@@ -1,5 +1,5 @@
 import { getDb } from "@/lib/mongodb";
-import type { GameConfig } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import { runtimeConfig } from "@/lib/config/runtime";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 
@@ -43,6 +43,7 @@ export const ALWAYS_PUBLIC_API_PREFIXES: readonly string[] = [
  */
 export const ALWAYS_PUBLIC_API_PATHS: readonly string[] = [
   "/api/health", // infra health probe
+  "/api/health/ready",
   "/api/maintenance", // maintenance status — read by the login/maintenance pages
   "/api/error-codes", // static error reference
   "/api/patreon/tiers", // public Patreon price list, read by the Ask service

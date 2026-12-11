@@ -8,7 +8,7 @@
  * so regional gaps survive. Finland's 1991 recession: real GDP fell about 6
  * percent and unemployment averaged 7.6 percent (Statistics Finland).
  */
-import type { MetricPresetBundle } from "@/lib/seeds/ie/ieMetricPresets";
+import type { MetricPresetBundle } from "@/lib/countries/ie/data/ieMetricPresets";
 import { fiStateMetrics } from "./fiStateMetrics";
 
 const BASE_NATIONAL_UNEMPLOYMENT = 6.0;

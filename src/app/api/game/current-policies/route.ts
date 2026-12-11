@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { handleRouteError } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
-import type { StatePolicy, GovernorExecutiveOrder } from "@/lib/db/types";
+import type { GovernorExecutiveOrder } from "@/lib/db/types/governorExecutiveOrder";
+import type { StatePolicy } from "@/lib/db/types/statePolicy";
 import { canonicalizeLegislationTypeId } from "@/lib/legislationTypeAliases";
 import { NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
 import {

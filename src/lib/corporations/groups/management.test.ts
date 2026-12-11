@@ -1,6 +1,6 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { createInMemoryDb, type InMemoryDb } from "@/lib/test-utils/inMemoryDb";
 vi.mock("@/lib/corporations/subsidiaries/authorization", () => ({
   canActOnCorporationAsParent: vi.fn(async () => true),
@@ -146,16 +146,29 @@ describe("group management authorization and persistence", () => {
     const owner = await groupManagementView(db, await doc(rootId), parentUser.toString());
     expect(owner?.members.find((m) => m.id === subId.toString())).toMatchObject({
       currentDebtAnchor: 200,
+      outstandingBondCount: 1,
+      bondPayoffAnchor: 200,
+      imfDebtAnchor: 0,
       history: [{ cash: 500, revenue: 100 }],
     });
     const child = await groupManagementView(db, await doc(subId), playerUser.toString());
     expect(child?.members.find((m) => m.id === rootId.toString())).toMatchObject({
       currentDebtAnchor: null,
+      outstandingBondCount: null,
+      bondPayoffAnchor: null,
+      imfDebtAnchor: null,
       history: null,
     });
     const publicView = await groupManagementView(db, await doc(rootId), outsider.toString());
     expect(
-      publicView?.members.every((m) => m.currentDebtAnchor === null && m.history === null)
+      publicView?.members.every(
+        (m) =>
+          m.currentDebtAnchor === null &&
+          m.outstandingBondCount === null &&
+          m.bondPayoffAnchor === null &&
+          m.imfDebtAnchor === null &&
+          m.history === null
+      )
     ).toBe(true);
   });
 

@@ -10,13 +10,14 @@
 
 import { ObjectId } from "mongodb";
 import type { Db } from "@/lib/mongodb";
-import type { Character, ElectedOfficial } from "@/lib/db/types";
-import { getUkRecallPetitionsCollection } from "@/lib/db/collections/ukByElection";
+import type { Character } from "@/lib/db/types/character";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import { getUkRecallPetitionsCollection } from "@/lib/countries/uk/db/ukByElection";
 import type {
   RecallPetitionStatus,
   RecallTrigger,
   UkRecallPetition,
-} from "@/lib/db/types/ukByElection";
+} from "@/lib/countries/uk/db/ukByElectionTypes";
 import {
   RECALL_PETITION_OPEN_TURNS,
   RECALL_SIGNATURES_REQUIRED,

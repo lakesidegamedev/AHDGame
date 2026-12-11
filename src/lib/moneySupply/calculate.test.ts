@@ -3,7 +3,7 @@ import {
   calculateMoneyAggregates,
   annualizedMoneyGrowthPct,
   MIN_MONEY_GROWTH_BASE_TURNS,
-} from "./calculate";
+} from "./rules/calculate";
 
 describe("money supply aggregates", () => {
   it("counts the whole modeled economy while keeping savings out of M1", () => {

@@ -3,7 +3,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MONEY_ACCOUNTING_VERSION } from "@/lib/moneySupply/calculate";
+import { MONEY_ACCOUNTING_VERSION } from "@/lib/moneySupply/rules/calculate";
 import type { MoneySupplyView } from "./centralBankTypes";
 import messages from "../../../../../messages/en/centralBank.json";
 import { CentralBankMoneySupplyTab } from "./CentralBankMoneySupplyTab";
@@ -455,6 +455,15 @@ it("refreshes the quote and rejects an order exceeding the refreshed availabilit
 
 it("explains the lagged transmission and standard cooldown without adding a cooldown gate", () => {
   render(<CentralBankMoneySupplyTab countryId="US" data={data} canOperate onChanged={() => {}} />);
+  expect(screen.getByText(/Last operation: turn 48\./)).toBeTruthy();
+  expect(screen.getByText(/Standard cooldown: 6 turns.*Administrators can bypass/)).toBeTruthy();
+  fireEvent.change(screen.getByRole("spinbutton", { name: "Bond units" }), {
+    target: { value: "1" },
+  });
+  expect(screen.getByRole("button", { name: "Execute operation" }).hasAttribute("disabled")).toBe(
+    false
+  );
+  fireEvent.click(screen.getByRole("tab", { name: "M2 breakdown" }));
   expect(screen.getByText(/QE creates bond-market cash and supports bond prices/)).toBeTruthy();
   expect(
     screen.getByText(/Inflation responds to lagged M2 growth after comparable observations/)
@@ -464,14 +473,6 @@ it("explains the lagged transmission and standard cooldown without adding a cool
       /Real growth depends on subsequent spending, investment and output and is not guaranteed/
     )
   ).toBeTruthy();
-  expect(screen.getByText(/Last operation: turn 48\./)).toBeTruthy();
-  expect(screen.getByText(/Standard cooldown: 6 turns.*Administrators can bypass/)).toBeTruthy();
-  fireEvent.change(screen.getByRole("spinbutton", { name: "Bond units" }), {
-    target: { value: "1" },
-  });
-  expect(screen.getByRole("button", { name: "Execute operation" }).hasAttribute("disabled")).toBe(
-    false
-  );
 });
 
 it("uses a new operation identity when a failed request is changed", async () => {
@@ -491,4 +492,193 @@ it("uses a new operation identity when a failed request is changed", async () =>
   expect(first.units).toBe(2);
   expect(changed.units).toBe(3);
   expect(changed.operationId).not.toBe(first.operationId);
+});
+
+it("reconciles displayed M2 rows to observed M2 and excludes dealer settlement cash", () => {
+  const reconciledData: MoneySupplyView = {
+    ...data,
+    householdLiquid: 100,
+    campaignLiquid: 50,
+    nppLiquid: 75,
+    corporateLiquid: 200,
+    partyLiquid: 25,
+    governmentLiquid: 300,
+    fundLiquid: 100,
+    organizationLiquid: 150,
+    householdSavings: 250,
+    externalBroadMoney: 250,
+    bankDeposits: 30,
+    bondPoolCash: 160,
+    observedBondPoolCash: 40,
+    excludedBondPoolCash: 120,
+    equityPoolCash: 55,
+    // 100+50+75+200+25+300+100+150 (1000) + 250 + 250 + 30 + 40 + 55 = 1625
+    m1: 1_000,
+    m2: 1_625,
+  };
+  render(
+    <CentralBankMoneySupplyTab
+      countryId="US"
+      data={reconciledData}
+      canOperate={false}
+      onChanged={() => {}}
+    />
+  );
+
+  const m2Rows = within(screen.getByTestId("m2-reconciliation-rows"));
+  expect(m2Rows.getByText("$40.00")).toBeTruthy();
+  expect(m2Rows.queryByText("$160.00")).toBeNull();
+  expect(m2Rows.queryByText("Bond settlement cash (outside M2)")).toBeNull();
+  expect(screen.getByText("Observed M2 total")).toBeTruthy();
+  expect(screen.getAllByText("$1,625.00").length).toBeGreaterThanOrEqual(2);
+  expect(screen.getByText("$120.00")).toBeTruthy();
+});
+
+it("applies quick-size presets and previews projected M2 impact", () => {
+  render(<CentralBankMoneySupplyTab countryId="US" data={data} canOperate onChanged={() => {}} />);
+
+  fireEvent.click(screen.getByRole("button", { name: "10%" }));
+  expect((screen.getByRole("spinbutton", { name: "Bond units" }) as HTMLInputElement).value).toBe(
+    "100"
+  );
+  expect(screen.getByText(/Projected M2 impact:/)).toBeTruthy();
+  expect(screen.getByText("+$100K")).toBeTruthy();
+
+  fireEvent.change(screen.getByRole("combobox", { name: "Operation type" }), {
+    target: { value: "liquidity_injection" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "0.5% GDP" }));
+  expect((screen.getByRole("spinbutton", { name: "Amount (USD)" }) as HTMLInputElement).value).toBe(
+    "50"
+  );
+  expect(screen.getByText(/\(bank reserves, outside M2\)/)).toBeTruthy();
+});
+
+it("defaults to maturity-bucket routing when curveSummary is present and supports ON RRP updates", async () => {
+  const fetchMock = vi.fn().mockResolvedValue({
+    ok: true,
+    json: async () => ({
+      operation: { amount: 50_000 },
+      legs: [{ bondId: "b1" }, { bondId: "b2" }],
+    }),
+  });
+  vi.stubGlobal("fetch", fetchMock);
+
+  render(
+    <CentralBankMoneySupplyTab
+      countryId="US"
+      data={{
+        ...data,
+        m2: 1_000_000,
+        curveSummary: [
+          {
+            bucket: "short",
+            seriesCount: 2,
+            availableBuyUnits: 100,
+            availableBuyValue: 100_000,
+            availableSellUnits: 10,
+            availableSellValue: 10_000,
+            weightedAvgCoupon: 3.1,
+            weightedAvgRemainingTurns: 12,
+          },
+          {
+            bucket: "medium",
+            seriesCount: 2,
+            availableBuyUnits: 100,
+            availableBuyValue: 100_000,
+            availableSellUnits: 0,
+            availableSellValue: 0,
+            weightedAvgCoupon: 3.4,
+            weightedAvgRemainingTurns: 48,
+          },
+          {
+            bucket: "long",
+            seriesCount: 2,
+            availableBuyUnits: 100,
+            availableBuyValue: 100_000,
+            availableSellUnits: 0,
+            availableSellValue: 0,
+            weightedAvgCoupon: 3.8,
+            weightedAvgRemainingTurns: 96,
+          },
+          {
+            bucket: "all",
+            seriesCount: 6,
+            availableBuyUnits: 300,
+            availableBuyValue: 300_000,
+            availableSellUnits: 10,
+            availableSellValue: 10_000,
+            weightedAvgCoupon: 3.43,
+            weightedAvgRemainingTurns: 52,
+          },
+        ],
+      }}
+      policyTools={{
+        overnightRepoRate: 3.75,
+        overnightRepoTargetDrain: 50_000,
+        overnightRepoBalance: 25_000,
+        overnightRepoInterestPaidLifetime: 500,
+        iorbRate: 3.75,
+        iorbRateRaw: 3.75,
+        iorbInterestPaidLifetime: 0,
+        discountWindowSpreadPp: 2,
+        discountWindowRate: 6,
+        regQDepositCorridor: null,
+        regQLendingCorridor: null,
+        bankReserveRequirement: 0.1,
+        targetInflationOverride: null,
+        lastTargetChangeTurn: null,
+        forwardGuidance: "neutral",
+        forwardGuidanceNote: null,
+        forwardGuidanceTurn: null,
+      }}
+      primeRate={4}
+      canOperate
+      onChanged={() => {}}
+    />
+  );
+
+  // Select the Short maturity bucket and submit a routed QE dollar amount
+  fireEvent.click(screen.getByRole("radio", { name: /Short/i }));
+  fireEvent.change(screen.getByRole("spinbutton", { name: "Amount (USD)" }), {
+    target: { value: "50000" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Execute operation" }));
+
+  await screen.findByText(/QE completed.*across 2 bond series/i);
+  const firstBody = JSON.parse(fetchMock.mock.calls[0][1].body);
+  expect(firstBody.maturityBucket).toBe("short");
+  expect(firstBody.amount).toBe(50_000);
+  expect(firstBody.bondId).toBeUndefined();
+
+  // Switch to the dedicated Overnight repo (ON RRP) view and update via the 10% M2 preset
+  fireEvent.click(screen.getByRole("tab", { name: "Overnight repo (ON RRP)" }));
+  fireEvent.click(screen.getByRole("button", { name: "10% M2" }));
+  fireEvent.click(screen.getByRole("button", { name: "Update ON RRP" }));
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+  const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+  expect(url).toBe("/api/country/US/central-bank/policy-tools");
+  const repoBody = JSON.parse(String(init.body));
+  expect(repoBody.action).toBe("set_overnight_repo");
+  expect(repoBody.overnightRepoTargetDrain).toBe(100_000);
+});
+
+it("renders all money workflows together without duplicating committee signal when showAllSubViews is enabled", () => {
+  render(
+    <CentralBankMoneySupplyTab
+      countryId="US"
+      data={data}
+      primeRate={4}
+      canOperate
+      onChanged={() => {}}
+      embedded
+      showAllSubViews
+    />
+  );
+
+  expect(screen.queryByRole("tablist", { name: "Money and liquidity sections" })).toBeNull();
+  expect(screen.getByText("Monetary operation")).toBeTruthy();
+  expect(screen.getByText("Overnight reverse repo (ON RRP)")).toBeTruthy();
+  expect(screen.getByText("Where M2 sits")).toBeTruthy();
+  expect(screen.getAllByText(/Committee signal · turn 48/)).toHaveLength(1);
 });

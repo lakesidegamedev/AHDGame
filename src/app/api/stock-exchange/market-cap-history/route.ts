@@ -3,8 +3,9 @@ import { getDb } from "@/lib/mongodb";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { getAuthUser } from "@/lib/auth";
 import { getEnabledCountryIds } from "@/lib/countryAccess";
-import type { MarketCapHistory } from "@/lib/db/types";
-import { EXCHANGE_API_KEYS, getCountryForExchange } from "@/lib/constants/exchangeRegistry";
+import type { MarketCapHistory } from "@/lib/db/types/marketCapHistory";
+import { EXCHANGE_API_KEYS } from "@/lib/constants/exchangeRegistryTables";
+import { getCountryForExchange } from "@/lib/stockExchange/rules/exchangeRegistry";
 import { conditionalJson } from "@/lib/api/conditionalJson";
 import { marketCapHistoryCollection } from "@/lib/db/repositories/marketCapHistory";
 

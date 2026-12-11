@@ -10,7 +10,7 @@
  * across parties by weight (also largest-remainder). Guarantees
  * Σ seatsHeld === targetSeats.
  */
-import type { HistoricalSeat } from "@/lib/constants/historicalSeats";
+import type { HistoricalSeat } from "@/lib/constants/historicalSeatsTables";
 import { allocateSeatsByWeights } from "@/lib/sim/backfillMissingSeats";
 
 export interface ChamberRegion {

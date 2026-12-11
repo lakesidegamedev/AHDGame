@@ -5,9 +5,12 @@ import { GameHealthSummaryCards } from "./GameHealthSummaryCards";
 import { GameHealthPopulationEconomy } from "./GameHealthPopulationEconomy";
 import { GameHealthTrendChart } from "./GameHealthTrendChart";
 import { GameHealthWarningsLog } from "./GameHealthWarningsLog";
-import type { GameHealthSnapshot } from "@/lib/db/types";
+import { formatCount, formatScore } from "@/lib/ui/numbers";
+import type { StorageHealth } from "@/lib/observability/storageHealth";
+import type { GameHealthSnapshot } from "@/lib/db/types/gameHealthSnapshot";
 
 export function GameHealthTab() {
+  const [storage, setStorage] = useState<StorageHealth | null>(null);
   const [latest, setLatest] = useState<GameHealthSnapshot | null>(null);
   const [snapshots, setSnapshots] = useState<GameHealthSnapshot[]>([]);
   const [cadence, setCadence] = useState(1);
@@ -18,7 +21,7 @@ export function GameHealthTab() {
     async function load() {
       try {
         const [latestRes, snapshotsRes, settingsRes] = await Promise.all([
-          fetch("/api/admin/health/snapshots/latest"),
+          fetch("/api/admin/health/snapshots/latest?storage=1"),
           fetch("/api/admin/health/snapshots?limit=48"),
           fetch("/api/admin/health/settings"),
         ]);
@@ -26,6 +29,7 @@ export function GameHealthTab() {
         if (latestRes.ok) {
           const data = await latestRes.json();
           setLatest(data.snapshot);
+          setStorage(data.storage);
         }
         if (snapshotsRes.ok) {
           const data = await snapshotsRes.json();
@@ -88,6 +92,47 @@ export function GameHealthTab() {
           turn(s) — Last run: Turn {latest?.dataIntegrity?.lastCheckTurn ?? "—"}
         </span>
       </div>
+
+      <section className="space-y-2 rounded-lg border border-border bg-card p-4">
+        <h3 className="font-medium">Database storage</h3>
+        <p className={storage?.mongoDisk.lowSpace ? "text-destructive" : "text-muted"}>
+          {storage?.mongoDisk.freeMb == null
+            ? "Mongo disk space unavailable"
+            : `${formatCount(storage.mongoDisk.freeMb)} MiB free on the Mongo disk`}
+        </p>
+        {storage?.inventoryAvailable ? (
+          <details>
+            <summary className="cursor-pointer">Collection counts and storage</summary>
+            <table className="mt-2 w-full text-left text-body">
+              <thead>
+                <tr>
+                  <th>Collection</th>
+                  <th>Documents</th>
+                  <th>Storage (MiB)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {storage.collections.map((row) => (
+                  <tr
+                    key={row.name}
+                    className={row.overCount || row.overStorage ? "text-destructive" : undefined}
+                  >
+                    <th scope="row" className="font-normal">
+                      {row.name}
+                    </th>
+                    <td>
+                      {row.documentCount === null ? "Unavailable" : formatCount(row.documentCount)}
+                    </td>
+                    <td>{row.storageMb === null ? "Unavailable" : formatScore(row.storageMb)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </details>
+        ) : (
+          <p className="text-muted">Collection statistics unavailable</p>
+        )}
+      </section>
 
       <GameHealthWarningsLog />
     </div>

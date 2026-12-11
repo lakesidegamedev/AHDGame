@@ -89,16 +89,13 @@ export function computePlantOverhead(args: {
   return (nominalDailyRevenue / capacity / turnsPerDay) * billedUnits * PLANT_OVERHEAD_OUTPUT_SHARE;
 }
 
-/** Funded-market site invoices depend on owned capacity, never the asking price or sales. */
-export function standingProducerSiteBill(input: {
+export function standingProducerSiteBills(input: {
   nominalHourlyCapacityValue: number;
   activeFraction: number;
   financialPenaltyPercent: number;
-  /** Funded-market transition window: idle capacity of an over-built plant pays no upkeep. */
   coldUpkeepWaived?: boolean;
-  /** Funded market, low-use cost stage: idle and parked capacity pays this share instead. */
   coldShareOverride?: number;
-}): number {
+}): { running: number; idle: number } {
   const { nominalHourlyCapacityValue, activeFraction, financialPenaltyPercent } = input;
   const coldShare = input.coldUpkeepWaived
     ? 0
@@ -114,10 +111,25 @@ export function standingProducerSiteBill(input: {
     financialPenaltyPercent < 0
   )
     throw new Error("Invalid producer site cost basis");
-  const bill =
+  const running =
     nominalHourlyCapacityValue *
     (PLANT_OVERHEAD_OUTPUT_SHARE * (activeFraction + coldShare * (1 - activeFraction)) +
       (activeFraction * financialPenaltyPercent) / 100);
-  if (!Number.isFinite(bill)) throw new Error("Producer site cost overflow");
-  return bill;
+  const idle = nominalHourlyCapacityValue * (PLANT_OVERHEAD_OUTPUT_SHARE * coldShare);
+  if (!Number.isFinite(running) || !Number.isFinite(idle))
+    throw new Error("Producer site cost overflow");
+  return { running, idle };
+}
+
+/** Funded-market site invoices depend on owned capacity, never the asking price or sales. */
+export function standingProducerSiteBill(input: {
+  nominalHourlyCapacityValue: number;
+  activeFraction: number;
+  financialPenaltyPercent: number;
+  /** Funded-market transition window: idle capacity of an over-built plant pays no upkeep. */
+  coldUpkeepWaived?: boolean;
+  /** Funded market, low-use cost stage: idle and parked capacity pays this share instead. */
+  coldShareOverride?: number;
+}): number {
+  return standingProducerSiteBills(input).running;
 }

@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "../../constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
 /**
  * Lifecycle status of a parliamentary government.
@@ -44,6 +44,7 @@ export interface CoalitionAgreement {
  * Completed documents are archived with _id = countryId + "_" + cycle.
  */
 export interface ParliamentaryGovernment {
+  directiveRevision?: number;
   _id: string; // e.g. "UK" (active) or "UK_3" (archived)
   countryId: CountryId;
   cycle: number;

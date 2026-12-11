@@ -24,7 +24,8 @@ import { loadUsdGdpByCountry } from "./countryGdp";
 export async function loadGdpUsdMillionsByEntity(
   db: Db,
   entityIds: readonly OrgMemberId[],
-  preset?: string
+  preset?: string,
+  preloadedPlayableGdp?: Map<CountryId, number>
 ): Promise<Map<OrgMemberId, number>> {
   const out = new Map<OrgMemberId, number>();
   if (entityIds.length === 0) return out;
@@ -32,7 +33,8 @@ export async function loadGdpUsdMillionsByEntity(
   // `preset` is threaded through rather than re-read: a caller that already
   // holds it would otherwise pay a `gameState` round-trip per call, and the
   // world-organizations view makes several.
-  const playable = await loadUsdGdpByCountry(db, entityIds as CountryId[], preset);
+  const playable =
+    preloadedPlayableGdp ?? (await loadUsdGdpByCountry(db, entityIds as CountryId[], preset));
   for (const [id, gdp] of playable) if (gdp > 0) out.set(id, gdp);
 
   const macros = await (

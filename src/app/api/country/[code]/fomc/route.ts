@@ -10,7 +10,8 @@ import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { handleRouteError, notFound } from "@/lib/api/errors";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import { COMMAND_CEILING, scheduledMarketizationLevel } from "@/lib/constants/commandEconomy";
+import { COMMAND_CEILING } from "@/lib/constants/commandEconomyTables";
+import { scheduledMarketizationLevel } from "@/lib/economy/rules/commandEconomy";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { getGameState } from "@/lib/gameState";
 import { resolveJurisdiction } from "@/lib/monetaryGovernance/jurisdiction";
@@ -24,10 +25,10 @@ import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
 import {
   RATE_CHANGES_PER_TERM,
   FOMC_TERM_TURNS,
-  FOMC_MEETING_INTERVAL_TURNS,
+  fomcMeetingIntervalFor,
 } from "@/lib/db/types/centralBank";
 import type { NPP } from "@/lib/db/types/npp";
-import type { ElectedOfficial } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import {
   majorityThreshold,
   seatedBallots,
@@ -103,7 +104,10 @@ export async function GET(_request: Request, context: RouteContext) {
     // works" surface — player senators cast ballots via the vote route.
     const [activeNoms, viewerSenator, viewerPresident] = await Promise.all([
       fomcNominationsCollection(db)
-        .find({ countryId, status: "active" })
+        .find({
+          countryId,
+          status: { $in: ["active", "awaiting_choice", "confirmed_pending_term"] },
+        })
         .sort({ proposedAt: 1 })
         .toArray(),
       electedOfficialsCollection(db).findOne({
@@ -131,6 +135,8 @@ export async function GET(_request: Request, context: RouteContext) {
       makeChair: n.makeChair === true,
       nomineeName: n.nomineeName,
       occupantType: n.occupantType,
+      status: n.status,
+      effectiveTurn: n.effectiveTurn ?? null,
       votesFor: n.votesFor ?? 0,
       votesAgainst: n.votesAgainst ?? 0,
       votesAbstain: n.votesAbstain ?? 0,
@@ -140,19 +146,17 @@ export async function GET(_request: Request, context: RouteContext) {
 
     const meeting = bank.activeFomcMeeting ?? null;
     const seatedGovernorCount = seatedCount(board);
+    const chair = board.find((s) => s.isChair) ?? board[0];
+    const seatedChairId = chair && chair.occupantType !== "vacant" ? chair.seatId : null;
     const liveBallots = meeting ? seatedBallots(meeting.ballots, board) : [];
     const votedSeatIds = new Set(liveBallots.map((b) => b.seatId));
-    const tally = meeting ? tallyMeeting(liveBallots, meeting.motion, seatedGovernorCount) : null;
+    const tally = meeting
+      ? tallyMeeting(liveBallots, meeting.motion, seatedGovernorCount, seatedChairId)
+      : null;
 
     // Scheduling + budget context so players can see when sessions happen and
     // where their per-term rate-change budget went (ticket #1184).
     const currentTurn = await getCurrentTurn(db);
-    const nextMeetingAtTurn =
-      meeting === null
-        ? typeof bank.lastFomcMeetingTurn === "number"
-          ? bank.lastFomcMeetingTurn + FOMC_MEETING_INTERVAL_TURNS
-          : currentTurn // No session yet on record: one opens on the next turn.
-        : null;
     const termEndsAtTurn =
       typeof bank.fomcTermStartedAtTurn === "number"
         ? bank.fomcTermStartedAtTurn + FOMC_TERM_TURNS
@@ -190,6 +194,13 @@ export async function GET(_request: Request, context: RouteContext) {
       jurisdiction.anchorCountryId,
       gameState?.currentYear
     );
+    const meetingInterval = fomcMeetingIntervalFor(inflationVsTarget?.gap);
+    const nextMeetingAtTurn =
+      meeting === null
+        ? typeof bank.lastFomcMeetingTurn === "number"
+          ? bank.lastFomcMeetingTurn + meetingInterval
+          : currentTurn
+        : null;
     const governanceState = bankToJurisdictionState(bank, {
       jurisdiction,
       governmentControlled: await isBankGovernmentControlledLive(
@@ -237,12 +248,13 @@ export async function GET(_request: Request, context: RouteContext) {
       rateLimits: computeRateLimits({
         primeRate: bank.primeRate,
         inflation: inflationVsTarget?.inflation,
+        expectedInflation: inflationVsTarget?.expectedInflation,
         target: inflationVsTarget?.target,
       }),
     };
 
     const history = (bank.fomcMeetingHistory ?? []).slice(-MEETING_HISTORY_LIMIT).map((m) => {
-      const t = tallyMeeting(m.ballots, m.motion, seatedGovernorCount);
+      const t = tallyMeeting(m.ballots, m.motion, seatedGovernorCount, seatedChairId);
       return {
         motion: m.motion,
         proposedDelta: m.proposedDelta,
@@ -292,6 +304,7 @@ export async function GET(_request: Request, context: RouteContext) {
             resolvesOnTurn: meeting.resolvesOnTurn,
             agree: tally?.agree ?? 0,
             disagree: tally?.disagree ?? 0,
+            abstain: tally?.abstain ?? 0,
             needed: tally?.needed ?? 0,
             viewerHasVoted: viewerSeat ? votedSeatIds.has(viewerSeat.seatId) : false,
             viewerCanVote:

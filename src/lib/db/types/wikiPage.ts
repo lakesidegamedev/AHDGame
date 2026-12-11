@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
 export type WikiPageStatus = "draft" | "pending_review" | "published" | "archived";
 export type WikiPageContentType = "guide" | "reference" | "mechanics" | "strategy";

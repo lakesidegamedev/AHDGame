@@ -3,7 +3,7 @@ import { ObjectId, type Db } from "mongodb";
 import { createMockDb } from "@/lib/test-utils/mockDb";
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireAuthWithCharacter: vi.fn() }));
-vi.mock("@/lib/elections/usPoliticalHome", () => ({
+vi.mock("@/lib/countries/us/politicalHome", () => ({
   loadUsPoliticalStateIds: vi.fn(async () => ({
     residentPoliticalIds: new Set(["IA", "NH", "CA"]),
   })),

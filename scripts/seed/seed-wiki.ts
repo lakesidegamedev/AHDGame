@@ -9,7 +9,7 @@
 
 import { ObjectId } from "mongodb";
 import { connectDb, closeDb } from "../utils/db";
-import { seedWikiPages } from "../../src/lib/seeds/wiki";
+import { seedWikiPages } from "../../src/lib/seeds/wiki/seeder";
 
 const FORCE = process.argv.includes("--force");
 const DRY_RUN = process.argv.includes("--dry-run");

@@ -9,10 +9,11 @@ import {
 import type { CountryTax } from "./countryStatements";
 import type { Db } from "mongodb";
 import { applyLossCarryforward } from "@/lib/corporations/rules/lossCarryforward";
-import type { Corporation, FederalBudget } from "@/lib/db/types";
+import type { FederalBudget } from "@/lib/db/types/budget";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { TurnReferenceData } from "@/lib/corporations/turnReferenceData";
-import type { GameState } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
 import type { SectorCurrencyRestatement } from "./currencyRestatement";
 import type { SectorDetailsResult, SectorDetailRow } from "./sectorRows";
 import type { PortfolioHoldings } from "./portfolioHoldings";

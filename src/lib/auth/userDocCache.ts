@@ -1,4 +1,4 @@
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 
 /**
  * Process-local, short-TTL cache for the per-request `users.findOne` that every

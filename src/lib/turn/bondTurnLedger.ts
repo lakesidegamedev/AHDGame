@@ -1,3 +1,5 @@
+import { actionAuditLogCollection } from "@/lib/db/repositories/actionAuditLog";
+import { financialTxLogCollection } from "@/lib/db/repositories/financialTxLog";
 import { ObjectId, type Db, type Document } from "mongodb";
 import { loadTxThresholds, emitTxBulk, type TxInput } from "@/lib/financialTxLog/emit";
 import { loadTurnLengthMinutes } from "@/lib/financialTxLog/expiresAt";
@@ -372,6 +374,8 @@ type TurnFinancialLog = {
   thresholds: TxThresholds;
   turnLengthMinutes: number;
   rates?: [string, number][];
+  financialDocs?: Document[];
+  auditDocs?: Document[];
 };
 
 type PendingFinancialLog = Omit<TurnFinancialLog, "source"> & {
@@ -384,18 +388,25 @@ type PendingFinancialLog = Omit<TurnFinancialLog, "source"> & {
 
 /** Queue report rows in the same commit as their settlement proof. */
 export async function stageTurnFinancialLog(db: Db, log: TurnFinancialLog): Promise<void> {
-  const { entries, ...metadata } = log;
-  if (!entries.length) return;
+  const { entries, financialDocs = [], auditDocs = [], ...metadata } = log;
+  const length = Math.max(entries.length, financialDocs.length, auditDocs.length);
+  if (!length) return;
   const group = new ObjectId().toHexString();
   const createdAt = new Date();
-  const chunks = Array.from({ length: Math.ceil(entries.length / 500) }, (_, index) => ({
-    ...metadata,
-    _id: `turn-financial-log:${group}:${String(index).padStart(6, "0")}`,
-    kind: "deferred-turn-financial-log" as const,
-    status: "deferred" as const,
-    createdAt,
-    entries: entries.slice(index * 500, (index + 1) * 500),
-  }));
+  const chunks = Array.from({ length: Math.ceil(length / 500) }, (_, index) => {
+    const start = index * 500;
+    const end = start + 500;
+    return {
+      ...metadata,
+      _id: `turn-financial-log:${group}:${String(index).padStart(6, "0")}`,
+      kind: "deferred-turn-financial-log" as const,
+      status: "deferred" as const,
+      createdAt,
+      entries: entries.slice(start, end),
+      ...(financialDocs.length ? { financialDocs: financialDocs.slice(start, end) } : {}),
+      ...(auditDocs.length ? { auditDocs: auditDocs.slice(start, end) } : {}),
+    };
+  });
   await bankMoneyMovesCollection<PendingFinancialLog>(db).insertMany(chunks);
 }
 
@@ -434,6 +445,11 @@ export async function flushTurnFinancialLog(
         if (removed.deletedCount === 0) return false;
         if (removed.deletedCount !== ids.length)
           throw new Error("Deferred financial log group changed");
+        const financialDocs = chunks.flatMap((row) => row.financialDocs ?? []);
+        const auditDocs = chunks.flatMap((row) => row.auditDocs ?? []);
+        if (financialDocs.length)
+          await financialTxLogCollection<Document>(tx).insertMany(financialDocs);
+        if (auditDocs.length) await actionAuditLogCollection<Document>(tx).insertMany(auditDocs);
         await emitTxBulk(
           tx,
           chunks.flatMap((row) => row.entries),

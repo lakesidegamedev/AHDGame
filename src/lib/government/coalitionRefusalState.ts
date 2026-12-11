@@ -5,7 +5,8 @@
  */
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { Election, PoliticalParty } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
 import { getLowerChamberOfficeType } from "@/lib/legislature/chamberOfficeType";
 import { coalitionRefusalSeedsFor } from "./coalitionRefusalSeeds";

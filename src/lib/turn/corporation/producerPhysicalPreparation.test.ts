@@ -5,7 +5,7 @@ import { ObjectId } from "mongodb";
 import type { CorporateSector } from "@/lib/db/types";
 import { eraScaledBasePrices, type CommodityType } from "@/lib/constants/commodities";
 import { makeCorporation } from "@/lib/test-utils/factories";
-import { NEUTRAL_TECH_EFFECTS } from "@/lib/constants/techTree";
+import { NEUTRAL_TECH_EFFECTS } from "@/lib/constants/techTree/effects";
 import { producerRunBudget, recentSoldOf } from "@/lib/market/producerMarket/productionPlan";
 import { newEntrantProducerBooks } from "@/lib/market/producerMarket/openingState";
 import { shadowCountryBooks } from "@/lib/market/producerMarket/shadowCarryRules";
@@ -974,6 +974,43 @@ describe("physical producer preparation", () => {
     // ...but not inside the transition window.
     env.transitionFirstFundedTurn = env.currentTurn - 1;
     expect(prepareProducerPhysicalSector(input).prepared.plan.capacityUnits).toBeCloseTo(off, 10);
+  });
+
+  it("does not idle-retire a captive supplier with internal deliveries even when its stored zero-sales streak is stale", () => {
+    const { input, env, sector } = fixture();
+    const turn = env.currentTurn - 1;
+    (sector as unknown as { producerSettlement: unknown }).producerSettlement = {
+      activeUnits: 100,
+      producedUnits: 10,
+      offeredUnits: 10,
+      soldUnits: 0,
+      revenue: 0,
+      inputsConsumed: 0,
+      products: [{ commodity: "coal", internalDeliveredUnits: 10 }],
+      turn,
+    };
+    (sector as unknown as { producerZeroSalesTurns: number }).producerZeroSalesTurns = 20;
+    const off = prepareProducerPhysicalSector(input).prepared.plan.capacityUnits;
+    env.idleRetireStage = 1;
+    env.transitionFirstFundedTurn = env.currentTurn - 1000;
+    env.captiveDeliveryStage = 1;
+    expect(prepareProducerPhysicalSector(input).prepared.plan.capacityUnits).toBeCloseTo(off, 10);
+    // Turning off captive deliveries falls back to external sales and retires.
+    env.captiveDeliveryStage = 0;
+    expect(prepareProducerPhysicalSector(input).prepared.plan.capacityUnits).toBeLessThan(off);
+    // With captive deliveries on, zero internal and zero external offtake still retires.
+    env.captiveDeliveryStage = 1;
+    (sector as unknown as { producerSettlement: unknown }).producerSettlement = {
+      activeUnits: 100,
+      producedUnits: 10,
+      offeredUnits: 10,
+      soldUnits: 0,
+      revenue: 0,
+      inputsConsumed: 0,
+      products: [{ commodity: "coal", internalDeliveredUnits: 0 }],
+      turn,
+    };
+    expect(prepareProducerPhysicalSector(input).prepared.plan.capacityUnits).toBeLessThan(off);
   });
 
   it("pays wages and site running costs for the line it runs, not idle capacity", () => {

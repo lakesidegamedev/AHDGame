@@ -10,7 +10,7 @@ import { handleRouteError, badRequest, errorResponse, statusResponse } from "@/l
 import { checkRateLimit, rateLimitResponse, SAVINGS_WALLET_LIMITS } from "@/lib/api/rateLimit";
 import { parseJsonBody } from "@/lib/api/validate";
 import { z } from "zod";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { isLineOfCreditEnabled } from "@/lib/lineOfCredit/featureFlag";
 import { buildLocSnapshot } from "@/lib/lineOfCredit/buildSnapshot";
@@ -205,7 +205,19 @@ export async function POST(request: Request) {
       },
     });
     if (settled.error) {
-      const freshCharacter = await charactersCollection(db).findOne({ _id: character._id });
+      const freshCharacter = await charactersCollection(db).findOne(
+        { _id: character._id },
+        {
+          projection: {
+            _id: 1,
+            countryId: 1,
+            cashOnHand: 1,
+            savingsOnHand: 1,
+            currencyBalances: 1,
+            lineOfCredit: 1,
+          },
+        }
+      );
       if (!freshCharacter?.lineOfCredit?.accountsOpened?.[c]) {
         return NextResponse.json(
           badRequest("Open an LOC account for this currency first").toJson(),

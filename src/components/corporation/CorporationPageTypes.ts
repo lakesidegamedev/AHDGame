@@ -329,6 +329,8 @@ export interface CorporationDetail {
   superSharesAdoptedAtTurn?: number;
   dividendRate: number;
   lastDividendChange: string | null;
+  /** Turn the next director term ends, or null when no seat has a director. */
+  nextBoardElectionTurn?: number | null;
   lastShareIssuance: string | null;
   /** Share-buyback settlement mode: "instant" (treasury) or "escrow" (market-making desk). */
   shareBuybackMode?: "instant" | "escrow";
@@ -563,6 +565,8 @@ export interface CorpHistoryPoint {
   incomePreDividends?: number;
   /** Dividends distributed this turn. Optional — older snapshots lack it. */
   dividendPaidPerTurn?: number;
+  /** Shares outstanding at the snapshot, the divisor for a per-share figure. */
+  totalShares?: number;
   /** Federal + state combined tax paid this turn (₳/turn). */
   corporateTaxPaid?: number;
   /** Federal corporate tax paid this turn, summed across countries (₳/turn). */
@@ -747,6 +751,12 @@ export interface Financials {
   dividendPolicyRate?: number;
   /** Daily dividend payout in local currency, capped by income. */
   dividendDistribution: number;
+  /** Per-share slice of the same pool, in local currency per day. */
+  dividendPerShare?: {
+    denominator: number;
+    indicativePerDay: number;
+    lastTurnPerDay: number;
+  };
   /** Daily dominance regulatory burden in local currency. Already included in operatingCosts. */
   regulatoryBurden: number;
   /**
@@ -1067,6 +1077,8 @@ export interface CreditRatingData {
   effectiveCouponRate?: number;
   couponRatesByDuration?: Partial<Record<96 | 240 | 336, number>>;
   primeRate?: number;
+  expectedInflation?: number;
+  deflationCreditSpreadPct?: number;
 }
 
 export interface BondData {
@@ -1228,7 +1240,8 @@ export type CorpTabId =
   | "defence"
   | "deals"
   | "structure"
-  | "ceo";
+  | "ceo"
+  | "board";
 
 export interface PortfolioStockHolding {
   corporationId: string;

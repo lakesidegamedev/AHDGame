@@ -7,6 +7,7 @@ import { SignJWT } from "jose";
 import { getCachedMaintenanceStatus, isMaintenanceBypassPath } from "@/lib/maintenanceStatus";
 import { getCachedPublicViewingMode, isPublicApiReadBypassPath } from "@/lib/publicViewing";
 import { AUTH_COOKIE_NAME } from "@/lib/authCookieName";
+import { getSessionCookieOptions } from "@/lib/auth/sessionCookie";
 import { CHARACTER_GATE_COOKIE, isCharacterGatedPath } from "@/lib/auth/characterGate";
 import { isLoopbackOrigin, isSingleplayer, singleplayerSessionClaims } from "@/lib/singleplayer";
 import { getAuthUserFromToken, verifyAuthToken, type AuthUser } from "@/lib/auth";
@@ -33,6 +34,7 @@ import {
   isVpnGateAllowedWritePath,
   shouldBlockVpnRequest,
 } from "@/lib/vpn/gate";
+import { logger } from "@/lib/observability/logger";
 
 // Well-known root files that must never be rewritten under /wiki on the
 // subdomain — /robots.txt would otherwise hit the wiki [slug] route and serve
@@ -98,7 +100,7 @@ async function handleApiReadGate(request: NextRequest): Promise<NextResponse> {
   try {
     publicViewing = await getCachedPublicViewingMode();
   } catch (err) {
-    console.warn("[proxy] public-viewing lookup failed; allowing read", err);
+    logger.warn("proxy", "Public-viewing lookup failed. Allowing read.", { error: err });
     return apiPassthrough(request);
   }
   if (publicViewing) return apiPassthrough(request);
@@ -113,7 +115,7 @@ async function handleApiReadGate(request: NextRequest): Promise<NextResponse> {
   try {
     if (await getSessionUser(request)) return apiPassthrough(request);
   } catch {
-    console.warn("[proxy] session lookup failed; failing closed");
+    logger.warn("proxy", "Session lookup failed. Denying request.");
     return errorResponse(503, "Authentication service unavailable. Try again.", {
       headers: { "Cache-Control": "private, no-store" },
     });
@@ -202,6 +204,12 @@ const OAUTH_CALLBACK_PATH = /^\/api\/auth\/(discord|google|apple|oidc)\/callback
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  if (
+    (request.method === "GET" || request.method === "HEAD") &&
+    (pathname === "/api/health" || pathname === "/api/health/ready")
+  ) {
+    return NextResponse.next();
+  }
   const compactUrl = canonicalCanadianPlayerUrl(request.url);
   if (compactUrl && (request.method === "GET" || request.method === "HEAD"))
     return NextResponse.redirect(compactUrl, 308);
@@ -394,7 +402,7 @@ export async function proxy(request: NextRequest) {
       const maintenance = await getCachedMaintenanceStatus();
       maintenanceMode = maintenance.mode;
     } catch (err) {
-      console.warn("[proxy] maintenance lookup failed; passing through", err);
+      logger.warn("proxy", "Maintenance lookup failed. Allowing request.", { error: err });
     }
     if (maintenanceMode === "full") {
       // Staff bypass reflects the current account record, not stale token
@@ -404,7 +412,7 @@ export async function proxy(request: NextRequest) {
       try {
         isAdmin = await requestIsAdmin(request);
       } catch {
-        console.warn("[proxy] session lookup failed during maintenance gate; failing closed");
+        logger.warn("proxy", "Maintenance gate session lookup failed. Denying request.");
         return errorResponse(503, "Authentication service unavailable. Try again.", {
           headers: { "Cache-Control": "private, no-store" },
         });
@@ -478,15 +486,11 @@ async function grantSingleplayerSession(request: NextRequest): Promise<NextRespo
   );
 
   const response = NextResponse.next({ request: { headers: requestHeaders } });
-  response.cookies.set(AUTH_COOKIE_NAME, token, {
-    httpOnly: true,
-    // Loopback is not a secure origin in the browser's eyes; a Secure cookie
-    // over plain http would be dropped and the player would never get a session.
-    secure: false,
-    sameSite: "lax",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 365 * 10,
-  });
+  response.cookies.set(
+    AUTH_COOKIE_NAME,
+    token,
+    await getSessionCookieOptions({ maxAge: 60 * 60 * 24 * 365 * 10 })
+  );
   return response;
 }
 

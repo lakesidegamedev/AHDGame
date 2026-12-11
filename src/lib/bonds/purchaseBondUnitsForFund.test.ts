@@ -5,7 +5,8 @@ vi.mock("@/lib/db/sessionDb", async (original) => ({
 }));
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import type { Bond, IndexFund } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { IndexFund } from "@/lib/db/types/indexFund";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { purchaseBondUnitsForFund } from "./purchaseBondUnitsForFund";
 

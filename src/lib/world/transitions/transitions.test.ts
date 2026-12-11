@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import type { Db } from "mongodb";
 import { createMockDb } from "@/lib/test-utils/mockDb";
 import { getWorldEntityOrThrow } from "@/lib/world/worldEntityManifest";
-import { assertValidSphereMembership, resolvePrimarySponsor } from "@/lib/world/spheres";
+import {
+  assertValidSphereMembership,
+  resolvePrimarySponsor,
+} from "@/lib/world/spheres/relationships";
 import {
   DEFAULT_TRANSITION_PRESSURES,
   GOLD_COAST_ENTITY_ID,

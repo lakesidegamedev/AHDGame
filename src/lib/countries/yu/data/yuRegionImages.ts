@@ -1,7 +1,7 @@
 /**
  * Representative hero images for Yugoslavia's eight federal units (Wikimedia
  * Commons via the stable Special:FilePath redirect), keyed by region id
- * (= `states._id`, matching `src/lib/seeds/yu/yuRegions.ts` /
+ * (= `states._id`, matching `src/lib/countries/yu/data/yuRegions.ts` /
  * `yuRegions1953.ts`).
  */
 const YU_REGION_IMAGES: Record<string, string> = {

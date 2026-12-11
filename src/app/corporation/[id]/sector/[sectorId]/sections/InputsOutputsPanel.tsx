@@ -1,12 +1,20 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { InfoTooltip } from "@/components/InfoTooltip";
-import { ArrowDownToLine, ArrowUpFromLine, Pickaxe } from "lucide-react";
+import { pillClass, PILL_TRACK } from "@/components/ui/selectedState";
+import { ArrowDownToLine, ArrowRight, ArrowUpFromLine, Pickaxe } from "lucide-react";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { COMMODITY_LABELS, type CommodityType } from "@/lib/constants/commoditiesCore";
 import { THROUGHPUT_MIN } from "@/lib/market/throughput";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
+import {
+  MONEY_PERIOD_FACTOR,
+  MONEY_PERIOD_PER_LABEL,
+  MONEY_PERIOD_SUFFIX,
+  type MoneyPeriod,
+} from "@/lib/constants/moneyTimescale";
 import { CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
 import { currencySymbolSep } from "@/lib/currency/symbolSep";
 import type { CurrencyCode } from "@/lib/constants/currencies";
@@ -16,6 +24,7 @@ import {
 } from "@/lib/commodity-map/commodityPriceDisplay";
 import ShortageBadge from "../components/ShortageBadge";
 import InputOffersHint from "../components/InputOffersHint";
+import PeriodToggle from "../components/PeriodToggle";
 import { costliestInput } from "../lib/costliestInput";
 import { perProductSalePrices } from "../lib/perProductSalePrice";
 import DetailsDisclosure from "../components/DetailsDisclosure";
@@ -23,14 +32,14 @@ import UnsoldNote from "../components/UnsoldNote";
 import type { CommoditiesData, CommodityFlow, ExtractionCapacityRow, PlantsData } from "../types";
 import { fmtUnits, fmtPct } from "../lib/plants";
 import { inputBoughtScale } from "@/lib/corporations/rules/inputBoughtUnits";
-import { inputBlockerText, inputSourceSplit } from "@/lib/corporations/rules/inputShortageReading";
+import { inputBlockerText } from "@/lib/corporations/rules/inputShortageReading";
 import { ownSiteLabel } from "@/lib/corporations/ownSiteDeliveries";
 
 interface InputsOutputsPanelProps {
   commodities: CommoditiesData;
   plants: PlantsData;
   countryId: CountryId;
-  /** Extraction only — what is left in the ground in this region. */
+  /** Extraction only: what is left in the ground in this region. */
   capacityRows?: ExtractionCapacityRow[] | null;
   isExtraction: boolean;
   forexEnabled: boolean;
@@ -40,11 +49,22 @@ interface InputsOutputsPanelProps {
   isCeo?: boolean;
 }
 
+type InputFilter = "all" | "own" | "short";
+
 function fmtPrice(v: number | null): string {
   if (v == null) return "Unavailable";
   return new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(
     Math.round(v * 100) / 100
   );
+}
+
+function fmtCompactCurrency(v: number, symbol: string): string {
+  const abs = Math.abs(v);
+  const sep = currencySymbolSep(symbol);
+  if (abs >= 1_000_000_000) return `${symbol}${sep}${(abs / 1_000_000_000).toFixed(1)}B`;
+  if (abs >= 1_000_000) return `${symbol}${sep}${(abs / 1_000_000).toFixed(1)}M`;
+  if (abs >= 1_000) return `${symbol}${sep}${(abs / 1_000).toFixed(1)}K`;
+  return `${symbol}${sep}${fmtPrice(abs)}`;
 }
 
 function signedPrice(v: number): string {
@@ -55,13 +75,9 @@ function signedPrice(v: number): string {
 }
 
 /**
- * Inputs and outputs, side by side.
- *
- * The old page split these across two panels in two tabs: what the sector BUYS
- * lived in one place and what it SELLS in another, so the single most useful
- * comparison in the whole economy — the price of what you buy against the price
- * of what you sell — was never on screen at once. Under plants that gap is
- * worse, because the input bill is now a real bill. This puts them adjacent.
+ * Visual supply chain panel: 3-stage Inputs -> Plants -> Outputs flow banner,
+ * corp-first input cards with reconciled Own + Bought + Short = Needed bars,
+ * unified output placement cards, and a reconciled Supply Chain Totals summary.
  */
 export default function InputsOutputsPanel({
   commodities,
@@ -73,37 +89,35 @@ export default function InputsOutputsPanel({
   exchangeRates,
   stateId,
   stateName,
-  isCeo = false,
 }: InputsOutputsPanelProps) {
+  const [period, setPeriod] = useState<MoneyPeriod>("turn");
+  const [inputFilter, setInputFilter] = useState<InputFilter>("all");
+
+  const factor = MONEY_PERIOD_FACTOR[period];
+  const turnMult = factor * TURNS_PER_DAY;
+  const suffix = MONEY_PERIOD_SUFFIX[period];
+  const perLabel = MONEY_PERIOD_PER_LABEL[period];
+
   const costliest = costliestInput(commodities.demands);
   const currencyCode = getCommodityDisplayCurrency(countryId);
-  const price = (v: number) =>
-    fmtPrice(convertCommodityPrice(v, currencyCode, forexEnabled, exchangeRates));
+  const convert = (v: number) =>
+    convertCommodityPrice(v, currencyCode, forexEnabled, exchangeRates);
+  const price = (v: number) => fmtPrice(convert(v));
   const symbol = CURRENCY_SYMBOLS[currencyCode];
   const flowPrice = (v: number) => {
-    if (convertCommodityPrice(v, currencyCode, forexEnabled, exchangeRates) == null)
-      return "Price unavailable";
+    if (convert(v) == null) return "Price unavailable";
     return `${symbol}${currencySymbolSep(symbol)}${price(v)}`;
   };
+  const moneyFlow = (v: number) => {
+    const converted = convert(v);
+    if (converted == null) return "Unavailable";
+    return fmtCompactCurrency(converted, symbol);
+  };
 
-  // Per-output clear rate, NOT the sector-wide blend. `plants.fillRate` is
-  // soldUnits/producedUnits summed across the whole mix, so painting it on every
-  // output row told a gas-and-oil extractor the same number twice and hid which
-  // commodity was actually the one sitting unsold. Fall back to the blend only
-  // when the per-commodity figure has not been persisted yet.
   const soldShareFor = (f: CommodityFlow) =>
     f.soldFraction ?? (f.settledSales ? null : plants.fillRate);
-  const hasPerOutput = commodities.supplies.some((f) => f.soldFraction != null);
-  // What the engine actually applied, floored at THROUGHPUT_MIN, the raw
-  // availability ratio on the rows above is uncapped and is not the throttle.
   const throttleApplied = commodities.throughput?.applied ?? null;
   const throttleFloor = commodities.throughput?.floor ?? THROUGHPUT_MIN;
-  // The callout under the input rows has to explain the run meter's "waiting on
-  // inputs" slice, which is the settlement's input shortfall, not the
-  // availability throttle quoted above (ticket 1754). These can diverge sharply:
-  // a turn where availability was barely trimmed can still have lost most of its
-  // run because the plant could not buy enough of the input. Read the slice off
-  // the same idle causes the meter draws.
   const inputIdleShare =
     plants.capacityUnits != null && plants.capacityUnits > 0
       ? Math.min(
@@ -118,15 +132,8 @@ export default function InputsOutputsPanel({
   const showsInputShortfall =
     commodities.throughput?.bindingInput != null &&
     ((inputIdleShare ?? 0) > 0.005 || (throttleApplied != null && throttleApplied < 0.999));
-  // The input rows that fell short, so each one can be marked and linked to its
-  // sellers. A row is short when the world market could not cover its demand
-  // or when the engine named it the binding input for the shortfall below.
-  // Without this the run report said "the Inputs list names the missing input"
-  // while no row was marked unless the callout's own thresholds passed.
   const bindingCommodity = commodities.throughput?.bindingInput ?? null;
-  // A settled receipt is this plant's own record, so it decides the flag when
-  // it has a row for the input. Without one, fall back to the world market and
-  // the binding input.
+
   const shortInputs = new Set(
     commodities.demands
       .filter((f) =>
@@ -137,21 +144,12 @@ export default function InputsOutputsPanel({
       )
       .map((f) => f.commodity)
   );
-  // The settlement can lose units to inputs while no row is short on the world
-  // market (the shortfall is what this plant could buy locally). Say so rather
-  // than leave the list silent.
   const unmarkedInputStop = shortInputs.size === 0 && (inputIdleShare ?? 0) > 0.005;
   const inputBillSharePct =
     plants.pnl && plants.pnl.revenueAnchor > 0
       ? (plants.pnl.inputsAnchor / plants.pnl.revenueAnchor) * 100
       : null;
-  // The flow rows arrive at nameplate: what a plant running flat out would buy
-  // and make. The bill and the sales ran at the plant's real output, and the
-  // output price was the market's, not what the sales realized, so a player
-  // multiplying units by price on this panel landed on different totals from
-  // the money panel (ticket 1448). Show last turn as it happened: inputs scaled
-  // so units x billed price sums to the booked input bill, outputs at the units
-  // actually made and, for a one-product plant, the average price realized.
+
   const inputUnitScale = inputBoughtScale(
     plants.pnl?.inputsAnchor,
     commodities.demands.map((d) => ({ units: d.units, price: d.billedUnitPrice ?? d.marketPrice }))
@@ -166,10 +164,6 @@ export default function InputsOutputsPanel({
       : 1;
   const realizedOutputPrice =
     commodities.supplies.length === 1 ? (plants.pnl?.avgSalePriceAnchor ?? null) : null;
-  // Multi-output sector: split the blended average by each output's recorded
-  // revenue share, so ordnance and chemicals each show what they sold for
-  // instead of one price that fits neither. Empty until a turn records the
-  // split; rows then keep the market price.
   const perProductPrice = perProductSalePrices({
     supplies: commodities.supplies.map((f) => ({
       commodity: f.commodity,
@@ -183,153 +177,489 @@ export default function InputsOutputsPanel({
     fallbackSoldFraction: plants.fillRate,
     settled: plants.truth?.salesBasis === "settlement",
   });
-  const hasSettledSales = commodities.supplies.some((flow) => flow.settledSales?.sold);
-  const showsRealizedOutput =
-    hasSettledSales || realizedOutputPrice != null || perProductPrice.size > 0;
+
+  // Build reconciled physical input rows so Own + Bought + Missing === Needed.
+  const inputRows = commodities.demands.map((f) => {
+    const unitPrice = f.billedUnitPrice ?? f.marketPrice;
+    const receipt = f.inputReceipt;
+    let needed: number;
+    let own: number;
+    let bought: number;
+    let missing: number;
+    if (receipt) {
+      needed = Math.max(0, receipt.neededPerDay) * factor;
+      const arrived = Math.max(0, receipt.arrivedPerDay) * factor;
+      missing = Math.max(0, receipt.missingPerDay) * factor;
+      own = Math.min(arrived, Math.max(0, receipt.ownSitePerDay ?? 0) * factor);
+      bought = Math.max(0, arrived - own);
+    } else {
+      needed = Math.max(0, f.units * inputUnitScale) * factor;
+      own = 0;
+      bought = needed;
+      missing = 0;
+    }
+    const short = shortInputs.has(f.commodity);
+    const fillPct = needed > 0 ? Math.min(100, ((own + bought) / needed) * 100) : 100;
+    const cashSpend = bought * unitPrice;
+    const ownSaved = own * unitPrice;
+    return {
+      flow: f,
+      unitPrice,
+      needed,
+      own,
+      bought,
+      missing,
+      short,
+      fillPct,
+      cashSpend,
+      ownSaved,
+    };
+  });
+
+  const filteredInputs = inputRows.filter((row) => {
+    if (inputFilter === "own") return row.own > 0;
+    if (inputFilter === "short") return row.short;
+    return true;
+  });
+
+  // Build unified output rows (replaces separate Last settled sales wall).
+  const outputRows = commodities.supplies.map((f) => {
+    const settled = f.settledSales;
+    const unitPrice = settled
+      ? settled.sold > 0
+        ? settled.revenue / settled.sold
+        : f.marketPrice
+      : (realizedOutputPrice ?? perProductPrice.get(f.commodity) ?? f.marketPrice);
+    const produced = settled
+      ? Math.max(0, settled.produced) * turnMult
+      : Math.max(0, f.units * outputUnitScale) * factor;
+    const offered = settled ? Math.max(0, settled.offered) * turnMult : produced;
+    const sold = settled
+      ? Math.max(0, settled.sold) * turnMult
+      : offered * Math.max(0, Math.min(1, soldShareFor(f) ?? 0));
+    const ownSites = settled
+      ? Math.max(0, settled.ownSites) * turnMult
+      : (f.ownSite?.units ?? 0) * turnMult;
+    const unsold = settled
+      ? Math.max(0, settled.unsold) * turnMult
+      : Math.max(0, offered - sold - ownSites);
+    const cashRev = settled ? Math.max(0, settled.revenue) * turnMult : sold * unitPrice;
+    const ownValue =
+      f.ownSite != null ? Math.max(0, f.ownSite.valueAnchor) * turnMult : ownSites * unitPrice;
+    const marketReference = settled
+      ? settled.sold === 0
+      : realizedOutputPrice == null && !perProductPrice.has(f.commodity);
+    return {
+      flow: f,
+      unitPrice,
+      produced,
+      offered,
+      sold,
+      ownSites,
+      unsold,
+      cashRev,
+      ownValue,
+      marketReference,
+    };
+  });
+
+  const totalInputCash =
+    plants.pnl?.inputsAnchor != null
+      ? plants.pnl.inputsAnchor * factor
+      : inputRows.reduce((s, r) => s + r.cashSpend, 0);
+  const totalInputOwnSaved = inputRows.reduce((s, r) => s + r.ownSaved, 0);
+  const totalInputValue = totalInputCash + totalInputOwnSaved;
+  const selfSuppliedValuePct =
+    totalInputValue > 0 ? Math.round((totalInputOwnSaved / totalInputValue) * 100) : 0;
+
+  const sumOutputCardSales = outputRows.reduce((s, r) => s + r.cashRev, 0);
+  const totalOutputCash =
+    plants.pnl?.revenueAnchor != null ? plants.pnl.revenueAnchor * factor : sumOutputCardSales;
+  const outputRevenueAdjustments =
+    plants.pnl?.revenueAnchor != null &&
+    outputRows.some((r) => r.flow.settledSales != null) &&
+    Math.abs(totalOutputCash - sumOutputCardSales) >= 0.5
+      ? totalOutputCash - sumOutputCardSales
+      : null;
+  const sumOutputCardOwnValue = outputRows.reduce((s, r) => s + r.ownValue, 0);
+  const totalOutputOwnValue =
+    sumOutputCardOwnValue > 0
+      ? sumOutputCardOwnValue
+      : plants.pnl?.ownSiteMemoAnchor != null
+        ? plants.pnl.ownSiteMemoAnchor * factor
+        : 0;
+  const grossValueAdded = totalOutputCash - totalInputCash;
+
+  const fullInputsCount = inputRows.filter((r) => !r.short).length;
+  const totalOfferedAll = outputRows.reduce((s, r) => s + r.offered, 0);
+  const totalPlacedAll = outputRows.reduce((s, r) => s + r.sold + r.ownSites, 0);
+  const placedPct =
+    totalOfferedAll > 0 ? Math.min(100, Math.round((totalPlacedAll / totalOfferedAll) * 100)) : 100;
+
+  const runPct =
+    plants.capacityUnits && plants.capacityUnits > 0 && plants.producedUnits != null
+      ? Math.round((plants.producedUnits / plants.capacityUnits) * 100)
+      : null;
+  const settledTurn =
+    plants.settledOffer?.turn ??
+    commodities.demands.find((d) => d.inputReceipt)?.inputReceipt?.turn ??
+    null;
 
   return (
-    <div className="rounded-xl border border-card-border bg-card p-6 shadow-card">
-      <h2 className="text-heading font-bold text-foreground">What goes in, what comes out</h2>
-      <p className="mb-4 mt-1 text-body-sm text-muted">
-        Your plants buy the things on the left and make the things on the right. Amounts are daily.
-        Prices are per unit, in {currencyCode}: what you were charged for inputs
-        {showsRealizedOutput
-          ? hasSettledSales || perProductPrice.size > 0
-            ? " and what each thing you make sold for"
-            : " and what your sales averaged"
-          : ""}
-        .{" "}
-        {hasPerOutput && "Each thing you make sells at its own rate, the rows are not one number."}
-      </p>
-
-      {isCeo && (
-        <section
-          aria-label="Last settled sales"
-          className="mb-5 rounded-lg border border-card-border bg-card-muted p-4"
-        >
-          <h3 className="font-semibold text-foreground">Last settled sales</h3>
-          <p className="text-body-sm text-muted">
-            External sales as a share of all units offered, including stock carried forward. Amounts
-            are per turn.
+    <div className="space-y-5 rounded-xl border border-card-border bg-card p-6 shadow-card">
+      {/* Header: title, compact period toggle, and quick input filter */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-heading font-bold text-foreground">What goes in, what comes out</h2>
+            {settledTurn != null && (
+              <span className="rounded-md border border-card-border bg-background px-2 py-0.5 text-body-sm tabular-nums text-muted">
+                Turn {settledTurn} settled
+              </span>
+            )}
+          </div>
+          <p className="mt-1 text-body-sm text-muted">
+            Physical inputs and outputs ({perLabel}), priced in {currencyCode} and reconciled with
+            your own-site transfers.
           </p>
-          {commodities.supplies.length === 0 ? (
-            <p className="text-body-sm text-muted">No tracked outputs.</p>
-          ) : (
-            commodities.supplies.map((flow) => {
-              const sale = flow.settledSales;
-              return (
-                <div key={flow.commodity} className="mt-3 text-body-sm">
-                  <p className="font-semibold text-foreground">
-                    {flow.label}:{" "}
-                    {sale && sale.offered > 0
-                      ? `${fmtPct(sale.sold / sale.offered)} of offers sold externally`
-                      : "Sales share unavailable"}
-                  </p>
-                  {sale ? (
-                    <p className="text-muted">
-                      {fmtUnits(sale.produced)} {flow.unit} made · {fmtUnits(sale.offered)}{" "}
-                      {flow.unit} offered · {fmtUnits(sale.sold)} {flow.unit} sold externally ·{" "}
-                      {fmtUnits(sale.ownSites)} {flow.unit} sent to own sites
-                    </p>
-                  ) : (
-                    <p className="text-muted">Settled figures unavailable.</p>
-                  )}
-                  {sale && (
-                    <p className="text-muted">
-                      {flow.settledLanePrices?.length
-                        ? flow.settledLanePrices
-                            .map(
-                              (lane) =>
-                                `Clearing price (${lane.book} lane average): ${flowPrice(lane.price)}/${flow.unit}`
-                            )
-                            .join(" · ")
-                        : "Local clearing price unavailable."}
-                    </p>
-                  )}
-                </div>
-              );
-            })
-          )}
-        </section>
-      )}
+        </div>
 
-      {/*
-        Grid items default to min-width:auto, so a buy-row that cannot shrink
-        (icon + label + price + "66% on the world market") overflows into the
-        make column and paints over it. `min-w-0` lets the track shrink; wrap
-        on each row so the trailing stats drop under the label instead of
-        colliding. Two columns only from xl, lg was still too tight.
-      */}
+        <div className="flex flex-wrap items-center gap-2">
+          <PeriodToggle period={period} onChange={setPeriod} />
+          {commodities.demands.length > 0 && (
+            <div
+              className={`${PILL_TRACK} border border-card-border`}
+              role="group"
+              aria-label="Filter inputs"
+            >
+              {(
+                [
+                  { id: "all", label: "All inputs" },
+                  { id: "own", label: "Own-supplied" },
+                  { id: "short", label: "Short only" },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setInputFilter(tab.id)}
+                  aria-pressed={inputFilter === tab.id}
+                  className={`px-2 py-0.5 text-body-sm ${pillClass(inputFilter === tab.id)}`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* 3-stage visual flow banner */}
+      <div className="grid grid-cols-1 gap-2.5 md:grid-cols-[1fr_auto_1fr_auto_1fr] md:items-stretch">
+        <div className="space-y-0.5 rounded-lg border border-card-border bg-background/50 p-3">
+          <div className="flex items-center justify-between gap-2 text-body-sm">
+            <span className="whitespace-nowrap font-semibold uppercase tracking-wide text-muted">
+              Inputs in
+            </span>
+            {inputRows.length > 0 && (
+              <span
+                className={`whitespace-nowrap font-medium tabular-nums ${
+                  fullInputsCount === inputRows.length ? "text-muted" : "text-warning"
+                }`}
+              >
+                {fullInputsCount}/{inputRows.length} at 100%
+              </span>
+            )}
+          </div>
+          <p className="text-body font-bold tabular-nums text-foreground">
+            {moneyFlow(totalInputCash)}
+            {suffix} paid
+          </p>
+          {totalInputOwnSaved > 0 ? (
+            <p className="text-body-sm tabular-nums text-muted">
+              +{moneyFlow(totalInputOwnSaved)}
+              {suffix} saved via own sites
+            </p>
+          ) : (
+            <p className="text-body-sm text-muted">All bought on market</p>
+          )}
+        </div>
+
+        <div className="hidden items-center justify-center text-muted md:flex" aria-hidden>
+          <ArrowRight className="h-4 w-4" />
+        </div>
+
+        <div className="space-y-0.5 rounded-lg border border-card-border bg-background/50 p-3">
+          <div className="flex items-center justify-between gap-2 text-body-sm">
+            <span className="whitespace-nowrap font-semibold uppercase tracking-wide text-muted">
+              Your plants
+            </span>
+            {runPct != null && (
+              <span
+                className={`whitespace-nowrap font-medium tabular-nums ${
+                  runPct >= 95 ? "text-muted" : runPct >= 70 ? "text-warning" : "text-error"
+                }`}
+              >
+                {runPct}% run
+              </span>
+            )}
+          </div>
+          <p className="text-body font-bold tabular-nums text-foreground">
+            {plants.producedUnits != null
+              ? `${fmtUnits(plants.producedUnits * factor)} units${suffix}`
+              : "Awaiting run"}
+          </p>
+          <p className="text-body-sm text-muted">
+            {showsInputShortfall && bindingCommodity
+              ? `Binding input: ${COMMODITY_LABELS[bindingCommodity as CommodityType] ?? bindingCommodity}`
+              : "No input bottleneck"}
+          </p>
+        </div>
+
+        <div className="hidden items-center justify-center text-muted md:flex" aria-hidden>
+          <ArrowRight className="h-4 w-4" />
+        </div>
+
+        <div className="space-y-0.5 rounded-lg border border-card-border bg-background/50 p-3">
+          <div className="flex items-center justify-between gap-2 text-body-sm">
+            <span className="whitespace-nowrap font-semibold uppercase tracking-wide text-muted">
+              Outputs out
+            </span>
+            <span
+              className={`whitespace-nowrap font-medium tabular-nums ${
+                placedPct >= 98 ? "text-muted" : "text-warning"
+              }`}
+            >
+              {placedPct}% placed
+            </span>
+          </div>
+          <p className="text-body font-bold tabular-nums text-foreground">
+            {moneyFlow(totalOutputCash)}
+            {suffix} sales
+          </p>
+          {totalOutputOwnValue > 0 ? (
+            <p className="text-body-sm tabular-nums text-muted">
+              +{moneyFlow(totalOutputOwnValue)}
+              {suffix} to own sites
+            </p>
+          ) : (
+            <p className="text-body-sm text-muted">Sold to outside buyers</p>
+          )}
+        </div>
+      </div>
+
+      {/* Color legend */}
+      <div className="flex flex-wrap items-center gap-4 text-body-sm text-muted">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-full bg-sky-500/80" aria-hidden />
+          Own sites (free internal supply)
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-full bg-success/80" aria-hidden />
+          Bought / Sold on market (cash)
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-full bg-error/80" aria-hidden />
+          Input shortfall
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-full bg-warning/85" aria-hidden />
+          Unsold output
+        </span>
+      </div>
+
+      {/* 2-Column Supply Chain Grid */}
       <div data-io-grid className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-2">
-        {/* Inputs ───────────────────────────────────────────────────────────*/}
-        <section aria-labelledby="io-inputs" className="min-w-0">
-          <h3
-            id="io-inputs"
-            className="mb-2 flex items-center gap-1.5 text-body-lg font-medium text-muted"
-          >
-            <ArrowDownToLine className="h-3.5 w-3.5" aria-hidden /> Things you buy
-          </h3>
+        {/* LEFT: INPUTS */}
+        <section aria-labelledby="io-inputs" className="min-w-0 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <h3
+              id="io-inputs"
+              className="flex items-center gap-1.5 text-body-lg font-medium text-muted"
+            >
+              <ArrowDownToLine className="h-3.5 w-3.5" aria-hidden /> Things you buy
+            </h3>
+            {selfSuppliedValuePct > 0 && (
+              <span className="text-body-sm font-medium tabular-nums text-muted">
+                {selfSuppliedValuePct}% self-supplied by value
+              </span>
+            )}
+          </div>
+
           {commodities.demands.length === 0 ? (
             <p className="rounded-lg border border-dashed border-card-border px-3 py-4 text-center text-body-sm text-muted">
               This sector buys nothing on the commodity market.
             </p>
+          ) : filteredInputs.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-card-border px-3 py-4 text-center text-body-sm text-muted">
+              No inputs match this filter.
+            </p>
           ) : (
-            <ul className="space-y-1.5">
-              {commodities.demands.map((f) => (
-                <FlowRow
-                  key={f.commodity}
-                  flow={{ ...f, units: f.units * inputUnitScale }}
-                  marketReference={f.billedUnitPrice == null}
-                  priceText={flowPrice(f.billedUnitPrice ?? f.marketPrice)}
-                  short={shortInputs.has(f.commodity)}
-                  shortDetail={
-                    f.inputReceipt && f.inputReceipt.missingPerDay > 0 ? (
+            <ul className="space-y-2">
+              {filteredInputs.map((row) => {
+                const {
+                  flow: f,
+                  needed,
+                  own,
+                  bought,
+                  missing,
+                  short,
+                  fillPct,
+                  cashSpend,
+                  ownSaved,
+                } = row;
+                const ownPct = needed > 0 ? (own / needed) * 100 : 0;
+                const boughtPct = needed > 0 ? (bought / needed) * 100 : 0;
+                const missPct = needed > 0 ? (missing / needed) * 100 : 0;
+                const allOwn = own > 0 && bought <= 1e-6 && !short;
+                const unitLabel = f.unit ? `${f.unit}${suffix}` : suffix;
+
+                return (
+                  <li
+                    key={f.commodity}
+                    data-short-input={short ? f.commodity : undefined}
+                    className={`min-w-0 space-y-2 rounded-lg border border-card-border bg-background/40 px-3.5 py-2.5 ${
+                      short ? "border-l-2 border-l-warning" : ""
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <Link
+                          href={`/commodity/${f.commodity}`}
+                          className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border text-body-sm font-bold transition-opacity hover:opacity-80 ${f.colors}`}
+                          aria-label={`Open the ${f.label} market`}
+                        >
+                          {f.icon}
+                        </Link>
+                        <div className="min-w-0">
+                          <CommodityLabel flow={f} flowPrice={flowPrice} />
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {short ? (
+                          <span className="text-body-sm font-medium tabular-nums text-warning">
+                            {f.inputReceipt ? `${Math.round(fillPct)}% filled · ` : ""}Ran short
+                          </span>
+                        ) : allOwn ? (
+                          <span className="rounded border border-card-border bg-card-muted/60 px-2 py-0.5 text-body-sm font-medium text-muted">
+                            100% own supply
+                          </span>
+                        ) : (
+                          <span className="text-body-sm text-muted">100% filled</span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Reconciled stacked source bar */}
+                    {needed > 0 && (
+                      <div className="space-y-1">
+                        <div className="flex h-1.5 w-full gap-px overflow-hidden rounded-full bg-track">
+                          {ownPct > 0 && (
+                            <div className="h-full bg-sky-500/80" style={{ width: `${ownPct}%` }} />
+                          )}
+                          {boughtPct > 0 && (
+                            <div
+                              className="h-full bg-success/80"
+                              style={{ width: `${boughtPct}%` }}
+                            />
+                          )}
+                          {missPct > 0 && (
+                            <div className="h-full bg-error/80" style={{ width: `${missPct}%` }} />
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-body-sm tabular-nums">
+                          <span className="text-foreground">
+                            <span className="font-semibold">{fmtUnits(needed, 1)}</span>{" "}
+                            <span className="text-muted">{unitLabel}</span>
+                          </span>
+                          <span className="text-muted">
+                            {f.billedUnitPrice == null ? "Market " : ""}
+                            <span className="font-medium text-foreground">
+                              {flowPrice(row.unitPrice)}
+                            </span>
+                            /{f.unit || "unit"}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Own-site vs market split */}
+                    {own > 0 && (
+                      <div
+                        data-own-site-split={f.commodity}
+                        className="flex flex-wrap items-center justify-between gap-2 text-body-sm tabular-nums text-muted"
+                      >
+                        <span>
+                          From your own sites: {fmtUnits(own, 1)} (no charge, worth{" "}
+                          <span className="font-medium text-foreground">{moneyFlow(ownSaved)}</span>{" "}
+                          at market)
+                        </span>
+                        {bought > 1e-6 && (
+                          <span>
+                            Bought: {fmtUnits(bought, 1)} ({moneyFlow(cashSpend)})
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {short && f.inputReceipt && f.inputReceipt.missingPerDay > 0 && (
                       <ShortageDetail flow={f} reading={f.inputReceipt} />
-                    ) : null
-                  }
-                  offers={
-                    shortInputs.has(f.commodity) ? (
+                    )}
+
+                    {/* Quiet world-market context + sellers link only when short */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-card-border/50 pt-1.5 text-body-sm">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {f.inputAvailability != null && f.inputAvailability < 0.999 ? (
+                          <InfoTooltip
+                            width={270}
+                            trigger={
+                              <span className="cursor-help border-b border-dotted border-muted/40 tabular-nums text-muted">
+                                World market: {fmtPct(f.inputAvailability)} covered
+                              </span>
+                            }
+                          >
+                            <p className="mb-1 font-semibold text-foreground">
+                              {fmtPct(f.inputAvailability)} of {f.label} demand is covered
+                            </p>
+                            <p className="text-muted">
+                              Global market coverage across every buyer and producer, separate from
+                              your own plant&apos;s delivery above.
+                            </p>
+                          </InfoTooltip>
+                        ) : (
+                          <span className="text-muted">World market: 100% covered</span>
+                        )}
+                        {short && f.shortageRatio != null && f.shortageRatio > 1.2 && (
+                          <ShortageBadge ratio={f.shortageRatio} />
+                        )}
+                      </div>
+                      {own <= 0 && (
+                        <span className="tabular-nums font-medium text-foreground">
+                          {moneyFlow(cashSpend)}
+                          {suffix}
+                        </span>
+                      )}
+                    </div>
+
+                    {short && (
                       <InputOffersHint
                         flow={f}
                         variant="short"
                         stateId={stateId}
                         stateName={stateName}
                       />
-                    ) : null
-                  }
-                  right={
-                    f.inputAvailability != null && f.inputAvailability < 0.999 ? (
-                      <InfoTooltip
-                        width={280}
-                        trigger={
-                          <span className="cursor-help border-b border-dotted border-warning/40 text-body-sm font-semibold tabular-nums text-warning">
-                            {fmtPct(f.inputAvailability)} on the world market
-                          </span>
-                        }
-                      >
-                        <p className="mb-1 font-semibold text-foreground">
-                          {fmtPct(f.inputAvailability)} of {f.label} demand is covered
-                        </p>
-                        <p className="text-muted">
-                          This is the WORLD market for {f.label}, not this region. It is what
-                          everyone everywhere wants against what everyone everywhere makes.
-                        </p>
-                      </InfoTooltip>
-                    ) : null
-                  }
-                  badge={
-                    f.shortageRatio != null && f.shortageRatio > 1.2 ? (
-                      <ShortageBadge ratio={f.shortageRatio} />
-                    ) : null
-                  }
-                />
-              ))}
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
+
           {unmarkedInputStop && (
             <p
               data-unmarked-input-stop
-              className="mt-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-body-sm text-foreground"
+              className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-body-sm text-foreground"
             >
               Part of your run stopped for lack of inputs, but no input above is short on the world
               market. The gap is in what this plant could actually buy where it stands, so check the
@@ -340,7 +670,7 @@ export default function InputsOutputsPanel({
             <InputOffersHint flow={costliest} />
           )}
           {showsInputShortfall && commodities.throughput?.bindingInput && (
-            <p className="mt-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-body-sm text-foreground">
+            <p className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-body-sm text-foreground">
               Last turn, short supply of{" "}
               <span className="font-semibold">
                 {COMMODITY_LABELS[commodities.throughput.bindingInput as CommodityType] ??
@@ -373,147 +703,299 @@ export default function InputsOutputsPanel({
           <OwnSupplyNotes demands={commodities.demands} />
         </section>
 
-        {/* Outputs ──────────────────────────────────────────────────────────*/}
-        <section aria-labelledby="io-outputs" className="min-w-0">
-          <h3
-            id="io-outputs"
-            className="mb-2 flex items-center gap-1.5 text-body-lg font-medium text-muted"
-          >
-            <ArrowUpFromLine className="h-3.5 w-3.5" aria-hidden /> Things you make
-          </h3>
+        {/* RIGHT: OUTPUTS + SUPPLY CHAIN TOTALS */}
+        <section aria-labelledby="io-outputs" className="min-w-0 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <h3
+              id="io-outputs"
+              className="flex items-center gap-1.5 text-body-lg font-medium text-muted"
+            >
+              <ArrowUpFromLine className="h-3.5 w-3.5" aria-hidden /> Things you make
+            </h3>
+            {outputRows.length > 0 && (
+              <span
+                className={`text-body-sm font-medium tabular-nums ${
+                  placedPct >= 98 ? "text-muted" : "text-warning"
+                }`}
+              >
+                {placedPct}% of offers placed
+              </span>
+            )}
+          </div>
+
           {commodities.supplies.length === 0 ? (
             <p className="rounded-lg border border-dashed border-card-border px-3 py-4 text-center text-body-sm text-muted">
               This sector makes nothing the commodity market tracks.
             </p>
           ) : (
-            <ul className="space-y-1.5">
-              {commodities.supplies.map((f) => (
-                <FlowRow
-                  key={f.commodity}
-                  flow={{
-                    ...f,
-                    units:
-                      f.settledSales && Number.isFinite(f.settledSales.produced)
-                        ? f.settledSales.produced * TURNS_PER_DAY
-                        : f.units * outputUnitScale,
-                  }}
-                  marketReference={
-                    f.settledSales
-                      ? f.settledSales.sold === 0
-                      : realizedOutputPrice == null && !perProductPrice.has(f.commodity)
-                  }
-                  priceText={flowPrice(
-                    f.settledSales
-                      ? f.settledSales.sold > 0
-                        ? f.settledSales.revenue / f.settledSales.sold
-                        : f.marketPrice
-                      : (realizedOutputPrice ?? perProductPrice.get(f.commodity) ?? f.marketPrice)
-                  )}
-                  right={(() => {
-                    const settled = f.settledSales;
-                    if (settled) {
-                      if (!(settled.offered > 0)) return "No units offered last turn";
-                      return (
+            <ul className="space-y-2">
+              {outputRows.map((row) => {
+                const {
+                  flow: f,
+                  unitPrice,
+                  produced,
+                  offered,
+                  sold,
+                  ownSites,
+                  unsold,
+                  cashRev,
+                  ownValue,
+                  marketReference,
+                } = row;
+                const barBase = Math.max(offered, sold + ownSites + unsold, 1e-6);
+                const soldPct = (sold / barBase) * 100;
+                const ownPct = (ownSites / barBase) * 100;
+                const unsoldPct = (unsold / barBase) * 100;
+                const share = soldShareFor(f);
+                const unitLabel = f.unit ? `${f.unit}${suffix}` : suffix;
+                const settled = f.settledSales;
+
+                const statusText = settled
+                  ? !(settled.offered > 0)
+                    ? "No units offered"
+                    : settled.ownSites >= settled.offered - 1e-6
+                      ? "Supplied your own sites"
+                      : `${fmtPct(settled.sold / settled.offered)} of offers sold`
+                  : share != null
+                    ? `${fmtPct(share)} of units offered sold${f.soldFractionBasis === "estimate" ? " (estimate)" : ""}`
+                    : f.ownSite
+                      ? ownSiteLabel(f.ownSite.share)
+                      : null;
+
+                return (
+                  <li
+                    key={f.commodity}
+                    className="min-w-0 space-y-2 rounded-lg border border-card-border bg-background/40 px-3.5 py-2.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <Link
+                          href={`/commodity/${f.commodity}`}
+                          className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border text-body-sm font-bold transition-opacity hover:opacity-80 ${f.colors}`}
+                          aria-label={`Open the ${f.label} market`}
+                        >
+                          {f.icon}
+                        </Link>
+                        <div className="min-w-0">
+                          <CommodityLabel flow={f} flowPrice={flowPrice} />
+                        </div>
+                      </div>
+
+                      {statusText && (
                         <InfoTooltip
+                          width={300}
                           trigger={
-                            <span className="border-b border-dotted border-muted/40 text-body-sm text-muted">
-                              {settled.ownSites >= settled.offered - 1e-6
-                                ? "Supplied your own sites"
-                                : `${fmtPct(settled.sold / settled.offered)} of offers sold`}
+                            <span
+                              className={`cursor-help border-b border-dotted border-muted/40 text-body-sm font-medium tabular-nums ${
+                                unsold > 0.5 ? "text-warning" : "text-muted"
+                              }`}
+                            >
+                              {statusText}
                             </span>
                           }
-                          width={300}
                         >
-                          <p className="text-muted">Last settled turn</p>
-                          <p>{fmtUnits(settled.offered, 2)} offered</p>
-                          <p>
-                            {fmtUnits(settled.sold, 2)} sold outside · {flowPrice(settled.revenue)}{" "}
-                            sales
-                          </p>
-                          <p>{fmtUnits(settled.ownSites, 2)} sent to your sites</p>
-                          <p>{fmtUnits(settled.unsold, 2)} unsold</p>
-                          {f.outsideBuyers && (
-                            <OutsideBuyers
-                              reading={f.outsideBuyers}
-                              label={f.label}
-                              flowPrice={flowPrice}
-                            />
+                          {settled ? (
+                            <div className="space-y-1 text-body-sm">
+                              <p className="font-semibold text-foreground">
+                                Last settled ({perLabel})
+                              </p>
+                              <p>
+                                {fmtUnits(produced, 1)} made · {fmtUnits(offered, 1)} offered
+                              </p>
+                              <p>
+                                {fmtUnits(sold, 1)} sold outside · {flowPrice(cashRev)} sales
+                              </p>
+                              <p>{fmtUnits(ownSites, 1)} sent to your sites</p>
+                              <p>{fmtUnits(unsold, 1)} unsold</p>
+                              {f.outsideBuyers && (
+                                <OutsideBuyers
+                                  reading={f.outsideBuyers}
+                                  label={f.label}
+                                  flowPrice={flowPrice}
+                                />
+                              )}
+                            </div>
+                          ) : (
+                            <p className="text-body-sm text-muted">
+                              Each product clears at its own rate.
+                              {f.ownSite
+                                ? ` ${fmtUnits(f.ownSite.units * turnMult, 1)} used by your sites (worth ${moneyFlow(f.ownSite.valueAnchor * turnMult)}${suffix}).`
+                                : ""}
+                            </p>
                           )}
                         </InfoTooltip>
-                      );
-                    }
-                    const share = soldShareFor(f);
-                    const ownSite = f.ownSite;
-                    if (share == null && !ownSite) return null;
-                    const perOutput = f.soldFraction != null;
-                    const ownSiteText = ownSite
-                      ? `${ownSiteLabel(ownSite.share)}: ${fmtUnits(ownSite.units)} used by your company (worth about ${price(ownSite.valueAnchor)} ${currencyCode} to your sites)`
-                      : null;
-                    if (share == null)
-                      return <span className="text-body-sm text-muted">{ownSiteText}</span>;
-                    return (
-                      <InfoTooltip
-                        width={280}
-                        trigger={
-                          <span
-                            className={`cursor-help border-b border-dotted border-muted/40 text-body-sm tabular-nums ${
-                              share < 0.9 ? "text-warning" : "text-muted"
-                            }`}
-                          >
-                            {perOutput
-                              ? `${f.label}: ${fmtPct(share)} of units offered sold`
-                              : `${fmtPct(share)} sold`}
-                            {f.soldFractionBasis === "estimate" ? " (market estimate)" : ""}
-                            {ownSite
-                              ? ` · ${ownSiteLabel(ownSite.share)} (worth about ${price(ownSite.valueAnchor)} ${currencyCode} to your sites)`
-                              : ""}
-                          </span>
-                        }
-                      >
-                        <p className="mb-1 font-semibold text-foreground">
-                          {perOutput
-                            ? `${fmtPct(share)} of your ${f.label} sold`
-                            : `${fmtPct(share)} of everything you make sold`}
-                        </p>
-                        <p className="text-muted">
-                          {perOutput
-                            ? "This is this output on its own. Each thing you make can clear at a different rate, so read the rows against each other to find the one that is not moving."
-                            : "This sector has not cleared a turn yet, so this is the average across everything you make, not this output on its own."}
-                          {f.soldFractionBasis === "estimate"
-                            ? " This plant has no settled sales record yet, so this is the market's estimate, not a count of units buyers paid for."
-                            : ""}
-                        </p>
-                        {ownSiteText && (
-                          <p className="mt-1 text-muted">
-                            {ownSiteText}. No money changes hands for that part, so it adds no
-                            revenue here. It is supplying your other sites, not going unsold.
-                          </p>
+                      )}
+                    </div>
+
+                    {/* Stacked destination bar */}
+                    <div className="space-y-1">
+                      <div className="flex h-1.5 w-full gap-px overflow-hidden rounded-full bg-track">
+                        {soldPct > 0 && (
+                          <div className="h-full bg-success/80" style={{ width: `${soldPct}%` }} />
                         )}
-                      </InfoTooltip>
-                    );
-                  })()}
-                  badge={null}
-                />
-              ))}
+                        {ownPct > 0 && (
+                          <div className="h-full bg-sky-500/80" style={{ width: `${ownPct}%` }} />
+                        )}
+                        {unsoldPct > 0 && (
+                          <div
+                            className="h-full bg-warning/85"
+                            style={{ width: `${unsoldPct}%` }}
+                          />
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-body-sm tabular-nums">
+                        <span className="text-foreground">
+                          <span className="font-semibold">{fmtUnits(produced, 1)}</span>{" "}
+                          <span className="text-muted">{unitLabel}</span>
+                          {ownSites > 0.05 && (
+                            <span className="ml-2 text-muted">
+                              · {fmtUnits(ownSites, 1)} own sites
+                            </span>
+                          )}
+                          {unsold > 0.05 && (
+                            <span className="ml-2 text-warning">
+                              · {fmtUnits(unsold, 1)} unsold
+                            </span>
+                          )}
+                        </span>
+                        <span className="text-muted">
+                          {marketReference ? "Market " : ""}
+                          <span className="font-semibold text-foreground">
+                            {flowPrice(unitPrice)}
+                          </span>
+                          /{f.unit || "unit"}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Revenue + own-site value + clearing lane prices */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-card-border/50 pt-1.5 text-body-sm tabular-nums">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-muted">
+                        <span className="font-semibold text-foreground">
+                          {moneyFlow(cashRev)}
+                          {suffix} sales
+                        </span>
+                        {ownValue > 0 && (
+                          <span className="text-muted">
+                            +{moneyFlow(ownValue)}
+                            {suffix} to your sites
+                          </span>
+                        )}
+                      </div>
+                      {f.settledLanePrices && f.settledLanePrices.length > 0 && (
+                        <span className="text-muted">
+                          Clearing: {flowPrice(f.settledLanePrices[0].price)}/{f.unit || "unit"}
+                        </span>
+                      )}
+                    </div>
+
+                    {f.unsold && (
+                      <UnsoldNote
+                        unsold={f.unsold}
+                        label={f.label}
+                        share={fmtPct(f.unsold.unsoldShare)}
+                        money={(v) => `${price(v)} ${currencyCode}`}
+                      />
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
-          {commodities.supplies.map((f) =>
-            f.unsold ? (
-              <UnsoldNote
-                key={f.commodity}
-                unsold={f.unsold}
-                label={f.label}
-                share={fmtPct(f.unsold.unsoldShare)}
-                money={(v) => `${price(v)} ${currencyCode}`}
-              />
-            ) : null
+
+          {/* Supply Chain Totals reconciliation box */}
+          {(commodities.demands.length > 0 || commodities.supplies.length > 0) && (
+            <div
+              className="space-y-2 rounded-lg border border-card-border bg-background/50 p-3.5 text-body-sm"
+              data-testid="supply-chain-totals"
+            >
+              <div className="flex items-center justify-between font-semibold text-foreground">
+                <span>Supply chain totals</span>
+                <span className="font-normal text-muted">{perLabel}</span>
+              </div>
+              <div className="space-y-1 tabular-nums">
+                {outputRevenueAdjustments != null ? (
+                  <>
+                    <div className="flex items-center justify-between">
+                      <span className="text-muted">External sales (gross)</span>
+                      <span className="font-medium text-foreground">
+                        +{moneyFlow(sumOutputCardSales)}
+                        {suffix}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-muted">Revenue adjustments</span>
+                      <span
+                        className={`font-medium ${
+                          outputRevenueAdjustments >= 0 ? "text-foreground" : "text-error"
+                        }`}
+                      >
+                        {outputRevenueAdjustments >= 0 ? "+" : "-"}
+                        {moneyFlow(Math.abs(outputRevenueAdjustments))}
+                        {suffix}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-muted">External sales revenue (net)</span>
+                      <span className="font-semibold text-foreground">
+                        +{moneyFlow(totalOutputCash)}
+                        {suffix}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted">External sales revenue</span>
+                    <span className="font-semibold text-foreground">
+                      +{moneyFlow(totalOutputCash)}
+                      {suffix}
+                    </span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between">
+                  <span className="text-muted">Cash input bill (bought on market)</span>
+                  <span className="font-medium text-muted">
+                    -{moneyFlow(totalInputCash)}
+                    {suffix}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between border-t border-card-border pt-1.5">
+                  <span className="font-semibold text-foreground">Gross value added (cash)</span>
+                  <span
+                    className={`font-bold ${grossValueAdded >= 0 ? "text-success" : "text-error"}`}
+                  >
+                    {grossValueAdded >= 0 ? "+" : "-"}
+                    {moneyFlow(Math.abs(grossValueAdded))}
+                    {suffix}
+                  </span>
+                </div>
+                {totalInputOwnSaved > 0 && (
+                  <div className="flex items-center justify-between pt-1 text-muted">
+                    <span>Own-site input savings (free inputs received)</span>
+                    <span className="font-medium text-foreground">
+                      +{moneyFlow(totalInputOwnSaved)}
+                      {suffix}
+                    </span>
+                  </div>
+                )}
+                {totalOutputOwnValue > 0 && (
+                  <div className="flex items-center justify-between text-muted">
+                    <span>Own-site output value (free supply sent)</span>
+                    <span className="font-medium text-foreground">
+                      +{moneyFlow(totalOutputOwnValue)}
+                      {suffix}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
           )}
         </section>
       </div>
 
-      {/* Deposits (extraction only) ─────────────────────────────────────────*/}
+      {/* Deposits (extraction only) */}
       {isExtraction && capacityRows && capacityRows.length > 0 && (
-        <div className="mt-5 border-t border-card-border pt-4">
+        <div className="border-t border-card-border pt-4">
           <h3 className="mb-2 flex items-center gap-1.5 text-body-lg font-medium text-muted">
             <Pickaxe className="h-3.5 w-3.5" aria-hidden /> What is left in the ground here
           </h3>
@@ -549,12 +1031,8 @@ export default function InputsOutputsPanel({
         </div>
       )}
 
-      <DetailsDisclosure className="mt-4">
+      <DetailsDisclosure>
         <dl className="space-y-1.5 text-body-sm">
-          {/* Under plants prices reach profit as the input bill and the sale
-              price, not as a margin modifier, so the legacy "net effect of
-              prices" figure moved no money and contradicted the cost chain
-              (ticket 1448). Show what the prices actually cost instead. */}
           {inputBillSharePct != null && (
             <div className="flex items-center justify-between gap-3">
               <dt className="text-muted">Your input bill, as a share of sales revenue</dt>
@@ -585,17 +1063,45 @@ export default function InputsOutputsPanel({
   );
 }
 
+function CommodityLabel({
+  flow,
+  flowPrice,
+}: {
+  flow: CommodityFlow;
+  flowPrice: (v: number) => string;
+}) {
+  if (!flow.priceAttribution) {
+    return <span className="truncate text-body font-semibold text-foreground">{flow.label}</span>;
+  }
+  const attr = flow.priceAttribution;
+  return (
+    <InfoTooltip
+      width={300}
+      trigger={
+        <span className="cursor-help truncate border-b border-dotted border-muted/40 text-body font-semibold text-foreground">
+          {flow.label}
+        </span>
+      }
+    >
+      <p className="mb-1 font-semibold text-foreground">
+        {flow.label} ({flowPrice(flow.marketPrice)})
+      </p>
+      <p className="text-body-sm text-muted">
+        Global price drivers: inflation {signedPrice(attr.nominalInflation)}, market balance{" "}
+        {signedPrice(attr.marketBalance)}, scarcity memory {signedPrice(attr.scarcityMemory)}, input
+        pass-through {signedPrice(attr.producerInputCostPassThrough)}, lag{" "}
+        {signedPrice(attr.adjustmentLag)}. Local country and regional conditions set the local price
+        from this base.
+      </p>
+    </InfoTooltip>
+  );
+}
+
 function listNames(names: readonly string[]): string {
   if (names.length <= 1) return names[0] ?? "";
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
-/**
- * The company page nets output against use across every site, so it can show
- * a surplus of an input this plant is short of. This says why that output did
- * not reach this plant last turn: one collapsed block for every such input, so
- * several short inputs do not stack paragraphs under the table.
- */
 function OwnSupplyNotes({ demands }: { demands: readonly CommodityFlow[] }) {
   const rows = demands.filter(
     (f): f is CommodityFlow & { ownSupply: NonNullable<CommodityFlow["ownSupply"]> } =>
@@ -605,7 +1111,7 @@ function OwnSupplyNotes({ demands }: { demands: readonly CommodityFlow[] }) {
   return (
     <details
       data-own-supply-notes
-      className="mt-2 rounded-lg border border-card-border bg-background/40 px-3 py-2 text-body-sm text-foreground"
+      className="rounded-lg border border-card-border bg-background/40 px-3 py-2 text-body-sm text-foreground"
     >
       <summary className="cursor-pointer">
         Your company makes {listNames(rows.map((f) => f.label))} too. Why it did not cover this
@@ -753,117 +1259,10 @@ function OutsideBuyers({
           <p className="text-muted">
             {reading.basis === "plant"
               ? "Your plant's own sales last turn, by who bought them."
-              : "Market-wide, from last turn's settlement, not only your plant. Companies are not in this split. This plant's own buyers were not recorded for that turn."}
+              : "Market-wide, from last turn's settlement, not only your plant."}
           </p>
         </>
       )}
     </div>
-  );
-}
-
-function FlowRow({
-  flow,
-  priceText,
-  right,
-  badge,
-  short = false,
-  shortDetail = null,
-  offers = null,
-  marketReference = false,
-}: {
-  flow: CommodityFlow;
-  priceText: string;
-  marketReference?: boolean;
-  right: React.ReactNode;
-  badge: React.ReactNode;
-  /** Input rows only: this input fell short last turn. */
-  short?: boolean;
-  /** Input rows only: needed, arrived and missing units, and the blocker. */
-  shortDetail?: React.ReactNode;
-  /** Input rows only: link to the sellers of a short input. */
-  offers?: React.ReactNode;
-}) {
-  const split = inputSourceSplit(flow.units, flow.inputReceipt?.ownSitePerDay);
-  return (
-    <li
-      data-short-input={short ? flow.commodity : undefined}
-      className={`flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border px-3 py-2 ${
-        short ? "border-warning/50 bg-warning/10" : "border-card-border bg-background/40"
-      }`}
-    >
-      <div className="flex w-full min-w-0 items-center gap-2">
-        <Link
-          href={`/commodity/${flow.commodity}`}
-          className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border text-body-sm font-bold transition-opacity hover:opacity-80 ${flow.colors}`}
-          aria-label={`Open the ${flow.label} market`}
-        >
-          {flow.icon}
-        </Link>
-        <InfoTooltip
-          width={260}
-          className="min-w-0 flex-1"
-          trigger={
-            <span className="block cursor-help truncate border-b border-dotted border-muted/40 text-body-sm text-foreground">
-              {flow.label}
-            </span>
-          }
-        >
-          <p className="mb-1 font-semibold text-foreground">{flow.label}</p>
-          <p className="text-muted">
-            {fmtUnits(flow.units, 1)} {flow.unit} a day at {priceText} each.
-          </p>
-          {flow.priceAttribution && (
-            <p className="mt-2 text-muted">
-              Global price drivers: inflation {signedPrice(flow.priceAttribution.nominalInflation)},
-              scarcity memory {signedPrice(flow.priceAttribution.scarcityMemory)}, current market
-              balance {signedPrice(flow.priceAttribution.marketBalance)}, producer input costs{" "}
-              {signedPrice(flow.priceAttribution.producerInputCostPassThrough)}, adjustment lag{" "}
-              {signedPrice(flow.priceAttribution.adjustmentLag)}
-              {flow.priceAttribution.explicitOverride !== 0 && (
-                <>, override {signedPrice(flow.priceAttribution.explicitOverride)}</>
-              )}
-              . These explain the global leg; country and regional conditions set the local price
-              shown on this row.
-            </p>
-          )}
-        </InfoTooltip>
-      </div>
-      {short && (
-        <span className="shrink-0 rounded bg-warning/20 px-1.5 py-0.5 text-body-sm font-semibold text-warning">
-          Ran short
-        </span>
-      )}
-      {badge && <span className="shrink-0">{badge}</span>}
-      <span className="shrink-0 text-body-sm tabular-nums text-muted">
-        {split ? (
-          <>
-            <span className="font-semibold text-foreground">{fmtUnits(flow.units, 1)}</span>{" "}
-            {flow.unit ? `${flow.unit}/day` : "per day"}
-          </>
-        ) : (
-          <>
-            <span className="font-semibold text-foreground">{fmtUnits(flow.units, 1)}</span>{" "}
-            {flow.unit ? `${flow.unit}/day` : "per day"} · {marketReference ? "Market " : ""}
-            {priceText}/unit
-          </>
-        )}
-      </span>
-      {split && (
-        <span data-own-site-split className="w-full text-body-sm text-muted">
-          From your own sites: {fmtUnits(split.ownSitePerDay, 1)} a day, no charge
-          {split.allOwnSite ? (
-            <> · worth about {priceText} each at market</>
-          ) : (
-            <>
-              {" "}
-              · Bought: {fmtUnits(split.boughtPerDay, 1)} a day at {priceText} each
-            </>
-          )}
-        </span>
-      )}
-      {right && <span className="shrink-0">{right}</span>}
-      {offers && <span className="shrink-0">{offers}</span>}
-      {shortDetail}
-    </li>
   );
 }

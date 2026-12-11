@@ -1,5 +1,6 @@
 import type { Db, ObjectId } from "mongodb";
-import type { Corporation, IndexFund, IndexFundPosition, Shareholder } from "@/lib/db/types";
+import type { Corporation, Shareholder } from "@/lib/db/types/corporation";
+import type { IndexFund, IndexFundPosition } from "@/lib/db/types/indexFund";
 import { shareholderVotingPower } from "@/lib/corporations/superShares";
 import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
 import { indexFundPositionsCollection } from "@/lib/db/repositories/indexFundPositions";

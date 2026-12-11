@@ -36,6 +36,11 @@ export interface PublicPurchaseLine {
   book: string;
   /** Optional state tag so country-book freight orders clear local state sellers first. */
   stateId?: string;
+  /**
+   * Spend amount in the clearing engine's unit (anchor across `producerTurnDemand.ts`:
+   * `publicBuyerFunding` receives FX-converted anchor budgets, and `investmentBuyerFunding`
+   * / `groupAdvisoryBuyerFunding` pass anchor directly; keep unit consistent before merging).
+   */
   amountLocal: number;
 }
 

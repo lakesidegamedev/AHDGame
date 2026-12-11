@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import type { Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
-import type { LegislationType } from "@/lib/db/types";
+import type { LegislationType } from "@/lib/db/types/legislation";
 import { getCatalog } from "@/lib/politicalLegislation/catalog";
 import { resolveCurrentLaw, resolveProposedLabel, loadLiveCurrentPolicies } from "./currentLaw";
 

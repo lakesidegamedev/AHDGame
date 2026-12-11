@@ -12,12 +12,24 @@ import { captureOfficeTransition } from "@/lib/analytics/officeTransitionAnalyti
  * autonomy is on. Lobbying shifts weights within the pool.
  */
 
-import { ObjectId } from "mongodb";
+import { ObjectId, type AnyBulkWriteOperation } from "mongodb";
 import type { Db } from "mongodb";
 import type { CentralBank, ChairSelectionPending, FomcSeat } from "@/lib/db/types/centralBank";
 import { FOMC_COMMITTEE_COUNTRY_IDS } from "@/lib/db/types/centralBank";
 import { COUNTRY_CONFIGS, COUNTRY_ORDER, type CountryId } from "@/lib/constants/countries";
-import { getFullSimulationCountryIds } from "@/lib/country/countryTier";
+import { getSeedCurrencyCode } from "@/lib/constants/currencies";
+import { loadCountryTiers } from "@/lib/country/countryTier";
+import {
+  computeStaggeredSeatExpiry,
+  isSeatDueForCaretaker,
+} from "@/lib/centralBank/rules/fomcSeatSchedule";
+import {
+  deriveChairAlignment,
+  oppositeAlignment,
+  type ChairAlignment,
+} from "@/lib/centralBank/chairAlignment";
+import { buildTechnocratNppDoc } from "@/lib/npp/generator";
+import type { NPP } from "@/lib/db/types/npp";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { createNotifications } from "@/lib/notifications";
 import { createSystemNewsPost } from "@/lib/news";
@@ -39,6 +51,8 @@ import { getCharactersCollection } from "@/lib/db/collections/characters";
 import { fomcNominationsCollection } from "@/lib/db/repositories/fomcNominations";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { nppsCollection } from "@/lib/db/repositories/npps";
 
 // Optional global salt so headless sim runs can vary this RNG across runs
 // while staying reproducible within a run (mirrors nppActionProcessing.ts).
@@ -377,7 +391,7 @@ async function processFedChairSelection(
   if (bank.chairTermExpiresAtTurn != null && currentTurn >= bank.chairTermExpiresAtTurn) {
     await withSessionDb(db, async (tx) => {
       await vacateCentralBankChairCharacter(tx, bank.chairCharacterId ?? undefined);
-      await vacateFomcChairSeat(tx, bank._id);
+      await vacateFomcChairSeat(tx, bank._id, currentTurn);
       await persistVacancy(tx, bank._id, gameNow);
       await centralBanksCollection(tx).updateOne(
         { _id: bank._id },
@@ -391,7 +405,200 @@ async function processFedChairSelection(
       );
     });
     result.vacanciesRemaining++;
+    return;
   }
+
+  // After a short vacancy grace window with no active or queued nomination,
+  // seat caretaker technocrat NPPs into unfilled Fed seats so the committee
+  // stays functional until the President nominates replacements.
+  if (!bank.fomcBoard?.length || bank.chairSelectionPending) return;
+  const vacantSeats = bank.fomcBoard.filter((seat) => seat.occupantType === "vacant");
+  if (vacantSeats.length === 0) return;
+  if (!(await isNppAutonomyEnabled(db))) return;
+
+  const pendingNoms = await fomcNominationsCollection(db)
+    .find(
+      {
+        bankId: bank._id,
+        status: { $in: ["active", "awaiting_choice", "confirmed_pending_term"] },
+      },
+      { projection: { seatId: 1, makeChair: 1 } }
+    )
+    .toArray();
+  const pendingSeatIds = new Set(pendingNoms.map((n) => n.seatId));
+  const hasPendingChair = pendingNoms.some((n) => n.makeChair === true);
+
+  const dueSeats = vacantSeats.filter((seat) =>
+    isSeatDueForCaretaker(
+      seat,
+      currentTurn,
+      pendingSeatIds.has(seat.seatId) || (seat.isChair && hasPendingChair)
+    )
+  );
+  if (dueSeats.length === 0) return;
+
+  const nppDocs = dueSeats.map((seat) =>
+    buildTechnocratNppDoc(
+      FEDERAL_RESERVE_COUNTRY,
+      seat.isChair ? "centralBankChair" : "fomcMember",
+      gameNow
+    )
+  );
+  await nppsCollection(db).insertMany(nppDocs);
+
+  const nppBySeatId = new Map(dueSeats.map((seat, idx) => [seat.seatId, nppDocs[idx]!]));
+  const updatedBoard: FomcSeat[] = bank.fomcBoard.map((seat) => ({ ...seat }));
+  let filledChair: FomcSeat | null = null;
+
+  for (let i = 0; i < updatedBoard.length; i++) {
+    const seat = updatedBoard[i]!;
+    const npp = nppBySeatId.get(seat.seatId);
+    if (!npp) continue;
+    const termExpiresAtTurn = computeStaggeredSeatExpiry({
+      seatId: seat.seatId,
+      board: updatedBoard,
+      currentTurn,
+    });
+    const nextSeat: FomcSeat = {
+      ...seat,
+      occupantType: "npp",
+      characterId: null,
+      characterName: npp.name,
+      nppId: npp._id,
+      appointedByPresidentId: null,
+      appointedAtTurn: currentTurn,
+      termExpiresAtTurn,
+    };
+    updatedBoard[i] = nextSeat;
+    if (nextSeat.isChair) filledChair = nextSeat;
+  }
+
+  const updateSet: Record<string, unknown> = {
+    fomcBoard: updatedBoard,
+    updatedAt: gameNow,
+  };
+  if (filledChair) {
+    updateSet.chairMode = "npp";
+    updateSet.chairNppId = filledChair.nppId;
+    updateSet.chairCharacterId = null;
+    updateSet.chairCharacterName = null;
+    updateSet.chairAlignment = filledChair.alignment;
+    updateSet.chairTermExpiresAtTurn = filledChair.termExpiresAtTurn;
+    updateSet.vacancyAwaitingAutomaticSelection = false;
+  }
+  await centralBanksCollection(db).updateOne({ _id: bank._id }, { $set: updateSet });
+}
+
+/**
+ * Seat caretaker NPP chairs onto unfilled non-US background banks in one batch
+ * so no independent national bank stays headless when autonomy is enabled.
+ */
+async function fillVacantBackgroundCentralBanks(
+  db: Db,
+  banks: readonly CentralBank[],
+  backgroundIds: readonly CountryId[],
+  processedBankIds: Set<string>,
+  currentTurn: number,
+  gameNow: Date
+): Promise<void> {
+  if (backgroundIds.length === 0) return;
+
+  const candidates: Array<{ bank: CentralBank; countryId: CountryId }> = [];
+  for (const countryId of backgroundIds) {
+    if (isFedChairCountry(countryId)) continue;
+    const bankId = getBankId(countryId);
+    if (processedBankIds.has(bankId)) continue;
+    processedBankIds.add(bankId);
+    const bank =
+      banks.find((b) => b._id === bankId) ?? banks.find((b) => b.countryId === countryId);
+    if (!bank) continue;
+    if (
+      bank.chairCharacterId != null ||
+      bank.chairMode === "npp" ||
+      bank.chairSelectionPending != null ||
+      bank.monetaryAuthorityId != null
+    ) {
+      continue;
+    }
+    candidates.push({ bank, countryId });
+  }
+  if (candidates.length === 0) return;
+
+  const stateDoc = await gameStateCollection(db).findOne(
+    { _id: "current" },
+    { projection: { eurozoneEnabled: 1, preset: 1 } }
+  );
+  const preset = stateDoc?.preset ?? "";
+  const eurozoneOn = stateDoc?.eurozoneEnabled === true;
+  const eligible = eurozoneOn
+    ? candidates.filter(
+        ({ bank, countryId }) =>
+          bank._id === "ECB" || getSeedCurrencyCode(countryId, preset) !== "EUR"
+      )
+    : candidates;
+  if (eligible.length === 0) return;
+  if (!(await isNppAutonomyEnabled(db))) return;
+
+  const seatedNppIds = new Set(
+    banks.flatMap((b) => (b.chairNppId ? [b.chairNppId.toString()] : []))
+  );
+  const countryIds = [...new Set(eligible.map((c) => c.countryId))];
+  const existingNpps = await nppsCollection(db)
+    .find(
+      {
+        countryId: { $in: countryIds },
+        isTechnocrat: true,
+        technocratRole: "centralBankChair",
+      },
+      { projection: { _id: 1, countryId: 1, personality: 1 } }
+    )
+    .toArray();
+  const reusableByCountry = new Map<CountryId, Pick<NPP, "_id" | "countryId" | "personality">>();
+  for (const npp of existingNpps) {
+    if (seatedNppIds.has(npp._id.toString())) continue;
+    if (!reusableByCountry.has(npp.countryId as CountryId)) {
+      reusableByCountry.set(npp.countryId as CountryId, npp);
+    }
+  }
+
+  const newNpps: NPP[] = [];
+  const bankOps: AnyBulkWriteOperation<CentralBank>[] = [];
+  for (const { bank, countryId } of eligible) {
+    let chosen: Pick<NPP, "_id" | "personality"> | undefined = reusableByCountry.get(countryId);
+    if (chosen) {
+      reusableByCountry.delete(countryId);
+    } else {
+      const fresh = buildTechnocratNppDoc(countryId, "centralBankChair", gameNow);
+      newNpps.push(fresh);
+      chosen = fresh;
+    }
+    const newAlignment: ChairAlignment = bank.chairAlignment
+      ? oppositeAlignment(bank.chairAlignment)
+      : chosen.personality
+        ? deriveChairAlignment(chosen.personality)
+        : "hawk";
+    bankOps.push({
+      updateOne: {
+        filter: { _id: bank._id, chairCharacterId: null, chairMode: { $ne: "npp" } },
+        update: {
+          $set: {
+            chairMode: "npp",
+            chairNppId: chosen._id,
+            chairCharacterId: null,
+            chairCharacterName: null,
+            chairAlignment: newAlignment,
+            chairTermExpiresAtTurn: currentTurn + CHAIR_TERM_TURNS,
+            vacancyAwaitingAutomaticSelection: false,
+            updatedAt: gameNow,
+          },
+          $unset: { nominations: "", lobbyingPool: "" },
+        },
+      },
+    });
+  }
+
+  if (newNpps.length > 0) await nppsCollection(db).insertMany(newNpps);
+  if (bankOps.length > 0) await centralBanksCollection(db).bulkWrite(bankOps);
 }
 
 export async function processCentralBankChairSelection(
@@ -412,10 +619,10 @@ export async function processCentralBankChairSelection(
 
   const rng = makeSeededRng(`cbchair:${currentTurn}${CB_CHAIR_RNG_SALT}`);
 
-  // Registered, full-simulation countries only: a merged-away country keeps
-  // its central bank document, and a background country has no politicians,
-  // government or legislature for this phase to run.
-  const registered = new Set(await getFullSimulationCountryIds(db));
+  // Load country tiers once: full-simulation countries run executive nomination
+  // draws, while vacant background countries receive caretaker NPP chairs.
+  const tiers = await loadCountryTiers(db);
+  const registered = new Set(tiers.fullSimulationIds);
 
   const processedBankIds = new Set<string>();
   for (const countryId of COUNTRY_ORDER) {
@@ -460,11 +667,12 @@ export async function processCentralBankChairSelection(
         if (outcome.vacancy) result.vacanciesRemaining++;
         else if (outcome.isPoliticalPick) result.politicalPicks++;
         else result.economicPicks++;
-        console.log(
-          `[CentralBankChairSelection] ${countryId}: appointment for ${pending.characterName} lapsed after ${CHAIR_ACCEPTANCE_WINDOW_TURNS} turns; ${
-            outcome.vacancy ? "left vacant" : "re-selected"
-          }`
-        );
+        logger.info("CentralBankChairSelection", "Pending appointment lapsed", {
+          countryId,
+          characterName: pending.characterName,
+          acceptanceWindowTurns: CHAIR_ACCEPTANCE_WINDOW_TURNS,
+          vacancy: outcome.vacancy,
+        });
       }
       continue;
     }
@@ -499,11 +707,6 @@ export async function processCentralBankChairSelection(
     const picked = await selectChairCandidate(db, bank, scope.memberCountries, excluded, rng);
 
     if (!picked) {
-      // FOMC-committee banks (the US Fed) are staffed by presidential nomination
-      // + Senate confirmation only — never by an engine-appointed technocrat.
-      // With no eligible human queued, leave the chair vacant and wait for a
-      // nomination rather than auto-stocking an NPP (the whole point of the
-      // rework: no AI chair that "keeps re-appointing itself").
       if (FOMC_COMMITTEE_COUNTRY_IDS.has(countryId)) {
         logger.warn(
           "CentralBankChairSelection",
@@ -513,8 +716,7 @@ export async function processCentralBankChairSelection(
         await persistVacancy(db, bank._id, gameNow);
       } else if (await isNppAutonomyEnabled(db)) {
         // Non-committee banks keep the caretaker technocrat when autonomy is on
-        // and no eligible human exists. Human candidates were already preferred
-        // above, so this cannot displace a player pick.
+        // and no eligible human exists.
         await appointNppChair(db, bank, countryId, currentTurn);
       } else {
         logger.warn("CentralBankChairSelection", `No candidates for ${countryId}, leaving vacant`);
@@ -540,10 +742,20 @@ export async function processCentralBankChairSelection(
     await persistPendingProposal(db, bank, proposal, gameNow, countryId, scope.intorgId);
     await captureOutgoingCentralBankChair(db, bank, countryId, currentTurn);
 
-    console.log(
-      `[CentralBankChairSelection] ${countryId}: pending ${picked.candidate.characterName} (nomination pool)`
-    );
+    logger.info("CentralBankChairSelection", "Pending appointment from nomination pool", {
+      countryId,
+      characterName: picked.candidate.characterName,
+    });
   }
+
+  await fillVacantBackgroundCentralBanks(
+    db,
+    banks,
+    tiers.backgroundIds,
+    processedBankIds,
+    currentTurn,
+    gameNow
+  );
 
   return result;
 }

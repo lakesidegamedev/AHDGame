@@ -7,7 +7,7 @@ import {
   stateFavorabilityDeltas,
   stateFavorabilityPenalty,
 } from "./constants";
-import type { PrimaryStateAction } from "@/lib/db/types";
+import type { PrimaryStateAction } from "@/lib/db/types/primaryStateAction";
 
 const TARGET = new ObjectId();
 const OTHER = new ObjectId();

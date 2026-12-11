@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { BSON, MongoClient, ObjectId, type Db, type Document } from "mongodb";
-import type { Election, ElectionCandidate, ElectionVoteTally } from "../../src/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { countPrStv, validateRankedBallots } from "@/lib/elections/rules/prStv";
 
 const arg = (name: string) =>
@@ -26,7 +27,7 @@ async function main() {
     NODE_ENV: "test",
     MONGODB_URI: uri,
     MONGODB_DB: target,
-    RAILWAY_SERVICE_NAME: "ranked-election-qualification",
+    AHD_SERVICE_NAME: "ranked-election-qualification",
   });
   globalThis.fetch = async () => {
     throw new Error("External fetch disabled in qualification");

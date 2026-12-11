@@ -13,6 +13,7 @@ import { getLeadershipEligibility } from "@/lib/parties/leadershipTenure";
 import type { DueSoonContext, DueSoonItem } from "./types";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { cabinetNominationsCollection } from "@/lib/db/repositories/cabinetNominations";
+import { fomcNominationsCollection } from "@/lib/db/repositories/fomcNominations";
 import { nationalPartyElectionsCollection } from "@/lib/db/repositories/nationalPartyElections";
 import { statePartyElectionsCollection } from "@/lib/db/repositories/statePartyElections";
 import { scotusNominationsCollection } from "@/lib/db/repositories/scotusNominations";
@@ -133,7 +134,7 @@ export async function confirmationVotes(ctx: DueSoonContext): Promise<DueSoonIte
   const seat = senate ?? house;
   if (!seat?.countryId) return [];
   const countryId = seat.countryId;
-  const [cabinet, scotus] = await Promise.all([
+  const [cabinet, scotus, fomc] = await Promise.all([
     cabinetNominationsCollection(ctx.db)
       .find(
         { countryId, status: "active", ...(senate ? {} : { positionId: "vicePresident" }) },
@@ -151,6 +152,21 @@ export async function confirmationVotes(ctx: DueSoonContext): Promise<DueSoonIte
       .toArray(),
     senate
       ? scotusNominationsCollection(ctx.db)
+          .find(
+            { countryId, status: "active" },
+            {
+              projection: {
+                nomineeName: 1,
+                votingEndsOnTurn: 1,
+                [`votes.${ctx.charKey}`]: 1,
+              },
+            }
+          )
+          .limit(ROW_LIMIT)
+          .toArray()
+      : Promise.resolve([]),
+    senate
+      ? fomcNominationsCollection(ctx.db)
           .find(
             { countryId, status: "active" },
             {
@@ -189,6 +205,17 @@ export async function confirmationVotes(ctx: DueSoonContext): Promise<DueSoonIte
       id: `scotusNomination:${nomination._id.toString()}`,
       subject: nomination.nomineeName,
       href: `/congress/scotus-nominations/${nomination._id.toString()}`,
+      dueTurn: nomination.votingEndsOnTurn,
+      dueAt: null,
+    });
+  }
+  for (const nomination of fomc) {
+    if (nomination.votes?.[ctx.charKey] || !openOnTurn(nomination.votingEndsOnTurn, ctx)) continue;
+    items.push({
+      kind: "confirmation",
+      id: `fomcNomination:${nomination._id.toString()}`,
+      subject: nomination.nomineeName,
+      href: `/congress/nominations/${nomination._id.toString()}?kind=fomc`,
       dueTurn: nomination.votingEndsOnTurn,
       dueAt: null,
     });

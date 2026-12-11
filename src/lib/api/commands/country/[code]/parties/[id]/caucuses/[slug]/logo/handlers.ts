@@ -1,3 +1,4 @@
+import { assertLocalUploadsAllowed } from "@/lib/config/localUploads";
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
@@ -47,6 +48,7 @@ export async function POST(
     let url: string;
     if (isR2Enabled()) url = await uploadFile(`party-logos/${filename}`, buffer);
     else {
+      assertLocalUploadsAllowed();
       const fs = await import("fs/promises");
       const path = await import("path");
       const dir = path.join(process.cwd(), "uploads", "party-logos");

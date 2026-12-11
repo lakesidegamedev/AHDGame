@@ -6,7 +6,7 @@ import {
   reactToBillDiscussion,
   hideBillDiscussion,
 } from "./discussionCommands";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 
 vi.mock("@/lib/db/patreonBorders", () => ({
   fetchBordersByUserIds: vi.fn().mockResolvedValue(new Map()),

@@ -747,6 +747,10 @@
         "ask_refund": "Ask refund",
         "ask_correction": "Ask correction",
         "ask_watch": "Ask watch",
+        "board_election_resolved": "Board election resolved",
+        "board_recall_resolved": "Board director recalled",
+        "board_agenda_resolved": "Board agenda resolved",
+        "shareholder_proposal_resolved": "Shareholder proposal resolved",
         "government_contract_awarded": "Government contract awards",
         "government_contract_opened": "Government contracts open for bids",
         "crisis_resolved": "A crisis in your state ended"

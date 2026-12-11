@@ -8,11 +8,8 @@ import type { GameDateAnchor } from "@/lib/utils/gameDate";
 import { LocalTime, RelativeTime } from "@/components/time/LocalTime";
 import { Skeleton } from "@/components/ui";
 import { useGameEvents, type GameEvent } from "@/hooks/useGameEvents";
-import {
-  ALL_EXCHANGES,
-  getExchangeApiKey,
-  getExchangeLabel,
-} from "@/lib/constants/exchangeRegistry";
+import { ALL_EXCHANGES } from "@/lib/constants/exchangeRegistryTables";
+import { getExchangeApiKey, getExchangeLabel } from "@/lib/stockExchange/rules/exchangeRegistry";
 import {
   OPERATING_SECTOR_TYPE_LABELS,
   OPERATING_SECTOR_TYPES,

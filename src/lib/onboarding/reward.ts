@@ -1,6 +1,8 @@
 import { loadCampaignPriceLevel } from "@/lib/campaigns/campaignCurrency";
 import type { Db } from "mongodb";
-import type { Character, ExchangeRate, GameConfig } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import { getCountryIdForCurrency, type CurrencyCode } from "@/lib/constants/currencies";
 import { getHomeCurrency } from "@/lib/currency/characterFunds";
 import { isForexEnabled } from "@/lib/currency/featureFlag";

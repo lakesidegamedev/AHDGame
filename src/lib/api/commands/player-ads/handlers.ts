@@ -1,3 +1,4 @@
+import { assertLocalUploadsAllowed } from "@/lib/config/localUploads";
 import { NextResponse } from "next/server";
 import { withNoStore } from "@/lib/api/withNoStore";
 import { ObjectId } from "mongodb";
@@ -11,7 +12,7 @@ import { getPersonalBalance, getHomeCurrency } from "@/lib/currency/characterFun
 
 import { getPlayerBannerAdsCollection } from "@/lib/db/collections/playerBannerAds";
 
-import { isPlusOrBetter } from "@/lib/db/types";
+import { isPlusOrBetter } from "@/lib/db/types/patreon";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { runWithDbSession } from "@/lib/db/sessionDb";
 import { isR2Enabled, uploadFile } from "@/lib/r2";
@@ -233,6 +234,7 @@ export async function POST(request: Request) {
         optimized
       );
     } else {
+      assertLocalUploadsAllowed();
       const fs = await import("fs/promises");
       const path = await import("path");
       const dir = path.join(process.cwd(), "uploads", "player-banner-ads");

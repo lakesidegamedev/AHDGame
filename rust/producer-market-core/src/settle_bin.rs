@@ -20,6 +20,7 @@ use std::sync::{Arc as SharePtr, OnceLock as ShareCell};
 const NONE: u32 = 0xFFFF_FFFF;
 const UNKNOWN_SUPPLIER: u32 = 0xFFFF_FFFE;
 const EPS_ROUND: f64 = 1e-12;
+const FAIR_DUST_EPS: f64 = 1e-11;
 
 // Order flags
 const OF_WHOLE_UNITS: u32 = 1 << 0;
@@ -73,6 +74,8 @@ struct BinPool {
     active_count: usize,
     has_pooled_sales: bool,
     dirty: bool,
+    vec_dirty: bool,
+    weights_gen: u64,
 }
 
 impl BinPool {
@@ -90,6 +93,8 @@ impl BinPool {
             active_count: 0,
             has_pooled_sales: false,
             dirty: false,
+            vec_dirty: false,
+            weights_gen: 0,
         }
     }
 
@@ -138,6 +143,8 @@ impl BinPool {
         self.active_count = 0;
         self.has_pooled_sales = false;
         self.dirty = false;
+        self.vec_dirty = false;
+        self.weights_gen = self.weights_gen.wrapping_add(1);
     }
 
     #[inline]
@@ -190,6 +197,8 @@ impl BinPool {
     /// Match TS `ProducerSupplyPool.setRemaining(id, units)` bit-for-bit.
     fn set_remaining_pos(&mut self, pos: usize, units: f64, accrued: &mut Vec<f64>) {
         self.dirty = true;
+        self.vec_dirty = true;
+        self.weights_gen = self.weights_gen.wrapping_add(1);
         if self.has_pooled_sales {
             if accrued.is_empty() {
                 accrued.resize(self.offer_idxs.len(), 0.0);
@@ -260,6 +269,83 @@ impl BinPool {
         }
         self.recompute_total();
         self.dirty = false;
+        self.vec_dirty = false;
+        self.weights_gen = self.weights_gen.wrapping_add(1);
+    }
+}
+
+#[derive(Clone, Default)]
+struct ActiveLevels(Vec<u64>);
+
+impl ActiveLevels {
+    fn new(levels: &[PoolLevel]) -> Self {
+        let mut active = Self(vec![0; levels.len().div_ceil(64)]);
+        for (index, level) in levels.iter().enumerate() {
+            active.set(index, level.pool.total > 0.0);
+        }
+        active
+    }
+
+    fn set(&mut self, level: usize, active: bool) {
+        let mask = 1 << (level % 64);
+        let word = &mut self.0[level / 64];
+        *word = if active { *word | mask } else { *word & !mask };
+    }
+
+    fn contains(&self, level: usize) -> bool {
+        self.0[level / 64] & (1 << (level % 64)) != 0
+    }
+
+    fn indices(&self) -> impl Iterator<Item = usize> + '_ {
+        self.0.iter().enumerate().flat_map(|(word, &bits)| {
+            let mut remaining = bits;
+            std::iter::from_fn(move || {
+                if remaining == 0 {
+                    return None;
+                }
+                let index = word * 64 + remaining.trailing_zeros() as usize;
+                remaining &= remaining - 1;
+                Some(index)
+            })
+        })
+    }
+}
+
+struct LanePriceWeights {
+    indices: FxHashMap<u64, usize>,
+    prices: Vec<f64>,
+    rows: Vec<ShareCell<Vec<f64>>>,
+    sensitivity: f64,
+}
+
+impl LanePriceWeights {
+    fn new(levels: &[PoolLevel], sensitivity: f64) -> Self {
+        let prices: Vec<_> = levels.iter().map(|level| level.price).collect();
+        Self {
+            indices: prices
+                .iter()
+                .enumerate()
+                .map(|(i, price)| (price.to_bits(), i))
+                .collect(),
+            rows: (0..prices.len()).map(|_| ShareCell::new()).collect(),
+            prices,
+            sensitivity,
+        }
+    }
+
+    fn row(&self, min_price: f64) -> Option<(usize, &[f64])> {
+        // Keep unusually wide books from allocating quadratic storage.
+        if self.prices.len() > 1024 {
+            return None;
+        }
+        let &min_index = self.indices.get(&min_price.to_bits())?;
+        let row = self.rows[min_index].get_or_init(|| {
+            self.prices[min_index..]
+                .iter()
+                .map(|price| libm::pow(min_price / price, self.sensitivity))
+                .collect()
+        });
+        Some((min_index, row))
     }
 }
 
@@ -268,6 +354,7 @@ struct PoolLevel {
     pool: BinPool,
     summary_order: Vec<u32>,
     accrued_sold: Vec<f64>,
+    accrued_dirty: bool,
     country_shares: Option<Vec<(u32, f64)>>,
     has_internal_price: bool,
     single_seller_country: u32, // NONE if mixed or missing
@@ -426,6 +513,9 @@ struct BinMarket {
     offer_loc: Vec<(u32, u32, u32)>,
     // Lane -> sorted price levels (ascending price)
     lane_levels: Vec<Vec<PoolLevel>>,
+    active_levels: Vec<ActiveLevels>,
+    curve_weights: Vec<LanePriceWeights>,
+    routed_sup_sets: Vec<u32>,
     // Lane -> all offers sorted by (unit_price, id_rank)
     lane_offers_sorted: Vec<Vec<u32>>,
     // Lane -> acct_idx -> offers sorted by (unit_price, id_rank)
@@ -433,6 +523,7 @@ struct BinMarket {
     order_has_own_lane: Vec<bool>,
     pooled_dirty_offers: Vec<u32>,
     pooled_trades: Vec<PooledTrade>,
+    pooled_routes: FxHashMap<(usize, usize, usize, u32, u32, bool), (u64, PooledRoute)>,
     pooled_delivery_pending: bool,
     // Lane -> accounts offering in this lane (only populated if has_blocked)
     accounts_by_lane: Vec<FxHashSet<u32>>,
@@ -585,6 +676,26 @@ struct PooledTrade {
     delivery: bool,
 }
 
+struct PooledSupplier {
+    offer: usize,
+    account: u32,
+    country: u32,
+    kind_slot: usize,
+    weight: f64,
+}
+
+struct PooledDeliveryRun {
+    slot: usize,
+    weight: f64,
+    count: usize,
+}
+
+#[derive(Default)]
+struct PooledRoute {
+    suppliers: Vec<PooledSupplier>,
+    deliveries: Vec<PooledDeliveryRun>,
+}
+
 type CrossKey = (u32, u32, u32, u32);
 
 struct FlowSummary {
@@ -693,21 +804,43 @@ impl FlowSummary {
             if !(units > 0.0) {
                 continue;
             }
-            let amount = units * price;
-            self.sold_by_kind[offer * kind_count + buyer.kind] += units;
-            if amount > 0.0 {
-                if units.is_finite() && amount.is_finite() {
-                    self.sale_units[offer] += units;
-                    self.sale_amount[offer] += amount;
-                }
+            if let Some(amount) = self.record_pool_supplier(
+                buyer,
+                offer,
+                offer * kind_count + buyer.kind,
+                countries[offer],
+                units,
+                price,
+            ) {
                 order_amount += amount;
-                let country = countries[offer];
-                if country != NONE && buyer.country != NONE && country != buyer.country {
-                    self.record_cross(buyer, country, amount);
-                }
             }
         }
         self.order_amount[buyer.order] = order_amount;
+    }
+
+    #[inline]
+    fn record_pool_supplier(
+        &mut self,
+        buyer: FlowBuyer,
+        offer: usize,
+        kind_slot: usize,
+        country: u32,
+        units: f64,
+        price: f64,
+    ) -> Option<f64> {
+        let amount = units * price;
+        self.sold_by_kind[kind_slot] += units;
+        if !(amount > 0.0) {
+            return None;
+        }
+        if units.is_finite() && amount.is_finite() {
+            self.sale_units[offer] += units;
+            self.sale_amount[offer] += amount;
+        }
+        if country != NONE && buyer.country != NONE && country != buyer.country {
+            self.record_cross(buyer, country, amount);
+        }
+        Some(amount)
     }
 }
 
@@ -795,14 +928,20 @@ enum FairSuppliers {
 }
 
 impl FairSuppliers {
-    fn as_slice<'a>(&'a self, topology: &'a FairGroupTopology) -> Option<&'a [u32]> {
+    fn pool_index<'a>(&self, topology: &'a FairGroupTopology) -> Option<&'a RoutedPoolIndex> {
         match self {
-            Self::None => None,
             Self::Static {
                 level_idx,
                 cohort_pos,
-            } => Some(&topology.cohorts_by_level[*level_idx][*cohort_pos].1),
+            } => Some(&topology.cohorts_by_level[*level_idx][*cohort_pos]),
+            _ => None,
+        }
+    }
+
+    fn as_slice<'a>(&'a self, topology: &'a FairGroupTopology) -> Option<&'a [u32]> {
+        match self {
             Self::Dynamic(offers) => Some(offers),
+            _ => self.pool_index(topology).map(|pool| pool.offers.as_slice()),
         }
     }
 
@@ -868,13 +1007,29 @@ impl FairRoutedLevel {
     }
 }
 
+struct RoutedPoolIndex {
+    cohort_id: usize,
+    offers: Vec<u32>,
+    positions: Vec<u32>,
+    seller_country: u32,
+    receipt_slot: usize,
+}
+
 struct FairGroupTopology {
     orders: Vec<u32>,
+    #[cfg(feature = "parallel")]
+    own_offer_orders: Vec<u32>,
+    #[cfg(feature = "parallel")]
+    wave_accounts: Vec<u32>,
+    #[cfg(feature = "parallel")]
+    wave_quantity_groups: Vec<u32>,
+    #[cfg(feature = "parallel")]
+    wave_spend_groups: Vec<u32>,
     routed: bool,
     member_limits: Vec<FairMemberTopology>,
     limit_count: usize,
     cohort_members: Vec<Vec<usize>>,
-    cohorts_by_level: Vec<Vec<(usize, Vec<u32>)>>,
+    cohorts_by_level: Vec<Vec<RoutedPoolIndex>>,
     factors_by_level: Vec<Vec<(f64, Vec<u32>)>>,
     factor_cohorts_by_level: Vec<Vec<Vec<(usize, Vec<u32>)>>>,
 }
@@ -1013,7 +1168,6 @@ struct FairCurveAllocScratch {
     live: Vec<usize>,
     weights: Vec<f64>,
     by_cap: Vec<(usize, f64)>,
-    price_weights: FxHashMap<(u64, u64, u64), f64>,
 }
 
 fn allocate_fair_curve_into(
@@ -1022,6 +1176,7 @@ fn allocate_fair_curve_into(
     budget: f64,
     sensitivity: f64,
     scratch: &mut FairCurveAllocScratch,
+    weights: Option<&LanePriceWeights>,
 ) -> bool {
     scratch.units.resize(groups.len(), 0.0);
     scratch.units.fill(0.0);
@@ -1046,23 +1201,15 @@ fn allocate_fair_curve_into(
         return false;
     }
     scratch.weights.resize(groups.len(), 0.0);
+    let cached_row = weights.and_then(|weights| weights.row(min_price).map(|row| (weights, row)));
     for &index in &scratch.live {
         let group = &groups[index];
-        let key = (
-            min_price.to_bits(),
-            group.unit_price.to_bits(),
-            sensitivity.to_bits(),
-        );
-        let price_weight = if let Some(&cached) = scratch.price_weights.get(&key) {
-            cached
-        } else {
-            if scratch.price_weights.len() >= 65_536 {
-                scratch.price_weights.clear();
-            }
-            let weight = libm::pow(min_price / group.unit_price, sensitivity);
-            scratch.price_weights.insert(key, weight);
-            weight
-        };
+        let cached = cached_row.and_then(|(weights, (min_index, row))| {
+            let &index = weights.indices.get(&group.unit_price.to_bits())?;
+            row.get(index.checked_sub(min_index)?).copied()
+        });
+        let price_weight =
+            cached.unwrap_or_else(|| libm::pow(min_price / group.unit_price, sensitivity));
         let weight = group.remaining * price_weight * group.factor;
         if !(weight > 0.0) || !weight.is_finite() {
             return false;
@@ -1074,7 +1221,18 @@ fn allocate_fair_curve_into(
         .iter()
         .map(|&index| groups[index].remaining)
         .sum();
+    let total_supply_spend: f64 = scratch
+        .live
+        .iter()
+        .map(|&index| groups[index].remaining * groups[index].unit_price)
+        .sum();
+    let cash_cap = if total_supply_spend.is_finite() && budget < total_supply_spend {
+        budget
+    } else {
+        f64::INFINITY
+    };
     let integer_supply = wanted >= supply
+        && !cash_cap.is_finite()
         && supply < (1_u64 << 53) as f64
         && scratch.live.iter().all(|&index| {
             let remaining = groups[index].remaining;
@@ -1086,7 +1244,9 @@ fn allocate_fair_curve_into(
             scratch.units[index] = groups[index].remaining;
         }
     } else {
-        let mut free = wanted.min(supply);
+        let target_free = wanted.min(supply);
+        let mut free_units = target_free;
+        let mut free_cash = cash_cap;
         scratch.by_cap.clear();
         scratch.by_cap.extend(
             scratch
@@ -1114,23 +1274,117 @@ fn allocate_fair_curve_into(
             }
             many => many.sort_by(compare),
         }
-        let mut open: f64 = scratch
+        let mut open_units: f64 = scratch
             .live
             .iter()
             .map(|&index| scratch.weights[index])
             .sum();
+        let mut open_spend: f64 = scratch
+            .live
+            .iter()
+            .map(|&index| scratch.weights[index] * groups[index].unit_price)
+            .sum();
         for (n, &(index, _)) in scratch.by_cap.iter().enumerate() {
-            if (free / open) * scratch.weights[index] >= groups[index].remaining {
-                scratch.units[index] = groups[index].remaining;
-                free -= groups[index].remaining;
-                open -= scratch.weights[index];
+            let rem = groups[index].remaining;
+            let w = scratch.weights[index];
+            let rate_units = if open_units > 0.0 {
+                free_units / open_units
+            } else {
+                0.0
+            };
+            let rate_cash = if free_cash.is_finite() && open_spend > 0.0 && open_spend.is_finite() {
+                free_cash / open_spend
+            } else {
+                f64::INFINITY
+            };
+            let rate = rate_units.min(rate_cash);
+            if rate * w >= rem {
+                scratch.units[index] = rem;
+                free_units = (free_units - rem).max(0.0);
+                if free_cash.is_finite() {
+                    free_cash = (free_cash - rem * groups[index].unit_price).max(0.0);
+                }
+                open_units -= w;
+                open_spend -= w * groups[index].unit_price;
                 continue;
             }
-            let rate = free / open;
             for &(rest, _) in &scratch.by_cap[n..] {
                 scratch.units[rest] = rate * scratch.weights[rest];
             }
             break;
+        }
+        let allocated_total: f64 = scratch.live.iter().map(|&index| scratch.units[index]).sum();
+        if scratch.live.len() >= 2 && (wanted < supply || allocated_total < supply * (1.0 - 1e-12))
+        {
+            let cutoff = (allocated_total * 1e-4).max((allocated_total * 1e-2).min(1e-2));
+            let mut kept_count = 0usize;
+            let mut kept_supply = 0.0_f64;
+            let mut kept_spend = 0.0_f64;
+            for &index in &scratch.live {
+                if scratch.units[index] >= cutoff {
+                    kept_count += 1;
+                    kept_supply += groups[index].remaining;
+                    kept_spend += groups[index].remaining * groups[index].unit_price;
+                }
+            }
+            if kept_count > 0
+                && kept_count < scratch.live.len()
+                && (kept_supply >= target_free || (cash_cap.is_finite() && kept_spend >= cash_cap))
+            {
+                scratch
+                    .by_cap
+                    .retain(|&(index, _)| scratch.units[index] >= cutoff);
+                let mut open_units_kept: f64 = scratch
+                    .live
+                    .iter()
+                    .copied()
+                    .filter(|&index| scratch.units[index] >= cutoff)
+                    .map(|index| scratch.weights[index])
+                    .sum();
+                let mut open_spend_kept: f64 = scratch
+                    .live
+                    .iter()
+                    .copied()
+                    .filter(|&index| scratch.units[index] >= cutoff)
+                    .map(|index| scratch.weights[index] * groups[index].unit_price)
+                    .sum();
+                scratch.units.fill(0.0);
+                let mut free_units_kept = target_free;
+                let mut free_cash_kept = cash_cap;
+                for (n, &(index, _)) in scratch.by_cap.iter().enumerate() {
+                    let rem = groups[index].remaining;
+                    let w = scratch.weights[index];
+                    let rate_units = if open_units_kept > 0.0 {
+                        free_units_kept / open_units_kept
+                    } else {
+                        0.0
+                    };
+                    let rate_cash = if free_cash_kept.is_finite()
+                        && open_spend_kept > 0.0
+                        && open_spend_kept.is_finite()
+                    {
+                        free_cash_kept / open_spend_kept
+                    } else {
+                        f64::INFINITY
+                    };
+                    let rate = rate_units.min(rate_cash);
+                    if rate * w >= rem {
+                        scratch.units[index] = rem;
+                        free_units_kept = (free_units_kept - rem).max(0.0);
+                        if free_cash_kept.is_finite() {
+                            free_cash_kept =
+                                (free_cash_kept - rem * groups[index].unit_price).max(0.0);
+                        }
+                        open_units_kept -= w;
+                        open_spend_kept -= w * groups[index].unit_price;
+                        continue;
+                    }
+                    for &(rest, _) in &scratch.by_cap[n..] {
+                        scratch.units[rest] = rate * scratch.weights[rest];
+                    }
+                    break;
+                }
+            }
         }
     }
     let spend: f64 = scratch
@@ -1640,10 +1894,12 @@ impl BinMarket {
                 self.has_credit[i] = true;
             }
         }
-        for levels in &mut self.lane_levels {
-            for level in levels {
+        for (levels, active) in self.lane_levels.iter_mut().zip(&mut self.active_levels) {
+            for (index, level) in levels.iter_mut().enumerate() {
                 level.pool.reset(&self.offer_avail_open);
+                active.set(index, level.pool.total > 0.0);
                 level.accrued_sold.clear();
+                level.accrued_dirty = false;
                 level.country_shares = None;
             }
         }
@@ -1664,6 +1920,7 @@ impl BinMarket {
         self.trade_count = 0;
         self.fills.clear();
         self.sup_sets.clear();
+        self.routed_sup_sets.clear();
         self.prices.clear();
         self.internal_deliv.clear();
         if self.tracked && self.delivered_across.is_empty() {
@@ -1682,6 +1939,7 @@ impl BinMarket {
         self.whole_purchases.clear();
         self.pooled_dirty_offers.clear();
         self.pooled_trades.clear();
+        self.pooled_routes.clear();
         self.pooled_delivery_pending = false;
         self.compact_fallback = false;
         self.flow_summary = if self.track_flows && !self.omit_fills && self.kind_count > 0 {
@@ -1968,7 +2226,7 @@ impl BinMarket {
                 order_fair_group[oi as usize] = gidx as u32;
             }
         }
-        let fair_groups =
+        let mut fair_groups =
             crate::map_ordered(group_orders, |group| self.build_fair_group_topology(group));
 
         // Phase 2: Ordinary pass with deferred state-first freight & marketFirst/outsideFirst
@@ -2040,6 +2298,14 @@ impl BinMarket {
         } else {
             vec![Vec::new(); self.num_lanes]
         };
+        let mut receipt_slot = 0;
+        for cohort in fair_groups
+            .iter_mut()
+            .flat_map(|group| group.cohorts_by_level.iter_mut().flatten())
+        {
+            cohort.receipt_slot = receipt_slot;
+            receipt_slot += 1;
+        }
         StaticTopology {
             lane_regions: None,
             sorted_orders: self.sorted_orders.clone(),
@@ -2115,7 +2381,9 @@ impl BinMarket {
                 .any(|&order_idx| self.order_elig_set[order_idx as usize] != NONE);
         let mut reachability = FxHashMap::default();
         let mut cohort_members = Vec::new();
-        let mut cohorts_by_level = vec![Vec::new(); self.lane_levels[lane].len()];
+        let mut cohorts_by_level = (0..self.lane_levels[lane].len())
+            .map(|_| Vec::new())
+            .collect::<Vec<_>>();
         if routed {
             let mut classes = Vec::new();
             let mut class_of = FxHashMap::default();
@@ -2192,7 +2460,19 @@ impl BinMarket {
                     reachability.insert(fi, cid);
                     level_cohorts.entry(cid).or_default().push(fi);
                 }
-                cohorts_by_level[li] = level_cohorts.into_iter().collect();
+                cohorts_by_level[li] = level_cohorts
+                    .into_iter()
+                    .map(|(cohort_id, offers)| RoutedPoolIndex {
+                        cohort_id,
+                        seller_country: self.seller_country_of(offers.iter().copied()),
+                        positions: offers
+                            .iter()
+                            .map(|&offer| self.offer_loc[offer as usize].2)
+                            .collect(),
+                        offers,
+                        receipt_slot: 0,
+                    })
+                    .collect();
             }
         }
         let mut factors_by_level = Vec::new();
@@ -2236,6 +2516,18 @@ impl BinMarket {
             }
         }
         FairGroupTopology {
+            #[cfg(feature = "parallel")]
+            own_offer_orders: orders
+                .iter()
+                .copied()
+                .filter(|&order| self.order_has_own_lane[order as usize])
+                .collect(),
+            #[cfg(feature = "parallel")]
+            wave_accounts: acct_limits.into_keys().collect(),
+            #[cfg(feature = "parallel")]
+            wave_quantity_groups: qty_limits.into_keys().collect(),
+            #[cfg(feature = "parallel")]
+            wave_spend_groups: spend_limits.into_keys().collect(),
             orders,
             routed,
             member_limits,
@@ -2282,6 +2574,7 @@ impl BinMarket {
         lvl.pool
             .set_remaining_pos(pos as usize, units, &mut lvl.accrued_sold);
         lvl.country_shares = None;
+        self.active_levels[lane as usize].set(li as usize, lvl.pool.total > 0.0);
     }
 
     #[inline]
@@ -2625,6 +2918,18 @@ impl BinMarket {
             })
     }
 
+    fn has_live_own_offer(&self, lane: usize, order: usize) -> bool {
+        let eligible = self.order_elig_set[order];
+        self.own_by_lane[lane]
+            .get(&self.order_acct[order])
+            .is_some_and(|offers| {
+                offers.iter().any(|&offer| {
+                    (eligible == NONE || self.elig_contains(eligible, offer))
+                        && self.offer_remaining(offer) > 0.0
+                })
+            })
+    }
+
     fn fill_own_stock(
         &mut self,
         order_idx: u32,
@@ -2899,6 +3204,7 @@ impl BinMarket {
                         budget,
                         self.curve_sensitivity,
                         &mut scratch.allocation,
+                        self.curve_weights.get(self.order_lane[oi] as usize),
                     ) {
                         let non_zero_count = scratch
                             .allocation
@@ -2947,6 +3253,7 @@ impl BinMarket {
                                 }
                             }
 
+                            let mut ep_cursor = 0usize;
                             for (i, (g, members)) in groups.iter().enumerate() {
                                 let u = scratch.allocation.units[i];
                                 if !(u > 0.0) {
@@ -2959,12 +3266,25 @@ impl BinMarket {
                                 if !(total > 0.0) {
                                     continue;
                                 }
-                                let live_at_price = scratch
-                                    .eligible_by_price
-                                    .iter()
-                                    .find(|(price, _, _)| *price == g.unit_price)
+                                while ep_cursor < scratch.eligible_by_price.len()
+                                    && scratch.eligible_by_price[ep_cursor].0 < g.unit_price
+                                {
+                                    ep_cursor += 1;
+                                }
+                                let found_ep = if ep_cursor < scratch.eligible_by_price.len()
+                                    && scratch.eligible_by_price[ep_cursor].0 == g.unit_price
+                                {
+                                    Some(scratch.eligible_by_price[ep_cursor])
+                                } else {
+                                    scratch
+                                        .eligible_by_price
+                                        .iter()
+                                        .copied()
+                                        .find(|(price, _, _)| *price == g.unit_price)
+                                };
+                                let live_at_price = found_ep
                                     .map(|(_, start, end)| {
-                                        scratch.eligible_offers[*start..*end]
+                                        scratch.eligible_offers[start..end]
                                             .iter()
                                             .filter(|&&fi| self.offer_remaining(fi) > 0.0)
                                             .count()
@@ -3080,7 +3400,7 @@ impl BinMarket {
         if self.flow_summary.is_none() && !delivery {
             return;
         }
-        if self.pooled_trades.len() >= 512 {
+        if self.pooled_trades.len() >= 2048 {
             self.flush_pooled_trades();
         }
         let pool = &self.lane_levels[lane][level].pool;
@@ -3105,45 +3425,153 @@ impl BinMarket {
 
     fn replay_pooled_trades(&mut self) {
         let mut trades = std::mem::take(&mut self.pooled_trades);
-        let has_flow = self.flow_summary.is_some();
+        let mut summary = self.flow_summary.take();
+        let kind_count = self.kind_count;
+        let has_summary = summary.is_some();
+        let mut routes = std::mem::take(&mut self.pooled_routes);
         for trade in trades.drain(..) {
-            if has_flow {
-                let price = self.lane_levels[trade.lane][trade.level].price;
-                self.record_pool_flow(
-                    trade.order,
-                    price,
-                    PoolShare {
-                        factor: trade.factor,
-                        fraction: trade.take / trade.total,
-                    },
-                    None,
-                    trade.lane,
-                    trade.level,
-                );
-            }
-            if trade.delivery {
-                let order = trade.order as usize;
-                let buyer = self.order_country[order];
-                let comm = self.order_comm[order];
-                let pool = &self.lane_levels[trade.lane][trade.level].pool;
-                for (&offer, &weight) in pool.offer_idxs.iter().zip(&pool.weights) {
-                    let seller = self.offer_country[offer as usize];
-                    if seller == NONE || buyer == NONE || seller == buyer {
+            let order = trade.order as usize;
+            let buyer = if has_summary {
+                self.flow_buyer(order)
+            } else {
+                FlowBuyer {
+                    order,
+                    account: self.order_acct[order],
+                    country: self.order_country[order],
+                    commodity: self.order_comm[order],
+                    kind: 0,
+                }
+            };
+            let level = &self.lane_levels[trade.lane][trade.level];
+            let route_key = (
+                trade.lane,
+                trade.level,
+                buyer.kind,
+                buyer.country,
+                buyer.commodity,
+                has_summary,
+            );
+            let weights_gen = level.pool.weights_gen;
+            let entry = routes.entry(route_key).or_insert_with(|| (u64::MAX, PooledRoute::default()));
+            if entry.0 != weights_gen {
+                let mut route = std::mem::take(&mut entry.1);
+                route.suppliers.clear();
+                route.deliveries.clear();
+                for (&offer, &weight) in level.pool.offer_idxs.iter().zip(&level.pool.weights) {
+                    if !(weight > 0.0) {
                         continue;
                     }
-                    let available = weight * trade.factor;
-                    let units = trade.take * (available / trade.total);
-                    if units > 0.0 {
-                        let slot = self.across_slot(seller, buyer, comm);
-                        if !self.across_seen[slot] {
-                            self.across_seen[slot] = true;
-                            self.across_touched.push(slot);
+                    let offer = offer as usize;
+                    let country = self.offer_country[offer];
+                    if has_summary {
+                        route.suppliers.push(PooledSupplier {
+                            offer,
+                            account: self.offer_acct[offer],
+                            country,
+                            kind_slot: offer * kind_count + buyer.kind,
+                            weight,
+                        });
+                    }
+                    if self.tracked
+                        && country != NONE
+                        && buyer.country != NONE
+                        && country != buyer.country
+                    {
+                        let slot = self.across_slot(country, buyer.country, buyer.commodity);
+                        if let Some(run) = route
+                            .deliveries
+                            .last_mut()
+                            .filter(|run| run.slot == slot && run.weight == weight)
+                        {
+                            run.count += 1;
+                        } else {
+                            route.deliveries.push(PooledDeliveryRun {
+                                slot,
+                                weight,
+                                count: 1,
+                            });
                         }
-                        self.delivered_across[slot] += units;
+                    }
+                }
+                entry.0 = weights_gen;
+                entry.1 = route;
+            }
+            let route = &entry.1;
+            let has_contracts = self.contract_buyer_mask[buyer.account as usize];
+            let share = PoolShare {
+                factor: trade.factor,
+                fraction: trade.take / trade.total,
+            };
+            if let Some(summary) = &mut summary {
+                summary.select_cross_buyer(buyer);
+                let mut order_amount = summary.order_amount[order];
+                for supplier in &route.suppliers {
+                    if supplier.account == buyer.account {
+                        continue;
+                    }
+                    let units = share.units(supplier.weight);
+                    if !(units > 0.0) {
+                        continue;
+                    }
+                    if has_contracts && self.contract_seller_mask[supplier.account as usize] {
+                        add_contract_pair_units(
+                            &self.contract_pair_index,
+                            &mut self.contract_pair_rows,
+                            buyer.account,
+                            supplier.account,
+                            buyer.commodity,
+                            self.offer_state[supplier.offer],
+                            units,
+                        );
+                    }
+                    if let Some(amount) = summary.record_pool_supplier(
+                        buyer,
+                        supplier.offer,
+                        supplier.kind_slot,
+                        supplier.country,
+                        units,
+                        level.price,
+                    ) {
+                        order_amount += amount;
+                    }
+                }
+                summary.order_amount[order] = order_amount;
+            }
+            if trade.delivery {
+                for run in &route.deliveries {
+                    let available = run.weight * trade.factor;
+                    let units = trade.take * (available / trade.total);
+                    if !(units > 0.0) {
+                        continue;
+                    }
+                    if !self.across_seen[run.slot] {
+                        self.across_seen[run.slot] = true;
+                        self.across_touched.push(run.slot);
+                    }
+                    let total = &mut self.delivered_across[run.slot];
+                    if run.count == 1 {
+                        *total += units;
+                        continue;
+                    }
+                    let combined = units * run.count as f64;
+                    const MAX_EXACT_INTEGER: f64 = (1_u64 << 53) as f64;
+                    // Repeated additions may be folded only when every intermediate
+                    // integer is exactly representable. Fractional shares keep their order.
+                    if units.fract() == 0.0
+                        && total.fract() == 0.0
+                        && combined < MAX_EXACT_INTEGER - *total
+                    {
+                        *total += combined;
+                    } else {
+                        for _ in 0..run.count {
+                            *total += units;
+                        }
                     }
                 }
             }
         }
+        self.pooled_routes = routes;
+        self.flow_summary = summary;
         self.pooled_delivery_pending = false;
         self.pooled_trades = trades;
     }
@@ -3275,6 +3703,7 @@ impl BinMarket {
             let level = &mut self.lane_levels[lane][level_idx];
             let newly_pooled = !level.pool.has_pooled_sales;
             level.pool.take(take);
+            self.active_levels[lane].set(level_idx, level.pool.total > 0.0);
             if newly_pooled && level.pool.has_pooled_sales {
                 self.pooled_dirty_offers
                     .extend_from_slice(&level.pool.offer_idxs);
@@ -3374,6 +3803,7 @@ impl BinMarket {
         let level = &mut self.lane_levels[lane][li];
         let newly_pooled = !level.pool.has_pooled_sales;
         level.pool.take(take);
+        self.active_levels[lane].set(li, level.pool.total > 0.0);
         if newly_pooled && level.pool.has_pooled_sales {
             self.pooled_dirty_offers
                 .extend_from_slice(&level.pool.offer_idxs);
@@ -3501,7 +3931,23 @@ impl BinMarket {
                 (NONE, NONE)
             } else if let Some(sups) = level.suppliers.as_slice(topology) {
                 if level.sup_set_idx == NONE {
-                    level.sup_set_idx = self.intern_sup_set(sups);
+                    level.sup_set_idx = match level.suppliers.pool_index(topology) {
+                        Some(pool) => {
+                            let slot = pool.receipt_slot;
+                            let id = self.routed_sup_sets.get(slot).copied().unwrap_or(NONE);
+                            if id != NONE {
+                                id
+                            } else {
+                                let id = self.intern_sup_set(sups);
+                                if self.routed_sup_sets.len() <= slot {
+                                    self.routed_sup_sets.resize(slot + 1, NONE);
+                                }
+                                self.routed_sup_sets[slot] = id;
+                                id
+                            }
+                        }
+                        _ => self.intern_sup_set(sups),
+                    };
                 }
                 (level.seller_country, level.sup_set_idx)
             } else {
@@ -3706,6 +4152,7 @@ impl BinMarket {
                             budget,
                             self.curve_sensitivity,
                             &mut scratch.curve_alloc,
+                            self.curve_weights.get(lane),
                         ) {
                             for (i, g) in scratch.curve_groups[..curve_count].iter().enumerate() {
                                 let u = scratch.curve_alloc.units[i];
@@ -3955,7 +4402,11 @@ impl BinMarket {
                         (available - units).max(0.0),
                         &mut level.accrued_sold,
                     );
+                    if !level.accrued_sold.is_empty() {
+                        level.accrued_dirty = true;
+                    }
                     level.country_shares = None;
+                    self.active_levels[lane].set(li, level.pool.total > 0.0);
                     order_budget = (order_budget - amount).max(0.0);
                     buyer_budget = (buyer_budget - amount).max(0.0);
                     if amount > 0.0 {
@@ -4600,6 +5051,8 @@ impl BinMarket {
             } else {
                 f64::MAX
             };
+            let before = self.trade_count;
+            let delivered = self.order_deliv[oi];
             let (nw, nb) = if self.order_elig_set[oi] != NONE
                 || (of & (OF_HAS_SUPPLIER_OFFER_ID | OF_HAS_CONTRACT_PRICE)) != 0
             {
@@ -4626,7 +5079,9 @@ impl BinMarket {
             } else {
                 (wanted, ob)
             };
-            self.fair_generations.touch(FairResource::Order, oi);
+            if self.trade_count != before || self.order_deliv[oi] != delivered {
+                self.fair_generations.touch(FairResource::Order, oi);
+            }
             self.carried_present[oi] = true;
             self.carried_wanted[oi] = nw;
             self.carried_budget[oi] = nb;
@@ -4667,6 +5122,8 @@ impl BinMarket {
                     f64::MAX
                 };
                 let elig = self.order_elig_set[oi];
+                let before = self.trade_count;
+                let delivered = self.order_deliv[oi];
                 let (nw, nb) = count_trades!(
                     order_idx,
                     self.fill_local_offers(
@@ -4687,7 +5144,9 @@ impl BinMarket {
                         &mut scratch.local_curve,
                     )
                 )?;
-                self.fair_generations.touch(FairResource::Order, oi);
+                if self.trade_count != before || self.order_deliv[oi] != delivered {
+                    self.fair_generations.touch(FairResource::Order, oi);
+                }
                 self.carried_present[oi] = true;
                 self.carried_wanted[oi] = nw;
                 self.carried_budget[oi] = nb;
@@ -4738,6 +5197,8 @@ impl BinMarket {
                     } else {
                         f64::MAX
                     };
+                    let before = self.trade_count;
+                    let delivered = self.order_deliv[oi];
                     let (nw, nb) = if self.order_elig_set[oi] != NONE
                         || (of & (OF_HAS_SUPPLIER_OFFER_ID | OF_HAS_CONTRACT_PRICE)) != 0
                     {
@@ -4764,7 +5225,9 @@ impl BinMarket {
                     } else {
                         (wanted, ob)
                     };
-                    self.fair_generations.touch(FairResource::Order, oi);
+                    if self.trade_count != before || self.order_deliv[oi] != delivered {
+                        self.fair_generations.touch(FairResource::Order, oi);
+                    }
                     self.carried_present[oi] = true;
                     self.carried_wanted[oi] = nw;
                     self.carried_budget[oi] = nb;
@@ -4801,7 +5264,11 @@ impl BinMarket {
                                 let mut clear = |market: &mut Self| {
                                     #[cfg(feature = "parallel")]
                                     if let Some(plan) = region_plan {
-                                        return plan?.replay(
+                                        let plan = plan?;
+                                        if market.record_balance_deltas {
+                                            plan.verify_cache_budgets(market);
+                                        }
+                                        return plan.replay(
                                             market,
                                             &fair_groups[gidx as usize],
                                             &mut scratch.fair,
@@ -4899,7 +5366,7 @@ impl BinMarket {
                         hits,
                         fair_cache.as_deref_mut(),
                         cache_whole,
-                        &region_plans,
+                        &mut region_plans,
                     )?;
                     if consumed != 0 {
                         market_index += consumed - 1;
@@ -4933,7 +5400,7 @@ impl BinMarket {
                         hits,
                         fair_cache.as_deref_mut(),
                         cache_whole,
-                        &region_plans,
+                        &mut region_plans,
                     )?;
                     if consumed != 0 {
                         index += consumed;
@@ -5446,9 +5913,9 @@ enum FairBudgetCheck {
 impl FairBudgetCheck {
     fn account(&self) -> u32 {
         match *self {
-            Self::Cap { account, .. } | Self::Total { account, .. } | Self::Debit { account, .. } => {
-                account
-            }
+            Self::Cap { account, .. }
+            | Self::Total { account, .. }
+            | Self::Debit { account, .. } => account,
         }
     }
 }
@@ -5459,6 +5926,7 @@ struct FairPreview<'a> {
     shared: &'a FxHashSet<u32>,
     record_all_checks: bool,
     pools: Vec<BinPool>,
+    active_levels: ActiveLevels,
     accrued_sold: Vec<Vec<f64>>,
     budgets: FxHashMap<u32, f64>,
     quantity: FxHashMap<u32, f64>,
@@ -5498,6 +5966,7 @@ impl<'a> FairPreview<'a> {
                     }
                 })
                 .collect(),
+            active_levels: market.active_levels[lane].clone(),
             accrued_sold: if has_subsets {
                 vec![Vec::new(); market.lane_levels[lane].len()]
             } else {
@@ -5539,6 +6008,7 @@ impl<'a> FairPreview<'a> {
             level.take_routed(take, pool_avail);
         } else {
             self.pools[li].take(take);
+            self.active_levels.set(li, self.pools[li].total > 0.0);
         }
         self.segments.last_mut().unwrap().trades.push(trade);
         self.budgets
@@ -5794,11 +6264,9 @@ impl BinMarket {
             if group != NONE
                 && topology.fair_groups[group as usize].orders[0] == order
                 && !topology.fair_groups[group as usize]
-                    .orders
+                    .own_offer_orders
                     .iter()
-                    .any(|&member| {
-                        self.own_by_lane[lane].contains_key(&self.order_acct[member as usize])
-                    })
+                    .any(|&member| self.has_live_own_offer(lane, member as usize))
             {
                 jobs.push(group);
                 if jobs.len() == limit {
@@ -5831,7 +6299,7 @@ impl BinMarket {
         hits: Option<&[bool]>,
         mut fair_cache: Option<&mut FairCache>,
         cache_whole: bool,
-        region_plans: &FxHashMap<u32, Result<FairGroupPlan, String>>,
+        region_plans: &mut FxHashMap<u32, Result<FairGroupPlan, String>>,
     ) -> Result<usize, String> {
         let priority = self.order_priority[orders[0] as usize].to_bits();
         let limit = crate::pool().current_num_threads() * 8;
@@ -5839,10 +6307,14 @@ impl BinMarket {
         let mut lanes = FxHashSet::default();
         let mut quantity = FxHashSet::default();
         let mut spend = FxHashSet::default();
+        let mut buyers = FxHashMap::<u32, f64>::default();
         let mut upper_bound_spend = FxHashMap::<u32, f64>::default();
         let mut shared = FxHashSet::default();
         let mut jobs = Vec::new();
         let mut count = 0;
+        let mut gap = false;
+        let mut skipped_buyers = FxHashSet::default();
+        let mut examined = 0;
         for &order in orders {
             let oi = order as usize;
             let group = topology.order_fair_group[oi];
@@ -5859,7 +6331,7 @@ impl BinMarket {
                 break;
             }
             if hits.is_some_and(|hits| hits[regions.unwrap().order_region[oi]]) {
-                count += 1;
+                count += usize::from(!gap);
                 continue;
             }
             if group == NONE {
@@ -5867,89 +6339,98 @@ impl BinMarket {
             }
             let group_topology = &topology.fair_groups[group as usize];
             if group_topology.orders[0] != order {
-                count += 1;
+                count += usize::from(!gap);
                 continue;
             }
             let lane = self.order_lane[oi] as usize;
-            if region_plans.contains_key(&group) || lanes.contains(&lane) {
+            examined += 1;
+            if examined > limit {
                 break;
             }
-            let mut buyers = FxHashMap::<u32, f64>::default();
-            let conflict = group_topology.orders.iter().any(|&member| {
-                let member = member as usize;
-                let acct = self.order_acct[member];
-                let qg = self.order_qty_group[member];
-                let sg = self.order_spend_group[member];
-                if quantity.contains(&qg)
-                    || spend.contains(&sg)
-                    || self.own_by_lane[lane].contains_key(&acct)
-                {
-                    return true;
+            let mut conflict = region_plans.contains_key(&group)
+                || lanes.contains(&lane)
+                || group_topology
+                    .wave_quantity_groups
+                    .iter()
+                    .any(|id| quantity.contains(id))
+                || group_topology
+                    .wave_spend_groups
+                    .iter()
+                    .any(|id| spend.contains(id))
+                || group_topology.wave_accounts.iter().any(|id| {
+                    skipped_buyers.contains(id) || (gap && upper_bound_spend.contains_key(id))
+                })
+                || group_topology
+                    .own_offer_orders
+                    .iter()
+                    .any(|&member| self.has_live_own_offer(lane, member as usize));
+            // A group with a structural conflict only marks which buyers it blocks.
+            if !conflict {
+                buyers.clear();
+                for &member in &group_topology.orders {
+                    let member = member as usize;
+                    let acct = self.order_acct[member];
+                    let qg = self.order_qty_group[member];
+                    let (wanted, budget) = if self.carried_present[member] {
+                        (self.carried_wanted[member], self.carried_budget[member])
+                    } else {
+                        let wanted = self.order_units[member];
+                        let wanted = if qg != NONE {
+                            wanted.min(self.qty_group_rem[qg as usize])
+                        } else {
+                            wanted
+                        };
+                        let budget = if self.order_flags[member] & OF_HAS_MAX_SPEND != 0 {
+                            self.order_max_spend[member]
+                        } else {
+                            f64::MAX
+                        };
+                        (wanted, budget)
+                    };
+                    *buyers.entry(acct).or_default() +=
+                        budget.min(wanted * self.order_max_price[member]);
                 }
-                let (wanted, budget) = if self.carried_present[member] {
-                    (self.carried_wanted[member], self.carried_budget[member])
-                } else {
-                    let wanted = self.order_units[member];
-                    let wanted = if qg != NONE {
-                        wanted.min(self.qty_group_rem[qg as usize])
-                    } else {
-                        wanted
-                    };
-                    let budget = if self.order_flags[member] & OF_HAS_MAX_SPEND != 0 {
-                        self.order_max_spend[member]
-                    } else {
-                        f64::MAX
-                    };
-                    (wanted, budget)
-                };
-                *buyers.entry(acct).or_default() +=
-                    budget.min(wanted * self.order_max_price[member]);
-                false
-            });
-            if conflict
-                || buyers.iter().any(|(&acct, &amount)| {
+                conflict = buyers.iter().any(|(&acct, &amount)| {
                     upper_bound_spend.get(&acct).is_some_and(|prior| {
                         let bound = prior + amount;
                         !bound.is_finite() || self.budgets[acct as usize] < bound
                     })
-                })
-            {
-                break;
+                });
             }
-            for (acct, amount) in buyers {
-                use std::collections::hash_map::Entry;
-                match upper_bound_spend.entry(acct) {
-                    Entry::Vacant(slot) => {
-                        slot.insert(amount);
+            if conflict {
+                gap = true;
+                skipped_buyers.extend(group_topology.wave_accounts.iter().copied());
+            } else {
+                for (&acct, &amount) in &buyers {
+                    use std::collections::hash_map::Entry;
+                    match upper_bound_spend.entry(acct) {
+                        Entry::Vacant(slot) => {
+                            slot.insert(amount);
+                        }
+                        Entry::Occupied(mut slot) => {
+                            *slot.get_mut() += amount;
+                            shared.insert(acct);
+                        }
                     }
-                    Entry::Occupied(mut slot) => {
-                        *slot.get_mut() += amount;
-                        shared.insert(acct);
-                    }
                 }
             }
-            for &member in &group_topology.orders {
-                let qg = self.order_qty_group[member as usize];
-                let sg = self.order_spend_group[member as usize];
-                if qg != NONE {
-                    quantity.insert(qg);
-                }
-                if sg != NONE {
-                    spend.insert(sg);
-                }
-            }
+            quantity.extend(group_topology.wave_quantity_groups.iter().copied());
+            spend.extend(group_topology.wave_spend_groups.iter().copied());
             lanes.insert(lane);
+            if conflict {
+                continue;
+            }
             let group = group as usize;
-            let pristine_hit = fair_cache.as_ref().is_some_and(|cache| {
-                cache.pristine_hit(self, regions.unwrap(), group, cache_whole)
+            let pristine_hit = fair_cache.as_mut().is_some_and(|cache| {
+                cache.fast_hit(self, regions.unwrap(), group, cache_whole)
             });
-            jobs.push((group, pristine_hit));
-            count += 1;
+            jobs.push((group, pristine_hit, !gap));
+            count += usize::from(!gap);
             if jobs.len() == limit {
                 break;
             }
         }
-        let uncached = jobs.iter().filter(|(_, hit)| !hit).count();
+        let uncached = jobs.iter().filter(|(_, hit, _)| !hit).count();
         if uncached < 2 {
             return Ok(0);
         }
@@ -5959,15 +6440,21 @@ impl BinMarket {
         }
 
         // Replay in dispatch order to preserve global fills, flows and book totals.
-        let plans = crate::map_ordered(jobs, |(group, hit)| {
+        let plans = crate::map_ordered(jobs, |(group, hit, in_prefix)| {
             let record_checks = fair_cache
                 .as_ref()
                 .is_some_and(|_| regions.unwrap().caches_fair_group(group, cache_whole));
-            let plan =
-                (!hit).then(|| self.plan_fair_group(topology, group, &shared, record_checks));
-            (group, plan)
+            let plan = (!hit || !in_prefix)
+                .then(|| self.plan_fair_group(topology, group, &shared, record_checks));
+            (group, plan, in_prefix)
         });
-        for (group, plan) in plans {
+        for (group, plan, in_prefix) in plans {
+            if !in_prefix {
+                // Earlier conflicting groups still dispatch first. Their resources
+                // are excluded from these plans, so replay can wait for its turn.
+                region_plans.insert(group as u32, plan.unwrap());
+                continue;
+            }
             let section = &topology.fair_groups[group];
             let before = self.trade_count;
             let clear = |market: &mut Self| {
@@ -6023,6 +6510,14 @@ impl FairExecution<'_> {
     }
 
     #[inline]
+    fn active_levels(&self, lane: usize) -> &ActiveLevels {
+        match self {
+            Self::Live(market) => &market.active_levels[lane],
+            #[cfg(feature = "parallel")]
+            Self::Preview(preview) => &preview.active_levels,
+        }
+    }
+
     fn pool_total(&self, lane: usize, level: usize) -> f64 {
         match self {
             Self::Live(market) => market.lane_levels[lane][level].pool.total,
@@ -6163,13 +6658,15 @@ impl FairExecution<'_> {
     }
 
     fn offer_remaining(&self, offer: u32) -> f64 {
+        let (lane, level, position) = self.offer_loc[offer as usize];
+        self.level_offer_remaining(lane as usize, level as usize, position as usize)
+    }
+
+    fn level_offer_remaining(&self, lane: usize, level: usize, position: usize) -> f64 {
         match self {
-            Self::Live(market) => market.offer_remaining(offer),
+            Self::Live(market) => market.lane_levels[lane][level].pool.remaining_at(position),
             #[cfg(feature = "parallel")]
-            Self::Preview(preview) => {
-                let (_, level, position) = preview.market.offer_loc[offer as usize];
-                preview.pools[level as usize].remaining_at(position as usize)
-            }
+            Self::Preview(preview) => preview.pools[level].remaining_at(position),
         }
     }
 
@@ -6199,6 +6696,9 @@ impl FairExecution<'_> {
                         next,
                         &mut preview.accrued_sold[level as usize],
                     );
+                    preview
+                        .active_levels
+                        .set(level as usize, preview.pools[level as usize].total > 0.0);
                     Ok(())
                 }
             }
@@ -6249,6 +6749,11 @@ impl FairExecution<'_> {
                 }
                 continue;
             };
+            let pool_index = lv.suppliers.pool_index(topology);
+            let remaining = |index: usize, offer| match pool_index {
+                Some(pool) => self.level_offer_remaining(lane, li, pool.positions[index] as usize),
+                None => self.offer_remaining(offer),
+            };
             let scalar_offer = (sellers.len() == 1).then(|| sellers[0]);
             let mut stock = if scalar_offer.is_none() {
                 let mut pool = pools
@@ -6261,11 +6766,11 @@ impl FairExecution<'_> {
             };
             country_map.clear();
             lv.scalar_offer = scalar_offer;
-            lv.scalar_open = scalar_offer.map_or(0.0, |fi| self.offer_remaining(fi));
+            lv.scalar_open = scalar_offer.map_or(0.0, |fi| remaining(0, fi));
             lv.scalar_remaining = lv.scalar_open;
             lv.scalar_sold_per_weight = 0.0;
-            for &fi in sellers {
-                let units = self.offer_remaining(fi);
+            for (index, &fi) in sellers.iter().enumerate() {
+                let units = remaining(index, fi);
                 if let Some(ref mut st) = stock {
                     st.add_unfinalized(fi, units);
                 }
@@ -6284,7 +6789,10 @@ impl FairExecution<'_> {
                 }
             }
             if record_fills {
-                lv.seller_country = self.seller_country_of(sellers.iter().copied());
+                lv.seller_country = pool_index.map_or_else(
+                    || self.seller_country_of(sellers.iter().copied()),
+                    |pool| pool.seller_country,
+                );
             }
             if let Some(st) = &mut stock {
                 st.recompute_total();
@@ -6315,7 +6823,6 @@ impl FairExecution<'_> {
         let lane = self.order_lane[first_oi] as usize;
         let next_limit_idx = topology.limit_count;
 
-        let has_own_owners = !self.own_by_lane[lane].is_empty();
         let members = &mut scratch.members;
         members.clear();
         let mut max_member_limit_price = f64::NEG_INFINITY;
@@ -6333,10 +6840,18 @@ impl FairExecution<'_> {
             } else {
                 self.order_units[oi]
             };
-            if has_own_owners && wanted > 0.0 && self.own_by_lane[lane].contains_key(&acct) {
+            if self.order_has_own_lane[oi]
+                && wanted > FAIR_DUST_EPS
+                && self.has_live_own_offer(lane, oi)
+            {
                 let market = self.live().expect("Own stock requires live settlement");
                 let own_take = market.fill_own_stock(order_idx, wanted, own_scratch)?;
-                wanted = (wanted - own_take).max(0.0);
+                let rem_wanted = wanted - own_take;
+                wanted = if rem_wanted > FAIR_DUST_EPS {
+                    rem_wanted
+                } else {
+                    0.0
+                };
                 if qg != NONE && own_take > 0.0 {
                     market.set_quantity_remaining(
                         qg as usize,
@@ -6353,7 +6868,7 @@ impl FairExecution<'_> {
                 f64::MAX
             };
             let max_unit_price = self.order_max_price[oi];
-            if wanted > 0.0 {
+            if wanted > FAIR_DUST_EPS {
                 initial_wanted += wanted;
                 if max_unit_price > max_member_limit_price {
                     max_member_limit_price = max_unit_price;
@@ -6376,7 +6891,7 @@ impl FairExecution<'_> {
             });
         }
 
-        if !(initial_wanted > 0.0) {
+        if !(initial_wanted > FAIR_DUST_EPS) {
             return Ok(());
         }
 
@@ -6390,30 +6905,26 @@ impl FairExecution<'_> {
             .zip(&topology.cohort_members)
         {
             live.clear();
-            live.extend(
-                original
-                    .iter()
-                    .copied()
-                    .filter(|&mi| members[mi].wanted > 0.0 && members[mi].order_budget > 0.0),
-            );
+            live.extend(original.iter().copied().filter(|&mi| {
+                members[mi].wanted > FAIR_DUST_EPS && members[mi].order_budget > 0.0
+            }));
         }
 
         // Build segments: optional curveSegments first, then regular price levels
-        let level_count = self.lane_levels[lane].len();
         let segments = &mut scratch.segments;
         segments.clear();
 
-        if self.has_demand_curve && initial_wanted > 0.0 {
+        if self.has_demand_curve && initial_wanted > FAIR_DUST_EPS {
             let per_offer = routed || self.has_pref_factors;
             let cgroups = &mut scratch.curve_groups;
             cgroups.clear();
-            for li in 0..level_count {
+            for li in self.active_levels(lane).indices() {
                 let price = self.lane_levels[lane][li].price;
                 if price > max_member_limit_price {
                     break;
                 }
                 let pool_total = self.pool_total(lane, li);
-                if !(pool_total > 0.0) {
+                if !(pool_total > FAIR_DUST_EPS) {
                     continue;
                 }
                 if !per_offer {
@@ -6471,10 +6982,11 @@ impl FairExecution<'_> {
                     f64::MAX,
                     self.curve_sensitivity,
                     &mut scratch.curve_alloc,
+                    self.curve_weights.get(lane),
                 ) {
                     for (index, mut g) in cgroups.drain(..).enumerate() {
                         let u = scratch.curve_alloc.units[index];
-                        if u > 0.0 {
+                        if u > FAIR_DUST_EPS {
                             segments.push(FairSegment {
                                 price: g.price,
                                 level_idx: g.level_idx,
@@ -6497,7 +7009,7 @@ impl FairExecution<'_> {
             }
         }
 
-        for li in 0..level_count {
+        for li in self.active_levels(lane).indices() {
             segments.push(FairSegment {
                 price: self.lane_levels[lane][li].price,
                 level_idx: li,
@@ -6537,13 +7049,13 @@ impl FairExecution<'_> {
         active_members.clear();
         active_members.extend(
             (0..members.len())
-                .filter(|&mi| members[mi].wanted > 0.0 && members[mi].order_budget > 0.0),
+                .filter(|&mi| members[mi].wanted > FAIR_DUST_EPS && members[mi].order_budget > 0.0),
         );
 
         for mut seg in segments.drain(..) {
             let price = seg.price;
             let li = seg.level_idx;
-            if !(self.pool_total(lane, li) > 0.0) {
+            if !self.active_levels(lane).contains(li) || !(self.pool_total(lane, li) > FAIR_DUST_EPS) {
                 continue;
             }
             if seg.curve_units.is_none() && price > max_member_limit_price {
@@ -6553,7 +7065,7 @@ impl FairExecution<'_> {
             let mut any_wanted = false;
             for &mi in active_members.iter() {
                 let m = &members[mi];
-                if m.wanted > 0.0 {
+                if m.wanted > FAIR_DUST_EPS {
                     any_wanted = true;
                     if price <= m.max_unit_price {
                         any_eligible = true;
@@ -6589,13 +7101,22 @@ impl FairExecution<'_> {
                 } else {
                     None
                 };
-                let suppliers = if let Some(factor_idx) = seg.factor_idx {
-                    &topology.factor_cohorts_by_level[li][factor_idx]
+                let mut static_cohorts = topology.cohorts_by_level[li]
+                    .iter()
+                    .map(|pool| (pool.cohort_id, pool.offers.as_slice()));
+                let mut factor_cohorts = seg
+                    .factor_idx
+                    .into_iter()
+                    .flat_map(|factor| &topology.factor_cohorts_by_level[li][factor])
+                    .map(|(cid, offers)| (*cid, offers.as_slice()));
+                let suppliers: &mut dyn Iterator<Item = (usize, &[u32])> = if curve_epoch.is_some()
+                {
+                    &mut factor_cohorts
                 } else {
-                    &topology.cohorts_by_level[li]
+                    &mut static_cohorts
                 };
-                for (cohort_pos, (cid, sups)) in suppliers.iter().enumerate() {
-                    if scratch.live_cohort_members[*cid].is_empty() {
+                for (cohort_pos, (cid, sups)) in suppliers.enumerate() {
+                    if scratch.live_cohort_members[cid].is_empty() {
                         continue;
                     }
                     let supplier_kind = if let Some(epoch) = curve_epoch {
@@ -6620,7 +7141,7 @@ impl FairExecution<'_> {
                     cohort_count += 1;
                     levels.push(FairRoutedLevel::new(
                         supplier_kind,
-                        Some(*cid),
+                        Some(cid),
                         &mut scratch.country_rows,
                         &mut scratch.internal_maps,
                     ));
@@ -6665,7 +7186,7 @@ impl FairExecution<'_> {
                         None => self.pool_total(lane, li),
                     };
                     let supply = pool_avail.min(segment_left);
-                    if !(supply > 0.0) {
+                    if !(supply > FAIR_DUST_EPS) {
                         continue;
                     }
                     let candidates: &[usize] = match lv.cohort_id {
@@ -6675,7 +7196,7 @@ impl FairExecution<'_> {
                     let mut live_count = 0usize;
                     for &mi in candidates {
                         let m = &mut members[mi];
-                        if !(m.wanted > 0.0) {
+                        if !(m.wanted > FAIR_DUST_EPS) {
                             continue;
                         }
                         let cap = if m.cap_stamp == stamp {
@@ -6689,7 +7210,7 @@ impl FairExecution<'_> {
                                 } else {
                                     m.wanted
                                 };
-                                if !(units > 0.0) {
+                                if !(units > FAIR_DUST_EPS) {
                                     0.0
                                 } else if !(price > 0.0) {
                                     units
@@ -6699,19 +7220,24 @@ impl FairExecution<'_> {
                                     } else {
                                         f64::MAX
                                     };
-                                    self.fair_budget_cap(
+                                    let raw_cap = self.fair_budget_cap(
                                         m.acct,
                                         m.order_budget.min(sb),
                                         price,
                                         units,
-                                    )
+                                    );
+                                    if raw_cap > FAIR_DUST_EPS {
+                                        raw_cap
+                                    } else {
+                                        0.0
+                                    }
                                 }
                             };
                             m.cap_at_open = c;
                             m.cap_stamp = stamp;
                             c
                         };
-                        if cap > 0.0 {
+                        if cap > FAIR_DUST_EPS {
                             live_buf[live_count] = mi;
                             live_caps[live_count] = cap;
                             open_idx[live_count] = live_count;
@@ -6872,7 +7398,7 @@ impl FairExecution<'_> {
                     };
                     let supply = pool_avail.min(segment_left);
                     let m = &members[mi];
-                    let cap = if !(m.wanted > 0.0) || price > m.max_unit_price {
+                    let cap = if !(m.wanted > FAIR_DUST_EPS) || price > m.max_unit_price {
                         0.0
                     } else {
                         let u = if m.qty_group != NONE {
@@ -6880,7 +7406,7 @@ impl FairExecution<'_> {
                         } else {
                             m.wanted
                         };
-                        if !(u > 0.0) {
+                        if !(u > FAIR_DUST_EPS) {
                             0.0
                         } else if !(price > 0.0) {
                             u
@@ -6890,14 +7416,20 @@ impl FairExecution<'_> {
                             } else {
                                 f64::MAX
                             };
-                            self.fair_budget_cap(m.acct, m.order_budget.min(sb), price, u)
+                            let raw_cap =
+                                self.fair_budget_cap(m.acct, m.order_budget.min(sb), price, u);
+                            if raw_cap > FAIR_DUST_EPS {
+                                raw_cap
+                            } else {
+                                0.0
+                            }
                         }
                     };
                     let take = prop_shares[i].min(cap).min(supply);
                     if take < units_proposed - 1e-9 * units_proposed.max(1.0) {
                         short = true;
                     }
-                    if !(take > 0.0) {
+                    if !(take > FAIR_DUST_EPS) {
                         continue;
                     }
                     let amount = take * price;
@@ -6919,14 +7451,20 @@ impl FairExecution<'_> {
 
                     moved += take;
                     if has_segment_limit {
-                        segment_left = (segment_left - take).max(0.0);
+                        let next_seg = segment_left - take;
+                        segment_left = if next_seg > FAIR_DUST_EPS {
+                            next_seg
+                        } else {
+                            0.0
+                        };
                     }
                     let m_mut = &mut members[mi];
-                    m_mut.wanted = (m_mut.wanted - take).max(0.0);
+                    let next_w = m_mut.wanted - take;
+                    m_mut.wanted = if next_w > FAIR_DUST_EPS { next_w } else { 0.0 };
                     m_mut.order_budget = (m_mut.order_budget - amount).max(0.0);
                 }
 
-                if !short || !(moved > 0.0) {
+                if !short || !(moved > FAIR_DUST_EPS) {
                     break;
                 }
             }
@@ -6950,8 +7488,9 @@ impl FairExecution<'_> {
             // Compact active_members and routed cohort member lists
             if !active_members.is_empty() {
                 let prev_len = active_members.len();
-                active_members
-                    .retain(|&mi| members[mi].wanted > 0.0 && members[mi].order_budget > 0.0);
+                active_members.retain(|&mi| {
+                    members[mi].wanted > FAIR_DUST_EPS && members[mi].order_budget > 0.0
+                });
                 if active_members.len() < prev_len {
                     max_member_limit_price =
                         active_members.iter().fold(f64::NEG_INFINITY, |max, &mi| {
@@ -6960,7 +7499,8 @@ impl FairExecution<'_> {
                     if routed {
                         for cohort in &mut scratch.live_cohort_members {
                             cohort.retain(|&mi| {
-                                members[mi].wanted > 0.0 && members[mi].order_budget > 0.0
+                                members[mi].wanted > FAIR_DUST_EPS
+                                    && members[mi].order_budget > 0.0
                             });
                         }
                     }
@@ -7237,6 +7777,7 @@ fn parse_market(u32s: &[u32], f64s: &[f64]) -> Result<BinMarket, String> {
                 pool,
                 summary_order,
                 accrued_sold: Vec::new(),
+                accrued_dirty: false,
                 country_shares: None,
                 has_internal_price,
                 single_seller_country: NONE,
@@ -7267,6 +7808,18 @@ fn parse_market(u32s: &[u32], f64s: &[f64]) -> Result<BinMarket, String> {
         across_country_count * across_country_count * across_comm_count
     } else {
         0
+    };
+    let active_levels = lane_levels
+        .iter()
+        .map(|levels| ActiveLevels::new(levels))
+        .collect();
+    let curve_weights = if hflags & HF_HAS_DEMAND_CURVE != 0 {
+        lane_levels
+            .iter()
+            .map(|levels| LanePriceWeights::new(levels, curve_sensitivity))
+            .collect()
+    } else {
+        Vec::new()
     };
     let market = BinMarket {
         num_accounts,
@@ -7323,11 +7876,15 @@ fn parse_market(u32s: &[u32], f64s: &[f64]) -> Result<BinMarket, String> {
         offer_int_val: vec![f64::NAN; num_offers],
         offer_loc,
         lane_levels,
+        active_levels,
+        curve_weights,
+        routed_sup_sets: Vec::new(),
         lane_offers_sorted,
         own_by_lane,
         order_has_own_lane,
         pooled_dirty_offers: Vec::new(),
         pooled_trades: Vec::new(),
+        pooled_routes: FxHashMap::default(),
         pooled_delivery_pending: false,
         accounts_by_lane,
         restriction_cache: FxHashMap::default(),
@@ -7530,7 +8087,8 @@ mod prepared_tests {
                 let wanted = (case % 11) as f64 * 0.8;
                 let budget = (case % 13) as f64 * 1.3;
                 let original = allocate_preference_groups(&groups, wanted, budget, 1.2);
-                let valid = allocate_fair_curve_into(&groups, wanted, budget, 1.2, &mut scratch);
+                let valid =
+                    allocate_fair_curve_into(&groups, wanted, budget, 1.2, &mut scratch, None);
                 assert_eq!(original.is_some(), valid);
                 if let Some(expected) = original {
                     assert_eq!(
@@ -7572,7 +8130,8 @@ mod prepared_tests {
                 wanted,
                 2.0,
                 1.0,
-                &mut scratch
+                &mut scratch,
+                None,
             ));
             assert_eq!(
                 scratch
@@ -7586,6 +8145,46 @@ mod prepared_tests {
                     .collect::<Vec<_>>(),
             );
         }
+    }
+
+    #[test]
+    fn budget_capped_mega_order_fills_cheaper_seller_first_and_matches_bits() {
+        let mut scratch = FairCurveAllocScratch::default();
+        let groups = [
+            PreferenceGroup {
+                unit_price: 60_582.0,
+                factor: 1.0,
+                remaining: 6_573.0,
+            },
+            PreferenceGroup {
+                unit_price: 82_056.0,
+                factor: 1.0,
+                remaining: 33_800.0,
+            },
+        ];
+        let expected = allocate_preference_groups(&groups, 70_637.0, 1_830_000_000.0, 7.0).unwrap();
+        assert!(allocate_fair_curve_into(
+            &groups,
+            70_637.0,
+            1_830_000_000.0,
+            7.0,
+            &mut scratch,
+            None,
+        ));
+        assert!((expected[0] - 6_573.0).abs() < 1e-6);
+        let dear_expected = (1_830_000_000.0 - 6_573.0 * 60_582.0) / 82_056.0;
+        assert!((expected[1] - dear_expected).abs() < 1e-4);
+        assert_eq!(
+            scratch
+                .units
+                .iter()
+                .map(|value| value.to_bits())
+                .collect::<Vec<_>>(),
+            expected
+                .iter()
+                .map(|value| value.to_bits())
+                .collect::<Vec<_>>(),
+        );
     }
 
     fn fixture() -> (Vec<u32>, Vec<f64>) {

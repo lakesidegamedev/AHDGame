@@ -1,5 +1,5 @@
 // Build public/blr-regions.json — the Byelorussian SSR's six oblasts, matching
-// src/lib/seeds/blr/blrRegions1953.ts.
+// src/lib/countries/blr/data/blrRegions1953.ts.
 //
 // Single source: geoBoundaries gbOpen BLR ADM1 (six oblasts plus Minsk City,
 // which is folded into Minsk oblast — the city is an enclave inside it, and a

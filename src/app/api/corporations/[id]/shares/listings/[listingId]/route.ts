@@ -7,7 +7,7 @@ import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { cancelShareListingAndRefund } from "@/lib/corporations/cancelShareListing";
-import type { ShareListing } from "@/lib/db/types";
+import type { ShareListing } from "@/lib/db/types/shareListings";
 import { rejectDuringTurn } from "@/lib/api/rejectDuringTurn";
 import { shareListingsCollection } from "@/lib/db/repositories/shareListings";
 

@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
 
-import type { Character, ElectionCandidate, NPP, PoliticalParty, State } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { ElectionCandidate } from "@/lib/db/types/election";
+import type { NPP } from "@/lib/db/types/npp";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
 
 import { enrichElectionCandidates } from "./candidateEnrichment";
 

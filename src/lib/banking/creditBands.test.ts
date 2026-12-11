@@ -12,7 +12,7 @@ import {
   getLendingProfile,
   stressLossFraction,
   type LendingProfileId,
-} from "./creditBands";
+} from "./rules/creditBands";
 import { npcFlowDelta } from "./rules/loans";
 
 describe("credit bands", () => {

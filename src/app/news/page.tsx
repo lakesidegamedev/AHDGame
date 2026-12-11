@@ -7,12 +7,13 @@ import { NewsPageClient } from "./NewsPageClient";
 import { publicPageMetadata } from "@/lib/siteMetadata";
 import { getDb } from "@/lib/mongodb";
 import { getNewsFeed } from "@/lib/news/queries/newsQueries";
+import type { NewsTabFeed } from "@/lib/news/types";
 import { getAuthUser } from "@/lib/auth";
 import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import { isOnboardingDismissed } from "@/lib/onboarding/checklist";
 import { OnboardingStepTracker } from "@/components/onboarding/OnboardingStepTracker";
 import { withPublicNewsVisibility } from "@/lib/news/publicModeration";
-import type { NewsPost } from "@/lib/db/types";
+import type { NewsPost } from "@/lib/db/types/newsPost";
 import { newsPostsCollection } from "@/lib/db/repositories/newsPosts";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -101,10 +102,17 @@ async function CrisisWire() {
 export default async function NewsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ author?: string }>;
+  searchParams: Promise<{ author?: string; tab?: string; feed?: string }>;
 }) {
-  const { author } = await searchParams;
+  const { author, tab, feed } = await searchParams;
   const authorId = author ?? null;
+  const requestedFeed = tab ?? feed;
+  const initialFeed: NewsTabFeed =
+    !authorId && requestedFeed === "wire"
+      ? "wire"
+      : requestedFeed === "advertisement"
+        ? "advertisement"
+        : "article";
 
   const db = await getDb();
   const user = await getAuthUser();
@@ -113,7 +121,7 @@ export default async function NewsPage({
       limit: 20,
       offset: 0,
       authorId,
-      feed: "article",
+      feed: initialFeed,
       userId: user?.userId ?? null,
     }),
     shouldTrackReadWire(user?.userId),
@@ -124,6 +132,7 @@ export default async function NewsPage({
       {trackReadWire && <OnboardingStepTracker step="read-wire" />}
       <NewsPageClient
         authorId={authorId}
+        initialFeed={initialFeed}
         initialPosts={initialData.posts}
         crisisWire={
           authorId ? null : (

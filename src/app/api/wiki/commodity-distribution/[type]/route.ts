@@ -3,7 +3,8 @@ import { getDb } from "@/lib/mongodb";
 import { withFundedNationalBalances } from "@/lib/market/producerMarket/loadFundedCountryBooks";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { checkWikiDisabled } from "@/lib/api/wikiGuard";
-import type { CommodityPrice, State } from "@/lib/db/types";
+import type { CommodityPrice } from "@/lib/db/types/commodityPrice";
+import type { State } from "@/lib/db/types/state";
 import type { StateResourceCapacity } from "@/lib/db/types/stateResourceCapacity";
 import {
   COMMODITY_TYPES,

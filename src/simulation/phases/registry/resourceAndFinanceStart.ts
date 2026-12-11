@@ -13,7 +13,7 @@ import { expireGovernmentTenders } from "@/lib/governmentContracts/reservations"
 import { refreshOpenDefenceTenderMaxima } from "@/lib/governmentContracts/commands";
 import { getEraContext } from "@/lib/era/context";
 
-import { processActionRefresh } from "@/lib/turn/actionRefresh";
+import { preloadActionRefresh, processActionRefresh } from "@/lib/turn/actionRefresh";
 import { processCaucusTax } from "@/lib/turn/caucusTax";
 import { preloadFundGenerationInputs, processFundGeneration } from "@/lib/turn/fundGeneration";
 
@@ -36,9 +36,9 @@ import { processTreasuryTurn } from "@/lib/turn/treasuryTurn";
 import { processDepartmentProgramSettlement } from "@/lib/turn/departmentProgramSettlement";
 import { processCommodityPriceTurn } from "@/lib/turn/commodityPriceTurn";
 import { processMacroCountryTurn } from "@/lib/world/macro";
-import { processSphereSponsorTurn } from "@/lib/world/spheres";
+import { processSphereSponsorTurn } from "@/lib/world/spheres/process";
 import { getAllCountryAccess } from "@/lib/countryAccess";
-import type { SphereSponsorController } from "@/lib/world/spheres";
+import type { SphereSponsorController } from "@/lib/world/spheres/types";
 import { resolveProspects } from "@/lib/turn/prospecting/resolveProspects";
 import { resolveLiveExtractionRebalanceShare } from "@/lib/extraction/rules/extractionRebalance";
 import { settleExtractionContracts } from "@/lib/turn/extraction/contractSettlement";
@@ -61,6 +61,7 @@ import { processBankingTurn } from "@/lib/turn/bankingTurn";
 import { processSavingsShadowTurn } from "@/lib/savings/shadow";
 import { runPensionTurn } from "@/lib/pensions/pensionTurn";
 import { processBankSolvencyTurn } from "@/lib/turn/bankSolvencyTurn";
+import { processBoardTurn } from "@/lib/turn/boardTurn";
 
 import { processBankSupervision } from "@/lib/banking/supervision";
 import { processLineOfCreditTurn } from "@/lib/turn/lineOfCreditTurn";
@@ -116,7 +117,6 @@ export function getResourceAndFinanceStartPhases(
             }
           });
         }
-        await runtime.runPhase("incomeTaxBases", () => refreshIncomeTaxShares(context.db));
         const {
           characters,
           config,
@@ -128,6 +128,19 @@ export function getResourceAndFinanceStartPhases(
           phaseResults,
           warnings,
         } = context;
+        const refreshInputs =
+          typeof context.db?.collection === "function"
+            ? Promise.resolve().then(() => preloadActionRefresh(context.db, characters, newTurn))
+            : undefined;
+        void refreshInputs?.catch(() => undefined);
+        const refreshReadOutcome = refreshInputs?.then((preloaded) => preloaded.reads);
+        void refreshReadOutcome?.catch(() => undefined);
+        try {
+          await runtime.runPhase("incomeTaxBases", () => refreshIncomeTaxShares(context.db));
+        } catch (error) {
+          await Promise.allSettled([refreshReadOutcome]);
+          throw error;
+        }
         // Skipping the corporate turn phase is what makes the admin pause
         // toggle's "corporate phases will be skipped" promise true. Bond
         // servicing (processBondTurn) is NOT skipped: it settles contractual coupons/maturities,
@@ -147,7 +160,7 @@ export function getResourceAndFinanceStartPhases(
             : undefined;
         void fundInputs?.catch(() => undefined);
         const actionRefresh = runtime.runPhase("actionRefresh", () =>
-          processActionRefresh(characters, config, gameNow, newTurn)
+          processActionRefresh(characters, config, gameNow, newTurn, refreshInputs)
         );
         const funds = actionRefresh.then(() =>
           runtime.runPhase("fundGeneration", () =>
@@ -209,7 +222,11 @@ export function getResourceAndFinanceStartPhases(
                   })
                 );
           });
-        const [marketOutcome, fundsOutcome] = await Promise.allSettled([market, funds]);
+        const [marketOutcome, fundsOutcome] = await Promise.allSettled([
+          market,
+          funds,
+          refreshReadOutcome,
+        ]);
         for (const outcome of [marketOutcome, fundsOutcome]) {
           if (outcome.status === "rejected" && outcome.reason instanceof TurnLockLostError)
             throw outcome.reason;
@@ -511,14 +528,26 @@ export function getResourceAndFinanceStartPhases(
                   fiscalScaleStage: context.config?.fiscalScaleStage,
                   sovereignRolloverConsolidationEnabled:
                     context.config?.sovereignRolloverConsolidationEnabled,
+                  consumerInflationExpectationsEnabled:
+                    context.config?.consumerInflationExpectationsEnabled,
                 }),
               { checkpoint: true }
             )
           );
+          // Skip commodity repricing while corporation actions are paused so a funded
+          // world never reprices without a settled corporate turn or advances past it.
           const commodityTask = track(
-            runtime.runPhase("commodityPrices", () => processCommodityPriceTurn(newTurn), {
-              checkpoint: true,
-            })
+            corpActionsPaused
+              ? runtime
+                  .markPhaseSkipped(
+                    "commodityPrices",
+                    "manualPause",
+                    "Skipped because an admin paused corporation actions."
+                  )
+                  .then(() => null)
+              : runtime.runPhase("commodityPrices", () => processCommodityPriceTurn(newTurn), {
+                  checkpoint: true,
+                })
           );
           // LOC can withdraw savings, so the savings comparison must finish first.
           const lineOfCreditTask = track(
@@ -618,16 +647,24 @@ export function getResourceAndFinanceStartPhases(
           // contractIssuanceEnabled. Charges corps, credits issuers, lapses expired
           // offers/terms, and defaults on repeated non-payment.
           if (await isContractIssuanceEnabled(config)) {
-            const settlementResult = await runtime.runPhase("contractSettlement", () =>
-              settleExtractionContracts(
-                context.db,
-                newTurn,
-                context.realNow,
-                context.config?.treasuryCashLedgerEnabled === true
-              )
-            );
-            if (settlementResult) {
-              (phaseResults as Record<string, unknown>).contractSettlement = settlementResult;
+            if (corpActionsPaused) {
+              await runtime.markPhaseSkipped(
+                "contractSettlement",
+                "manualPause",
+                "Skipped because an admin paused corporation actions."
+              );
+            } else {
+              const settlementResult = await runtime.runPhase("contractSettlement", () =>
+                settleExtractionContracts(
+                  context.db,
+                  newTurn,
+                  context.realNow,
+                  context.config?.treasuryCashLedgerEnabled === true
+                )
+              );
+              if (settlementResult) {
+                (phaseResults as Record<string, unknown>).contractSettlement = settlementResult;
+              }
             }
           } else {
             await runtime.markPhaseSkipped(
@@ -696,6 +733,17 @@ export function getFinancialTailPhases(): TurnPhaseAdapter[] {
       async execute(context, runtime) {
         const { db, newTurn, phaseResults } = context;
         await runtime.runPhase("recomputeSharePrices", () => recomputeTurnSharePrices(newTurn));
+
+        // Resolve pending board elections and agenda items at turn end.
+        const boardTurnResult = await runtime.runPhase("boardTurnResolution", () =>
+          processBoardTurn(context.db, newTurn)
+        );
+        if (boardTurnResult) {
+          (phaseResults as Record<string, unknown>).boardTurnResolution = {
+            electionsResolved: boardTurnResult.electionsResolved,
+            agendaResolved: boardTurnResult.agendaResolved,
+          };
+        }
 
         // Private-bank solvency/flight/contagion - AFTER recomputeSharePrices so
         // prop-book marking (phase 7) can land against fresh prices with this

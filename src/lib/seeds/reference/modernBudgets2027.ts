@@ -1,5 +1,5 @@
 import type { NationalBudgetSeedConfig } from "./budgets";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { plRegions2027 } from "@/lib/countries/pl/data/plRegions2027";
 import { roRegions2027 } from "@/lib/countries/ro/data/roRegions2027";
 import { ruRegions2027 } from "@/lib/countries/ru/data/ruRegions2027";

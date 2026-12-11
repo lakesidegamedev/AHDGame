@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  ANNUAL_APPROPRIATION_REDUCTION_LABEL,
+  ANNUAL_APPROPRIATION_REDUCTION_LINE,
+} from "@/lib/budget/rules/annualAppropriations";
+
 import type { FederalBudget, CreditRating } from "@/lib/db/types/budget";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { IncomeTaxRates } from "./IncomeTaxRates";
@@ -7,7 +12,7 @@ import type { CurrencyCode } from "@/lib/constants/currencies";
 import { formatFundsCompact1dp } from "@/lib/utils/formatters";
 import { Skeleton } from "@/components/ui";
 import { federalSurplus } from "@/lib/budget/federalSurplus";
-import { resolveRatioGdp } from "@/lib/budget/gdpDenominator";
+import { resolveRatioGdp } from "@/lib/budget/rules/gdpDenominator";
 
 export interface BudgetDisplayProps {
   budget: FederalBudget | null;
@@ -300,6 +305,8 @@ export function BudgetDisplay({
     "bg-slate-400/50", // neutral
   ];
   const spendingCategories = Object.entries(spending.byCategory).sort(([, a], [, b]) => b - a);
+  const hasAppropriationReduction =
+    (spending.byCategory[ANNUAL_APPROPRIATION_REDUCTION_LINE] ?? 0) < 0;
   const totalSpendingForBar = spending.total;
 
   // D/G scale bar — show up to 200%
@@ -379,18 +386,20 @@ export function BudgetDisplay({
       {/* Revenue breakdown bar */}
       <div className="rounded-xl border border-card-border bg-card p-4 space-y-3">
         <p className="text-body font-medium">Revenue breakdown</p>
-        <div className="h-7 w-full flex rounded overflow-hidden">
-          {revenueSegments.map((seg) => (
-            <BarSegment
-              key={seg.key}
-              value={seg.value}
-              total={revenue.total}
-              color={seg.color}
-              label={seg.label}
-              formatValue={f}
-            />
-          ))}
-        </div>
+        {hasAppropriationReduction ? null : (
+          <div className="h-7 w-full flex rounded overflow-hidden">
+            {revenueSegments.map((seg) => (
+              <BarSegment
+                key={seg.key}
+                value={seg.value}
+                total={revenue.total}
+                color={seg.color}
+                label={seg.label}
+                formatValue={f}
+              />
+            ))}
+          </div>
+        )}
         <div className="flex flex-wrap gap-3 text-body-sm text-muted">
           {revenueSegments
             .filter((s) => s.value > 0)
@@ -447,7 +456,10 @@ export function BudgetDisplay({
           {[
             ...spendingCategories.map(([cat, amount], i) => ({
               key: cat,
-              label: humanizeKey(cat),
+              label:
+                cat === ANNUAL_APPROPRIATION_REDUCTION_LINE
+                  ? ANNUAL_APPROPRIATION_REDUCTION_LABEL
+                  : humanizeKey(cat),
               amount,
               color: SPENDING_COLORS[i % SPENDING_COLORS.length],
             })),

@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ReactElement } from "react";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import enMessages from "../../../messages/en/corporations.json";
 import DealsTab from "./DealsTab";
 import SponsoredFundPanel from "./SponsoredFundPanel";
 import { fetchJson } from "@/lib/observability/fetchJson";
@@ -25,24 +28,32 @@ function respond(data: unknown) {
   return fetch;
 }
 
+function renderWithIntl(ui: ReactElement) {
+  return render(
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={enMessages}>
+      {ui}
+    </NextIntlClientProvider>
+  );
+}
+
 describe("corporation action visibility", () => {
   it("does not mount acquisition controls or fetch management data for a spectator", () => {
     const fetch = respond({ enabled: true, incoming: [], outgoing: [] });
-    const { container } = render(<DealsTab corpId="1" isCeo={false} />);
+    const { container } = renderWithIntl(<DealsTab corpId="1" isCeo={false} />);
     expect(container.innerHTML).toBe("");
     expect(fetch).not.toHaveBeenCalled();
   });
 
   it("renders no dead-end acquisition panel when acquisitions are disabled", async () => {
     const fetch = respond({ enabled: false, incoming: [], outgoing: [] });
-    const { container } = render(<DealsTab corpId="1" isCeo />);
+    const { container } = renderWithIntl(<DealsTab corpId="1" isCeo />);
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     await waitFor(() => expect(container.innerHTML).toBe(""));
   });
 
   it("keeps available acquisition controls", async () => {
     respond({ enabled: true, incoming: [], outgoing: [] });
-    render(<DealsTab corpId="1" isCeo />);
+    renderWithIntl(<DealsTab corpId="1" isCeo />);
     expect(await screen.findByRole("button", { name: "Send offer" })).toBeTruthy();
   });
 

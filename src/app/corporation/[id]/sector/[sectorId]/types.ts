@@ -7,6 +7,7 @@ import type { StateMetricMarginContribution } from "@/lib/corporations/stateMetr
 import type { PlantSectorSplitQuote } from "@/lib/corporations/plantSectorSplit";
 import type { RetoolHint } from "@/lib/corporations/retoolHint";
 import type { StateLabourPoolView } from "@/lib/labour/rules/stateLabourPool";
+import type { SectorFreightState } from "@/lib/logistics/rules/stateFreightView";
 
 export interface SectorData {
   _id: string;
@@ -42,27 +43,26 @@ export interface SectorData {
   payVsMedian?: number;
   /** Labour system: minimum-wage cost uplift on this sector (0 = floor doesn't bind). */
   minWageUplift?: number;
+  minWageKaitzRatio?: number;
+  unionLawBias?: number;
   /** v3 Phase 5/6: NPC unionization pressure, 0-100. */
   unionization?: number;
+  workerExpectationIndex?: number | null;
   /** v3 Phase 6: whether a strike is currently active on this sector. */
   strikeActive?: boolean;
   /** v3 Phase 7a: turn after which this sector's CEO may attempt another union-busting action, or null. */
   bustingCooldownUntilTurn?: number | null;
+  /** Server-quoted up-front cash cost for union-busting in corporation currency. */
+  bustingCost?: number;
   /** v3 Phase 8 (code-review fix #11): a wage demand from an owned union targeting this sector's industry, or null. */
   unionWageDemand?: number | null;
   /** v3 Phase 8: id of the union covering this country's industry, including a vacant union. */
   unionId?: string | null;
   /** Seeded display name of the union covering this country's industry. */
   unionName?: string | null;
-  /**
-   * Dues v1: the union that actually holds THIS sector's representation, or
-   * null when unrepresented. Distinct from `unionId` above, which is the
-   * (countryId, sectorType) industry union even when it holds nothing: dues
-   * v1 lets several unions exist in one industry, so representation is now a
-   * per-sector fact, not implied by the industry match.
-   */
   representingUnionId?: string | null;
   representingUnionName?: string | null;
+  representingUnionApproval?: number | null;
   /** Public signal only: strong underground organizing during an active ban. */
   undergroundUnrest?: boolean;
   createdAt: string;
@@ -228,7 +228,7 @@ export interface CommoditySupplyDemandBlendPct {
 export interface CommoditiesData {
   supplies: CommodityFlow[];
   demands: CommodityFlow[];
-  freightState?: { observedLoad: number; capacity: number; turn: number | null };
+  freightState?: SectorFreightState;
   commodityMarginModifier: number;
   commoditySupplyDemandBlendPct?: CommoditySupplyDemandBlendPct;
   /**
@@ -307,6 +307,10 @@ export interface PricingData {
     askingUnitPrice: number;
     paidUnitPrice: number | null;
     marketUnitPrice: number | null;
+    offeredUnits?: number;
+    soldUnits?: number;
+    unitCost?: number | null;
+    bookDemandRatio?: number | null;
     /** Cost-plus basis of the ask; no unitCost = no cost history, so it asked the market. */
     costPlus?: { markup: number; unitCost?: number; capped?: true };
   }[];
@@ -344,6 +348,10 @@ export interface AvailableStrategy {
    * type. null when redacted.
    */
   projectedMarginDelta?: number | null;
+  /** Funded-world projected operating margin percentage under this strategy. */
+  projectedMarginPct?: number | null;
+  /** Funded-world projected signed net operating profit delta per turn. */
+  projectedNetProfitDeltaPerTurn?: number | null;
   /**
    * Fractional change to REALIZED REVENUE via price realization under this
    * strategy (0.08 = +8%). The revenue half of the trade-off; pair with
@@ -908,6 +916,8 @@ export interface PlantsData {
     /** Unsold-output inventory (§6); optional for payloads predating it. */
     inventory?: {
       stockpileUnsold: boolean;
+      runFullToStockpile?: boolean;
+      hasStorableOutput?: boolean;
       heldUnits: number;
       heldValueAnchor: number;
       byCommodity: { commodity: string; units: number }[];

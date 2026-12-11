@@ -8,7 +8,8 @@
  * Treasury debit, same amount per payee, same bond fields, same ledger rows.
  */
 import { ObjectId, type Db } from "mongodb";
-import type { Bond, FederalBudget } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { FederalBudget } from "@/lib/db/types/budget";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { PartialTxEntry } from "@/lib/turn/bondTurnLedger";
@@ -315,7 +316,8 @@ async function fundBankMaturityClaims(
       couponRate: await marketSovereignRolloverCoupon(
         db,
         countryId as CountryId,
-        input.maturityWave
+        input.maturityWave,
+        turn
       ),
       scope: "bank",
       consolidateReplacement: consolidateRollover === true,

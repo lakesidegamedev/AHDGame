@@ -16,14 +16,14 @@ import {
   type FundSimRun,
 } from "./fundRoundTripProvenance";
 import { sumFundBondHoldingsByFundId } from "@/lib/bonds/fundBondHoldings";
+import type { ShareOrder } from "@/lib/db/types/corporation";
+import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
 import type {
   IndexFund,
   IndexFundPosition,
   IndexFundTransaction,
   IndexFundRedemptionQueueEntry,
-  ShareOrder,
-  ExchangeRate,
-} from "@/lib/db/types";
+} from "@/lib/db/types/indexFund";
 
 function flag(name: string): string | undefined {
   return process.argv.find((value) => value.startsWith(`--${name}=`))?.slice(name.length + 3);

@@ -40,7 +40,7 @@ import type {
 } from "@/lib/banking/rules/boundary";
 import { cbMarginRatePercent } from "@/lib/banking/interbank";
 import { interestBearingCbMarginDebt } from "@/lib/banking/rules/facilityInterest";
-import { discountWindowRatePercent } from "@/lib/banking/discountWindow";
+import { discountWindowRatePercent } from "@/lib/banking/rules/discountWindow";
 import { getCashReserves } from "@/lib/banking/bankCash";
 import type { BankingTurnSummary } from "./bankingTurn";
 import { getCorporationsCollection } from "@/lib/db/collections/corporations";
@@ -58,7 +58,7 @@ export async function serviceInterbankAndCbMargin(
   turn: number,
   summary: BankingTurnSummary,
   propTrading: boolean,
-  centralBanks: ReadonlyMap<string, { primeRate?: number }>
+  centralBanks: ReadonlyMap<string, { primeRate?: number; discountWindowSpreadPp?: number | null }>
 ): Promise<void> {
   if (propTrading) {
     // A loan may already carry this turn's stamp while its journal still owns
@@ -203,7 +203,9 @@ export async function serviceInterbankAndCbMargin(
           facility,
           debt,
           ratePercent:
-            facility === "cbMargin" ? cbMarginRatePercent(prime) : discountWindowRatePercent(prime),
+            facility === "cbMargin"
+              ? cbMarginRatePercent(prime)
+              : discountWindowRatePercent(prime, centralBanks.get(cbDocId)?.discountWindowSpreadPp),
           availableCash,
         });
   };

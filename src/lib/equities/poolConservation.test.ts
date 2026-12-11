@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { poolConservationResidual } from "./poolConservation";
-import type { EquityMarketPool } from "@/lib/db/types";
+import type { EquityMarketPool } from "@/lib/db/types/equityMarketPool";
 
 const pool = (over: Partial<EquityMarketPool> = {}): EquityMarketPool =>
   ({

@@ -34,7 +34,7 @@ export type WorldEntityRegion = "europe" | "americas" | "africa" | "asia" | "pac
 export type WorldRecognitionStatus =
   "widely-recognized" | "partial" | "contested" | "unrecognized" | "dependent";
 
-/** UN membership lifecycle — same vocabulary as historical transitions. */
+/** UN membership lifecycle, using the same vocabulary as historical transitions. */
 export type WorldUnLifecycleState = "ineligible" | "eligible" | "applied" | "admitted" | "rejected";
 
 /**
@@ -116,7 +116,7 @@ export interface WorldEntityManifestEntry {
     relationships: WorldEntityRelationship[];
   };
   lifecycle: WorldEntityLifecycle;
-  /** Diplomatic recognition — required for Tier-3; filled for CountryConfig rows too. */
+  /** Diplomatic recognition, required for Tier-3 and filled for CountryConfig rows too. */
   recognition?: WorldEntityRecognition;
   /** UN lifecycle defaults (strong priors, not rails). */
   un?: WorldEntityUnRecord;
@@ -281,12 +281,16 @@ function apply1953Tier1MatrixAdjustments(
   // (not auto-open) like DE/CN; flavor gaps remain work items. Preserve
   // sphere relationship data on full-country entries (buildCountryEntry
   // starts with relationships: []).
-  const easternBlocSphere: Record<
-    string,
-    {
-      primarySphereId?: string;
-      relationships: WorldEntityRelationship[];
-    }
+  const unionRepublicDependency = { status: "dependent", parentEntityId: "RU" } as const;
+  const easternBlocSphere: Partial<
+    Record<
+      CountryId,
+      {
+        primarySphereId?: string;
+        relationships: WorldEntityRelationship[];
+        dependency?: Pick<WorldEntityManifestEntry, "status" | "parentEntityId">;
+      }
+    >
   > = {
     PL: {
       primarySphereId: "RU",
@@ -308,7 +312,7 @@ function apply1953Tier1MatrixAdjustments(
       primarySphereId: "RU",
       relationships: [{ sponsorId: "RU", alignment: 0.92, integration: 0.85, treatyIds: [] }],
     },
-    // Yugoslavia: post-1948 Tito–Stalin split — non-aligned. Keep US+RU as
+    // Yugoslavia: post-1948 Tito-Stalin split, non-aligned. Keep US+RU as
     // reference relationships; US is the aid/diplomatic primary (not formal
     // sphere membership). Validation requires a primary when relationships > 1.
     YU: {
@@ -326,10 +330,12 @@ function apply1953Tier1MatrixAdjustments(
     UKR: {
       primarySphereId: "RU",
       relationships: [{ sponsorId: "RU", alignment: 0.95, integration: 0.96, treatyIds: [] }],
+      dependency: unionRepublicDependency,
     },
     BLR: {
       primarySphereId: "RU",
       relationships: [{ sponsorId: "RU", alignment: 0.97, integration: 0.97, treatyIds: [] }],
+      dependency: unionRepublicDependency,
     },
     // The Baltics are the one place where alignment and integration part
     // company: administratively they are as integrated as Byelorussia, but the
@@ -338,23 +344,15 @@ function apply1953Tier1MatrixAdjustments(
     BAL: {
       primarySphereId: "RU",
       relationships: [{ sponsorId: "RU", alignment: 0.86, integration: 0.95, treatyIds: [] }],
+      dependency: unionRepublicDependency,
     },
   };
-  for (const entityId of ["PL", "CS", "HU", "RO", "BG", "YU", "UKR", "BLR", "BAL"] as const) {
+  for (const [entityId, sphere] of Object.entries(easternBlocSphere)) {
     const entry = byId.get(entityId);
     if (!entry) continue;
-    const sphere = easternBlocSphere[entityId];
-    // Union republics are NOT sovereign in 1953. `buildCountryEntry` stamps
-    // every CountryConfig-backed entity "sovereign", which is right for the six
-    // satellites - they were allied states with their own foreign ministries -
-    // and wrong for UKR/BLR/BAL, which were constituent republics of the USSR.
-    // The tier says how much of the simulation an entity carries; `status` says
-    // who it answers to, and for these three those are different answers.
-    // alignmentRoster.test.ts asserts the roster and the manifest agree here.
-    const unionRepublic = entityId === "UKR" || entityId === "BLR" || entityId === "BAL";
     byId.set(entityId, {
       ...entry,
-      ...(unionRepublic ? ({ status: "dependent", parentEntityId: "RU" } as const) : ({} as const)),
+      ...sphere.dependency,
       simulationTier: "full-autonomous",
       economicArchetype: "planned",
       sphere: {
@@ -445,7 +443,7 @@ function apply1953Tier1MatrixAdjustments(
       KR: ["410"],
       // Entity keys, not ISO numerics: unified Vietnam's 704 covers both halves
       // and so can identify neither. `vietnam-regions.json` supplies these two,
-      // cut at the 17th parallel — before it existed both were `unmapped` and
+      // cut at the 17th parallel. Without it both would be `unmapped` and
       // the globe drew Vietnam as an uncoloured background country.
       NVN: ["NVN"],
       SVN: ["SVN"],

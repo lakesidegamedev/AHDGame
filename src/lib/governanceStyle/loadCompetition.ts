@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import { getCountryConfig, type CountryId } from "@/lib/constants/countries";
-import type { ElectedOfficial } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { GameState } from "@/lib/db/types/gameState";
 import type { SupremeCourtSeat } from "@/lib/db/types/scotus";
 import {

@@ -1,4 +1,5 @@
-import type { RaceFilter } from "./rules";
+import type { CountryId } from "@/lib/constants/countriesCore";
+import type { RaceFilter } from "./rules/raceIndex";
 
 /**
  * Campaign Manager deep links: `race` opens one race (`electionId`, or
@@ -138,13 +139,15 @@ export function raceCampaignHref(
   ])}`;
 }
 
+const STANDALONE_CAMPAIGN_COUNTRIES: ReadonlySet<string> = new Set<CountryId>(["RU"]);
+
 /**
  * Where a link to a campaign goes. The campaign lives on its race page in
  * Campaign mode; Russia and the embedded Political Operations frame keep the
  * standalone page, and so does a link that cannot name its race.
  */
 export function campaignPageHref(t: CampaignLinkTarget): string {
-  if (t.embedded || t.countryId === "RU" || !t.electionId) {
+  if (t.embedded || STANDALONE_CAMPAIGN_COUNTRIES.has(t.countryId ?? "") || !t.electionId) {
     return standaloneCampaignHref(t.campaignId, t);
   }
   return raceCampaignHref(t.electionId, t.campaignId, t);

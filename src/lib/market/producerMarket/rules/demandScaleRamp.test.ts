@@ -1095,3 +1095,67 @@ it("guarantees cooling on severeOverheat and holds on caution tripwires even whe
     12
   );
 });
+
+it("weights extractionCeilingFactor by extractionWeight so tiny bound miners do not trip severeOverheat while large bound mines still do", () => {
+  const cfg = normalizeDemandScaleRampConfig({
+    demandScaleRampStage: 2,
+    demandScaleRampMax: 0.01,
+    demandScaleRampGlideShare: 1,
+    demandScaleRampMaxRise: 0.1,
+  });
+  const prev: DemandScaleRampCountryState = {
+    demandScale: 0.001,
+    plateauIndex: 0,
+    greenStreakAtPlateau: 0,
+    turn: 485,
+    medianPriceEma: 2.2,
+    p90PriceEma: 6.6,
+    maxPriceEma: 6.65,
+    shortageShareEma: 0.3,
+  };
+
+  const mostlyUnbound = buildCountryRampTelemetry({
+    countryId: "US",
+    activeCapacityVaAnchor: 1_500_000_000,
+    bookGdpPerTurnAnchor: 980_000_000_000,
+    priceRatios: [2.1],
+    laborTightness: 0.05,
+    laborCoverage: 1,
+    householdWalletCashAnchor: 250_000_000,
+    householdTurnIncomeAnchor: 450_000_000,
+    sectors: [
+      { profit: 5_000_000, extractionUtilization: 0.99, extractionWeight: 100_000_000 },
+      ...Array.from({ length: 50 }, () => ({
+        profit: 5_000,
+        extractionUtilization: 0.35,
+        extractionWeight: 100_000,
+      })),
+      { profit: 0, extractionUtilization: 0, extractionWeight: 0 },
+    ],
+  });
+  expect(mostlyUnbound.extractionCeilingFactor).toBeGreaterThan(0.95);
+  const climb = stepDemandScaleRamp(prev, mostlyUnbound, cfg, 486);
+  expect(climb.severeOverheat).toBe(0);
+  expect(climb.tripwireReason).toBeNull();
+  expect(climb.demandScale).toBeCloseTo(prev.demandScale * 1.1, 12);
+
+  const majorBound = buildCountryRampTelemetry({
+    countryId: "US",
+    activeCapacityVaAnchor: 1_500_000_000,
+    bookGdpPerTurnAnchor: 980_000_000_000,
+    priceRatios: [2.1],
+    laborTightness: 0.05,
+    laborCoverage: 1,
+    householdWalletCashAnchor: 250_000_000,
+    householdTurnIncomeAnchor: 450_000_000,
+    sectors: [
+      { profit: 5_000_000, extractionUtilization: 0.58, extractionWeight: 100_000_000 },
+      { profit: 5_000, extractionUtilization: 1.0, extractionWeight: 100_000 },
+    ],
+  });
+  expect(majorBound.extractionCeilingFactor).toBeLessThan(0.6);
+  const cool = stepDemandScaleRamp(prev, majorBound, cfg, 486);
+  expect(cool.tripwireReason).toBe("physical_supply_wall");
+  expect(cool.severeOverheat).toBeCloseTo(1, 12);
+  expect(cool.demandScale).toBeCloseTo(prev.demandScale * (1 - cfg.maxDropPerTurn), 12);
+});

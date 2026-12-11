@@ -6,7 +6,7 @@ import {
   economicReformPull,
   economicSystemReformDirection,
 } from "./economicSystemReformRules";
-import { COMMAND_CEILING, DUAL_TRACK_CEILING } from "@/lib/constants/commandEconomy";
+import { COMMAND_CEILING, DUAL_TRACK_CEILING } from "@/lib/constants/commandEconomyTables";
 import { reformRegimeEffects } from "./economicSystemReform";
 
 describe("economic system reform rules", () => {

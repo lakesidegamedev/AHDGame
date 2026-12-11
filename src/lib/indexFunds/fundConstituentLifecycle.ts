@@ -1,4 +1,4 @@
-import type { IndexFund, IndexFundHolding } from "@/lib/db/types";
+import type { IndexFund, IndexFundHolding } from "@/lib/db/types/indexFund";
 import {
   isEligibleIndexFundConstituent,
   type IndexFundCandidate,

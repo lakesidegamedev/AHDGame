@@ -17,14 +17,15 @@ import { ZOD_ACTIVE_CURRENCY_ENUM, DIRECT_TRADE_EXPIRY_TURNS } from "@/lib/const
 import {
   nonConvertibleCurrencyMessage,
   nonConvertibleTradeCurrency,
-} from "@/lib/constants/commandEconomy";
+} from "@/lib/economy/rules/commandEconomy";
 import { runWithDbSession } from "@/lib/db/sessionDb";
 import { getGameTime } from "@/lib/time/gameTime";
 import {
   getNewCharacterTransferBarrier,
   NEW_CHARACTER_TRANSFER_BARRIER_TURNS,
-} from "@/lib/character/newCharacterTransferBarrier";
-import type { CurrencyOrder, PlayerMail } from "@/lib/db/types";
+} from "@/lib/character/rules/newCharacterTransferBarrier";
+import type { CurrencyOrder } from "@/lib/db/types/currencyOrder";
+import type { PlayerMail } from "@/lib/db/types/playerMail";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { currencyOrdersCollection } from "@/lib/db/repositories/currencyOrders";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
@@ -75,7 +76,10 @@ export async function POST(request: Request) {
     }
 
     // Verify target exists
-    const target = await charactersCollection(db).findOne({ _id: new ObjectId(targetCharacterId) });
+    const target = await charactersCollection(db).findOne(
+      { _id: new ObjectId(targetCharacterId) },
+      { projection: { _id: 1, userId: 1, name: 1, sequentialId: 1 } }
+    );
     if (!target) throw notFound("Target character not found");
 
     // New characters cannot move money via direct trades for their first 48 turns

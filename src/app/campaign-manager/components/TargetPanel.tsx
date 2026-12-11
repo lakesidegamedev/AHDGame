@@ -7,7 +7,8 @@ import { BLEND, FONT } from "@/components/blend/tokens";
 import { readableInk } from "@/lib/elections/marginTierShade";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { fetchJson } from "@/lib/observability/fetchJson";
-import { partyLines, type CmCandidate, type CmRace } from "@/lib/campaignManager/rules";
+import { partyLines } from "@/lib/campaignManager/rules/standing";
+import type { CmCandidate, CmRace } from "@/lib/campaignManager/rules/raceIndex";
 import { EndorsementBadges } from "@/components/elections/EndorsementBadges";
 import { EndorseControl } from "./EndorseControl";
 

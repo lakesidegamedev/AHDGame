@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
+import { CHARACTER_STATS_REFETCH } from "@/lib/characterStatsSync";
 import enProfile from "../../../../messages/en/profile.json";
 import type { FirstDaysData } from "@/lib/onboarding/firstDays";
 
@@ -55,10 +56,13 @@ afterEach(() => {
 describe("FirstDaysPanel", () => {
   it("runs a Campaign from the panel and refreshes the page", async () => {
     renderPanel();
+    const refetch = vi.fn();
+    window.addEventListener(CHARACTER_STATS_REFETCH, refetch, { once: true });
     expect(screen.getByText("Your first days in 1993")).toBeTruthy();
     expect(screen.getByText("1 action and $4,500 in campaign funds")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Campaign at home" }));
     await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+    expect(refetch).toHaveBeenCalledTimes(1);
     expect(fetch).toHaveBeenCalledWith(
       "/api/actions/execute",
       expect.objectContaining({ body: JSON.stringify({ actionType: "campaign" }) })
@@ -112,9 +116,9 @@ describe("FirstDaysPanel", () => {
 
   it("lists open races with when they close", () => {
     renderPanel();
-    expect(screen.getByRole("link", { name: "State Senate" }).getAttribute("href")).toBe(
-      "/campaign-manager?race=r1"
-    );
+    expect(
+      screen.getByRole("link", { name: "Review filing for State Senate" }).getAttribute("href")
+    ).toBe("/campaign-manager?race=r1#race-entry");
     expect(screen.getByText("closes in 5 hours, 4 candidates")).toBeTruthy();
   });
 
@@ -133,6 +137,25 @@ describe("FirstDaysPanel", () => {
       "disabled",
       false
     );
+  });
+
+  it("identifies the Senate seat and filing turn", () => {
+    renderPanel({
+      races: [
+        {
+          id: "s3",
+          label: "Senate",
+          senateClass: 3,
+          closesOnTurn: 80,
+          closesInHours: null,
+          candidates: 2,
+        },
+      ],
+    });
+    expect(
+      screen.getByRole("link", { name: "Review filing for U.S. Senate (Class 3)" })
+    ).toBeTruthy();
+    expect(screen.getByText("filing closes on turn 80, 2 candidates")).toBeTruthy();
   });
 
   it("explains when no race is open", () => {

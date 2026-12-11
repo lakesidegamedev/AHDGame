@@ -5,7 +5,7 @@
  * the 2000 LOC architecture cap. Values and comments are unchanged; every
  * constant is re-exported from the behaviour module for existing importers.
  */
-import type { CeoArchetype } from "@/lib/turn/ceoArchetype";
+import type { CeoArchetype } from "@/lib/npp/ceoArchetype";
 
 /**
  * Largest share of a sector's gross margin that may be spent on growth before an
@@ -112,6 +112,9 @@ export const NPP_FOUNDING_DEPLOY_FRACTION = 0.6;
  * it sells. See the extraction branch of the founding sizing.
  */
 export const NPP_EXTRACTION_FOUNDING_MAX_FACILITIES = 8;
+
+/** Per-step unit ceiling for NPP founding and reinvestment, independent of the player order cap. */
+export const NPP_MAX_BUILD_UNITS_PER_ORDER = 10_000_000;
 
 // Archetypes may scale the rails but never remove the minimum buffer.
 export const SAFE_CASH_FLOOR_MIN = 100_000; // an aggressive floor still leaves a buffer

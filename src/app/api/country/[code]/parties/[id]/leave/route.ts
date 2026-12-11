@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { NextResponse } from "next/server";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
@@ -9,7 +10,7 @@ import {
 import { updatePartyPresence } from "@/lib/turn/partyOrg/presence";
 import { cleanupCaucusParticipationForCharacters } from "@/lib/caucus/cleanupCaucusParticipationForCharacters";
 import { findPartyBySequentialId } from "@/lib/db/partyLookup";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getPartyRoleLabel } from "@/lib/parties/partyRoleLabels";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
@@ -97,8 +98,10 @@ export async function POST(
           "independent"
         );
         if (withdrawnCount > 0) {
-          console.log(
-            `[Party Leave] ${auth.character.name} withdrew from ${withdrawnCount} primary(ies) due to party switch`
+          logger.info(
+            "Party Leave",
+            `${auth.character.name} withdrew from ${withdrawnCount} primary(ies) due to party switch`,
+            { characterId: auth.character._id, withdrawnCount }
           );
         }
 
@@ -111,31 +114,43 @@ export async function POST(
           countryId
         );
         if (cleanup.clearedStateLeadership.length > 0) {
-          console.log(
-            `[Party Leave] ${auth.character.name} vacated state party positions: ${cleanup.clearedStateLeadership.join("; ")}`
+          logger.info(
+            "Party Leave",
+            `${auth.character.name} vacated state party positions: ${cleanup.clearedStateLeadership.join("; ")}`,
+            { characterId: auth.character._id, positions: cleanup.clearedStateLeadership }
           );
         }
         if (cleanup.withdrawnStateElections > 0) {
-          console.log(
-            `[Party Leave] ${auth.character.name} withdrew from ${cleanup.withdrawnStateElections} state party election(s)`
+          logger.info(
+            "Party Leave",
+            `${auth.character.name} withdrew from ${cleanup.withdrawnStateElections} state party election(s)`,
+            { characterId: auth.character._id, count: cleanup.withdrawnStateElections }
           );
         }
         if (cleanup.withdrawnNationalElections > 0) {
-          console.log(
-            `[Party Leave] ${auth.character.name} withdrew from ${cleanup.withdrawnNationalElections} national party election(s)`
+          logger.info(
+            "Party Leave",
+            `${auth.character.name} withdrew from ${cleanup.withdrawnNationalElections} national party election(s)`,
+            { characterId: auth.character._id, count: cleanup.withdrawnNationalElections }
           );
         }
         if (cleanup.removedFromCommittee) {
-          console.log(`[Party Leave] ${auth.character.name} removed from national committee`);
+          logger.info("Party Leave", `${auth.character.name} removed from national committee`, {
+            characterId: auth.character._id,
+          });
         }
         if (cleanup.withdrawnCommitteeElections > 0) {
-          console.log(
-            `[Party Leave] ${auth.character.name} withdrew from ${cleanup.withdrawnCommitteeElections} national committee election(s)`
+          logger.info(
+            "Party Leave",
+            `${auth.character.name} withdrew from ${cleanup.withdrawnCommitteeElections} national committee election(s)`,
+            { characterId: auth.character._id, count: cleanup.withdrawnCommitteeElections }
           );
         }
         if (cleanup.withdrawnEndorsements > 0) {
-          console.log(
-            `[Party Leave] ${auth.character.name} withdrew ${cleanup.withdrawnEndorsements} player endorsement(s) due to party switch`
+          logger.info(
+            "Party Leave",
+            `${auth.character.name} withdrew ${cleanup.withdrawnEndorsements} player endorsement(s) due to party switch`,
+            { characterId: auth.character._id, count: cleanup.withdrawnEndorsements }
           );
         }
 
@@ -149,13 +164,21 @@ export async function POST(
           now,
         });
         if (caucusCleanup.membershipsClosed > 0) {
-          console.log(
-            `[Party Leave] ${auth.character.name} left ${caucusCleanup.membershipsClosed} caucus(es)`
+          logger.info(
+            "Party Leave",
+            `${auth.character.name} left ${caucusCleanup.membershipsClosed} caucus(es)`,
+            { characterId: auth.character._id, count: caucusCleanup.membershipsClosed }
           );
         }
         if (caucusCleanup.chairSeatsCleared > 0 || caucusCleanup.viceChairSeatsCleared > 0) {
-          console.log(
-            `[Party Leave] ${auth.character.name} vacated caucus leadership: ${caucusCleanup.chairSeatsCleared} chair, ${caucusCleanup.viceChairSeatsCleared} vice-chair`
+          logger.info(
+            "Party Leave",
+            `${auth.character.name} vacated caucus leadership: ${caucusCleanup.chairSeatsCleared} chair, ${caucusCleanup.viceChairSeatsCleared} vice-chair`,
+            {
+              characterId: auth.character._id,
+              chairSeatsCleared: caucusCleanup.chairSeatsCleared,
+              viceChairSeatsCleared: caucusCleanup.viceChairSeatsCleared,
+            }
           );
         }
 

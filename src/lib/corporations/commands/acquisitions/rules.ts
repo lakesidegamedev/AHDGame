@@ -14,6 +14,8 @@
 
 export const NPP_ACQUISITION_PREMIUM_MULTIPLIER = 1.1;
 
+export const ACQUISITION_OFFER_DURATION_TURNS = 24;
+
 /** Minimal shape the classifier needs; deliberately not the full Corporation. */
 export interface NppAcquisitionTargetLike {
   ceoType?: "character" | "imperial" | "npp";
@@ -93,6 +95,27 @@ export function acquisitionBlockedAsNewThisTurn(
   currentTurn: number
 ): boolean {
   return target.foundedAtTurn === currentTurn || target.lastIpoTurn === currentTurn;
+}
+
+/**
+ * Refuses a player-run deal that would move a company's money to the buyer
+ * for less than it holds, or that buys a company founded or floated this turn.
+ */
+export function playerTargetDealError(
+  target: AcquisitionAgeTargetLike & { name: string },
+  valuation: { minimumPriceAnchor: number },
+  priceAnchor: number,
+  currentTurn: number
+): string | null {
+  if (acquisitionBlockedAsNewThisTurn(target, currentTurn))
+    return "A corporation founded or floated this turn cannot be acquired until next turn.";
+  const minimum = valuation.minimumPriceAnchor;
+  if (priceAnchor < minimum)
+    return (
+      `The price must be at least ₳${minimum.toLocaleString("en-US")}, ` +
+      `what ${target.name} holds in cash and assets.`
+    );
+  return null;
 }
 
 /** Portable investment/debt accounting. All FX rates are local units per anchor. */

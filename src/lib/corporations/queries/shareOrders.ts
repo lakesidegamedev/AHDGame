@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { matureHoldingTerms } from "@/lib/corporations/rules/holdingTerms";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
-import type { ShareOrder } from "@/lib/db/types";
+import type { ShareOrder } from "@/lib/db/types/corporation";
 import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError } from "@/lib/api/errors";

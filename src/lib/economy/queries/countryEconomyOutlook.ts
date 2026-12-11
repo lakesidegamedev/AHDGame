@@ -12,23 +12,21 @@ import { readNationalMetricRollup } from "@/lib/resetMetrics/readNationalRollup"
  */
 
 import type { Db } from "mongodb";
-import type {
-  GameConfig,
-  State,
-  StockExchangeSnapshot,
-  ExchangeRate,
-  TurnSnapshot,
-} from "@/lib/db/types";
+import type { TurnSnapshot } from "@/lib/db/types/centralBank";
+import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
+import type { State } from "@/lib/db/types/state";
+import type { StockExchangeSnapshot } from "@/lib/db/types/stockExchangeSnapshot";
 import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import { getExchangeApiKey } from "@/lib/constants/exchangeRegistry";
+import { getExchangeApiKey } from "@/lib/stockExchange/rules/exchangeRegistry";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { getMonetaryPolicyScope } from "@/lib/centralBank/helpers";
 import { getGameState } from "@/lib/gameState";
 import { getInflationTarget, getNeutralPrimeRate } from "@/lib/budget/inflation";
 import { federalSurplus } from "@/lib/budget/federalSurplus";
 import { loadBudgetDisplayAccounts } from "@/lib/publicFinance/queries/budgetDisplayAccounts";
-import { resolveRatioGdp } from "@/lib/budget/gdpDenominator";
+import { resolveRatioGdp } from "@/lib/budget/rules/gdpDenominator";
 import { populationWeightedAverage } from "@/lib/metrics/populationWeightedAverage";
 import { aggregateExchangeTotals } from "@/lib/stockExchange/aggregate";
 import { aggregateNationalGdp } from "@/lib/utils/nationalGdp";

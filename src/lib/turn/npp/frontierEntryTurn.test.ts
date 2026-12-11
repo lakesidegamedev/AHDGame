@@ -7,7 +7,7 @@ import { foundingStarterUnits } from "@/lib/corporations/foundingPlant";
 import type { CommodityType } from "@/lib/constants/commodities";
 import type { CorporationType } from "@/lib/constants/corporations";
 import { CAPACITY_ANCHOR_YEAR } from "@/lib/constants/capacityEconomy";
-import { ceoArchetypeModifiers } from "@/lib/turn/ceoArchetype";
+import { ceoArchetypeModifiers } from "@/lib/npp/ceoArchetype";
 import { bucketKey } from "@/lib/market/marketBuckets";
 import { makeNppCorpDecision, type NppPlantsContext } from "../nppCorporationBehavior";
 import type { PlacementSignals } from "./marketSignals";

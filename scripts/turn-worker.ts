@@ -22,17 +22,9 @@
  * `shouldRunCronInWebProcess` return false there. Deploy the worker rarely; deploy web
  * as often as you like.
  *
- * The switch is opt-OUT for web on purpose. If this worker is misconfigured and never
- * starts, an unset variable leaves web running turns exactly as it does today, rather
- * than leaving a world with no turns at all.
- *
- * ONE OWNER AT A TIME is not enforced here and does not need to be: `processTurn`
- * takes the `gameState` processing lock before doing anything, so a window where both
- * web and worker have cron running is safe. The second one to fire logs "Skipping,
- * another turn is already processing" and returns. That is what makes the cutover
- * boring: set the variable on the worker first, confirm it is taking turns, then set
- * it on web.
  */
+import { configuredBuildCommit } from "@/lib/config/deployment";
+import { runStartupPreflight } from "@/lib/config/preflight";
 import { isCronWorkerProcess } from "@/lib/startupMode";
 import { markTurnWorkerProcess, TURN_WORKER_TICK_MS } from "@/lib/turn/turnWorkerHandoff";
 
@@ -49,6 +41,8 @@ async function main(): Promise<void> {
     );
     process.exit(1);
   }
+  runStartupPreflight(process.env, "worker");
+
   // Turn phases run long aggregations; the web default (60s, one driver retry)
   // aborted turn 373's bankingTurn at ~120s under disk contention. Set before
   // anything opens the Mongo client. An explicit deployment value still wins.
@@ -60,7 +54,8 @@ async function main(): Promise<void> {
   // Unlike next start, this entry point does not run instrumentation.ts.
   // Initialize the same error and memory reporting before loading the cron
   // graph so failed worker boots and missed turns are observable.
-  process.env.SENTRY_RELEASE ||= process.env.RAILWAY_GIT_COMMIT_SHA || "unknown";
+  const build = configuredBuildCommit(process.env) || null;
+  process.env.SENTRY_RELEASE ||= build || "unknown";
   await import("../sentry.server.config");
   const { installCrashCapture } = await import("@/lib/observability/crashCapture");
   installCrashCapture();
@@ -92,7 +87,6 @@ async function main(): Promise<void> {
   const { closeOrphanedTurnRequest, recordTurnWorkerHeartbeat, runTurnRequestTick } =
     await import("@/lib/turn/turnWorkerHandoff");
   const startedAt = new Date();
-  const build = process.env.BUILD_GIT_COMMIT_SHA || process.env.RAILWAY_GIT_COMMIT_SHA || null;
   try {
     if (await closeOrphanedTurnRequest(await getHandoffDb())) {
       console.warn("[turn-worker] closed a turn request left open by a previous worker");

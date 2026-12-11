@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { formatTicketPlatform } from "@/lib/tickets/platform";
 import { servicesConfig } from "@/lib/config/services";
 
@@ -94,14 +95,17 @@ export async function createGitHubIssue(opts: {
 
     if (!res.ok) {
       const err = await res.text();
-      console.error("[createGitHubIssue] GitHub API error:", res.status, err);
+      logger.error("createGitHubIssue", "GitHub API error:", undefined, {
+        status: res.status,
+        response: err,
+      });
       return null;
     }
 
     const data = (await res.json()) as { html_url: string; number: number };
     return { url: data.html_url, number: data.number };
   } catch (err) {
-    console.error("[createGitHubIssue]", err);
+    logger.error("createGitHubIssue", "Operation failed", err);
     return null;
   }
 }
@@ -193,14 +197,17 @@ export async function createPlayerSuggestionGitHubIssue(opts: {
 
     if (!res.ok) {
       const err = await res.text();
-      console.error("[createPlayerSuggestionGitHubIssue] GitHub API error:", res.status, err);
+      logger.error("createPlayerSuggestionGitHubIssue", "GitHub API error:", undefined, {
+        status: res.status,
+        response: err,
+      });
       return null;
     }
 
     const data = (await res.json()) as { html_url: string; number: number };
     return { url: data.html_url, number: data.number };
   } catch (err) {
-    console.error("[createPlayerSuggestionGitHubIssue]", err);
+    logger.error("createPlayerSuggestionGitHubIssue", "Operation failed", err);
     return null;
   }
 }
@@ -284,7 +291,10 @@ async function updateStatusLabel(
       }
     );
     if (!addRes.ok) {
-      console.error("[updateStatusLabel] Failed to add label:", addRes.status, await addRes.text());
+      logger.error("updateStatusLabel", "Failed to add label:", undefined, {
+        status: addRes.status,
+        response: await addRes.text(),
+      });
     }
   }
 }
@@ -336,11 +346,10 @@ export async function syncFeedbackToGitHub(opts: {
       );
 
       if (!patchRes.ok) {
-        console.error(
-          "[syncFeedbackToGitHub] PATCH issue failed:",
-          patchRes.status,
-          await patchRes.text()
-        );
+        logger.error("syncFeedbackToGitHub", "PATCH issue failed:", undefined, {
+          status: patchRes.status,
+          response: await patchRes.text(),
+        });
       }
 
       // Sync status label (in-progress / resolved / wont-fix)
@@ -383,16 +392,15 @@ export async function syncFeedbackToGitHub(opts: {
         );
 
         if (!commentRes.ok) {
-          console.error(
-            "[syncFeedbackToGitHub] POST comment failed:",
-            commentRes.status,
-            await commentRes.text()
-          );
+          logger.error("syncFeedbackToGitHub", "POST comment failed:", undefined, {
+            status: commentRes.status,
+            response: await commentRes.text(),
+          });
         }
       }
     }
   } catch (err) {
-    console.error("[syncFeedbackToGitHub]", err);
+    logger.error("syncFeedbackToGitHub", "Operation failed", err);
   }
 }
 
@@ -442,11 +450,10 @@ async function updateSuggestionStatusLabel(
       }
     );
     if (!addRes.ok) {
-      console.error(
-        "[updateSuggestionStatusLabel] Failed to add label:",
-        addRes.status,
-        await addRes.text()
-      );
+      logger.error("updateSuggestionStatusLabel", "Failed to add label:", undefined, {
+        status: addRes.status,
+        response: await addRes.text(),
+      });
     }
   }
 }
@@ -491,11 +498,10 @@ export async function syncSuggestionToGitHub(opts: {
       );
 
       if (!patchRes.ok) {
-        console.error(
-          "[syncSuggestionToGitHub] PATCH issue failed:",
-          patchRes.status,
-          await patchRes.text()
-        );
+        logger.error("syncSuggestionToGitHub", "PATCH issue failed:", undefined, {
+          status: patchRes.status,
+          response: await patchRes.text(),
+        });
       }
 
       await updateSuggestionStatusLabel(repo, headers, githubIssueNumber, opts.newStatus);
@@ -539,15 +545,14 @@ export async function syncSuggestionToGitHub(opts: {
         );
 
         if (!commentRes.ok) {
-          console.error(
-            "[syncSuggestionToGitHub] POST comment failed:",
-            commentRes.status,
-            await commentRes.text()
-          );
+          logger.error("syncSuggestionToGitHub", "POST comment failed:", undefined, {
+            status: commentRes.status,
+            response: await commentRes.text(),
+          });
         }
       }
     }
   } catch (err) {
-    console.error("[syncSuggestionToGitHub]", err);
+    logger.error("syncSuggestionToGitHub", "Operation failed", err);
   }
 }

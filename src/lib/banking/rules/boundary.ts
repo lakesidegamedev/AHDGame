@@ -56,6 +56,7 @@ export type BankCharterSnapshot = Pick<
   | "requireApproval"
   | "lendingProfile"
   | "charterSwitchCooldownUntilTurn"
+  | "supervisoryOrder"
 >;
 
 export interface BankingSnapshot {
@@ -77,6 +78,8 @@ export interface BankingSnapshot {
    */
   playerDepositsAreLiabilities: boolean;
   primeRate: number;
+  /** Effective discount window penalty spread over prime (pp). */
+  discountWindowSpreadPp?: number;
   /** Central bank document id for the currency. */
   centralBankId: string;
   /** Deposit ceiling implied by branch capacity, when the caller loaded sectors. */

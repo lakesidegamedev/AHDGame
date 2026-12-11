@@ -115,6 +115,7 @@ function fixture() {
   }));
   const budgets = countries.map((countryId) => ({
     countryId,
+    fiscalYear: 2028,
     revenue: { total: 480 },
     debt: { principal: 100, ceiling: 200 },
   }));
@@ -129,6 +130,8 @@ function fixture() {
       .collection(name)
       .find.mockReturnValue({ toArray: vi.fn(async () => structuredClone(rows)) });
   }
+  const enacted = vi.fn().mockResolvedValue([]);
+  mock.collection("annualBudgets").find.mockReturnValue({ sort: () => ({ toArray: enacted }) });
   // Emulate the compare-and-swap and persistent readback, not just write success.
   mock
     .collection("resetNationalTreasuries")
@@ -177,7 +180,7 @@ function fixture() {
       ready,
       ...overrides,
     });
-  return { mock, accounts, treasuries, budgets, run };
+  return { mock, accounts, treasuries, budgets, enacted, run };
 }
 
 describe("v2 treasury and paid Cabinet turn integration", () => {
@@ -406,6 +409,45 @@ describe("v2 treasury and paid Cabinet turn integration", () => {
     expect(await run()).toMatchObject({ advanced: 3 });
     expect(accounts.every((account) => account.lastAuthorityPaid === 10)).toBe(true);
     expect(mock.collectionMocks.resetNationalTreasuries!.bulkWrite).toHaveBeenCalledTimes(1);
+  });
+  it("observes a continued appropriation without cutting a payment", async () => {
+    const { enacted, accounts, run } = fixture();
+    enacted.mockResolvedValue([
+      {
+        countryId: "US",
+        fiscalYear: 2027,
+        limits: [{ departmentId: "health", discretionaryLimit: 0 }],
+      },
+    ]);
+    await run({ enforceAnnualAppropriations: false });
+    expect(accounts[0]!.lastAuthorityPaid).toBe(10);
+  });
+
+  it("enforces an explicit zero and replays the original ceiling after a partial write", async () => {
+    const { enacted, treasuries, accounts, mock, run } = fixture();
+    enacted.mockResolvedValueOnce([
+      {
+        countryId: "US",
+        fiscalYear: 2027,
+        limits: [{ departmentId: "health", discretionaryLimit: 0 }],
+      },
+    ]);
+    accounts[0]!.balance = 100;
+    mock.collectionMocks.resetDepartmentAccounts!.bulkWrite.mockRejectedValueOnce(
+      new Error("connection lost")
+    );
+
+    await expect(run({ enforceAnnualAppropriations: true })).rejects.toThrow("connection lost");
+    expect(treasuries[0]!.lastPaidByClaim?.["US:health"]).toBe(0);
+    await run({ enforceAnnualAppropriations: false });
+    expect(accounts[0]).toMatchObject({
+      balance: 100,
+      unpaidAuthority: 0,
+      lastAuthorityPaid: 0,
+      lastProgramDelivery: { L18: { requested: 0, outlaid: 0, implementationFactor: 0 } },
+    });
+    expect(accounts[1]!.lastAuthorityPaid).toBe(10);
+    expect(mock.collectionMocks.resetNationalTreasuries!.bulkWrite).toHaveBeenCalledOnce();
   });
   it("preflights malformed bond flows before any cash or account mutation", async () => {
     const { mock, run } = fixture();

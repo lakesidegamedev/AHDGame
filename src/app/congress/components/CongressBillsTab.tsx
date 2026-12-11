@@ -64,13 +64,16 @@ export function CongressBillsTab({
       setLoading(true);
       try {
         const params = new URLSearchParams({ chamber: activeTab });
-        const [billsRes, cabinetNomRes, scotusNomRes] = await Promise.all([
+        const [billsRes, cabinetNomRes, scotusNomRes, fomcNomRes] = await Promise.all([
           fetch(`/api/congress/bills?${params}`, { cache: "no-store", signal }),
           activeTab === "senate"
             ? fetch("/api/congress/cabinet-nominations", { cache: "no-store", signal })
             : null,
           activeTab === "senate"
             ? fetch("/api/congress/scotus-nominations", { cache: "no-store", signal })
+            : null,
+          activeTab === "senate"
+            ? fetch("/api/congress/fomc-nominations", { cache: "no-store", signal })
             : null,
         ]);
         if (billsRes.ok) {
@@ -92,6 +95,12 @@ export function CongressBillsTab({
             const data = await scotusNomRes.json();
             for (const n of data.nominations ?? []) {
               merged.push({ ...n, kind: "scotus" as const });
+            }
+          }
+          if (fomcNomRes?.ok) {
+            const data = await fomcNomRes.json();
+            for (const n of data.nominations ?? []) {
+              merged.push({ ...n, kind: "fomc" as const });
             }
           }
           setNominations(merged);
@@ -138,9 +147,13 @@ export function CongressBillsTab({
     return filteredBills;
   })();
 
-  const cabinetNominations = nominations.filter((nomination) => nomination.kind === "cabinet");
+  // Confirmations cover every Senate-confirmed executive appointment: cabinet
+  // posts and Federal Reserve seats (SCOTUS has its own filter).
+  const confirmationNominations = nominations.filter(
+    (nomination) => nomination.kind === "cabinet" || nomination.kind === "fomc"
+  );
   const filteredNominations = confirmationsOnly
-    ? cabinetNominations
+    ? confirmationNominations
     : activeTab === "senate" && (statusFilter === "all" || statusFilter === "active")
       ? nominations
       : [];
@@ -151,7 +164,7 @@ export function CongressBillsTab({
         type: "nomination";
         id: string;
         date: string;
-        kind: "cabinet" | "scotus";
+        kind: "cabinet" | "scotus" | "fomc";
         priority: number;
       };
   const sortedItems: ListItem[] = [
@@ -186,7 +199,7 @@ export function CongressBillsTab({
     ])
   ) as Record<string, number>;
   const openVotes = statusCounts.active;
-  statusCounts.confirmations = cabinetNominations.length;
+  statusCounts.confirmations = confirmationNominations.length;
 
   const billMap = new Map(voteFiltered.map((b) => [b.id, b]));
   const nomMap = new Map(filteredNominations.map((n) => [`${n.kind}:${n.id}`, n]));
@@ -292,9 +305,7 @@ export function CongressBillsTab({
               { key: "enrolled", label: "President" },
               { key: "signed", label: "Signed" },
               { key: "failed", label: "Failed" },
-              ...(activeTab === "senate"
-                ? [{ key: "confirmations", label: "Cabinet confirmations" }]
-                : []),
+              ...(activeTab === "senate" ? [{ key: "confirmations", label: "Confirmations" }] : []),
             ].map(({ key, label }) => (
               <button
                 key={key}
@@ -334,7 +345,7 @@ export function CongressBillsTab({
           </div>
         ) : confirmationsOnly && sortedItems.length === 0 ? (
           <EmptyState
-            title="No open cabinet confirmations"
+            title="No open confirmations"
             body="New nominations appear here while the Senate vote is open."
           />
         ) : sortedItems.length === 0 ? (

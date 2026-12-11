@@ -786,7 +786,6 @@ function prepareProcessCorporationAccount(
   // cash — only realized earnings.
   // Hard-clamp to MAX_DIVIDEND_RATE so legacy corps set above the new cap are contained at turn time.
   const dividendRate = Math.min(corp.dividendRate ?? 0, MAX_DIVIDEND_RATE);
-  let hourlyDividendPayout = 0;
 
   const shouldClearDividends =
     (dividendRate > 0 && netIncomeBeforeDividends < 0) || imfBailoutActive;
@@ -836,12 +835,7 @@ function prepareProcessCorporationAccount(
       diagWeightedMargin,
       diagWeightedStateMetrics,
       genericResearchSpend,
-      get hourlyDividendPayout() {
-        return hourlyDividendPayout;
-      },
-      set hourlyDividendPayout(value: typeof hourlyDividendPayout) {
-        hourlyDividendPayout = value;
-      },
+      hourlyDividendPayout: 0,
       hourlyLogistics,
       hourlyMarketing,
       imfBailoutActive,

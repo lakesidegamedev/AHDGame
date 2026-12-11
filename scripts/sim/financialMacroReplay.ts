@@ -5,7 +5,8 @@ import { runMetricEngine } from "../../src/lib/metricEngine/phase";
 import { processCommodityPriceTurn } from "../../src/lib/turn/commodityPriceTurn";
 import { processCorporationTurn } from "../../src/lib/turn/corporationTurn";
 import { loadFinancialCrisisDemand } from "../../src/lib/livingConflict/financialDemand";
-import type { Corporation, FederalBudget } from "../../src/lib/db/types";
+import type { FederalBudget } from "@/lib/db/types/budget";
+import type { Corporation } from "@/lib/db/types/corporation";
 
 async function boundary(db: Db, countryId: string) {
   const states = await db

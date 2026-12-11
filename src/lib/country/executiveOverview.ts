@@ -21,7 +21,9 @@ import {
   getCountryConfigForRuntime,
   type CountryId,
 } from "@/lib/constants/countries";
-import type { ElectedOfficial, Character, PoliticalParty } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { resolveExecutiveHolder } from "@/lib/elections/resolveExecutiveHolder";
 import type {
   AppointmentVotePayload,
@@ -41,8 +43,11 @@ import {
 import { getGameTime } from "@/lib/time/gameTime";
 import { computeParliamentaryGovernmentTally } from "@/lib/congress/governmentVoteBreakdown";
 import { resolveCountryOfficeLayout } from "@/lib/countries/rules/officeLayout";
-import { SNAP_ELECTION_LIMIT, SNAP_ELECTION_COOLDOWN_TURNS } from "@/lib/turn/snapElection";
-import { getConfidenceConsequenceLevel } from "@/lib/turn/rulingPartyPriorities";
+import {
+  SNAP_ELECTION_LIMIT,
+  SNAP_ELECTION_COOLDOWN_TURNS,
+} from "@/lib/elections/resolution/snapElection";
+import { getConfidenceConsequenceLevel } from "@/lib/onePartyState/rulingPartyPriorities";
 import { executiveStatusPayload } from "@/lib/elections/rules/successionFill";
 import { loadExecutiveStatus } from "@/lib/elections/executiveStatus";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";

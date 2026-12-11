@@ -114,15 +114,15 @@ import {
 import { seedEasternBlocCountry } from "@/lib/admin/seed/seedEasternBloc";
 import { seedEasternBlocStatePartyOrg } from "@/lib/admin/seed/seedEasternBlocStatePartyOrg";
 
-import { getHuSeedConfig } from "@/lib/seeds/hu/huSeed";
-import { getPlSeedConfig } from "@/lib/seeds/pl/plSeed";
-import { getRoSeedConfig } from "@/lib/seeds/ro/roSeed";
-import { getYuSeedConfig } from "@/lib/seeds/yu/yuSeed";
-import { getBgSeedConfig } from "@/lib/seeds/bg/bgSeed";
-import { getCsSeedConfig } from "@/lib/seeds/cs/csSeed";
-import { getUaSeedConfig } from "@/lib/seeds/ua/uaSeed";
-import { getBlrSeedConfig } from "@/lib/seeds/blr/blrSeed";
-import { getBalSeedConfig } from "@/lib/seeds/bal/balSeed";
+import { getHuSeedConfig } from "@/lib/countries/hu/data/huSeed";
+import { getPlSeedConfig } from "@/lib/countries/pl/data/plSeed";
+import { getRoSeedConfig } from "@/lib/countries/ro/data/roSeed";
+import { getYuSeedConfig } from "@/lib/countries/yu/data/yuSeed";
+import { getBgSeedConfig } from "@/lib/countries/bg/data/bgSeed";
+import { getCsSeedConfig } from "@/lib/countries/cs/data/csSeed";
+import { getUaSeedConfig } from "@/lib/countries/ukr/data/uaSeed";
+import { getBlrSeedConfig } from "@/lib/countries/blr/data/blrSeed";
+import { getBalSeedConfig } from "@/lib/countries/bal/data/balSeed";
 import { isEasternBlocEra } from "@/lib/seeds/presetSelector";
 
 /**

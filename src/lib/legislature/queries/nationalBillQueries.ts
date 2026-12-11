@@ -23,14 +23,11 @@ import { getGovernmentFormationsCollection } from "@/lib/db/collections/governme
 import { getEnabledCountryIds } from "@/lib/countryAccess";
 import { loadRuntimeCountryOffices } from "@/lib/countries/runtimeOffices";
 import { COUNTRY_CONFIGS, type CountryId, type CountryConfig } from "@/lib/constants/countries";
-import type {
-  Bill,
-  BillStatus,
-  Character,
-  ElectedOfficial,
-  NPP,
-  PoliticalParty,
-} from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Bill, BillStatus } from "@/lib/db/types/legislation";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { isPolicyProvision, type AxisPositions } from "@/lib/db/types/legislation";
 import { buildVoteShiftPreview } from "@/lib/legislature/voteShiftPreview";
 import { formatEmbargoProvisionLabel } from "@/lib/legislature/embargoProvisionLabel";

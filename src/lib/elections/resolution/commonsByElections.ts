@@ -22,7 +22,8 @@
 import { ObjectId } from "mongodb";
 import type { Db } from "@/lib/mongodb";
 import { withCampaignRules } from "@/lib/campaignTargeting/rules";
-import type { ElectedOfficial, Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { officialsCountryScope } from "@/lib/db/electedOfficialScope";
 import type { CountryId } from "@/lib/constants/countries";
 import { getSeatIdFromElection } from "@/lib/seats/seatId";
@@ -37,7 +38,7 @@ import {
   seatMapFromHouseDistricts,
   type CommonsByElectionChamber,
 } from "@/lib/elections/rules/commonsByElectionChambers";
-import { getUkCommonsVacanciesCollection } from "@/lib/db/collections/ukByElection";
+import { getUkCommonsVacanciesCollection } from "@/lib/countries/uk/db/ukByElection";
 import {
   COMMONS_BY_ELECTION_FILING_TURNS,
   COMMONS_BY_ELECTION_GENERAL_TURNS,
@@ -57,7 +58,7 @@ import {
   evaluatePetitionTriggers,
   getActivePetitionForOfficial,
 } from "@/lib/countries/uk/elections/recallPetitionShell";
-import type { UkCommonsVacancy } from "@/lib/db/types/ukByElection";
+import type { UkCommonsVacancy } from "@/lib/countries/uk/db/ukByElectionTypes";
 import { getElectionsCollection } from "@/lib/db/collections/elections";
 import { getElectedOfficialsCollection } from "@/lib/db/collections/electedOfficials";
 import { getCharactersCollection } from "@/lib/db/collections/characters";

@@ -2,11 +2,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { renderWithElectionsMessages } from "@/lib/test-utils/renderWithElectionsMessages";
-import { buildRaceIndex } from "@/lib/campaignManager/rules";
+import { buildRaceIndex } from "@/lib/campaignManager/rules/raceIndex";
 import type { ElectionResponse } from "@/lib/elections/electionResponseTypes";
 import { cand, election } from "@/lib/campaignManager/rules/__fixtures__/election";
 import { RaceView } from "./RaceView";
 
+vi.mock("./PublicPositions", () => ({ PublicPositions: () => null }));
 vi.mock("@/contexts/useGameClock", () => ({
   useGameClock: () => ({
     formatRemainingTurns: () => ({ text: "5 turns", urgency: "normal" }),

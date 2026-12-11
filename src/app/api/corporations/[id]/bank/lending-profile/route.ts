@@ -28,7 +28,7 @@ import {
   demandShareForProfile,
   getLendingProfile,
   type CreditBandId,
-} from "@/lib/banking/creditBands";
+} from "@/lib/banking/rules/creditBands";
 import { MAX_NPC_FLOW_PER_TURN_FRACTION } from "@/lib/banking/rules/loans";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 

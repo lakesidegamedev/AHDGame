@@ -9,6 +9,7 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { createNewsPost } from "@/lib/news/commands/newsCommands";
 import { getNewsFeed } from "@/lib/news/queries/newsQueries";
+import { isWireNewsCategory } from "@/lib/news/types";
 
 const createPostSchema = z.object({
   title: z.string().max(100).trim().optional(),
@@ -17,7 +18,7 @@ const createPostSchema = z.object({
   imageUrl: z.string().max(2048).optional(),
 });
 
-// GET /api/news — List recent news posts (`feed=article|advertisement|ticker`), optional author filter, pagination, reactions.
+// GET /api/news — List recent news posts (`feed=article|wire|advertisement|ticker`), optional category/author filter, pagination, reactions.
 // Auth: public
 // Errors: (none)
 async function handleGET(request: Request) {
@@ -29,6 +30,8 @@ async function handleGET(request: Request) {
     const offset = Number.isFinite(offsetRaw) ? Math.max(offsetRaw, 0) : 0;
     const authorId = searchParams.get("authorId");
     const feedParam = searchParams.get("feed") ?? "article";
+    const categoryRaw = searchParams.get("category");
+    const category = isWireNewsCategory(categoryRaw) ? categoryRaw : null;
 
     const db = await getDb();
     const user = await getAuthUser();
@@ -39,6 +42,7 @@ async function handleGET(request: Request) {
         offset,
         authorId,
         feed: feedParam,
+        category,
         userId: user?.userId ?? null,
         sort: searchParams.get("sort") === "popular" ? "popular" : "newest",
       })

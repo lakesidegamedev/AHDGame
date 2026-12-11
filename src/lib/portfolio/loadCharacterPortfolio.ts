@@ -12,7 +12,8 @@ import { loadCharacterFundPortfolio } from "@/lib/indexFunds/corporationPortfoli
 import { ObjectId, type Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { getCharacterByUserId } from "@/lib/db/characterLookup";
-import type { PortfolioHistory, Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { PortfolioHistory } from "@/lib/db/types/portfolioHistory";
 import { BOND_UNIT_FACE_VALUE, BOND_MATURITY_LABELS } from "@/lib/db/types/bond";
 import type { BondMaturityTurns } from "@/lib/db/types/bond";
 import { getGameState } from "@/lib/gameState";
@@ -29,6 +30,7 @@ import { computeLocDebtInternal } from "@/lib/lineOfCredit/netWorth";
 import { loadSavingsApyForCharacter } from "@/lib/api/savings/savingsApy";
 import {
   estimateSavingsAccrualFromApy,
+  savingsAccrualAtApy,
   turnsUntilSavingsCredit,
 } from "@/lib/currency/rules/savingsInterest";
 import { getPublicShareQuote } from "@/lib/corporations/marketQuote";
@@ -424,7 +426,11 @@ export async function loadPortfolioForCharacter(
       const c = code as CurrencyCode;
       const apy = apyByCurrency[c];
       if (typeof bal === "number" && bal > 0 && apy != null && apy > 0) {
-        estimatedSavingsAccrualPerTurn[c] = estimateSavingsAccrualFromApy(bal, apy, c);
+        const holder = character.currencyBalances?.savingsHolder?.[c];
+        estimatedSavingsAccrualPerTurn[c] =
+          holder == null || holder === "centralBank"
+            ? savingsAccrualAtApy(bal, apy)
+            : estimateSavingsAccrualFromApy(bal, apy, c);
       }
     }
   }

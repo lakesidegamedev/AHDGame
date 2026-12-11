@@ -3,7 +3,7 @@ import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError } from "@/lib/api/errors";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
-import type { BargainingCampaign, CollectiveAgreement, Union } from "@/lib/db/types";
+import type { BargainingCampaign, CollectiveAgreement, Union } from "@/lib/db/types/union";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import {
   getBargainingMediationAvailability,

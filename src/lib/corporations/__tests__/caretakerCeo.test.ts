@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
 import { createMockDb, type MockDb, assertSetFields } from "@/lib/test-utils/mockDb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { NppCorpCeoAffiliation } from "@/lib/admin/nppCorpCeoSelection";
 import {
   validateCaretakerAppointment,

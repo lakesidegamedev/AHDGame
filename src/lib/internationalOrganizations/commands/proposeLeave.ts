@@ -5,7 +5,7 @@ import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getNationalDocId } from "@/lib/constants/nationalScope";
 import { NATIONAL_TERMINAL_STATUSES } from "@/lib/congress/billProposalLimits";
 import { getOrganizationLegislationCollection } from "@/lib/db/collections";
-import type { Bill } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
 import {
   getBillProposalAutoFailWarning,
   type BillProposalOriginChamber,

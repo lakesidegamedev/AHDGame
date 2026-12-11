@@ -3,7 +3,7 @@ import type { Db, ObjectId } from "mongodb";
 import { isResolvedBillStatus } from "@/lib/crises/aidFinalize";
 import { LEDGER_LIMIT } from "@/lib/crises/v2/accountability";
 import type { AccountabilityEntry } from "@/lib/crises/v2/types";
-import type { Bill } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
 import { proposeCrisisEmergencyBill } from "@/lib/legislature/commands/proposeCrisisEmergencyBill";
 import { logger } from "@/lib/observability/logger";
 import {

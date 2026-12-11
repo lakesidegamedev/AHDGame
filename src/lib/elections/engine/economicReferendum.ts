@@ -54,6 +54,8 @@ export interface MiseryInputs {
    * Optional; treated as 0 (neutral) when absent.
    */
   realIncomeTrendPct?: number;
+  /** Enables steeper election penalties for persistent inflation and deflation. */
+  strongerPriceInstability?: boolean;
 }
 
 /** One row of the referendum gauge. */
@@ -282,7 +284,9 @@ export function computeEconomicReferendum(
 
   const unemploymentExcess = unemployment - NATURAL_UNEMPLOYMENT_PCT;
   const povertyExcess = poverty - POVERTY_BASELINE_PCT;
-  const inflationPenalty = calculateInflationPenalty(inflation, inputs.inflationTargetPct);
+  const inflationPenalty = calculateInflationPenalty(inflation, inputs.inflationTargetPct, {
+    strongerPriceInstability: inputs.strongerPriceInstability === true,
+  });
   const inflationExcess = inflationPenalty.excessPct;
   const incomeExcess = incomeTrend - INCOME_TREND_ANCHOR_PCT;
 

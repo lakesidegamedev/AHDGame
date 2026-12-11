@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import { isElectionRouteSeatId, resolveElectionRouteParam } from "./electionParamResolution";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 
 describe("electionParamResolution", () => {
   describe("isElectionRouteSeatId", () => {

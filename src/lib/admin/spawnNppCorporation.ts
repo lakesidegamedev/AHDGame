@@ -7,7 +7,9 @@ import {
 } from "@/lib/corporations/names/realNames";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { Corporation, CorporateSector, GameState, NPP } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { NPP } from "@/lib/db/types/npp";
 import { chooseNppCorpCeo, type NppCorpCeoAffiliation } from "./nppCorpCeoSelection";
 import {
   gatherNppCeoAffiliations,
@@ -22,7 +24,7 @@ import {
 } from "@/lib/economy/queries/privateEnterpriseGate";
 import { loadWorldEraUnitScale, loadWorldPreset } from "@/lib/currency/gdpAnchorRate";
 import { getEraFounderShares, getEraNominalScale } from "@/lib/constants/sectorSeedEra";
-import { autoGrantedNodeIds } from "@/lib/constants/techTree";
+import { autoGrantedNodeIds } from "@/lib/techTree/rules/selectors";
 import { resolveGameYear } from "@/lib/era/era";
 import { getStartingYearForPreset } from "@/lib/constants/turnTime";
 import {
@@ -49,6 +51,7 @@ import {
 import { writeCorpEconomicLocal } from "@/lib/currency/corpEconomyFields";
 import { getNextSequentialId } from "@/lib/db/sequentialId";
 import { randomBrandColor } from "@/lib/corporations/brandColor";
+import { boardSeatCount, initialBoardSeats } from "@/lib/corporations/board/rules";
 import { nppOpeningUnits } from "@/lib/admin/seed/rules/nppOpeningSize";
 import { seedPlantLedger } from "@/lib/corporations/plantLedger";
 import { createNPP } from "@/lib/npp/generator";
@@ -457,6 +460,11 @@ export async function createNppCorporationShell(
     ...(logoUrl ? { logoUrl } : {}),
     sequentialId,
     totalShares: totalIssuedShares,
+    boardSeatCount: boardSeatCount(totalIssuedShares),
+    boardOfDirectors: initialBoardSeats(
+      boardSeatCount(totalIssuedShares),
+      input.foundedAtTurn ?? 0
+    ),
     sharePrice: initialSharePrice,
     shareholders: [{ nppId: npp._id, shares: nppShares }],
     publicFloat: publicFloatShares,

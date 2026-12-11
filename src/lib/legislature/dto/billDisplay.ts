@@ -1,4 +1,4 @@
-import type { BillChamber, BillStatus } from "@/lib/db/types";
+import type { BillChamber, BillStatus } from "@/lib/db/types/legislation";
 import type { SupplyExpirationSummary } from "@/lib/appropriations/rules/amendments";
 import type { CountryId } from "@/lib/constants/countries";
 import type { BillProposalAutoFailWarning } from "@/lib/legislature/billAutoFailWarning";

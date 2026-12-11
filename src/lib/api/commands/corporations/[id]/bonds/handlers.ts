@@ -10,7 +10,8 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { getGameState } from "@/lib/gameState";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
 import { isCeoActor } from "@/lib/corporations/ceoActor";
-import type { Corporation, Bond } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { getTurnReferenceData } from "@/lib/corporations/turnReferenceData";
 import { withCorpLock } from "@/lib/corporations/corpMoneyLock";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
@@ -34,8 +35,10 @@ import {
   MIN_BOND_ISSUANCE_PER_ISSUE,
   effectiveBondIssuanceWindow,
   calculateCreditScore,
+  deflationCreditSpreadPct,
   getBondCouponRate,
 } from "@/lib/constants/bonds";
+import { loadCountryExpectedInflationForBonds } from "@/lib/bonds/expectedInflationSpread";
 import { indexFundOwnershipFraction } from "@/lib/corporations/indexOwnership";
 import {
   computeCorporateCreditAtTurn,
@@ -104,24 +107,26 @@ export async function GET(request: Request, { params }: RouteParams) {
     // Load bonds + sectors + per-turn reference data in parallel.
     // centralBanks come from the shared per-turn cache so a burst of corp-
     // detail requests in the same turn shares a single DB round-trip.
-    const [bonds, sectors, refData, fxByCurrency, marketMode, rawCorpLoans] = await Promise.all([
-      bondsCollection(db)
-        .find({ corporationId: corporation._id })
-        .sort({ createdAt: -1 })
-        .toArray(),
-      corporateSectorsCollection(db).find({ corporationId: corporation._id }).toArray(),
-      getTurnReferenceData(db, currentTurn),
-      loadValuationFxRates(db),
-      getMarketSystemModeForDb(db),
-      bankLoansCollection(db)
-        .find({
-          borrowerType: "corporation",
-          borrowerId: corporation._id,
-          status: { $in: ["pending", "current", "arrears", "defaulted"] },
-        })
-        .sort({ originatedTurn: -1 })
-        .toArray(),
-    ]);
+    const [bonds, sectors, refData, fxByCurrency, marketMode, rawCorpLoans, expectedInflation] =
+      await Promise.all([
+        bondsCollection(db)
+          .find({ corporationId: corporation._id })
+          .sort({ createdAt: -1 })
+          .toArray(),
+        corporateSectorsCollection(db).find({ corporationId: corporation._id }).toArray(),
+        getTurnReferenceData(db, currentTurn),
+        loadValuationFxRates(db),
+        getMarketSystemModeForDb(db),
+        bankLoansCollection(db)
+          .find({
+            borrowerType: "corporation",
+            borrowerId: corporation._id,
+            status: { $in: ["pending", "current", "arrears", "defaulted"] },
+          })
+          .sort({ originatedTurn: -1 })
+          .toArray(),
+        loadCountryExpectedInflationForBonds(db, corporation.countryId),
+      ]);
     const { centralBanks } = refData;
     // This GET is the PREVIEW for the POST below (it quotes the coupon the CEO
     // is about to lock in for the bond's whole life). Both halves read the mode
@@ -225,11 +230,17 @@ export async function GET(request: Request, { params }: RouteParams) {
     const centralBank = centralBanks.find((bank) => bank.countryId === countryId);
     const primeRate =
       centralBank?.primeRate ?? getCountryConfig(countryId)?.centralBank?.defaultPrimeRate ?? 0.05;
-    const effectiveCouponRate = getBondCouponRate(primeRate, creditRating.rating, 96);
+    const deflationSpreadPct = deflationCreditSpreadPct(expectedInflation);
+    const effectiveCouponRate = getBondCouponRate(
+      primeRate,
+      creditRating.rating,
+      96,
+      expectedInflation
+    );
     const couponRatesByDuration = {
       96: effectiveCouponRate,
-      240: getBondCouponRate(primeRate, creditRating.rating, 240),
-      336: getBondCouponRate(primeRate, creditRating.rating, 336),
+      240: getBondCouponRate(primeRate, creditRating.rating, 240, expectedInflation),
+      336: getBondCouponRate(primeRate, creditRating.rating, 336, expectedInflation),
     };
 
     // Check if user is CEO or directing parent CEO (for debt/loan management UI)
@@ -539,6 +550,9 @@ export async function GET(request: Request, { params }: RouteParams) {
         effectiveCouponRate,
         couponRatesByDuration,
         primeRate,
+        ...(expectedInflation !== undefined
+          ? { expectedInflation, deflationCreditSpreadPct: deflationSpreadPct }
+          : {}),
       },
       creditDiagnostics: {
         totalEquity,
@@ -662,24 +676,32 @@ export async function POST(request: Request, { params }: RouteParams) {
     // this route passed LOCAL bond sums alongside ₳ liquidCapitalAnchor, producing
     // wildly inflated credit-score drift on new non-USD bond issuances and
     // setting the wrong coupon rate for the bond's entire lifetime.
-    const [existingBonds, sectors, refData, fxByCurrency, postMarketMode, postCorpLoans] =
-      await Promise.all([
-        bondsCollection(db).find({ corporationId: corporation._id, matured: false }).toArray(),
-        corporateSectorsCollection(db).find({ corporationId: corporation._id }).toArray(),
-        getTurnReferenceData(db, currentTurn),
-        loadValuationFxRates(db),
-        getMarketSystemModeForDb(db),
-        bankLoansCollection<Pick<BankLoan, "outstanding" | "currency" | "status">>(db)
-          .find(
-            {
-              borrowerType: "corporation",
-              borrowerId: corporation._id,
-              status: { $in: ["current", "arrears", "defaulted"] },
-            },
-            { projection: { outstanding: 1, currency: 1, status: 1 } }
-          )
-          .toArray(),
-      ]);
+    const [
+      existingBonds,
+      sectors,
+      refData,
+      fxByCurrency,
+      postMarketMode,
+      postCorpLoans,
+      postExpectedInflation,
+    ] = await Promise.all([
+      bondsCollection(db).find({ corporationId: corporation._id, matured: false }).toArray(),
+      corporateSectorsCollection(db).find({ corporationId: corporation._id }).toArray(),
+      getTurnReferenceData(db, currentTurn),
+      loadValuationFxRates(db),
+      getMarketSystemModeForDb(db),
+      bankLoansCollection<Pick<BankLoan, "outstanding" | "currency" | "status">>(db)
+        .find(
+          {
+            borrowerType: "corporation",
+            borrowerId: corporation._id,
+            status: { $in: ["current", "arrears", "defaulted"] },
+          },
+          { projection: { outstanding: 1, currency: 1, status: 1 } }
+        )
+        .toArray(),
+      loadCountryExpectedInflationForBonds(db, corporation.countryId),
+    ]);
     const { centralBanks } = refData;
     // Same mode + same basis the GET preview quoted — the equity headroom the
     // CEO was shown is the equity headroom enforced here.
@@ -865,7 +887,8 @@ export async function POST(request: Request, { params }: RouteParams) {
     const couponRate = getBondCouponRate(
       primeRate,
       creditResult.rating,
-      maturityTurns as BondMaturityTurns
+      maturityTurns as BondMaturityTurns,
+      postExpectedInflation
     );
 
     const now = new Date();

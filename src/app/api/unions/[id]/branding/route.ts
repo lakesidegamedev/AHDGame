@@ -1,3 +1,4 @@
+import { assertLocalUploadsAllowed } from "@/lib/config/localUploads";
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -100,6 +101,7 @@ export async function POST(request: Request, { params }: Params) {
     let localPath: string | undefined;
     if (remote) url = await uploadFile(`union-logos/${filename}`, buffer);
     else {
+      assertLocalUploadsAllowed();
       const fs = await import("fs/promises");
       const path = await import("path");
       const dir = path.join(process.cwd(), "uploads", "union-logos");

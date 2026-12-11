@@ -24,6 +24,7 @@ vi.mock("@/lib/auth/characterGate", async (importOriginal) => {
 });
 
 import { NextRequest } from "next/server";
+import { getCachedPublicViewingMode } from "@/lib/publicViewing";
 import { SignJWT, jwtVerify } from "jose";
 import { singleplayerSessionClaims } from "@/lib/singleplayer";
 import { proxy, config } from "./proxy";
@@ -133,6 +134,17 @@ describe("proxy() — behaviors preserved from the deleted root middleware.ts", 
       })
     );
     expect(res.headers.get("x-robots-tag")).toBeNull();
+  });
+
+  it("passes health probes without database-backed gates", async () => {
+    vi.mocked(getCachedPublicViewingMode).mockClear();
+    mockMaintenanceStatus.mockClear();
+    for (const path of ["/api/health", "/api/health/ready"]) {
+      const res = await proxy(makeRequest(`https://example.test${path}`));
+      expect(res.status).toBe(200);
+    }
+    expect(getCachedPublicViewingMode).not.toHaveBeenCalled();
+    expect(mockMaintenanceStatus).not.toHaveBeenCalled();
   });
 
   it("routes /api/* through the read-gate (no page redirect/rewrite)", async () => {

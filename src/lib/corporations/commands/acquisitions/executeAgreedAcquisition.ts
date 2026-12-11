@@ -9,7 +9,7 @@ import {
 import { anchorHoldingPosition, positionHoldingTerms } from "@/lib/corporations/rules/holdingTerms";
 import { recordCorporationExit } from "@/lib/corporations/exits/recordCorporationExit";
 import { ObjectId } from "mongodb";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import { type EquityMarketPool } from "@/lib/db/types/equityMarketPool";
 import { equityPoolCurrency } from "@/lib/equities/marketPool";
 import type { AcquisitionOffer, AcquisitionOutcome } from "@/lib/db/types/acquisitionOffer";
@@ -40,7 +40,10 @@ import {
   settleConstructionBorrowerTransfers,
 } from "@/lib/banking/constructionBorrowerTransfer";
 import { recordAudit } from "@/lib/audit/recordAudit";
-import { assertMergerClearance } from "@/lib/corporations/mergerReview/gate";
+import {
+  acquisitionsBarredByDivestiture,
+  assertMergerClearance,
+} from "@/lib/corporations/mergerReview/gate";
 import { attachMergerRemedy } from "@/lib/corporations/mergerReview/lifecycle";
 import type { AcquisitionSettlement } from "@/lib/db/types/acquisitionSettlement";
 import type { MergerReview } from "@/lib/db/types/mergerReview";
@@ -52,6 +55,8 @@ import {
 import { withCorpLock } from "@/lib/corporations/corpMoneyLock";
 import { buildAcquisitionPayoutPlan } from "./rules/acquisitionPayoutPlan";
 import { acquisitionOutcomeOf } from "./rules/subsidiaryOutcome";
+import { isSellerInitiatedOffer } from "./rules/subsidiarySale";
+import { checkSubsidiarySaleEligibility } from "./subsidiarySaleOffer";
 import {
   checkSubsidiaryAcquisition,
   equityAlreadyTransferred,
@@ -91,7 +96,13 @@ export interface ExecuteAgreedAcquisitionParams {
 }
 
 export type ExecuteAgreedAcquisitionResult =
-  | { ok: false; error: string; status: number; terminal?: boolean }
+  | {
+      ok: false;
+      error: string;
+      status: number;
+      terminal?: boolean;
+      referredDecideByTurn?: number;
+    }
   | {
       ok: true;
       sectorsMoved: number;
@@ -181,9 +192,25 @@ async function runAgreedAcquisition(
 
   const outcome = acquisitionOutcomeOf(offer);
   const subsidiary = outcome === "subsidiary";
+  const sellerInitiated = isSellerInitiatedOffer(offer);
   const priorSettlement = await loadAcquisitionSettlement(db, offer._id);
   if (!priorSettlement) {
-    for (const corporation of [acquirer, target]) {
+    let sellerCorp: Corporation | null = null;
+    if (sellerInitiated) {
+      sellerCorp = await corps.findOne({ _id: offer.sellerCorporationId });
+      if (!sellerCorp) {
+        return { ok: false, error: "Selling parent corporation no longer exists", status: 404 };
+      }
+      const saleCheck = await checkSubsidiarySaleEligibility(db, {
+        seller: sellerCorp,
+        target,
+        buyer: acquirer,
+      });
+      if (!saleCheck.ok) return { ok: false, error: saleCheck.error, status: saleCheck.status };
+      const barred = acquisitionsBarredByDivestiture(acquirer, currentTurn);
+      if (barred) return { ok: false, error: barred, status: 403 };
+    }
+    for (const corporation of sellerCorp ? [sellerCorp, acquirer, target] : [acquirer, target]) {
       const restriction = await controllerTransferBarrierError(
         db,
         corporation,
@@ -227,7 +254,12 @@ async function runAgreedAcquisition(
 
   if (subsidiary) {
     // The target survives, so its own bonds and minority holdings stay with it.
-    const eligibility = await checkSubsidiaryAcquisition(db, acquirer, target);
+    const eligibility = await checkSubsidiaryAcquisition(
+      db,
+      acquirer,
+      target,
+      sellerInitiated ? { allowSellingParentId: offer.sellerCorporationId } : undefined
+    );
     if (!eligibility.ok) return { ok: false, error: eligibility.error, status: eligibility.status };
   } else {
     // v1 scope guards — defer bond assumption. Cross-holding equity now
@@ -324,7 +356,16 @@ async function runAgreedAcquisition(
     "agreedAcquisition",
     currentTurn
   );
-  if (!clearance.ok) return { ok: false, error: clearance.error, status: clearance.status };
+  if (!clearance.ok) {
+    return {
+      ok: false,
+      error: clearance.error,
+      status: clearance.status,
+      ...(clearance.review.status === "pending"
+        ? { referredDecideByTurn: clearance.review.decideByTurn }
+        : {}),
+    };
+  }
 
   // Subsidiary Limits and Foreign Investment Acts of the target's country.
   const lawRejection =
@@ -381,7 +422,7 @@ async function runAgreedAcquisition(
   // them. Refuse an unaffordable offer first so a doomed attempt cancels
   // nothing. A retry has a pinned plan and must not re-read the cap table.
   let planTarget: Corporation = target;
-  if (subsidiary && !priorSettlement) {
+  if ((subsidiary || sellerInitiated) && !priorSettlement) {
     const affordable = Math.round(
       anchorToCorpLiquidCapital(offer.priceAnchor, acquirer, acquirerFxRate)
     );

@@ -1,6 +1,6 @@
 // src/lib/constants/cabinetMetrics.ts
 
-import type { MetricCategoryId } from "@/lib/db/types";
+import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
 import { getCabinetMechanics } from "./cabinetMechanics";
 import { COUNTRY_CONFIGS } from "./countries";
 import { getMetricDefinition } from "./metricDefinitions";

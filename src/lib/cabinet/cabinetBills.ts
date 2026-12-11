@@ -28,7 +28,8 @@ import {
   humanizeLegislationTypeId,
 } from "@/lib/legislationTypeAliases";
 import { billRequiresExecutiveAction } from "@/lib/internationalOrganizations/withdrawalBills";
-import type { Bill, BillStatus, Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Bill, BillStatus } from "@/lib/db/types/legislation";
 import { isPolicyProvision } from "@/lib/db/types/legislation";
 import {
   BILL_PROPOSE_ACTION_COST,
@@ -64,6 +65,15 @@ import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
 
 const CABINET_VOTE_DURATION_MS = 24 * 3_600_000; // 24 hours
 type BillListProvisionDisplay = NonNullable<BillDisplay["provisions"]>[number];
+
+function cabinetInfluenceShortfall(required: number, available: number): string {
+  const shortfall = required - available;
+  const missing =
+    shortfall < 0.01
+      ? "less than 0.01"
+      : shortfall.toLocaleString("en-US", { maximumFractionDigits: 2 });
+  return `This bill costs ${required} national political influence. You need ${missing} more.`;
+}
 
 export const proposeCabinetBillSchema = z.object({
   title: moderatedBillTitle(z.string().min(1).max(200)),
@@ -713,10 +723,7 @@ async function proposeCabinetBillInTransaction({
         );
       }
       if (npiCost > 0 && liveNational < npiCost) {
-        return errorResponse(
-          400,
-          `This bill costs ${npiCost} national political influence (you have ${liveNational.toFixed(0)}).`
-        );
+        return errorResponse(400, cabinetInfluenceShortfall(npiCost, liveNational));
       }
       const spendResult = await charactersCollection(db).updateOne(
         {
@@ -867,10 +874,7 @@ async function proposeCabinetBillInTransaction({
       );
     }
     if (npiCost > 0 && liveNational < npiCost) {
-      return errorResponse(
-        400,
-        `This bill costs ${npiCost} national political influence (you have ${liveNational.toFixed(0)}).`
-      );
+      return errorResponse(400, cabinetInfluenceShortfall(npiCost, liveNational));
     }
     const spendResult = await charactersCollection(db).updateOne(
       {

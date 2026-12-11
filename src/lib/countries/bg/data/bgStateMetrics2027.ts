@@ -1,4 +1,4 @@
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import { withUniformMetricSet } from "@/lib/seeds/shared/uniformStateMetrics";
 import { bgRegions2027 } from "./bgRegions2027";
 

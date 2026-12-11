@@ -959,6 +959,39 @@ describe("issueScheduledSovereignBondSeries", () => {
     expect(db.collectionMocks["federalBudget"]!.find).not.toHaveBeenCalled();
   });
 
+  it("skips scheduled issuance while the sovereign is locked out and resumes on expiry", async () => {
+    const now = new Date();
+    const locked = setupScheduledMocks({
+      budget: makeBudget({ marketAccessLockedUntilTurn: TURN + 1 }),
+    });
+    const open = setupScheduledMocks({ budget: makeBudget({ marketAccessLockedUntilTurn: TURN }) });
+
+    expect(await issueScheduledSovereignBondSeries(locked.db as unknown as Db, TURN, now)).toBe(0);
+    expect(locked.db.collectionMocks.bonds.insertOne).not.toHaveBeenCalled();
+    expect(await issueScheduledSovereignBondSeries(open.db as unknown as Db, TURN, now)).toBe(3);
+  });
+
+  it("prices fresh issues off the current default ceiling before the cache is corrected", async () => {
+    const normal = setupScheduledMocks({
+      budget: makeBudget({ debtToGdpRatio: 0, creditRating: "AAA" }),
+    });
+    const postDefault = setupScheduledMocks({
+      budget: makeBudget({
+        debtToGdpRatio: 0,
+        creditRating: "AAA",
+        sovereignCrisisState: "normal",
+        crisisChoice: "repudiate",
+        lastDefaultTurn: TURN - 166,
+      }),
+    });
+    await issueScheduledSovereignBondSeries(normal.db as unknown as Db, TURN, new Date());
+    await issueScheduledSovereignBondSeries(postDefault.db as unknown as Db, TURN, new Date());
+
+    const firstCoupon = (db: typeof normal.db) =>
+      (db.collectionMocks.bonds.insertOne.mock.calls[0]?.[0] as Bond).couponRate;
+    expect(firstCoupon(postDefault.db)).toBeGreaterThan(firstCoupon(normal.db));
+  });
+
   it("issues staggered tranches matching the default distribution", async () => {
     const { db, budget } = setupScheduledMocks({});
     // Deficit = $900B annual = $225B quarterly. No rollover.

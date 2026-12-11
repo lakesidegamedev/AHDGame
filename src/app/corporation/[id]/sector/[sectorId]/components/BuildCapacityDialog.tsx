@@ -36,9 +36,14 @@ import {
   facilityVocabulary,
 } from "@/lib/constants/facilityVocabulary";
 import { plantSizeForSector, plantsFromUnitsForSector } from "@/lib/constants/facilityQuantum";
+import { MAX_BUILD_UNITS_PER_ORDER } from "@/lib/constants/capacityEconomy";
 import type { StateLabourPoolView } from "@/lib/labour/rules/stateLabourPool";
 import { poolOversubscribed } from "./StateLabourPool";
 import { freightLoadStatus } from "@/lib/logistics/freightVisibility";
+import {
+  isSourcingFreightState,
+  type SectorFreightState,
+} from "@/lib/logistics/rules/stateFreightView";
 
 import StrategySiteBuildDialog, { type StrategySiteActions } from "./StrategySiteBuildDialog";
 
@@ -49,8 +54,8 @@ interface BuildCapacityDialogProps {
   /** The state's shared labour pool, for the unfilled-jobs warning. */
   stateLabourMarket?: StateLabourPoolView | null;
   stateName?: string;
-  /** The target state's freight load and capacity, for the out-of-state shipping warning. */
-  freightState?: { observedLoad: number; capacity: number; turn: number | null } | null;
+  /** The target state's freight conditions, for the out-of-state shipping warning on sourcing worlds. */
+  freightState?: SectorFreightState | null;
   /** Drives the facility noun throughout the dialog. */
   sectorType: OperatingSectorType;
   sectorLabel: string;
@@ -86,9 +91,9 @@ function stepMultiplier(e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boole
   return 1;
 }
 
-function clampCount(n: number): number {
+function clampCount(n: number, maxFacilities: number): number {
   if (!Number.isFinite(n) || n < 1) return 1;
-  return Math.min(MAX_FACILITIES, Math.floor(n));
+  return Math.min(maxFacilities, Math.floor(n));
 }
 
 /**
@@ -141,19 +146,6 @@ export default function BuildCapacityDialog({
   const [countDraft, setCountDraft] = useState<string | null>(null);
   const invalidCount = countDraft !== null && count === 0;
 
-  /** Set the count from a control (not from typing) and drop any in-flight draft. */
-  function commitCount(next: number) {
-    setCount(clampCount(next));
-    setCountDraft(null);
-  }
-
-  /** Move by `base`, multiplied by whichever modifier keys are held. */
-  function nudge(base: number, e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) {
-    const delta = base * stepMultiplier(e);
-    setCount((c) => clampCount(c + delta));
-    setCountDraft(null);
-  }
-
   const vocab = facilityVocabulary(sectorType);
   const site = facilitySingular(sectorType);
   const sites = facilityPlural(sectorType);
@@ -162,6 +154,24 @@ export default function BuildCapacityDialog({
     sectorType,
     strategyId,
   });
+  const maxFacilities = Math.max(
+    1,
+    Math.min(MAX_FACILITIES, Math.floor(MAX_BUILD_UNITS_PER_ORDER / unitsPerFacility))
+  );
+
+  /** Set the count from a control (not from typing) and drop any in-flight draft. */
+  function commitCount(next: number) {
+    setCount(clampCount(next, maxFacilities));
+    setCountDraft(null);
+  }
+
+  /** Move by `base`, multiplied by whichever modifier keys are held. */
+  function nudge(base: number, e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) {
+    const delta = base * stepMultiplier(e);
+    setCount((c) => clampCount(c + delta, maxFacilities));
+    setCountDraft(null);
+  }
+
   const q = plants.buildQuote;
   const money = (anchor: number) => formatAmount(anchor);
 
@@ -325,7 +335,7 @@ export default function BuildCapacityDialog({
     (afterBuild.cutPercent > 0 ||
       afterBuild.cashAfter < OPERATING_RESERVE_TURNS * (q.runningBillsAnchor ?? 0));
   const loanPending = financingChoice !== null && !financingChoice.request;
-  const freightStatus = freightState
+  const freightStatus = isSourcingFreightState(freightState)
     ? freightLoadStatus(freightState.observedLoad, freightState.capacity)
     : null;
   const freightShort = freightStatus !== null && freightStatus.status !== "normal";
@@ -398,7 +408,7 @@ export default function BuildCapacityDialog({
                   const entered = raw.trim();
                   const next = /^\d+$/.test(entered) ? Number(entered) : 0;
                   setCountDraft(raw);
-                  setCount(next > 0 && next <= MAX_FACILITIES ? next : 0);
+                  setCount(next > 0 && next <= maxFacilities ? next : 0);
                 }}
                 aria-invalid={invalidCount}
                 aria-describedby={invalidCount ? "build-count-error" : undefined}
@@ -439,7 +449,7 @@ export default function BuildCapacityDialog({
           </div>
           {invalidCount && (
             <p id="build-count-error" className="mt-2 text-body-sm text-error">
-              {t("invalidBuildCount", { max: MAX_FACILITIES })}
+              {t("invalidBuildCount", { max: maxFacilities })}
             </p>
           )}
           {sectorType !== "logistics" && (
@@ -454,7 +464,7 @@ export default function BuildCapacityDialog({
               {t("matchDemand", {
                 count: resourceSizingUnavailable
                   ? 0
-                  : Math.min(MAX_FACILITIES, sizing.demandFacilities),
+                  : Math.min(maxFacilities, sizing.demandFacilities),
               })}
             </button>
           )}
@@ -463,7 +473,7 @@ export default function BuildCapacityDialog({
               {matchDemandOff
                 ? sizingNote
                 : t("roomRecommended", {
-                    count: Math.min(MAX_FACILITIES, sizing.demandFacilities),
+                    count: Math.min(maxFacilities, sizing.demandFacilities),
                     facility: site,
                     facilities: sites,
                   })}

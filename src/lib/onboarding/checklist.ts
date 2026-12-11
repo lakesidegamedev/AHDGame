@@ -1,5 +1,5 @@
 import type { Db, ObjectId } from "mongodb";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import {
   countryElectionsUrl,
@@ -22,7 +22,7 @@ import type { Document } from "mongodb";
 import { billsCollection } from "@/lib/db/repositories/bills";
 import { unionsCollection } from "@/lib/db/repositories/unions";
 import { stateBillsCollection } from "@/lib/db/repositories/stateBills";
-import { actionLogsCollection } from "@/lib/db/repositories/actionLogs";
+import { countActionHistory } from "@/lib/db/repositories/actionHistory";
 import { indexFundPositionsCollection } from "@/lib/db/repositories/indexFundPositions";
 import { unionOrganizersCollection } from "@/lib/db/repositories/unionOrganizers";
 
@@ -357,9 +357,9 @@ export async function loadOnboardingSignals(
     indexFundPositionsCollection<Document>(db)
       .countDocuments({ holderKind: "character", characterId, units: { $gt: 0 } }, { limit: 1 })
       .then((n) => n > 0),
-    actionLogsCollection<Document>(db)
-      .countDocuments({ characterId, actionType: "campaign" }, { limit: 1 })
-      .then((n) => n > 0),
+    countActionHistory(db, { characterId, actionType: "campaign" }, { limit: 1 }).then(
+      (n) => n > 0
+    ),
     // Player-run seat only. `ceoType` defaults to "character" when absent
     // (see Corporation type); founding historically omitted the field, so
     // treat missing the same as "character". Exclude imperial / NPP seats.

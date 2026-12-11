@@ -141,6 +141,30 @@ describe("resolveProvisionFiscal — scope selection", () => {
     expect(out.fiscal?.currentRate).toBe(22);
   });
 
+  it.each([
+    ["incomeTaxLow", 20, 80],
+    ["incomeTaxMiddle", 25, 140],
+  ])(
+    "prices %s against its share of taxable income",
+    async (taxType, currentRate, revenueDelta) => {
+      db.collection("federalBudget").findOne.mockResolvedValue({
+        taxRates: { incomeTax: 20, incomeTaxMiddle: 25 },
+        taxBases: { taxableIncome: 1_000 },
+        incomeTaxShares: { low: 0.2, middle: 0.4, high: 0.4 },
+      });
+      const { resolveProvisionFiscal } = await import("./fiscal");
+      const out = await resolveProvisionFiscal(
+        db as unknown as Db,
+        { scope: "national", countryId: "US" },
+        { ...NATIONAL_SLIDER_LT, taxSlider: { ...NATIONAL_SLIDER_LT.taxSlider, taxType } } as never,
+        { proposedRate: 60 },
+        undefined,
+        undefined
+      );
+      expect(out.fiscal).toMatchObject({ currentRate, proposedRate: 60, revenueDelta });
+    }
+  );
+
   it("falls back to the slider baseline when no budget row exists", async () => {
     db.collection("stateBudgets").findOne.mockResolvedValue(null);
     const { resolveProvisionFiscal } = await import("./fiscal");

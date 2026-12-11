@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 
 const user = { username: "cached-user" } as User;
 

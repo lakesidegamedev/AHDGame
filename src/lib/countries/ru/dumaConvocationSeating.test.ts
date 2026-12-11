@@ -11,7 +11,9 @@ import { materializeRussianDumaRepeatNpcAdmission } from "./dumaRepeatNpcAdmissi
 import { materializeRussianDumaRepeatResult } from "./dumaRepeatResult";
 import { validateRussianDumaPlayerFiling } from "./dumaPlayerFiling";
 import { loadCurrentRussianDumaClock } from "./dumaConvocationAuthority";
-import type { Character, CountryGameState, Election, ElectionCandidate } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { CountryGameState } from "@/lib/db/types/gameState";
 import { getCountryConfigForRuntime } from "@/lib/constants/countries";
 async function fixture() {
   const f = russianAssemblySeatingRuntimeScenario();

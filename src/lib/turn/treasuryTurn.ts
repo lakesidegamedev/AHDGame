@@ -1,5 +1,6 @@
+import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { isDeepStrictEqual } from "node:util";
-import type { Db, Filter, UpdateFilter, UpdateOneModel } from "mongodb";
+import { ObjectId, type Db, type Filter, type UpdateFilter, type UpdateOneModel } from "mongodb";
 import { aggregateIncomeTaxRate } from "@/lib/budget/rules/incomeTaxTiers";
 import {
   treasuryAccrualWithBankCouponReserve,
@@ -13,7 +14,10 @@ import {
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 import { advanceTaxRatePhaseIn } from "@/lib/budget/taxRatePhaseIn";
 import { getDb } from "@/lib/mongodb";
-import { loadCouponCashWitnessContext } from "@/lib/banking/fundedCouponPayeeWitness";
+import {
+  loadCouponCashWitnessContext,
+  loadCouponNppCurrencies,
+} from "@/lib/banking/fundedCouponPayeeWitness";
 import type { FederalBudget, TreasuryAccrualReceipt } from "@/lib/db/types/budget";
 
 import type { CountryId } from "@/lib/constants/countries";
@@ -215,7 +219,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
   const couponReads = configRead.then(async (config) => {
     if (config?.treasuryCashLedgerEnabled !== true) return undefined;
     const [witness, receipts, rates] = await Promise.all([
-      loadCouponCashWitnessContext(db, new Map()),
+      loadCouponCashWitnessContext(db, new Map(), []),
       loadSovereignCouponReceipts(db, _turn),
       ratesRead,
     ]);
@@ -290,7 +294,6 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
   });
   const groupedCouponAccrual = config?.sovereignCouponGroupedAccrualEnabled === true;
 
-  const couponCashWitness = couponInputs?.witness;
   const priorPayouts = couponInputs?.priorPayouts;
   const unfinishedBatchClaimIds = couponInputs?.unfinishedBatchClaimIds ?? [];
   const bondsByCountry = new Map<string, typeof sovereignBonds>();
@@ -342,6 +345,20 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     }
   }
   steps.mark("load");
+  const taxBudgets = allBudgets.filter((b) => liveCountries.has(String(b.countryId ?? b._id)));
+  const worldEpoch = gameStateDoc?.worldEpochId ?? undefined;
+  const taxKey = (b: FederalBudget) =>
+    `fiscal-scale-tax:${worldEpoch}:${_turn}:${String(b.countryId ?? b._id)}`;
+  const priorTaxKeysRead =
+    fiscalScaleStage >= FISCAL_SCALE_STAGE.TAX_AND_SPEND &&
+    treasuryCashLedgerEnabled &&
+    worldEpoch &&
+    taxBudgets.length
+      ? bankMoneyMovesCollection<{ _id: string }>(db)
+          .find({ _id: { $in: taxBudgets.map(taxKey) } }, { projection: { _id: 1 } })
+          .toArray()
+      : Promise.resolve([]);
+  void priorTaxKeysRead.catch(() => undefined);
   // Stage 1 of the fiscal scale: measure and store each live country's scale
   // before any money moves. Measuring moves no money.
   const fiscalScaleByBudget = new Map<string, number>();
@@ -349,7 +366,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     const measured = await measureFiscalScales(db, {
       turn: _turn,
       stage: fiscalScaleStage,
-      budgets: allBudgets.filter((b) => liveCountries.has(String(b.countryId ?? b._id))),
+      budgets: taxBudgets,
       rateByCurrency,
       worldEpoch: gameStateDoc?.worldEpochId ?? undefined,
       useDemandScaleRampFloor: demandScaleRampOn,
@@ -360,24 +377,36 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
   // Stage 2: real taxes from household wallets into Treasury cash, before the
   // coupon pass reads the cash it can settle from.
   if (fiscalScaleStage >= FISCAL_SCALE_STAGE.TAX_AND_SPEND && treasuryCashLedgerEnabled) {
-    await collectFiscalTaxes(db, {
+    const priorTaxKeys = await priorTaxKeysRead;
+    const collected = await collectFiscalTaxes(db, {
       turn: _turn,
-      worldEpoch: gameStateDoc?.worldEpochId ?? undefined,
-      budgets: allBudgets.filter((b) => liveCountries.has(String(b.countryId ?? b._id))),
+      worldEpoch,
+      budgets: taxBudgets,
       scaleByBudget: fiscalScaleByBudget,
       rateByCurrency,
     });
-    // A replayed tax receipt is already included in the stored cash balance.
-    const cashRows = await federalBudgetCollection(db)
-      .find(
-        { _id: { $in: allBudgets.map((b) => b._id) } },
-        { projection: { treasuryCashLocal: 1 } }
-      )
-      .toArray();
-    const cashByBudget = new Map(cashRows.map((row) => [String(row._id), row.treasuryCashLocal]));
-    for (const b of allBudgets) {
-      const cash = cashByBudget.get(String(b._id));
-      if (typeof cash === "number" && Number.isFinite(cash)) b.treasuryCashLocal = cash;
+    const replayed = new Set(priorTaxKeys.map(({ _id }) => _id));
+    const refresh = taxBudgets.filter((b) => replayed.has(taxKey(b)));
+    const refreshedCash = refresh.length
+      ? await federalBudgetCollection(db)
+          .find(
+            { _id: { $in: refresh.map(({ _id }) => _id) } },
+            { projection: { treasuryCashLocal: 1 } }
+          )
+          .toArray()
+      : [];
+    const cashByBudget = new Map(
+      refreshedCash.map((row) => [String(row._id), row.treasuryCashLocal])
+    );
+    for (const budget of taxBudgets) {
+      const id = String(budget._id);
+      const delta = collected.get(id);
+      const cash = replayed.has(taxKey(budget))
+        ? cashByBudget.get(id)
+        : delta === undefined
+          ? undefined
+          : (budget.treasuryCashLocal ?? 0) + delta;
+      if (typeof cash === "number" && Number.isFinite(cash)) budget.treasuryCashLocal = cash;
     }
     steps.mark("fiscalTaxes");
   }
@@ -551,6 +580,23 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     }
     return keys;
   };
+  const couponNppCurrenciesPromise = couponInputs?.witness
+    ? loadCouponNppCurrencies(
+        db,
+        [
+          ...new Set(
+            budgets.flatMap((budget) =>
+              budgetLockKeys(budget, couponPass?.get(String(budget._id)))
+                .filter((key) => key.startsWith("npps:"))
+                .map((key) => key.slice("npps:".length))
+            )
+          ),
+        ]
+          .filter((id) => ObjectId.isValid(id))
+          .map((id) => new ObjectId(id))
+      )
+    : undefined;
+  void couponNppCurrenciesPromise?.catch(() => undefined);
   const pruneCouponBudgets: string[] = [];
   const couponBatchClose: CouponBatchCloseOp[] = [];
   const accrualPublications: TreasuryAccrualPublication[] = [];
@@ -834,6 +880,13 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     );
   });
 
+  const couponCashWitness =
+    couponInputs?.witness && couponNppCurrenciesPromise
+      ? {
+          ...couponInputs.witness,
+          nppCurrencies: await couponNppCurrenciesPromise,
+        }
+      : undefined;
   const waveSettled = new Set<string>();
   if (couponCashWitness && couponPass && typeof db.client?.startSession === "function") {
     const budgetCash = bankClaimBudgets.length
@@ -876,17 +929,38 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
       }
       return [planned];
     });
-    const waveSize = 24;
-    // Serialize chunks because the same fund and pool can be present in several chunks.
-    for (let i = 0; i < waveBudgets.length; i += waveSize) {
-      const wave = waveBudgets.slice(i, i + waveSize);
-      if (await settleSovereignCouponWave(db, _turn, wave, couponCashWitness)) {
-        for (const { budgetId } of wave) {
-          waveSettled.add(budgetId);
-          pruneCouponBudgets.push(budgetId);
+    const waves = Array.from({ length: Math.ceil(waveBudgets.length / 48) }, (_, index) =>
+      waveBudgets.slice(index * 48, (index + 1) * 48)
+    );
+    await runInLanes(waves, TREASURY_LANES, async (wave) => {
+      const keys = wave.flatMap(({ claims }) => claims.flatMap(sovereignCouponHolderKeys));
+      await lock.run(keys, async () => {
+        if (await settleSovereignCouponWave(db, _turn, wave, couponCashWitness)) {
+          for (const { budgetId } of wave) {
+            waveSettled.add(budgetId);
+            pruneCouponBudgets.push(budgetId);
+          }
+          return;
         }
-      }
-    }
+        const byCurrency = new Map<string, typeof wave>();
+        for (const budget of wave) {
+          const currency = budget.claims[0]!.currencyCode;
+          const group = byCurrency.get(currency) ?? [];
+          group.push(budget);
+          byCurrency.set(currency, group);
+        }
+        if (byCurrency.size > 1) {
+          for (const group of byCurrency.values()) {
+            if (await settleSovereignCouponWave(db, _turn, group, couponCashWitness)) {
+              for (const { budgetId } of group) {
+                waveSettled.add(budgetId);
+                pruneCouponBudgets.push(budgetId);
+              }
+            }
+          }
+        }
+      });
+    });
   }
 
   await runInLanes(orderedBudgets, TREASURY_LANES, async (initial) => {

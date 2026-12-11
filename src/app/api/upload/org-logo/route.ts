@@ -4,6 +4,7 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { optimizeImage, IMAGE_PRESETS } from "@/lib/imageOptimize";
 import { isR2Enabled, uploadFile } from "@/lib/r2";
+import { assertLocalUploadsAllowed } from "@/lib/config/localUploads";
 import { parseFormData } from "@/lib/api/validate";
 
 // Raster only — SVGs are stored as-is by optimizeImage and served same-origin,
@@ -67,6 +68,7 @@ export async function POST(request: Request) {
     if (isR2Enabled()) {
       url = await uploadFile(filename, optimized);
     } else {
+      assertLocalUploadsAllowed();
       const fs = await import("fs/promises");
       const path = await import("path");
       const uploadsDir = path.join(process.cwd(), "uploads", "org-logos");

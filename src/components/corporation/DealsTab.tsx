@@ -2,6 +2,7 @@
 
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useTranslations } from "next-intl";
 import MergerReviewPanel from "@/components/corporation/MergerReviewPanel";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import {
@@ -21,11 +22,14 @@ interface DealSummary {
   acquirerName: string;
   targetCorporationId: string;
   targetName: string;
+  sellerCorporationId?: string;
+  sellerName?: string;
+  initiatedBy?: "acquirer" | "seller";
   priceAnchor: number;
   targetValuationAnchor: number;
   status: string;
   expiresAtTurn: number;
-  /** Absent only on a payload from before subsidiary mode shipped (merge). */
+  /** Absent on legacy merge offers and on pending seller-initiated subsidiary sales. */
   outcome?: "merge" | "subsidiary";
 }
 
@@ -43,9 +47,6 @@ interface CorpSearchResult {
   countryId: string | null;
   nppRun?: boolean;
 }
-
-const outcomeLabel = (outcome: DealSummary["outcome"]) =>
-  outcome === "subsidiary" ? "Keep as subsidiary" : "Merge";
 
 /** Offer over the server's estimated value, as a signed percent; null without a valuation. */
 function premiumText(o: DealSummary): string | null {
@@ -68,15 +69,23 @@ export default function DealsTab({
   liquidCurrencyCode?: string | null;
   countryId?: string | null;
 }) {
+  const t = useTranslations("corporations.deals");
   // Offer prices are stored as anchor values; show them in the viewer's
   // display currency, and take the typed offer in this corporation's currency.
   const { formatAmount } = useCurrency();
   const fmt = (anchor: number) => formatAmount(anchor);
+  const outcomeLabel = (o: DealSummary) =>
+    o.initiatedBy === "seller" && !o.outcome
+      ? t("outcomeBuyerChooses")
+      : o.outcome === "subsidiary"
+        ? t("outcomeSubsidiary")
+        : t("outcomeMerge");
   const money = useCorpMoney(liquidCurrencyCode, countryId);
   const [data, setData] = useState<DealsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [saleOutcomes, setSaleOutcomes] = useState<Record<string, "subsidiary" | "merge">>({});
 
   // Propose form — smart name lookup for the target instead of a raw id.
   const [targetQuery, setTargetQuery] = useState("");
@@ -139,14 +148,14 @@ export default function DealsTab({
     return () => clearTimeout(handle);
   }, [targetQuery, selectedTarget, corpId]);
 
-  async function act(action: string, offerId: string) {
+  async function act(action: string, offerId: string, outcome?: "subsidiary" | "merge") {
     setBusyId(offerId);
     setErr("");
     try {
       const res = await fetch(`/api/corporations/${corpId}/deals`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, offerId }),
+        body: JSON.stringify({ action, offerId, ...(outcome ? { outcome } : {}) }),
       });
       const d = await res.json();
       if (!res.ok) setErr(apiErrorText(d, "Action failed"));
@@ -208,12 +217,107 @@ export default function DealsTab({
   if (loading) return <p className="text-body-sm text-muted">Loading deals.</p>;
   if (!data?.enabled) return null;
 
+  const incomingAcquisitions = data.incoming.filter((o) => o.initiatedBy !== "seller");
+  const incomingSubsidiarySales = data.incoming.filter((o) => o.initiatedBy === "seller");
+
   return (
     <div className="space-y-6">
       <InlineStatus message={err} tone="error" />
 
+      {incomingSubsidiarySales.length > 0 && (
+        <DenseSection title={t("subsidiarySalesReceived")}>
+          <TableScroll>
+            <table className="w-full border-collapse">
+              <thead>
+                <tr>
+                  <Th>{t("seller")}</Th>
+                  <Th>{t("subsidiary")}</Th>
+                  <Th>{t("howToAcquire")}</Th>
+                  <Th align="right">{t("askingPrice")}</Th>
+                  <Th align="right" title={t("estValueTitle")}>
+                    {t("estValue")}
+                  </Th>
+                  <Th align="right">
+                    <span className="sr-only">{t("actions")}</span>
+                  </Th>
+                </tr>
+              </thead>
+              <tbody>
+                {incomingSubsidiarySales.map((o) => {
+                  const chosenOutcome = saleOutcomes[o.offerId] ?? "subsidiary";
+                  return (
+                    <tr key={o.offerId}>
+                      <Td className="text-foreground">
+                        {o.sellerName ?? t("parentCorporationFallback")}
+                      </Td>
+                      <Td className="text-foreground">{o.targetName}</Td>
+                      <Td numeric={false}>
+                        <select
+                          aria-label={t("acquireAsAria", { target: o.targetName })}
+                          value={chosenOutcome}
+                          disabled={busyId === o.offerId}
+                          onChange={(e) =>
+                            setSaleOutcomes((prev) => ({
+                              ...prev,
+                              [o.offerId]: e.target.value === "merge" ? "merge" : "subsidiary",
+                            }))
+                          }
+                          className="h-7 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-body-sm text-foreground"
+                        >
+                          <option value="subsidiary">{t("outcomeSubsidiary")}</option>
+                          <option value="merge">{t("outcomeMerge")}</option>
+                        </select>
+                      </Td>
+                      <Td align="right">{fmt(o.priceAnchor)}</Td>
+                      <Td align="right" className="text-muted">
+                        {fmt(o.targetValuationAnchor)}
+                      </Td>
+                      <Td align="right" numeric={false}>
+                        <span className="inline-flex gap-1.5">
+                          <SmallButton
+                            tone="primary"
+                            onClick={() => {
+                              const seller = o.sellerName ?? t("parentCorporationFallback");
+                              if (
+                                confirm(
+                                  chosenOutcome === "subsidiary"
+                                    ? t("confirmBuySubsidiary", {
+                                        target: o.targetName,
+                                        seller,
+                                        price: fmt(o.priceAnchor),
+                                      })
+                                    : t("confirmBuyMerge", {
+                                        target: o.targetName,
+                                        seller,
+                                        price: fmt(o.priceAnchor),
+                                      })
+                                )
+                              )
+                                void act("accept", o.offerId, chosenOutcome);
+                            }}
+                            disabled={busyId === o.offerId}
+                          >
+                            {busyId === o.offerId ? t("working") : t("accept")}
+                          </SmallButton>
+                          <SmallButton
+                            onClick={() => void act("reject", o.offerId)}
+                            disabled={busyId === o.offerId}
+                          >
+                            {t("reject")}
+                          </SmallButton>
+                        </span>
+                      </Td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </TableScroll>
+        </DenseSection>
+      )}
+
       <DenseSection title="Offers to acquire this corporation">
-        {!data || data.incoming.length === 0 ? (
+        {incomingAcquisitions.length === 0 ? (
           <p className="py-2 text-body-sm text-muted">No incoming offers.</p>
         ) : (
           <TableScroll>
@@ -232,10 +336,10 @@ export default function DealsTab({
                 </tr>
               </thead>
               <tbody>
-                {data.incoming.map((o) => (
+                {incomingAcquisitions.map((o) => (
                   <tr key={o.offerId}>
                     <Td className="text-foreground">{o.acquirerName}</Td>
-                    <Td className="text-muted">{outcomeLabel(o.outcome)}</Td>
+                    <Td className="text-muted">{outcomeLabel(o)}</Td>
                     <Td align="right">{fmt(o.priceAnchor)}</Td>
                     <Td align="right" className="text-muted">
                       {fmt(o.targetValuationAnchor)}
@@ -302,8 +406,15 @@ export default function DealsTab({
               <tbody>
                 {data.outgoing.map((o) => (
                   <tr key={o.offerId}>
-                    <Td className="text-foreground">{o.targetName}</Td>
-                    <Td className="text-muted">{outcomeLabel(o.outcome)}</Td>
+                    <Td className="text-foreground">
+                      {o.initiatedBy === "seller"
+                        ? t("outgoingSellTarget", {
+                            target: o.targetName,
+                            buyer: o.acquirerName,
+                          })
+                        : o.targetName}
+                    </Td>
+                    <Td className="text-muted">{outcomeLabel(o)}</Td>
                     <Td align="right">{fmt(o.priceAnchor)}</Td>
                     <Td align="right" className="text-muted">
                       {premiumText(o) ?? ""}

@@ -1,5 +1,5 @@
 import type { UpdateFilter } from "mongodb";
-import type { GameConfig } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import { gameConfig } from "@/lib/seeds/reference/gameConfig";
 import { playerInvestmentBankingSeedFlags } from "@/lib/banking/rules/charterAccess";
 import { splitFreshWorldGameConfigFlags } from "@/lib/seeds/reference/featureFlagDefaults";
@@ -50,6 +50,7 @@ export const STALE_PER_WORLD_GAME_CONFIG_UNSET: Readonly<Record<string, "">> = O
   placementRevenuePhaseStartTurn: "",
   // Operator-scheduled country recessions belong to the old world.
   countryRecessions: "",
+  historicalDefaultCatchup: "",
   // State GDP anchor phase-in start (operator-set turn on the old world).
   stateGdpAnchorPhaseStartTurn: "",
   // Input-demand-follows-real-output phase-in start (operator-set turn on the old world).

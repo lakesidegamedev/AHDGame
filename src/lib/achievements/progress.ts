@@ -1,8 +1,9 @@
 import type { Db } from "mongodb";
-import type { Achievement, Character } from "@/lib/db/types";
+import type { Achievement } from "@/lib/db/types/achievement";
+import type { Character } from "@/lib/db/types/character";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import type { Document } from "mongodb";
-import { actionLogsCollection } from "@/lib/db/repositories/actionLogs";
+import { readActionHistory } from "@/lib/db/repositories/actionHistory";
 import { newsPostsCollection } from "@/lib/db/repositories/newsPosts";
 import { userSubscriptionsCollection } from "@/lib/db/repositories/userSubscriptions";
 
@@ -40,13 +41,11 @@ export async function getAchievementProgressMap(
 
   let actionCounts: Promise<Map<unknown, number>> | undefined;
   const actionCountsByType = () => {
-    actionCounts ??= actionLogsCollection<Document>(db)
-      .aggregate<{ _id: unknown; n: number }>([
-        { $match: { characterId: character._id } },
-        { $group: { _id: "$actionType", n: { $sum: 1 } } },
-      ])
-      .toArray()
-      .then((rows) => new Map(rows.map((row) => [row._id, row.n])));
+    actionCounts ??= readActionHistory<{ _id: unknown; n: number }>(
+      db,
+      { characterId: character._id },
+      [{ $group: { _id: "$actionType", n: { $sum: 1 } } }]
+    ).then((rows) => new Map(rows.map((row) => [row._id, row.n])));
     return actionCounts;
   };
 

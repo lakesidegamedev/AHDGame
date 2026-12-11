@@ -33,7 +33,7 @@ import { calculateEnactedLawAnnualCost } from "./costs";
 import { COST_INCOME_ANCHORS } from "@/lib/politicalLegislation/costAnchors";
 import { countryFiscalBase, regionFiscalBase } from "@/lib/politicalLegislation/fiscalBase";
 import { getEraContext, type EraContext } from "@/lib/era/context";
-import { isPlannedEconomy } from "@/lib/constants/commandEconomy";
+import { isPlannedEconomy } from "@/lib/economy/rules/commandEconomy";
 import { isLegislationTypeActive } from "@/lib/era/legislationCatalog";
 import { getNationalDocId } from "@/lib/constants/nationalScope";
 import { keepLatestActiveLawPerType } from "./keepLatestActiveLawPerType";
@@ -51,6 +51,8 @@ import { regionalBudgetsCollection } from "@/lib/db/repositories/regionalBudgets
 import { annualFormulaGrantPool } from "./rules/formulaGrants";
 import { formulaGrants } from "@/lib/seeds/reference/formulaGrants";
 import { usesCaProvincialFinance } from "@/lib/countries/ca/rules/provincialServices";
+import { loadNationalAppropriationReduction } from "./nationalAppropriationForecast";
+import { applyNationalAppropriationReduction } from "./rules/annualAppropriations";
 
 // Re-exported so existing importers of `./spending` keep working.
 export { keepLatestActiveLawPerType } from "./keepLatestActiveLawPerType";
@@ -296,15 +298,14 @@ export async function calculateFederalSpending(
     (budget._id === COUNTRY_CONFIGS.UK.id
       ? COUNTRY_CONFIGS.UK.id
       : COUNTRY_CONFIGS.US.id)) as CountryId;
-  const { items, eraYear, commandEconomyEnabled, preset } = await calculateFederalLawAnnualCosts(
-    db,
-    budget,
-    hoistedEraContext
-  );
-  const sources =
-    hoistedSupplySources === undefined
-      ? await loadSupplySources(db, "national")
-      : hoistedSupplySources;
+  const [{ items, eraYear, commandEconomyEnabled, preset }, sources, appropriationReduction] =
+    await Promise.all([
+      calculateFederalLawAnnualCosts(db, budget, hoistedEraContext),
+      hoistedSupplySources === undefined
+        ? loadSupplySources(db, "national")
+        : Promise.resolve(hoistedSupplySources),
+      loadNationalAppropriationReduction(db, budgetCountryId, budget.fiscalYear),
+    ]);
   const currentPrograms = sources?.newPrograms.get(budgetCountryId) ?? [];
   const superseded = sources?.superseded.get(budgetCountryId);
   const fundedItems = superseded?.size
@@ -467,7 +468,7 @@ export async function calculateFederalSpending(
     // per-category scale, so they survive this rebuild from enacted laws. In
     // the 2027 world the pension and health lines first follow the age
     // structure (absent elsewhere, so a no-op).
-    byCategory: adjusted,
+    byCategory: applyNationalAppropriationReduction(adjusted, appropriationReduction),
     stateGrants,
     debtInterest,
     total: 0,

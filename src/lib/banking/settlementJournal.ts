@@ -236,7 +236,8 @@ export { SETTLED_KEYS_FIELD, SETTLED_KEYS_CAP };
 
 export async function settleTransition(
   db: Db,
-  transition: BankingTransition
+  transition: BankingTransition,
+  options?: { onCreditsAcknowledged?: () => void }
 ): Promise<SettlementResult> {
   const journal = bankMoneyMovesCollection<{ _id: string } & JournalExtension>(db);
   const result: SettlementResult = {
@@ -301,7 +302,7 @@ export async function settleTransition(
       if (!(error && typeof error === "object" && "code" in error && error.code === 11000))
         throw error;
       // A competing claimant owns the outcome; load its original plan again.
-      return settleTransition(db, transition);
+      return settleTransition(db, transition, options);
     }
     return { ...result, status: "rejected", error: bound.error };
   }
@@ -332,13 +333,17 @@ export async function settleTransition(
     event: transition.event,
   };
 
-  const move = await applyMoneyMove(db, {
-    key: transition.key,
-    kind: transition.kind,
-    turn: transition.turn,
-    legs: transition.legs.map(toMoneyLeg),
-    record: extension as Record<string, unknown>,
-  });
+  const move = await applyMoneyMove(
+    db,
+    {
+      key: transition.key,
+      kind: transition.kind,
+      turn: transition.turn,
+      legs: transition.legs.map(toMoneyLeg),
+      record: extension as Record<string, unknown>,
+    },
+    options
+  );
 
   if (move.status === "rejected") {
     return { ...result, status: "rejected", error: move.error };
@@ -561,16 +566,13 @@ async function finishProjections(
   // The first claimant can reserve every projection in one atomic write.
   // Batch target reads precede this CAS. A racing replay that claimed a projection
   // invalidates the batch and leaves the per-projection path to read fresh proof.
+  // Construction servicing also holds the bank lease and each affected loan lock.
   let ownsAllProjections = false;
   const ownedSingleReceipt =
     ownedRecords !== undefined &&
     records.length === 1 &&
     !isUpdateProjection(records[0].projection) &&
     RECEIPT_COLLECTIONS.has(records[0].projection.collection);
-  const batches =
-    ownedRecords && records.length > 1
-      ? await prepareProjectionBatches(db, transition.key, ownedRecords)
-      : undefined;
   const loanBatch =
     ownedRecords && records.length > 1
       ? await prepareLoanProjectionBatch(
@@ -578,6 +580,15 @@ async function finishProjections(
           transition.key,
           records.map((r) => r.projection),
           { _id: transition.key, status: "partial", projections: ownedRecords }
+        )
+      : undefined;
+  const batches =
+    ownedRecords && records.length > 1
+      ? await prepareProjectionBatches(
+          db,
+          transition.key,
+          ownedRecords,
+          transition.kind === "loan_service_construction_batch" ? loanBatch : undefined
         )
       : undefined;
   if (ownedRecords && records.length > 1) {

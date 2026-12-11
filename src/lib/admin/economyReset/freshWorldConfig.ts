@@ -241,12 +241,18 @@ export const CENTRAL_BANK_HISTORY_RESET: Readonly<Record<string, unknown>> = Obj
   rateHistory: [],
   interestRateHistory: [],
   inflationHistory: [],
+  expectedInflationHistory: [],
   gdpGrowthHistory: [],
   savingsFlowHistory: [],
   forexRevenue: 0,
   tradeGrowth: 0,
   // Savings accounts are wiped, so the bank owes households nothing on them.
   householdSavingsLiability: 0,
+  // Clear prior-economy ON RRP sterilization stock and lifetime facility interest tallies.
+  overnightRepoBalance: 0,
+  overnightRepoTargetDrain: 0,
+  overnightRepoInterestPaidLifetime: 0,
+  iorbInterestPaidLifetime: 0,
 });
 
 /**

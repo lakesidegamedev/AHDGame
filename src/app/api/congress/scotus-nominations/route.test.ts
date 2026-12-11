@@ -167,9 +167,10 @@ describe("GET /api/congress/scotus-nominations", () => {
     const res = await GET();
     expect(res.status).toBe(200);
     await expect(res.json()).resolves.toMatchObject({ isSenator: true });
-    expect(db.collectionMocks.characters!.findOne).toHaveBeenCalledWith({
-      userId: principalId,
-    });
+    expect(db.collectionMocks.characters!.findOne).toHaveBeenCalledWith(
+      { userId: principalId },
+      { projection: { _id: 1 } }
+    );
   });
 
   it("fails closed when current-account lookup is unavailable", async () => {

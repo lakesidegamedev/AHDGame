@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 /**
  * Baltic republics 1953: Estonian SSR, Latvian SSR, Lithuanian SSR.

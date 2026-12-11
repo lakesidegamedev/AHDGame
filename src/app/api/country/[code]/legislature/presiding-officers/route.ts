@@ -9,7 +9,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { handleRouteError } from "@/lib/api/errors";
 import { type CountryId } from "@/lib/constants/countries";
-import type { ElectedOfficial } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { resolveExecutiveHolder } from "@/lib/elections/resolveExecutiveHolder";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 

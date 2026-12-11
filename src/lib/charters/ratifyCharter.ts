@@ -1,7 +1,9 @@
 import { afterCommit, withSessionDb } from "@/lib/db/sessionDb";
 import type { Db, ObjectId } from "mongodb";
 import { ObjectId as ObjectIdCtor } from "mongodb";
-import type { PartyCharterPlatform, PoliticalParty, StatePartyOrg } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { PartyCharterPlatform } from "@/lib/db/types/partyCharter";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { getNextSequentialId } from "@/lib/db/sequentialId";
 import { getCountryState } from "@/lib/countryState";
 import { vacateDepartedLeadership } from "@/lib/parties/vacateDepartedLeadership";

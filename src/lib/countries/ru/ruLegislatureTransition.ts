@@ -4,7 +4,7 @@
  * dates, mandates and legacy certification markers never vacate Congress alone.
  */
 import type { Db } from "mongodb";
-import type { GameState, CountryGameState } from "@/lib/db/types";
+import type { GameState, CountryGameState } from "@/lib/db/types/gameState";
 import { calendarTurn } from "@/lib/utils/gameDate";
 import { ru1993LegislatureStage } from "./eras/1991";
 import { runRequiredTransaction } from "@/lib/db/runRequiredTransaction";

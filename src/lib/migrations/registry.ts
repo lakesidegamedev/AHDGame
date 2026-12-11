@@ -1,6 +1,10 @@
+import { migration as primarySnapshotRetentionIndex } from "./entries/2026-12-10-primary-snapshot-retention-index";
+import { migration as removeTurnLogTtl } from "./entries/2026-12-08-remove-turn-log-ttl";
 import { migration as federalAppropriationsSponsors } from "./entries/2026-12-07-federal-appropriations-sponsors";
 import { migration as appropriationsPeriodIndexes } from "./entries/2026-12-07-appropriations-period-indexes";
+import { migration as cabinetDirectivesIndex } from "./entries/2026-12-01-cabinet-directives-index";
 import { migration as fundedPricePaceDecouple } from "./entries/2026-12-01-funded-price-pace-decouple";
+import { migration as nppPublicPositionsIndex } from "./entries/2026-12-01-npp-public-positions-index";
 import { migration as partyFundsVoteIndex } from "./entries/2026-11-30-party-funds-vote-index";
 import { migration as cnWikiPurgeAvailability } from "./entries/2026-11-26-cn-wiki-purge-availability";
 import { migration as supplyAgreementPlanIndex } from "./entries/2026-11-26-supply-agreement-plan-index";
@@ -116,7 +120,7 @@ import { migration as severEmigratedGenerals } from "./entries/2026-08-26-sever-
 import { migration as rescheduleEconCountryBills } from "./entries/2026-08-27-reschedule-econ-country-bills";
 import { migration as equityLiquidityIndexes } from "./entries/2026-08-28-equity-liquidity-indexes";
 import { migration as redistrictingAuthorityLegislative } from "./entries/2026-08-26-redistricting-authority-legislative";
-import { migration as purgeRetiredRuMetricRegions } from "./entries/2026-08-30-purge-retired-ru-metric-regions";
+import { migration as purgeRetiredRuMetricRegions } from "@/lib/countries/ru/data/2026-08-30-purge-retired-ru-metric-regions";
 import { migration as regionalDefaultLawsNewgen } from "./entries/2026-08-31-regional-default-laws-newgen";
 import { migration as retireOrphanSovereignFloat } from "./entries/2026-09-03-retire-orphan-sovereign-float";
 import { migration as bondMarketPools } from "./entries/2026-09-03-bond-market-pools";
@@ -394,7 +398,9 @@ export const MIGRATIONS: Migration[] = [
   advertisingAgreementIndexes,
   productVentureIndexes,
   campaignFieldOfficeIndexes,
+  cabinetDirectivesIndex,
   partyFundsVoteIndex,
+  nppPublicPositionsIndex,
   // 15-minute market cap chart rows; also in the startup allowlist.
   marketCapTickIndexes,
   supplyAgreementStatusIndex,
@@ -444,6 +450,7 @@ export const MIGRATIONS: Migration[] = [
   wartimeCrisisDescription,
   crisisFadeDescriptions,
   fundedPricePaceDecouple,
+  primarySnapshotRetentionIndex,
 ];
 
 // D13 rollback drill - registered but deliberately OUTSIDE the normal chain.
@@ -493,6 +500,7 @@ export const HELD_MIGRATIONS: Migration[] = [
   cyberLaunchKeyIndex,
   realCompanyNames,
   dropUnreadTelemetryCollections,
+  removeTurnLogTtl,
 ];
 
 // Deferred (need bootstrap-marker pass on production first):

@@ -746,6 +746,15 @@ describe("computeEffectivePrimeRate", () => {
     expect(effective).toBeLessThan(4.5);
     expect(effective).toBeGreaterThan(3.5);
   });
+
+  it("accelerates immediate transmission on large crisis rate shocks (>3.5pp jump)", () => {
+    // Rate was 3.0 for 12 turns, then emergency Volcker hike to 15.0 (+12pp jump)
+    const history = Array(12).fill(3.0);
+    const effective = computeEffectivePrimeRate(15.0, history);
+    // At 30% legacy weight this would only be 6.6%; accelerated crisis transmission exceeds 10%
+    expect(effective).toBeGreaterThan(10.0);
+    expect(effective).toBeLessThan(15.0);
+  });
 });
 
 // ── BR/GR audit follow-up: fiscal-term clamp + ratchet/gravity regression ──

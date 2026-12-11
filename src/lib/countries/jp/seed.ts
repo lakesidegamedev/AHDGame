@@ -1,16 +1,14 @@
 import { statePopulationUpdate } from "@/lib/admin/seed/rules/statePopulationUpdate";
 import { ObjectId, type Db } from "mongodb";
 import { writeSplitMetricsBulk } from "@/lib/macroMetrics/split";
-import type {
-  State,
-  PoliticalParty,
-  StateDemographics,
-  StateDemographicTurnout,
-  StatePartyOrg,
-  StateMetrics,
-  ElectedOfficial,
-  NPP,
-} from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import type { StateDemographicTurnout } from "@/lib/db/types/stateDemographicTurnout";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import type { StateMetricBaseline } from "@/lib/db/types/statePolicy";
 import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
 import { getNextSequentialId } from "@/lib/db/sequentialId";
@@ -212,9 +210,7 @@ export async function ensureMissingJPStatePartyOrgRows(
 
   const ids = orgs.map((o) => o._id);
   const existing = await statePartyOrgCollection(db)
-    /* eslint-disable @typescript-eslint/no-explicit-any */
-    .find({ _id: { $in: ids as any } } as any)
-    /* eslint-enable @typescript-eslint/no-explicit-any */
+    .find({ _id: { $in: ids } })
     .project<{ _id: string }>({ _id: 1 })
     .toArray();
   const existingIds = new Set(existing.map((r) => String(r._id)));
@@ -244,10 +240,10 @@ export async function seedJPStateMetrics(
     });
   }
   const { jpStateMetrics } = await import("@/lib/countries/jp/data/jpStateMetrics");
-  const { applyEra1991Adjustments } = await import("@/lib/seeds/reference/stateMetrics1991");
+  const { applyEra1991Adjustments } = await import("@/lib/countries/us/data/usStateMetrics1991");
   const { getRegionMetricPresets, applyMetricPresetToMetrics } =
     await import("@/lib/seeds/metricPresets");
-  const { applyEra1953Adjustments } = await import("@/lib/seeds/reference/stateMetricsEra1953");
+  const { applyEra1953Adjustments } = await import("@/lib/countries/us/data/usStateMetricsEra1953");
   const transformed =
     preset === "1991-default"
       ? jpStateMetrics.map(applyEra1991Adjustments)
@@ -296,13 +292,13 @@ export async function seedJPBaselines(
   const is1953 = preset === "1953-default";
   const is1979 = preset === "1979-default";
   const { applyEra1991BaselineAdjustments } = is1991
-    ? await import("@/lib/seeds/reference/stateBaselines1991")
+    ? await import("@/lib/countries/us/data/usStateBaselines1991")
     : { applyEra1991BaselineAdjustments: <T>(x: T): T => x };
   const { applyEra1953BaselineAdjustments } = is1953
-    ? await import("@/lib/seeds/reference/stateBaselines1953")
+    ? await import("@/lib/countries/us/data/usStateBaselines1953")
     : { applyEra1953BaselineAdjustments: <T>(x: T): T => x };
   const { applyEra1979BaselineAdjustments } = is1979
-    ? await import("@/lib/seeds/reference/stateBaselines1979")
+    ? await import("@/lib/countries/us/data/usStateBaselines1979")
     : { applyEra1979BaselineAdjustments: <T>(x: T): T => x };
   for (const raw of jpStateBaselines) {
     const adjusted = is1991
@@ -387,7 +383,7 @@ export async function seedJPGovernors2020(db: Db, reset: boolean, log: (msg: str
     );
   }
 
-  const { JP_GOVERNORS_2020 } = await import("@/lib/constants/historicalSeats");
+  const { JP_GOVERNORS_2020 } = await import("@/lib/constants/historicalSeatsTables");
   const { seedFromSeats } = await import("@/lib/npp/seedHistorical");
   const result = await seedFromSeats(db, JP_GOVERNORS_2020, "winners", {
     presetId: "2019-default",
@@ -434,7 +430,7 @@ export async function seedJPGovernors1991(db: Db, reset: boolean, log: (msg: str
     );
   }
 
-  const { JP_GOVERNORS_1991 } = await import("@/lib/constants/historicalSeats");
+  const { JP_GOVERNORS_1991 } = await import("@/lib/constants/historicalSeatsTables");
   const { seedFromSeats } = await import("@/lib/npp/seedHistorical");
   const result = await seedFromSeats(db, JP_GOVERNORS_1991, "winners", {
     presetId: "1991-default",

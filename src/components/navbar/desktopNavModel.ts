@@ -47,6 +47,7 @@ const PRIORITY = [
   "myUnion",
   "cabinetOffice",
   "justiceOffice",
+  "centralBankSeat",
   "governorOffice",
   "stockMarket",
   "legislature",

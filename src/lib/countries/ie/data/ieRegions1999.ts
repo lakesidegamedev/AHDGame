@@ -10,7 +10,7 @@
  * millions), and the **166-seat** Dáil distribution in force 1981–2011.
  * `stateSenateSeats` is structural.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const ieRegions1999: State[] = [
   {

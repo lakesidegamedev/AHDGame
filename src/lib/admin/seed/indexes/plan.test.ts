@@ -73,6 +73,23 @@ describe("collectSeedIndexPlan (#2699)", () => {
       )?.options.partialFilterExpression
     ).toEqual({ activeCorporationId: { $exists: true } });
   });
+  it("registers the existing wire TTL and skips automatic live activation", async () => {
+    const plan = await collectSeedIndexPlan();
+    const wire = plan.find((entry) => seedIndexLabel(entry) === "wireEvents.timestamp_1");
+    expect(wire).toMatchObject({ key: { timestamp: 1 }, options: { expireAfterSeconds: 172800 } });
+    expect(isAutoReconciledSeedIndex(wire!)).toBe(false);
+    expect(plan).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          collection: "corporationPortfolioHistory",
+          key: { corporationId: 1, turn: -1 },
+        }),
+        expect.objectContaining({ collection: "analyticsRecords", key: { value: 1 } }),
+        expect.objectContaining({ collection: "turnLogs", key: { createdAt: 1, turn: 1 } }),
+      ])
+    );
+  });
+
   it("captures the seed indexes without a database", async () => {
     const plan = await collectSeedIndexPlan();
     expect(plan.length).toBeGreaterThan(300);

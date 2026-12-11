@@ -85,10 +85,13 @@ export async function POST(request: Request, { params }: RouteParams) {
 
     // Check name uniqueness (case-insensitive), same pattern as corporation founding
     const escapedName = newName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const nameTaken = await corporationsCollection(db).findOne({
-      _id: { $ne: corporation._id },
-      name: { $regex: new RegExp(`^${escapedName}$`, "i") },
-    });
+    const nameTaken = await corporationsCollection(db).findOne(
+      {
+        _id: { $ne: corporation._id },
+        name: { $regex: new RegExp(`^${escapedName}$`, "i") },
+      },
+      { projection: { _id: 1 } }
+    );
     if (nameTaken) {
       return errorResponse(400, "A corporation with that name already exists");
     }

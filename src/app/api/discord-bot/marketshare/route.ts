@@ -4,7 +4,9 @@ import { getDb } from "@/lib/mongodb";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { requireBotToken } from "@/lib/api/requireBotToken";
 import { checkRateLimit, rateLimitResponse, BOT_FINANCIAL_LIMITS } from "@/lib/api/rateLimit";
-import type { CorporateSector, State, User } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
+import type { State } from "@/lib/db/types/state";
+import type { User } from "@/lib/db/types/user";
 import {
   OPERATING_SECTOR_TYPE_LABELS,
   isOperatingSectorType,
@@ -128,6 +130,28 @@ export async function GET(request: Request) {
         .find({
           ...laneFilter,
           stateId: { $in: [...scopedStateIds] },
+        })
+        .project<
+          Pick<
+            CorporateSector,
+            | "_id"
+            | "corporationId"
+            | "stateId"
+            | "countryId"
+            | "revenue"
+            | "realizedRevenue"
+            | "capitalStock"
+            | "plantCount"
+          >
+        >({
+          _id: 1,
+          corporationId: 1,
+          stateId: 1,
+          countryId: 1,
+          revenue: 1,
+          realizedRevenue: 1,
+          capitalStock: 1,
+          plantCount: 1,
         })
         .toArray(),
       loadValuationFxRates(db),

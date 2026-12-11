@@ -1,6 +1,6 @@
 import type { Db, ObjectId } from "mongodb";
 import type { BankCharter } from "@/lib/db/types/bank";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import { loadWorldEraUnitScale } from "@/lib/currency/gdpAnchorRate";
 import { isPrivateBankingEnabled } from "@/lib/banking/featureFlag";
 import { isDepositTakingCharter } from "@/lib/banking/charterKinds";

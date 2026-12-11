@@ -208,7 +208,25 @@ pub fn feasible_production_sparse(
         }
         jobs.push((comp_groups, comp_rows));
     }
-    let solve = |(comp_groups, mut comp_rows): (Vec<usize>, Vec<usize>)|
+    let mut row_local_idx = vec![usize::MAX; m];
+    let mut retained_row_idx = vec![usize::MAX; m];
+    for (_, rows) in &jobs {
+        let mut next_retained = 0;
+        for (local, &row) in rows.iter().enumerate() {
+            row_local_idx[row] = local;
+            if active_rows[row]
+                || !(available[row] / row_scale[row]).is_finite()
+                || !row_scale[row].is_finite()
+                || row_groups[row]
+                    .iter()
+                    .any(|&(_, coefficient)| !coefficient.is_finite())
+            {
+                retained_row_idx[row] = next_retained;
+                next_retained += 1;
+            }
+        }
+    }
+    let solve = |(comp_groups, comp_rows): (Vec<usize>, Vec<usize>)|
         -> Result<(Vec<usize>, Vec<f64>, bool), String> {
         let gc = comp_groups.len();
         let mc = comp_rows.len();
@@ -230,53 +248,32 @@ pub fn feasible_production_sparse(
             .map(|&i| available[i] / row_scale[i])
             .collect();
         let mut initial = vec![0.0; gc];
+        let mut deferred_flips = Vec::new();
         let (pivots, complete) = advance_box_bounds(
             &comp_groups,
-            &comp_rows,
+            &row_local_idx,
             &group_rows,
             &row_scale,
             &comp_values,
             &mut rhs,
             &mut initial,
             limit,
+            Some((&retained_row_idx, &mut deferred_flips)),
         );
         if complete || pivots == limit {
             return Ok((comp_groups, initial, pivots == limit));
         }
 
-        let mut rhs_iter = rhs.into_iter();
-        let mut pivot_rhs = Vec::with_capacity(mc);
-        comp_rows.retain(|&i| {
-            let value = rhs_iter.next().unwrap();
-            if active_rows[i]
-                || !value.is_finite()
-                || !row_scale[i].is_finite()
-                || row_groups[i]
-                    .iter()
-                    .any(|&(_, coefficient)| !coefficient.is_finite())
-            {
-                pivot_rhs.push(value);
-                true
-            } else {
-                false
-            }
-        });
-        let mc = comp_rows.len();
-        let width = gc + mc;
-        let mut tableau = vec![0.0; mc * width];
-        let mut support = TableauSupport::new(gc, mc);
-        for local_i in 0..mc {
-            tableau[local_i * width + gc + local_i] = 1.0;
-            support.set(local_i, gc + local_i, true);
-        }
+        let pivot_rhs: Vec<_> = comp_rows.iter().zip(rhs)
+            .filter_map(|(&row, rhs)| (retained_row_idx[row] != usize::MAX).then_some(rhs))
+            .collect();
+        let mc = pivot_rhs.len();
+        let mut tableau = Tableau::new(gc, mc);
         for (local_gi, &gi) in comp_groups.iter().enumerate() {
-            for &(i, coefficient) in &group_rows[gi] {
-                if let Ok(local_i) = comp_rows.binary_search(&i) {
-                    let value = coefficient / row_scale[i];
-                    tableau[local_i * width + local_gi] = value;
-                    if value != 0.0 {
-                        support.set(local_i, local_gi, true);
-                    }
+            for &(row, coefficient) in &group_rows[gi] {
+                let local = retained_row_idx[row];
+                if local != usize::MAX {
+                    tableau.set(local, local_gi, coefficient / row_scale[row]);
                 }
             }
         }
@@ -288,7 +285,7 @@ pub fn feasible_production_sparse(
             &comp_values,
             limit - pivots,
             initial,
-            support,
+            &deferred_flips,
         )?;
         Ok((comp_groups, comp_fractions, comp_non_converged))
     };
@@ -323,13 +320,14 @@ fn objective_scale(values: &[f64]) -> f64 {
 // changes RHS entries in its sparse column. A tie at one still pivots.
 fn advance_box_bounds(
     groups: &[usize],
-    rows: &[usize],
+    row_local_idx: &[usize],
     group_rows: &[Vec<(usize, f64)>],
     row_scale: &[f64],
     objectives: &[f64],
     rhs: &mut [f64],
     initial: &mut [f64],
     limit: usize,
+    mut deferred_flips: Option<(&[usize], &mut Vec<usize>)>,
 ) -> (usize, bool) {
     let scale = objective_scale(objectives);
     if !scale.is_finite() || rhs.iter().any(|value| !value.is_finite()) {
@@ -344,30 +342,57 @@ fn advance_box_bounds(
     candidates.sort_unstable_by(|&(a, av), &(b, bv)| bv.total_cmp(&av).then_with(|| a.cmp(&b)));
 
     let mut column = Vec::new();
-    for (pivots, &(local_group, _)) in candidates.iter().enumerate() {
+    let mut pivots = 0;
+    let mut deferred = false;
+    for (local_group, _) in candidates {
         if pivots == limit {
             return (pivots, false);
         }
+        let entries = &group_rows[groups[local_group]];
+        // Once a basis pivot is needed, only advance columns that vanish from
+        // the retained tableau. Their upper bound cannot shift active rows.
+        if deferred
+            && !deferred_flips
+                .as_ref()
+                .is_some_and(|(rows, _)| entries.iter().all(|&(row, _)| rows[row] == usize::MAX))
+        {
+            continue;
+        }
         column.clear();
-        for &(row, coefficient) in &group_rows[groups[local_group]] {
-            let Ok(local_row) = rows.binary_search(&row) else {
+        let mut tight = false;
+        for &(row, coefficient) in entries {
+            let local_row = row_local_idx[row];
+            if local_row == usize::MAX {
                 continue;
-            };
+            }
             let movement = coefficient / row_scale[row];
             let after = rhs[local_row] - movement;
             if !after.is_finite()
                 || (movement > SIMPLEX_TOLERANCE && rhs[local_row] / movement <= 1.0)
             {
-                return (pivots, false);
+                tight = true;
+                break;
             }
             column.push((local_row, after));
+        }
+        if tight {
+            if deferred_flips.is_none() {
+                return (pivots, false);
+            }
+            deferred = true;
+            continue;
         }
         for &(row, after) in &column {
             rhs[row] = after;
         }
-        initial[local_group] = 1.0;
+        if deferred {
+            deferred_flips.as_mut().unwrap().1.push(local_group);
+        } else {
+            initial[local_group] = 1.0;
+            pivots += 1;
+        }
     }
-    (candidates.len(), true)
+    (pivots, !deferred)
 }
 
 fn reconcile_production_sparse(result: &mut [f64], available: &[f64], rows: &[Vec<(usize, f64)>]) {
@@ -521,7 +546,7 @@ pub fn feasible_production(input: &FeasibilityInput) -> Result<FeasibilityOutput
         });
     }
 
-    let mut coefficients = vec![0.0_f64; m * width];
+    let mut tableau = Tableau::new(n, m);
     let mut values: Vec<f64> = Vec::with_capacity(m);
     for (i, c) in input.constraints.iter().enumerate() {
         let mut scale = 1e-12_f64;
@@ -532,9 +557,8 @@ pub fn feasible_production(input: &FeasibilityInput) -> Result<FeasibilityOutput
             }
         }
         for j in 0..n {
-            coefficients[i * width + j] = c.coefficients[j] / scale;
+            tableau.set(i, j, c.coefficients[j] / scale);
         }
-        coefficients[i * width + n + i] = 1.0;
         values.push(c.available / scale);
     }
 
@@ -543,13 +567,17 @@ pub fn feasible_production(input: &FeasibilityInput) -> Result<FeasibilityOutput
         .iter()
         .map(|activity| activity.value)
         .collect();
-    let (result, non_converged) = solve_tableau(
+    let (result, non_converged) = solve_tableau_from_bounds(
         n,
         m,
-        coefficients,
+        tableau,
         values,
         &objectives,
-        input.maximum_pivots,
+        input
+            .maximum_pivots
+            .unwrap_or_else(|| default_pivot_limit(width)),
+        vec![0.0; n],
+        &[],
     )?;
     Ok(FeasibilityOutput {
         values: reconcile_production(result, &input.constraints),
@@ -557,6 +585,7 @@ pub fn feasible_production(input: &FeasibilityInput) -> Result<FeasibilityOutput
     })
 }
 
+#[cfg(test)]
 fn solve_tableau(
     n: usize,
     m: usize,
@@ -565,16 +594,16 @@ fn solve_tableau(
     objectives: &[f64],
     maximum_pivots: Option<usize>,
 ) -> Result<(Vec<f64>, bool), String> {
-    let support = TableauSupport::from_coefficients(n, m, &coefficients);
+    let tableau = Tableau::from_dense(n, m, &coefficients);
     solve_tableau_from_bounds(
         n,
         m,
-        coefficients,
+        tableau,
         values,
         objectives,
         maximum_pivots.unwrap_or_else(|| default_pivot_limit(n + m)),
         vec![0.0; n],
-        support,
+        &[],
     )
 }
 
@@ -602,36 +631,77 @@ fn support_indices(bits: &[u64]) -> impl Iterator<Item = usize> + '_ {
     })
 }
 
-struct TableauSupport {
-    rows: Vec<Vec<u64>>,
-    columns: Vec<Vec<u64>>,
+struct Tableau {
+    coefficients: Vec<f64>,
+    col_cap: usize,
+    physical_columns: Vec<usize>,
+    width: usize,
+    row_stride: usize,
+    column_stride: usize,
+    by_row: Vec<u64>,
+    by_column: Vec<u64>,
 }
 
-impl TableauSupport {
+impl Tableau {
     fn new(n: usize, m: usize) -> Self {
-        let width = n + m;
+        let col_cap = n + m;
+        let row_stride = col_cap.div_ceil(64);
+        let column_stride = m.div_ceil(64);
+        let mut physical_columns: Vec<_> = (0..n).collect();
+        physical_columns.resize(col_cap, usize::MAX);
         Self {
-            rows: vec![vec![0; width.div_ceil(64)]; m],
-            columns: vec![vec![0; m.div_ceil(64)]; width],
+            coefficients: vec![0.0; m * col_cap],
+            col_cap,
+            physical_columns,
+            width: n,
+            row_stride,
+            column_stride,
+            by_row: vec![0; row_stride * m],
+            by_column: vec![0; column_stride * col_cap],
         }
     }
 
-    fn from_coefficients(n: usize, m: usize, coefficients: &[f64]) -> Self {
-        let mut support = Self::new(n, m);
+    #[cfg(test)]
+    fn from_dense(n: usize, m: usize, coefficients: &[f64]) -> Self {
+        let mut tableau = Self::new(n, m);
         for (i, row) in coefficients.chunks((n + m).max(1)).enumerate() {
-            for (j, &coefficient) in row.iter().enumerate() {
-                if coefficient != 0.0 {
-                    support.set(i, j, true);
-                }
+            for (j, &coefficient) in row[..n].iter().enumerate() {
+                tableau.set(i, j, coefficient);
             }
         }
-        support
+        tableau
     }
 
     #[inline]
-    fn set(&mut self, row: usize, column: usize, present: bool) {
-        set_support(&mut self.rows[row], column, present);
-        set_support(&mut self.columns[column], row, present);
+    fn set(&mut self, row: usize, column: usize, value: f64) {
+        let physical = self.physical_columns[column];
+        self.coefficients[row * self.col_cap + physical] = value;
+        if value != 0.0 {
+            self.mark(row, column, true);
+        }
+    }
+
+    fn materialize_slack(&mut self, row: usize, column: usize) {
+        if self.physical_columns[column] == usize::MAX {
+            self.physical_columns[column] = self.width;
+            self.width += 1;
+            self.set(row, column, 1.0);
+        }
+    }
+
+    #[inline]
+    fn mark(&mut self, row: usize, column: usize, present: bool) {
+        set_support(&mut self.by_row[row * self.row_stride..], column, present);
+        set_support(
+            &mut self.by_column[column * self.column_stride..],
+            row,
+            present,
+        );
+    }
+
+    fn rows_for(&self, column: usize) -> &[u64] {
+        let start = column * self.column_stride;
+        &self.by_column[start..start + self.column_stride]
     }
 }
 
@@ -645,17 +715,17 @@ fn improving(reduced: f64, bound: f64) -> bool {
 fn eliminate_row(
     row: &mut [f64],
     entering: usize,
-    pivot_columns: &[(usize, f64)],
+    pivot_columns: &[(usize, usize, f64)],
     mut update_support: impl FnMut(usize, bool),
 ) {
     let factor = row[entering];
     if factor.abs() < 1e-15 {
         return;
     }
-    for &(column, value) in pivot_columns {
-        let was_present = row[column] != 0.0;
-        row[column] -= factor * value;
-        let present = row[column] != 0.0;
+    for &(column, physical, value) in pivot_columns {
+        let was_present = row[physical] != 0.0;
+        row[physical] -= factor * value;
+        let present = row[physical] != 0.0;
         if was_present != present {
             update_support(column, present);
         }
@@ -665,12 +735,12 @@ fn eliminate_row(
 fn solve_tableau_from_bounds(
     n: usize,
     m: usize,
-    mut coefficients: Vec<f64>,
+    mut tableau: Tableau,
     mut values: Vec<f64>,
     objectives: &[f64],
     limit: usize,
     mut nonbasic: Vec<f64>,
-    mut support: TableauSupport,
+    deferred_flips: &[usize],
 ) -> Result<(Vec<f64>, bool), String> {
     let width = n + m;
     let mut basic: Vec<usize> = (0..m).map(|i| n + i).collect();
@@ -696,6 +766,10 @@ fn solve_tableau_from_bounds(
         if improving(reduced[j], nonbasic[j]) {
             set_support(&mut entering_candidates, j, true);
         }
+    }
+    let mut slack_only = vec![false; n];
+    for &column in deferred_flips {
+        slack_only[column] = true;
     }
     let mut negative_zero_rows: BTreeSet<_> = values
         .iter()
@@ -730,12 +804,23 @@ fn solve_tableau_from_bounds(
             return Ok((result, false));
         };
 
+        // A prechecked slack-only bound flip still consumes its original pivot
+        // slot, preserving the pivot cap and the degeneracy counter.
+        if ent < n && slack_only[ent] {
+            debug_assert!(tableau.rows_for(ent).iter().all(|&bits| bits == 0));
+            nonbasic[ent] = 1.0;
+            degenerate_streak = 0;
+            set_support(&mut entering_candidates, ent, false);
+            continue;
+        }
         let mut step = upper(ent);
         let mut leaving: Option<usize> = None;
         pivot_rows.clear();
-        pivot_rows.extend(support_indices(&support.columns[ent]));
+        pivot_rows.extend(support_indices(tableau.rows_for(ent)));
+        let ent_physical = tableau.physical_columns[ent];
+        let col_cap = tableau.col_cap;
         for &i in &pivot_rows {
-            let movement = coefficients[i * width + ent] * direction;
+            let movement = tableau.coefficients[i * col_cap + ent_physical] * direction;
             let available = if movement > tolerance {
                 values[i] / movement
             } else if movement < -tolerance {
@@ -761,14 +846,14 @@ fn solve_tableau_from_bounds(
         let entering_value = nonbasic[ent] + direction * step;
         // Implicit zero movements matter only for a negative-zero RHS.
         negative_zero_rows.retain(|&i| {
-            let coefficient = coefficients[i * width + ent];
+            let coefficient = tableau.coefficients[i * col_cap + ent_physical];
             if coefficient == 0.0 {
                 values[i] -= coefficient * direction * step;
             }
             values[i].to_bits() == (-0.0_f64).to_bits()
         });
         for &i in &pivot_rows {
-            values[i] -= coefficients[i * width + ent] * direction * step;
+            values[i] -= tableau.coefficients[i * col_cap + ent_physical] * direction * step;
             if values[i].to_bits() == (-0.0_f64).to_bits() {
                 negative_zero_rows.insert(i);
             } else {
@@ -791,16 +876,20 @@ fn solve_tableau_from_bounds(
             upper(old_basic)
         };
 
-        let pivot_row = &mut coefficients[lv * width..(lv + 1) * width];
-        let pivot_value = pivot_row[ent];
+        tableau.materialize_slack(lv, old_basic);
+        let pivot_row_start = lv * col_cap;
+        let pivot_value = tableau.coefficients[pivot_row_start + ent_physical];
         pivot_columns.clear();
-        for column in support_indices(&support.rows[lv]) {
-            pivot_row[column] /= pivot_value;
-            pivot_columns.push((column, pivot_row[column]));
+        let row_start = lv * tableau.row_stride;
+        for column in support_indices(&tableau.by_row[row_start..row_start + tableau.row_stride]) {
+            let physical = tableau.physical_columns[column];
+            let v = tableau.coefficients[pivot_row_start + physical] / pivot_value;
+            tableau.coefficients[pivot_row_start + physical] = v;
+            pivot_columns.push((column, physical, v));
         }
-        for &(column, value) in &pivot_columns {
+        for &(column, _, value) in &pivot_columns {
             if value == 0.0 {
-                support.set(lv, column, false);
+                tableau.mark(lv, column, false);
             }
         }
         #[cfg(feature = "parallel")]
@@ -812,12 +901,12 @@ fn solve_tableau_from_bounds(
             #[cfg(feature = "parallel")]
             {
                 let mut rows = Vec::with_capacity(pivot_rows.len() - 1);
-                let mut remaining = coefficients.as_mut_slice();
+                let mut remaining = tableau.coefficients.as_mut_slice();
                 let mut offset = 0;
                 for &i in &pivot_rows {
                     if i != lv {
-                        let (_, tail) = remaining.split_at_mut((i - offset) * width);
-                        let (row, tail) = tail.split_at_mut(width);
+                        let (_, rest) = remaining.split_at_mut((i - offset) * col_cap);
+                        let (row, tail) = rest.split_at_mut(col_cap);
                         rows.push((i, row));
                         remaining = tail;
                         offset = i + 1;
@@ -828,33 +917,45 @@ fn solve_tableau_from_bounds(
                         .map(|chunk| {
                             let mut updates = Vec::new();
                             for (i, row) in chunk {
-                                eliminate_row(row, ent, &pivot_columns, |column, present| {
-                                    updates.push((*i, column, present));
-                                });
+                                eliminate_row(
+                                    row,
+                                    ent_physical,
+                                    &pivot_columns,
+                                    |column, present| {
+                                        updates.push((*i, column, present));
+                                    },
+                                );
                             }
                             updates
                         })
                         .collect()
                 });
                 for (i, column, present) in changes.into_iter().flatten() {
-                    support.set(i, column, present);
+                    tableau.mark(i, column, present);
                 }
             }
         } else {
             for &i in &pivot_rows {
                 if i != lv {
+                    let row_stride = tableau.row_stride;
+                    let column_stride = tableau.column_stride;
+                    let by_row = &mut tableau.by_row[i * row_stride..];
+                    let by_column = &mut tableau.by_column;
                     eliminate_row(
-                        &mut coefficients[i * width..(i + 1) * width],
-                        ent,
+                        &mut tableau.coefficients[i * col_cap..(i + 1) * col_cap],
+                        ent_physical,
                         &pivot_columns,
-                        |column, present| support.set(i, column, present),
+                        |column, present| {
+                            set_support(by_row, column, present);
+                            set_support(&mut by_column[column * column_stride..], i, present);
+                        },
                     );
                 }
             }
         }
         let cost = reduced[ent];
         if cost != 0.0 {
-            for &(column, value) in &pivot_columns {
+            for &(column, _, value) in &pivot_columns {
                 reduced[column] -= cost * value;
                 if !is_basic[column] {
                     set_support(
@@ -1079,6 +1180,47 @@ mod tests {
     }
 
     #[test]
+    fn slack_bound_after_tight_row_preserves_pivot_limit() {
+        let objectives = [3.0, 2.0, 1.0];
+        let available = [0.5, 10.0];
+        for limit in 1..=4 {
+            let dense = feasible_production(&FeasibilityInput {
+                activities: objectives
+                    .iter()
+                    .enumerate()
+                    .map(|(i, &value)| Activity {
+                        id: i.to_string(),
+                        value,
+                    })
+                    .collect(),
+                constraints: vec![
+                    Constraint {
+                        available: available[0],
+                        coefficients: vec![1.0, 0.0, 1.0],
+                    },
+                    Constraint {
+                        available: available[1],
+                        coefficients: vec![-1.0, 1.0, 0.0],
+                    },
+                ],
+                maximum_pivots: Some(limit),
+            })
+            .unwrap();
+            let sparse = feasible_production_sparse(
+                &[0, 2, 3, 4],
+                &[0, 1, 1, 0],
+                &[1.0, -1.0, 1.0, 1.0],
+                &available,
+                &objectives,
+                limit as u32,
+            )
+            .unwrap();
+            assert_eq!(dense.values, sparse[..3]);
+            assert_eq!(dense.non_converged, sparse[3] == 1.0);
+        }
+    }
+
+    #[test]
     fn degenerate_tight_rows_and_identical_columns_match_dense() {
         compare_solvers(
             &[5.0, 5.0, 3.0, 2.0],
@@ -1118,22 +1260,14 @@ mod tests {
             &mut rhs,
             &mut initial,
             limit,
+            None,
         );
-        let support = TableauSupport::from_coefficients(n, m, &tableau);
+        let tableau = Tableau::from_dense(n, m, &tableau);
         let actual = if complete || pivots == limit {
             (initial, pivots == limit)
         } else {
-            solve_tableau_from_bounds(
-                n,
-                m,
-                tableau,
-                rhs,
-                objectives,
-                limit - pivots,
-                initial,
-                support,
-            )
-            .unwrap()
+            solve_tableau_from_bounds(n, m, tableau, rhs, objectives, limit - pivots, initial, &[])
+                .unwrap()
         };
         assert_eq!(actual.1, expected.1);
         for (&a, &b) in actual.0.iter().zip(&expected.0) {

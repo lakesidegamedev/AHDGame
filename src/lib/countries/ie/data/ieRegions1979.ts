@@ -11,7 +11,7 @@
  * **148-seat** Dáil distribution of the 1977–1981 period. `stateSenateSeats`
  * is structural.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const ieRegions1979: State[] = [
   {

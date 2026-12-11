@@ -12,6 +12,8 @@ import { flowsFromWorldMarket, worldSupplyFigures } from "@/lib/commodities/worl
 import { buildScarcityBreakdown, premiumTrendSentence } from "@/lib/market/priceBreakdownRules";
 import {
   balanceParts,
+  buildRankedConsumers,
+  buildRankedProducers,
   CARRIED_STOCK_LABEL,
   listRowsWithOthers,
   marketRows,
@@ -237,5 +239,61 @@ describe("market rows add up to the totals shown", () => {
     expect(b).toEqual({ newSupply: 90, stock: 60, newRatio: 0.9, totalRatio: 1.5 });
     // Stock is never more than the supply it is part of.
     expect(newOutputBalance({ supply: 10, demand: 10, carriedStock: 50 }).stock).toBe(10);
+  });
+
+  it("ranked producers merge companies and background sources by magnitude and sum to market supply", () => {
+    const world = display(worldFundedMarket(markets));
+    const ranked = buildRankedProducers({
+      producers: [
+        { corpId: "c1", name: "BigCo", units: 65 },
+        { corpId: "c2", name: "SmallCo", units: 25 },
+      ],
+      market: world,
+      settled: true,
+    });
+    expect(ranked.total).toBeCloseTo(world.supply, 6);
+    expect(sum(ranked.rows)).toBeCloseTo(world.supply, 6);
+    // Ordered largest first: BigCo (65), Background econ-only (40), SmallCo (25), Other companies (10), Background sellers (10)
+    expect(ranked.rows[0]).toMatchObject({ kind: "company", name: "BigCo", units: 65 });
+    expect(ranked.rows[1]).toMatchObject({ kind: "other", units: 40 });
+    expect(ranked.rows[2]).toMatchObject({ kind: "company", name: "SmallCo", units: 25 });
+  });
+
+  it("ranked consumers interleave companies and households by country by magnitude and sum to market demand", () => {
+    const usBook = display(markets.US!);
+    const frBook = display(markets.FR!);
+    const countryBooks = {
+      US: { ...usBook, demandBy: { company: 50, households: 90, publicBuyer: 15 } },
+      FR: { ...frBook, demandBy: { company: 10, households: 40, backgroundEconomy: 5 } },
+    };
+    const world: FundedCountryMarket = {
+      ...display(worldFundedMarket(markets)),
+      demand: 210,
+      demandBy: {
+        company: 60,
+        households: 130,
+        publicBuyer: 15,
+        backgroundEconomy: 5,
+      },
+    };
+    const names: Record<string, string> = { US: "United States", FR: "France" };
+    const ranked = buildRankedConsumers({
+      consumers: [{ corpId: "c1", name: "MegaCorp", units: 55 }],
+      market: world,
+      countryBooks,
+      countryName: (id) => names[id] ?? id,
+      settled: true,
+    });
+
+    expect(ranked.total).toBe(210);
+    expect(sum(ranked.rows)).toBeCloseTo(210, 6);
+    expect(ranked.rows.map((r) => (r.kind === "company" ? r.name : r.label))).toEqual([
+      "United States Households",
+      "MegaCorp",
+      "France Households",
+      "United States Government",
+      "Other companies",
+      "Background economy (countries without companies)",
+    ]);
   });
 });

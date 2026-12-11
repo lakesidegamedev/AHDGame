@@ -5,6 +5,7 @@ import {
   CEO_TAB,
   DEALS_TAB,
   STRUCTURE_TAB,
+  BOARD_TAB,
   type CorpTab,
 } from "./CorporationPageConstants";
 
@@ -16,7 +17,8 @@ import {
  * deep links keep working through `CORP_LEGACY_TAB_MAP`.
  */
 
-export type CorpGroupId = "overview" | "finance" | "operations" | "ownership" | "ceo";
+export type CorpGroupId =
+  "overview" | "finance" | "operations" | "ownership" | "governance" | "ceo";
 
 export interface CorpGroupDef {
   id: CorpGroupId;
@@ -70,6 +72,16 @@ const ICONS = {
       />
     </svg>
   ),
+  governance: (
+    <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={2}
+        d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"
+      />
+    </svg>
+  ),
   ceo: (
     <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
       <path
@@ -116,6 +128,13 @@ export const CORP_GROUPS: CorpGroupDef[] = [
     tooltip: "Equity, acquisitions, and corporate structure",
     icon: ICONS.ownership,
     tabIds: ["shares", "deals", "structure"],
+  },
+  {
+    id: "governance",
+    label: "Governance",
+    tooltip: "Board of Directors and shareholder governance",
+    icon: ICONS.governance,
+    tabIds: ["board"],
   },
   {
     id: "ceo",
@@ -166,7 +185,13 @@ export const CORP_LEGACY_TAB_MAP: LegacyTabMap = {
  * (deriving the active tab for data prefetching before the corporation payload
  * has told us what this viewer may see).
  */
-export const ALL_CORP_TABS: CorpTab[] = [...CORP_TABS, DEALS_TAB, STRUCTURE_TAB, CEO_TAB];
+export const ALL_CORP_TABS: CorpTab[] = [
+  ...CORP_TABS,
+  DEALS_TAB,
+  STRUCTURE_TAB,
+  BOARD_TAB,
+  CEO_TAB,
+];
 
 function visibleMembers(visibleTabs: CorpTab[], groupId: CorpGroupId): CorpTabId[] {
   const group = CORP_GROUPS.find((g) => g.id === groupId);

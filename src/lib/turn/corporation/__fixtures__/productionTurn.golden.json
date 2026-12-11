@@ -5,7 +5,7 @@
   "totalRevenueGenerated": 6460696.071294792,
   "totalIncomeGenerated": 1622455.7820524913,
   "sectorsProcessed": 420,
-  "sha256": "dde497a099178cd70eb8460e60511209d690bb58805d370021ca33f1bfbb241b",
+  "sha256": "74ea7ef46564858dbac4cc796e18a67fe46124edbe520d650cdde57e55849cf7",
   "shadow": {
     "plants": 420,
     "skipped": 0,
@@ -16,7 +16,7 @@
     "accounts": 70,
     "carriedPlants": 420,
     "payables": 0,
-    "sha256": "3063839afebab58702aabd32d10752cf9683093391e597abd1f3b3ed7ef57470"
+    "sha256": "053ec7437b77b1f7d6d4f64ab1ef424c4377d662620e400f031a203ccd7a0f72"
   },
   "clearing": {
     "sectorsWithClearing": 382,
@@ -48,6 +48,6 @@
     "accounts": 70,
     "carriedPlants": 420,
     "payables": 0,
-    "sha256": "bfcb3f427934c7f8a5878bf710179e0a40257e7818798d3f5eb675703e6bb5b0"
+    "sha256": "7456d33ca5580593861c534a61a7dc52e820ded79a0181dd6359bf7a85bf4736"
   }
 }

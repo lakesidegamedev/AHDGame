@@ -12,7 +12,8 @@ import {
  */
 import { plantSizeForSector, sectorPlantCount } from "@/lib/constants/facilityQuantum";
 import type { Db, ObjectId } from "mongodb";
-import type { Corporation, StateMetrics } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import { getMarketSystemModeForDb, marketAtLeast } from "@/lib/market/featureFlag";
 import {
   computeFillRate,
@@ -20,7 +21,7 @@ import {
   type FillRateBand,
 } from "@/lib/corporations/financialFogOfWar";
 import { summarizeBuildQueue, type BuildQueueSummary } from "@/lib/corporations/sectorBuildQueue";
-import type { NationalizationLedgerEntry } from "@/lib/db/types";
+import type { NationalizationLedgerEntry } from "@/lib/db/types/nationalizationLedger";
 import type { CountryId } from "@/lib/constants/countries";
 import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencies";
 import type { OperatingSectorType } from "@/lib/constants/corporations";
