@@ -579,8 +579,7 @@ async function applyStatePolicyEffects(
 
   const start = appropriationsStartTurn();
   const supplyActive = start !== null && currentTurn >= start;
-  const legacyStates = states.filter((state) => !isPoliticalApprovalCountry(state.countryId));
-  const legacyFinanceStates = legacyStates.filter(
+  const legacyFinanceStates = states.filter(
     (state) => supplyActive || (RESET_V2_COUNTRIES as readonly string[]).includes(state.countryId)
   );
   const legacyFinanceCountryIds = [...new Set(legacyFinanceStates.map((state) => state.countryId))];
@@ -607,7 +606,7 @@ async function applyStatePolicyEffects(
   }
 
   const nationalPoliciesByCountry = new Map<string, ActivePolicy[]>();
-  for (const countryId of new Set(legacyStates.map((state) => state.countryId ?? "US"))) {
+  for (const countryId of new Set(states.map((state) => state.countryId ?? "US"))) {
     const scope = getNationalDocId(countryId);
     const nationalPolicies = scope ? (policiesByState.get(scope) ?? []) : [];
     nationalPoliciesByCountry.set(
@@ -634,7 +633,7 @@ async function applyStatePolicyEffects(
   }[] = [];
   const MIN_CHANGE_THRESHOLD = 0.001;
 
-  for (const state of legacyStates) {
+  for (const state of states) {
     const nationalPolicies = nationalPoliciesByCountry.get(state.countryId ?? "US") ?? [];
     const statePoliciesArray = policiesByState.get(state._id) ?? [];
     const stateWithMultiplier: ActivePolicy[] = statePoliciesArray.map((p) => ({

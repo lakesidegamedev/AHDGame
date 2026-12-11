@@ -160,13 +160,18 @@ export function effectiveCapitalGainsRatePct(
   );
 }
 
+const LEGACY_EXCISE_MULTIPLIER_COUNTRIES: Readonly<Record<string, true>> = {
+  IE: true,
+};
+
 /**
  * Ireland's seeded `exciseDuty` uses a multiplier scale (100 = 1.5%-of-GDP baseline)
  * rather than a direct 0-30% excise percentage rate. Detect that legacy framing
  * cleanly so existing IE budgets and unit tests remain byte-identical.
  */
 export function isLegacyIeExciseMultiplier(countryId: string | undefined, rate: number): boolean {
-  return countryId?.toUpperCase() === "IE" && rate > 30;
+  const code = countryId?.toUpperCase();
+  return Boolean(code && LEGACY_EXCISE_MULTIPLIER_COUNTRIES[code] && rate > 30);
 }
 
 /**
@@ -258,6 +263,8 @@ export interface UniversalTaxSpec {
   step: number;
   /** Standard GDP share of the national tax base (before netting real entities). */
   defaultGdpShare: number;
+  /** Optional per-country GDP proxy share overrides. */
+  countryGdpShares?: Partial<Record<string, number>>;
   /** True when the tax deducts real cash from player/NPP corporations or banks. */
   pullsFromRealEconomy: boolean;
   countryLabels?: Partial<Record<string, string>>;
@@ -364,6 +371,9 @@ export const UNIVERSAL_TAX_SPECS: Record<UniversalTaxKey, UniversalTaxSpec> = {
     maxRate: 5,
     step: 0.1,
     defaultGdpShare: 0.12,
+    countryGdpShares: {
+      CN: 0.02,
+    },
     pullsFromRealEconomy: true,
     countryLabels: {
       US: "Financial Transaction Tax",
@@ -447,9 +457,9 @@ export function universalTaxProxyGdpShare(
   rate?: number
 ): number {
   const code = countryId?.toUpperCase();
-  if (key === "stampDuty" && code === "CN") return 0.02;
   if (key === "exciseDuty" && isLegacyIeExciseMultiplier(code, rate ?? 0)) return 0.015;
-  return UNIVERSAL_TAX_SPECS[key].defaultGdpShare;
+  const spec = UNIVERSAL_TAX_SPECS[key];
+  return (code ? spec.countryGdpShares?.[code] : undefined) ?? spec.defaultGdpShare;
 }
 
 export function universalTaxProxyBase(

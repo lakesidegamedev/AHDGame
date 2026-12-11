@@ -57,6 +57,7 @@ interface CountryBudgetSkinOverride {
   workbenchTitle?: string;
   workbenchSubtitle?: string;
   shortMeasureNoun?: string;
+  titlePrefix?: string;
   measureTitleNoun?: string;
   continuationTitle?: string;
   continuationOptionLabel?: string;
@@ -67,6 +68,7 @@ const COUNTRY_BUDGET_SKIN_OVERRIDES: Partial<Record<CountryId, CountryBudgetSkin
   US: {
     workbenchTitle: "United States federal omnibus",
     shortMeasureNoun: "omnibus",
+    titlePrefix: "Federal",
     measureTitleNoun: "Omnibus Appropriations Act",
     continuationTitle: "Federal Continuing Resolution",
     continuationOptionLabel: "Continuing resolution (4t)",
@@ -280,12 +282,17 @@ function shortExecutiveTitle(executiveTitle: string): string {
   }
 }
 
+const ALTERNATE_CYCLE_ANCHOR_BY_COUNTRY: Partial<Record<CountryId, keyof CycleAnchors>> = {
+  RU: "ruUnionCongress",
+};
+
 export function resolveCountryCycleAnchorKey(
   countryId: CountryId,
   anchors?: Partial<CycleAnchors> | null
 ): keyof CycleAnchors | null {
-  if (countryId === "RU" && anchors?.ruUnionCongress != null) {
-    return "ruUnionCongress";
+  const alternate = ALTERNATE_CYCLE_ANCHOR_BY_COUNTRY[countryId];
+  if (alternate && anchors?.[alternate] != null) {
+    return alternate;
   }
   return GOVERNING_CYCLE_ANCHOR_BY_COUNTRY[countryId] ?? null;
 }
@@ -399,11 +406,9 @@ export function nationalOmnibusBillTitle(
       ? `${base} (FY ${fiscalYear}, turn ${periodStart})`
       : `${base} (turn ${periodStart})`;
   }
-  if (profile.countryId === "US") {
-    return `Federal ${yearsWord}-Year Omnibus Appropriations Act (${fySpan})`;
-  }
   if (override?.measureTitleNoun) {
-    return `${yearsWord}-Year ${override.measureTitleNoun} (${fySpan})`;
+    const prefix = override.titlePrefix ? `${override.titlePrefix} ` : "";
+    return `${prefix}${yearsWord}-Year ${override.measureTitleNoun} (${fySpan})`;
   }
   return `${yearsWord}-Year ${profile.cosmetic.workbenchTitle} Bill (${fySpan})`;
 }

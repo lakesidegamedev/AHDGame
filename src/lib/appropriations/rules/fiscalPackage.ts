@@ -15,8 +15,8 @@ import {
   OMNIBUS_YEARS,
   escalatedSupplyPercent,
   type SupplyEscalation,
-  type SupplyPlan,
-} from "../rules";
+} from "./omnibus";
+import type { SupplyPlan } from "../rules";
 import type { SupplyStatement, SupplyStatementLine } from "./statement";
 
 export const OMNIBUS_TAX_TYPES = [

@@ -386,7 +386,7 @@ export async function setNationalOmnibusDelegate(
     } else if (executive.source === "governmentFormations") {
       const fence = await getGovernmentFormationsCollection(tx).updateOne(
         { _id: countryId, pmCharacterId: character._id },
-        { $inc: { omnibusDelegationRevision: 1 } as unknown as Record<string, number> }
+        { $inc: { omnibusDelegationRevision: 1 } }
       );
       if (!fence.matchedCount) {
         return {

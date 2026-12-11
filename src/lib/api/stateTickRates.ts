@@ -1,7 +1,6 @@
 import type { Db } from "mongodb";
 import { findMergedRegionMetrics, mergeRegionMetrics } from "@/lib/macroMetrics/merge";
 import { isMacroMetricPath } from "@/lib/macroMetrics/paths";
-import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { LegislationType } from "@/lib/db/types/legislation";
 import type { State } from "@/lib/db/types/state";
 import type { StateMetrics } from "@/lib/db/types/stateMetrics";

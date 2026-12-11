@@ -8,6 +8,7 @@ export const PRESIDENTIAL_CYCLE_TURNS = 4 * TURNS_PER_YEAR;
 /** Minimum funded turns after a presidential election so Congress has time for House + Senate votes. */
 export const POST_ELECTION_MIN_RUNWAY_TURNS = 64;
 export const MAX_ESCALATION_PERCENT = 25;
+export const MAX_SUPPLY_PERCENT = 200;
 export const OMNIBUS_QUICK_SET_PERCENTS = [25, 50, 100, 125, 150, 175, 200] as const;
 export const OMNIBUS_PRESET_ANNUAL_RATES = [1, 2, 3, 5, 10] as const;
 

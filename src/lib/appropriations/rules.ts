@@ -1,6 +1,7 @@
 import { TURNS_PER_YEAR } from "@/lib/constants/calendar";
 import {
   MAX_OMNIBUS_YEARS,
+  MAX_SUPPLY_PERCENT,
   MIN_OMNIBUS_YEARS,
   OMNIBUS_YEARS,
   PRESIDENTIAL_CYCLE_TURNS,
@@ -30,6 +31,7 @@ export type { SupplyDrafterDelegation, SupplyEscalation } from "./rules/omnibus"
 export {
   MAX_ESCALATION_PERCENT,
   MAX_OMNIBUS_YEARS,
+  MAX_SUPPLY_PERCENT,
   MIN_OMNIBUS_YEARS,
   OMNIBUS_PRESET_ANNUAL_RATES,
   OMNIBUS_QUICK_SET_PERCENTS,
@@ -93,7 +95,6 @@ export type SupplyStatusKind =
   "opening" | "funded" | "continuation" | "transition" | "partial" | "shutdown";
 
 export const CONTINUATION_TURNS = 4;
-export const MAX_SUPPLY_PERCENT = 200;
 
 export function fiscalPeriod(turn: number, fiscalStart: number) {
   if (
