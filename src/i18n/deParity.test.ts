@@ -7,6 +7,8 @@ import governmentConfidenceEn from "../../messages/en/governmentConfidence.json"
 import governmentConfidenceDe from "../../messages/de/governmentConfidence.json";
 import centralBankEn from "../../messages/en/centralBank.json";
 import centralBankDe from "../../messages/de/centralBank.json";
+import navEn from "../../messages/en/nav.json";
+import navDe from "../../messages/de/nav.json";
 
 type Tree = { [key: string]: string | Tree };
 
@@ -64,6 +66,14 @@ const CORPORATIONS = [
   "corporations.prospecting.sponsorFederal",
   "corporations.prospecting.sponsorState",
   "corporations.prospecting.sponsorYoursSuffix",
+  "corporations.bankingHub.scopeAriaLabel",
+  "corporations.bankingHub.countryCount",
+  "corporations.bankingHub.allCountriesCount",
+  "corporations.bankingHub.charteredInScope",
+  "corporations.bankingHub.charteredTotal",
+  "corporations.bankingHub.noDomesticTitle",
+  "corporations.bankingHub.noDomesticDescription",
+  "corporations.bankingHub.showAllCountries",
 ];
 
 const ELECTIONS = [
@@ -120,11 +130,20 @@ const CENTRAL_BANK = [
   "centralBank.creditRatingScale.effectiveRate",
 ];
 
+const NAV = [
+  "nav.menus.nation.federalReserve",
+  "nav.menus.nation.federalReserveFomc",
+  "nav.menus.nation.centralBankSeat",
+  "nav.menus.nation.centralBankCommittee",
+  "nav.desktop.descriptions.centralBankSeat",
+];
+
 describe.each([
   ["corporations", CORPORATIONS, corporationsEn, corporationsDe],
   ["elections", ELECTIONS, electionsEn, electionsDe],
   ["governmentConfidence", GOVERNMENT_CONFIDENCE, governmentConfidenceEn, governmentConfidenceDe],
   ["centralBank", CENTRAL_BANK, centralBankEn, centralBankDe],
+  ["nav", NAV, navEn, navDe],
 ] as Array<[string, string[], Tree, Tree]>)("German parity: %s", (_n, keys, en, de) => {
   it.each(keys)("%s is translated with the same placeholders", (key) => {
     const english = get(en, key);

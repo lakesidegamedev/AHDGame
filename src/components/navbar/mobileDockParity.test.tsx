@@ -58,6 +58,11 @@ const currentParty = { id: "1", name: "My party", countryId: "US" };
 const activeElection = { id: "election", seatId: "NY-senate", label: "Senate" };
 const cabinetOffice = { countryCode: "US", positionId: "treasury", positionName: "Treasury" };
 const justiceOffice = { countryCode: "US", seatNumber: 1 };
+const centralBankOffice = {
+  countryCode: "us",
+  role: "chair" as const,
+  href: "/centralbank/usd",
+};
 const governorOffice = { stateId: "NY", stateName: "New York", countryCode: "US" };
 const countryName = (id: string) => (id === "UK" ? "United Kingdom" : "United States");
 
@@ -80,6 +85,7 @@ function apiPayload() {
     activeElection,
     cabinetOffice,
     justiceOffice,
+    centralBankOffice,
     governorOffice,
     myCorporationId: 7,
     myCorporationHasGroup: true,
@@ -128,6 +134,7 @@ function renderWebDock() {
         activeElection={activeElection}
         cabinetOffice={cabinetOffice}
         justiceOffice={justiceOffice}
+        centralBankOffice={centralBankOffice}
         governorOffice={governorOffice}
         myCorporationId={7}
         myCorporationHasGroup
