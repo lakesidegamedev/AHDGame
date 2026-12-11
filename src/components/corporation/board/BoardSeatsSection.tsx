@@ -20,7 +20,6 @@ interface BoardSeatsSectionProps {
   money: BoardMoney;
   onRun: (seat: number) => void;
   onResign: (seat: number) => void;
-  onPetitionRecall: (seat: number) => void;
   onVoteRecall: (seat: number) => void;
 }
 
@@ -37,13 +36,15 @@ export default function BoardSeatsSection({
   money,
   onRun,
   onResign,
-  onPetitionRecall,
   onVoteRecall,
 }: BoardSeatsSectionProps) {
   const t = useTranslations("corporations.board");
   const [showAllSeats, setShowAllSeats] = useState(false);
+  const [confirmRecallSeat, setConfirmRecallSeat] = useState<number | null>(null);
 
   const filledCount = board.filter((s) => Boolean(s.directorName)).length;
+  const isSeatedDirector =
+    myCharacterId != null && board.some((s) => s.directorCharacterId === myCharacterId);
   const contestedSeats = new Set(ballots.filter((b) => b.candidates.length > 0).map((b) => b.seat));
   const myRunningSeat =
     myCharacterId == null
@@ -72,7 +73,7 @@ export default function BoardSeatsSection({
       meta={t("rosterMeta", { filled: filledCount, total: seatCount })}
       actions={
         <>
-          {canVote && firstOpenSeat !== null && myRunningSeat === null && (
+          {canVote && !isSeatedDirector && firstOpenSeat !== null && myRunningSeat === null && (
             <SmallButton
               tone="primary"
               disabled={runningFor !== null}
@@ -84,7 +85,7 @@ export default function BoardSeatsSection({
             </SmallButton>
           )}
           {myRunningSeat !== null && (
-            <span className="inline-flex h-7 items-center rounded border border-primary/40 bg-primary/10 px-2.5 text-body-sm font-medium text-primary">
+            <span className="text-body-sm font-medium text-primary">
               {t("runningForSeat", { seat: myRunningSeat + 1 })}
             </span>
           )}
@@ -121,6 +122,7 @@ export default function BoardSeatsSection({
                     myCharacterId != null && seat.directorCharacterId === myCharacterId;
                   const isChair = boardChairSeat === seat.seat;
                   const isMyRun = myRunningSeat === seat.seat;
+                  const confirmingRecall = confirmRecallSeat === seat.seat;
                   return (
                     <tr
                       key={seat.seat}
@@ -130,7 +132,7 @@ export default function BoardSeatsSection({
                         <span className="inline-flex items-center gap-1.5">
                           <span>{t("seatLabel", { seat: seat.seat + 1 })}</span>
                           {isChair && (
-                            <span className="rounded border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-body-sm font-medium text-primary">
+                            <span className="rounded border border-card-border bg-card-elevated px-1.5 py-0.5 text-body-sm text-muted">
                               {t("chairBadge")}
                             </span>
                           )}
@@ -152,13 +154,11 @@ export default function BoardSeatsSection({
                       </Td>
                       <Td>
                         {seat.upForElection ? (
-                          <span className="inline-flex items-center rounded border border-warning/40 bg-warning/10 px-2 py-0.5 text-body-sm font-medium text-warning">
+                          <span className="text-body-sm font-medium text-warning">
                             {t("statusOpen")}
                           </span>
                         ) : (
-                          <span className="inline-flex items-center rounded border border-success/40 bg-success/10 px-2 py-0.5 text-body-sm font-medium text-success">
-                            {t("statusSeated")}
-                          </span>
+                          <span className="text-body-sm text-muted">{t("statusSeated")}</span>
                         )}
                       </Td>
                       <Td className="font-mono text-muted">
@@ -192,12 +192,26 @@ export default function BoardSeatsSection({
                             )}
                             {isFilled && isShareholder && !isMine && (
                               <>
-                                <SmallButton onClick={() => onPetitionRecall(seat.seat)}>
-                                  {t("petitionRecall")}
-                                </SmallButton>
-                                <SmallButton tone="danger" onClick={() => onVoteRecall(seat.seat)}>
-                                  {t("voteRecall")}
-                                </SmallButton>
+                                {confirmingRecall ? (
+                                  <>
+                                    <SmallButton
+                                      tone="danger"
+                                      onClick={() => {
+                                        setConfirmRecallSeat(null);
+                                        onVoteRecall(seat.seat);
+                                      }}
+                                    >
+                                      {t("confirmRecall")}
+                                    </SmallButton>
+                                    <SmallButton onClick={() => setConfirmRecallSeat(null)}>
+                                      {t("proposeClose")}
+                                    </SmallButton>
+                                  </>
+                                ) : (
+                                  <SmallButton onClick={() => setConfirmRecallSeat(seat.seat)}>
+                                    {t("voteRecall")}
+                                  </SmallButton>
+                                )}
                               </>
                             )}
                           </div>

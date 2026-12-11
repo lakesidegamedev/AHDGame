@@ -11,14 +11,20 @@ import { formatScore } from "@/lib/ui/numbers";
 import { boardHelp } from "@/lib/corporations/board/helpText";
 import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
 import { useCorpMoney } from "./dense/DenseKit";
-import { Meter, TEXT_TONE, gradeTone } from "./dense/InlineViz";
+import { TEXT_TONE, gradeTone } from "./dense/InlineViz";
 import { useBoardFormState } from "./useBoardFormState";
 import BoardSeatsSection from "./board/BoardSeatsSection";
 import BoardElectionsSection from "./board/BoardElectionsSection";
 import BoardAgendaSection from "./board/BoardAgendaSection";
 import BoardMetricsSection from "./board/BoardMetricsSection";
 import BoardControlsSection from "./board/BoardControlsSection";
-import type { BoardData } from "./board/types";
+import {
+  auditRiskTextTone,
+  extractMaterialAuditFindings,
+  normalizeAuditRiskLevel,
+  type BoardData,
+  type BoardElectionHolder,
+} from "./board/types";
 
 interface BoardTabProps {
   corporation: CorporationDetail;
@@ -29,17 +35,6 @@ interface BoardTabProps {
 }
 
 type BoardSubTab = "seats" | "agenda" | "audit" | "director";
-
-function riskBadgeTone(riskLevel: string): string {
-  switch (riskLevel) {
-    case "low":
-      return "text-success";
-    case "moderate":
-      return "text-warning";
-    default:
-      return "text-error";
-  }
-}
 
 export default function BoardTab({ corporation, corpId, myCharacterId, onRefresh }: BoardTabProps) {
   const t = useTranslations("corporations.board");
@@ -55,6 +50,7 @@ export default function BoardTab({ corporation, corpId, myCharacterId, onRefresh
   const [activeSubTab, setActiveSubTab] = useState<BoardSubTab>("seats");
   const [runningFor, setRunningFor] = useState<number | null>(null);
   const [votingFor, setVotingFor] = useState<string | null>(null);
+  const [electingChair, setElectingChair] = useState(false);
 
   const form = useBoardFormState();
   const {
@@ -87,10 +83,8 @@ export default function BoardTab({ corporation, corpId, myCharacterId, onRefresh
     setResolutionBinding,
     submittingResolution,
     setSubmittingResolution,
-    observerName,
-    setObserverName,
-    observerShares,
-    setObserverShares,
+    selectedObserverId,
+    setSelectedObserverId,
     submittingObserver,
     setSubmittingObserver,
     ceoSalary,
@@ -223,7 +217,10 @@ export default function BoardTab({ corporation, corpId, myCharacterId, onRefresh
   }
 
   async function handleElectChair(seat: number) {
+    if (electingChair || boardData?.boardChairSeat === seat) return;
+    setElectingChair(true);
     await postBoardAction({ action: "elect_chair", seat });
+    setElectingChair(false);
   }
 
   async function handleProposeResolution() {
@@ -273,31 +270,22 @@ export default function BoardTab({ corporation, corpId, myCharacterId, onRefresh
     );
   }
 
-  async function handlePetitionRecall(seat: number) {
-    await postBoardAction({ action: "petition_recall", seat });
-  }
-
   async function handleVoteRecall(seat: number) {
     await postBoardAction({ action: "vote_recall", seat, vote: "yes" });
   }
 
-  async function handleAppointObserver() {
-    if (!observerName.trim() || observerShares <= 0) {
-      setToast({ message: t("observerRequired"), variant: "error" });
-      return;
-    }
+  async function handleAppointObserver(holder: BoardElectionHolder) {
     setSubmittingObserver(true);
     await postBoardAction(
       {
         action: "appoint_observer",
-        characterId: myCharacterId ?? "",
-        name: observerName,
-        shares: observerShares,
+        characterId: holder.id,
+        name: holder.name,
+        shares: holder.shares,
       },
       {
         onSuccess: () => {
-          setObserverName("");
-          setObserverShares(0);
+          setSelectedObserverId("");
         },
       }
     );
@@ -344,6 +332,16 @@ export default function BoardTab({ corporation, corpId, myCharacterId, onRefresh
   const pendingItems =
     boardData.agenda.filter((a) => a.status === "pending").length +
     boardData.proposals.filter((p) => p.status === "open").length;
+  const materialFindings = extractMaterialAuditFindings(boardData.auditFindings);
+  const normalizedRisk = normalizeAuditRiskLevel(boardData.auditRiskLevel);
+  const riskLabelText =
+    normalizedRisk === "low"
+      ? t("riskLow")
+      : normalizedRisk === "medium"
+        ? t("riskMedium")
+        : normalizedRisk === "high"
+          ? t("riskHigh")
+          : t("riskCritical");
 
   const currentTab: BoardSubTab =
     activeSubTab === "director" && !isDirector ? "seats" : activeSubTab;
@@ -354,6 +352,9 @@ export default function BoardTab({ corporation, corpId, myCharacterId, onRefresh
       : boardData.sharePriceInfluence < 0.9995
         ? "text-error"
         : "text-foreground";
+
+  const currentDividendRate = corporation.dividendRate ?? 0;
+  const totalShares = corporation.totalShares ?? 0;
 
   const tabs: Array<{ id: BoardSubTab; label: string; count?: number }> = [
     { id: "seats", label: t("tabSeats"), count: declaredCandidates || undefined },
@@ -368,8 +369,8 @@ export default function BoardTab({ corporation, corpId, myCharacterId, onRefresh
         <Toast message={toast.message} variant={toast.variant} onClose={() => setToast(null)} />
       )}
 
-      {/* Compact governance ledger strip */}
-      <div className="grid grid-cols-2 border-y border-card-border md:grid-cols-5 md:divide-x md:divide-card-border/60">
+      {/* Compact 4-column governance ledger strip */}
+      <div className="grid grid-cols-2 border-y border-card-border md:grid-cols-4 md:divide-x md:divide-card-border/60">
         <div className="py-3 pr-4">
           <div className="text-body-sm uppercase tracking-[0.08em] text-muted">
             {t("summarySeats")}
@@ -390,8 +391,13 @@ export default function BoardTab({ corporation, corpId, myCharacterId, onRefresh
           <div className="text-body-sm uppercase tracking-[0.08em] text-muted">
             {t("summaryGovernance")}
           </div>
-          <div className={`mt-1 font-mono text-body-lg font-semibold tabular-nums ${ratingTone}`}>
-            {boardData.governanceRating}
+          <div className="mt-1 flex items-baseline gap-2">
+            <span className={`font-mono text-body-lg font-semibold tabular-nums ${ratingTone}`}>
+              {boardData.governanceRating}
+            </span>
+            <span className="font-mono text-body-sm tabular-nums text-muted">
+              {t("summaryEffShort", { score: boardData.effectiveness.overallScore })}
+            </span>
           </div>
           <div className="mt-0.5 font-mono text-body-sm tabular-nums text-muted">
             {t("summaryReputation", { score: boardData.boardReputation })}
@@ -400,44 +406,26 @@ export default function BoardTab({ corporation, corpId, myCharacterId, onRefresh
 
         <div className="border-t border-card-border/60 py-3 pr-4 md:border-t-0 md:px-4">
           <div className="text-body-sm uppercase tracking-[0.08em] text-muted">
-            {t("summaryEffectiveness")}
-          </div>
-          <div className="mt-1 flex items-center gap-2">
-            <span className="font-mono text-body-lg font-semibold tabular-nums text-foreground">
-              {boardData.effectiveness.overallScore}
-            </span>
-            <Meter pct={boardData.effectiveness.overallScore} className="w-12" />
-          </div>
-          <div className="mt-0.5 font-mono text-body-sm tabular-nums text-muted">
-            {t("summaryEffDetail", {
-              attendance: boardData.effectiveness.attendance,
-              speed: boardData.effectiveness.decisionSpeed,
-            })}
-          </div>
-        </div>
-
-        <div className="border-t border-card-border/60 py-3 pl-3 md:border-t-0 md:px-4">
-          <div className="text-body-sm uppercase tracking-[0.08em] text-muted">
             {t("summaryAudit")}
           </div>
-          <div className="mt-1 flex items-baseline gap-2">
+          <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
             <span
-              className={`font-mono text-body-lg font-semibold tabular-nums ${riskBadgeTone(
+              className={`font-mono text-body-lg font-semibold tabular-nums ${auditRiskTextTone(
                 boardData.auditRiskLevel
               )}`}
             >
               {boardData.auditScore}
             </span>
-            <span className="text-body-sm text-muted">/ 100</span>
+            <span className="text-body-sm text-muted">/ 100 · {riskLabelText}</span>
           </div>
           <div className="mt-0.5 text-body-sm text-muted">
-            {boardData.auditFindings.length === 0
+            {materialFindings.length === 0
               ? t("summaryFindingsNone")
-              : t("summaryFindings", { count: boardData.auditFindings.length })}
+              : t("summaryFindings", { count: materialFindings.length })}
           </div>
         </div>
 
-        <div className="col-span-2 border-t border-card-border/60 py-3 md:col-span-1 md:border-t-0 md:pl-4">
+        <div className="border-t border-card-border/60 py-3 pl-3 md:border-t-0 md:pl-4">
           <div className="text-body-sm uppercase tracking-[0.08em] text-muted">
             {t("summaryPriceImpact")}
           </div>
@@ -495,7 +483,6 @@ export default function BoardTab({ corporation, corpId, myCharacterId, onRefresh
             money={money}
             onRun={(seat) => void handleRunForSeat(seat)}
             onResign={(seat) => void handleResign(seat)}
-            onPetitionRecall={(seat) => void handlePetitionRecall(seat)}
             onVoteRecall={(seat) => void handleVoteRecall(seat)}
           />
           <BoardElectionsSection
@@ -548,6 +535,7 @@ export default function BoardTab({ corporation, corpId, myCharacterId, onRefresh
       {currentTab === "audit" && (
         <BoardMetricsSection
           boardData={boardData}
+          currentDividendRate={currentDividendRate}
           poisonPillActive={poisonPillActive}
           goldenParachute={goldenParachute}
           money={money}
@@ -557,11 +545,14 @@ export default function BoardTab({ corporation, corpId, myCharacterId, onRefresh
       {currentTab === "director" && isDirector && (
         <BoardControlsSection
           boardData={boardData}
+          currentDividendRate={currentDividendRate}
+          totalShares={totalShares}
           money={money}
           dividendRate={dividendRate}
           setDividendRate={setDividendRate}
           submittingDividend={submittingDividend}
           onApproveDividend={() => void handleApproveDividend()}
+          electingChair={electingChair}
           onElectChair={(seat) => void handleElectChair(seat)}
           ceoSalary={ceoSalary}
           setCeoSalary={setCeoSalary}
@@ -575,12 +566,10 @@ export default function BoardTab({ corporation, corpId, myCharacterId, onRefresh
           setDoCoverage={setDoCoverage}
           submittingInsurance={submittingInsurance}
           onPurchaseInsurance={() => void handlePurchaseInsurance()}
-          observerName={observerName}
-          setObserverName={setObserverName}
-          observerShares={observerShares}
-          setObserverShares={setObserverShares}
+          selectedObserverId={selectedObserverId}
+          setSelectedObserverId={setSelectedObserverId}
           submittingObserver={submittingObserver}
-          onAppointObserver={() => void handleAppointObserver()}
+          onAppointObserver={(holder) => void handleAppointObserver(holder)}
           onRemoveObserver={(cid) => void handleRemoveObserver(cid)}
         />
       )}

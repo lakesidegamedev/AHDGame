@@ -5,56 +5,46 @@ import { useTranslations } from "next-intl";
 import { boardHelp } from "@/lib/corporations/board/helpText";
 import { formatScore } from "@/lib/ui/numbers";
 import { DenseSection, KVList, KVRow } from "../dense/DenseKit";
-import { Meter, TEXT_TONE, gradeTone } from "../dense/InlineViz";
-import { resolveRecommendedCeoSalary, type BoardData, type BoardMoney } from "./types";
+import {
+  auditRiskTextTone,
+  committeeKind,
+  extractMaterialAuditFindings,
+  normalizeAuditRiskLevel,
+  observerOwnershipPct,
+  resolveRecommendedCeoSalary,
+  type BoardData,
+  type BoardMoney,
+} from "./types";
 
 interface BoardMetricsSectionProps {
   boardData: BoardData;
+  currentDividendRate: number;
   poisonPillActive: boolean;
   goldenParachute: boolean;
   money: BoardMoney;
 }
 
-function riskToneClass(riskLevel: string): string {
-  switch (riskLevel) {
-    case "low":
-      return "border-success/40 bg-success/10 text-success";
-    case "moderate":
-      return "border-warning/40 bg-warning/10 text-warning";
-    default:
-      return "border-error/40 bg-error/10 text-error";
-  }
-}
-
-function multiplierToneClass(multiplier: number): string {
-  if (multiplier > 1.0005) return "text-success";
-  if (multiplier < 0.9995) return "text-error";
-  return "text-foreground";
-}
-
 export default function BoardMetricsSection({
   boardData,
+  currentDividendRate,
   poisonPillActive,
   goldenParachute,
   money,
 }: BoardMetricsSectionProps) {
   const t = useTranslations("corporations.board");
 
-  function riskLabel(riskLevel: string): string {
-    switch (riskLevel) {
-      case "low":
-        return t("riskLow");
-      case "moderate":
-        return t("riskModerate");
-      case "high":
-        return t("riskHigh");
-      default:
-        return t("riskCritical");
-    }
-  }
+  const normalizedRisk = normalizeAuditRiskLevel(boardData.auditRiskLevel);
+  const riskLabel =
+    normalizedRisk === "low"
+      ? t("riskLow")
+      : normalizedRisk === "medium"
+        ? t("riskMedium")
+        : normalizedRisk === "high"
+          ? t("riskHigh")
+          : t("riskCritical");
 
-  function committeeLabel(type: string): string {
-    switch (type) {
+  function committeeLabel(kind: string): string {
+    switch (kind) {
       case "audit":
         return t("committeeAudit");
       case "compensation":
@@ -64,103 +54,65 @@ export default function BoardMetricsSection({
       case "executive":
         return t("committeeExecutive");
       default:
-        return type;
+        return kind;
     }
   }
 
-  const ratingTone = TEXT_TONE[gradeTone(boardData.governanceRating)];
+  const materialFindings = extractMaterialAuditFindings(boardData.auditFindings);
   const recommendedCeoSalary = resolveRecommendedCeoSalary(boardData.ceoCompensationRecommendation);
 
   return (
     <div className="space-y-6">
       <div className="grid gap-8 lg:grid-cols-2">
-        <DenseSection
-          title={t("scorecardTitle")}
-          actions={
-            <span
-              className={`rounded border border-card-border bg-card-elevated px-2 py-0.5 font-mono text-body-sm font-semibold ${ratingTone}`}
-            >
-              {t("ratingBadge", { rating: boardData.governanceRating })}
-            </span>
-          }
-        >
-          <KVList className="pt-1">
-            <KVRow
-              lead
-              label={t("metricEffectiveness")}
-              mark={<Meter pct={boardData.effectiveness.overallScore} className="w-16" />}
-              value={`${boardData.effectiveness.overallScore} / 100`}
-            />
-            <KVRow
-              label={t("metricAttendance")}
-              mark={<Meter pct={boardData.effectiveness.attendance} className="w-16" />}
-              value={`${boardData.effectiveness.attendance}%`}
-            />
-            <KVRow
-              label={t("metricDecisionSpeed")}
-              mark={<Meter pct={boardData.effectiveness.decisionSpeed} className="w-16" />}
-              value={`${boardData.effectiveness.decisionSpeed}%`}
-            />
-            <KVRow
-              label={t("metricReputation")}
-              mark={<Meter pct={boardData.boardReputation} className="w-16" />}
-              value={`${boardData.boardReputation} / 100`}
-            />
-            <KVRow
-              label={t("metricIndependence")}
-              mark={<Meter pct={boardData.boardIndependenceScore} className="w-16" />}
-              value={`${boardData.boardIndependenceScore} / 100`}
-            />
-            <KVRow
-              label={t("metricDiversity")}
-              mark={<Meter pct={boardData.boardDiversityScore} className="w-16" />}
-              value={`${boardData.boardDiversityScore} / 100`}
-            />
-            <KVRow
-              label={t("metricCompliance")}
-              mark={<Meter pct={boardData.complianceScore} className="w-16" />}
-              value={`${boardData.complianceScore} / 100`}
-            />
-            <KVRow
-              label={t("metricEngagement")}
-              mark={<Meter pct={boardData.shareholderEngagement} className="w-16" />}
-              value={`${boardData.shareholderEngagement} / 100`}
-            />
-            <KVRow
-              lead
-              label={t("metricPriceMultiplier")}
-              value={
-                <span className={multiplierToneClass(boardData.sharePriceInfluence)}>
-                  {formatScore(boardData.sharePriceInfluence, 3)}x
-                </span>
-              }
-            />
-          </KVList>
-        </DenseSection>
-
         <div className="space-y-6">
+          <DenseSection title={t("scorecardTitle")} meta={t("scorecardMeta")}>
+            <KVList className="pt-1">
+              <KVRow
+                label={t("metricAttendance")}
+                value={`${boardData.effectiveness.attendance}%`}
+              />
+              <KVRow
+                label={t("metricDecisionSpeed")}
+                value={`${boardData.effectiveness.decisionSpeed}%`}
+              />
+              <KVRow
+                label={t("metricIndependence")}
+                value={`${boardData.boardIndependenceScore} / 100`}
+              />
+              <KVRow
+                label={t("metricDiversity")}
+                value={`${boardData.boardDiversityScore} / 100`}
+              />
+              <KVRow label={t("metricCompliance")} value={`${boardData.complianceScore} / 100`} />
+              <KVRow
+                label={t("metricEngagement")}
+                value={`${boardData.shareholderEngagement} / 100`}
+              />
+            </KVList>
+          </DenseSection>
+
           <DenseSection
             title={t("auditTitle")}
             help={boardHelp("audit")}
             actions={
               <span
-                className={`rounded border px-2 py-0.5 text-body-sm font-medium ${riskToneClass(
+                className={`font-mono text-body-sm font-medium tabular-nums ${auditRiskTextTone(
                   boardData.auditRiskLevel
                 )}`}
               >
                 {t("auditMeta", {
                   score: boardData.auditScore,
-                  risk: riskLabel(boardData.auditRiskLevel),
+                  risk: riskLabel,
                 })}
               </span>
             }
           >
             <div className="pt-2">
-              {boardData.auditFindings.length === 0 ? (
+              {materialFindings.length === 0 ? (
                 <p className="text-body-sm text-success">{t("auditClean")}</p>
               ) : (
                 <ul className="space-y-1.5 text-body-sm text-muted">
-                  {boardData.auditFindings.map((finding, idx) => (
+                  {materialFindings.map((finding, idx) => (
                     <li key={idx} className="flex items-start gap-2">
                       <span aria-hidden className="text-warning">
                         •
@@ -172,90 +124,108 @@ export default function BoardMetricsSection({
               )}
             </div>
           </DenseSection>
-
-          <DenseSection title={t("policiesTitle")} help={boardHelp("investmentAuthority")}>
-            <KVList className="pt-1">
-              <KVRow
-                label={t("policyDividendRec")}
-                value={`${boardData.dividendRecommendation}%`}
-              />
-              <KVRow
-                label={t("policyInvestmentLimit")}
-                value={money.fmt(boardData.investmentThreshold)}
-              />
-              <KVRow
-                label={t("policyCeoSalary")}
-                value={money.fmt(boardData.ceoCompensation)}
-                hint={
-                  recommendedCeoSalary != null && recommendedCeoSalary !== boardData.ceoCompensation
-                    ? t("policyRecommendedHint", {
-                        amount: money.fmt(recommendedCeoSalary),
-                      })
-                    : undefined
-                }
-              />
-              <KVRow
-                label={t("policyDoInsurance")}
-                value={
-                  boardData.doInsuranceCoverage > 0
-                    ? money.fmt(boardData.doInsuranceCoverage)
-                    : t("policyNone")
-                }
-                hint={
-                  boardData.doInsuranceCoverage > 0
-                    ? t("policyAnnualCostHint", { amount: money.fmt(boardData.doInsuranceCost) })
-                    : undefined
-                }
-              />
-              <KVRow
-                label={t("policyPoisonPill")}
-                mono={false}
-                value={
-                  <span className={poisonPillActive ? "text-warning" : "text-muted"}>
-                    {poisonPillActive ? t("stateActive") : t("stateInactive")}
-                  </span>
-                }
-              />
-              <KVRow
-                label={t("policyGoldenParachute")}
-                mono={false}
-                value={
-                  <span className={goldenParachute ? "text-warning" : "text-muted"}>
-                    {goldenParachute ? t("stateEnabled") : t("stateDisabled")}
-                  </span>
-                }
-              />
-            </KVList>
-          </DenseSection>
         </div>
+
+        <DenseSection title={t("policiesTitle")} help={boardHelp("investmentAuthority")}>
+          <KVList className="pt-1">
+            <KVRow
+              label={t("policyDividendRate")}
+              value={`${currentDividendRate}%`}
+              hint={
+                boardData.dividendRecommendation !== currentDividendRate
+                  ? t("policyDividendRecHint", { rate: boardData.dividendRecommendation })
+                  : undefined
+              }
+            />
+            <KVRow
+              label={t("policyInvestmentLimit")}
+              value={money.fmt(boardData.investmentThreshold)}
+            />
+            <KVRow
+              label={t("policyCeoSalary")}
+              value={t("perDayValue", { amount: money.fmt(boardData.ceoCompensation) })}
+              hint={
+                recommendedCeoSalary != null && recommendedCeoSalary !== boardData.ceoCompensation
+                  ? t("policyRecommendedDayHint", {
+                      amount: money.fmt(recommendedCeoSalary),
+                    })
+                  : undefined
+              }
+            />
+            <KVRow
+              label={t("policyDoInsurance")}
+              value={
+                boardData.doInsuranceCoverage > 0
+                  ? money.fmt(boardData.doInsuranceCoverage)
+                  : t("policyNone")
+              }
+              hint={
+                boardData.doInsuranceCoverage > 0
+                  ? t("policyAnnualCostHint", { amount: money.fmt(boardData.doInsuranceCost) })
+                  : undefined
+              }
+            />
+            <KVRow
+              label={t("policyPoisonPill")}
+              mono={false}
+              value={
+                <span className={poisonPillActive ? "text-warning" : "text-muted"}>
+                  {poisonPillActive ? t("stateActive") : t("stateInactive")}
+                </span>
+              }
+            />
+            <KVRow
+              label={t("policyGoldenParachute")}
+              mono={false}
+              value={
+                <span className={goldenParachute ? "text-warning" : "text-muted"}>
+                  {goldenParachute ? t("stateEnabled") : t("stateDisabled")}
+                </span>
+              }
+            />
+          </KVList>
+        </DenseSection>
       </div>
 
       {(boardData.committees.length > 0 || boardData.observers.length > 0) && (
         <div className="grid gap-8 lg:grid-cols-2">
           {boardData.committees.length > 0 && (
-            <DenseSection title={t("committeesTitle")} help={boardHelp("committees")}>
+            <DenseSection
+              title={t("committeesTitle")}
+              help={boardHelp("committees")}
+              meta={String(boardData.committees.length)}
+            >
               <KVList className="pt-1">
-                {boardData.committees.map((c) => (
-                  <KVRow
-                    key={c.type}
-                    label={committeeLabel(c.type)}
-                    mono={false}
-                    value={t("committeeChair", { seat: c.chairSeat + 1 })}
-                    hint={t("committeeMembers", { count: c.memberSeats.length })}
-                  />
-                ))}
+                {boardData.committees.map((c, idx) => {
+                  const kind = committeeKind(c);
+                  return (
+                    <KVRow
+                      key={kind || `committee-${idx}`}
+                      label={committeeLabel(kind)}
+                      mono={false}
+                      value={t("committeeChair", { seat: c.chairSeat + 1 })}
+                      hint={t("committeeMembers", { count: c.memberSeats.length })}
+                    />
+                  );
+                })}
               </KVList>
             </DenseSection>
           )}
 
           {boardData.observers.length > 0 && (
-            <DenseSection title={t("observersTitle")} help={boardHelp("observers")}>
+            <DenseSection
+              title={t("observersTitle")}
+              help={boardHelp("observers")}
+              meta={String(boardData.observers.length)}
+            >
               <KVList className="pt-1">
                 {boardData.observers.map((obs) => (
                   <KVRow
                     key={obs.characterId}
                     label={obs.name}
-                    value={t("observerSharePct", { pct: formatScore(obs.sharesPct, 1) })}
+                    value={t("observerSharePct", {
+                      pct: formatScore(observerOwnershipPct(obs), 1),
+                    })}
                   />
                 ))}
               </KVList>

@@ -3,7 +3,10 @@
  */
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import QuarterlyReportPanel, { type QuarterlyReport } from "./QuarterlyReportPanel";
+import QuarterlyReportPanel from "./QuarterlyReportPanel";
+import type { QuarterlyReport as DbQuarterlyReport } from "@/lib/db/types/corporation";
+
+type QuarterlyReport = Omit<DbQuarterlyReport, "publishedAt"> & { publishedAt: string };
 import corpMessages from "../../../messages/en/corporations.json";
 
 vi.mock("next-intl", () => ({
@@ -91,33 +94,48 @@ describe("QuarterlyReportPanel", () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it("shows headline KPIs immediately without redundant turn prefix and expands full statement", async () => {
+  it("shows explicit per-turn units, next auto cadence, and swaps cleanly into full statement without repeating KPIs", async () => {
+    const report = sampleReport();
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue({
         ok: true,
-        json: () => Promise.resolve({ reports: [sampleReport()] }),
+        json: () =>
+          Promise.resolve({
+            reports: [report],
+            nextAutoReportTurn: 576,
+            autoReportDue: false,
+          }),
       })
     );
 
     render(<QuarterlyReportPanel corporationId="c1" isCeo={false} liquidCurrencyCode="USD" />);
 
     expect(await screen.findByText("Cobalt Finch Geological Works quarterly report")).toBeTruthy();
-    expect(screen.getByText("$1,200,000")).toBeTruthy();
-    expect(screen.getByText("+$300,000")).toBeTruthy();
+    expect(screen.getByText("1 filing · Next auto T576")).toBeTruthy();
+    expect(screen.getByText("$1,200,000/turn")).toBeTruthy();
+    expect(screen.getByText("+$300,000/turn")).toBeTruthy();
     expect(screen.getByText("$4,000,000")).toBeTruthy();
     expect(screen.getByText("$24,500,000")).toBeTruthy();
-    // Period T564 already carries the turn, so attribution should not repeat "T564 · System".
     expect(screen.queryByText("T564 · System")).toBeNull();
     expect(screen.getByText("System")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Full statement" }));
+    // Swapping replaces the compact tiles so each figure appears once, with reconciled lines.
+    expect(screen.getAllByText("$1,200,000/turn")).toHaveLength(1);
+    expect(screen.getAllByText("$900,000/turn")).toHaveLength(1);
+    expect(screen.getAllByText("+$300,000/turn")).toHaveLength(1);
+    expect(screen.getAllByText("$5,000,000")).toHaveLength(1);
+    expect(screen.getAllByText("$1,000,000")).toHaveLength(1);
+    expect(screen.getAllByText("$4,000,000")).toHaveLength(1);
+    expect(report.revenue - report.totalCosts).toBe(report.netIncome);
+    expect(report.totalAssets - report.totalLiabilities).toBe(report.equity);
     expect(screen.getByText("Strong ore shipments")).toBeTruthy();
     expect(screen.getByText("Freight bottleneck")).toBeTruthy();
     expect(screen.getByText("Steady growth expected.")).toBeTruthy();
   });
 
-  it("switches between Latest and Compare views when multiple filings exist", async () => {
+  it("switches between Latest and Compare views with explicit per-turn labels", async () => {
     const r1 = sampleReport({ id: "r1", period: "T564", publishedTurn: 564, revenue: 1_200_000 });
     const r2 = sampleReport({ id: "r2", period: "T552", publishedTurn: 552, revenue: 950_000 });
     vi.stubGlobal(
@@ -130,9 +148,50 @@ describe("QuarterlyReportPanel", () => {
 
     render(<QuarterlyReportPanel corporationId="c1" isCeo={true} liquidCurrencyCode="USD" />);
 
-    expect(await screen.findByText("$1,200,000")).toBeTruthy();
+    expect(await screen.findByText("$1,200,000/turn")).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: "Compare" }));
+    expect(screen.getByText("Revenue / turn")).toBeTruthy();
     expect(screen.getByText("$950,000")).toBeTruthy();
     expect(screen.getByText("$1,200,000")).toBeTruthy();
+  });
+
+  it("omits blank numeric inputs on manual publish so server carry-forward works while keeping explicit zero", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve({ reports: [sampleReport()] }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve({ ok: true }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve({ reports: [sampleReport()] }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<QuarterlyReportPanel corporationId="c1" isCeo={true} liquidCurrencyCode="USD" />);
+
+    await screen.findByText("Cobalt Finch Geological Works quarterly report");
+    fireEvent.click(screen.getByRole("button", { name: "Publish report" }));
+
+    fireEvent.change(screen.getByLabelText("Revenue / turn"), { target: { value: "0" } });
+    fireEvent.change(screen.getByLabelText("Outlook"), { target: { value: "Holding steady." } });
+
+    const publishButtons = screen.getAllByRole("button", { name: "Publish report" });
+    fireEvent.click(publishButtons[publishButtons.length - 1]);
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+    const postCall = fetchMock.mock.calls[1];
+    const body = JSON.parse(String(postCall[1]?.body));
+    expect(body.revenue).toBe(0);
+    expect(body.outlook).toBe("Holding steady.");
+    expect("totalCosts" in body).toBe(false);
+    expect("totalAssets" in body).toBe(false);
+    expect("equity" in body).toBe(false);
   });
 });

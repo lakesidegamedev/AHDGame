@@ -23,6 +23,21 @@ vi.mock("next-intl", () => ({
       for (const [k, v] of Object.entries(values)) {
         text = text.replaceAll(`{${k}}`, String(v));
       }
+      if (text.includes("plural")) {
+        const count = Number(values.count ?? 0);
+        if (key === "summaryFindings") {
+          text = count === 1 ? "1 finding" : `${count} findings`;
+        } else if (key === "hiddenVacantCount") {
+          text =
+            count === 1
+              ? "1 more vacant seat open for election"
+              : `${count} more vacant seats open for election`;
+        } else if (key === "agendaMeta") {
+          text = count === 1 ? "1 item" : `${count} items`;
+        } else if (key === "resolutionsMeta") {
+          text = count === 1 ? "1 resolution" : `${count} resolutions`;
+        }
+      }
     }
     return text;
   },
@@ -64,12 +79,20 @@ function makeBoardData(overrides: Partial<BoardData> = {}): BoardData {
         superShares: 0,
         votingPower: 500_000,
       },
+      {
+        kind: "character",
+        id: "c2",
+        name: "Nadia Okafor",
+        shares: 120_000,
+        superShares: 0,
+        votingPower: 120_000,
+      },
     ],
     candidates: [],
     ballots: Array.from({ length: 9 }, (_, seat) => ({ seat, totalVotes: 0, candidates: [] })),
     canVote: true,
     currentTurn: 564,
-    totalVotingPower: 500_000,
+    totalVotingPower: 620_000,
     effectiveness: {
       overallScore: 35,
       attendance: 0,
@@ -77,7 +100,7 @@ function makeBoardData(overrides: Partial<BoardData> = {}): BoardData {
       shareholderAlignment: 50,
     },
     committees: [],
-    dividendRecommendation: 5,
+    dividendRecommendation: 5.5,
     investmentThreshold: 250_000,
     agenda: [],
     boardChairSeat: null,
@@ -108,6 +131,8 @@ const corporation = {
   name: "Cobalt Finch Geological Works",
   countryId: "US",
   liquidCurrencyCode: "USD",
+  dividendRate: 5,
+  totalShares: 1_000_000,
   shareholders: [{ characterId: "me", name: "Avery Lane", shares: 500_000 }],
 };
 
@@ -137,7 +162,6 @@ describe("BoardTab", () => {
 
     expect(await screen.findByText("0 / 9")).toBeTruthy();
     expect(screen.getByText("0.985x")).toBeTruthy();
-    // Tutorial wall and permanent Board Powers block are no longer rendered on the main view.
     expect(screen.queryByText("What the board does")).toBeNull();
     expect(
       screen.getByText(
@@ -146,16 +170,29 @@ describe("BoardTab", () => {
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Director desk" })).toBeNull();
 
-    // Expanding shows 9 seats, each printing Vacant exactly once (not twice).
     fireEvent.click(screen.getByRole("button", { name: "Show all 9 seats" }));
     expect(screen.getAllByText("Vacant")).toHaveLength(9);
   });
 
-  it("shows Director desk for seated directors and reflects persisted defense toggles", async () => {
+  it("renders medium audit risk, clean findings, committees, observers, and policies accurately from API shapes", async () => {
     const seatedData = makeBoardData({
+      auditScore: 68,
+      auditRiskLevel: "medium",
+      auditFindings: ["No material findings; financial health is sound"],
       poisonPillActive: true,
       goldenParachuteEnabled: true,
       boardChairSeat: 0,
+      committees: [{ committee: "audit", chairSeat: 0, memberSeats: [0, 1] }],
+      observers: [
+        {
+          characterId: "obs1",
+          name: "Clara Vance",
+          shares: 84_000,
+          ownershipPct: 0.084,
+          influence: 8,
+          joinedTurn: 550,
+        },
+      ],
       board: makeBoardData().board.map((s, idx) =>
         idx === 0
           ? {
@@ -166,17 +203,24 @@ describe("BoardTab", () => {
               status: "Active",
               compensation: 600,
             }
-          : s
+          : idx === 1
+            ? {
+                ...s,
+                directorCharacterId: "c3",
+                directorName: "Marcus Sterling",
+                upForElection: false,
+                status: "Active",
+                compensation: 500,
+              }
+            : s
       ),
     });
 
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: () => Promise.resolve(seatedData),
-      })
-    );
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve(seatedData),
+    });
+    vi.stubGlobal("fetch", fetchMock);
 
     render(
       <BoardTab
@@ -188,18 +232,56 @@ describe("BoardTab", () => {
       />
     );
 
-    expect(await screen.findByText("1 / 9")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Audit & scorecard" }));
-    expect(screen.getByText("Internal controls need strengthening")).toBeTruthy();
-    expect(screen.getByText("$250,000")).toBeTruthy();
-    expect(screen.getByText("$10,000 rec.")).toBeTruthy();
+    expect(await screen.findByText("2 / 9")).toBeTruthy();
+    // Medium risk is labelled Medium risk (never misclassified as Critical) and clean findings count as 0.
+    expect(screen.getByText("/ 100 · Medium risk")).toBeTruthy();
+    expect(screen.getByText("No findings")).toBeTruthy();
+
+    // Recall uses a single inline-confirmed action rather than competing buttons.
+    expect(screen.queryByRole("button", { name: "Petition recall" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Vote recall" }));
+    expect(screen.getByRole("button", { name: "Confirm recall" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Audit & policies" }));
+    expect(
+      screen.getByText(
+        "No material findings. Internal controls and disclosures are in good standing."
+      )
+    ).toBeTruthy();
+    expect(screen.getByText("Audit Committee")).toBeTruthy();
+    expect(screen.getByText("Clara Vance")).toBeTruthy();
+    expect(screen.getByText("8.4% ownership")).toBeTruthy();
+    expect(screen.getByText("5%")).toBeTruthy();
+    expect(screen.getByText("5.5% rec.")).toBeTruthy();
+    expect(screen.getByText("$12,000/day")).toBeTruthy();
+    expect(screen.getByText("$10,000/day rec.")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Director desk" }));
     expect(screen.getByRole("button", { name: "Deactivate" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Disable" })).toBeTruthy();
+    // Active chair pill is disabled to prevent redundant POSTs.
+    expect(
+      (screen.getByRole("button", { name: "Seat 1 · Avery Lane" }) as HTMLButtonElement).disabled
+    ).toBe(true);
+
+    // Appointing an observer picks an eligible >=5% holder and submits their characterId.
+    const select = screen.getByLabelText("Eligible shareholder (5%+)");
+    fireEvent.change(select, { target: { value: "c2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Appoint" }));
 
     await waitFor(() => {
-      expect(global.fetch).toHaveBeenCalledTimes(1);
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/corporations/c1/board",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({
+            action: "appoint_observer",
+            characterId: "c2",
+            name: "Nadia Okafor",
+            shares: 120_000,
+          }),
+        })
+      );
     });
   });
 });

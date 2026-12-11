@@ -186,7 +186,7 @@ export default function BoardElectionsSection({
                       <Td align="right" className="text-muted">
                         {formatCount(holder.shares)}
                         {holder.superShares > 0 && (
-                          <span className="ml-1.5 text-primary">
+                          <span className="ml-1.5 text-muted">
                             ({t("superSharesSuffix", { count: holder.superShares })})
                           </span>
                         )}

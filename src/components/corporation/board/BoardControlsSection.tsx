@@ -3,23 +3,29 @@
 import { useTranslations } from "next-intl";
 
 import { boardHelp } from "@/lib/corporations/board/helpText";
-import { formatScore } from "@/lib/ui/numbers";
+import { formatCount, formatScore } from "@/lib/ui/numbers";
 import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
 import { DenseSection, KVList, KVRow, SmallButton } from "../dense/DenseKit";
 import {
   BOARD_INPUT_CLASS,
+  eligibleObserverHolders,
+  observerOwnershipPct,
   resolveRecommendedCeoSalary,
   type BoardData,
+  type BoardElectionHolder,
   type BoardMoney,
 } from "./types";
 
 interface BoardControlsSectionProps {
   boardData: BoardData;
+  currentDividendRate: number;
+  totalShares: number;
   money: BoardMoney;
   dividendRate: number;
   setDividendRate: (val: number) => void;
   submittingDividend: boolean;
   onApproveDividend: () => void;
+  electingChair: boolean;
   onElectChair: (seat: number) => void;
   ceoSalary: number;
   setCeoSalary: (val: number) => void;
@@ -33,22 +39,23 @@ interface BoardControlsSectionProps {
   setDoCoverage: (val: number) => void;
   submittingInsurance: boolean;
   onPurchaseInsurance: () => void;
-  observerName: string;
-  setObserverName: (val: string) => void;
-  observerShares: number;
-  setObserverShares: (val: number) => void;
+  selectedObserverId: string;
+  setSelectedObserverId: (val: string) => void;
   submittingObserver: boolean;
-  onAppointObserver: () => void;
+  onAppointObserver: (holder: BoardElectionHolder) => void;
   onRemoveObserver: (characterId: string) => void;
 }
 
 export default function BoardControlsSection({
   boardData,
+  currentDividendRate,
+  totalShares,
   money,
   dividendRate,
   setDividendRate,
   submittingDividend,
   onApproveDividend,
+  electingChair,
   onElectChair,
   ceoSalary,
   setCeoSalary,
@@ -62,10 +69,8 @@ export default function BoardControlsSection({
   setDoCoverage,
   submittingInsurance,
   onPurchaseInsurance,
-  observerName,
-  setObserverName,
-  observerShares,
-  setObserverShares,
+  selectedObserverId,
+  setSelectedObserverId,
   submittingObserver,
   onAppointObserver,
   onRemoveObserver,
@@ -73,6 +78,13 @@ export default function BoardControlsSection({
   const t = useTranslations("corporations.board");
   const seatedDirectors = boardData.board.filter((s) => Boolean(s.directorName));
   const recommendedCeoSalary = resolveRecommendedCeoSalary(boardData.ceoCompensationRecommendation);
+  const eligibleHolders = eligibleObserverHolders(
+    boardData.holders ?? [],
+    boardData.observers,
+    totalShares
+  );
+  const activeObserverHolder =
+    eligibleHolders.find((h) => h.id === selectedObserverId) ?? eligibleHolders[0] ?? null;
 
   return (
     <div className="grid gap-8 lg:grid-cols-2">
@@ -102,8 +114,11 @@ export default function BoardControlsSection({
                       key={s.seat}
                       type="button"
                       aria-pressed={active}
+                      disabled={active || electingChair}
                       onClick={() => onElectChair(s.seat)}
-                      className={`h-7 px-2.5 text-body-sm ${pillClass(active)}`}
+                      className={`h-7 px-2.5 text-body-sm disabled:cursor-default ${pillClass(
+                        active
+                      )}`}
                     >
                       {t("seatLabel", { seat: s.seat + 1 })} · {s.directorName}
                     </button>
@@ -117,6 +132,7 @@ export default function BoardControlsSection({
         <DenseSection title={t("dividendTitle")} help={boardHelp("dividendPolicy")}>
           <div className="space-y-3 pt-1">
             <KVList>
+              <KVRow label={t("dividendCurrentRate")} value={`${currentDividendRate}%`} />
               <KVRow label={t("dividendCurrent")} value={`${boardData.dividendRecommendation}%`} />
             </KVList>
             <div className="flex flex-wrap items-end gap-2">
@@ -142,9 +158,15 @@ export default function BoardControlsSection({
         <DenseSection title={t("ceoPayTitle")} help={boardHelp("ceoPay")}>
           <div className="space-y-3 pt-1">
             <KVList>
-              <KVRow label={t("ceoPayCurrent")} value={money.fmt(boardData.ceoCompensation)} />
+              <KVRow
+                label={t("ceoPayCurrent")}
+                value={t("perDayValue", { amount: money.fmt(boardData.ceoCompensation) })}
+              />
               {recommendedCeoSalary != null && (
-                <KVRow label={t("ceoPayRecommended")} value={money.fmt(recommendedCeoSalary)} />
+                <KVRow
+                  label={t("ceoPayRecommended")}
+                  value={t("perDayValue", { amount: money.fmt(recommendedCeoSalary) })}
+                />
               )}
             </KVList>
             <div className="flex flex-wrap items-end gap-2">
@@ -212,7 +234,12 @@ export default function BoardControlsSection({
                       : t("policyNone")
                   }
                 />
-                <KVRow label={t("doEstPremium")} value={money.fmt(boardData.doInsuranceCost)} />
+                <KVRow
+                  label={t("doEstPremium")}
+                  value={t("policyAnnualCostHint", {
+                    amount: money.fmt(boardData.doInsuranceCost),
+                  })}
+                />
               </KVList>
               <div className="flex flex-wrap items-end gap-2">
                 <label className="w-44 text-body-sm text-muted">
@@ -256,7 +283,9 @@ export default function BoardControlsSection({
                     <div className="min-w-0">
                       <span className="text-body-sm font-medium text-foreground">{obs.name}</span>
                       <span className="ml-2 font-mono text-body-sm tabular-nums text-muted">
-                        {t("observerSharePct", { pct: formatScore(obs.sharesPct, 1) })}
+                        {t("observerSharePct", {
+                          pct: formatScore(observerOwnershipPct(obs), 1),
+                        })}
                       </span>
                     </div>
                     <SmallButton tone="danger" onClick={() => onRemoveObserver(obs.characterId)}>
@@ -271,34 +300,42 @@ export default function BoardControlsSection({
               <div className="text-body-sm font-semibold uppercase tracking-[0.08em] text-muted">
                 {t("appointObserverTitle")}
               </div>
-              <div className="flex flex-wrap items-end gap-2">
-                <label className="min-w-[10rem] flex-1 text-body-sm text-muted">
-                  {t("observerNameLabel")}
-                  <input
-                    type="text"
-                    value={observerName}
-                    onChange={(e) => setObserverName(e.target.value)}
-                    className={`mt-1 ${BOARD_INPUT_CLASS}`}
-                  />
-                </label>
-                <label className="w-40 text-body-sm text-muted">
-                  {t("observerSharesLabel")}
-                  <input
-                    type="number"
-                    min={1}
-                    value={observerShares}
-                    onChange={(e) => setObserverShares(Number(e.target.value))}
-                    className={`mt-1 ${BOARD_INPUT_CLASS}`}
-                  />
-                </label>
-                <SmallButton
-                  tone="primary"
-                  disabled={submittingObserver}
-                  onClick={onAppointObserver}
-                >
-                  {submittingObserver ? t("submitting") : t("appoint")}
-                </SmallButton>
-              </div>
+              {eligibleHolders.length === 0 ? (
+                <p className="text-body-sm text-muted">{t("observerNoneEligible")}</p>
+              ) : (
+                <div className="flex flex-wrap items-end gap-2">
+                  <label className="min-w-[14rem] flex-1 text-body-sm text-muted">
+                    {t("observerSelectLabel")}
+                    <select
+                      value={activeObserverHolder?.id ?? ""}
+                      onChange={(e) => setSelectedObserverId(e.target.value)}
+                      className={`mt-1 ${BOARD_INPUT_CLASS}`}
+                    >
+                      {eligibleHolders.map((h) => {
+                        const pct = totalShares > 0 ? (h.shares / totalShares) * 100 : 0;
+                        return (
+                          <option key={h.id} value={h.id}>
+                            {t("observerOption", {
+                              name: h.name,
+                              pct: formatScore(pct, 1),
+                              shares: formatCount(h.shares),
+                            })}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </label>
+                  <SmallButton
+                    tone="primary"
+                    disabled={submittingObserver || !activeObserverHolder}
+                    onClick={() => {
+                      if (activeObserverHolder) onAppointObserver(activeObserverHolder);
+                    }}
+                  >
+                    {submittingObserver ? t("submitting") : t("appoint")}
+                  </SmallButton>
+                </div>
+              )}
             </div>
           </div>
         </DenseSection>

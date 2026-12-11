@@ -1,3 +1,4 @@
+import { BOARD_OBSERVER_THRESHOLD_PCT } from "@/lib/corporations/board/expandedRules";
 import type { useCorpMoney } from "../dense/DenseKit";
 
 export interface BoardSeat {
@@ -45,11 +46,13 @@ interface BoardEffectiveness {
   overallScore: number;
   attendance: number;
   decisionSpeed: number;
-  shareholderAlignment: number;
+  shareholderAlignment?: number;
+  shareholderSatisfaction?: number;
 }
 
 interface BoardCommittee {
-  type: "audit" | "compensation" | "nomination" | "executive";
+  committee?: "audit" | "compensation" | "nomination" | "executive";
+  type?: "audit" | "compensation" | "nomination" | "executive";
   chairSeat: number;
   memberSeats: number[];
 }
@@ -86,8 +89,14 @@ export interface ShareholderResolution {
 interface BoardObserver {
   characterId: string;
   name: string;
-  sharesPct: number;
-  appointedTurn: number;
+  shares?: number;
+  /** Stored by createObserver as a 0..1 fraction of totalShares. */
+  ownershipPct?: number;
+  /** Legacy percentage (0..100) fallback if present. */
+  sharesPct?: number;
+  influence?: number;
+  joinedTurn?: number;
+  appointedTurn?: number;
 }
 
 export interface BoardData {
@@ -133,6 +142,67 @@ export type BoardMoney = ReturnType<typeof useCorpMoney>;
 
 export const BOARD_INPUT_CLASS =
   "w-full rounded border border-card-border bg-background px-2.5 py-1.5 text-body-sm text-foreground focus:border-primary focus:outline-none";
+
+type NormalizedAuditRisk = "low" | "medium" | "high" | "critical";
+
+export function normalizeAuditRiskLevel(riskLevel: string): NormalizedAuditRisk {
+  switch (riskLevel.toLowerCase()) {
+    case "low":
+      return "low";
+    case "medium":
+    case "moderate":
+      return "medium";
+    case "high":
+      return "high";
+    default:
+      return "critical";
+  }
+}
+
+export function auditRiskTextTone(riskLevel: string): string {
+  const normalized = normalizeAuditRiskLevel(riskLevel);
+  if (normalized === "low") return "text-success";
+  if (normalized === "medium") return "text-warning";
+  return "text-error";
+}
+
+// generateAuditFindings emits a clean placeholder sentence when nothing is flagged;
+// exclude it so healthy boards show 0 findings rather than a false warning.
+export function extractMaterialAuditFindings(findings: readonly string[]): string[] {
+  return findings.filter((item) => {
+    const trimmed = item.trim();
+    return trimmed.length > 0 && !/^no material findings\b/i.test(trimmed);
+  });
+}
+
+export function committeeKind(c: BoardCommittee): string {
+  return c.committee ?? c.type ?? "";
+}
+
+export function observerOwnershipPct(obs: BoardObserver): number {
+  if (typeof obs.ownershipPct === "number" && Number.isFinite(obs.ownershipPct)) {
+    return obs.ownershipPct * 100;
+  }
+  if (typeof obs.sharesPct === "number" && Number.isFinite(obs.sharesPct)) {
+    return obs.sharesPct;
+  }
+  return 0;
+}
+
+export function eligibleObserverHolders(
+  holders: readonly BoardElectionHolder[],
+  observers: readonly BoardObserver[],
+  totalShares: number
+): BoardElectionHolder[] {
+  if (!(totalShares > 0)) return [];
+  const appointed = new Set(observers.map((o) => o.characterId));
+  return holders.filter(
+    (h) =>
+      h.kind === "character" &&
+      !appointed.has(h.id) &&
+      h.shares / totalShares >= BOARD_OBSERVER_THRESHOLD_PCT
+  );
+}
 
 export function resolveRecommendedCeoSalary(
   rec: BoardData["ceoCompensationRecommendation"]

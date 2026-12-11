@@ -21,7 +21,7 @@ import {
 } from "./dense/DenseKit";
 import { DivergingBar, toneOfSign } from "./dense/InlineViz";
 
-export interface QuarterlyReport {
+interface QuarterlyReport {
   id: string;
   period: string;
   publishedTurn: number;
@@ -56,22 +56,60 @@ interface Props {
 
 type ViewMode = "latest" | "compare";
 
-const emptyForm = {
+const NUMERIC_FORM_KEYS = [
+  "revenue",
+  "totalCosts",
+  "netIncome",
+  "liquidCapital",
+  "totalAssets",
+  "totalLiabilities",
+  "equity",
+  "sharePrice",
+  "marketCap",
+  "dividendRate",
+  "dividendsPaid",
+  "headcount",
+] as const;
+
+type NumericFormKey = (typeof NUMERIC_FORM_KEYS)[number];
+
+interface ReportFormState {
+  period: string;
+  title: string;
+  summary: string;
+  revenue: string;
+  totalCosts: string;
+  netIncome: string;
+  liquidCapital: string;
+  totalAssets: string;
+  totalLiabilities: string;
+  equity: string;
+  sharePrice: string;
+  marketCap: string;
+  dividendRate: string;
+  dividendsPaid: string;
+  headcount: string;
+  highlights: string;
+  risks: string;
+  outlook: string;
+}
+
+const emptyForm: ReportFormState = {
   period: "",
   title: "",
   summary: "",
-  revenue: 0,
-  totalCosts: 0,
-  netIncome: 0,
-  liquidCapital: 0,
-  totalAssets: 0,
-  totalLiabilities: 0,
-  equity: 0,
-  sharePrice: 0,
-  marketCap: 0,
-  dividendRate: 0,
-  dividendsPaid: 0,
-  headcount: 0,
+  revenue: "",
+  totalCosts: "",
+  netIncome: "",
+  liquidCapital: "",
+  totalAssets: "",
+  totalLiabilities: "",
+  equity: "",
+  sharePrice: "",
+  marketCap: "",
+  dividendRate: "",
+  dividendsPaid: "",
+  headcount: "",
   highlights: "",
   risks: "",
   outlook: "",
@@ -82,6 +120,34 @@ const INPUT_CLASS =
 
 function isPeriodRedundantWithTurn(period: string, turn: number): boolean {
   return period.trim().toUpperCase() === `T${turn}`;
+}
+
+// Blank numeric inputs are omitted so the server carries forward current books;
+// an explicit "0" is preserved as zero.
+function buildManualReportPayload(form: ReportFormState): Record<string, unknown> {
+  const payload: Record<string, unknown> = {
+    summary: form.summary,
+    highlights: form.highlights
+      .split("\n")
+      .map((s) => s.trim())
+      .filter(Boolean),
+    risks: form.risks
+      .split("\n")
+      .map((s) => s.trim())
+      .filter(Boolean),
+    outlook: form.outlook,
+  };
+  if (form.period.trim().length > 0) payload.period = form.period.trim();
+  if (form.title.trim().length > 0) payload.title = form.title.trim();
+  for (const key of NUMERIC_FORM_KEYS) {
+    const raw = form[key].trim();
+    if (raw.length === 0) continue;
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed)) {
+      payload[key] = key === "headcount" ? Math.round(parsed) : parsed;
+    }
+  }
+  return payload;
 }
 
 export default function QuarterlyReportPanel({
@@ -100,10 +166,12 @@ export default function QuarterlyReportPanel({
   const { fmt, fmtSigned, fmtPrice } = money;
 
   const [reports, setReports] = useState<QuarterlyReport[]>([]);
+  const [nextAutoTurn, setNextAutoTurn] = useState<number | null>(null);
+  const [autoDue, setAutoDue] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState(emptyForm);
+  const [form, setForm] = useState<ReportFormState>(emptyForm);
   const [saving, setSaving] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>("latest");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -115,9 +183,15 @@ export default function QuarterlyReportPanel({
         cache: "no-store",
       });
       if (!res.ok) throw new Error("load failed");
-      const data = (await res.json()) as { reports?: QuarterlyReport[] };
+      const data = (await res.json()) as {
+        reports?: QuarterlyReport[];
+        nextAutoReportTurn?: number | null;
+        autoReportDue?: boolean;
+      };
       const next = Array.isArray(data.reports) ? data.reports : [];
       setReports(next);
+      setNextAutoTurn(typeof data.nextAutoReportTurn === "number" ? data.nextAutoReportTurn : null);
+      setAutoDue(data.autoReportDue === true);
       setError("");
       setSelectedId((prev) =>
         prev && next.some((r) => r.id === prev) ? prev : (next[0]?.id ?? null)
@@ -137,10 +211,18 @@ export default function QuarterlyReportPanel({
           cache: "no-store",
         });
         if (!res.ok) throw new Error("load failed");
-        const data = (await res.json()) as { reports?: QuarterlyReport[] };
+        const data = (await res.json()) as {
+          reports?: QuarterlyReport[];
+          nextAutoReportTurn?: number | null;
+          autoReportDue?: boolean;
+        };
         if (cancelled) return;
         const next = Array.isArray(data.reports) ? data.reports : [];
         setReports(next);
+        setNextAutoTurn(
+          typeof data.nextAutoReportTurn === "number" ? data.nextAutoReportTurn : null
+        );
+        setAutoDue(data.autoReportDue === true);
         setError("");
         setSelectedId((prev) =>
           prev && next.some((r) => r.id === prev) ? prev : (next[0]?.id ?? null)
@@ -161,32 +243,7 @@ export default function QuarterlyReportPanel({
     setSaving(true);
     setError("");
     try {
-      const payload = {
-        period: form.period,
-        title: form.title,
-        summary: form.summary,
-        revenue: Number(form.revenue) || 0,
-        totalCosts: Number(form.totalCosts) || 0,
-        netIncome: Number(form.netIncome) || 0,
-        liquidCapital: Number(form.liquidCapital) || 0,
-        totalAssets: Number(form.totalAssets) || 0,
-        totalLiabilities: Number(form.totalLiabilities) || 0,
-        equity: Number(form.equity) || 0,
-        sharePrice: Number(form.sharePrice) || 0,
-        marketCap: Number(form.marketCap) || 0,
-        dividendRate: Number(form.dividendRate) || 0,
-        dividendsPaid: Number(form.dividendsPaid) || 0,
-        headcount: Number(form.headcount) || 0,
-        highlights: form.highlights
-          .split("\n")
-          .map((s) => s.trim())
-          .filter(Boolean),
-        risks: form.risks
-          .split("\n")
-          .map((s) => s.trim())
-          .filter(Boolean),
-        outlook: form.outlook,
-      };
+      const payload = buildManualReportPayload(form);
       const res = await fetch(`/api/corporations/${corporationId}/quarterly-reports`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -239,25 +296,51 @@ export default function QuarterlyReportPanel({
   }
 
   const activeReport = reports.find((r) => r.id === selectedId) ?? reports[0] ?? null;
+  const latestReport = reports[0] ?? null;
   const recentReports = reports.slice(0, 4);
   const netMargin =
     activeReport && activeReport.revenue > 0
       ? (activeReport.netIncome / activeReport.revenue) * 100
       : null;
 
-  const field = (key: keyof typeof emptyForm, label: string, type: string = "text") => (
+  const fmtPerTurn = (val: number) => t("perTurnValue", { amount: fmt(val) });
+  const fmtSignedPerTurn = (val: number) => t("perTurnValue", { amount: fmtSigned(val) });
+
+  const metaParts: string[] = [];
+  if (reports.length > 0) {
+    metaParts.push(t("publishedCount", { count: reports.length }));
+  }
+  if (nextAutoTurn != null) {
+    metaParts.push(
+      autoDue ? t("autoDueMeta", { turn: nextAutoTurn }) : t("nextAutoMeta", { turn: nextAutoTurn })
+    );
+  }
+  const sectionMeta = metaParts.length > 0 ? metaParts.join(" · ") : undefined;
+
+  const textField = (key: "period" | "title", label: string, placeholder?: string) => (
     <label className="block text-body-sm text-muted">
       {label}
       <input
-        type={type}
-        value={form[key] as string | number}
-        onChange={(e) =>
-          setForm((f) => ({
-            ...f,
-            [key]: type === "number" ? Number(e.target.value) : e.target.value,
-          }))
-        }
+        type="text"
+        value={form[key]}
+        placeholder={placeholder}
+        onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
         className={INPUT_CLASS}
+      />
+    </label>
+  );
+
+  const numericField = (key: NumericFormKey, label: string, carryForward?: number) => (
+    <label className="block text-body-sm text-muted">
+      {label}
+      <input
+        type="number"
+        value={form[key]}
+        placeholder={
+          carryForward != null ? String(Math.round(carryForward)) : t("carryForwardPlaceholder")
+        }
+        onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
+        className={`${INPUT_CLASS} font-mono tabular-nums`}
       />
     </label>
   );
@@ -289,22 +372,20 @@ export default function QuarterlyReportPanel({
   );
 
   return (
-    <DenseSection
-      title={t("title")}
-      help={t("help")}
-      meta={reports.length > 0 ? t("publishedCount", { count: reports.length }) : undefined}
-      actions={headerActions}
-    >
+    <DenseSection title={t("title")} help={t("help")} meta={sectionMeta} actions={headerActions}>
       {showForm && isCeo && (
         <div className="my-2 space-y-4 rounded-lg border border-card-border bg-card-elevated/30 p-4">
-          <div className="flex items-center justify-between gap-2 border-b border-card-border pb-2">
-            <span className="text-body font-semibold text-foreground">{t("formTitle")}</span>
+          <div className="flex flex-wrap items-start justify-between gap-2 border-b border-card-border pb-2">
+            <div>
+              <span className="text-body font-semibold text-foreground">{t("formTitle")}</span>
+              <p className="mt-0.5 text-body-sm text-muted">{t("formCarryForwardNote")}</p>
+            </div>
             <SmallButton onClick={() => setShowForm(false)}>{t("cancel")}</SmallButton>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
-            {field("period", t("formPeriod"))}
-            {field("title", t("formHeading"))}
+            {textField("period", t("formPeriod"))}
+            {textField("title", t("formHeading"))}
           </div>
 
           <label className="block text-body-sm text-muted">
@@ -318,18 +399,22 @@ export default function QuarterlyReportPanel({
           </label>
 
           <div className="grid gap-3 sm:grid-cols-3">
-            {field("revenue", t("revenue"), "number")}
-            {field("totalCosts", t("costs"), "number")}
-            {field("netIncome", t("netIncome"), "number")}
-            {field("liquidCapital", t("liquidCapital"), "number")}
-            {field("totalAssets", t("totalAssets"), "number")}
-            {field("totalLiabilities", t("totalLiabilities"), "number")}
-            {field("equity", t("equity"), "number")}
-            {field("sharePrice", t("sharePrice"), "number")}
-            {field("marketCap", t("marketCap"), "number")}
-            {field("dividendRate", t("formDividendRate"), "number")}
-            {field("dividendsPaid", t("dividendsPaid"), "number")}
-            {field("headcount", t("headcount"), "number")}
+            {numericField("revenue", t("revenuePerTurn"), latestReport?.revenue)}
+            {numericField("totalCosts", t("costsPerTurn"), latestReport?.totalCosts)}
+            {numericField("netIncome", t("netIncomePerTurn"), latestReport?.netIncome)}
+            {numericField("liquidCapital", t("liquidCapital"), latestReport?.liquidCapital)}
+            {numericField("totalAssets", t("totalAssets"), latestReport?.totalAssets)}
+            {numericField(
+              "totalLiabilities",
+              t("totalLiabilities"),
+              latestReport?.totalLiabilities
+            )}
+            {numericField("equity", t("equity"), latestReport?.equity)}
+            {numericField("sharePrice", t("sharePrice"), latestReport?.sharePrice)}
+            {numericField("marketCap", t("marketCap"), latestReport?.marketCap)}
+            {numericField("dividendRate", t("formDividendRate"), latestReport?.dividendRate)}
+            {numericField("dividendsPaid", t("dividendsPaidPerTurn"), latestReport?.dividendsPaid)}
+            {numericField("headcount", t("headcount"), latestReport?.headcount)}
           </div>
 
           <div className="grid gap-3 md:grid-cols-3">
@@ -431,88 +516,93 @@ export default function QuarterlyReportPanel({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 border-b border-card-border/60 md:grid-cols-4 md:divide-x md:divide-card-border/60">
-            <div className="py-3 pr-4">
-              <div className="text-body-sm uppercase tracking-[0.08em] text-muted">
-                {t("revenue")}
-              </div>
-              <div className="mt-1 font-mono text-body-lg font-semibold tabular-nums text-foreground">
-                {fmt(activeReport.revenue)}
-              </div>
-              <div className="mt-0.5 font-mono text-body-sm tabular-nums text-muted">
-                {t("costsHint", { amount: fmt(activeReport.totalCosts) })}
-              </div>
-            </div>
+          {!detailsOpen ? (
+            <>
+              <div className="grid grid-cols-2 border-b border-card-border/60 md:grid-cols-4 md:divide-x md:divide-card-border/60">
+                <div className="py-3 pr-4">
+                  <div className="text-body-sm uppercase tracking-[0.08em] text-muted">
+                    {t("revenuePerTurn")}
+                  </div>
+                  <div className="mt-1 font-mono text-body-lg font-semibold tabular-nums text-foreground">
+                    {fmtPerTurn(activeReport.revenue)}
+                  </div>
+                  <div className="mt-0.5 font-mono text-body-sm tabular-nums text-muted">
+                    {t("costsHint", { amount: fmtPerTurn(activeReport.totalCosts) })}
+                  </div>
+                </div>
 
-            <div className="py-3 pl-3 md:px-4">
-              <div className="text-body-sm uppercase tracking-[0.08em] text-muted">
-                {t("netIncome")}
-              </div>
-              <div
-                className={`mt-1 font-mono text-body-lg font-semibold tabular-nums ${signTone(
-                  activeReport.netIncome
-                )}`}
-              >
-                {fmtSigned(activeReport.netIncome)}
-              </div>
-              <div className="mt-0.5 font-mono text-body-sm tabular-nums text-muted">
-                {netMargin != null
-                  ? t("marginHint", { pct: formatScore(netMargin, 1) })
-                  : t("dividendsHint", { amount: fmt(activeReport.dividendsPaid) })}
-              </div>
-            </div>
+                <div className="py-3 pl-3 md:px-4">
+                  <div className="text-body-sm uppercase tracking-[0.08em] text-muted">
+                    {t("netIncomePerTurn")}
+                  </div>
+                  <div
+                    className={`mt-1 font-mono text-body-lg font-semibold tabular-nums ${signTone(
+                      activeReport.netIncome
+                    )}`}
+                  >
+                    {fmtSignedPerTurn(activeReport.netIncome)}
+                  </div>
+                  <div className="mt-0.5 font-mono text-body-sm tabular-nums text-muted">
+                    {netMargin != null
+                      ? t("marginHint", { pct: formatScore(netMargin, 1) })
+                      : t("dividendsHint", { amount: fmtPerTurn(activeReport.dividendsPaid) })}
+                  </div>
+                </div>
 
-            <div className="border-t border-card-border/60 py-3 pr-4 md:border-t-0 md:px-4">
-              <div className="text-body-sm uppercase tracking-[0.08em] text-muted">
-                {t("equity")}
-              </div>
-              <div className="mt-1 font-mono text-body-lg font-semibold tabular-nums text-foreground">
-                {fmt(activeReport.equity)}
-              </div>
-              <div className="mt-0.5 font-mono text-body-sm tabular-nums text-muted">
-                {t("cashHint", { amount: fmt(activeReport.liquidCapital) })}
-              </div>
-            </div>
+                <div className="border-t border-card-border/60 py-3 pr-4 md:border-t-0 md:px-4">
+                  <div className="text-body-sm uppercase tracking-[0.08em] text-muted">
+                    {t("equity")}
+                  </div>
+                  <div className="mt-1 font-mono text-body-lg font-semibold tabular-nums text-foreground">
+                    {fmt(activeReport.equity)}
+                  </div>
+                  <div className="mt-0.5 font-mono text-body-sm tabular-nums text-muted">
+                    {t("cashHint", { amount: fmt(activeReport.liquidCapital) })}
+                  </div>
+                </div>
 
-            <div className="border-t border-card-border/60 py-3 pl-3 md:border-t-0 md:pl-4">
-              <div className="text-body-sm uppercase tracking-[0.08em] text-muted">
-                {t("marketCap")}
+                <div className="border-t border-card-border/60 py-3 pl-3 md:border-t-0 md:pl-4">
+                  <div className="text-body-sm uppercase tracking-[0.08em] text-muted">
+                    {t("marketCap")}
+                  </div>
+                  <div className="mt-1 font-mono text-body-lg font-semibold tabular-nums text-foreground">
+                    {fmt(activeReport.marketCap)}
+                  </div>
+                  <div className="mt-0.5 font-mono text-body-sm tabular-nums text-muted">
+                    {activeReport.dividendRate > 0
+                      ? t("sharePriceDivHint", {
+                          price: fmtPrice(activeReport.sharePrice),
+                          rate: activeReport.dividendRate,
+                        })
+                      : t("sharePriceHint", { price: fmtPrice(activeReport.sharePrice) })}
+                  </div>
+                </div>
               </div>
-              <div className="mt-1 font-mono text-body-lg font-semibold tabular-nums text-foreground">
-                {fmt(activeReport.marketCap)}
-              </div>
-              <div className="mt-0.5 font-mono text-body-sm tabular-nums text-muted">
-                {activeReport.dividendRate > 0
-                  ? t("sharePriceDivHint", {
-                      price: fmtPrice(activeReport.sharePrice),
-                      rate: activeReport.dividendRate,
-                    })
-                  : t("sharePriceHint", { price: fmtPrice(activeReport.sharePrice) })}
-              </div>
-            </div>
-          </div>
 
-          {activeReport.summary.trim().length > 0 && (
-            <p className="pt-2.5 text-body-sm text-muted">{activeReport.summary}</p>
-          )}
-
-          {detailsOpen && (
+              {activeReport.summary.trim().length > 0 && (
+                <p className="pt-2.5 text-body-sm text-muted">{activeReport.summary}</p>
+              )}
+            </>
+          ) : (
             <div className="space-y-4 pt-3">
+              {activeReport.summary.trim().length > 0 && (
+                <p className="text-body-sm text-muted">{activeReport.summary}</p>
+              )}
               <div className="grid gap-x-8 gap-y-4 md:grid-cols-2">
                 <div>
                   <div className="mb-1 text-body-sm font-semibold uppercase tracking-[0.1em] text-muted">
                     {t("incomeSection")}
                   </div>
                   <KVList>
-                    <KVRow label={t("revenue")} value={fmt(activeReport.revenue)} />
-                    <KVRow label={t("costs")} value={fmt(activeReport.totalCosts)} />
+                    <KVRow label={t("revenue")} value={fmtPerTurn(activeReport.revenue)} />
+                    <KVRow label={t("costs")} value={fmtPerTurn(activeReport.totalCosts)} />
                     <KVRow
                       lead
                       accent={toneOfSign(activeReport.netIncome)}
                       label={t("netIncome")}
                       value={
                         <span className={signTone(activeReport.netIncome)}>
-                          {fmtSigned(activeReport.netIncome)}
+                          {fmtSignedPerTurn(activeReport.netIncome)}
                         </span>
                       }
                     />
@@ -526,7 +616,10 @@ export default function QuarterlyReportPanel({
                       />
                     )}
                     <KVRow label={t("dividendRate")} value={`${activeReport.dividendRate}%`} />
-                    <KVRow label={t("dividendsPaid")} value={fmt(activeReport.dividendsPaid)} />
+                    <KVRow
+                      label={t("dividendsPaid")}
+                      value={fmtPerTurn(activeReport.dividendsPaid)}
+                    />
                   </KVList>
                 </div>
 
@@ -609,12 +702,22 @@ export default function QuarterlyReportPanel({
               <tbody>
                 {(
                   [
-                    { label: t("revenue"), render: (r: QuarterlyReport) => fmt(r.revenue) },
-                    { label: t("costs"), render: (r: QuarterlyReport) => fmt(r.totalCosts) },
                     {
-                      label: t("netIncome"),
+                      label: t("revenuePerTurn"),
+                      render: (r: QuarterlyReport) => fmt(r.revenue),
+                    },
+                    {
+                      label: t("costsPerTurn"),
+                      render: (r: QuarterlyReport) => fmt(r.totalCosts),
+                    },
+                    {
+                      label: t("netIncomePerTurn"),
                       tone: (r: QuarterlyReport) => signTone(r.netIncome),
                       render: (r: QuarterlyReport) => fmtSigned(r.netIncome),
+                    },
+                    {
+                      label: t("dividendsPaidPerTurn"),
+                      render: (r: QuarterlyReport) => fmt(r.dividendsPaid),
                     },
                     {
                       label: t("liquidCapital"),
@@ -637,10 +740,6 @@ export default function QuarterlyReportPanel({
                     {
                       label: t("dividendRate"),
                       render: (r: QuarterlyReport) => `${r.dividendRate}%`,
-                    },
-                    {
-                      label: t("dividendsPaid"),
-                      render: (r: QuarterlyReport) => fmt(r.dividendsPaid),
                     },
                     {
                       label: t("headcount"),

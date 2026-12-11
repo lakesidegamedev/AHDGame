@@ -38,14 +38,10 @@ interface BoardAgendaSectionProps {
   onVoteResolution: (resolutionId: string, vote: "yes" | "no" | "abstain") => void;
 }
 
-function statusPillTone(status: string): string {
-  if (status === "approved" || status === "passed") {
-    return "border-success/40 bg-success/10 text-success";
-  }
-  if (status === "rejected" || status === "failed") {
-    return "border-error/40 bg-error/10 text-error";
-  }
-  return "border-warning/40 bg-warning/10 text-warning";
+function statusTextTone(status: string): string {
+  if (status === "approved" || status === "passed") return "text-success";
+  if (status === "rejected" || status === "failed") return "text-error";
+  return "text-warning";
 }
 
 export default function BoardAgendaSection({
@@ -223,11 +219,7 @@ export default function BoardAgendaSection({
                       </span>
                       <span className="text-body font-medium text-foreground">{item.title}</span>
                     </div>
-                    <span
-                      className={`rounded border px-2 py-0.5 text-body-sm font-medium ${statusPillTone(
-                        item.status
-                      )}`}
-                    >
+                    <span className={`text-body-sm font-medium ${statusTextTone(item.status)}`}>
                       {statusLabel(item.status)}
                     </span>
                   </div>
@@ -350,24 +342,18 @@ export default function BoardAgendaSection({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                       <span
-                        className={`rounded border px-1.5 py-0.5 text-body-sm font-medium ${
-                          prop.binding
-                            ? "border-warning/40 bg-warning/10 text-warning"
-                            : "border-card-border bg-card-elevated text-muted"
+                        className={`rounded border border-card-border bg-card-elevated px-1.5 py-0.5 text-body-sm ${
+                          prop.binding ? "font-medium text-warning" : "text-muted"
                         }`}
                       >
                         {prop.binding ? t("bindingBadge") : t("advisoryBadge")}
                       </span>
-                      <span className="rounded border border-card-border bg-card-elevated px-1.5 py-0.5 text-body-sm text-muted">
+                      <span className="text-body-sm text-muted">
                         {resolutionCategoryLabel(prop.category)}
                       </span>
                       <span className="text-body font-medium text-foreground">{prop.title}</span>
                     </div>
-                    <span
-                      className={`rounded border px-2 py-0.5 text-body-sm font-medium ${statusPillTone(
-                        prop.status
-                      )}`}
-                    >
+                    <span className={`text-body-sm font-medium ${statusTextTone(prop.status)}`}>
                       {statusLabel(prop.status)}
                     </span>
                   </div>
