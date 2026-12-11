@@ -64,12 +64,23 @@ export async function GET(_request: Request, { params }: RouteParams) {
     const { corporation } = resolved;
     const reports =
       (corporation as { quarterlyReports?: QuarterlyReport[] }).quarterlyReports ?? [];
+    const gameState = await getGameState();
+    const currentTurn = gameState?.currentTurn ?? 0;
+    const autoReportDue = isQuarterlyReportDue(currentTurn, reports);
+    const nextAutoReportTurn =
+      currentTurn > 0
+        ? autoReportDue
+          ? currentTurn
+          : nextQuarterlyReportTurn(currentTurn, reports)
+        : null;
     return NextResponse.json({
       reports: reports
         .slice()
         // Newest first: the comparison table renders the head of this list.
         .sort((a, b) => (b.publishedTurn ?? 0) - (a.publishedTurn ?? 0))
         .slice(0, MAX_QUARTERLY_REPORTS),
+      nextAutoReportTurn,
+      autoReportDue,
     });
   } catch (error) {
     return handleRouteError(error);

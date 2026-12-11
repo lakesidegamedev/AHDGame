@@ -623,4 +623,84 @@ describe("snapshotMoneySupply", () => {
     const doc = snapshotWrites()[0][1];
     expect(doc.annualizedM2GrowthPct).toBeNull();
   });
+
+  it("keeps annualizedM2GrowthPct invariant across ON RRP drain and unwind while keeping M2 reconciled", async () => {
+    const memory = createInMemoryDb();
+    const database = memory as unknown as Db;
+    memory.seed("gameConfig", [{ _id: "default", moneySupplyEnabled: true }]);
+    memory.seed("gameState", [{ _id: "current", preset: "2027-default" }]);
+    // Prior at turn 550 had 35% of external broad money sterilized in ON RRP.
+    memory.seed("moneySupplySnapshots", [
+      {
+        _id: "550:USD",
+        currencyCode: "USD",
+        turn: 550,
+        m2: 650_000,
+        overnightRepoBalance: 350_000,
+        accountingVersion: MONEY_ACCOUNTING_VERSION,
+      },
+      // Closer 12-turn snapshot should be skipped when a 24-turn half-year prior exists.
+      {
+        _id: "562:USD",
+        currencyCode: "USD",
+        turn: 562,
+        m2: 800_000,
+        overnightRepoBalance: 100_000,
+        accountingVersion: MONEY_ACCOUNTING_VERSION,
+      },
+    ]);
+    // By turn 574 ON RRP has fully unwound back into externalBroadMoney (zero new money created).
+    memory.seed("centralBanks", [
+      {
+        _id: "US",
+        countryId: "US",
+        externalBroadMoney: 1_000_000,
+        overnightRepoBalance: 0,
+        netMoneyCreatedLifetime: 0,
+      },
+    ]);
+
+    const snapshots = memory.collection("moneySupplySnapshots");
+    const read = vi.spyOn(snapshots, "aggregate");
+    await snapshotMoneySupply(database, 574);
+    expect(read).toHaveBeenCalledOnce();
+
+    const row = snapshots.docs.find((d) => d._id === "574:USD")!;
+    expect(row.m2).toBe(1_000_000);
+    expect(row.overnightRepoBalance).toBe(0);
+    // Unsterilized stock stayed 1,000,000 -> 1,000,000 over 24 turns => 0% growth (no +35pp unwind spike).
+    expect(row.annualizedM2GrowthPct).toBeCloseTo(0, 6);
+  });
+
+  it("prefers the 24-turn prior over the 12-turn prior in one query when both exist", async () => {
+    const memory = createInMemoryDb();
+    const database = memory as unknown as Db;
+    memory.seed("gameConfig", [{ _id: "default", moneySupplyEnabled: true }]);
+    memory.seed("gameState", [{ _id: "current", preset: "2027-default" }]);
+    memory.seed("moneySupplySnapshots", [
+      {
+        _id: "24:USD",
+        currencyCode: "USD",
+        turn: 24,
+        m2: 1_000,
+        overnightRepoBalance: 0,
+        accountingVersion: MONEY_ACCOUNTING_VERSION,
+      },
+      {
+        _id: "36:USD",
+        currencyCode: "USD",
+        turn: 36,
+        m2: 900,
+        overnightRepoBalance: 0,
+        accountingVersion: MONEY_ACCOUNTING_VERSION,
+      },
+    ]);
+    memory.seed("centralBanks", [
+      { _id: "US", countryId: "US", externalBroadMoney: 1_050, netMoneyCreatedLifetime: 0 },
+    ]);
+
+    await snapshotMoneySupply(database, 48);
+    const row = memory.collection("moneySupplySnapshots").docs.find((d) => d._id === "48:USD")!;
+    expect(row.annualizedM2GrowthPct).toBeCloseTo(annualizedMoneyGrowthPct(1_000, 1_050, 24)!, 6);
+  });
 });

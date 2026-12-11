@@ -409,7 +409,7 @@ describe("consumer inflation expectations & two-sided V2 rules", () => {
     expect(usActive.final.scrutiny).toBeLessThan(15);
   });
 
-  it("projects 6-turn baseline macro outlook cleanly for the Fed UI", () => {
+  it("projects 12-turn default baseline macro outlook cleanly for the Fed UI", () => {
     const trapOutlook = simulateBaselineInflationOutlook({
       v2Inputs: {
         targetInflation: 2.0,
@@ -434,12 +434,92 @@ describe("consumer inflation expectations & two-sided V2 rules", () => {
       expectedInflation: -1.8,
       offTargetInflationStreak: -10,
       forwardGuidance: "neutral",
-      horizonTurns: 6,
     });
-    expect(trapOutlook.trajectory).toHaveLength(6);
+    expect(trapOutlook.horizonTurns).toBe(12);
+    expect(trapOutlook.trajectory).toHaveLength(12);
     expect(trapOutlook.projectedInflation).toBeLessThan(trapOutlook.currentInflation);
     expect(trapOutlook.risk).toBe("deflation_trap");
     expect(trapOutlook.durableDemandShiftPct).toBe(-18);
+  });
+
+  it("smooths Capex boom cycles over 36-48 turns without whipsaw while keeping reckless printing hyperinflationary", () => {
+    // Active Fed tightening during an 18-turn Capex boom keeps CPI manageable (< 10%) with bounded per-turn moves.
+    let cpi = 2.0;
+    let exp = 2.0;
+    let streak = 0;
+    let peak = cpi;
+    let maxStep = 0;
+    for (let t = 1; t <= 48; t++) {
+      const rate = t < 6 ? 3.0 : t < 24 ? 7.0 : 4.0;
+      const out = calculateInflationWithBreakdown({
+        regimeV2Enabled: true,
+        consumerExpectationsEnabled: true,
+        targetInflation: 2.0,
+        neutralPrimeRate: 3.0,
+        unemployment: 4.5,
+        gdpGrowth: t <= 18 ? 9.5 : 3.0,
+        primeRate: rate,
+        surplusToGdp: -0.02,
+        tariffRate: 5.0,
+        wageGrowth: t <= 18 ? 6.5 : 3.0,
+        commodityPressure: t <= 18 ? 0.25 : -0.05,
+        shortagePressure: t <= 18 ? 0.75 : 0.05,
+        forexPressure: 0,
+        savingsPressure: 0.5,
+        policyStancePressure: 0,
+        moneySupplyGrowthPct: 10.0,
+        moneyGrowthCoeff: 0.14,
+        centralBankScrutiny: 30,
+        previousInflation: cpi,
+        expectedInflation: exp,
+        offTargetInflationStreak: streak,
+      });
+      maxStep = Math.max(maxStep, Math.abs(out.rate - cpi));
+      cpi = out.rate;
+      peak = Math.max(peak, cpi);
+      const next = stepInflationExpectations({
+        prevExpectedInflation: exp,
+        prevOffTargetStreak: streak,
+        realizedInflation: cpi,
+        targetInflation: 2.0,
+        chairInfamy: 30,
+        forwardGuidance: "neutral",
+      });
+      exp = next.expectedInflation;
+      streak = next.offTargetInflationStreak;
+    }
+    expect(peak).toBeGreaterThan(6.0);
+    expect(peak).toBeLessThan(10.0);
+    expect(maxStep).toBeLessThanOrEqual(0.76);
+    expect(cpi).toBeLessThan(peak - 3.0);
+
+    // Genuine reckless fiscal monetization + money printing + FX crash still reaches hyperinflation (50%+).
+    const hyper = runCoupledScenario(
+      36,
+      { infl: 4.0, expInfl: 3.5, streak: 0, scrutiny: 75 },
+      () => ({
+        inputs: {
+          targetInflation: 2.0,
+          neutralPrimeRate: 3.0,
+          unemployment: 4.5,
+          gdpGrowth: 10.0,
+          primeRate: 0.5,
+          surplusToGdp: -0.25,
+          tariffRate: 5.0,
+          wageGrowth: 6.5,
+          commodityPressure: 0.15,
+          shortagePressure: 0.4,
+          forexPressure: 0.5,
+          savingsPressure: 0.5,
+          policyStancePressure: 0,
+          moneySupplyGrowthPct: 90.0,
+          moneyGrowthCoeff: 0.14,
+        },
+        guidance: "dovish",
+        stanceIsCorrect: false,
+      })
+    );
+    expect(hyper.final.infl).toBeGreaterThanOrEqual(50.0);
   });
 
   it("reconstructs continuous expected CPI history from inflationHistory and honors persisted points", () => {

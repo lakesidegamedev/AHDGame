@@ -142,7 +142,7 @@ export function stepInflationExpectations(input: ExpectationsStepInput): Expecta
   const anchorTarget = target + guidanceNudge;
 
   const offTargetDist = Math.abs(realized - target);
-  const learningRate = offTargetDist > 2.0 ? 0.18 : 0.1;
+  const learningRate = offTargetDist > 2.5 ? 0.11 : 0.06;
   const targetSignal = (1 - credWeight) * realized + credWeight * anchorTarget;
   const rawNext = (1 - learningRate) * prevExpected + learningRate * targetSignal;
   const expectedInflation =
