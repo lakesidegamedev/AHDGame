@@ -1,7 +1,7 @@
 ---
 date: 2026-12-11
 title: Saved poll comparisons
-summary: Saved polls no longer compare old results with a different set of candidates.
+summary: Poll comparisons show current counted votes rather than mixing old results with current candidates.
 tags: [elections]
 badges: [patch]
 areas: [frontend]
@@ -9,4 +9,4 @@ areas: [frontend]
 
 ## Developer notes
 
-- Hide a race comparison when its saved opponent totals do not match the current candidates.
+- Read current race votes for the comparison and show when a count is unavailable.

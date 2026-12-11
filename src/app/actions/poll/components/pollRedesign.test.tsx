@@ -36,17 +36,16 @@ const context: ElectionContext = {
 };
 
 describe("ElectionComparisonPanel", () => {
-  it("does not compare saved votes with a different set of opponents", () => {
+  it("shows a clear message when no current count exists", () => {
     render(
       <ElectionComparisonPanel
         electionContext={context}
-        myPotentialVoters={60000}
+        myPotentialVoters={9730000}
         myAppeal={30}
         myParty="3"
-        inRaceVoteShare={{ myVotes: 9730000, opponentVotes: { old: 3500000 } }}
       />
     );
-    expect(screen.getByText(/This saved poll does not match the current candidates/)).toBeTruthy();
+    expect(screen.getByText(/No current vote count is available/)).toBeTruthy();
     expect(screen.queryByText(/100.0%/)).toBeNull();
   });
 
@@ -71,6 +70,7 @@ describe("ElectionComparisonPanel", () => {
         myAppeal={30}
         myParty="3"
         partyColors={{ "3": "#112233", "7": "#aabbcc" }}
+        inRaceVoteShare={{ myVotes: 60000, opponentVotes: { c1: 40000 } }}
       />
     );
     expect(screen.getByText(/You lead Rival One/)).toBeTruthy();
@@ -85,6 +85,7 @@ describe("ElectionComparisonPanel", () => {
       <ElectionComparisonPanel
         electionContext={context}
         myPotentialVoters={10_000}
+        inRaceVoteShare={{ myVotes: 10000, opponentVotes: { c1: 40000 } }}
         myAppeal={10}
         myParty="3"
       />

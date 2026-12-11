@@ -39,6 +39,7 @@ import {
   resolvePresidentApproval,
 } from "@/lib/elections/engine/presidentialCoattail";
 import { getPresidentialConsecutiveTerms } from "@/lib/elections/resolution/presidentialTenureLedger";
+import { electionVoteTalliesCollection } from "@/lib/db/repositories/electionVoteTallies";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
@@ -132,6 +133,21 @@ export async function buildPollOverview({
   );
   const worldState = await getGameState(db);
   const electionContext = await getElectionOpponents(character);
+  const tally = electionContext
+    ? await electionVoteTalliesCollection(db).findOne({
+        electionId: new ObjectId(electionContext.electionId),
+      })
+    : null;
+  const votes = electionContext?.inPrimary ? tally?.primaryVotes : tally?.totalVotes;
+  const currentRaceVotes =
+    electionContext && votes && Object.values(votes).some((v) => v > 0)
+      ? {
+          myVotes: votes[electionContext.candidateId] ?? 0,
+          opponentVotes: Object.fromEntries(
+            electionContext.opponents.map((o) => [o.candidateId, votes[o.candidateId] ?? 0])
+          ),
+        }
+      : null;
   const demographicTurnout = computeStateDemographicTurnout(
     character.homeState,
     // Age-aware electorate (P1b-1c): turnout is computed over the voting-age
@@ -199,6 +215,7 @@ export async function buildPollOverview({
         }
       : null,
     electionContext,
+    currentRaceVotes,
     demographicTurnout,
     partyColors,
     myParty: character.party ?? null,
