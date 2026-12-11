@@ -1,0 +1,235 @@
+"use client";
+
+import { useState } from "react";
+import { useTranslations } from "next-intl";
+
+import { boardHelp } from "@/lib/corporations/board/helpText";
+import { DenseSection, SmallButton, TableScroll, Td, Th } from "../dense/DenseKit";
+import type { BoardBallot, BoardMoney, BoardSeat } from "./types";
+
+interface BoardSeatsSectionProps {
+  board: BoardSeat[];
+  seatCount: number;
+  upForElection: number[];
+  ballots: BoardBallot[];
+  boardChairSeat: number | null;
+  canVote: boolean;
+  isShareholder: boolean;
+  myCharacterId: string | null;
+  runningFor: number | null;
+  money: BoardMoney;
+  onRun: (seat: number) => void;
+  onResign: (seat: number) => void;
+  onVoteRecall: (seat: number) => void;
+}
+
+export default function BoardSeatsSection({
+  board,
+  seatCount,
+  upForElection,
+  ballots,
+  boardChairSeat,
+  canVote,
+  isShareholder,
+  myCharacterId,
+  runningFor,
+  money,
+  onRun,
+  onResign,
+  onVoteRecall,
+}: BoardSeatsSectionProps) {
+  const t = useTranslations("corporations.board");
+  const [showAllSeats, setShowAllSeats] = useState(false);
+  const [confirmRecallSeat, setConfirmRecallSeat] = useState<number | null>(null);
+
+  const filledCount = board.filter((s) => Boolean(s.directorName)).length;
+  const isSeatedDirector =
+    myCharacterId != null && board.some((s) => s.directorCharacterId === myCharacterId);
+  const contestedSeats = new Set(ballots.filter((b) => b.candidates.length > 0).map((b) => b.seat));
+  const myRunningSeat =
+    myCharacterId == null
+      ? null
+      : (ballots.find((b) => b.candidates.some((c) => c.characterId === myCharacterId))?.seat ??
+        null);
+
+  const activeSeats = board.filter(
+    (s) => Boolean(s.directorName) || contestedSeats.has(s.seat) || s.seat === myRunningSeat
+  );
+  const hiddenVacantCount = board.length - activeSeats.length;
+  const visibleSeats = showAllSeats || hiddenVacantCount === 0 ? board : activeSeats;
+  const firstOpenSeat = upForElection[0] ?? null;
+  const showActionsColumn = visibleSeats.some(
+    (seat) =>
+      (seat.upForElection && canVote) ||
+      myRunningSeat === seat.seat ||
+      (myCharacterId != null && seat.directorCharacterId === myCharacterId) ||
+      (Boolean(seat.directorName) && isShareholder)
+  );
+
+  return (
+    <DenseSection
+      title={t("rosterTitle")}
+      help={boardHelp("seats")}
+      meta={t("rosterMeta", { filled: filledCount, total: seatCount })}
+      actions={
+        <>
+          {canVote && !isSeatedDirector && firstOpenSeat !== null && myRunningSeat === null && (
+            <SmallButton
+              tone="primary"
+              disabled={runningFor !== null}
+              onClick={() => onRun(firstOpenSeat)}
+            >
+              {runningFor === firstOpenSeat
+                ? t("runningShort")
+                : t("runForSeat", { seat: firstOpenSeat + 1 })}
+            </SmallButton>
+          )}
+          {myRunningSeat !== null && (
+            <span className="text-body-sm font-medium text-primary">
+              {t("runningForSeat", { seat: myRunningSeat + 1 })}
+            </span>
+          )}
+          {hiddenVacantCount > 0 && (
+            <SmallButton onClick={() => setShowAllSeats((open) => !open)}>
+              {showAllSeats ? t("collapseVacant") : t("showAllSeats", { total: seatCount })}
+            </SmallButton>
+          )}
+        </>
+      }
+    >
+      {visibleSeats.length === 0 ? (
+        <p className="py-2.5 text-body-sm text-muted">
+          {t("allVacantNotice", { total: seatCount })}
+        </p>
+      ) : (
+        <div className="pt-1">
+          <TableScroll>
+            <table className="w-full border-collapse">
+              <thead>
+                <tr>
+                  <Th>{t("colSeat")}</Th>
+                  <Th>{t("colDirector")}</Th>
+                  <Th>{t("colStatus")}</Th>
+                  <Th>{t("colTerm")}</Th>
+                  <Th align="right">{t("colFee")}</Th>
+                  {showActionsColumn && <Th align="right">{t("colActions")}</Th>}
+                </tr>
+              </thead>
+              <tbody>
+                {visibleSeats.map((seat) => {
+                  const isFilled = Boolean(seat.directorName);
+                  const isMine =
+                    myCharacterId != null && seat.directorCharacterId === myCharacterId;
+                  const isChair = boardChairSeat === seat.seat;
+                  const isMyRun = myRunningSeat === seat.seat;
+                  const confirmingRecall = confirmRecallSeat === seat.seat;
+                  return (
+                    <tr
+                      key={seat.seat}
+                      className="even:bg-card-border/[0.07] hover:bg-card-elevated/40"
+                    >
+                      <Td className="font-medium text-foreground">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span>{t("seatLabel", { seat: seat.seat + 1 })}</span>
+                          {isChair && (
+                            <span className="rounded border border-card-border bg-card-elevated px-1.5 py-0.5 text-body-sm text-muted">
+                              {t("chairBadge")}
+                            </span>
+                          )}
+                        </span>
+                      </Td>
+                      <Td>
+                        {isFilled ? (
+                          <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                            <span>{seat.directorName}</span>
+                            {isMine && (
+                              <span className="rounded border border-card-border bg-card-elevated px-1.5 py-0.5 text-body-sm text-muted">
+                                {t("youBadge")}
+                              </span>
+                            )}
+                          </span>
+                        ) : (
+                          <span className="italic text-muted">{t("vacant")}</span>
+                        )}
+                      </Td>
+                      <Td>
+                        {seat.upForElection ? (
+                          <span className="text-body-sm font-medium text-warning">
+                            {t("statusOpen")}
+                          </span>
+                        ) : (
+                          <span className="text-body-sm text-muted">{t("statusSeated")}</span>
+                        )}
+                      </Td>
+                      <Td className="font-mono text-muted">
+                        {isFilled
+                          ? t("termRange", { start: seat.termStartTurn, end: seat.termEndTurn })
+                          : t("termOpen")}
+                      </Td>
+                      <Td align="right" className="text-muted">
+                        {isFilled && seat.compensation > 0 ? money.fmt(seat.compensation) : "-"}
+                      </Td>
+                      {showActionsColumn && (
+                        <Td align="right" numeric={false}>
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            {seat.upForElection && canVote && !isMyRun && (
+                              <SmallButton
+                                disabled={runningFor === seat.seat}
+                                onClick={() => onRun(seat.seat)}
+                              >
+                                {runningFor === seat.seat ? t("runningShort") : t("runShort")}
+                              </SmallButton>
+                            )}
+                            {isMyRun && (
+                              <span className="text-body-sm font-medium text-primary">
+                                {t("runningShort")}
+                              </span>
+                            )}
+                            {isMine && (
+                              <SmallButton tone="danger" onClick={() => onResign(seat.seat)}>
+                                {t("resign")}
+                              </SmallButton>
+                            )}
+                            {isFilled && isShareholder && !isMine && (
+                              <>
+                                {confirmingRecall ? (
+                                  <>
+                                    <SmallButton
+                                      tone="danger"
+                                      onClick={() => {
+                                        setConfirmRecallSeat(null);
+                                        onVoteRecall(seat.seat);
+                                      }}
+                                    >
+                                      {t("confirmRecall")}
+                                    </SmallButton>
+                                    <SmallButton onClick={() => setConfirmRecallSeat(null)}>
+                                      {t("proposeClose")}
+                                    </SmallButton>
+                                  </>
+                                ) : (
+                                  <SmallButton onClick={() => setConfirmRecallSeat(seat.seat)}>
+                                    {t("voteRecall")}
+                                  </SmallButton>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        </Td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </TableScroll>
+          {!showAllSeats && hiddenVacantCount > 0 && (
+            <p className="pt-2 text-body-sm text-muted">
+              {t("hiddenVacantCount", { count: hiddenVacantCount })}
+            </p>
+          )}
+        </div>
+      )}
+    </DenseSection>
+  );
+}

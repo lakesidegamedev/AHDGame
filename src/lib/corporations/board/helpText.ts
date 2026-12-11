@@ -56,13 +56,6 @@ export const BOARD_HELP: Record<BoardHelpKey, string> = {
     "The audit report scores the books, the controls and the disclosures. A weak score warns investors that the numbers may not be reliable.",
 };
 
-/** Short bullets for the card at the top of the board tab. */
-export const BOARD_OVERVIEW_POINTS: readonly string[] = [
-  "Directors approve the dividend, big spending, CEO pay and major deals.",
-  "Shareholders elect directors, and every share is a vote.",
-  "Owning shares gives you a say in how the company is run.",
-];
-
 export function boardHelp(key: BoardHelpKey): string {
   return BOARD_HELP[key];
 }
