@@ -219,9 +219,11 @@ export interface BankData {
   targetInflation: number;
   eraTargetInflation?: number;
   policyTools?: PolicyToolsSnapshot;
-  /** Stored home-country inflation and target behind the widened hike cap. */
+  /** Stored home-country inflation, expectations, target, and neutral rate behind widened rate caps. */
   rateInflation?: number | null;
+  rateExpectedInflation?: number | null;
   rateTargetInflation?: number | null;
+  rateNeutralPrimeRate?: number | null;
   neutralPrimeRate?: number;
   isSharedPolicyArea?: boolean;
   inflationBreakdownTotal?: number;

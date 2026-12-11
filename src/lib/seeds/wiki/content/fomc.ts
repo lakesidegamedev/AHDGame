@@ -14,8 +14,8 @@ A new world opens with all seven seats held by technocrat NPP governors, alterna
 | Player voting window | 24 hours, which is the same as the 24-turn deadline |
 | To pass | A strict majority of seated governors |
 | Rate changes per term | 16. Holds are free |
-| Wait between rate changes | 6 turns |
-| Move size | Same limits as any chair: up to 0.75 up, 1.75 down, 3 up when inflation is 5 points over target |
+| Wait between rate changes | 6 turns normally; 3 turns in crisis inflation/deflation, 2 turns in severe crisis |
+| Move size | Same limits as any chair: up to 0.75 up / 1.75 down normally, widening up to 12 points in crisis inflation, deflation, or restrictive-rate unwinds |
 
 The President nominates governors from the FOMC page and assigns each nominee a hawk or dove alignment. A seat can have one nomination before the Senate at a time. Sitting senators vote For, Against or Abstain for 24 turns. An ordinary governor takes office after confirmation. A rejected nomination leaves the seat as it was. See [Confirmation Process](/wiki/confirmation-process).
 

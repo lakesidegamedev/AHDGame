@@ -13,6 +13,7 @@ import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import { getEraMonetaryBaseline } from "@/lib/constants/monetaryEra";
 import { getInflationTarget } from "@/lib/budget/inflation";
 import { resolveEffectiveInflationTarget } from "@/lib/centralBank/rules/policyTarget";
+import { resolveEffectiveInflationSignal } from "@/lib/nppAutonomy/rules/chairToolkit";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { isBankGovernmentControlledLive } from "@/lib/centralBank/governance";
 import { createNotifications, type NotificationInput } from "@/lib/notifications";
@@ -235,6 +236,8 @@ export async function castFomcBallot(
     governmentControlled: await isBankGovernmentControlledLive(bank, bank.countryId),
     ...policies.get(jurisdiction.anchorCountryId)!,
     inflationGap: inflationVsTarget?.gap ?? null,
+    actualInflationGap: inflationVsTarget?.actualGap ?? null,
+    neutralPrimeRate: inflationVsTarget?.neutralPrimeRate ?? null,
   });
   const decision = decideGovernance(
     state,
@@ -310,6 +313,8 @@ export async function setFomcMotion(
     governmentControlled: await isBankGovernmentControlledLive(bank, bank.countryId),
     ...policies.get(jurisdiction.anchorCountryId)!,
     inflationGap: inflationVsTarget?.gap ?? null,
+    actualInflationGap: inflationVsTarget?.actualGap ?? null,
+    neutralPrimeRate: inflationVsTarget?.neutralPrimeRate ?? null,
   });
   const decision = decideGovernance(
     state,
@@ -459,22 +464,19 @@ export async function processFomcMeetings(
     // JurisdictionState, feed one turn_start deadline event, persist the
     // returned mutations with one updateOne, and emit its events.
     const macro = await loadMacroContext(db, bank, countryId, currentYear);
-    const effectiveMacroInfl =
-      macro.expectedInflation !== undefined
-        ? macro.inflationRate > macro.targetInflation &&
-          macro.expectedInflation > macro.targetInflation
-          ? Math.max(macro.inflationRate, macro.expectedInflation)
-          : macro.inflationRate < macro.targetInflation &&
-              macro.expectedInflation < macro.targetInflation
-            ? Math.min(macro.inflationRate, macro.expectedInflation)
-            : macro.inflationRate
-        : macro.inflationRate;
+    const effectiveMacroInfl = resolveEffectiveInflationSignal(
+      macro.inflationRate,
+      macro.targetInflation,
+      macro.expectedInflation
+    );
     const jurisdiction = jurisdictions[index];
     const state = bankToJurisdictionState(bank, {
       jurisdiction,
       governmentControlled: false,
       ...policies.get(jurisdiction.anchorCountryId)!,
       inflationGap: effectiveMacroInfl - macro.targetInflation,
+      actualInflationGap: macro.inflationRate - macro.targetInflation,
+      neutralPrimeRate: macro.neutralRate,
     });
     let hasActiveNomination = false;
     if (board.some((s) => s.occupantType === "vacant")) {

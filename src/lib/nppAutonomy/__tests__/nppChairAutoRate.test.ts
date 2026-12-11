@@ -142,6 +142,30 @@ describe("computeNppChairRateStep", () => {
     ).toBeCloseTo(-1.75, 6);
   });
 
+  it("widens cuts during deep deflation and restrictive crisis unwinds", () => {
+    // Deep deflation from an ordinary rate: 0.75 * (0.25 - 6) = -4.3125, capped at -6.0.
+    expect(
+      computeNppChairRateStep({
+        currentRate: 6,
+        targetRate: 0.25,
+        inflationGap: -6,
+        actualInflationGap: -6,
+        neutralRate: 3,
+      })
+    ).toBeCloseTo(-4.3125, 6);
+
+    // Deep realized deflation from a 29% Volcker peak with lagging positive expectations: -12pp cap.
+    expect(
+      computeNppChairRateStep({
+        currentRate: 29,
+        targetRate: 0.25,
+        inflationGap: -2.87,
+        actualInflationGap: -7.88,
+        neutralRate: 2.75,
+      })
+    ).toBeCloseTo(-12, 6);
+  });
+
   it("never hikes past the policy-rate ceiling", () => {
     expect(
       computeNppChairRateStep({ currentRate: 24, targetRate: 80, inflationGap: 70 })
@@ -272,6 +296,47 @@ describe("processNppChairAutoRate", () => {
     const op = updateOne.mock.calls[0] as unknown as [unknown, { $set: { primeRate: number } }];
     // At 64% CPI (62pp gap), hyperinflation tier widens single-move hike cap to +12.0pp.
     expect(op[1].$set.primeRate).toBe(21.5);
+  });
+
+  it("cuts by up to 12pp after 2 turns when unwinding a restrictive rate in deep deflation", async () => {
+    const { db, updateOne } = mockRateDb(
+      { economicFactors: { inflationRate: -5.88, expectedInflation: 4.14 } },
+      { economic: { gdpGrowth: { value: 2.0 }, unemploymentRate: { value: 5.0 } } }
+    );
+    const bank = {
+      _id: "CA" as any,
+      primeRate: 29,
+      lastRateChangeTurn: 48, // 2 turns ago: satisfies severe deflation cooldown
+      chairMode: "npp",
+    } as any;
+    const bankUpdates: NppChairTurnInputs["bankUpdates"] = [];
+    const updatedPrime = await processNppChairAutoRate(
+      db,
+      bank,
+      "CA" as any,
+      50,
+      2037,
+      false,
+      2027,
+      undefined,
+      {
+        budget: { economicFactors: { inflationRate: -5.88, expectedInflation: 4.14 } } as never,
+        nationalMetrics: {
+          economic: { gdpGrowth: { value: 2.0 }, unemploymentRate: { value: 5.0 } },
+        } as never,
+        regions: [],
+        exchangeRate: undefined,
+        autonomyLevel: "v5",
+        chairName: "Iris",
+        consumerExpectationsEnabled: true,
+        bankUpdates,
+        exchangeRateUpdates: [],
+      }
+    );
+    expect(updateOne).not.toHaveBeenCalled();
+    expect(updatedPrime).toBe(17);
+    expect(bankUpdates).toHaveLength(1);
+    expect((bankUpdates[0].update as { $set: { primeRate: number } }).$set.primeRate).toBe(17);
   });
 
   it("is a no-op within the cooldown window", async () => {

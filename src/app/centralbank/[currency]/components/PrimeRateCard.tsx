@@ -36,6 +36,7 @@ export function PrimeRateCard({
   expectedInflation,
   targetInflation,
   neutralPrimeRate,
+  rateNeutralPrimeRate,
 }: {
   primeRate: number;
   isChair: boolean;
@@ -58,11 +59,12 @@ export function PrimeRateCard({
   governance?: RateGovernance | null;
   /** FOMC panel endpoint to load governance from when no prop is passed. */
   governanceEndpoint?: string;
-  /** Stored inflation and target the rate API measures the widened hike cap against. */
+  /** Stored inflation, target, and neutral rate the rate API measures widened caps against. */
   inflationRate?: number | null;
   expectedInflation?: number | null;
   targetInflation?: number | null;
   neutralPrimeRate?: number | null;
+  rateNeutralPrimeRate?: number | null;
 }) {
   const [pendingRate, setPendingRate] = useState<number | null>(null);
   const [reason, setReason] = useState("");
@@ -131,6 +133,7 @@ export function PrimeRateCard({
     inflation: inflationRate,
     expectedInflation,
     target: targetInflation,
+    neutralRate: rateNeutralPrimeRate ?? neutralPrimeRate,
   });
   const turnsSinceLast = lastRateChangeTurn !== null ? currentTurn - lastRateChangeTurn : Infinity;
   const cooldownRemaining = Math.max(0, limits.cooldownTurns - turnsSinceLast);
@@ -139,7 +142,9 @@ export function PrimeRateCard({
   const rateCeiling = limits.ceiling;
   const widenedSentence = widenedCapSentence(limits);
   const aggressiveCutThreshold = gridBase - MAX_RATE_CHANGE_DELTA;
-  const isAggressiveCut = pendingRate !== null && pendingRate < aggressiveCutThreshold - 1e-9;
+  const cutScrutinyExempt = limits.cutWidened;
+  const isAggressiveCut =
+    !cutScrutinyExempt && pendingRate !== null && pendingRate < aggressiveCutThreshold - 1e-9;
 
   return (
     <CentralBankSection title="Prime rate" level="aside">
@@ -254,6 +259,22 @@ export function PrimeRateCard({
               ))}
             </div>
           )}
+          {limits.cutSteps.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-body-sm text-muted">Cut by</span>
+              {limits.cutSteps.map((step) => (
+                <button
+                  key={step}
+                  type="button"
+                  onClick={() => setPendingRate(Math.max(0, gridBase - step))}
+                  disabled={submitting || onCooldown || governedRefusal !== null}
+                  className="rounded-md border border-card-border px-2 py-1 text-body-sm tabular-nums text-foreground transition-colors hover:bg-card-elevated disabled:opacity-40"
+                >
+                  -{step.toFixed(2)}
+                </button>
+              ))}
+            </div>
+          )}
           {onCooldown && (
             <p className="text-body-sm text-warning">
               On cooldown: {cooldownRemaining} more turn
@@ -313,7 +334,7 @@ export function PrimeRateCard({
           </div>
           <p className="text-body-sm text-muted">
             Allowed range this change: {rateFloor.toFixed(2)}% to {rateCeiling.toFixed(2)}%
-            {aggressiveCutThreshold > rateFloor && (
+            {!cutScrutinyExempt && aggressiveCutThreshold > rateFloor && (
               <>
                 {" "}
                 · cuts below {aggressiveCutThreshold.toFixed(2)}% add {AGGRESSIVE_CUT_SCRUTINY}{" "}

@@ -81,8 +81,78 @@ describe("computeRateLimits", () => {
       target: 2,
     });
     expect(limits.widened).toBe(true);
+    expect(limits.hikeWidened).toBe(true);
+    expect(limits.cutWidened).toBe(false);
     expect(limits.maxHike).toBe(3);
+    expect(limits.maxCut).toBe(1.75);
     expect(limits.inflation).toBe(1.0);
     expect(limits.expectedInflation).toBe(15.0);
+  });
+
+  it("widens cuts in deflation and clips quick-pick steps at 0%", () => {
+    const mild = computeRateLimits({ primeRate: 8, inflation: -2, target: 2, neutralRate: 3 });
+    expect(mild.cutWidened).toBe(true);
+    expect(mild.maxCut).toBe(3);
+    expect(mild.cooldownTurns).toBe(3);
+    expect(mild.floor).toBe(5);
+    expect(mild.cutSteps).toEqual([0.75, 1.5, 2.25, 3]);
+
+    const deepNearZero = computeRateLimits({
+      primeRate: 5,
+      inflation: -4,
+      target: 2,
+      neutralRate: 3,
+    });
+    expect(deepNearZero.cutWidened).toBe(true);
+    expect(deepNearZero.maxCut).toBe(6);
+    expect(deepNearZero.cooldownTurns).toBe(2);
+    expect(deepNearZero.floor).toBe(0);
+    expect(deepNearZero.cutSteps).toEqual([0.75, 1.5, 3, 5]);
+  });
+
+  it("widens cuts up to 12pp and shortens cooldown to 2 turns during deep realized deflation even when expected inflation lags positive", () => {
+    const limits = computeRateLimits({
+      primeRate: 29,
+      inflation: -5.88,
+      expectedInflation: 4.14,
+      target: 2,
+      neutralRate: 2.75,
+    });
+    expect(limits.widened).toBe(true);
+    expect(limits.hikeWidened).toBe(false);
+    expect(limits.cutWidened).toBe(true);
+    expect(limits.maxCut).toBe(12);
+    expect(limits.floor).toBe(17);
+    expect(limits.cooldownTurns).toBe(2);
+    expect(limits.cutSteps).toEqual([0.75, 1.5, 3, 6, 9, 12]);
+    const sentence = widenedCapSentence(limits);
+    expect(sentence).toContain("-5.9%");
+    expect(sentence).toContain("expected 4.1%");
+    expect(sentence).toContain("12.00");
+    expect(sentence).toContain("without extra scrutiny");
+    expect(sentence).toContain("2 turns");
+    expect(sentence).not.toMatch(new RegExp("[\u2013\u2014]"));
+  });
+
+  it("allows unwinding ultra-restrictive crisis rates once CPI falls to or below target, but not while inflation is still high", () => {
+    const cooled = computeRateLimits({
+      primeRate: 30.75,
+      inflation: 1.45,
+      expectedInflation: 12.53,
+      target: 2,
+      neutralRate: 2.75,
+    });
+    expect(cooled.cutWidened).toBe(true);
+    expect(cooled.maxCut).toBe(6);
+    expect(cooled.floor).toBe(24.75);
+
+    const stillHot = computeRateLimits({
+      primeRate: 29,
+      inflation: 12,
+      target: 2,
+      neutralRate: 2.75,
+    });
+    expect(stillHot.cutWidened).toBe(false);
+    expect(stillHot.maxCut).toBe(1.75);
   });
 });

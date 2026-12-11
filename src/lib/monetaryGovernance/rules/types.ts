@@ -96,10 +96,17 @@ export interface JurisdictionState {
   fxCommitment: FxCommitment | null;
   commandEconomy: boolean;
   /**
-   * Inflation minus target (pp) for the anchor country, when the shell knows
-   * it. Drives the widened hike cap; absent means the ordinary cap applies.
+   * Effective inflation minus target (pp) for the anchor country, when the shell knows
+   * it. Drives widened hike/cut caps and crisis cooldowns; absent means ordinary caps apply.
    */
   inflationGap?: number | null;
+  /**
+   * Actual realized CPI minus target (pp) for the anchor country, unblended with
+   * lagging expected inflation so active deflation always unlocks crisis cuts/cooldowns.
+   */
+  actualInflationGap?: number | null;
+  /** Era-aware neutral prime rate (%) for the anchor country, for restrictive-rate unwind caps. */
+  neutralPrimeRate?: number | null;
   lastVacancyNoticeAtTurn: number | null;
 }
 

@@ -971,11 +971,12 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
                     inflationRate={data.rateInflation}
                     expectedInflation={
                       data.consumerInflationExpectationsEnabled
-                        ? (data.expectedInflation ?? null)
+                        ? (data.rateExpectedInflation ?? data.expectedInflation ?? null)
                         : null
                     }
                     targetInflation={data.rateTargetInflation}
                     neutralPrimeRate={data.neutralPrimeRate}
+                    rateNeutralPrimeRate={data.rateNeutralPrimeRate}
                     lastRateChangeTurn={data.lastRateChangeTurn}
                     currentTurn={data.currentTurn}
                     bankApiBasePath={bankApiBasePath}

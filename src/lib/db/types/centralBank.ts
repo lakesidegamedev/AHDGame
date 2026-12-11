@@ -80,43 +80,157 @@ export function maxHikeDeltaFor(inflationGap: number | null | undefined): number
   return MAX_RATE_CHANGE_DELTA;
 }
 
-/** Maximum rate cut (percentage points) per chair action — chairs may cut more aggressively at the cost of scrutiny. */
+/** Maximum rate cut (percentage points) per chair action under ordinary conditions — chairs may cut more aggressively at the cost of scrutiny. */
 export const MAX_RATE_CUT_DELTA = 1.75;
 
-/** Scrutiny (chairInfamy) penalty applied immediately when a chair cuts by more than MAX_RATE_CHANGE_DELTA. */
+/**
+ * Deflation undershoot (pp below target) tiers that widen the per-move cut cap
+ * so central banks can arrest deflationary spirals instead of crawling down at
+ * 1.75 pp per move.
+ */
+const NPP_CHAIR_DEFLATION_GAP = -4;
+const NPP_CHAIR_DEEP_DEFLATION_GAP = -6;
+/**
+ * Restrictive policy-rate excess (primeRate - neutralRate, in pp) tiers that
+ * let central banks unwind crisis tightening once inflation drops to/below
+ * target or enters deflation.
+ */
+const RESTRICTIVE_UNWIND_ELEVATED_EXCESS = 10;
+const RESTRICTIVE_UNWIND_CRISIS_EXCESS = 20;
+const DEFLATION_RESTRICTIVE_ELEVATED_EXCESS = 8;
+const DEFLATION_RESTRICTIVE_CRISIS_EXCESS = 16;
+
+/** Per-move cut cap (pp) at the deflation / elevated restrictive-unwind tier. */
+const NPP_CHAIR_DEFLATION_CUT_DELTA = 3;
+/** Per-move cut cap (pp) at the deep deflation / crisis restrictive-unwind tier. */
+export const NPP_CHAIR_DEEP_DEFLATION_CUT_DELTA = 6;
+/** Per-move cut cap (pp) when unwinding ultra-restrictive crisis rates during deflation. */
+const NPP_CHAIR_CRISIS_CUT_DELTA = 12;
+
+interface MaxCutDeltaOptions {
+  /** Actual realized CPI minus target (pp), so stale positive expectations cannot mask deep deflation. */
+  actualInflationGap?: number | null;
+  /** Current policy prime rate (%). */
+  primeRate?: number | null;
+  /** Neutral prime rate (%) for the bank's home/anchor country. */
+  neutralRate?: number | null;
+}
+
+/**
+ * Most deflationary inflation gap between the blended effective gap and the
+ * actual realized CPI gap. Prevents lagging positive inflation expectations
+ * from masking active deflation when determining emergency cut caps or
+ * deflation cooldowns.
+ */
+function effectiveDeflationGap(
+  inflationGap: number | null | undefined,
+  actualInflationGap?: number | null
+): number | null {
+  const eff =
+    typeof inflationGap === "number" && Number.isFinite(inflationGap) ? inflationGap : null;
+  const act =
+    typeof actualInflationGap === "number" && Number.isFinite(actualInflationGap)
+      ? actualInflationGap
+      : null;
+  if (eff !== null && act !== null) return Math.min(eff, act);
+  return act ?? eff;
+}
+
+/**
+ * Per-move cut cap (pp, positive number) given inflation minus target plus
+ * optional realized CPI gap and policy restrictiveness. Autonomous chairs,
+ * human chairs, government rate setters, the committee, and the rate UI all
+ * read this one rule so server checks and UI never drift.
+ */
+export function maxCutDeltaFor(
+  inflationGap: number | null | undefined,
+  options?: MaxCutDeltaOptions
+): number {
+  const cutGap = effectiveDeflationGap(inflationGap, options?.actualInflationGap);
+  if (cutGap === null) return MAX_RATE_CUT_DELTA;
+
+  const prime = options?.primeRate;
+  const neutral = options?.neutralRate;
+  const restrictiveExcess =
+    typeof prime === "number" &&
+    Number.isFinite(prime) &&
+    typeof neutral === "number" &&
+    Number.isFinite(neutral)
+      ? prime - neutral
+      : null;
+
+  if (cutGap <= NPP_CHAIR_DEFLATION_GAP) {
+    if (restrictiveExcess !== null && restrictiveExcess >= DEFLATION_RESTRICTIVE_CRISIS_EXCESS) {
+      return NPP_CHAIR_CRISIS_CUT_DELTA;
+    }
+    if (
+      cutGap <= NPP_CHAIR_DEEP_DEFLATION_GAP ||
+      (restrictiveExcess !== null && restrictiveExcess >= DEFLATION_RESTRICTIVE_ELEVATED_EXCESS)
+    ) {
+      return NPP_CHAIR_DEEP_DEFLATION_CUT_DELTA;
+    }
+    return NPP_CHAIR_DEFLATION_CUT_DELTA;
+  }
+
+  // Once CPI has cooled to or below target, let banks unwind crisis-era rates
+  // without overshooting below neutral (prime - 3 >= neutral + 7, prime - 6 >= neutral + 14).
+  if (cutGap <= 0 && restrictiveExcess !== null) {
+    if (restrictiveExcess >= RESTRICTIVE_UNWIND_CRISIS_EXCESS) {
+      return NPP_CHAIR_DEEP_DEFLATION_CUT_DELTA;
+    }
+    if (restrictiveExcess >= RESTRICTIVE_UNWIND_ELEVATED_EXCESS) {
+      return NPP_CHAIR_DEFLATION_CUT_DELTA;
+    }
+  }
+
+  return MAX_RATE_CUT_DELTA;
+}
+
+/** Scrutiny (chairInfamy) penalty applied immediately when a chair cuts by more than MAX_RATE_CHANGE_DELTA under ordinary conditions. */
 export const AGGRESSIVE_CUT_SCRUTINY = 10;
 
 /** Number of turns a chair must wait between rate changes under ordinary conditions. */
 export const RATE_CHANGE_COOLDOWN_TURNS = 6;
-/** Emergency cooldown (turns) during high inflation (10+ pp over target) or deep deflation (-4+ pp). */
+/** Emergency cooldown (turns) during high inflation (10+ pp over target) or deflation (-4+ pp). */
 export const EMERGENCY_RATE_CHANGE_COOLDOWN_TURNS = 3;
-/** Severe runaway cooldown (turns) once inflation exceeds target by 20+ pp. */
+/** Severe crisis cooldown (turns) once inflation exceeds target by 20+ pp or deflation reaches -6+ pp. */
 export const SEVERE_RATE_CHANGE_COOLDOWN_TURNS = 2;
 
 /**
- * Effective rate-change cooldown (turns) given inflation minus target.
- * Shortens during severe inflation or deep deflation so policy can stay ahead
- * of unanchored expectations without changing normal-regime cadence.
+ * Effective rate-change cooldown (turns) given inflation minus target (and
+ * optional actual realized CPI gap). Shortens during severe inflation or
+ * deflation so policy can stay ahead of unanchored expectations without
+ * changing normal-regime cadence.
  */
-export function rateChangeCooldownFor(inflationGap: number | null | undefined): number {
-  if (typeof inflationGap !== "number" || !Number.isFinite(inflationGap)) {
-    return RATE_CHANGE_COOLDOWN_TURNS;
+export function rateChangeCooldownFor(
+  inflationGap: number | null | undefined,
+  actualInflationGap?: number | null
+): number {
+  const eff =
+    typeof inflationGap === "number" && Number.isFinite(inflationGap) ? inflationGap : null;
+  const deflationGap = effectiveDeflationGap(inflationGap, actualInflationGap);
+  if ((eff !== null && eff >= 20) || (deflationGap !== null && deflationGap <= -6)) {
+    return SEVERE_RATE_CHANGE_COOLDOWN_TURNS;
   }
-  if (inflationGap >= 20) return SEVERE_RATE_CHANGE_COOLDOWN_TURNS;
-  if (inflationGap >= 10 || inflationGap <= -4) return EMERGENCY_RATE_CHANGE_COOLDOWN_TURNS;
+  if ((eff !== null && eff >= 10) || (deflationGap !== null && deflationGap <= -4)) {
+    return EMERGENCY_RATE_CHANGE_COOLDOWN_TURNS;
+  }
   return RATE_CHANGE_COOLDOWN_TURNS;
 }
 
 /**
- * Effective FOMC meeting cadence (turns) given inflation minus target.
- * Convenes emergency sessions twice as often during inflation/deflation crises.
+ * Effective FOMC meeting cadence (turns) given inflation minus target (and
+ * optional actual realized CPI gap). Convenes emergency sessions twice as
+ * often during inflation/deflation crises.
  */
-export function fomcMeetingIntervalFor(inflationGap: number | null | undefined): number {
-  if (
-    typeof inflationGap === "number" &&
-    Number.isFinite(inflationGap) &&
-    (inflationGap >= 10 || inflationGap <= -4)
-  ) {
+export function fomcMeetingIntervalFor(
+  inflationGap: number | null | undefined,
+  actualInflationGap?: number | null
+): number {
+  const eff =
+    typeof inflationGap === "number" && Number.isFinite(inflationGap) ? inflationGap : null;
+  const deflationGap = effectiveDeflationGap(inflationGap, actualInflationGap);
+  if ((eff !== null && eff >= 10) || (deflationGap !== null && deflationGap <= -4)) {
     return Math.max(2, Math.floor(FOMC_MEETING_INTERVAL_TURNS / 2));
   }
   return FOMC_MEETING_INTERVAL_TURNS;

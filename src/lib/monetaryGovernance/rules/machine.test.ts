@@ -708,6 +708,71 @@ describe("term rollover and caps", () => {
     const event = decision.transition.events.find((e) => e.kind === "policy.rate_changed");
     expect(event?.meta?.scrutinyApplied).toBe(true);
   });
+
+  it("widens cuts up to 12pp, shortens cooldown to 2 turns, and waives cut scrutiny during deep deflation from restrictive rates", () => {
+    // Canada T574 archetype: -5.88% CPI (-7.88pp actual gap) masked by +4.14% expected CPI (-2.87pp blended gap).
+    const state = baseState({
+      board: [],
+      primeRate: 29,
+      chairInfamy: 40,
+      lastRateChangeTurn: 106,
+      inflationGap: -2.87,
+      actualInflationGap: -7.88,
+      neutralPrimeRate: 2.75,
+    });
+    const allowed = decideGovernance(
+      state,
+      { type: "set_rate", rate: 17, countryId: "US" },
+      CHAIR,
+      clock(108)
+    );
+    expect(allowed.allowed).toBe(true);
+    if (!allowed.allowed) return;
+    expect(allowed.next.primeRate).toBe(17);
+    expect(allowed.next.chairInfamy).toBe(40);
+    const event = allowed.transition.events.find((e) => e.kind === "policy.rate_changed");
+    expect(event?.meta?.scrutinyApplied).toBe(false);
+
+    const tooFar = decideGovernance(
+      state,
+      { type: "set_rate", rate: 16.75, countryId: "US" },
+      CHAIR,
+      clock(108)
+    );
+    expect(tooFar.allowed).toBe(false);
+    if (!tooFar.allowed) expect(tooFar.reason).toBe("delta-cut");
+
+    const choices = normalizedRateChoices(state);
+    expect(Math.min(...choices)).toBe(17);
+  });
+
+  it("allows an FOMC chair to table a widened cut motion during deep deflation", () => {
+    const state = baseState({
+      primeRate: 20,
+      inflationGap: -7,
+      actualInflationGap: -7,
+      neutralPrimeRate: 3,
+      activeMeeting: {
+        meetingId: "m-1",
+        openedAtTurn: 107,
+        motion: "cut",
+        proposedDelta: -6,
+        status: "voting",
+        ballots: [],
+        resolvesOnTurn: 131,
+        playerVoteDeadlineMs: NOW + DAY,
+      },
+    });
+    const decision = decideGovernance(
+      state,
+      { type: "set_motion", motion: "cut", delta: -12, countryId: "US" },
+      CHAIR,
+      clock(108)
+    );
+    expect(decision.allowed).toBe(true);
+    if (!decision.allowed) return;
+    expect(decision.next.activeMeeting?.proposedDelta).toBe(-12);
+  });
 });
 
 describe("authority", () => {

@@ -28,10 +28,10 @@ Each turn the game scores the chair, and each time the chair acts the game check
 
 | What | Value |
 | --- | --- |
-| Prime rate range | 0% to 25%, in steps of 0.25 |
-| Largest hike in one move | 0.75 points, or 3 points while inflation is at least 5 points over target |
-| Largest cut in one move | 1.75 points. A cut bigger than 0.75 costs 10 scrutiny |
-| Wait between rate changes | 6 turns |
+| Prime rate range | 0% to 100%, in steps of 0.25 |
+| Largest hike in one move | 0.75 points normally; widens to 3 points (+5 pp over target), 6 points (+12 pp), or 12 points (+22 pp) |
+| Largest cut in one move | 1.75 points normally (cuts bigger than 0.75 cost 10 scrutiny); widens without extra scrutiny during deflation (-4 pp: 3 points, -6 pp: 6 points) or when unwinding restrictive crisis rates (up to 12 points in deflation) |
+| Wait between rate changes | 6 turns normally; shortens to 3 turns in high inflation (+10 pp) or deflation (-4 pp), and 2 turns in severe inflation (+20 pp) or deep deflation (-6 pp) |
 | Chair term | 192 turns (4 game years) |
 | Time to accept a nomination | 24 turns |
 | Scrutiny that costs you actions | Above 25: you lose 1.5 actions per turn |

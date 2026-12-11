@@ -194,7 +194,10 @@ export async function GET(_request: Request, context: RouteContext) {
       jurisdiction.anchorCountryId,
       gameState?.currentYear
     );
-    const meetingInterval = fomcMeetingIntervalFor(inflationVsTarget?.gap);
+    const meetingInterval = fomcMeetingIntervalFor(
+      inflationVsTarget?.gap,
+      inflationVsTarget?.actualGap
+    );
     const nextMeetingAtTurn =
       meeting === null
         ? typeof bank.lastFomcMeetingTurn === "number"
@@ -215,6 +218,8 @@ export async function GET(_request: Request, context: RouteContext) {
         : null,
       commandEconomy: commandEconomyEnabled && resolvedLevel < COMMAND_CEILING,
       inflationGap: inflationVsTarget?.gap ?? null,
+      actualInflationGap: inflationVsTarget?.actualGap ?? null,
+      neutralPrimeRate: inflationVsTarget?.neutralPrimeRate ?? null,
     });
     const isAdmin = (auth as { isAdmin?: boolean }).isAdmin === true;
     const viewerRole = isAdmin
@@ -250,6 +255,7 @@ export async function GET(_request: Request, context: RouteContext) {
         inflation: inflationVsTarget?.inflation,
         expectedInflation: inflationVsTarget?.expectedInflation,
         target: inflationVsTarget?.target,
+        neutralRate: inflationVsTarget?.neutralPrimeRate,
       }),
     };
 

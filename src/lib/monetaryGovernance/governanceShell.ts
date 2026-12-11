@@ -87,8 +87,12 @@ export interface StateContext {
   governmentControlled: boolean;
   fxCommitment: JurisdictionState["fxCommitment"];
   commandEconomy: boolean;
-  /** Inflation minus target (pp); see JurisdictionState.inflationGap. */
+  /** Effective inflation minus target (pp); see JurisdictionState.inflationGap. */
   inflationGap?: number | null;
+  /** Actual realized CPI minus target (pp); see JurisdictionState.actualInflationGap. */
+  actualInflationGap?: number | null;
+  /** Anchor country neutral prime rate (%); see JurisdictionState.neutralPrimeRate. */
+  neutralPrimeRate?: number | null;
 }
 
 export function bankToJurisdictionState(bank: CentralBank, ctx: StateContext): JurisdictionState {
@@ -116,6 +120,8 @@ export function bankToJurisdictionState(bank: CentralBank, ctx: StateContext): J
     fxCommitment: ctx.fxCommitment,
     commandEconomy: ctx.commandEconomy,
     inflationGap: ctx.inflationGap ?? null,
+    actualInflationGap: ctx.actualInflationGap ?? null,
+    neutralPrimeRate: ctx.neutralPrimeRate ?? null,
     lastVacancyNoticeAtTurn: bank.lastFomcVacancyNoticeAtTurn ?? null,
   };
 }

@@ -163,6 +163,77 @@ describe("POST /api/country/[code]/central-bank/rate", () => {
     });
   });
 
+  describe("cut cap and cooldown during deep deflation and restrictive unwinds", () => {
+    it("allows a 12pp scrutiny-free cut after 2 turns in deep realized deflation even with positive lagging expectations", async () => {
+      await setup({
+        bank: makeMockBank({
+          _id: "CA",
+          countryId: "CA",
+          primeRate: 29,
+          chairInfamy: 50,
+          lastRateChangeTurn: 98,
+        }),
+      });
+      db.collection("federalBudget").findOne.mockResolvedValue({
+        economicFactors: { inflationRate: -5.88, expectedInflation: 4.14 },
+      });
+      db.collection("gameConfig").findOne.mockResolvedValue({
+        consumerInflationExpectationsEnabled: true,
+      });
+      const { POST } = await import("./route");
+      const caCtx = () => ({ params: Promise.resolve({ code: "CA" }) });
+
+      const res = await POST(
+        new Request("http://localhost/api/country/CA/central-bank/rate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ rate: 17 }),
+        }),
+        caCtx()
+      );
+
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.primeRate).toBe(17);
+      expect(body.scrutinyApplied).toBe(false);
+      const set = db.collectionMocks.centralBanks.updateOne.mock.calls[0][1].$set;
+      expect(set.primeRate).toBe(17);
+      expect(set.chairInfamy).toBeUndefined();
+    });
+
+    it("refuses cuts beyond the widened 12pp deflation cap", async () => {
+      await setup({
+        bank: makeMockBank({
+          _id: "CA",
+          countryId: "CA",
+          primeRate: 29,
+          lastRateChangeTurn: 98,
+        }),
+      });
+      db.collection("federalBudget").findOne.mockResolvedValue({
+        economicFactors: { inflationRate: -5.88, expectedInflation: 4.14 },
+      });
+      db.collection("gameConfig").findOne.mockResolvedValue({
+        consumerInflationExpectationsEnabled: true,
+      });
+      const { POST } = await import("./route");
+      const caCtx = () => ({ params: Promise.resolve({ code: "CA" }) });
+
+      const res = await POST(
+        new Request("http://localhost/api/country/CA/central-bank/rate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ rate: 16.75 }),
+        }),
+        caCtx()
+      );
+
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toMatch(/limited to -12\.00%/);
+      expect(db.collectionMocks.centralBanks.updateOne).not.toHaveBeenCalled();
+    });
+  });
+
   it("labels admin overrides in the Chair field via existing changedByName", async () => {
     const adminUser = makeMockUser({
       isAdmin: true,

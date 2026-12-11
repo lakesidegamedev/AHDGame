@@ -148,7 +148,8 @@ function simulateAutonomousStabilization(config: {
       expected
     );
     const gap = effectiveInfl - config.targetInflation;
-    const cooldown = rateChangeCooldownFor(gap);
+    const actualGap = inflation - config.targetInflation;
+    const cooldown = rateChangeCooldownFor(gap, actualGap);
 
     if (turn - lastChangeTurn >= cooldown) {
       const taylorTarget = computeNppChairActivityTarget({
@@ -163,6 +164,8 @@ function simulateAutonomousStabilization(config: {
         targetRate: taylorTarget,
         alignment: config.alignment ?? "hawk",
         inflationGap: gap,
+        actualInflationGap: actualGap,
+        neutralRate: config.neutralRate,
       });
       const nextPrime = snapToPrimeRateGrid(
         Math.max(0, Math.min(PRIME_RATE_CEILING, prime + step))
@@ -354,5 +357,24 @@ describe("autonomous crisis stabilization simulations (live Turn 555 archetypes)
     expect(res.endPrime).toBeLessThan(8.0);
     expect(res.endInflation).toBeGreaterThan(0.0);
     expect(res.endExpected).toBeGreaterThan(-1.0);
+  });
+
+  it("rapidly unwinds a restrictive 29% rate during -5.88% deflation with positive lagging expectations (Canada Turn 574 archetype)", () => {
+    const res = simulateAutonomousStabilization({
+      startPrime: 29.0,
+      startInflation: -5.88,
+      startExpected: 4.14,
+      startStreak: -4,
+      neutralRate: 2.75,
+      targetInflation: 2.0,
+      gdpGrowth: 3.8,
+      unemployment: 5.0,
+      surplusToGdp: 0.0,
+      wageGrowth: 4.0,
+      turns: 20,
+    });
+
+    expect(res.endPrime).toBeLessThan(8.0);
+    expect(res.endInflation).toBeGreaterThan(0.0);
   });
 });

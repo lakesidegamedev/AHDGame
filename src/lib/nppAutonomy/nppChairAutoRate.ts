@@ -13,7 +13,8 @@ import { getNationalDocId } from "@/lib/constants/nationalScope";
 import {
   NPP_CHAIR_STEP_FRACTION,
   NPP_CHAIR_TARGET_GROWTH,
-  MAX_RATE_CUT_DELTA,
+  NPP_CHAIR_DEEP_DEFLATION_CUT_DELTA,
+  maxCutDeltaFor,
   maxHikeDeltaFor,
   PRIME_RATE_CEILING,
   GOVERNMENT_RATE_IDLE_TURNS,
@@ -88,28 +89,37 @@ export interface NppChairTurnInputs {
 
 /**
  * Bounded step toward the target: 0.5x the gap under ordinary conditions (rising
- * to 0.75x for crisis inflation hikes >= 12 pp over target), clamped to the
- * tiered hike cap and PRIME_RATE_CEILING.
+ * to 0.75x for crisis inflation hikes >= 12 pp over target or deep deflation /
+ * crisis restrictive-rate unwinds), clamped to the tiered hike/cut caps and
+ * PRIME_RATE_CEILING.
  */
 export function computeNppChairRateStep(params: {
   currentRate: number;
   targetRate: number;
   alignment?: ChairAlignment | null;
   inflationGap?: number;
+  actualInflationGap?: number;
+  neutralRate?: number;
 }): number {
   const policy = chairAlignmentPolicy(params.alignment);
   const desired = params.targetRate - params.currentRate;
+  const hikeCap = maxHikeDeltaFor(params.inflationGap);
+  const cutCap = maxCutDeltaFor(params.inflationGap, {
+    actualInflationGap: params.actualInflationGap,
+    primeRate: params.currentRate,
+    neutralRate: params.neutralRate,
+  });
   const crisisHike =
     desired > 0 &&
     typeof params.inflationGap === "number" &&
     Number.isFinite(params.inflationGap) &&
     params.inflationGap >= 12;
-  const stepFraction = crisisHike ? 0.75 : NPP_CHAIR_STEP_FRACTION;
+  const crisisCut = desired < 0 && cutCap >= NPP_CHAIR_DEEP_DEFLATION_CUT_DELTA;
+  const stepFraction = crisisHike || crisisCut ? 0.75 : NPP_CHAIR_STEP_FRACTION;
   let step = stepFraction * desired;
   step *= step >= 0 ? policy.hikeStepMult : policy.cutStepMult;
-  const hikeCap = maxHikeDeltaFor(params.inflationGap);
   const headroom = Math.max(0, PRIME_RATE_CEILING - params.currentRate);
-  return Math.max(-MAX_RATE_CUT_DELTA, Math.min(hikeCap, headroom, step));
+  return Math.max(-cutCap, Math.min(hikeCap, headroom, step));
 }
 
 function finiteOr(value: unknown, fallback: number): number {
@@ -189,13 +199,14 @@ export async function processNppChairAutoRate(
     expectedInflation
   );
   const inflationGap = effectiveInflation - targetInflation;
+  const actualInflationGap = inflationRate - targetInflation;
 
   const lastChange = bank.lastRateChangeTurn;
   if (governmentControlled) {
-    if (!isStandingAdviceDue(bank, currentTurn, inflationGap)) return undefined;
+    if (!isStandingAdviceDue(bank, currentTurn, inflationGap, actualInflationGap)) return undefined;
   } else if (
     typeof lastChange === "number" &&
-    currentTurn - lastChange < rateChangeCooldownFor(inflationGap)
+    currentTurn - lastChange < rateChangeCooldownFor(inflationGap, actualInflationGap)
   ) {
     return undefined;
   }
@@ -290,6 +301,8 @@ export async function processNppChairAutoRate(
     targetRate,
     alignment: bank.chairAlignment,
     inflationGap,
+    actualInflationGap,
+    neutralRate,
   });
   if (Math.abs(step) <= 1e-9) return undefined;
 
@@ -366,7 +379,8 @@ export async function processNppChairAutoRate(
 export function isStandingAdviceDue(
   bank: Pick<CentralBank, "lastRateChangeTurn" | "lastStandingAdviceTurn">,
   currentTurn: number,
-  inflationGap?: number
+  inflationGap?: number,
+  actualInflationGap?: number
 ): boolean {
   const lastGovernmentMove =
     typeof bank.lastRateChangeTurn === "number" ? bank.lastRateChangeTurn : 0;
@@ -374,7 +388,9 @@ export function isStandingAdviceDue(
   const lastAdvice = bank.lastStandingAdviceTurn;
   if (typeof lastAdvice === "number" && lastAdvice > lastGovernmentMove) {
     const cooldown =
-      inflationGap !== undefined ? rateChangeCooldownFor(inflationGap) : RATE_CHANGE_COOLDOWN_TURNS;
+      inflationGap !== undefined || actualInflationGap !== undefined
+        ? rateChangeCooldownFor(inflationGap, actualInflationGap)
+        : RATE_CHANGE_COOLDOWN_TURNS;
     return currentTurn - lastAdvice >= cooldown;
   }
   return true;

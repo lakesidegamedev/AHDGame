@@ -1,13 +1,14 @@
 /**
- * Shell loader for the inflation gap (inflation minus target, in pp) that
- * widens the hike cap. It reads the same stored national inflation and era
- * target the committee's macro context uses, so the API check, the committee
- * panel and the rate card all agree with the autonomous chair.
+ * Shell loader for the inflation gap (inflation minus target, in pp) and
+ * anchor neutral prime rate that drive widened hike/cut caps and crisis
+ * cooldowns. It reads the same stored national inflation and era anchors the
+ * committee's macro context uses, so the API check, the committee panel, and
+ * the rate card all agree with the autonomous chair.
  */
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
-import { getInflationTarget } from "@/lib/budget/inflation";
+import { getInflationTarget, getNeutralPrimeRate } from "@/lib/budget/inflation";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { resolveEffectiveInflationTarget } from "@/lib/centralBank/rules/policyTarget";
 import { resolveEffectiveInflationSignal } from "@/lib/nppAutonomy/rules/chairToolkit";
@@ -23,6 +24,10 @@ export interface InflationVsTarget {
   target: number;
   /** Effective inflation signal minus target, in pp (incorporates expectedInflation when enabled). */
   gap: number;
+  /** Actual realized CPI minus target, in pp (unblended, so deep deflation isn't masked by stale expectations). */
+  actualGap: number;
+  /** Era-aware neutral prime rate (%) for the anchor country. */
+  neutralPrimeRate: number;
 }
 
 export async function loadInflationVsTarget(
@@ -67,5 +72,12 @@ export async function loadInflationVsTarget(
     target,
     expectedInflation ?? undefined
   );
-  return { inflation, expectedInflation, target, gap: effectiveInflation - target };
+  return {
+    inflation,
+    expectedInflation,
+    target,
+    gap: effectiveInflation - target,
+    actualGap: inflation - target,
+    neutralPrimeRate: getNeutralPrimeRate(anchorCountryId, currentYear),
+  };
 }

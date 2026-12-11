@@ -73,7 +73,7 @@ function rateAction(
   }
   const last = state.lastRateChangeTurn;
   if (typeof last === "number") {
-    const cooldown = rateChangeCooldownFor(state.inflationGap);
+    const cooldown = rateChangeCooldownFor(state.inflationGap, state.actualInflationGap);
     const wait = cooldown - (clock.turn - last);
     if (wait > 0) {
       return {

@@ -369,10 +369,18 @@ export async function loadCountryCentralBankDetail(params: {
       : await federalBudgetCollection(db).findOne(
           { _id: getNationalBudgetId(bankHomeCountryId) } as { _id: "federal" },
           {
-            projection: { "economicFactors.inflationRate": 1 },
+            projection: {
+              "economicFactors.inflationRate": 1,
+              "economicFactors.expectedInflation": 1,
+            },
           }
         );
   const rateInflationValue = anchorBudgetDoc?.economicFactors?.inflationRate ?? null;
+  const anchorExpectedRaw = anchorBudgetDoc?.economicFactors?.expectedInflation;
+  const anchorExpectedInflationValue =
+    typeof anchorExpectedRaw === "number" && Number.isFinite(anchorExpectedRaw)
+      ? anchorExpectedRaw
+      : null;
   const currentTurn = gameState?.currentTurn ?? 0;
 
   const nationalDocId = getNationalDocId(countryId);
@@ -824,13 +832,15 @@ export async function loadCountryCentralBankDetail(params: {
       inflationRegime: classifyInflationRegime(displayInflation, breakdownTargetInflation),
       targetInflation: breakdownTargetInflation,
       eraTargetInflation,
-      // The pair the rate API measures the widened hike cap against: stored
-      // national inflation and the bank's home-country target.
+      // The inputs the rate API measures widened hike/cut caps against: stored
+      // home-country inflation, expected inflation, target, and neutral rate.
       rateInflation: rateInflationValue,
+      rateExpectedInflation: consumerExpectationsEnabled ? anchorExpectedInflationValue : null,
       rateTargetInflation: resolveEffectiveInflationTarget(
         getInflationTarget(bankHomeCountryId, gameState?.currentYear),
         policyBank.targetInflationOverride
       ),
+      rateNeutralPrimeRate: getNeutralPrimeRate(bankHomeCountryId, gameState?.currentYear),
       policyTools: {
         overnightRepoRate: policyBank.overnightRepoRate ?? null,
         overnightRepoTargetDrain: policyBank.overnightRepoTargetDrain ?? 0,
