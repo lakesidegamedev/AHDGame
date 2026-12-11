@@ -48,8 +48,11 @@ export async function archiveDocs(params: {
   const col = db.collection(collection);
   const cursor =
     maxRows === undefined
-      ? col.find(filter).batchSize(BATCH_SIZE)
-      : col.find(filter, { maxTimeMS: 30_000 }).limit(maxRows).batchSize(BOUNDED_BATCH_SIZE);
+      ? col.find(filter, { promoteValues: false, bsonRegExp: true }).batchSize(BATCH_SIZE)
+      : col
+          .find(filter, { maxTimeMS: 30_000, promoteValues: false, bsonRegExp: true })
+          .limit(maxRows)
+          .batchSize(BOUNDED_BATCH_SIZE);
   let batch: string[] = [];
   let batchBytes = 0;
   let part = 0;

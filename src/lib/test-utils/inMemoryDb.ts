@@ -313,6 +313,40 @@ function evalExpr(expr: unknown, doc: Doc, variables: Doc = {}): unknown {
       Object.entries(expr).map(([key, value]) => [key, evalExpr(value, doc, variables)])
     );
   }
+  if (op === "$getField" && isPlainObject(rawArgs)) {
+    const value = evalExpr(rawArgs.input, doc, variables);
+    const field = evalExpr(rawArgs.field, doc, variables);
+    if (!isPlainObject(value) || typeof field !== "string")
+      throw new Error("inMemoryDb: invalid $getField input");
+    return Object.hasOwn(value, field) ? value[field] : undefined;
+  }
+  if (op === "$type") {
+    // Serialization applies the driver's BSON numeric encoding to plain JS numbers.
+    const value = evalExpr(rawArgs, doc, variables);
+    const type = BSON.serialize({ value })[4];
+    const aliases = new Map([
+      [1, "double"],
+      [2, "string"],
+      [3, "object"],
+      [4, "array"],
+      [5, "binData"],
+      [7, "objectId"],
+      [8, "bool"],
+      [9, "date"],
+      [10, "null"],
+      [11, "regex"],
+      [14, "symbol"],
+      [16, "int"],
+      [17, "timestamp"],
+      [18, "long"],
+      [19, "decimal"],
+      [127, "maxKey"],
+      [255, "minKey"],
+      [0, "missing"],
+    ]);
+    if (!aliases.has(type)) throw new Error("inMemoryDb: unsupported BSON type");
+    return aliases.get(type);
+  }
   if (op === "$unsetField" && isPlainObject(rawArgs)) {
     const value = evalExpr(rawArgs.input, doc, variables);
     const field = evalExpr(rawArgs.field, doc, variables);
@@ -326,6 +360,10 @@ function evalExpr(expr: unknown, doc: Doc, variables: Doc = {}): unknown {
     ? rawArgs.map((a) => evalExpr(a, doc, variables))
     : [evalExpr(rawArgs, doc, variables)];
   switch (op) {
+    case "$arrayElemAt":
+      if (!Array.isArray(args[0]) || typeof args[1] !== "number")
+        throw new Error("inMemoryDb: invalid $arrayElemAt input");
+      return args[0].at(args[1]);
     case "$objectToArray":
       return isPlainObject(args[0]) ? Object.entries(args[0]).map(([k, v]) => ({ k, v })) : [];
     case "$sum":
