@@ -289,7 +289,15 @@
       "sponsorCorporation": "Konzern",
       "sponsorFederal": "Bundesregierung",
       "sponsorState": "Landesregierung",
-      "sponsorYoursSuffix": "{label} (Deins)"
+      "sponsorYoursSuffix": "{label} (Deins)",
+      "treasuryTitle": "Geologische Gutachten",
+      "treasuryDescription": "Finanziere ein geologisches Erkundungsteam aus dem Bundeshaushalt, um landesweit neue Förderkapazitäten zu erschließen.",
+      "treasuryFundButton": "Gutachten finanzieren",
+      "treasuryScopeAria": "Geologische Gutachten filtern",
+      "treasuryFilterFederal": "Bund ({count} aktiv)",
+      "treasuryFilterAll": "Alle ({count} aktiv)",
+      "treasuryEmptyFederal": "Noch keine geologischen Gutachten des Bundes.",
+      "treasuryShowAllAction": "Alle Gutachten anzeigen ({count} aktiv)"
     },
     "bankingHub": {
       "scopeAriaLabel": "Privatbanken nach Land filtern",
