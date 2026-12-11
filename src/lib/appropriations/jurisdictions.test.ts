@@ -9,14 +9,14 @@ import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { getFiscalCalendarConfig } from "@/lib/countrySystems/fiscalCalendar";
 import { renewUnopposedSupply } from "./automatic";
 import { fiscalPeriod, type SupplyPlan } from "./rules";
-import { US_APPROPRIATIONS } from "./rules/usAppropriations";
+import { resolveNationalBudgetProfile } from "./rules/countryBudgetProfile";
 import { enactSupplyBill, loadSupplyDocket, type SupplyBudget, type SupplyScope } from "./service";
 
 describe("national and regional appropriations jurisdictions", () => {
   beforeEach(() => vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "1"));
   afterEach(() => vi.unstubAllEnvs());
 
-  it("renews twelve accounts only for Congress across the country registry, all US states, DC and foreign regions", async () => {
+  it("renews a multi-year national omnibus for every country and annual bills for regional jurisdictions", async () => {
     const memory = createInMemoryDb();
     const db = memory as unknown as Db;
     const national = ALL_COUNTRY_IDS.map((countryId) => ({
@@ -28,6 +28,7 @@ describe("national and regional appropriations jurisdictions", () => {
       { _id: "LON", countryId: "UK" },
       { _id: "BY", countryId: "DE" },
     ] as const;
+    memory.seed("gameState", [{ _id: "current", preset: "2027-default" }]);
     memory.seed("federalBudget", national);
     memory.seed("stateBudgets", states);
     memory.seed("regionalBudgets", [...regions]);
@@ -38,33 +39,39 @@ describe("national and regional appropriations jurisdictions", () => {
     const deadline = (scope: SupplyScope) =>
       fiscalPeriod(1, getFiscalCalendarConfig(scope.countryId).startTurnInYear).nextPeriodStart;
     for (const turn of [...new Set(scopes.map(deadline))].sort((a, b) => a - b)) {
-      await renewUnopposedSupply(db, turn - 1, "2027-default");
-      expect(await renewUnopposedSupply(db, turn - 1, "2027-default")).toBe(0);
+      await renewUnopposedSupply(db, turn - 1, "2027-default", 96);
+      expect(await renewUnopposedSupply(db, turn - 1, "2027-default", 96)).toBe(0);
     }
     for (const scope of scopes) {
       const docket = await loadSupplyDocket(db, scope, deadline(scope));
       expect(docket.status, JSON.stringify(scope)).toBe("funded");
-      if (scope.countryId === "US" && !("stateId" in scope)) {
-        expect(docket.packages?.map((p) => p.id)).toEqual(US_APPROPRIATIONS.map((p) => p.id));
-        expect(docket.packages?.every((p) => p.status === "funded")).toBe(true);
-      } else expect(docket.packages, JSON.stringify(scope)).toBeUndefined();
+      if (!("stateId" in scope)) {
+        const expectedYears = resolveNationalBudgetProfile(
+          scope.countryId,
+          getCountryConfig(scope.countryId, "2027-default")
+        ).durationYears;
+        expect(docket.omnibus?.enabled, scope.countryId).toBe(true);
+        expect(docket.omnibus?.durationYears, scope.countryId).toBe(expectedYears);
+        expect(docket.fundedThrough, scope.countryId).toBe(
+          deadline(scope) + expectedYears * 48 - 1
+        );
+      } else {
+        expect(docket.omnibus, JSON.stringify(scope)).toBeUndefined();
+      }
     }
     for (const name of ["federalBudget", "stateBudgets", "regionalBudgets"]) {
       const rows = await db.collection<SupplyBudget>(name).find({}).toArray();
       for (const row of rows) {
-        const expected =
-          name === "federalBudget" && row.countryId === "US"
-            ? US_APPROPRIATIONS.map((p) => p.id)
-            : [undefined];
+        const expectedKind = name === "federalBudget" ? "omnibus" : "annual";
         expect(
-          row.legislativeSupply?.grants.map((grant) => grant.packageId),
+          row.legislativeSupply?.grants.map((grant) => grant.kind),
           row._id
-        ).toEqual(expected);
+        ).toEqual([expectedKind]);
       }
     }
   });
 
-  it("tables a single bill for a Brazilian NPP legislature with a human president", async () => {
+  it("tables a multi-year national omnibus for a Brazilian human legislature when the President is an NPP, and defers when a human President sits", async () => {
     const memory = createInMemoryDb();
     const db = memory as unknown as Db;
     const countryId = "BR";
@@ -74,10 +81,22 @@ describe("national and regional appropriations jurisdictions", () => {
     expect(executiveOfficeKey).toBeDefined();
     const nppId = new ObjectId();
     memory.seed("federalBudget", [{ _id: countryId, countryId }]);
-    memory.seed("npps", [{ _id: nppId, name: "Deputy", countryId, party: "1", retiredAt: null }]);
+    memory.seed("npps", [
+      { _id: nppId, name: "Presidente NPP", countryId, party: "1", retiredAt: null },
+    ]);
+    // Human President owns drafting: automatic pass does not auto-table a baseline bill.
+    const humanPresId = new ObjectId();
     memory.seed("electedOfficials", [
-      { countryId, officeType: executiveOfficeKey, characterId: new ObjectId() },
+      { countryId, officeType: executiveOfficeKey, characterId: humanPresId },
       { countryId, officeType: lowerOfficeType, isNPP: true, nppId, seatsHeld: 3 },
+    ]);
+    expect(await renewUnopposedSupply(db, 4, "2027-default")).toBe(0);
+
+    // Replace with an NPP President + human Câmara: automatic pass tables a 4-year omnibus into the lower chamber.
+    await db.collection("electedOfficials").deleteMany({});
+    await db.collection("electedOfficials").insertMany([
+      { countryId, officeType: executiveOfficeKey, isNPP: true, nppId, seatsHeld: 1 },
+      { countryId, officeType: lowerOfficeType, characterId: new ObjectId(), seatsHeld: 3 },
     ]);
     expect(await renewUnopposedSupply(db, 4, "2027-default")).toBe(1);
     expect(await renewUnopposedSupply(db, 4, "2027-default")).toBe(0);
@@ -87,7 +106,12 @@ describe("national and regional appropriations jurisdictions", () => {
       category: "appropriations",
       originChamber: config.legislature.lowerChamber.key,
       sponsorId: nppId,
-      supplyPlan: { kind: "annual", lines: [] },
+      supplyPlan: {
+        kind: "omnibus",
+        durationYears: 4,
+        escalation: { mode: "none" },
+        lines: [],
+      },
     });
     expect(bills[0].supplyPlan).not.toHaveProperty("packageId");
     const deadline = fiscalPeriod(
@@ -125,22 +149,28 @@ describe("national and regional appropriations jurisdictions", () => {
     const bridge: SupplyPlan = { ...annual, kind: "continuation" };
     expect(await enactSupplyBill(db, california, period, "california-cr", bridge)).toBe("enacted");
     expect(
-      await enactSupplyBill(db, canada, period, "canadian-supply", {
-        ...annual,
+      await enactSupplyBill(db, canada, period, "canadian-omnibus", {
         periodStart: cadPeriod,
+        kind: "omnibus",
+        durationYears: 4,
+        escalation: { mode: "none" },
+        lines: [],
       })
     ).toBe("enacted");
     expect(await status(period)).toEqual(["shutdown", "continuation", "funded"]);
     expect(
-      await enactSupplyBill(db, congress, period + 1, "defense", {
-        ...annual,
-        packageId: "defense",
+      await enactSupplyBill(db, congress, period + 1, "us-omnibus", {
+        periodStart: period,
+        kind: "omnibus",
+        durationYears: 4,
+        escalation: { mode: "none" },
+        lines: [],
       })
     ).toBe("enacted");
-    expect(await status(period + 4)).toEqual(["partial", "shutdown", "funded"]);
+    expect(await status(period + 4)).toEqual(["funded", "shutdown", "funded"]);
     expect(await enactSupplyBill(db, california, period + 4, "california-supply", annual)).toBe(
       "enacted"
     );
-    expect(await status(period + 4)).toEqual(["partial", "funded", "funded"]);
+    expect(await status(period + 4)).toEqual(["funded", "funded", "funded"]);
   });
 });

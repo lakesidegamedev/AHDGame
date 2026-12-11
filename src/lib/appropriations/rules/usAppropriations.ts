@@ -1,3 +1,4 @@
+import { COUNTRY_CONFIGS } from "@/lib/constants/countriesTables";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import type { SupplyPlan } from "../rules";
 import type { SupplyStatement, SupplyStatementLine } from "./statement";
@@ -69,8 +70,28 @@ export function usAppropriationBillTitle(
   periodStart: number
 ) {
   const item = US_APPROPRIATIONS.find((p) => p.id === id)!;
-  const measure = kind === "annual" ? "Appropriations Act" : "Continuing Resolution";
+  const measure =
+    kind === "omnibus"
+      ? "Omnibus Appropriations Act"
+      : kind === "annual"
+        ? "Appropriations Act"
+        : "Continuing Resolution";
   return `${item.title} ${measure} (turn ${periodStart})`;
+}
+
+export function usOmnibusBillTitle(
+  kind: SupplyPlan["kind"],
+  periodStart: number,
+  fiscalYear?: number | null
+) {
+  if (kind === "continuation") {
+    return fiscalYear != null
+      ? `Federal Continuing Resolution (FY ${fiscalYear}, turn ${periodStart})`
+      : `Federal Continuing Resolution (turn ${periodStart})`;
+  }
+  return fiscalYear != null
+    ? `Federal Four-Year Omnibus Appropriations Act (FY ${fiscalYear}-${fiscalYear + 3})`
+    : `Federal Four-Year Omnibus Appropriations Act (turn ${periodStart})`;
 }
 
 // Several different sponsoring departments share the same booked category in the legacy ledger.
@@ -317,9 +338,15 @@ const authorities: Record<USAppropriationId, readonly string[]> = {
   ],
 };
 
+const ACCOUNT_PREFIX_RE = new RegExp(
+  `^(?:opening-services:|(?:${Object.keys(COUNTRY_CONFIGS)
+    .map((id) => id.toLowerCase())
+    .join("|")})\\.)`
+);
+
 function accountKey(programId: string) {
   return programId
-    .replace(/^opening-services:|^us\./, "")
+    .replace(ACCOUNT_PREFIX_RE, "")
     .replace(/\.primary$/, "")
     .toLowerCase();
 }
@@ -350,8 +377,13 @@ const legacySecurityAccounts = new Set(
   ].map(accountKey)
 );
 
+export function nationalAnnualSecurityProgram(programId: string, countryId?: string): boolean {
+  const prefix = `${(countryId ?? "US").toLowerCase()}.`;
+  return programId.startsWith(prefix) && legacySecurityAccounts.has(accountKey(programId));
+}
+
 export function usAnnualSecurityProgram(programId: string): boolean {
-  return programId.startsWith("us.") && legacySecurityAccounts.has(accountKey(programId));
+  return nationalAnnualSecurityProgram(programId, "US");
 }
 
 export function usAppropriationForLine(

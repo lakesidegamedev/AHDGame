@@ -44,7 +44,8 @@ import {
   type SupplyBudgetLine,
 } from "./rules/programFunding";
 import type { SupplyProgram } from "./rules";
-import { usAnnualSecurityProgram, usesUSAppropriations } from "./rules/usAppropriations";
+import { nationalAnnualSecurityProgram } from "./rules/usAppropriations";
+import { usesNationalOmnibus } from "./rules/countryBudgetProfile";
 
 export interface SupplyScope {
   countryId: CountryId;
@@ -160,10 +161,11 @@ async function legacyPrograms(db: Db, scope: SupplyScope): Promise<DocketProgram
     ];
     if (!cost.some((value) => typeof value === "number" && value > 0)) continue;
     const type = byId.get(law.legislationTypeId);
-    const federalAnnual =
-      usesUSAppropriations(scope) && usAnnualSecurityProgram(law.legislationTypeId);
+    const nationalAnnual =
+      usesNationalOmnibus(scope) &&
+      nationalAnnualSecurityProgram(law.legislationTypeId, scope.countryId);
     if (
-      !federalAnnual &&
+      !nationalAnnual &&
       externalSupplyProgram(law.legislationTypeId, law.budgetCategory ?? type?.budgetCategory)
     )
       continue;
@@ -174,7 +176,7 @@ async function legacyPrograms(db: Db, scope: SupplyScope): Promise<DocketProgram
       programId: law.legislationTypeId,
       title: law.title,
       protected:
-        !federalAnnual &&
+        !nationalAnnual &&
         legacyProgramProtected(
           law.legislationTypeId,
           law.budgetCategory ?? type?.budgetCategory,
@@ -338,7 +340,12 @@ function servicesTitle(category: string) {
   return words === "other" ? "Other existing public services" : `Existing ${words} services`;
 }
 
-async function addBudgetPrograms(db: Db, scope: SupplyScope, programs: DocketProgram[]) {
+async function addBudgetPrograms(
+  db: Db,
+  scope: SupplyScope,
+  programs: DocketProgram[],
+  fallbackSupplyPrograms?: readonly SupplyBudgetLine[]
+) {
   const byId = new Map(programs.map((program) => [program.programId, program]));
   let byCategory: Record<string, number> = {};
   let lines: SupplyBudgetLine[] = [];
@@ -374,7 +381,12 @@ async function addBudgetPrograms(db: Db, scope: SupplyScope, programs: DocketPro
       { projection: { "spending.byCategory": 1, "spending.supplyPrograms": 1 } }
     );
     byCategory = budget?.spending?.byCategory ?? {};
-    lines = budget?.spending?.supplyPrograms ?? [];
+    lines =
+      budget?.spending?.supplyPrograms && budget.spending.supplyPrograms.length > 0
+        ? budget.spending.supplyPrograms
+        : fallbackSupplyPrograms
+          ? [...fallbackSupplyPrograms]
+          : [];
   }
   for (const line of lines) {
     if (
@@ -404,7 +416,12 @@ async function addBudgetPrograms(db: Db, scope: SupplyScope, programs: DocketPro
   return [...byId.values()];
 }
 
-export async function loadSupplyPrograms(db: Db, scope: SupplyScope, turn: number) {
+export async function loadSupplyPrograms(
+  db: Db,
+  scope: SupplyScope,
+  turn: number,
+  fallbackSupplyPrograms?: readonly SupplyBudgetLine[]
+) {
   const game = await gameStateCollection(db).findOne(
     { _id: "current" },
     {
@@ -434,7 +451,7 @@ export async function loadSupplyPrograms(db: Db, scope: SupplyScope, turn: numbe
   const docket =
     !scope.stateId && versions.cabinet === "v2"
       ? programs
-      : await addBudgetPrograms(db, scope, programs);
+      : await addBudgetPrograms(db, scope, programs, fallbackSupplyPrograms);
   return docket.sort(
     (a, b) => a.title.localeCompare(b.title) || a.programId.localeCompare(b.programId)
   );

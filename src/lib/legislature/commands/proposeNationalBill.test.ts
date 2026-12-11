@@ -247,50 +247,57 @@ describe("proposeNationalBill — origin/current chamber storage", () => {
     expect(bill.votingEndsOnTurn).toBeUndefined();
   });
 
-  it("tables annual supply in the sponsor's chamber without issuing authority", async () => {
+  it("introduces the US federal omnibus in the House directly for the sitting President without issuing authority", async () => {
     const service = await import("@/lib/appropriations/service");
-    const { authUser } = seatDelegate({ countryId: "US", officeType: "house" });
+    const { authUser, charId } = seatDelegate({ countryId: "US", officeType: "president" });
+    db.collection("federalBudget").findOne.mockResolvedValue({ _id: "federal", countryId: "US" });
+    db.collection("electedOfficials").findOne.mockResolvedValue({
+      _id: new ObjectId(),
+      countryId: "US",
+      officeType: "president",
+      characterId: charId,
+    });
     const result = await proposeNationalBill(db as unknown as Db, "US", authUser, {
-      title: "Annual supply",
-      summary: "Fund the coming period.",
+      title: "Four-year omnibus",
+      summary: "Fund the coming four fiscal years.",
       chamber: "house",
       category: "appropriations",
       provisions: [],
       supplyPlan: {
         periodStart: 49,
-        packageId: "labor-hhs-education",
-        kind: "annual",
+        kind: "omnibus",
+        durationYears: 4,
+        escalation: { mode: "none" },
         lines: [{ programId: "us.health.outcomes.primary", percent: 75 }],
       },
     });
     expect(result.status).toBe(201);
-    expect(db.collectionMocks.bills!.findOne).toHaveBeenCalledWith(expect.objectContaining({
-      "supplyPlan.packageId": "labor-hhs-education",
-      "supplyPlan.periodStart": 49,
-      "supplyPlan.kind": "annual",
-    }));
     expect(insertedBill()).toMatchObject({
-      title: "Labor, Health and Human Services, Education, and Related Agencies Appropriations Act (turn 49)",
-      status: "proposed",
-      floorLeadershipGate: true,
+      title: "Federal Four-Year Omnibus Appropriations Act (FY 2028-2031)",
+      status: "active",
       originChamber: "house",
+      currentChamber: "house",
       supplyStatement: {
         asOfTurn: 5,
         proposalPeriodStart: 49,
-        baselineTotal: 1000,
-        currentTotal: 1000,
-        proposedTotal: 750,
-        lines: [expect.objectContaining({ id: "us.health.outcomes.primary", proposedAnnual: 750 })],
+        baselineTotal: 1200,
+        currentTotal: 1200,
+        proposedTotal: 950,
+        lines: expect.arrayContaining([
+          expect.objectContaining({ id: "us.health.outcomes.primary", proposedAnnual: 750 }),
+        ]),
       },
       supplyPlan: {
         periodStart: 49,
-        packageId: "labor-hhs-education",
-        kind: "annual",
+        kind: "omnibus",
+        durationYears: 4,
+        escalation: { mode: "none" },
         lines: [
           { programId: "us.health.outcomes.primary", percent: 75, title: "Benefit outreach" },
         ],
       },
     });
+    expect(insertedBill().floorLeadershipGate).toBeUndefined();
     expect(service.loadSupplyDocket).toHaveBeenCalledWith(
       expect.anything(),
       { countryId: "US" },
@@ -299,21 +306,28 @@ describe("proposeNationalBill — origin/current chamber storage", () => {
     expect(service.enactSupplyBill).not.toHaveBeenCalled();
   });
 
-  it("rejects federal filings with no package or a different package's programs", async () => {
-    const { authUser } = seatDelegate({ countryId: "US", officeType: "house" });
+  it("rejects federal appropriations with package IDs or non-omnibus annual kind", async () => {
+    const { authUser, charId } = seatDelegate({ countryId: "US", officeType: "president" });
+    db.collection("federalBudget").findOne.mockResolvedValue({ _id: "federal", countryId: "US" });
+    db.collection("electedOfficials").findOne.mockResolvedValue({
+      _id: new ObjectId(),
+      countryId: "US",
+      officeType: "president",
+      characterId: charId,
+    });
     const common = {
       title: "Funding",
-      summary: "Annual appropriations",
+      summary: "Federal appropriations",
       chamber: "house",
       category: "appropriations",
       provisions: [],
     };
-    const plan = {
+    const annualPlan = {
       kind: "annual" as const,
       periodStart: 49,
       lines: [{ programId: "us.health.outcomes.primary", percent: 75 }],
     };
-    for (const supplyPlan of [plan, { ...plan, packageId: "defense" as const }]) {
+    for (const supplyPlan of [annualPlan, { ...annualPlan, packageId: "defense" as const }]) {
       const result = await proposeNationalBill(db as unknown as Db, "US", authUser, {
         ...common,
         supplyPlan,

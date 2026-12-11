@@ -987,6 +987,7 @@ async function processCorporationTurnWithProducts(
     settledMarketingSpendAnchorByBuyerId,
     advertisingDeliveredAnchorBySellerId,
     sectorTurnEnv,
+    universalTaxByCountry,
   } = processSectors(
     lookups,
     turn,
@@ -1096,6 +1097,7 @@ async function processCorporationTurnWithProducts(
       domesticIncomeByOperatingState,
       foreignIncomeByOperatingState,
       growthInvestmentByOperatingState,
+      universalTaxByCountry,
       ceoSalaryPayments,
       dividendPayments,
       capitalDividendPayments,

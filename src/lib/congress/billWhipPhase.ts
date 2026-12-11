@@ -1,14 +1,19 @@
 import type { Bill, BillWhip } from "@/lib/db/types";
 
-type BillWhipPhase = Pick<Bill, "status" | "overrideVotingStartedAt">;
+type BillWhipPhase = Pick<Bill, "status" | "overrideVotingStartedAt" | "lastChamberBounceAt">;
 type DatedBillWhip = Pick<BillWhip, "createdAt">;
 
 /**
- * Bills reuse one billWhips target across passage and veto-override ballots.
- * Return the start of the current phase when prior rows must not carry over.
+ * Bills reuse one billWhips target across passage, bicameral bounce-back, and
+ * veto-override ballots. Return the start of the current phase when prior rows
+ * must not carry over.
  */
 export function getBillWhipWindowStart(bill: BillWhipPhase): Date | undefined {
-  return bill.status === "veto_override" ? bill.overrideVotingStartedAt : undefined;
+  if (bill.status === "veto_override") return bill.overrideVotingStartedAt;
+  if ((bill.status === "active" || bill.status === "active_other") && bill.lastChamberBounceAt) {
+    return bill.lastChamberBounceAt;
+  }
+  return undefined;
 }
 
 /**

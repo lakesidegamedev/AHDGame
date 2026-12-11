@@ -20,7 +20,12 @@ import { billWhipsCollection } from "@/lib/db/repositories/billWhips";
 export { resolveWhipIssuerRole };
 
 export interface BillWhipSummary {
-  existingWhips: Array<{ direction: string; attemptNumber: number; issuedByRole?: string }>;
+  existingWhips: Array<{
+    direction: string;
+    attemptNumber: number;
+    issuedByRole?: string;
+    amendmentRevision?: number;
+  }>;
   canWhip: boolean;
 }
 
@@ -71,6 +76,9 @@ function buildSummary(
       direction: whip.direction,
       attemptNumber: whip.attemptNumber,
       issuedByRole: resolveWhipIssuerRole(whip, party),
+      ...(whip.amendmentRevision !== undefined
+        ? { amendmentRevision: whip.amendmentRevision }
+        : {}),
     }))
     .sort((left, right) => left.attemptNumber - right.attemptNumber);
 

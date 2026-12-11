@@ -50,6 +50,42 @@ describe("proposeBillSchema — custom category", () => {
         },
       }).success
     ).toBe(false);
+    expect(
+      proposeBillSchema.safeParse({
+        ...filing,
+        supplyPlan: {
+          kind: "omnibus",
+          durationYears: 4,
+          periodStart: 40,
+          escalation: { mode: "economic" },
+          lines: [{ programId: "health", percent: 150 }],
+        },
+      }).success
+    ).toBe(true);
+    expect(
+      proposeBillSchema.safeParse({
+        ...filing,
+        supplyPlan: {
+          kind: "omnibus",
+          durationYears: 4,
+          periodStart: 40,
+          escalation: { mode: "preset", annualPercent: 5 },
+          lines: [],
+        },
+      }).success
+    ).toBe(true);
+    expect(
+      proposeBillSchema.safeParse({
+        ...filing,
+        supplyPlan: {
+          kind: "omnibus",
+          durationYears: 4,
+          periodStart: 40,
+          escalation: { mode: "preset", annualPercent: 0 },
+          lines: [],
+        },
+      }).success
+    ).toBe(false);
   });
 
   it("rejects a non-custom bill with no provisions", () => {

@@ -100,12 +100,43 @@ describe("filed spending statement", () => {
       .closest("tr")!;
     expect(within(reserve).getAllByText("$0").length).toBeGreaterThan(0);
     expect(within(unpriced).getAllByText("Unavailable").length).toBeGreaterThan(0);
-    fireEvent.change(screen.getByLabelText("Show funding lines"), { target: { value: "amended" } });
+    fireEvent.change(screen.getByLabelText("Show funding lines"), { target: { value: "changed" } });
     expect(screen.getByText(/Showing 1 of 94 funding lines/)).toBeTruthy();
     expect(screen.getByText("Grant program 89")).toBeTruthy();
     expect(screen.queryByText("Grant program 90")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Show all lines" }));
     expect(screen.getByText("Grant program 90")).toBeTruthy();
+  });
+
+  it("renders four-year omnibus rules, no-amendments callout, and four-year spending schedule", () => {
+    const plan: SupplyPlan = {
+      kind: "omnibus",
+      durationYears: 4,
+      periodStart: 49,
+      escalation: { mode: "preset", annualPercent: 10 },
+      lines: [{ programId: "grant-1", percent: 150 }],
+    };
+    const projected = projectSupplyStatement(book, plan);
+    render(<SupplyBillTerms plan={plan} statement={projected} />);
+    expect(screen.getByText(/Four-year federal omnibus appropriations bill\./)).toBeTruthy();
+    expect(
+      screen.getByText(/Majority Leaders may independently amend spending levels/)
+    ).toBeTruthy();
+    expect(screen.getByText(/Four-year omnibus spending projection/)).toBeTruthy();
+    expect(screen.getByText(/Auto-increase at \+10% per year/)).toBeTruthy();
+    expect(
+      screen.getByText("Proposed Year 1", { selector: "dt" }).nextElementSibling?.textContent
+    ).toBe("$9,850");
+    expect(
+      screen.getByText("Four-year total", { selector: "dt" }).nextElementSibling?.textContent
+    ).toBe(
+      new Intl.NumberFormat("en-US", {
+        style: "currency",
+        currency: "USD",
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 2,
+      }).format(projected.multiYearSchedule!.fourYearTotal!)
+    );
   });
 
   it("describes a continuation's amounts as annualized and retains its full schedule", () => {
@@ -131,14 +162,18 @@ describe("filed spending statement", () => {
   });
 });
 
-it("keeps a federal package's filed schedule and total separate from the rest of government", () => {
+it("keeps a legacy federal package's filed schedule and total separate from the rest of government", () => {
+  const pricedBook = {
+    ...book,
+    lines: book.lines.filter((line) => line.baselineAnnual !== null),
+  };
   const plan: SupplyPlan = {
     kind: "annual",
     periodStart: 49,
     packageId: "financial-services",
     lines: [],
   };
-  render(<SupplyBillTerms plan={plan} statement={projectSupplyStatement(book, plan)} />);
+  render(<SupplyBillTerms plan={plan} statement={projectSupplyStatement(pricedBook, plan)} />);
   expect(screen.getByRole("heading", { name: "Bill spending statement" })).toBeTruthy();
   expect(screen.getByText("Financial Services and General Government.")).toBeTruthy();
   expect(screen.queryByText("Debt interest")).toBeNull();

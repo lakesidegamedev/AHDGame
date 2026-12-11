@@ -1,5 +1,11 @@
-import { AsyncLocalStorage } from "node:async_hooks";
 import { isUsFloorLeadershipCountry } from "@/lib/countries/us/elections/floorLeadership";
+import {
+  billDeadlineReached,
+  countryBillOpenings,
+  loadCountryBillOpenings,
+  withCountryBillOpenings,
+} from "./billOpenings";
+export { loadCountryBillOpenings, withCountryBillOpenings };
 import { congressLeadersCollection } from "@/lib/db/repositories/congressLeaders";
 import type { Document } from "mongodb";
 import { floorOpeningFields, seatedPlayerFloorLeader } from "@/lib/congress/floorLeadership";
@@ -60,6 +66,11 @@ import type {
 } from "./types";
 import { captureBillStatusChanged } from "@/lib/analytics/billStatusAnalytics";
 import { resolveRevisionDelay } from "./rules";
+import {
+  chamberTransitionUnsetFields,
+  planOmnibusChamberPass,
+  type OmnibusChamberTransitionOptions,
+} from "./omnibusPingPong";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { billsCollection } from "@/lib/db/repositories/bills";
@@ -73,91 +84,6 @@ export interface BillLifecycleResult {
   enactedCategories: string[];
   /** Count of bills transitioned INTO each status - bespoke dispatchers (JP) derive counters. */
   transitionedTo: Record<string, number>;
-}
-
-const countryBillOpenings = new AsyncLocalStorage<ReadonlyMap<string, readonly Bill[]>>();
-
-export async function loadCountryBillOpenings(
-  db: Db,
-  countryIds: ReadonlySet<string>,
-  turn: number,
-  now: Date
-): Promise<Map<string, Bill[]>> {
-  const opening = new Map<string, Bill[]>();
-  if (!countryIds.size) return opening;
-  const bills = await billsCollection(db)
-    .find(
-      {
-        $and: [
-          {
-            $or: [
-              { countryId: { $in: [...countryIds] } },
-              ...(countryIds.has("UK") ? [buildNationalBillCountryScopeFilter("UK")] : []),
-            ],
-          },
-          {
-            $or: [
-              {
-                status: {
-                  $in: [
-                    "proposed",
-                    "active",
-                    "active_other",
-                    "active_both",
-                    "enrolled",
-                    "passed_origin",
-                    "veto_override",
-                    "cabinet_review",
-                    "override_shugiin",
-                  ],
-                },
-              },
-              { "lifecycleReceipts.turn": turn },
-            ],
-          },
-        ],
-      },
-      { projection: { supplyStatement: 0 } }
-    )
-    .toArray();
-  for (const bill of bills) {
-    const country = bill.countryId ?? (bill.stateId?.startsWith("uk_") ? "UK" : undefined);
-    if (!country || !hasDueBillWork(bill, turn, now)) continue;
-    const rows = opening.get(country);
-    if (rows) rows.push(bill);
-    else opening.set(country, [bill]);
-  }
-  return opening;
-}
-
-export function withCountryBillOpenings<T>(
-  opening: ReadonlyMap<string, readonly Bill[]>,
-  work: () => Promise<T>
-): Promise<T> {
-  return countryBillOpenings.run(opening, work);
-}
-
-function hasDueBillWork(bill: Bill, turn: number, now: Date): boolean {
-  const { status } = bill;
-  if (status === "proposed" || status === "passed_origin") return true;
-  if (bill.lifecycleReceipts?.some((receipt) => receipt.turn === turn)) return true;
-  return (
-    billDeadlineReached(bill.votingEndsOnTurn, bill.votingEndsAt, turn, now) ||
-    billDeadlineReached(
-      bill.otherChamberVotingEndsOnTurn,
-      bill.otherChamberVotingEndsAt,
-      turn,
-      now
-    ) ||
-    billDeadlineReached(bill.overrideVotingEndsOnTurn, bill.overrideVotingEndsAt, turn, now) ||
-    billDeadlineReached(bill.presidentActionDeadlineOnTurn, bill.presidentActionDeadline, turn, now)
-  );
-}
-
-function billDeadlineReached(turnValue: unknown, date: unknown, turn: number, now: Date) {
-  return typeof turnValue === "number"
-    ? turnValue <= turn
-    : turnValue === undefined && date instanceof Date && date.getTime() <= now.getTime();
 }
 
 function readLifecycleStage(
@@ -332,6 +258,7 @@ async function evaluatePassRule(
   if (rule === "twoThirdsCast") return meetsBillPassRule(totals.for, totals.against, "twoThirds");
   if (
     rule === "filibusterCloture" &&
+    bill.category !== "appropriations" &&
     bill.currentChamber === "senate" &&
     bill.filibusterInvocations?.length
   ) {
@@ -965,6 +892,54 @@ async function closeChamberVoteStage(
         }
       }
 
+      const omnibusPlan = planOmnibusChamberPass(config, bill, now);
+      if (omnibusPlan?.kind === "executive") {
+        await enterExecutive(
+          db,
+          bill,
+          omnibusPlan.execStage,
+          stage.voteField,
+          { ...fields, ...omnibusPlan.extraFields },
+          now,
+          currentTurn,
+          result,
+          claimRevision
+        );
+        return;
+      }
+      if (omnibusPlan?.kind === "enact") {
+        await enterSigned(
+          db,
+          config,
+          bill,
+          stage.status,
+          stage.voteField,
+          { ...fields, ...omnibusPlan.extraFields },
+          now,
+          currentTurn,
+          result,
+          claimRevision
+        );
+        return;
+      }
+      if (omnibusPlan?.kind === "chamber") {
+        await enterChamberVoteStage(
+          db,
+          config,
+          stage,
+          omnibusPlan.targetStage,
+          bill,
+          fields,
+          now,
+          currentTurn,
+          result,
+          claimRevision,
+          voteOpenings,
+          omnibusPlan.options
+        );
+        return;
+      }
+
       const nextStage = config.stages.find((s) => s.status === stage.onPassStatus);
       if (nextStage?.kind === "executiveAction") {
         // UK Lords revision flavor: small chance to hold Royal Assent 1-2 turns.
@@ -1074,10 +1049,13 @@ async function enterChamberVoteStage(
   currentTurn: number,
   result: BillLifecycleResult,
   claimRevision: Record<string, unknown>,
-  voteOpenings: Array<{ bill: Bill; chamberType: string }>
+  voteOpenings: Array<{ bill: Bill; chamberType: string }>,
+  transition?: OmnibusChamberTransitionOptions
 ): Promise<void> {
   const nextChamber =
-    targetStage.chamberOnEnter?.(bill) ?? otherChamber(bill.originChamber as "house" | "senate");
+    transition?.overrideNextChamber ??
+    targetStage.chamberOnEnter?.(bill) ??
+    otherChamber(bill.originChamber as "house" | "senate");
   const hours = targetStage.votingDurationHours;
   const carry = passingStage.voteField !== targetStage.voteField ? fields : {};
   if (
@@ -1132,6 +1110,11 @@ async function enterChamberVoteStage(
           votesAbstain: 0,
           votes: {},
         };
+  const unset = chamberTransitionUnsetFields(
+    targetStage.voteField,
+    targetStage.clearWhippedFrom,
+    transition?.clearTargetVoteTrail
+  );
   const claimed = await claimStatusTransition(
     db,
     "bills",
@@ -1142,11 +1125,10 @@ async function enterChamberVoteStage(
         currentChamber: nextChamber,
         ...carry,
         ...windowReset,
+        ...(transition?.extraSet ?? {}),
         updatedAt: now,
       },
-      // Fresh vote phase: drop the player-whip "whipped from" trail so the UI
-      // doesn't show a stale revert badge from the prior vote (JP override).
-      ...(targetStage.clearWhippedFrom ? { $unset: { whippedFromVote: "" } } : {}),
+      ...(unset ? { $unset: unset } : {}),
     }
   );
   if (claimed) {

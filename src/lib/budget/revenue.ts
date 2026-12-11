@@ -1,5 +1,11 @@
 import { initializeIncomeTaxRates, incomeTaxRevenue } from "./rules/incomeTaxTiers";
 import { nominalTaxBaseGrowthPct } from "./rules/nominalGrowth";
+import {
+  nettedUniversalTaxRevenue,
+  ordinaryIncomeTaxRevenue,
+  tieredCapitalGainsTaxRevenue,
+  universalTaxProxyBase,
+} from "./rules/universalTaxes";
 /**
  * Federal / state revenue projections.
  *
@@ -176,6 +182,13 @@ export function normalizeFederalTaxRates(
     capitalGainsTax: coerceRate(taxRates.capitalGainsTax),
     exciseDuty: coerceRate(taxRates.exciseDuty),
     propertyTax: coerceRate(taxRates.propertyTax),
+    // Universal national revenue levers (default undefined -> 0 across all 35 countries)
+    carbonTax: coerceRate(taxRates.carbonTax),
+    resourceWindfallTax: coerceRate(taxRates.resourceWindfallTax),
+    digitalServicesTax: coerceRate(taxRates.digitalServicesTax),
+    bankLevy: coerceRate(taxRates.bankLevy),
+    estateTax: coerceRate(taxRates.estateTax),
+    wealthTax: coerceRate(taxRates.wealthTax),
   };
 }
 
@@ -351,12 +364,28 @@ export async function calculateFederalRevenue(
   const netTariffCountryId = (federalBudget?.countryId ??
     (budgetId in COUNTRY_CONFIGS ? (budgetId as CountryId) : COUNTRY_CONFIGS.US.id)) as CountryId;
 
-  // Calculate revenue from bases × rates
-  const incomeTax = incomeTaxRevenue(
-    bases.taxableIncome,
-    normalizedTaxRates,
-    federalBudget?.incomeTaxShares
-  );
+  // Calculate revenue from bases × rates.
+  // Capital Gains Tax: when flat legacy `taxRates.capitalGainsTax` is set (IE),
+  // preserve its calibrated 3%-of-GDP formula. Otherwise, when tiered
+  // `capitalGainsTaxLow/Middle/High` are present on the budget or input, split
+  // each personal-income bracket budget-neutrally into ordinary income +
+  // realized capital gains so day-1 totals match legacy calibration to the cent
+  // while moving any capital-gains slider changes real national receipts.
+  const sourceTaxRates = taxRates ?? federalBudget?.taxRates;
+  const hasFlatCapitalGains = normalizedTaxRates.capitalGainsTax !== undefined;
+  const hasExplicitTieredCapitalGains =
+    !hasFlatCapitalGains &&
+    (sourceTaxRates?.capitalGainsTaxLow !== undefined ||
+      sourceTaxRates?.capitalGainsTaxMiddle !== undefined ||
+      sourceTaxRates?.capitalGainsTaxHigh !== undefined);
+
+  const incomeTax = hasExplicitTieredCapitalGains
+    ? ordinaryIncomeTaxRevenue(
+        bases.taxableIncome,
+        normalizedTaxRates,
+        federalBudget?.incomeTaxShares
+      )
+    : incomeTaxRevenue(bases.taxableIncome, normalizedTaxRates, federalBudget?.incomeTaxShares);
   const domesticCorporateTax =
     bases.domesticCorporateProfits * (normalizedTaxRates.domesticCorporateTax / 100);
   const foreignCorporateTax =
@@ -389,8 +418,59 @@ export async function calculateFederalRevenue(
     tariffs = bases.importValue * (normalizedTaxRates.tariffs / 100);
   }
   const salesTax = bases.taxableSales * (normalizedTaxRates.salesTax / 100);
-  // DE Solidaritätszuschlag — surcharge on income tax owed. Non-DE: rate undefined → 0.
-  const solidaritySurcharge = incomeTax * ((normalizedTaxRates.solidaritySurcharge ?? 0) / 100);
+  const budgetCountryId = netTariffCountryId;
+  const gdpLocal = federalBudget?.gdp ?? 0;
+
+  // Real-economy universal tax buckets from the latest corporation and banking passes.
+  // Annualized by TURNS_PER_YEAR and netted out of each GDP background proxy base
+  // using the same zero-double-counting invariant as tariffs above.
+  const universalBuckets = federalBudget?.universalTaxReceiptsLocal;
+  const bankCharterBucket = federalBudget?.bankLevyCharterReceiptsLocal;
+  const nettedUniversal = (
+    key:
+      | "exciseDuty"
+      | "carbonTax"
+      | "resourceWindfallTax"
+      | "digitalServicesTax"
+      | "stampDuty"
+      | "bankLevy"
+      | "estateTax"
+      | "wealthTax",
+    ratePct: number
+  ): number => {
+    if (!Number.isFinite(ratePct) || ratePct <= 0) return 0;
+    const corpBucket = universalBuckets?.[key];
+    const charterReceipts = key === "bankLevy" ? (bankCharterBucket?.receiptsLocal ?? 0) : 0;
+    const charterCovered = key === "bankLevy" ? (bankCharterBucket?.coveredBaseLocal ?? 0) : 0;
+    const annualizedRealReceiptsLocal =
+      ((corpBucket?.receiptsLocal ?? 0) + charterReceipts) * TURNS_PER_YEAR;
+    const annualizedCoveredBaseLocal =
+      ((corpBucket?.coveredBaseLocal ?? 0) + charterCovered) * TURNS_PER_YEAR;
+    return nettedUniversalTaxRevenue({
+      proxyBaseLocal: universalTaxProxyBase(key, gdpLocal, budgetCountryId, ratePct),
+      ratePct,
+      annualizedRealReceiptsLocal,
+      annualizedCoveredBaseLocal,
+    }).totalReceiptsLocal;
+  };
+
+  // Capital Gains Tax: IE flat rate uses 3%-of-GDP proxy; all other nations use
+  // the budget-neutral tiered realized-gains carve-out from personal taxable income.
+  const capitalGainsTax = hasFlatCapitalGains
+    ? gdpLocal * 0.03 * ((normalizedTaxRates.capitalGainsTax ?? 0) / 100)
+    : hasExplicitTieredCapitalGains
+      ? tieredCapitalGainsTaxRevenue(
+          bases.taxableIncome,
+          normalizedTaxRates,
+          federalBudget?.incomeTaxShares
+        )
+      : 0;
+  // DE Solidaritätszuschlag — surcharge on personal income + capital gains tax owed.
+  // When tiered CG rates equal income rates, (incomeTax + capitalGainsTax) equals
+  // legacy incomeTax identically. Non-DE: rate undefined -> 0.
+  const solidaritySurcharge =
+    (incomeTax + (hasExplicitTieredCapitalGains ? capitalGainsTax : 0)) *
+    ((normalizedTaxRates.solidaritySurcharge ?? 0) / 100);
   // CN LVAT (土地增值税) — applied to a real-estate-sector proxy
   // (5% of domestic corporate profits, as a v1 approximation for real-estate-firm profits).
   // Non-CN: rate undefined → 0.
@@ -398,31 +478,35 @@ export async function calculateFederalRevenue(
   const landValueAddedTax = lvatBase * ((normalizedTaxRates.landValueAddedTax ?? 0) / 100);
   // CN UMCT (城市维护建设税) — surcharge on VAT (salesTax) receipts. Non-CN: rate undefined → 0.
   const urbanMaintenanceTax = salesTax * ((normalizedTaxRates.urbanMaintenanceTax ?? 0) / 100);
-  // CN Stamp Duty (印花税) — applied to a GDP-derived documented-transactions proxy (2% of GDP).
-  // Non-CN: rate undefined → 0.
-  const stampDutyBase = (federalBudget?.gdp ?? 0) * 0.02;
-  const stampDuty = stampDutyBase * ((normalizedTaxRates.stampDuty ?? 0) / 100);
+  // Universal Stamp Duty / Financial Transaction Tax (CN keeps calibrated 2%-of-GDP base).
+  const stampDuty = nettedUniversal("stampDuty", normalizedTaxRates.stampDuty ?? 0);
   // IE Universal Social Charge — separate levy on gross wages above thresholds.
   // Non-IE: rate undefined → 0.
   const universalSocialCharge =
     bases.wagesAndSalaries * ((normalizedTaxRates.universalSocialCharge ?? 0) / 100);
-  // IE Capital Gains Tax — applied to a realised-gains proxy (3% of GDP).
-  // Non-IE: rate undefined → 0.
-  const capitalGainsBaseValue = (federalBudget?.gdp ?? 0) * 0.03;
-  const capitalGainsTax = capitalGainsBaseValue * ((normalizedTaxRates.capitalGainsTax ?? 0) / 100);
-  // IE Excise Duty — multiplier framing where 100 = calibrated baseline (1.5% of GDP).
-  // Non-IE: rate undefined → 0.
-  const exciseableBaseValue = (federalBudget?.gdp ?? 0) * 0.015;
-  const exciseDuty = exciseableBaseValue * ((normalizedTaxRates.exciseDuty ?? 0) / 100);
+  // Universal Excise Tax (IE legacy multiplier > 30 keeps calibrated 1.5%-of-GDP base).
+  const exciseDuty = nettedUniversal("exciseDuty", normalizedTaxRates.exciseDuty ?? 0);
+  // Production-method-aware Carbon Tax, Resource Windfall, Digital Services, Bank Levy, Estate, Wealth.
+  const carbonTax = nettedUniversal("carbonTax", normalizedTaxRates.carbonTax ?? 0);
+  const resourceWindfallTax = nettedUniversal(
+    "resourceWindfallTax",
+    normalizedTaxRates.resourceWindfallTax ?? 0
+  );
+  const digitalServicesTax = nettedUniversal(
+    "digitalServicesTax",
+    normalizedTaxRates.digitalServicesTax ?? 0
+  );
+  const bankLevy = nettedUniversal("bankLevy", normalizedTaxRates.bankLevy ?? 0);
+  const estateTax = nettedUniversal("estateTax", normalizedTaxRates.estateTax ?? 0);
+  const wealthTax = nettedUniversal("wealthTax", normalizedTaxRates.wealthTax ?? 0);
   // IE Local Property Tax (LPT) — Revenue Commissioners-administered annual
   // charge. Computed against a band-averaged residential property base
   // calibrated at 0.5× GDP, so the 0.18% statutory mid-band rate yields
   // ~€500M/year (≈ real Ireland LPT receipts) on a ~€520B 2024 GDP.
   // Non-IE federal budgets: rate undefined → 0. State-level property tax is
   // handled separately in calculateStateRevenue against propertyValue.
-  const propertyValueBaseValue = (federalBudget?.gdp ?? 0) * 0.5;
+  const propertyValueBaseValue = gdpLocal * 0.5;
   const propertyTax = propertyValueBaseValue * ((normalizedTaxRates.propertyTax ?? 0) / 100);
-  const budgetCountryId = netTariffCountryId;
   const publicEnterpriseRevenue = await calculateCountryOwnedBudgetRevenue(
     db,
     budgetCountryId,
@@ -512,6 +596,12 @@ export async function calculateFederalRevenue(
     universalSocialCharge +
     capitalGainsTax +
     exciseDuty +
+    carbonTax +
+    resourceWindfallTax +
+    digitalServicesTax +
+    bankLevy +
+    estateTax +
+    wealthTax +
     propertyTax +
     lawRevenue;
   const taxLikeRevenueAfterCap = applyEraRevenueCap(
@@ -536,6 +626,12 @@ export async function calculateFederalRevenue(
     universalSocialCharge,
     capitalGainsTax,
     exciseDuty,
+    ...(carbonTax > 0 ? { carbonTax } : {}),
+    ...(resourceWindfallTax > 0 ? { resourceWindfallTax } : {}),
+    ...(digitalServicesTax > 0 ? { digitalServicesTax } : {}),
+    ...(bankLevy > 0 ? { bankLevy } : {}),
+    ...(estateTax > 0 ? { estateTax } : {}),
+    ...(wealthTax > 0 ? { wealthTax } : {}),
     propertyTax,
     healthcareIncome,
     lawRevenue,

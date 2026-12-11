@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useCallback } from "react";
 import type { BillDisplay, BillsResponse } from "@/lib/legislature/dto/billDisplay";
+import type { SupplyExpirationSummary } from "@/lib/appropriations/rules/amendments";
+import { SupplyExpirationBanner } from "@/components/budget/SupplyExpirationBanner";
 import { EmptyState } from "./CongressShared";
 import { STATUS_LABELS } from "./CongressConstants";
 import { PresidentialBillRequests, type PresidentialRequest } from "./PresidentialBillRequests";
@@ -55,6 +57,7 @@ export function CongressBillsTab({
   const [presidentialRequest, setPresidentialRequest] = useState<PresidentialRequest | null>(null);
   const [requestRevision, setRequestRevision] = useState(0);
   const [voteFilter, setVoteFilter] = useState<BillVoteFilter>("all");
+  const [supplyExpiration, setSupplyExpiration] = useState<SupplyExpirationSummary | null>(null);
 
   const fetchAll = useCallback(
     async (signal?: AbortSignal) => {
@@ -75,6 +78,7 @@ export function CongressBillsTab({
           setBills(data.bills);
           setBlockedProvisions(data.blockedProvisions ?? []);
           setProposalWarnings(data.proposalWarnings ?? {});
+          setSupplyExpiration(data.supplyExpiration ?? null);
         }
         if (activeTab === "senate") {
           const merged: NominationDisplay[] = [];
@@ -213,6 +217,7 @@ export function CongressBillsTab({
       )}
 
       <div className="space-y-4">
+        {supplyExpiration && <SupplyExpirationBanner expiration={supplyExpiration} />}
         {countryId === COUNTRY_CLIENT_CONFIGS.US.id && (
           <PresidentialBillRequests
             revision={requestRevision}

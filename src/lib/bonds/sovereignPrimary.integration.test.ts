@@ -197,7 +197,7 @@ describe("sovereign primary settlement", () => {
         const db = world();
         const row = budget(db);
         delete row.countryId;
-        row.debt.principal = 100_000;
+        (row.debt as { principal: number }).principal = 100_000;
         row.spending = {
           total: 1_000_000,
           debtInterest: 40_000,

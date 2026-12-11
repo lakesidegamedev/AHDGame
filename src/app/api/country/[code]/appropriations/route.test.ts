@@ -14,7 +14,9 @@ vi.mock("@/lib/appropriations/service", () => ({
   loadSupplyDocket: mocks.load,
   SupplyDocketUnavailable: class extends Error {},
 }));
-vi.mock("@/lib/appropriations/docketSponsors", () => ({ docketSponsors: mocks.sponsors }));
+vi.mock("@/lib/appropriations/docketSponsors", () => ({
+  docketSponsorsAndAuthority: mocks.sponsors,
+}));
 vi.mock("@/lib/db/repositories/states", () => ({
   statesCollection: () => ({ findOne: mocks.region }),
 }));
@@ -30,7 +32,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.start.mockReturnValue(1);
   mocks.auth.mockResolvedValue({ ok: true, user: { character: null } });
-  mocks.sponsors.mockResolvedValue([]);
+  mocks.sponsors.mockResolvedValue({ sponsors: [] });
   mocks.load.mockResolvedValue({
     status: "shutdown",
     periodStart: 49,

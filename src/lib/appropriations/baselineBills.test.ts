@@ -2,7 +2,7 @@ import { ObjectId, type Db } from "mongodb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getCountryConfig, getRegionalExecutiveOfficeKey } from "@/lib/constants/countries";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
-import { US_APPROPRIATIONS, usAppropriationBillTitle } from "./rules/usAppropriations";
+import { usOmnibusBillTitle } from "./rules/usAppropriations";
 import { renewUnopposedSupply } from "./automatic";
 import { supplyOfficeRole } from "./rules/automaticSupply";
 
@@ -22,7 +22,7 @@ describe("appropriations in partially player-run governments", () => {
       expect(role(office)).toBeUndefined();
   });
 
-  it("tables an ordinary baseline bill early for each executive, protects votes, and honors a rejected bill after the executive leaves", async () => {
+  it("leaves a human President in charge of the US omnibus while tabling regional bills and NPP-president omnibuses directly into the House", async () => {
     const db = createInMemoryDb() as unknown as Db;
     const national = db.collection<{ _id: string; legislativeSupply?: unknown }>("federalBudget");
     const regional = db.collection<{ _id: string; legislativeSupply?: unknown }>("stateBudgets");
@@ -30,7 +30,7 @@ describe("appropriations in partially player-run governments", () => {
     await regional.insertMany(["PA", "TX", "ME"].map((_id) => ({ _id })));
     const governor = new ObjectId();
     const regionalSponsor = new ObjectId();
-    const nationalSponsor = new ObjectId();
+    const nppPresident = new ObjectId();
     const other = new ObjectId();
     await db.collection("npps").insertMany([
       {
@@ -41,8 +41,8 @@ describe("appropriations in partially player-run governments", () => {
         retiredAt: null,
       },
       {
-        _id: nationalSponsor,
-        name: "National member",
+        _id: nppPresident,
+        name: "NPP President",
         party: "1",
         countryId: "US",
         retiredAt: null,
@@ -50,12 +50,13 @@ describe("appropriations in partially player-run governments", () => {
       { _id: other, name: "Foreign member", party: "1", countryId: "CA", retiredAt: null },
     ]);
     const officials = db.collection("electedOfficials");
+    const humanPresident = new ObjectId();
     await officials.insertMany([
-      { officeType: "president", countryId: "US", characterId: new ObjectId() },
+      { officeType: "president", countryId: "US", characterId: humanPresident },
+      { officeType: "house", state: "PA", countryId: "US", characterId: new ObjectId() },
       { officeType: "governor", countryId: "US", state: "PA", characterId: governor },
       { officeType: "stateSenate", countryId: "US", state: "TX", characterId: new ObjectId() },
       { officeType: "centralBankChair", countryId: "US", state: "ME", characterId: new ObjectId() },
-      { officeType: "house", state: "PA", countryId: "US", isNPP: true, nppId: nationalSponsor },
       {
         officeType: "stateSenate",
         state: "PA",
@@ -73,37 +74,13 @@ describe("appropriations in partially player-run governments", () => {
         seatsHeld: 9,
       },
     ]);
-    await db
-      .collection("bills")
-      .insertOne({
-        countryId: "US",
-        category: "appropriations",
-        status: "active",
-        supplyPlan: { kind: "continuation", packageId: "defense", periodStart: 40, lines: [] },
-      });
-    const nationalReads = vi.spyOn(national, "find");
     const regionalReads = vi.spyOn(regional, "find");
-    expect(await renewUnopposedSupply(db, 4)).toBe(13);
-    // Each budget owner is read once for eligibility and once for both bills' spending schedules.
-    expect(nationalReads).toHaveBeenCalledTimes(2);
+    // Human President owns federal omnibus; only PA regional governor gets a baseline bill.
+    expect(await renewUnopposedSupply(db, 4)).toBe(1);
     expect(regionalReads).toHaveBeenCalledTimes(2);
     const bills = db.collection("bills"),
       stateBills = db.collection("stateBills");
-    const usBills = await bills.find({ countryId: "US", "supplyPlan.kind": "annual" }).toArray();
-    expect(usBills.map((b) => b.supplyPlan.packageId).sort()).toEqual(
-      US_APPROPRIATIONS.map((p) => p.id).sort()
-    );
-    for (const bill of usBills)
-      expect(bill.title).toBe(usAppropriationBillTitle(bill.supplyPlan.packageId, "annual", 40));
-    expect(await bills.findOne({ "supplyPlan.kind": "annual" })).toMatchObject({
-      status: "proposed",
-      floorLeadershipGate: true,
-      currentChamber: "house",
-      sponsorId: nationalSponsor,
-      votesFor: 0,
-      supplyPlan: { kind: "annual", periodStart: 40, lines: [] },
-      supplyStatement: { asOfTurn: 4, proposalPeriodStart: 40, currencyCode: "USD" },
-    });
+    expect(await bills.countDocuments({ countryId: "US" })).toBe(0);
     expect(await stateBills.findOne({})).toMatchObject({
       status: "active",
       countryId: "US",
@@ -115,16 +92,34 @@ describe("appropriations in partially player-run governments", () => {
       supplyStatement: { asOfTurn: 4, proposalPeriodStart: 40, currencyCode: "USD" },
     });
     expect(await renewUnopposedSupply(db, 4)).toBe(0);
+
+    // When the President is an NPP and Congress has humans, the NPP President tables a single
+    // four-year omnibus directly into the House (active, bypassing floor leadership gate).
+    await officials.updateOne(
+      { officeType: "president", countryId: "US" },
+      { $set: { characterId: null, isNPP: true, nppId: nppPresident } }
+    );
+    expect(await renewUnopposedSupply(db, 8)).toBe(1);
+    const omnibusBill = await bills.findOne({ countryId: "US", "supplyPlan.kind": "omnibus" });
+    expect(omnibusBill).toMatchObject({
+      title: usOmnibusBillTitle("omnibus", 40, null),
+      status: "active",
+      originChamber: "house",
+      currentChamber: "house",
+      sponsorId: nppPresident,
+      supplyPlan: { kind: "omnibus", durationYears: 4, periodStart: 40, lines: [] },
+      supplyStatement: { asOfTurn: 8, proposalPeriodStart: 40, currencyCode: "USD" },
+    });
+    expect(omnibusBill?.floorLeadershipGate).toBeUndefined();
     expect(await national.findOne({ _id: "federal" })).not.toHaveProperty("legislativeSupply");
     expect(await regional.findOne({ _id: "PA" })).not.toHaveProperty("legislativeSupply");
+
     await stateBills.updateOne({ stateId: "PA" }, { $set: { status: "override_failed" } });
     await officials.deleteOne({ characterId: governor });
     expect(await renewUnopposedSupply(db, 39)).toBe(1);
     expect(await regional.findOne({ _id: "ME" })).toHaveProperty("legislativeSupply");
     expect(await regional.findOne({ _id: "TX" })).not.toHaveProperty("legislativeSupply");
     expect(await regional.findOne({ _id: "PA" })).not.toHaveProperty("legislativeSupply");
-    expect(await renewUnopposedSupply(db, 40)).toBe(12);
-    expect(await renewUnopposedSupply(db, 40)).toBe(0);
     expect(await stateBills.countDocuments({ stateId: "PA" })).toBe(1);
   });
 
@@ -162,31 +157,26 @@ describe("appropriations in partially player-run governments", () => {
     });
   });
 
-  it("renews eleven federal accounts with one write when the twelfth has a rejected player bill", async () => {
+  it("auto-renews a single four-year federal omnibus for a fully NPP federal government", async () => {
     const db = createInMemoryDb() as unknown as Db;
     const federal = db.collection<{
       _id: string;
       legislativeSupply?: import("./rules").SupplyState;
     }>("federalBudget");
     await federal.insertOne({ _id: "federal" });
-    await db
-      .collection("bills")
-      .insertOne({
-        countryId: "US",
-        category: "appropriations",
-        status: "failed",
-        supplyPlan: { periodStart: 40, kind: "annual", packageId: "defense", lines: [] },
-      });
     const writes = vi.spyOn(federal, "bulkWrite");
-    expect(await renewUnopposedSupply(db, 39)).toBe(1);
+    expect(await renewUnopposedSupply(db, 39, "2027-default", 96)).toBe(1);
     expect(writes).toHaveBeenCalledTimes(1);
-    const grants = (await federal.findOne({ _id: "federal" }))?.legislativeSupply?.grants ?? [];
-    expect(grants.map((g) => g.packageId).sort()).toEqual(
-      US_APPROPRIATIONS.filter((p) => p.id !== "defense")
-        .map((p) => p.id)
-        .sort()
-    );
-    expect(await renewUnopposedSupply(db, 39)).toBe(0);
+    const state = (await federal.findOne({ _id: "federal" }))?.legislativeSupply;
+    expect(state?.grants).toHaveLength(1);
+    expect(state?.grants[0]).toMatchObject({
+      kind: "omnibus",
+      durationYears: 4,
+      periodStart: 40,
+      through: 40 + 4 * 48 - 1,
+    });
+    expect(state?.presidentialAnchorTurn).toBe(96);
+    expect(await renewUnopposedSupply(db, 39, "2027-default", 96)).toBe(0);
   });
 
   it("leaves a human legislature in charge and honors an existing failed funding proposal", async () => {

@@ -1,5 +1,5 @@
 import { programPercent, type FiscalSupply, type SupplyBudgetLine } from "./programFunding";
-import { usAnnualSecurityProgram, usAppropriationForProgram } from "./usAppropriations";
+import { nationalAnnualSecurityProgram, usAppropriationForProgram } from "./usAppropriations";
 
 // Foreign affairs and civil preparedness share a legacy budget category with defense.
 // Only the military share of those receipts is deposited in the procurement account.
@@ -8,10 +8,15 @@ export function fundedDefenseAccrualBase(
   lines: readonly SupplyBudgetLine[] | undefined,
   supply: FiscalSupply | undefined
 ): number {
-  if (!supply?.usFederal || !lines?.length) return annual;
+  const national = supply?.nationalOmnibus ?? supply?.usFederal;
+  if (!national || !lines?.length) return annual;
   let funded = annual;
   for (const line of lines) {
-    if (line.category !== "defense" || !usAnnualSecurityProgram(line.programId)) continue;
+    if (
+      line.category !== "defense" ||
+      !nationalAnnualSecurityProgram(line.programId, supply?.countryId)
+    )
+      continue;
     const authorized = Math.max(0, line.annual);
     const rate =
       usAppropriationForProgram(line.programId) === "defense"

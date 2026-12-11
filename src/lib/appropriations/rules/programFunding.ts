@@ -1,5 +1,6 @@
 import { supplyPercent, type SupplyState } from "../rules";
-import { usAnnualSecurityProgram, usesUSAppropriations } from "./usAppropriations";
+import { nationalAnnualSecurityProgram } from "./usAppropriations";
+import { usesNationalOmnibus } from "./countryBudgetProfile";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countriesTables";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { enactedLawFundingControl } from "@/lib/resetLegislation/rules/fundingControl";
@@ -123,7 +124,9 @@ const ROW_CHOICES: ReadonlySet<string> = new Set([
 ]);
 
 export interface FiscalSupply {
+  countryId?: CountryId;
   usFederal?: boolean;
+  nationalOmnibus?: boolean;
   state?: SupplyState;
   turn: number;
   start: number;
@@ -139,12 +142,15 @@ export function fiscalSupply(
 ): FiscalSupply | undefined {
   if (start === null || turn < start || !countryId || !Object.hasOwn(COUNTRY_CONFIGS, countryId))
     return undefined;
+  const national = level === "national" && usesNationalOmnibus({ countryId });
   return {
+    countryId: countryId as CountryId,
     state,
     turn,
     start,
     fiscalStart: COUNTRY_CONFIGS[countryId as CountryId].fiscalYearStartTurnInYear,
-    usFederal: level === "national" && usesUSAppropriations({ countryId }),
+    usFederal: national,
+    nationalOmnibus: national,
   };
 }
 
@@ -153,7 +159,8 @@ export function hasStandingProgramSupply(
   id: string,
   protectedProgram: boolean
 ): boolean {
-  return protectedProgram && !(supply?.usFederal && usAnnualSecurityProgram(id));
+  const national = supply?.nationalOmnibus ?? supply?.usFederal;
+  return protectedProgram && !(national && nationalAnnualSecurityProgram(id, supply?.countryId));
 }
 
 export function programPercent(

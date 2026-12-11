@@ -37,6 +37,15 @@ import {
   otherSpendingParts,
 } from "@/lib/budget/rules/otherLineBreakdown";
 import {
+  effectiveCapitalGainsRatePct,
+  isUniversalTaxKey,
+  nettedUniversalTaxRevenue,
+  splitPersonalTaxBases,
+  universalTaxDescription,
+  universalTaxDisplayLabel,
+  universalTaxProxyBase,
+} from "@/lib/budget/rules/universalTaxes";
+import {
   REVENUE_TO_TAX_BASE,
   humanizeKey,
   getNumericField,
@@ -329,33 +338,107 @@ export function NationalBudgetClient({
     "costModel" in law ? law.costModel : describeLawCost(law as DisplayEnactedLaw);
 
   // Structured revenue lines for the expandable breakdown panel (rate + base).
-  const revenueLines: BreakdownLine[] = displayRevenueEntries(budget.revenue).map(
-    ([key, value]) => {
-      const taxRate = getNumericField(budget.taxRates, key);
+  const revenueLines: BreakdownLine[] = displayRevenueEntries(budget.revenue)
+    .filter(([, value]) => value > 0)
+    .map(([key, value]) => {
+      const universalKey = isUniversalTaxKey(key) ? key : null;
+      let taxRate = getNumericField(budget.taxRates, key);
+      if (key === "capitalGainsTax" && taxRate === undefined && budget.taxRates) {
+        taxRate = effectiveCapitalGainsRatePct(
+          budget.taxBases?.taxableIncome ?? (budget.gdp ?? 0) * 0.35,
+          budget.taxRates,
+          budget.incomeTaxShares
+        );
+      }
       const taxBaseField = REVENUE_TO_TAX_BASE[key];
       const storedTaxBase =
         taxBaseField && budget.taxBases
           ? (budget.taxBases as unknown as Record<string, number | undefined>)[taxBaseField]
           : undefined;
-      const taxBase = storedTaxBase ?? (taxRate && taxRate > 0 ? value / (taxRate / 100) : 0);
+      let taxBase = storedTaxBase ?? (taxRate && taxRate > 0 ? value / (taxRate / 100) : 0);
+      if (key === "capitalGainsTax" && budget.taxRates?.capitalGainsTax === undefined) {
+        taxBase = splitPersonalTaxBases(
+          budget.taxBases?.taxableIncome ?? (budget.gdp ?? 0) * 0.35,
+          budget.incomeTaxShares
+        ).totalCapitalGainsBase;
+      } else if (universalKey) {
+        taxBase = universalTaxProxyBase(universalKey, budget.gdp ?? 0, countryId, taxRate);
+      }
+
       const hasBase =
-        labels.taxBaseLabels[key as keyof typeof labels.taxBaseLabels] != null &&
+        (labels.taxBaseLabels[key as keyof typeof labels.taxBaseLabels] != null ||
+          key === "capitalGainsTax" ||
+          universalKey !== null) &&
         taxRate !== undefined;
       const label =
-        labels.revenueLabels[key as keyof typeof labels.revenueLabels] ?? humanizeKey(key);
+        labels.revenueLabels[key as keyof typeof labels.revenueLabels] ??
+        (key === "capitalGainsTax"
+          ? "Capital Gains Tax"
+          : universalKey
+            ? universalTaxDisplayLabel(countryId, universalKey)
+            : humanizeKey(key));
+      const description =
+        labels.revenueDescriptions[key as keyof typeof labels.revenueDescriptions] ??
+        (key === "capitalGainsTax"
+          ? "Taxes on realized investment and capital gains across income brackets."
+          : universalKey
+            ? universalTaxDescription(universalKey)
+            : `${label} receipts.`);
+
+      // Show real corporations/banks vs background economy split on universal taxes.
+      let universalParts: { label: string; amount: number; note?: string }[] | undefined;
+      if (universalKey && taxRate && taxRate > 0) {
+        const corpBucket = budget.universalTaxReceiptsLocal?.[universalKey];
+        const charterBucket =
+          universalKey === "bankLevy" ? budget.bankLevyCharterReceiptsLocal : undefined;
+        const realReceipts =
+          ((corpBucket?.receiptsLocal ?? 0) + (charterBucket?.receiptsLocal ?? 0)) * TURNS_PER_YEAR;
+        const coveredBase =
+          ((corpBucket?.coveredBaseLocal ?? 0) + (charterBucket?.coveredBaseLocal ?? 0)) *
+          TURNS_PER_YEAR;
+        if (realReceipts > 0 || coveredBase > 0) {
+          const netted = nettedUniversalTaxRevenue({
+            proxyBaseLocal: taxBase,
+            ratePct: taxRate,
+            annualizedRealReceiptsLocal: realReceipts,
+            annualizedCoveredBaseLocal: coveredBase,
+          });
+          const scale = netted.totalReceiptsLocal > 0 ? value / netted.totalReceiptsLocal : 1;
+          universalParts = [
+            {
+              label:
+                universalKey === "bankLevy"
+                  ? "Private banks & financial corporations"
+                  : "Active corporations (real economy)",
+              amount: netted.realReceiptsLocal * scale,
+              note:
+                universalKey === "carbonTax"
+                  ? "Method-adjusted (zero-emission plants exempt)"
+                  : "Collected directly from corporate cash each turn",
+            },
+            {
+              label: "Background economy (netted)",
+              amount: netted.backgroundReceiptsLocal * scale,
+              note: "Residual GDP base after subtracting covered real corporate base",
+            },
+          ];
+        }
+      }
+
       return {
         id: key,
         label,
-        description:
-          labels.revenueDescriptions[key as keyof typeof labels.revenueDescriptions] ??
-          `${label} receipts.`,
+        description,
         amount: value,
         rate: taxRate ?? null,
         base: hasBase ? taxBase : null,
-        ...(key === "other" ? { parts: otherRevenueParts({ total: value }) } : {}),
+        ...(key === "other"
+          ? { parts: otherRevenueParts({ total: value }) }
+          : universalParts
+            ? { parts: universalParts }
+            : {}),
       };
-    }
-  );
+    });
 
   // Statutory tax laws govern revenue, not spending: the API enriches each with
   // `revenueTaxType` (the FederalTaxRates key it sets). File them under the

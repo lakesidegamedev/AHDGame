@@ -47,6 +47,7 @@ export type BankingStage =
   | "deadBankLoans"
   | "interbank"
   | "bankTreasury"
+  | "bankLevy"
   | "solvency"
   | "resolution"
   /** The recovery worker at the start of the banking turn. */

@@ -391,6 +391,11 @@ export interface CorporationLookups {
   // Domestic = corp.countryId === sector.countryId; foreign = everything else.
   domesticCorpTaxRateByCountry: Map<string, number>;
   foreignCorpTaxRateByCountry: Map<string, number>;
+  /** Universal corporate tax rates (excise, carbon, windfall, digital, stamp, bank levy) by country. */
+  universalTaxRatesByCountry?: Map<
+    string,
+    import("@/lib/budget/rules/corporateUniversalTaxes").CorporateUniversalTaxRates
+  >;
   // Corporate tax rates by state for per-sector state tax (domestic vs foreign corp).
   domesticStateCorpTaxRateByState: Map<string, number>;
   foreignStateCorpTaxRateByState: Map<string, number>;
@@ -785,4 +790,6 @@ export interface SectorCalculationsResult {
    * per-turn anchor basis. Read-only input to the attribution; no cash moves.
    */
   advertisingDeliveredAnchorBySellerId: Map<string, number>;
+  /** Single-turn per-country real universal corporate tax receipts and covered bases (anchor units). */
+  universalTaxByCountry?: import("./universalTaxTurn").UniversalTaxAccumulatorByCountry;
 }

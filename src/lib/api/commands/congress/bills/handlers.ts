@@ -34,6 +34,7 @@ import { proposeNationalBill } from "@/lib/legislature/commands/proposeNationalB
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { billsCollection } from "@/lib/db/repositories/bills";
+import { loadUsSupplyExpirationSummary } from "@/lib/appropriations/expiration";
 export type { BillDisplay, BillsResponse } from "@/lib/legislature/dto/billDisplay";
 
 // GET /api/congress/bills — Returns a paginated list of bills, optionally filtered by chamber and status.
@@ -217,10 +218,9 @@ export async function GET(request: Request) {
       }
     }
 
-    const proposalWarnings = await getBillProposalAutoFailWarnings(db, "US", [
-      "house",
-      "senate",
-      "joint",
+    const [proposalWarnings, supplyExpiration] = await Promise.all([
+      getBillProposalAutoFailWarnings(db, "US", ["house", "senate", "joint"]),
+      loadUsSupplyExpirationSummary(db),
     ]);
 
     const billDisplays: BillDisplay[] = buildBillDisplays(bills, {
@@ -243,6 +243,7 @@ export async function GET(request: Request) {
       hasActiveBill,
       blockedProvisions,
       proposalWarnings,
+      ...(supplyExpiration ? { supplyExpiration } : {}),
     } satisfies BillsResponse);
   } catch (error) {
     return handleRouteError(error);

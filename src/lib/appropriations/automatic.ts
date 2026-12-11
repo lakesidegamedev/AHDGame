@@ -19,14 +19,16 @@ import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { billsCollection } from "@/lib/db/repositories/bills";
 import { stateBillsCollection } from "@/lib/db/repositories/stateBills";
+import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
+import type { CycleAnchors } from "@/lib/elections/cycleAnchorContext";
 import { tableBaselineBills, type BaselineBillTarget } from "./baselineBills";
 import { TurnMustStopError } from "@/lib/turn/turnMustStop";
 import { hasPartyNppSeats } from "@/lib/legislature/rules/partyNppProposal";
 import {
-  US_APPROPRIATIONS,
-  usesUSAppropriations,
-  type USAppropriationId,
-} from "./rules/usAppropriations";
+  resolveCountryCycleAnchorTurn,
+  resolveNationalBudgetProfile,
+  usesNationalOmnibus,
+} from "./rules/countryBudgetProfile";
 import { fiscalPeriod } from "./rules";
 import { automaticSupply, baselineBillPeriod, supplyOfficeRole } from "./rules/automaticSupply";
 import { appropriationsStartTurn } from "./config";
@@ -34,7 +36,16 @@ import type { SupplyBudget } from "./service";
 
 const jurisdiction = (country: string, state?: string) => JSON.stringify([country, state ?? null]);
 
-export async function renewUnopposedSupply(db: Db, turn: number, preset?: string) {
+export async function renewUnopposedSupply(
+  db: Db,
+  turn: number,
+  preset?: string,
+  cycleAnchorsOrUsAnchor?: number | Partial<CycleAnchors>
+) {
+  const anchors: Partial<CycleAnchors> | undefined =
+    typeof cycleAnchorsOrUsAnchor === "number"
+      ? { president: cycleAnchorsOrUsAnchor }
+      : cycleAnchorsOrUsAnchor;
   const activation = appropriationsStartTurn();
   if (activation === null || turn < activation) return 0;
   const yearBoundary = Object.values(COUNTRY_CONFIGS).some((country) => {
@@ -55,25 +66,37 @@ export async function renewUnopposedSupply(db: Db, turn: number, preset?: string
     status: 1,
     "supplyPlan.periodStart": 1,
     "supplyPlan.kind": 1,
-    "supplyPlan.packageId": 1,
   };
-  const [nationalRows, stateRows, regionRows, humans, nationalBills, regionalBills] =
-    await Promise.all([
-      federal.find({}, options).toArray(),
-      states.find({}, options).toArray(),
-      regions.find({}, options).toArray(),
-      electedOfficialsCollection(db)
-        .find(
-          { characterId: { $ne: null }, isNPP: { $ne: true } },
-          { projection: { countryId: 1, state: 1, officeType: 1, seatsHeld: 1 } }
-        )
-        .toArray(),
-      billsCollection(db).find(priorBills, { projection: priorFields }).toArray(),
-      stateBillsCollection(db)
-        .find(priorBills, { projection: { ...priorFields, stateId: 1 } })
-        .toArray(),
-    ]);
-  const humanCountries = new Set(humans.map((seat) => seat.countryId ?? "US"));
+  const [
+    nationalRows,
+    stateRows,
+    regionRows,
+    humans,
+    humanGovernments,
+    nationalBills,
+    regionalBills,
+  ] = await Promise.all([
+    federal.find({}, options).toArray(),
+    states.find({}, options).toArray(),
+    regions.find({}, options).toArray(),
+    electedOfficialsCollection(db)
+      .find(
+        { characterId: { $ne: null }, isNPP: { $ne: true } },
+        { projection: { countryId: 1, state: 1, officeType: 1, seatsHeld: 1 } }
+      )
+      .toArray(),
+    getGovernmentFormationsCollection(db)
+      .find({ pmCharacterId: { $ne: null } }, { projection: { _id: 1, pmCharacterId: 1 } })
+      .toArray(),
+    billsCollection(db).find(priorBills, { projection: priorFields }).toArray(),
+    stateBillsCollection(db)
+      .find(priorBills, { projection: { ...priorFields, stateId: 1 } })
+      .toArray(),
+  ]);
+  const humanCountries = new Set<string>([
+    ...humans.map((seat) => seat.countryId ?? "US"),
+    ...humanGovernments.map((gov) => gov._id),
+  ]);
   const runtimeCountries = ALL_COUNTRY_IDS.filter(
     (country) => humanCountries.has(country) && needsRuntimeOfficeMarkers(country, preset)
   );
@@ -102,9 +125,13 @@ export async function renewUnopposedSupply(db: Db, turn: number, preset?: string
     const target = office.role === "executive" ? humanExecutives : humanLegislatures;
     target.add(jurisdiction(country, office.level === "regional" ? official.state : undefined));
   }
+  for (const gov of humanGovernments) {
+    if (gov.pmCharacterId && gov._id in COUNTRY_CONFIGS) {
+      humanExecutives.add(jurisdiction(gov._id));
+    }
+  }
   const pending = new Map<string, Set<number>>();
-  function record(key: string, period: number | undefined, packageId?: USAppropriationId) {
-    if (packageId) key += ":" + packageId;
+  function record(key: string, period: number | undefined) {
     if (period === undefined) return;
     let periods = pending.get(key);
     if (!periods) {
@@ -114,16 +141,13 @@ export async function renewUnopposedSupply(db: Db, turn: number, preset?: string
     periods.add(period);
   }
   for (const bill of nationalBills) {
+    const countryId = (bill.countryId ?? "US") as CountryId;
     if (
       bill.supplyPlan?.kind === "continuation" &&
-      (bill.supplyPlan.packageId || bill.status === "signed")
+      (usesNationalOmnibus({ countryId }) || bill.status === "signed")
     )
       continue;
-    record(
-      jurisdiction(bill.countryId ?? "US"),
-      bill.supplyPlan?.periodStart,
-      bill.supplyPlan?.packageId
-    );
+    record(jurisdiction(countryId), bill.supplyPlan?.periodStart);
   }
   for (const bill of regionalBills) {
     if (["signed", "enacted"].includes(bill.status) && bill.supplyPlan?.kind === "continuation")
@@ -139,56 +163,107 @@ export async function renewUnopposedSupply(db: Db, turn: number, preset?: string
     for (const row of rows) {
       const country = row.countryId ?? (local || row._id === "federal" ? "US" : row._id);
       if (!(country in COUNTRY_CONFIGS)) continue;
+      const countryId = country as CountryId;
       const key = jurisdiction(country, local ? row._id : undefined);
+      const nationalOmnibus = !local && usesNationalOmnibus({ countryId });
+      const pendingPeriods = new Set(pending.get(key));
+
+      if (nationalOmnibus) {
+        // The sitting human head of government (or their delegate) owns drafting the national budget bill.
+        if (humanExecutives.has(key)) continue;
+        const countryConfig = configFor(countryId);
+        const profile = resolveNationalBudgetProfile(countryId, countryConfig);
+        const anchor =
+          resolveCountryCycleAnchorTurn(countryId, anchors) ??
+          row.legislativeSupply?.presidentialAnchorTurn;
+        const cycleTurns = row.legislativeSupply?.electionCycleTurns ?? profile.electionCycleTurns;
+        const shared = {
+          turn,
+          activation,
+          fiscalStart: getFiscalCalendarConfig(countryId).startTurnInYear,
+          humanGovernment: humanLegislatures.has(key),
+          eligible: true,
+          omnibus: true,
+          durationYears: profile.durationYears,
+          presidentialAnchorTurn: anchor,
+          electionCycleTurns: cycleTurns,
+          jurisdiction: key,
+          state: row.legislativeSupply,
+          pendingPeriods,
+        };
+        if (!humanLegislatures.has(key)) {
+          const state = automaticSupply(shared);
+          if (!state || state === row.legislativeSupply) continue;
+          updates.push({
+            updateOne: {
+              filter: {
+                _id: row._id,
+                ...(row.countryId ? { countryId: row.countryId } : {}),
+                "legislativeSupply.revision": row.legislativeSupply?.revision ?? { $exists: false },
+              },
+              update: { $set: { legislativeSupply: state } },
+            },
+          });
+          continue;
+        }
+        // NPP executive with a human legislature: table a baseline multi-year budget bill directly into the lower chamber.
+        const periodStart = baselineBillPeriod(shared);
+        if (periodStart === undefined) continue;
+        const { config, lowerOfficeType } = resolveCountryOfficeLayout(countryConfig);
+        const chamber = config.legislature.lowerChamber;
+        if (chamber && chamber.elected !== false && chamber.seats > 0) {
+          proposals.push({
+            countryId,
+            chamber: chamber.key,
+            officeType: profile.executiveOfficeKey,
+            fallbackOfficeType: lowerOfficeType,
+            periodStart,
+            omnibus: true,
+            durationYears: profile.durationYears,
+          });
+        }
+        continue;
+      }
+
       if (humanLegislatures.has(key)) continue;
       const shared = {
         turn,
         activation,
-        fiscalStart: getFiscalCalendarConfig(country as CountryId).startTurnInYear,
+        fiscalStart: getFiscalCalendarConfig(countryId).startTurnInYear,
         humanGovernment: humanExecutives.has(key),
         eligible: true,
         jurisdiction: key,
+        state: row.legislativeSupply,
+        pendingPeriods,
       };
-      const countryId = country as CountryId;
-      const packageIds = usesUSAppropriations({ countryId, stateId: local ? row._id : undefined })
-        ? US_APPROPRIATIONS.map((bill) => bill.id)
-        : [undefined];
-      let state = row.legislativeSupply;
-      for (const packageId of packageIds) {
-        const pendingPeriods = new Set(pending.get(key));
-        if (packageId)
-          for (const period of pending.get(key + ":" + packageId) ?? []) pendingPeriods.add(period);
-        const input = { ...shared, state, packageId, pendingPeriods };
-        if (!shared.humanGovernment) {
-          state = automaticSupply(input);
-          continue;
-        }
-        const periodStart = baselineBillPeriod(input);
-        if (periodStart === undefined) continue;
-        const { config, lowerOfficeType } = resolveCountryOfficeLayout(configFor(countryId));
-        const chamber = local ? config.subNationalChamber : config.legislature.lowerChamber;
-        if (chamber && chamber.elected !== false && chamber.seats > 0) {
-          proposals.push({
-            countryId,
-            stateId: local ? row._id : undefined,
-            chamber: chamber.key,
-            officeType: local ? chamber.key : lowerOfficeType,
-            periodStart,
-            packageId,
-          });
-        }
-      }
-      if (!state || state === row.legislativeSupply) continue;
-      updates.push({
-        updateOne: {
-          filter: {
-            _id: row._id,
-            ...(row.countryId ? { countryId: row.countryId } : {}),
-            "legislativeSupply.revision": row.legislativeSupply?.revision ?? { $exists: false },
+      if (!shared.humanGovernment) {
+        const state = automaticSupply(shared);
+        if (!state || state === row.legislativeSupply) continue;
+        updates.push({
+          updateOne: {
+            filter: {
+              _id: row._id,
+              ...(row.countryId ? { countryId: row.countryId } : {}),
+              "legislativeSupply.revision": row.legislativeSupply?.revision ?? { $exists: false },
+            },
+            update: { $set: { legislativeSupply: state } },
           },
-          update: { $set: { legislativeSupply: state } },
-        },
-      });
+        });
+        continue;
+      }
+      const periodStart = baselineBillPeriod(shared);
+      if (periodStart === undefined) continue;
+      const { config, lowerOfficeType } = resolveCountryOfficeLayout(configFor(countryId));
+      const chamber = local ? config.subNationalChamber : config.legislature.lowerChamber;
+      if (chamber && chamber.elected !== false && chamber.seats > 0) {
+        proposals.push({
+          countryId,
+          stateId: local ? row._id : undefined,
+          chamber: chamber.key,
+          officeType: local ? chamber.key : lowerOfficeType,
+          periodStart,
+        });
+      }
     }
     return updates;
   };
@@ -212,6 +287,6 @@ export async function renewUnopposedSupply(db: Db, turn: number, preset?: string
         new Error("Supply changed during automatic renewal.")
       );
   }
-  const tabled = await tableBaselineBills(db, proposals, turn);
+  const tabled = await tableBaselineBills(db, proposals, turn, preset);
   return groups.reduce((total, group) => total + group.updates.length, tabled);
 }

@@ -7,12 +7,11 @@ import {
   NATIONAL_PARTY_NPP_INDEX,
 } from "@/lib/legislature/nationalPartyNppIndex";
 import { renewUnopposedSupply } from "./automatic";
-import { US_APPROPRIATIONS } from "./rules/usAppropriations";
 
 const port = process.env.AHD_SUPPLY_TEST_MONGO_PORT;
 
 it.skipIf(!port)(
-  "files twelve NPP measures alongside temporary supply while Mongo enforces ordinary and scoped party slots",
+  "files a single NPP presidential omnibus alongside temporary supply while Mongo enforces ordinary and scoped party slots",
   async () => {
     if (!/^\d{1,5}$/.test(port ?? "")) throw new Error("Provide a loopback test port.");
     const client = await MongoClient.connect(`mongodb://127.0.0.1:${port}/?directConnection=true`, {
@@ -29,6 +28,7 @@ it.skipIf(!port)(
         status: "active",
       };
       const sponsor = new ObjectId();
+      const president = new ObjectId();
       const legacy = "bills_active_party_npp";
       await bills.createIndex(
         { countryId: 1, sponsorParty: 1 },
@@ -65,41 +65,57 @@ it.skipIf(!port)(
       await db
         .collection<{ _id: string; countryId: string }>("federalBudget")
         .insertOne({ _id: "federal", countryId: "US" });
-      await db
-        .collection("npps")
-        .insertOne({
+      await db.collection("npps").insertMany([
+        {
           _id: sponsor,
           countryId: "US",
           name: "House member",
           party: "1",
           retiredAt: null,
-        });
+        },
+        {
+          _id: president,
+          countryId: "US",
+          name: "NPP President",
+          party: "1",
+          retiredAt: null,
+        },
+      ]);
       await db.collection("electedOfficials").insertMany([
-        { countryId: "US", officeType: "president", characterId: new ObjectId() },
+        {
+          countryId: "US",
+          officeType: "president",
+          isNPP: true,
+          nppId: president,
+          characterId: null,
+        },
         {
           countryId: "US",
           officeType: "house",
           state: "PA",
-          isNPP: true,
-          nppId: sponsor,
-          characterId: null,
+          isNPP: false,
+          characterId: new ObjectId(),
         },
       ]);
       const raced = await Promise.all([renewUnopposedSupply(db, 4), renewUnopposedSupply(db, 4)]);
-      expect(raced[0] + raced[1]).toBe(12);
+      expect(raced[0] + raced[1]).toBe(1);
       expect(await renewUnopposedSupply(db, 4)).toBe(0);
-      const regular = await bills.find({ "supplyPlan.kind": "annual" }).toArray();
-      expect(regular.map((b) => b.supplyPlan.packageId).sort()).toEqual(
-        US_APPROPRIATIONS.map((p) => p.id).sort()
-      );
+      const omnibusBills = await bills.find({ "supplyPlan.kind": "omnibus" }).toArray();
+      expect(omnibusBills).toHaveLength(1);
+      expect(omnibusBills[0]).toMatchObject({
+        originChamber: "house",
+        currentChamber: "house",
+        status: "active",
+        supplyPlan: { kind: "omnibus", durationYears: 4, escalation: { mode: "none" } },
+      });
       await expect(bills.insertOne({ ...partyBill, category: "general" })).rejects.toMatchObject({
         code: 11000,
       });
       await expect(bills.insertOne({ ...cr })).rejects.toMatchObject({ code: 11000 });
       await expect(
         bills.insertOne({ ...cr, supplyPlan: { ...cr.supplyPlan, kind: "annual" } })
-      ).rejects.toMatchObject({ code: 11000 });
-      expect(await bills.countDocuments({})).toBe(14);
+      ).resolves.toBeTruthy();
+      expect(await bills.countDocuments({})).toBe(4);
     } finally {
       vi.unstubAllEnvs();
       try {

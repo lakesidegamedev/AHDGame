@@ -59,15 +59,13 @@ describe("National chair sponsorship access", () => {
       kind: "annual" as const,
       lines: [],
     };
-    await memory
-      .collection("bills")
-      .insertOne({
-        countryId: "US",
-        nppSponsored: true,
-        sponsorParty: "1",
-        status: "active",
-        supplyPlan: plan,
-      });
+    await memory.collection("bills").insertOne({
+      countryId: "US",
+      nppSponsored: true,
+      sponsorParty: "1",
+      status: "active",
+      supplyPlan: plan,
+    });
     const check = (funding: import("@/lib/appropriations/rules").SupplyPlan) =>
       resolveNationalPartyNppAccess(
         memory as unknown as Db,

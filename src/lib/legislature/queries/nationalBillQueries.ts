@@ -1,4 +1,13 @@
 import { pendingFloorChamber, seatedPlayerFloorLeader } from "@/lib/congress/floorLeadership";
+import {
+  loadNationalSupplyExpirationSummary,
+  resolveOmnibusBillDetailExtras,
+} from "@/lib/appropriations/expiration";
+import { enrichSupplyStatementWithBonuses } from "@/lib/appropriations/programBonuses";
+import {
+  resolveNationalBudgetProfile,
+  usesNationalOmnibus,
+} from "@/lib/appropriations/rules/countryBudgetProfile";
 import { v2VotePosition } from "@/lib/resetLegislation/rules/politicalPositions";
 import { billVotePositions } from "@/lib/legislature/votePositions";
 /**
@@ -699,8 +708,16 @@ export async function listNationalLegislatureBills(
       }),
       requiresExecutiveAction: billRequiresExecutiveAction(bill),
       failedAt: bill.failedAt?.toISOString() ?? null,
+      ...(bill.amendmentRevision !== undefined
+        ? { amendmentRevision: bill.amendmentRevision }
+        : {}),
+      ...(bill.pingPongRound !== undefined ? { pingPongRound: bill.pingPongRound } : {}),
     };
   });
+
+  const supplyExpiration = usesNationalOmnibus({ countryId })
+    ? await loadNationalSupplyExpirationSummary(db, countryId, undefined, preset)
+    : null;
 
   return {
     bills: billDisplays,
@@ -709,6 +726,7 @@ export async function listNationalLegislatureBills(
     hasActiveBill,
     blockedProvisions,
     proposalWarnings,
+    ...(supplyExpiration ? { supplyExpiration } : {}),
     total,
     page: safePage,
     limit: BILL_PAGE_LIMIT,
@@ -1154,14 +1172,36 @@ export async function getNationalBillDetail(
     ukGovernment.formedTurn === designation.formedTurn
   );
   const floorChamber = pendingFloorChamber(bill);
-  const floorLeader =
+  const [floorLeader, omnibusExtras, enrichedSupplyStatement] = await Promise.all([
     floorChamber && viewerCharacterObjectId
-      ? await seatedPlayerFloorLeader(db, floorChamber)
-      : null;
+      ? seatedPlayerFloorLeader(db, floorChamber)
+      : Promise.resolve(null),
+    resolveOmnibusBillDetailExtras(
+      db,
+      bill,
+      country,
+      viewerCharacterObjectId,
+      Boolean(authUser?.isAdmin)
+    ),
+    detail.supplyStatement
+      ? enrichSupplyStatementWithBonuses(db, { countryId: country }, detail.supplyStatement)
+      : Promise.resolve(undefined),
+  ]);
+  const budgetProfile =
+    bill.category === "appropriations" && usesNationalOmnibus({ countryId: country })
+      ? resolveNationalBudgetProfile(country, config)
+      : undefined;
   return {
     ...detail,
+    ...(enrichedSupplyStatement ? { supplyStatement: enrichedSupplyStatement } : {}),
+    ...(budgetProfile ? { budgetProfile } : {}),
     whipCounts,
     voteShiftPreview,
+    canAmendOmnibus: omnibusExtras.canAmendOmnibus,
+    ...(omnibusExtras.amendOmnibusBlockedReason
+      ? { amendOmnibusBlockedReason: omnibusExtras.amendOmnibusBlockedReason }
+      : {}),
+    ...(omnibusExtras.supplyExpiration ? { supplyExpiration: omnibusExtras.supplyExpiration } : {}),
     confidenceMatter: Boolean(bill.confidenceDesignation),
     confidenceMatterActive,
     canDesignateConfidence: Boolean(

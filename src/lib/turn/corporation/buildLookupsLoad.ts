@@ -454,6 +454,12 @@ export function loadCorporationFederalBudgets(db: Db, politicalMediaMarketEnable
           gdp: 1,
           "taxRates.domesticCorporateTax": 1,
           "taxRates.foreignCorporateTax": 1,
+          "taxRates.exciseDuty": 1,
+          "taxRates.carbonTax": 1,
+          "taxRates.resourceWindfallTax": 1,
+          "taxRates.digitalServicesTax": 1,
+          "taxRates.stampDuty": 1,
+          "taxRates.bankLevy": 1,
           // Pass-through owners are taxed at the top personal rate.
           "taxRates.incomeTaxHigh": 1,
           "taxRates.incomeTax": 1,

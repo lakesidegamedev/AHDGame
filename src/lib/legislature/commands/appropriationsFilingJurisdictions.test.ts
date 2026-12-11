@@ -17,13 +17,45 @@ vi.mock("@/lib/countryAccess", () => ({ getEnabledCountryIds: async () => ["US",
 afterEach(() => vi.unstubAllEnvs());
 
 it.each([
-  { countryId: "US", stateId: "", officeType: "house", expected: 120 },
-  { countryId: "US", stateId: "TX", officeType: "stateSenate", expected: 300 },
-  { countryId: "UK", stateId: "", officeType: "commons", expected: 422 },
-  { countryId: "CN", stateId: "XB", officeType: "peoplesCongress", expected: 515 },
+  {
+    countryId: "US",
+    stateId: "",
+    officeType: "president",
+    chamber: "house",
+    durationYears: 4,
+    isPm: false,
+    expected: 140,
+  },
+  {
+    countryId: "US",
+    stateId: "TX",
+    officeType: "stateSenate",
+    chamber: "stateSenate",
+    durationYears: 1,
+    isPm: false,
+    expected: 300,
+  },
+  {
+    countryId: "UK",
+    stateId: "",
+    officeType: "commons",
+    chamber: "commons",
+    durationYears: 5,
+    isPm: true,
+    expected: 422,
+  },
+  {
+    countryId: "CN",
+    stateId: "XB",
+    officeType: "peoplesCongress",
+    chamber: "peoplesCongress",
+    durationYears: 1,
+    isPm: false,
+    expected: 515,
+  },
 ] as const)(
   "files only the authorized spending schedule in $countryId/$stateId",
-  async ({ countryId, stateId, officeType, expected }) => {
+  async ({ countryId, stateId, officeType, chamber, durationYears, isPm, expected }) => {
     vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "1");
     const memory = createInMemoryDb();
     const db = memory as unknown as Db;
@@ -74,17 +106,28 @@ it.each([
     memory.seed("electedOfficials", [
       { _id: new ObjectId(), countryId, state: stateId, officeType, characterId: character._id },
     ]);
+    if (isPm) {
+      memory.seed("governmentFormations", [
+        { _id: countryId, status: "formed", pmCharacterId: character._id },
+      ]);
+    }
     const user = {
       userId: character.userId.toHexString(),
       isAdmin: false,
       character,
     } as unknown as AuthUserWithCharacter;
-    const plan: SupplyPlan = { periodStart: 40, kind: "annual", lines: [] };
-    const scopedPlan: SupplyPlan = { ...plan, packageId: "agriculture" };
-    const isCongress = officeType === "house";
+    const isNationalOmnibus = !stateId;
+    const annualPlan: SupplyPlan = { periodStart: 40, kind: "annual", lines: [] };
+    const omnibusPlan: SupplyPlan = {
+      periodStart: 40,
+      kind: "omnibus",
+      durationYears,
+      escalation: { mode: "none" },
+      lines: [],
+    };
     const file = (supplyPlan: SupplyPlan) => {
       const input = {
-        title: "Annual supply",
+        title: isNationalOmnibus ? "Omnibus supply" : "Annual supply",
         summary: "Fund the next fiscal period.",
         category: "appropriations",
         provisions: [],
@@ -92,25 +135,24 @@ it.each([
       };
       return stateId
         ? proposeStateBill(db, countryId, stateId, user, input)
-        : proposeNationalBill(db, countryId, user, { ...input, chamber: officeType });
+        : proposeNationalBill(db, countryId, user, { ...input, chamber });
     };
     const bills = db.collection<Bill | StateBill>(stateId ? "stateBills" : "bills");
-    const rejected = await file(isCongress ? plan : scopedPlan);
+    const rejected = await file(isNationalOmnibus ? annualPlan : omnibusPlan);
     expect(rejected.status, JSON.stringify(rejected.body)).toBe(400);
     expect(await bills.countDocuments({})).toBe(0);
     expect((await db.collection("characters").findOne({ _id: character._id }))?.actions).toBe(50);
 
-    const valid = isCongress ? scopedPlan : plan;
+    const valid = isNationalOmnibus ? omnibusPlan : annualPlan;
     const filed = await file(valid);
     expect(filed.status, JSON.stringify(filed.body)).toBe(stateId ? 200 : 201);
     const bill = await bills.findOne({ countryId });
     expect(bill).toMatchObject({
-      ...(stateId ? { stateId } : { originChamber: officeType }),
-      status: isCongress ? "proposed" : "active",
+      ...(stateId ? { stateId } : { originChamber: chamber }),
+      status: "active",
       supplyPlan: valid,
       supplyStatement: { proposedTotal: expected },
     });
-    expect(bill?.supplyPlan?.packageId).toBe(valid.packageId);
     expect(
       bill?.supplyStatement?.lines.reduce((sum, line) => sum + (line.proposedAnnual ?? 0), 0)
     ).toBe(expected);

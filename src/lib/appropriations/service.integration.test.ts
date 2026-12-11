@@ -17,6 +17,13 @@ const base: SupplyPlan = {
   kind: "annual",
   lines: [{ programId: "public_clinics", percent: 140 }],
 };
+const federalOmnibus: SupplyPlan = {
+  periodStart: period,
+  kind: "omnibus",
+  durationYears: 4,
+  escalation: { mode: "none" },
+  lines: [{ programId: "public_clinics", percent: 140 }],
+};
 const port = process.env.AHD_SUPPLY_TEST_MONGO_PORT;
 const law = {
   _id: new ObjectId(),
@@ -28,14 +35,14 @@ const law = {
   annualCostUsd: 48000,
 };
 async function seed(db: Db) {
-  await db.collection<{ _id: string }>("federalBudget").insertMany([
+  await db.collection<{ _id: string; countryId: string }>("federalBudget").insertMany([
     { _id: "federal", countryId: "US" },
     { _id: "UK", countryId: "UK" },
-  ] as { _id: string }[]);
-  await db.collection<{ _id: string }>("stateBudgets").insertMany([
+  ]);
+  await db.collection<{ _id: string; countryId: string }>("stateBudgets").insertMany([
     { _id: "PA", countryId: "US" },
     { _id: "ME", countryId: "US" },
-  ] as { _id: string }[]);
+  ]);
   await db
     .collection("enactedLaws")
     .insertMany([
@@ -44,6 +51,7 @@ async function seed(db: Db) {
       { ...law, _id: new ObjectId(), legislationTypeId: "medicaid", title: "Medicaid" },
     ]);
   await db.collection("electedOfficials").insertMany([
+    { countryId: "US", officeType: "president", characterId: new ObjectId() },
     { countryId: "US", officeType: "house", state: "ME", characterId: new ObjectId() },
     { countryId: "US", officeType: "governor", state: "PA", characterId: new ObjectId() },
     {
@@ -74,8 +82,10 @@ async function exercise(db: Db) {
     percent: 0,
     currentPeriodPercent: 100,
   });
-  expect(await enactSupplyBill(db, national, period + 1, "national-act", base)).toBe("enacted");
-  expect(await enactSupplyBill(db, national, period + 1, "national-act", base)).toBe(
+  expect(await enactSupplyBill(db, national, period + 1, "national-act", federalOmnibus)).toBe(
+    "enacted"
+  );
+  expect(await enactSupplyBill(db, national, period + 1, "national-act", federalOmnibus)).toBe(
     "alreadyEnacted"
   );
   expect(
@@ -96,7 +106,9 @@ async function exercise(db: Db) {
   await db
     .collection("enactedLaws")
     .updateOne({ _id: law._id }, { $set: { repealedAt: new Date() } });
-  expect(await enactSupplyBill(db, national, period + 6, "stale", base)).toBe("ineligible");
+  expect(await enactSupplyBill(db, national, period + 6, "stale", federalOmnibus)).toBe(
+    "ineligible"
+  );
   await expect(
     loadSupplyDocket(db, { countryId: "UK", stateId: "PA" }, period + 6)
   ).rejects.toBeInstanceOf(SupplyDocketUnavailable);
@@ -111,7 +123,7 @@ describe("appropriations jurisdiction lifecycle", () => {
       vi.unstubAllEnvs();
     }
   });
-  it("reports each federal deadline and rejects federal package IDs on regional and foreign bills", async () => {
+  it("enacts a single four-year federal omnibus and rejects package IDs across all jurisdictions", async () => {
     vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "1");
     try {
       const db = createInMemoryDb() as unknown as Db;
@@ -127,16 +139,17 @@ describe("appropriations jurisdiction lifecycle", () => {
           lines: [],
         })
       ).toBe("ineligible");
-      expect(await enactSupplyBill(db, national, period, "first", scoped)).toBe("enacted");
+      expect(await enactSupplyBill(db, national, period, "invalid-package", scoped)).toBe(
+        "ineligible"
+      );
+      expect(await enactSupplyBill(db, national, period, "first-omnibus", federalOmnibus)).toBe(
+        "enacted"
+      );
       const docket = await loadSupplyDocket(db, national, period);
-      expect(docket.status).toBe("partial");
-      expect(docket.packages).toHaveLength(12);
-      expect(docket.packages?.filter((item) => item.status === "shutdown")).toHaveLength(11);
-      expect(docket.packages?.find((item) => item.id === packageId)).toMatchObject({
-        status: "funded",
-        fundedThrough: period + 47,
-      });
-      expect((await loadSupplyDocket(db, region, period)).packages).toBeUndefined();
+      expect(docket.status).toBe("funded");
+      expect(docket.fundedThrough).toBe(period + 4 * 48 - 1);
+      expect(docket.omnibus?.enabled).toBe(true);
+      expect((await loadSupplyDocket(db, region, period)).omnibus).toBeUndefined();
     } finally {
       vi.unstubAllEnvs();
     }
@@ -180,31 +193,27 @@ describe.skipIf(!port)("appropriations local replica-set qualification", () => {
   it("runs the same jurisdiction and recovery scenario on real collections", async () => {
     await exercise(db);
   });
-  it("keeps both federal portfolios when presidential transactions sign independently", async () => {
+  it("serializes concurrent federal omnibus enactments cleanly", async () => {
+    await db.collection("enactedLaws").updateOne({ _id: law._id }, { $unset: { repealedAt: "" } });
     const nextPeriod = period + 48;
-    const sign = (id: string, program: string) =>
+    const sign = (id: string, percent: number) =>
       withSessionDb(db, (txn) =>
         enactSupplyBill(txn, national, period + 7, id, {
-          kind: "annual",
+          kind: "omnibus",
+          durationYears: 4,
+          escalation: { mode: "none" },
           periodStart: nextPeriod,
-          lines: [],
-          packageId: usAppropriationForProgram(program),
+          lines: [{ programId: "public_clinics", percent }],
         })
       );
-    const agriculture = "us.sec.ruralDevelopment";
-    const clinics = "us.health.outcomes.primary";
-    expect(
-      await Promise.all([sign("agriculture-annual", agriculture), sign("hhs-annual", clinics)])
-    ).toEqual(["enacted", "enacted"]);
-    expect(await sign("agriculture-annual", agriculture)).toBe("alreadyEnacted");
+    expect(await Promise.all([sign("omni-one", 125), sign("omni-two", 150)])).toEqual([
+      "enacted",
+      "enacted",
+    ]);
+    expect(await sign("omni-one", 125)).toBe("alreadyEnacted");
     const docket = await loadSupplyDocket(db, national, nextPeriod);
-    expect(docket.status).toBe("partial");
-    expect(
-      docket.packages
-        ?.filter((item) => item.status === "funded")
-        .map((item) => item.id)
-        .sort()
-    ).toEqual([usAppropriationForProgram(agriculture), usAppropriationForProgram(clinics)].sort());
+    expect(docket.status).toBe("funded");
+    expect(docket.fundedThrough).toBe(nextPeriod + 4 * 48 - 1);
   });
   it("rolls back a failed enactment and serializes concurrent changes to the same jurisdiction", async () => {
     const sign = (id: string, percent: number, txn: Db) =>

@@ -51,6 +51,7 @@ import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParti
 import { billsCollection } from "@/lib/db/repositories/bills";
 import { statePoliciesCollection } from "@/lib/db/repositories/statePolicies";
 import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
+import { amendNationalOmnibusBill, type AmendOmnibusInput } from "@/lib/appropriations/amendments";
 
 export type NationalBillActionInput =
   | { action: "designate_confidence" }
@@ -62,7 +63,8 @@ export type NationalBillActionInput =
   | { action: "uncosponsor" }
   | { action: "withdraw" }
   | { action: "presidential_action"; decision: "sign" | "veto"; vetoMessage?: string }
-  | { action: "filibuster" };
+  | { action: "filibuster" }
+  | ({ action: "amend_omnibus" } & AmendOmnibusInput);
 
 export async function performNationalBillAction(
   db: Db,
@@ -111,6 +113,23 @@ async function performNationalBillActionInTransaction(
     const { designateConfidenceBill } =
       await import("@/lib/countries/uk/confidence/billConfidence");
     return designateConfidenceBill(db, bill, character._id, currentTurn, now);
+  }
+  if (action === "amend_omnibus") {
+    return amendNationalOmnibusBill(db, {
+      character,
+      bill,
+      countryId,
+      isAdmin: authUser.isAdmin,
+      input: {
+        lines: input.lines,
+        escalation: input.escalation,
+        taxChanges: input.taxChanges,
+        cancelledPrograms: input.cancelledPrograms,
+        startedPrograms: input.startedPrograms,
+        subsidyChanges: input.subsidyChanges,
+        note: input.note,
+      },
+    });
   }
   if (action === "open_floor_vote" || action === "decline_floor_vote") {
     const chamber = pendingFloorChamber(bill);
@@ -759,6 +778,16 @@ async function performNationalBillActionInTransaction(
       return {
         status: 400,
         body: { error: "Filibuster is only available in the US Senate." },
+      };
+    }
+
+    if (bill.category === "appropriations") {
+      return {
+        status: 400,
+        body: {
+          error:
+            "Appropriations omnibus bills are exempt from the Senate filibuster and pass by simple majority.",
+        },
       };
     }
 

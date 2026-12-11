@@ -12,15 +12,18 @@ export const migration: Migration = {
     "Preserve ordinary party sponsorship and permit separate regular appropriations and continuing resolutions.",
   idempotent: true,
   async execute(db, ctx) {
-    const result = await createPlannedIndexes(
-      db,
-      ctx.dryRun,
-      [NATIONAL_PARTY_NPP_INDEX, FEDERAL_SUPPLY_PARTY_NPP_INDEX].map((index) => ({
+    const result = await createPlannedIndexes(db, ctx.dryRun, [
+      {
         collection: "bills",
-        keys: index.key,
-        options: index.options,
-      }))
-    );
+        keys: NATIONAL_PARTY_NPP_INDEX.key,
+        options: NATIONAL_PARTY_NPP_INDEX.options,
+      },
+      {
+        collection: "bills",
+        keys: FEDERAL_SUPPLY_PARTY_NPP_INDEX.key,
+        options: FEDERAL_SUPPLY_PARTY_NPP_INDEX.options,
+      },
+    ]);
     if (!ctx.dryRun) {
       const bills = billsCollection(db);
       if ((await bills.indexes()).some((index) => index.name === "bills_active_party_npp")) {

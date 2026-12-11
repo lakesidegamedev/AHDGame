@@ -152,15 +152,29 @@ describe("full spending statement", () => {
   });
 
   it("reconciles the departmental authority, reserve, grants and interest without adding the published reference twice", () => {
-    const account = {
+    const account: ResetDepartmentAccountSnapshot = {
       _id: "US:health",
+      worldId: "world-1",
       departmentId: "health",
       countryId: "US",
+      controllingSeatId: "seat-health",
+      openingAgencyNames: [],
+      sourceTurn: 1,
+      accruedThroughTurn: 39,
+      lastAuthorityPaid: 0,
+      grossAnnualClaim: 143,
       annualAuthority: 140,
       grantReservation: 3,
+      balance: 0,
+      encumbered: 0,
+      arrears: 0,
+      familyGrossAnnualDemand: { L02: 40, L20: 100 },
+      familyGrantReservation: {},
       familyAnnualDemand: { L02: 40, L20: 100 },
+      programAllocationPercents: {},
+      lastProgramDelivery: {},
       externallySettled: false,
-    } as ResetDepartmentAccountSnapshot;
+    };
     const external = {
       ...account,
       _id: "US:defense",

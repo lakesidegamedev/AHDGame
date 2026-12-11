@@ -24,6 +24,10 @@ import {
   loadLatestSourcedImportAggregates,
 } from "./revenue";
 import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import {
+  combinedEconomicEscalationRate,
+  recordRealizedEconomicRate,
+} from "@/lib/appropriations/rules";
 import { fiscalSupply, scaledSupplyPrograms } from "@/lib/appropriations/rules/programFunding";
 import { loadSupplySources } from "@/lib/appropriations/supplySources";
 import { calculateFederalSpending, calculateStateSpendingDetail } from "./spending";
@@ -703,6 +707,17 @@ async function processFiscalYearWork(
         // `debt.principal` is owned by the bond ledger (bonds/sovereignPrincipal.ts);
         // never re-derive it from the balance here, or same-turn issuance/maturity is
         // clobbered. Rate/ratio/rating below refresh off the bond-owned stock.
+        const updatedSupply =
+          appropriationsStartTurn() !== null
+            ? recordRealizedEconomicRate(
+                federalBudget.legislativeSupply,
+                currentTurn,
+                combinedEconomicEscalationRate(
+                  economicFactors.gdpGrowth,
+                  economicFactors.inflationRate
+                )
+              )
+            : undefined;
         await federalBudgetCollection(db).updateOne(
           { _id: federalBudget._id },
           {
@@ -711,6 +726,9 @@ async function processFiscalYearWork(
               taxRates: normalizedTaxRates,
               revenue: federalRevenue,
               spending: finalSpending,
+              ...(updatedSupply && updatedSupply !== federalBudget.legislativeSupply
+                ? { legislativeSupply: updatedSupply }
+                : {}),
               ...((federalBudget.financialCrisisAusterityUntilTurn ?? -1) >= currentTurn
                 ? { financialCrisisAusterityBaseSpending: federalSpending }
                 : {}),

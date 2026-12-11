@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
-import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
+import { COUNTRY_CONFIGS, getCountryConfig } from "@/lib/constants/countries";
 import { TURNS_PER_YEAR } from "@/lib/constants/calendar";
 import { calculateFiscalYearForCountry } from "@/lib/countrySystems/fiscalCalendar";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
@@ -22,15 +22,24 @@ import { resetLawFamilyById } from "@/lib/resetLegislation/catalog";
 import { RESET_V2_READY } from "@/lib/resetVersions/availability";
 import { isResetV2Country, resetSystemVersionsForCountry } from "@/lib/resetVersions/rules";
 import { appropriationsStartTurn } from "./config";
-import { usesUSAppropriations } from "./rules/usAppropriations";
+import {
+  resolveCountryCycleAnchorTurn,
+  resolveNationalBudgetProfile,
+  usesNationalOmnibus,
+} from "./rules/countryBudgetProfile";
 import type { SupplyScope } from "./programs";
-import type { SupplyPlan } from "./rules";
+import {
+  cycleAnchorContextFromGameState,
+  getCycleAnchors,
+} from "@/lib/elections/cycleAnchorContext";
+import { combinedEconomicEscalationRate, type SupplyPlan } from "./rules";
 import {
   buildSupplyStatement,
   projectSupplyStatement,
   type StatementProgram,
   type SupplyStatement,
 } from "./rules/statement";
+import type { SupplyBudgetLine } from "./rules/programFunding";
 import {
   nationalStatementBook,
   regionalStatementBook,
@@ -43,6 +52,7 @@ export interface SupplyStatementRequest {
   turn: number;
   plan?: SupplyPlan;
   programs?: readonly StatementProgram[];
+  fallbackSupplyPrograms?: readonly SupplyBudgetLine[];
 }
 
 export async function loadSupplyStatements(
@@ -67,6 +77,9 @@ export async function loadSupplyStatements(
           cabinetSystemVersion: 1,
           legislationSystemVersion: 1,
           metricsSystemVersion: 1,
+          startingYear: 1,
+          preIterationTurns: 1,
+          preIteration: 1,
         },
       }
     ),
@@ -80,6 +93,8 @@ export async function loadSupplyStatements(
             fiscalYear: 1,
             legislativeSupply: 1,
             currencyCode: 1,
+            "economicFactors.gdpGrowth": 1,
+            "economicFactors.inflationRate": 1,
             financialCrisisAusterityUntilTurn: 1,
             financialCrisisAusterityBaseSpending: 1,
           },
@@ -195,17 +210,25 @@ export async function loadSupplyStatements(
   );
   const regionById = new Map(regions.map((b) => [b.countryId + ":" + b._id, b]));
   const startTurn = appropriationsStartTurn();
-  const statements = requests.map(({ scope, turn, programs }) => {
+  const cycleAnchors = getCycleAnchors(cycleAnchorContextFromGameState(game));
+  const statements = requests.map(({ scope, turn, programs, fallbackSupplyPrograms }) => {
     const { countryId, stateId } = scope;
     const row = nationalById.get(getNationalBudgetId(countryId));
     const federal = !row?.countryId || row.countryId === countryId ? row : undefined;
     const region = stateId ? regionById.get(countryId + ":" + stateId) : undefined;
     const state = stateId ? stateById.get(countryId + ":" + stateId) : undefined;
-    const spending =
+    const rawSpending =
       federal?.financialCrisisAusterityUntilTurn !== undefined &&
       turn >= federal.financialCrisisAusterityUntilTurn
         ? (federal.financialCrisisAusterityBaseSpending ?? federal.spending)
         : federal?.spending;
+    const spending =
+      rawSpending &&
+      !rawSpending.supplyPrograms?.length &&
+      fallbackSupplyPrograms &&
+      fallbackSupplyPrograms.length > 0
+        ? { ...rawSpending, supplyPrograms: [...fallbackSupplyPrograms] }
+        : rawSpending;
     const book = region
       ? regionalStatementBook(region)
       : stateId
@@ -217,7 +240,7 @@ export async function loadSupplyStatements(
               reserves.find((r) => r.countryId === countryId),
               laws.filter((l) => l.country === countryId && l.effectiveTurn <= turn)
             )
-          : nationalStatementBook(spending, usesUSAppropriations(scope));
+          : nationalStatementBook(spending, usesNationalOmnibus(scope) ? countryId : false);
     const yearAt = (t: number) => Math.floor((Math.max(1, t) - 1) / TURNS_PER_YEAR);
     const fiscalYear =
       typeof game?.currentYear === "number"
@@ -227,6 +250,23 @@ export async function loadSupplyStatements(
             turn
           )
         : (state?.fiscalYear ?? federal?.fiscalYear ?? null);
+    const nationalOmnibus = usesNationalOmnibus(scope);
+    const profile = nationalOmnibus
+      ? resolveNationalBudgetProfile(countryId, getCountryConfig(countryId, game?.preset))
+      : null;
+    const presidentialAnchorTurn = nationalOmnibus
+      ? (federal?.legislativeSupply?.presidentialAnchorTurn ??
+        resolveCountryCycleAnchorTurn(countryId, cycleAnchors))
+      : undefined;
+    const electionCycleTurns = nationalOmnibus
+      ? (federal?.legislativeSupply?.electionCycleTurns ?? profile?.electionCycleTurns)
+      : undefined;
+    const economicEscalationRate = nationalOmnibus
+      ? combinedEconomicEscalationRate(
+          federal?.economicFactors?.gdpGrowth,
+          federal?.economicFactors?.inflationRate
+        )
+      : undefined;
     return buildSupplyStatement({
       book,
       programs,
@@ -234,6 +274,9 @@ export async function loadSupplyStatements(
       startTurn,
       fiscalStart: COUNTRY_CONFIGS[countryId].fiscalYearStartTurnInYear,
       fiscalYear,
+      presidentialAnchorTurn,
+      electionCycleTurns,
+      economicEscalationRate,
       currencyCode:
         resolveCountryCurrencyCode({ countryId, currencyCode: federal?.currencyCode }) ?? "XXX",
       state: stateId
@@ -324,8 +367,11 @@ export async function loadSupplyStatement(
   scope: SupplyScope,
   turn: number,
   plan?: SupplyPlan,
-  programs?: readonly StatementProgram[]
+  programs?: readonly StatementProgram[],
+  fallbackSupplyPrograms?: readonly SupplyBudgetLine[]
 ): Promise<SupplyStatement> {
-  const [statement] = await loadSupplyStatements(db, [{ scope, turn, plan, programs }]);
+  const [statement] = await loadSupplyStatements(db, [
+    { scope, turn, plan, programs, fallbackSupplyPrograms },
+  ]);
   return statement;
 }

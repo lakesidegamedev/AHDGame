@@ -1,19 +1,53 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useGameEvents } from "@/hooks/useGameEvents";
+import { Slider } from "@/components/ui/Slider";
+import { AppropriationsMasthead } from "@/components/budget/AppropriationsMasthead";
+import {
+  EffectStrengthMeter,
+  NationalMetricImpactPanel,
+} from "@/components/budget/BonusImpactPills";
+import {
+  OmnibusControlsRibbon,
+  type OmnibusWorkbenchTab,
+} from "@/components/budget/OmnibusControlsRibbon";
+import { OmnibusProgramStarter } from "@/components/budget/OmnibusProgramStarter";
+import { OmnibusRevenuePanel } from "@/components/budget/OmnibusRevenuePanel";
+import { OmnibusSubsidyPanel } from "@/components/budget/OmnibusSubsidyPanel";
+import { SupplyExpirationBanner } from "@/components/budget/SupplyExpirationBanner";
 import { SupplyStatementTable } from "@/components/budget/SupplyStatementTable";
-import { MAX_SUPPLY_PERCENT } from "@/lib/appropriations/rules";
+import {
+  MAX_ESCALATION_PERCENT,
+  MAX_SUPPLY_PERCENT,
+  OMNIBUS_QUICK_SET_PERCENTS,
+  OMNIBUS_YEARS,
+  type SupplyEscalation,
+  type SupplyPlan,
+} from "@/lib/appropriations/rules";
+import { summarizeNationalBonusImpacts } from "@/lib/appropriations/rules/bonuses";
+import { appropriationEffectStrength } from "@/lib/appropriations/rules/effectStrength";
+import {
+  buildOmnibusFiscalSummary,
+  startedProgramStatementLines,
+  subsidyKey,
+  type OmnibusProgramStart,
+  type OmnibusSubsidyChange,
+  type OmnibusTaxChange,
+  type OmnibusTaxType,
+} from "@/lib/appropriations/rules/fiscalPackage";
 import { projectSupplyStatement } from "@/lib/appropriations/rules/statement";
 import {
-  usAppropriationBillTitle,
-  usAppropriationForProgram,
+  nationalOmnibusBillSummary,
+  nationalOmnibusBillTitle,
+} from "@/lib/appropriations/rules/countryBudgetProfile";
+import {
+  usOmnibusBillTitle,
   usesUSAppropriations,
-  type USAppropriationId,
 } from "@/lib/appropriations/rules/usAppropriations";
 import { supplyDocketUrl, type SupplyDocketView } from "@/lib/appropriations/docketView";
-import { BILL_PROPOSE_ACTION_COST } from "@shared/constants/legislation";
+import { PresidentialDelegationCard } from "./PresidentialDelegationCard";
 import { apiErrorText } from "@/lib/errors/catalog";
 import {
   legislatureApiUrl,
@@ -23,14 +57,38 @@ import {
   regionStateBillUrl,
 } from "@/lib/urls";
 
-const statusLabels = {
-  opening: "Opening funding",
-  funded: "Annual funding in force",
-  continuation: "Temporary funding in force",
-  partial: "Partial government shutdown",
-  shutdown: "Government shutdown",
-};
-const control = "rounded border border-card-border bg-background px-3 py-2 text-foreground";
+const inputClass =
+  "rounded-lg border border-card-border bg-background px-2 py-1 font-mono text-xs text-foreground tabular-nums focus:border-primary focus:outline-none";
+
+function sliderVariantForPercent(percent: number): "error" | "warning" | "primary" | "success" {
+  if (percent < 50) return "error";
+  if (percent < 100) return "warning";
+  if (percent > 100) return "success";
+  return "primary";
+}
+
+interface OmnibusDraftState {
+  activeTab: OmnibusWorkbenchTab;
+  periodStart: number;
+  kind: "annual" | "continuation" | "omnibus";
+  autoIncreaseEnabled: boolean;
+  autoIncreaseMode: "economic" | "preset";
+  presetAnnualRate: string;
+  edits: Record<string, string>;
+  sponsorIndex: number;
+  taxEdits: Partial<Record<OmnibusTaxType, number>>;
+  cancelledIds: string[];
+  startedPrograms: OmnibusProgramStart[];
+  subsidyEdits: Record<string, OmnibusSubsidyChange>;
+  importedLabel: string;
+}
+
+interface SubmitState {
+  busy: boolean;
+  error: string;
+  risk: boolean;
+  billId: string;
+}
 
 export function SupplyDocket({ countryId, stateId }: { countryId: string; stateId?: string }) {
   const [view, setView] = useState<SupplyDocketView | null>(null);
@@ -71,38 +129,56 @@ export function SupplyDocket({ countryId, stateId }: { countryId: string; stateI
   const legislature = stateId
     ? regionLegislatureUrl(countryId, stateId)
     : legislatureUrl(countryId);
+
   return (
-    <main className="mx-auto max-w-5xl space-y-4 p-4 md:p-6">
-      <Link className="text-body-sm text-primary-ink underline" href={legislature}>
-        Back to legislature
-      </Link>
-      <h1 className="text-2xl font-semibold text-foreground">
-        {view ? `${view.scopeName} funding docket` : "Legislative funding docket"}
-      </h1>
+    <main className="mx-auto max-w-7xl space-y-5 px-4 py-5 sm:px-6 lg:px-8">
       {error && (
-        <div role="alert">
-          {error}{" "}
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-error/40 bg-error/10 px-4 py-3 text-body-sm text-error"
+        >
+          <span>{error}</span>
           {needsLogin ? (
             <Link
-              className="text-primary-ink underline"
+              className="font-semibold underline underline-offset-2"
               href={`/login?returnTo=${encodeURIComponent(supplyDocketUrl(countryId, stateId))}`}
             >
               Sign in
             </Link>
           ) : (
-            <button className="text-primary-ink underline" onClick={reload}>
+            <button
+              type="button"
+              className="font-semibold underline underline-offset-2"
+              onClick={reload}
+            >
               Retry
             </button>
           )}
         </div>
       )}
-      {!view && !error && <p role="status">Loading funding docket...</p>}
+
+      {!view && !error && (
+        <div
+          role="status"
+          className="rounded-xl border border-card-border bg-card px-6 py-10 text-center text-body-sm text-muted shadow-card"
+        >
+          Loading appropriations docket...
+        </div>
+      )}
+
       {view && (
         <SupplyForm
-          key={JSON.stringify([view.docket.periodStart, view.docket.programs, view.sponsors])}
+          key={JSON.stringify([
+            view.docket.periodStart,
+            view.docket.programs.length,
+            view.sponsors.map((s) => `${s.chamber}:${s.label}:${s.adminOverride ?? false}`),
+            view.omnibusAuthority?.activeDelegation?.delegateCharacterId ?? null,
+          ])}
           view={view}
           countryId={countryId}
           stateId={stateId}
+          legislatureHref={legislature}
+          onDelegationChanged={reload}
         />
       )}
     </main>
@@ -113,136 +189,530 @@ export function SupplyForm({
   view,
   countryId,
   stateId,
+  legislatureHref,
+  onDelegationChanged,
 }: {
   view: SupplyDocketView;
   countryId: string;
   stateId?: string;
+  legislatureHref?: string;
+  onDelegationChanged?: () => void;
 }) {
-  const { docket, sponsors } = view;
-  const packages = usesUSAppropriations({ countryId: countryId.toUpperCase(), stateId })
-    ? docket.packages
-    : undefined;
-  const [packageId, setPackageId] = useState<USAppropriationId | undefined>(
-    () => (packages?.find((item) => item.status === "shutdown") ?? packages?.[0])?.id
-  );
-  const selected = packages?.find((item) => item.id === packageId);
-  const [showFederalBudget, setShowFederalBudget] = useState(false);
-  const [periodStart, setPeriodStart] = useState(
-    docket.status === "shutdown" || docket.status === "partial" || sponsors.length === 0
-      ? docket.periodStart
-      : docket.nextPeriodStart
-  );
-  const [kind, setKind] = useState<"annual" | "continuation">("annual");
-  const [edits, setEdits] = useState<Record<string, string>>({});
+  const { docket, sponsors, omnibusAuthority, omnibusFiscal, budgetProfile } = view;
+  const isUsOmnibus =
+    !stateId &&
+    Boolean(docket.omnibus?.enabled) &&
+    (Boolean(budgetProfile) ||
+      usesUSAppropriations({ countryId: countryId.toUpperCase(), stateId }));
+  const durationYears =
+    budgetProfile?.durationYears ?? docket.omnibus?.durationYears ?? OMNIBUS_YEARS;
+
+  const [draft, setDraft] = useState<OmnibusDraftState>(() => ({
+    activeTab: "spending",
+    periodStart:
+      docket.status === "shutdown" ||
+      docket.status === "transition" ||
+      docket.status === "partial" ||
+      sponsors.length === 0
+        ? docket.periodStart
+        : docket.nextPeriodStart,
+    kind: isUsOmnibus ? "omnibus" : "annual",
+    autoIncreaseEnabled: false,
+    autoIncreaseMode: "economic",
+    presetAnnualRate: "3",
+    edits: {},
+    sponsorIndex: 0,
+    taxEdits: {},
+    cancelledIds: [],
+    startedPrograms: [],
+    subsidyEdits: {},
+    importedLabel: "",
+  }));
+
+  const [submitState, setSubmitState] = useState<SubmitState>({
+    busy: false,
+    error: "",
+    risk: false,
+    billId: "",
+  });
+  const submitting = useRef(false);
+
+  const {
+    activeTab,
+    periodStart,
+    kind,
+    autoIncreaseEnabled,
+    autoIncreaseMode,
+    presetAnnualRate,
+    edits,
+    sponsorIndex,
+    taxEdits,
+    cancelledIds,
+    startedPrograms,
+    subsidyEdits,
+    importedLabel,
+  } = draft;
+  const { busy, error, risk, billId } = submitState;
+
   const baseline =
     periodStart === docket.periodStart ? "currentPeriodPercent" : "nextPeriodPercent";
-  const [sponsorIndex, setSponsorIndex] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const submitting = useRef(false);
-  const [error, setError] = useState("");
-  const [risk, setRisk] = useState(false);
-  const [billId, setBillId] = useState("");
   const sponsor = sponsors[sponsorIndex];
-  const editable = kind === "annual" && Boolean(sponsor) && !billId;
-  const billName = selected
-    ? usAppropriationBillTitle(selected.id, kind, periodStart)
-    : `${kind === "annual" ? "Annual appropriations" : "Continuing resolution"} for turn ${periodStart}`;
-  const billPrograms = selected
-    ? docket.programs.filter(
-        (program) =>
-          !program.protected && usAppropriationForProgram(program.programId) === selected.id
-      )
-    : docket.programs;
+  const canFile = Boolean(sponsor) && !billId;
+  const canInteract = (kind === "annual" || kind === "omnibus") && !billId;
+  const hasFiscalSuite = isUsOmnibus && kind === "omnibus" && Boolean(omnibusFiscal);
+
+  const parsedPresetRate = Number(presetAnnualRate);
+  const validPresetRate =
+    presetAnnualRate.trim() !== "" &&
+    Number.isInteger(parsedPresetRate) &&
+    parsedPresetRate >= 1 &&
+    parsedPresetRate <= MAX_ESCALATION_PERCENT;
+  const escalation: SupplyEscalation = useMemo(
+    () =>
+      kind !== "omnibus" || !autoIncreaseEnabled
+        ? { mode: "none" }
+        : autoIncreaseMode === "economic"
+          ? { mode: "economic" }
+          : { mode: "preset", annualPercent: validPresetRate ? parsedPresetRate : 1 },
+    [kind, autoIncreaseEnabled, autoIncreaseMode, validPresetRate, parsedPresetRate]
+  );
+
+  const billPrograms = docket.programs;
+  const editablePrograms = useMemo(
+    () => billPrograms.filter((program) => !program.protected),
+    [billPrograms]
+  );
+  const cancelledSet = useMemo(() => new Set(cancelledIds), [cancelledIds]);
+
   const validRate = (value: string) =>
     value.trim() !== "" &&
     Number.isInteger(Number(value)) &&
     Number(value) >= 0 &&
     Number(value) <= MAX_SUPPLY_PERCENT;
-  const lines =
-    kind === "annual"
-      ? billPrograms.flatMap((p) => {
-          const input = edits[p.programId];
-          return !p.protected &&
-            input !== undefined &&
-            validRate(input) &&
-            Number(input) !== p[baseline]
-            ? [{ programId: p.programId, percent: Number(input) }]
-            : [];
-        })
-      : [];
-  const plan = { periodStart, kind, lines, ...(selected ? { packageId: selected.id } : {}) };
-  const statement = projectSupplyStatement(docket.statement, plan);
-  const programs = new Map(billPrograms.map((program) => [program.programId, program]));
+
+  const lines = useMemo(
+    () =>
+      kind === "annual" || kind === "omnibus"
+        ? editablePrograms.flatMap((p) => {
+            if (cancelledSet.has(p.programId)) return [];
+            const raw = edits[p.programId];
+            const chosen = raw !== undefined ? (validRate(raw) ? Number(raw) : null) : p[baseline];
+            if (chosen === null) return [];
+            const shouldInclude =
+              kind === "omnibus"
+                ? chosen !== p[baseline] || chosen !== 100
+                : chosen !== p[baseline];
+            return shouldInclude ? [{ programId: p.programId, percent: chosen }] : [];
+          })
+        : [],
+    [kind, editablePrograms, cancelledSet, edits, baseline]
+  );
+
+  const taxChanges = useMemo((): OmnibusTaxChange[] => {
+    if (!hasFiscalSuite || !omnibusFiscal) return [];
+    const changes: OmnibusTaxChange[] = [];
+    for (const lever of omnibusFiscal.revenue.levers) {
+      const edited = taxEdits[lever.taxType];
+      if (edited !== undefined && Math.abs(edited - lever.currentRate) > 0.001) {
+        changes.push({ taxType: lever.taxType, rate: edited });
+      }
+    }
+    return changes;
+  }, [hasFiscalSuite, omnibusFiscal, taxEdits]);
+
+  const subsidyChanges = useMemo((): OmnibusSubsidyChange[] => {
+    if (!hasFiscalSuite || !omnibusFiscal) return [];
+    const options = [omnibusFiscal.subsidies.economyWide, ...omnibusFiscal.subsidies.sectors];
+    const out: OmnibusSubsidyChange[] = [];
+    for (const opt of options) {
+      const key = subsidyKey(opt.scopeType, opt.targetSectorType);
+      const edited = subsidyEdits[key];
+      if (!edited) continue;
+      const basePercent = opt.currentActive ? opt.currentPercent : 0;
+      const pctChanged = edited.percent !== basePercent;
+      const scopeChanged = edited.percent > 0 && edited.domesticOnly !== opt.currentDomesticOnly;
+      if (pctChanged || scopeChanged) {
+        out.push(edited);
+      }
+    }
+    return out;
+  }, [hasFiscalSuite, omnibusFiscal, subsidyEdits]);
+
+  const plan: SupplyPlan = useMemo(
+    () =>
+      kind === "omnibus"
+        ? {
+            periodStart,
+            kind: "omnibus",
+            durationYears,
+            escalation,
+            lines,
+            ...(taxChanges.length > 0 ? { taxChanges } : {}),
+            ...(cancelledIds.length > 0 ? { cancelledPrograms: cancelledIds } : {}),
+            ...(startedPrograms.length > 0 ? { startedPrograms } : {}),
+            ...(subsidyChanges.length > 0 ? { subsidyChanges } : {}),
+          }
+        : { periodStart, kind, lines },
+    [
+      kind,
+      periodStart,
+      durationYears,
+      escalation,
+      lines,
+      taxChanges,
+      cancelledIds,
+      startedPrograms,
+      subsidyChanges,
+    ]
+  );
+
+  const statement = useMemo(
+    () =>
+      projectSupplyStatement(docket.statement, plan, {
+        economicEscalationRate: docket.omnibus?.economicFactors.combinedAnnualRate,
+      }),
+    [docket.statement, plan, docket.omnibus?.economicFactors.combinedAnnualRate]
+  );
+
+  const fiscalSummary = useMemo(() => {
+    if (!hasFiscalSuite || !omnibusFiscal) return null;
+    const previewSubsidies = Object.values(subsidyEdits);
+    const previewPlan: SupplyPlan =
+      previewSubsidies.length > 0 ? { ...plan, subsidyChanges: previewSubsidies } : plan;
+    return buildOmnibusFiscalSummary({
+      statement,
+      plan: previewPlan,
+      fiscalContext: omnibusFiscal,
+    });
+  }, [hasFiscalSuite, omnibusFiscal, statement, plan, subsidyEdits]);
+
+  const startedLines = useMemo(
+    () =>
+      hasFiscalSuite && omnibusFiscal
+        ? startedProgramStatementLines(omnibusFiscal.availablePrograms, startedPrograms)
+        : [],
+    [hasFiscalSuite, omnibusFiscal, startedPrograms]
+  );
+
+  const nationalImpacts = useMemo(
+    () => summarizeNationalBonusImpacts([...statement.lines, ...startedLines]),
+    [statement.lines, startedLines]
+  );
+
+  const activeQuickSet = useMemo(() => {
+    const activeEditable = editablePrograms.filter((p) => !cancelledSet.has(p.programId));
+    if (!activeEditable.length) return null;
+    for (const preset of OMNIBUS_QUICK_SET_PERCENTS) {
+      const allMatch = activeEditable.every((p) => {
+        const raw = edits[p.programId];
+        const current = raw !== undefined ? Number(raw) : p[baseline];
+        return current === preset;
+      });
+      if (allMatch) return preset;
+    }
+    return null;
+  }, [editablePrograms, cancelledSet, edits, baseline]);
+
+  const adjustedCount = useMemo(
+    () =>
+      editablePrograms.filter((p) => {
+        if (cancelledSet.has(p.programId)) return true;
+        const raw = edits[p.programId];
+        if (raw === undefined) return false;
+        const parsed = Number(raw);
+        return Number.isFinite(parsed) && parsed !== p[baseline];
+      }).length,
+    [editablePrograms, cancelledSet, edits, baseline]
+  );
+
+  const spendingChangesCount = adjustedCount + startedPrograms.length + subsidyChanges.length;
+
+  const billName = isUsOmnibus
+    ? budgetProfile
+      ? nationalOmnibusBillTitle(budgetProfile, kind, periodStart, statement.fiscalYear)
+      : usOmnibusBillTitle(kind, periodStart, statement.fiscalYear)
+    : `${kind === "annual" ? "Annual appropriations" : "Continuing resolution"} for turn ${periodStart}`;
+
+  const programs = useMemo(
+    () => new Map(billPrograms.map((program) => [program.programId, program])),
+    [billPrograms]
+  );
+
   const jurisdiction = stateId
     ? regionApiSubUrl(countryId, stateId, "legislature/bills")
     : `${legislatureApiUrl(countryId)}/bills`;
+  const resolvedLegislatureHref =
+    legislatureHref ??
+    (stateId ? regionLegislatureUrl(countryId, stateId) : legislatureUrl(countryId));
+  const billHref = billId
+    ? stateId
+      ? regionStateBillUrl(countryId, stateId, billId)
+      : `/congress/bills/${billId}`
+    : "";
 
   function dismissFeedback() {
-    setError("");
-    setRisk(false);
+    setSubmitState((prev) =>
+      prev.error || prev.risk ? { ...prev, error: "", risk: false } : prev
+    );
   }
 
-  function selectPackage(id: USAppropriationId) {
-    setPackageId(id);
-    setShowFederalBudget(false);
+  function applyQuickSetAll(percent: number) {
     dismissFeedback();
+    setDraft((prev) => {
+      const nextEdits = { ...prev.edits };
+      const cancelled = new Set(prev.cancelledIds);
+      for (const program of editablePrograms) {
+        if (!cancelled.has(program.programId)) {
+          nextEdits[program.programId] = String(percent);
+        }
+      }
+      return { ...prev, edits: nextEdits };
+    });
   }
 
-  function draftAnother() {
-    if (!selected || !packages?.length) return;
-    const next =
-      packages[(packages.findIndex((item) => item.id === selected.id) + 1) % packages.length];
-    setBillId("");
-    setEdits((previous) => {
-      const remaining = { ...previous };
-      for (const program of billPrograms) delete remaining[program.programId];
-      return remaining;
+  function resetAllSliders() {
+    dismissFeedback();
+    setDraft((prev) => ({
+      ...prev,
+      edits: {},
+      cancelledIds: [],
+      startedPrograms: [],
+      subsidyEdits: {},
+      importedLabel: "",
+    }));
+  }
+
+  function applyGroupPercent(programIds: readonly string[], percent: number) {
+    dismissFeedback();
+    setDraft((prev) => {
+      const nextEdits = { ...prev.edits };
+      for (const id of programIds) {
+        nextEdits[id] = String(percent);
+      }
+      return { ...prev, edits: nextEdits };
     });
-    selectPackage(next.id);
+  }
+
+  function toggleCancelProgram(programId: string) {
+    dismissFeedback();
+    setDraft((prev) => {
+      const exists = prev.cancelledIds.includes(programId);
+      return {
+        ...prev,
+        cancelledIds: exists
+          ? prev.cancelledIds.filter((id) => id !== programId)
+          : [...prev.cancelledIds, programId],
+      };
+    });
+  }
+
+  function setTaxRate(taxType: OmnibusTaxType, rate: number) {
+    dismissFeedback();
+    setDraft((prev) => ({
+      ...prev,
+      taxEdits: { ...prev.taxEdits, [taxType]: rate },
+    }));
+  }
+
+  function nudgeAllTaxes(deltaPp: number) {
+    if (!omnibusFiscal) return;
+    dismissFeedback();
+    setDraft((prev) => {
+      const nextTaxEdits = { ...prev.taxEdits };
+      for (const lever of omnibusFiscal.revenue.levers) {
+        if (!lever.affectsBudgetReceipts) continue;
+        const current = nextTaxEdits[lever.taxType] ?? lever.currentRate;
+        const raw = Math.max(lever.minRate, Math.min(lever.maxRate, current + deltaPp));
+        const snapped = Math.round(raw / lever.step) * lever.step;
+        nextTaxEdits[lever.taxType] = Number(snapped.toFixed(2));
+      }
+      return { ...prev, taxEdits: nextTaxEdits };
+    });
+  }
+
+  function resetTaxes() {
+    dismissFeedback();
+    setDraft((prev) => ({ ...prev, taxEdits: {} }));
+  }
+
+  function addStartedProgram(start: OmnibusProgramStart) {
+    dismissFeedback();
+    setDraft((prev) =>
+      prev.startedPrograms.some((p) => p.programId === start.programId)
+        ? prev
+        : { ...prev, startedPrograms: [...prev.startedPrograms, start] }
+    );
+  }
+
+  function updateStartedProgram(
+    programId: string,
+    patch: Partial<Pick<OmnibusProgramStart, "level" | "percent">>
+  ) {
+    dismissFeedback();
+    setDraft((prev) => ({
+      ...prev,
+      startedPrograms: prev.startedPrograms.map((p) =>
+        p.programId === programId ? { ...p, ...patch } : p
+      ),
+    }));
+  }
+
+  function removeStartedProgram(programId: string) {
+    dismissFeedback();
+    setDraft((prev) => ({
+      ...prev,
+      startedPrograms: prev.startedPrograms.filter((p) => p.programId !== programId),
+    }));
+  }
+
+  function setSubsidyChange(change: OmnibusSubsidyChange) {
+    dismissFeedback();
+    const key = subsidyKey(change.scopeType, change.targetSectorType);
+    setDraft((prev) => ({
+      ...prev,
+      subsidyEdits: { ...prev.subsidyEdits, [key]: change },
+    }));
+  }
+
+  function resetSubsidies() {
+    dismissFeedback();
+    setDraft((prev) => ({ ...prev, subsidyEdits: {} }));
+  }
+
+  function importPreviousOmnibus() {
+    const previous = omnibusFiscal?.previousOmnibus;
+    if (!previous) return;
+    dismissFeedback();
+    const editableIdSet = new Set(editablePrograms.map((p) => p.programId));
+    const availableIdSet = new Set(
+      (omnibusFiscal?.availablePrograms ?? []).map((p) => p.programId)
+    );
+    const nextEdits: Record<string, string> = {};
+    for (const line of previous.plan.lines) {
+      if (editableIdSet.has(line.programId)) {
+        nextEdits[line.programId] = String(line.percent);
+      }
+    }
+    const nextTaxEdits: Partial<Record<OmnibusTaxType, number>> = {};
+    for (const change of previous.plan.taxChanges ?? []) {
+      nextTaxEdits[change.taxType] = change.rate;
+    }
+    const nextCancelled = (previous.plan.cancelledPrograms ?? []).filter((id) =>
+      editableIdSet.has(id)
+    );
+    const nextStarted = (previous.plan.startedPrograms ?? []).filter((s) =>
+      availableIdSet.has(s.programId)
+    );
+    const nextSubsidies: Record<string, OmnibusSubsidyChange> = {};
+    for (const sub of previous.plan.subsidyChanges ?? []) {
+      nextSubsidies[subsidyKey(sub.scopeType, sub.targetSectorType)] = sub;
+    }
+    const esc = previous.plan.escalation;
+    setDraft((prev) => ({
+      ...prev,
+      edits: nextEdits,
+      taxEdits: nextTaxEdits,
+      cancelledIds: nextCancelled,
+      startedPrograms: nextStarted,
+      subsidyEdits: nextSubsidies,
+      autoIncreaseEnabled: Boolean(esc && esc.mode !== "none"),
+      autoIncreaseMode: esc?.mode === "preset" ? "preset" : "economic",
+      presetAnnualRate: esc?.mode === "preset" ? String(esc.annualPercent) : prev.presetAnnualRate,
+      importedLabel: previous.title,
+    }));
   }
 
   function rateControl(programId: string | null) {
     const program = programId === null ? undefined : programs.get(programId);
-    if (!editable || !program || program.protected) return null;
+    if (!canInteract || !program || program.protected) return null;
+    const rawValue = edits[program.programId] ?? String(program[baseline]);
+    const numericValue = validRate(rawValue) ? Number(rawValue) : program[baseline];
+    const effectStrength = appropriationEffectStrength(numericValue / 100);
     return (
-      <label className="mt-1 block whitespace-nowrap text-xs">
-        <input
-          className={`${control} w-20`}
-          aria-label={`Proposed rate for ${program.title}`}
-          type="number"
-          min={0}
-          max={MAX_SUPPLY_PERCENT}
-          step={1}
-          required
-          disabled={busy}
-          value={edits[program.programId] ?? program[baseline]}
-          onChange={(event) => {
-            const value = event.target.value;
-            dismissFeedback();
-            setEdits((previous) => ({ ...previous, [program.programId]: value }));
-          }}
-        />{" "}
-        %
-      </label>
+      <div className="flex min-w-[13.5rem] items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <Slider
+            aria-label={`Funding slider for ${program.title}`}
+            min={0}
+            max={MAX_SUPPLY_PERCENT}
+            step={1}
+            disabled={busy}
+            variant={sliderVariantForPercent(numericValue)}
+            value={numericValue}
+            onChange={(event) => {
+              dismissFeedback();
+              setDraft((previous) => ({
+                ...previous,
+                edits: { ...previous.edits, [program.programId]: event.target.value },
+              }));
+            }}
+          />
+        </div>
+        <label className="inline-flex shrink-0 items-center gap-0.5 text-xs text-muted">
+          <input
+            className={`${inputClass} w-14 text-right`}
+            aria-label={`Proposed rate for ${program.title}`}
+            type="number"
+            min={0}
+            max={MAX_SUPPLY_PERCENT}
+            step={1}
+            required
+            disabled={busy}
+            value={rawValue}
+            onChange={(event) => {
+              const value = event.target.value;
+              dismissFeedback();
+              setDraft((previous) => ({
+                ...previous,
+                edits: { ...previous.edits, [program.programId]: value },
+              }));
+            }}
+          />
+          <span>%</span>
+        </label>
+        <div className="w-16 shrink-0 text-right">
+          <EffectStrengthMeter
+            fundingPercent={numericValue}
+            effectStrength={effectStrength}
+            compact
+          />
+        </div>
+      </div>
     );
   }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!sponsor || submitting.current || billId || showFederalBudget) return;
-    if (kind === "annual") {
-      const invalid = billPrograms.find((program) => {
+    if (!sponsor || submitting.current || billId) return;
+    if (kind === "annual" || kind === "omnibus") {
+      const invalid = editablePrograms.find((program) => {
+        if (cancelledSet.has(program.programId)) return false;
         const input = edits[program.programId];
-        return !program.protected && input !== undefined && !validRate(input);
+        return input !== undefined && !validRate(input);
       });
       if (invalid) {
-        setError(`Enter a whole rate from 0 to ${MAX_SUPPLY_PERCENT}% for ${invalid.title}.`);
+        setSubmitState((prev) => ({
+          ...prev,
+          error: `Enter a whole rate from 0 to ${MAX_SUPPLY_PERCENT}% for ${invalid.title}.`,
+        }));
         return;
       }
     }
+    if (
+      kind === "omnibus" &&
+      autoIncreaseEnabled &&
+      autoIncreaseMode === "preset" &&
+      !validPresetRate
+    ) {
+      setSubmitState((prev) => ({
+        ...prev,
+        error: `Enter a whole annual increase percentage from 1 to ${MAX_ESCALATION_PERCENT}%.`,
+      }));
+      return;
+    }
+
     submitting.current = true;
-    setBusy(true);
-    setError("");
+    setSubmitState((prev) => ({ ...prev, busy: true, error: "" }));
     try {
       const response = await fetch(jurisdiction, {
         method: "POST",
@@ -250,290 +720,210 @@ export function SupplyForm({
         body: JSON.stringify({
           title: billName,
           summary:
-            kind === "continuation"
-              ? selected
-                ? `Continue ${selected.shortTitle} funding for up to four turns.`
-                : "Continue existing funding rates for up to four turns."
-              : selected
-                ? `Provide annual funding for ${selected.title}.`
-                : "Authorize annual program funding at the rates set out in this bill.",
+            isUsOmnibus && budgetProfile
+              ? nationalOmnibusBillSummary(budgetProfile, kind, periodStart)
+              : kind === "omnibus"
+                ? `Four-year federal omnibus appropriations bill beginning on turn ${periodStart}.`
+                : kind === "annual"
+                  ? `Annual funding bill for turn ${periodStart}.`
+                  : `Continuing resolution for turn ${periodStart}.`,
+          chamber: sponsor.chamber,
           category: "appropriations",
           provisions: [],
           supplyPlan: plan,
-          ...(stateId ? {} : { chamber: sponsor.chamber }),
-          ...(sponsor.viaParty
-            ? {
-                proposeViaPartyNpp: true,
-                ...(stateId
-                  ? { expectStatePartyStrength: sponsor.usesStateStrength === true }
-                  : {}),
-              }
-            : {}),
+          ...(sponsor.viaParty ? { proposeViaPartyNpp: true } : {}),
+          ...(sponsor.usesStateStrength ? { expectStatePartyStrength: true } : {}),
           ...(risk ? { confirmElectionRisk: true } : {}),
         }),
       });
       const body = await response.json();
       if (!response.ok) {
-        setRisk(body.requiresElectionRiskConfirmation === true);
-        throw new Error(apiErrorText(body, "Could not file the bill."));
+        setSubmitState((prev) => ({
+          ...prev,
+          risk: body?.requiresElectionRiskConfirmation ? true : prev.risk,
+          error: apiErrorText(body, "Could not file the funding bill."),
+        }));
+        return;
       }
-      if (typeof body.billId !== "string" || !body.billId)
-        throw new Error("Check the legislature to confirm whether the bill was filed.");
-      setBillId(body.billId);
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "Check the legislature before trying again."
-      );
+      setSubmitState({
+        busy: false,
+        error: "",
+        risk: false,
+        billId: String(body.billId ?? ""),
+      });
+    } catch {
+      setSubmitState((prev) => ({
+        ...prev,
+        error: "Network error while filing the funding bill.",
+      }));
     } finally {
       submitting.current = false;
-      setBusy(false);
+      setSubmitState((prev) => ({ ...prev, busy: false }));
     }
   }
 
   return (
-    <form className="space-y-5" onSubmit={submit}>
-      <section
-        className="rounded-xl border border-card-border bg-card p-4"
-        aria-label="Current funding"
-      >
-        <h2 className="text-lg font-semibold">{statusLabels[docket.status]}</h2>
-        <p className="text-body-sm">
-          Turn {view.turn}. This fiscal period starts on turn {docket.periodStart}. The next period
-          starts on turn {docket.nextPeriodStart}.
-          {docket.fundedThrough !== null && ` Funding runs through turn ${docket.fundedThrough}.`}
-        </p>
-        {(docket.status === "shutdown" || docket.status === "partial") && (
-          <p className="mt-2 text-warning">
-            Protected obligations continue. Programs with lapsed annual funding resume when their
-            measure takes effect.
-          </p>
+    <form onSubmit={submit} className="space-y-4">
+      <AppropriationsMasthead
+        countryId={countryId}
+        stateId={stateId}
+        scopeName={view.scopeName}
+        legislatureHref={resolvedLegislatureHref}
+        isUsOmnibus={isUsOmnibus}
+        view={view}
+        statement={statement}
+        fiscalSummary={fiscalSummary}
+        adjustedCount={adjustedCount}
+        adjustableTotal={editablePrograms.length}
+        canFile={canFile}
+        isAdminOverride={Boolean(sponsor?.adminOverride)}
+        showSpendingMixBar={!hasFiscalSuite || activeTab === "spending"}
+      />
+
+      {isUsOmnibus &&
+        view.supplyExpiration &&
+        (view.supplyExpiration.expired ||
+          view.supplyExpiration.activeOmnibusBillId ||
+          (view.supplyExpiration.turnsRemaining !== null &&
+            view.supplyExpiration.turnsRemaining <= 24)) && (
+          <SupplyExpirationBanner expiration={view.supplyExpiration} showDocketLink={false} />
         )}
-        {packages && selected && (
-          <div className="mt-3 space-y-3 border-t border-card-border pt-3">
-            <details open>
-              <summary className="cursor-pointer font-semibold">
-                Federal appropriations bills
-                <span className="ml-2 text-body-sm font-normal text-muted">
-                  {packages.filter((item) => item.status !== "shutdown").length} of{" "}
-                  {packages.length} funded this turn
-                </span>
-              </summary>
-              <ul className="mt-2 grid gap-x-4 sm:grid-cols-2">
-                {packages.map((item) => (
-                  <li
-                    key={item.id}
-                    className="flex items-start justify-between gap-2 border-t border-card-border py-2 text-body-sm"
-                  >
-                    {billId ? (
-                      <span>{item.shortTitle}</span>
-                    ) : (
-                      <button
-                        type="button"
-                        className="text-left text-primary-ink underline"
-                        aria-label={`View ${item.shortTitle} bill`}
-                        aria-pressed={item.id === selected.id && !showFederalBudget}
-                        disabled={busy}
-                        onClick={() => selectPackage(item.id)}
-                      >
-                        {item.shortTitle}
-                      </button>
-                    )}
-                    <span className={item.status === "shutdown" ? "text-warning" : "text-muted"}>
-                      {item.status === "shutdown" ? "Funding lapsed" : statusLabels[item.status]}
-                      {item.fundedThrough != null && ` through turn ${item.fundedThrough}`}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </details>
-            {!billId && (
-              <button
-                type="button"
-                disabled={busy}
-                aria-pressed={showFederalBudget}
-                className="text-body-sm text-primary-ink underline"
-                onClick={() => setShowFederalBudget((open) => !open)}
-              >
-                {showFederalBudget ? "Return to selected bill" : "View full federal budget"}
-              </button>
-            )}
-          </div>
+
+      {isUsOmnibus &&
+        omnibusAuthority &&
+        (omnibusAuthority.isExecutive ||
+          omnibusAuthority.isPresident ||
+          omnibusAuthority.isDelegate) && (
+          <PresidentialDelegationCard
+            countryId={countryId}
+            authority={omnibusAuthority}
+            budgetProfile={budgetProfile}
+            scopeName={view.scopeName}
+            onUpdated={onDelegationChanged}
+          />
         )}
-      </section>
-      {showFederalBudget && selected ? (
-        <SupplyStatementTable
-          key="federal-ledger"
-          statement={docket.statement}
-          plan={{ periodStart: docket.periodStart, kind: "annual", lines: [] }}
-          currentOnly
+
+      <OmnibusControlsRibbon
+        isUsOmnibus={isUsOmnibus}
+        budgetProfile={budgetProfile}
+        status={docket.status}
+        activeTab={hasFiscalSuite ? activeTab : "spending"}
+        onTabChange={(nextTab) => setDraft((prev) => ({ ...prev, activeTab: nextTab }))}
+        hasRevenueTab={hasFiscalSuite}
+        spendingChangesCount={spendingChangesCount}
+        revenueChangesCount={taxChanges.length}
+        previousOmnibus={omnibusFiscal?.previousOmnibus ?? null}
+        onImportPrevious={importPreviousOmnibus}
+        importedLabel={importedLabel}
+        onNudgeAllTaxes={nudgeAllTaxes}
+        onResetTaxes={resetTaxes}
+        periodStart={periodStart}
+        currentPeriodStart={docket.periodStart}
+        nextPeriodStart={docket.nextPeriodStart}
+        onPeriodStartChange={(next) => {
+          dismissFeedback();
+          setDraft((prev) => ({ ...prev, periodStart: next, edits: {} }));
+        }}
+        kind={kind}
+        onKindChange={(next) => {
+          dismissFeedback();
+          setDraft((prev) => ({
+            ...prev,
+            kind: next,
+            activeTab: next === "omnibus" ? prev.activeTab : "spending",
+          }));
+        }}
+        sponsors={sponsors}
+        sponsorIndex={sponsorIndex}
+        onSponsorIndexChange={(idx) => {
+          dismissFeedback();
+          setDraft((prev) => ({ ...prev, sponsorIndex: idx }));
+        }}
+        canInteract={canInteract}
+        canFile={canFile}
+        busy={busy}
+        billId={billId}
+        billName={billName}
+        billHref={billHref}
+        risk={risk}
+        error={error}
+        activeQuickSet={activeQuickSet}
+        onQuickSetAll={applyQuickSetAll}
+        onResetAll={resetAllSliders}
+        autoIncreaseEnabled={autoIncreaseEnabled}
+        onAutoIncreaseToggle={(enabled) => {
+          dismissFeedback();
+          setDraft((prev) => ({ ...prev, autoIncreaseEnabled: enabled }));
+        }}
+        autoIncreaseMode={autoIncreaseMode}
+        onAutoIncreaseModeChange={(mode) => {
+          dismissFeedback();
+          setDraft((prev) => ({ ...prev, autoIncreaseMode: mode }));
+        }}
+        presetAnnualRate={presetAnnualRate}
+        onPresetAnnualRateChange={(val) => {
+          dismissFeedback();
+          setDraft((prev) => ({ ...prev, presetAnnualRate: val }));
+        }}
+        economicCombinedRate={docket.omnibus?.economicFactors.combinedAnnualRate ?? 0}
+        economicGdpGrowth={docket.omnibus?.economicFactors.gdpGrowth ?? 0}
+        economicInflationRate={docket.omnibus?.economicFactors.inflationRate ?? 0}
+      />
+
+      {hasFiscalSuite && activeTab === "revenue" && omnibusFiscal && fiscalSummary ? (
+        <OmnibusRevenuePanel
+          revenueContext={omnibusFiscal.revenue}
+          fiscalSummary={fiscalSummary}
+          budgetProfile={budgetProfile}
+          canInteract={canInteract}
+          busy={busy}
+          onSetTaxRate={setTaxRate}
+          onResetTaxes={resetTaxes}
         />
       ) : (
         <>
-          {!billId && (
-            <fieldset disabled={busy} className="space-y-3" onChange={dismissFeedback}>
-              <legend className="text-lg font-semibold">
-                {sponsor ? "Propose funding" : "Funding period"}
-              </legend>
-              {selected && packages && (
-                <label className="flex min-w-0 flex-col gap-1 font-medium">
-                  Appropriations bill
-                  <select
-                    aria-label="Appropriations bill"
-                    className={`${control} w-full max-w-full`}
-                    value={selected.id}
-                    onChange={(event) => {
-                      const item = packages.find((option) => option.id === event.target.value);
-                      if (item) selectPackage(item.id);
-                    }}
-                  >
-                    {packages.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.title}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              <div className="flex flex-wrap gap-4">
-                <label className="flex flex-col gap-1">
-                  Fiscal period
-                  <select
-                    value={periodStart}
-                    onChange={(e) => {
-                      setEdits({});
-                      setPeriodStart(Number(e.target.value));
-                    }}
-                    className={control}
-                  >
-                    <option value={docket.periodStart}>
-                      Current
-                      {docket.statement?.currentFiscalYear != null &&
-                        ` FY ${docket.statement.currentFiscalYear}`}
-                      , turn {docket.periodStart}
-                    </option>
-                    <option value={docket.nextPeriodStart}>
-                      Next
-                      {docket.statement?.currentFiscalYear != null &&
-                        ` FY ${docket.statement.currentFiscalYear + 1}`}
-                      , turn {docket.nextPeriodStart}
-                    </option>
-                  </select>
-                </label>
-                {sponsor && (
-                  <label className="flex flex-col gap-1">
-                    Measure
-                    <select
-                      value={kind}
-                      onChange={(e) =>
-                        setKind(e.target.value === "annual" ? "annual" : "continuation")
-                      }
-                      className={control}
-                    >
-                      <option value="annual">Annual appropriations</option>
-                      <option value="continuation">Continuing resolution</option>
-                    </select>
-                  </label>
-                )}
-                {sponsors.length > 1 && (
-                  <label className="flex flex-col gap-1">
-                    Sponsor
-                    <select
-                      value={sponsorIndex}
-                      onChange={(e) => setSponsorIndex(Number(e.target.value))}
-                      className={control}
-                    >
-                      {sponsors.map((s, i) => (
-                        <option key={s.chamber + String(s.viaParty)} value={i}>
-                          {s.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-              </div>
-              {sponsor &&
-                (kind === "annual" ? (
-                  <p className="text-body-sm">
-                    Set annual program rates from 0 to {MAX_SUPPLY_PERCENT}% of their enacted
-                    levels. With enough staff and cash, a program at 50% funding delivers about 58%
-                    of its normal direct effect. At 150% it delivers 125%, and at 200% it delivers
-                    about 133%. Leave rates as they are to renew current funding.
-                  </p>
-                ) : (
-                  <p className="text-body-sm">
-                    Keep existing rates for up to four turns, ending no later than the close of the
-                    fiscal period.
-                  </p>
-                ))}
-              {sponsor && (
-                <a
-                  href="#supply-filing"
-                  className="inline-block text-body-sm text-primary-ink underline"
-                >
-                  Jump to filing
-                </a>
-              )}
-            </fieldset>
-          )}
+          {nationalImpacts.length > 0 && <NationalMetricImpactPanel impacts={nationalImpacts} />}
+
           <SupplyStatementTable
-            key={selected?.id ?? "jurisdiction"}
             statement={statement}
             plan={plan}
-            rateControl={
-              editable ? (line) => (line.editable ? rateControl(line.programId) : null) : undefined
+            shortMeasureNoun={budgetProfile?.cosmetic.shortMeasureNoun}
+            cancelledIds={cancelledSet}
+            onToggleCancelProgram={
+              canInteract && kind === "omnibus" ? toggleCancelProgram : undefined
             }
+            defaultCollapsedDomains={isUsOmnibus}
+            onSetGroupPercent={canInteract ? applyGroupPercent : undefined}
+            rateControl={(line) => rateControl(line.programId)}
           />
-          {error && (
-            <p role="alert" className="text-error">
-              {error}
-            </p>
-          )}
-          {billId ? (
-            <div className="space-y-2">
-              <p role="status">
-                Bill filed.{" "}
-                <Link
-                  className="text-primary-ink underline"
-                  href={
-                    stateId
-                      ? regionStateBillUrl(countryId, stateId, billId)
-                      : `/congress/bills/${billId}`
-                  }
-                >
-                  View the bill and vote
-                </Link>
-              </p>
-              {selected && (
-                <button type="button" className="text-primary-ink underline" onClick={draftAnother}>
-                  Draft another appropriations bill
-                </button>
-              )}
-            </div>
-          ) : sponsor ? (
-            <div className="space-y-2" id="supply-filing">
-              {selected && <p className="font-semibold">{billName}</p>}
-              <p className="text-body-sm text-muted">
-                {sponsor.usesStateStrength
-                  ? "Filing spends regional party strength."
-                  : `Filing costs ${BILL_PROPOSE_ACTION_COST} action points.`}
-              </p>
-              <button
-                type="submit"
-                disabled={busy}
-                className="rounded bg-primary px-4 py-2 font-semibold text-primary-foreground disabled:opacity-50"
-              >
-                {busy
-                  ? "Filing..."
-                  : risk
-                    ? "Confirm election risk and file bill"
-                    : "File funding bill"}
-              </button>
-            </div>
-          ) : (
-            <p className="text-body-sm text-muted">
-              A seated legislator or a party chair with an available legislative sponsor can file a
-              funding bill here.
-            </p>
+
+          {hasFiscalSuite && omnibusFiscal && fiscalSummary && (
+            <>
+              <OmnibusProgramStarter
+                availablePrograms={omnibusFiscal.availablePrograms}
+                startedPrograms={startedPrograms}
+                currencyCode={statement.currencyCode}
+                referenceTotal={statement.baselineTotal}
+                scopeAdjective={budgetProfile?.cosmetic.scopeAdjective}
+                shortMeasureNoun={budgetProfile?.cosmetic.shortMeasureNoun}
+                canInteract={canInteract}
+                busy={busy}
+                onAddProgram={addStartedProgram}
+                onUpdateProgram={updateStartedProgram}
+                onRemoveProgram={removeStartedProgram}
+              />
+
+              <OmnibusSubsidyPanel
+                subsidies={fiscalSummary.subsidies}
+                currencyCode={statement.currencyCode}
+                referenceTotal={statement.baselineTotal}
+                canInteract={canInteract}
+                busy={busy}
+                hasChanges={subsidyChanges.length > 0}
+                onSetSubsidy={setSubsidyChange}
+                onResetSubsidies={resetSubsidies}
+              />
+            </>
           )}
         </>
       )}

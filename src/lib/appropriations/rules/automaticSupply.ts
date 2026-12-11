@@ -1,7 +1,7 @@
 import type { CountryConfig } from "@/lib/constants/countries";
 import { resolveCountryOfficeLayout } from "@/lib/countries/rules/officeLayout";
 import type { USAppropriationId } from "./usAppropriations";
-import { fiscalPeriod, grantSupply, supplyStatus, type SupplyState } from "../rules";
+import { OMNIBUS_YEARS, fiscalPeriod, grantSupply, supplyStatus, type SupplyState } from "../rules";
 
 export function supplyOfficeRole(
   config: CountryConfig,
@@ -32,11 +32,15 @@ export interface AutomaticSupplyInput {
   humanGovernment: boolean;
   eligible: boolean;
   packageId?: USAppropriationId;
+  omnibus?: boolean;
+  durationYears?: number;
+  presidentialAnchorTurn?: number;
+  electionCycleTurns?: number;
   pendingPeriods: ReadonlySet<number>;
   jurisdiction: string;
 }
 
-/** Give an elected executive a baseline bill as soon as the next fiscal year opens for filing. */
+/** Give an elected executive or legislature a baseline bill when a funding window opens. */
 export function baselineBillPeriod(input: AutomaticSupplyInput): number | undefined {
   if (input.turn < input.activation || !input.eligible) return;
   const { periodStart, nextPeriodStart, status } = supplyStatus(
@@ -44,40 +48,86 @@ export function baselineBillPeriod(input: AutomaticSupplyInput): number | undefi
     input.turn,
     input.activation,
     input.fiscalStart,
-    input.packageId
+    input.packageId,
+    input.presidentialAnchorTurn,
+    input.electionCycleTurns
   );
   if (
-    (status === "shutdown" || status === "continuation") &&
+    (status === "shutdown" || status === "continuation" || status === "transition") &&
     !input.pendingPeriods.has(periodStart)
   )
     return periodStart;
   if (input.pendingPeriods.has(nextPeriodStart)) return;
   if (
-    supplyStatus(input.state, nextPeriodStart, input.activation, input.fiscalStart, input.packageId)
-      .status !== "funded"
+    supplyStatus(
+      input.state,
+      nextPeriodStart,
+      input.activation,
+      input.fiscalStart,
+      input.packageId,
+      input.presidentialAnchorTurn,
+      input.electionCycleTurns
+    ).status !== "funded"
   )
     return nextPeriodStart;
 }
 
 export function automaticSupply(input: AutomaticSupplyInput): SupplyState | undefined {
-  const { state, turn, activation, fiscalStart, packageId } = input;
+  const {
+    state,
+    turn,
+    activation,
+    fiscalStart,
+    packageId,
+    omnibus,
+    durationYears,
+    presidentialAnchorTurn,
+    electionCycleTurns,
+  } = input;
   if (turn < activation || input.humanGovernment || !input.eligible) return state;
   const period = fiscalPeriod(turn, fiscalStart);
-  const current = supplyStatus(state, turn, activation, fiscalStart, packageId);
+  const current = supplyStatus(
+    state,
+    turn,
+    activation,
+    fiscalStart,
+    packageId,
+    presidentialAnchorTurn,
+    electionCycleTurns
+  );
   const target =
-    current.status === "shutdown" || (packageId && current.status === "continuation")
+    current.status === "shutdown" ||
+    current.status === "transition" ||
+    ((packageId || omnibus) && current.status === "continuation")
       ? period.periodStart
       : turn === period.nextPeriodStart - 1
         ? period.nextPeriodStart
         : null;
   if (target === null || input.pendingPeriods.has(target)) return state;
-  const status = supplyStatus(state, Math.max(turn, target), activation, fiscalStart, packageId);
+  const status = supplyStatus(
+    state,
+    Math.max(turn, target),
+    activation,
+    fiscalStart,
+    packageId,
+    presidentialAnchorTurn,
+    electionCycleTurns
+  );
   if (status.status === "funded") return state;
   return grantSupply(
     state,
-    { periodStart: target, kind: "annual", lines: [], ...(packageId && { packageId }) },
+    omnibus
+      ? {
+          periodStart: target,
+          kind: "omnibus",
+          durationYears: durationYears ?? OMNIBUS_YEARS,
+          escalation: { mode: "none" },
+          lines: [],
+        }
+      : { periodStart: target, kind: "annual", lines: [], ...(packageId && { packageId }) },
     turn,
     fiscalStart,
-    `automatic:${input.jurisdiction}:${target}${packageId ? ":" + packageId : ""}`
+    `automatic:${input.jurisdiction}:${target}${omnibus ? ":omnibus" : packageId ? ":" + packageId : ""}`,
+    { presidentialAnchorTurn, electionCycleTurns }
   );
 }

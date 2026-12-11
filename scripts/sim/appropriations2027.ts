@@ -5,12 +5,13 @@
  */
 import assert from "node:assert/strict";
 import { MongoClient, ObjectId, type Db, type Document, type ClientSession } from "mongodb";
-import {
-  US_APPROPRIATIONS,
-  usAppropriationForProgram,
-} from "@/lib/appropriations/rules/usAppropriations";
 import { renewUnopposedSupply } from "@/lib/appropriations/automatic";
-import { fiscalPeriod, supplyStatus, type SupplyPlan } from "@/lib/appropriations/rules";
+import {
+  OMNIBUS_YEARS,
+  fiscalPeriod,
+  supplyStatus,
+  type SupplyPlan,
+} from "@/lib/appropriations/rules";
 import {
   enactSupplyBill,
   loadSupplyDocket,
@@ -191,8 +192,7 @@ async function rehearse(db: Db) {
     chosen && !chosen.protected,
     "Hospitals and medical research must be eligible for annual funding."
   );
-  const healthBill = usAppropriationForProgram(chosen.programId);
-  assert.equal(openingDocket.packages?.length, 12);
+  assert.equal(openingDocket.omnibus?.enabled, true);
   const covered = opening.find((p) => p.programId === "us.health.universalCare.primary");
   assert(covered?.protected, "Public health coverage must have standing protection.");
   const family = opening.find((p) => p.programId === "us.society.familyStability.primary");
@@ -216,29 +216,20 @@ async function rehearse(db: Db) {
       .collection<{ _id: string; currentTurn: number }>("gameState")
       .updateOne({ _id: "current" }, { $set: { currentTurn: turn } });
     if (turn === first - 1) {
-      for (const { id: packageId } of US_APPROPRIATIONS)
-        await sign(db, national, turn, {
-          periodStart: first,
-          packageId,
-          kind: packageId === healthBill ? "continuation" : "annual",
-          lines: [],
-        });
+      await sign(db, national, turn, {
+        periodStart: first,
+        kind: "continuation",
+        lines: [],
+      });
     }
     if (turn === first + 6)
       await sign(db, national, turn, {
         periodStart: first,
-        packageId: healthBill,
-        kind: "annual",
+        kind: "omnibus",
+        durationYears: OMNIBUS_YEARS,
+        escalation: { mode: "none" },
         lines: [{ programId: chosen.programId, percent: 60 }],
       });
-    if (turn === first + TURNS_PER_YEAR - 1 || turn === first + 2 * TURNS_PER_YEAR - 1)
-      for (const { id: packageId } of US_APPROPRIATIONS)
-        await sign(db, national, turn, {
-          packageId,
-          periodStart: turn + 1,
-          kind: "annual",
-          lines: [],
-        });
     await renewUnopposedSupply(db, turn, preset);
     const due = await db
       .collection<{ _id: ObjectId; supplyPlan: SupplyPlan }>("stateBills")
@@ -272,7 +263,7 @@ async function rehearse(db: Db) {
         (key === "US/TX" && turn >= first) ||
         (key === scopeName(national) && turn >= first + 4 && turn < first + 6);
       assert.equal(
-        state.status === (key === scopeName(national) ? "partial" : "shutdown"),
+        state.status === "shutdown",
         lapse,
         `${key} turn ${turn} unexpectedly ${state.status}`
       );
@@ -313,7 +304,10 @@ async function rehearse(db: Db) {
             const hospitals = rate(chosen.programId),
               coverage = rate(covered.programId),
               familyBenefits = rate(family.programId);
-            assert.equal(hospitals, turn >= first + 6 ? 60 : docket.status === "partial" ? 0 : 100);
+            assert.equal(
+              hospitals,
+              turn >= first + 6 ? 60 : docket.status === "shutdown" ? 0 : 100
+            );
             assert.equal(coverage, 100);
             assert.equal(familyBenefits, 100);
             federalHealth.push({

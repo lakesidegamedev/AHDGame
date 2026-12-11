@@ -6,16 +6,23 @@ import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { regionalBudgetsCollection } from "@/lib/db/repositories/regionalBudgets";
 import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
 import { appropriationsStartTurn } from "./config";
+import { resolveNationalElectionCycle } from "./delegation";
 import { loadSupplyStatement } from "./statement";
-import { usesUSAppropriations } from "./rules/usAppropriations";
+import { usesNationalOmnibus } from "./rules/countryBudgetProfile";
 import { loadSupplyPrograms, type SupplyScope } from "./programs";
+import type { SupplyBudgetLine } from "./rules/programFunding";
 import {
-  federalSupplyPackages,
+  activeSupplyGrant,
+  combinedEconomicEscalationRate,
   grantSupply,
+  grantYearIndex,
+  nextPresidentialElection,
   renewalPercent,
+  staggeredOmnibusDeadline,
   supplyPercent,
   supplyStatus,
   validateSupplyPlan,
+  type SupplyEscalation,
   type SupplyPlan,
   type SupplyState,
 } from "./rules";
@@ -27,11 +34,47 @@ export interface SupplyBudget {
   _id: string;
   countryId?: string;
   legislativeSupply?: SupplyState;
+  economicFactors?: {
+    gdpGrowth?: number;
+    inflationRate?: number;
+  };
+}
+
+export interface OmnibusDocketMeta {
+  enabled: true;
+  durationYears?: number;
+  electionCycleTurns?: number;
+  presidentialAnchorTurn: number | null;
+  nextPresidentialElectionTurn: number | null;
+  staggeredCycleDeadlineTurn: number | null;
+  economicFactors: {
+    gdpGrowth: number;
+    inflationRate: number;
+    combinedAnnualRate: number;
+  };
+  activeGrant: {
+    billId: string;
+    kind: SupplyPlan["kind"];
+    periodStart: number;
+    through: number;
+    yearNumber: number;
+    durationYears: number;
+    escalation: SupplyEscalation;
+    baselineEconomicRate: number | null;
+  } | null;
 }
 
 async function owningBudget(db: Db, scope: SupplyScope) {
   let collection: Collection<SupplyBudget>;
-  const options = { projection: { _id: 1, countryId: 1, legislativeSupply: 1 } };
+  const options = {
+    projection: {
+      _id: 1,
+      countryId: 1,
+      legislativeSupply: 1,
+      "economicFactors.gdpGrowth": 1,
+      "economicFactors.inflationRate": 1,
+    },
+  };
   if (scope.stateId) {
     const filter = { _id: scope.stateId, countryId: scope.countryId };
     collection = regionalBudgetsCollection<SupplyBudget>(db);
@@ -57,17 +100,74 @@ async function owningBudget(db: Db, scope: SupplyScope) {
   throw new SupplyDocketUnavailable("No budget exists for this jurisdiction.");
 }
 
-export async function loadSupplyDocket(db: Db, scope: SupplyScope, turn: number) {
+export async function loadSupplyDocket(
+  db: Db,
+  scope: SupplyScope,
+  turn: number,
+  fallbackSupplyPrograms?: readonly SupplyBudgetLine[]
+) {
   const start = appropriationsStartTurn();
   if (start === null || turn < start)
     throw new SupplyDocketUnavailable("Appropriations have not opened in this world.");
-  const { budget } = await owningBudget(db, scope);
+  const nationalOmnibus = usesNationalOmnibus(scope);
+  const [{ budget }, catalog, cycle] = await Promise.all([
+    owningBudget(db, scope),
+    loadSupplyPrograms(db, scope, turn, fallbackSupplyPrograms),
+    nationalOmnibus ? resolveNationalElectionCycle(db, scope.countryId) : Promise.resolve(null),
+  ]);
   const fiscalStart = getFiscalCalendarConfig(scope.countryId).startTurnInYear;
-  const catalog = await loadSupplyPrograms(db, scope, turn);
-  const status = supplyStatus(budget.legislativeSupply, turn, start, fiscalStart);
-  const packages = usesUSAppropriations(scope)
-    ? federalSupplyPackages(budget.legislativeSupply, turn, start, fiscalStart)
-    : undefined;
+  const anchor = cycle?.anchorTurn ?? budget.legislativeSupply?.presidentialAnchorTurn;
+  const cycleTurns = budget.legislativeSupply?.electionCycleTurns ?? cycle?.cycleTurns;
+  const status = supplyStatus(
+    budget.legislativeSupply,
+    turn,
+    start,
+    fiscalStart,
+    undefined,
+    anchor,
+    cycleTurns
+  );
+  const gdpGrowth =
+    typeof budget.economicFactors?.gdpGrowth === "number" &&
+    Number.isFinite(budget.economicFactors.gdpGrowth)
+      ? budget.economicFactors.gdpGrowth
+      : 0;
+  const inflationRate =
+    typeof budget.economicFactors?.inflationRate === "number" &&
+    Number.isFinite(budget.economicFactors.inflationRate)
+      ? budget.economicFactors.inflationRate
+      : 0;
+  const combinedAnnualRate = combinedEconomicEscalationRate(gdpGrowth, inflationRate);
+  const active = activeSupplyGrant(budget.legislativeSupply, turn);
+  const omnibus: OmnibusDocketMeta | undefined =
+    nationalOmnibus && cycle
+      ? {
+          enabled: true,
+          durationYears: cycle.durationYears,
+          electionCycleTurns: cycleTurns ?? cycle.cycleTurns,
+          presidentialAnchorTurn: anchor ?? null,
+          nextPresidentialElectionTurn: nextPresidentialElection(turn, anchor, cycleTurns),
+          staggeredCycleDeadlineTurn: staggeredOmnibusDeadline(
+            turn,
+            fiscalStart,
+            anchor,
+            cycleTurns
+          ),
+          economicFactors: { gdpGrowth, inflationRate, combinedAnnualRate },
+          activeGrant: active
+            ? {
+                billId: active.billId,
+                kind: active.kind,
+                periodStart: active.periodStart,
+                through: active.through,
+                yearNumber: grantYearIndex(active, turn) + 1,
+                durationYears: active.durationYears ?? 1,
+                escalation: active.escalation ?? { mode: "none" },
+                baselineEconomicRate: active.baselineEconomicRate ?? null,
+              }
+            : null,
+        }
+      : undefined;
   const programs = catalog.map((program) => ({
     ...program,
     percent: supplyPercent(
@@ -76,7 +176,9 @@ export async function loadSupplyDocket(db: Db, scope: SupplyScope, turn: number)
       start,
       fiscalStart,
       program.programId,
-      program.protected
+      program.protected,
+      anchor,
+      cycleTurns
     ),
     currentPeriodPercent: renewalPercent(
       budget.legislativeSupply,
@@ -93,8 +195,20 @@ export async function loadSupplyDocket(db: Db, scope: SupplyScope, turn: number)
       program.protected
     ),
   }));
-  const statement = await loadSupplyStatement(db, scope, turn, undefined, programs);
-  return { ...status, programs, statement, ...(packages ? { packages } : {}) };
+  const statement = await loadSupplyStatement(
+    db,
+    scope,
+    turn,
+    undefined,
+    programs,
+    fallbackSupplyPrograms
+  );
+  return {
+    ...status,
+    programs,
+    statement,
+    ...(omnibus ? { omnibus } : {}),
+  };
 }
 
 export async function enactSupplyBill(
@@ -106,7 +220,10 @@ export async function enactSupplyBill(
 ): Promise<"enacted" | "alreadyEnacted" | "ineligible"> {
   const start = appropriationsStartTurn();
   if (start === null || turn < start) return "ineligible";
-  if (plan.packageId && !usesUSAppropriations(scope)) return "ineligible";
+  const nationalOmnibus = usesNationalOmnibus(scope);
+  if (plan.packageId !== undefined) return "ineligible";
+  if (nationalOmnibus && plan.kind === "annual") return "ineligible";
+  if (!nationalOmnibus && plan.kind === "omnibus") return "ineligible";
   let owner;
   try {
     owner = await owningBudget(db, scope);
@@ -117,10 +234,22 @@ export async function enactSupplyBill(
   const { collection, budget } = owner;
   const prior = budget.legislativeSupply;
   if (prior?.grants.some((grant) => grant.billId === billId)) return "alreadyEnacted";
-  const programs = await loadSupplyPrograms(db, scope, turn);
+  const [programs, cycle] = await Promise.all([
+    loadSupplyPrograms(db, scope, turn),
+    nationalOmnibus ? resolveNationalElectionCycle(db, scope.countryId) : Promise.resolve(null),
+  ]);
   const fiscalStart = getFiscalCalendarConfig(scope.countryId).startTurnInYear;
-  if (validateSupplyPlan(plan, turn, start, fiscalStart, programs)) return "ineligible";
-  const state = grantSupply(prior, plan, turn, fiscalStart, billId);
+  if (validateSupplyPlan(plan, turn, start, fiscalStart, programs, cycle?.durationYears))
+    return "ineligible";
+  const baselineEconomicRate = combinedEconomicEscalationRate(
+    budget.economicFactors?.gdpGrowth,
+    budget.economicFactors?.inflationRate
+  );
+  const state = grantSupply(prior, plan, turn, fiscalStart, billId, {
+    presidentialAnchorTurn: cycle?.anchorTurn,
+    electionCycleTurns: cycle?.cycleTurns,
+    baselineEconomicRate,
+  });
   const write = await collection.updateOne(
     {
       _id: budget._id,

@@ -101,8 +101,10 @@ describe("processDepartmentProgramSettlement", () => {
       const first = await processDepartmentProgramSettlement(memory as unknown as Db, 40, {});
       expect(first).toMatchObject({ programsSettled: 1, authorityAccrued: 0, outlaid: 0 });
       const budget = memory.collection("federalBudget").docs[0];
-      expect(budget.departmentAccounts.us_health_department.accruedThroughTurn).toBe(40);
-      expect(budget.treasuryBalance).toBe(10000);
+      expect(budget).toMatchObject({
+        departmentAccounts: { us_health_department: { accruedThroughTurn: 40 } },
+        treasuryBalance: 10000,
+      });
     } finally {
       vi.unstubAllEnvs();
     }

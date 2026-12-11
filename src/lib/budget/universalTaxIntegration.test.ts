@@ -1,0 +1,312 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { ObjectId, type Db } from "mongodb";
+import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
+import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
+import { displayRevenueEntries } from "@/components/budget/treasury/displayRevenue";
+import {
+  OMNIBUS_TAX_TYPES,
+  projectOmnibusRevenue,
+  type OmnibusRevenueContext,
+  type OmnibusTaxLever,
+  type OmnibusTaxType,
+} from "@/lib/appropriations/rules/fiscalPackage";
+import {
+  UNIVERSAL_TAX_SPECS,
+  isUniversalTaxKey,
+  splitPersonalTaxBases,
+  universalTaxDisplayLabel,
+  universalTaxProxyBase,
+} from "./rules/universalTaxes";
+import { sweepCharteredBankLevy } from "@/lib/turn/bankingLevySweep";
+
+vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
+vi.mock("./publicEnterpriseRevenue", () => ({
+  calculateCountryOwnedBudgetRevenue: vi.fn().mockResolvedValue({ healthcareIncome: 0, other: 0 }),
+}));
+
+describe("universal taxes end-to-end integration & multi-country reconciliation", () => {
+  let db: MockDb;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    db = createMockDb();
+  });
+
+  function seedBudget(doc: Record<string, unknown>) {
+    db.collectionMocks.federalBudget = {
+      ...db.collectionMocks.federalBudget,
+      findOne: vi.fn().mockResolvedValue(doc),
+    } as typeof db.collectionMocks.federalBudget;
+  }
+
+  it("nets real corporate carbon receipts (fossil vs solar) and bank levy charter receipts in calculateFederalRevenue", async () => {
+    const gdp = 20_000_000_000_000; // $20T
+    // Carbon proxy = 6% of GDP = $1.2T. Real energy corps cover $200B/yr of GDP,
+    // half fossil ($100B taxable -> $10B receipts at 10%) and half solar ($0 taxable -> $0 receipts).
+    const carbonCoveredPerTurn = 200_000_000_000 / TURNS_PER_YEAR;
+    const carbonReceiptsPerTurn = 10_000_000_000 / TURNS_PER_YEAR;
+
+    // Bank levy proxy = 35% of GDP = $7T. Financial sectors cover $500B/yr and
+    // chartered private banks cover $1.5T/yr -> $2T/yr total real covered base.
+    const corpBankCoveredPerTurn = 500_000_000_000 / TURNS_PER_YEAR;
+    const corpBankReceiptsPerTurn = (500_000_000_000 * 0.01) / TURNS_PER_YEAR;
+    const charterCoveredPerTurn = 1_500_000_000_000 / TURNS_PER_YEAR;
+    const charterReceiptsPerTurn = (1_500_000_000_000 * 0.01) / TURNS_PER_YEAR;
+
+    seedBudget({
+      _id: "federal",
+      countryId: "US",
+      gdp,
+      incomeTaxShares: { low: 0.15, middle: 0.45, high: 0.4 },
+      taxBases: {
+        taxableIncome: 7_000_000_000_000,
+        domesticCorporateProfits: 1_200_000_000_000,
+        foreignCorporateProfits: 400_000_000_000,
+        wagesAndSalaries: 6_200_000_000_000,
+        importValue: 3_600_000_000_000,
+        taxableSales: 11_000_000_000_000,
+      },
+      universalTaxReceiptsLocal: {
+        carbonTax: {
+          receiptsLocal: carbonReceiptsPerTurn,
+          coveredBaseLocal: carbonCoveredPerTurn,
+          taxableBaseLocal: carbonCoveredPerTurn / 2,
+          payerCount: 1,
+        },
+        bankLevy: {
+          receiptsLocal: corpBankReceiptsPerTurn,
+          coveredBaseLocal: corpBankCoveredPerTurn,
+          taxableBaseLocal: corpBankCoveredPerTurn,
+          payerCount: 2,
+        },
+      },
+      bankLevyCharterReceiptsLocal: {
+        receiptsLocal: charterReceiptsPerTurn,
+        coveredBaseLocal: charterCoveredPerTurn,
+        taxableBaseLocal: charterCoveredPerTurn,
+        payerCount: 3,
+      },
+      revenue: { healthcareIncome: 0, other: 100_000_000_000 },
+    });
+
+    const { calculateFederalRevenue } = await import("./revenue");
+    const rev = await calculateFederalRevenue(
+      db as unknown as Db,
+      {
+        incomeTax: 22,
+        incomeTaxLow: 10,
+        incomeTaxMiddle: 20,
+        incomeTaxHigh: 35,
+        capitalGainsTaxLow: 0,
+        capitalGainsTaxMiddle: 15,
+        capitalGainsTaxHigh: 20,
+        domesticCorporateTax: 21,
+        foreignCorporateTax: 21,
+        payrollTax: 15,
+        tariffs: 5,
+        salesTax: 0,
+        exciseDuty: 8,
+        carbonTax: 10,
+        resourceWindfallTax: 15,
+        digitalServicesTax: 3,
+        stampDuty: 0.5,
+        bankLevy: 1,
+        estateTax: 25,
+        wealthTax: 1,
+      },
+      "federal"
+    );
+
+    // Carbon Tax: background ($1.2T - $200B) * 10% = $100B + real $10B = $110B (NOT $120B because solar is exempt!)
+    expect(rev.carbonTax).toBeCloseTo(110_000_000_000, -2);
+    // Bank Levy: background ($7T - $2T) * 1% = $50B + real ($5B + $15B) = $70B (exact zero double-counting!)
+    expect(rev.bankLevy).toBeCloseTo(70_000_000_000, -2);
+    // Capital Gains Tax is LIVE and non-zero!
+    expect(rev.capitalGainsTax).toBeGreaterThan(100_000_000_000);
+    // Excise, Resource Windfall, Digital, Stamp, Estate, Wealth all active
+    expect(rev.exciseDuty).toBeCloseTo(gdp * 0.08 * 0.08, -2);
+    expect(rev.resourceWindfallTax).toBeCloseTo(gdp * 0.025 * 0.15, -2);
+    expect(rev.digitalServicesTax).toBeCloseTo(gdp * 0.045 * 0.03, -2);
+    expect(rev.stampDuty).toBeCloseTo(gdp * 0.12 * 0.005, -2);
+    expect(rev.estateTax).toBeCloseTo(gdp * 0.018 * 0.25, -2);
+    expect(rev.wealthTax).toBeCloseTo(gdp * 1.6 * 0.01, -2);
+
+    // Reconciliation invariant: visible displayRevenueEntries sum identically to revenue.total!
+    const displayedSum = displayRevenueEntries(rev).reduce((sum, [, val]) => sum + val, 0);
+    expect(displayedSum).toBeCloseTo(rev.total, 2);
+  });
+
+  it("sweeps chartered bank levy cleanly with replay protection and records federalBudget receipts", async () => {
+    const bankId = new ObjectId();
+    const corpBulkWrite = vi.fn().mockResolvedValue({ modifiedCount: 1 });
+    const budgetBulkWrite = vi.fn().mockResolvedValue({ modifiedCount: 1 });
+
+    db.collectionMocks.federalBudget = {
+      ...db.collectionMocks.federalBudget,
+      find: vi.fn().mockReturnValue({
+        toArray: vi
+          .fn()
+          .mockResolvedValue([{ _id: "UK", countryId: "UK", taxRates: { bankLevy: 1.0 } }]),
+      }),
+      bulkWrite: budgetBulkWrite,
+    } as typeof db.collectionMocks.federalBudget;
+
+    db.collectionMocks.corporations = {
+      ...db.collectionMocks.corporations,
+      find: vi.fn().mockReturnValue({
+        toArray: vi.fn().mockResolvedValue([
+          {
+            _id: bankId,
+            countryId: "UK",
+            bankCharter: {
+              status: "active",
+              bankCash: 10_000_000_000,
+              totalDeposits: 40_000_000_000,
+              interbankBorrowings: 8_000_000_000,
+            },
+          },
+        ]),
+      }),
+      bulkWrite: corpBulkWrite,
+    } as typeof db.collectionMocks.corporations;
+
+    const result = await sweepCharteredBankLevy(db as unknown as Db, 42);
+    expect(result.banksAssessed).toBe(1);
+    expect(result.countriesAssessed).toBe(1);
+    // 48B * 1% / 48 turns = 10M per turn
+    expect(result.totalCollectedByCountryLocal.UK).toBeCloseTo(10_000_000, 2);
+    expect(corpBulkWrite).toHaveBeenCalledTimes(1);
+    expect(budgetBulkWrite).toHaveBeenCalledTimes(1);
+
+    const corpOp = corpBulkWrite.mock.calls[0][0][0].updateOne;
+    expect(corpOp.filter["bankCharter.lastBankLevyTurn"]).toEqual({ $ne: 42 });
+    expect(corpOp.update.$inc["bankCharter.bankCash"]).toBeCloseTo(-10_000_000, 2);
+    expect(corpOp.update.$set["bankCharter.lastBankLevyTurn"]).toBe(42);
+  });
+
+  it("reconciles projectOmnibusRevenue rows to proposedTotal across US, UK, DE, JP, CN, and DD", () => {
+    const scenarios = [
+      { countryId: "US", currencyCode: "USD", gdp: 27_000_000_000_000, eraYear: 2027, extra: 0 },
+      { countryId: "UK", currencyCode: "GBP", gdp: 2_800_000_000_000, eraYear: 2027, extra: 0 },
+      {
+        countryId: "DE",
+        currencyCode: "EUR",
+        gdp: 4_300_000_000_000,
+        eraYear: 2027,
+        extra: 18_000_000_000, // Soli
+      },
+      { countryId: "JP", currencyCode: "JPY", gdp: 600_000_000_000_000, eraYear: 2027, extra: 0 },
+      {
+        countryId: "CN",
+        currencyCode: "CNY",
+        gdp: 130_000_000_000_000,
+        eraYear: 2027,
+        extra: 600_000_000_000, // LVAT + UMCT
+      },
+      { countryId: "DD", currencyCode: "DDM", gdp: 120_000_000_000, eraYear: 1953, extra: 0 },
+    ];
+
+    for (const s of scenarios) {
+      const shares = { low: 0.15, middle: 0.45, high: 0.4 };
+      const taxBases = {
+        taxableIncome: s.gdp * 0.35,
+        domesticCorporateProfits: s.gdp * 0.06,
+        foreignCorporateProfits: s.gdp * 0.02,
+        wagesAndSalaries: s.gdp * 0.31,
+        importValue: s.gdp * 0.18,
+        taxableSales: s.gdp * 0.55,
+      };
+      const currentRates: Record<OmnibusTaxType, number> = {
+        incomeTaxLow: 12,
+        incomeTaxMiddle: 22,
+        incomeTaxHigh: 35,
+        capitalGainsTaxLow: 10,
+        capitalGainsTaxMiddle: 18,
+        capitalGainsTaxHigh: 25,
+        domesticCorporateTax: 21,
+        foreignCorporateTax: 21,
+        payrollTax: 15,
+        salesTax: 10,
+        tariffs: 5,
+        exciseDuty: 0,
+        carbonTax: 0,
+        resourceWindfallTax: 0,
+        digitalServicesTax: 0,
+        stampDuty: s.countryId === "CN" ? 0.05 : 0,
+        bankLevy: 0,
+        estateTax: 0,
+        wealthTax: 0,
+      };
+      const split = splitPersonalTaxBases(taxBases.taxableIncome, shares);
+      const levers: OmnibusTaxLever[] = OMNIBUS_TAX_TYPES.map((taxType) => ({
+        taxType,
+        label: isUniversalTaxKey(taxType)
+          ? universalTaxDisplayLabel(s.countryId, taxType)
+          : taxType,
+        group: "Personal Income & Capital",
+        currentRate: currentRates[taxType],
+        minRate: 0,
+        maxRate: isUniversalTaxKey(taxType) ? UNIVERSAL_TAX_SPECS[taxType].maxRate : 70,
+        step: isUniversalTaxKey(taxType) ? UNIVERSAL_TAX_SPECS[taxType].step : 1,
+        baseAmount:
+          taxType === "capitalGainsTaxHigh"
+            ? split.capitalGainsHigh
+            : isUniversalTaxKey(taxType)
+              ? universalTaxProxyBase(taxType, s.gdp, s.countryId)
+              : s.gdp * 0.1,
+        currentRevenue: 0,
+        affectsBudgetReceipts: true,
+      }));
+
+      const ctx: OmnibusRevenueContext = {
+        gdp: s.gdp,
+        eraYear: s.eraYear,
+        countryId: s.countryId,
+        currencyCode: s.currencyCode,
+        incomeTaxShares: shares,
+        taxBases,
+        universalRealSlices: {
+          carbonTax: {
+            coveredBaseAnnual: s.gdp * 0.01,
+            taxableBaseAnnual: s.gdp * 0.005, // 50% green energy fleet
+            currentReceiptsAnnual: 0,
+            payerCount: 4,
+            exemptEntityCount: 4,
+          },
+        },
+        currentRates,
+        levers,
+        nonTaxReceipts: {
+          lawRevenue: s.gdp * 0.005,
+          countrySpecificTaxes: s.extra,
+          healthcareIncome: 0,
+          other: s.gdp * 0.02,
+        },
+        currentTotalRevenue: 0,
+      };
+
+      const projected = projectOmnibusRevenue(ctx, [
+        { taxType: "capitalGainsTaxHigh", rate: 35 },
+        { taxType: "carbonTax", rate: 15 },
+        { taxType: "exciseDuty", rate: 10 },
+        { taxType: "estateTax", rate: 30 },
+        { taxType: "wealthTax", rate: 1.5 },
+        { taxType: "bankLevy", rate: 0.5 },
+      ]);
+
+      const leverSum = projected.levers.reduce((acc, l) => acc + l.proposedRevenue, 0);
+      const expectedTaxLike =
+        leverSum + ctx.nonTaxReceipts.lawRevenue + (ctx.nonTaxReceipts.countrySpecificTaxes ?? 0);
+      expect(projected.proposedTaxLike).toBeCloseTo(expectedTaxLike, 2);
+      expect(
+        projected.proposedTaxLike - projected.proposedCapReduction + projected.nonTaxTotal
+      ).toBeCloseTo(projected.proposedTotal, 2);
+      expect(projected.delta).toBeGreaterThan(0);
+
+      // Verify carbon tax preview reflects the 50% green energy fleet reduction
+      const carbonLever = projected.levers.find((l) => l.taxType === "carbonTax")!;
+      // Background (6% - 1% = 5%) + Real taxable (0.5%) = 5.5% of GDP * 15%
+      expect(carbonLever.proposedRevenue).toBeCloseTo(s.gdp * 0.055 * 0.15, -2);
+    }
+  });
+});

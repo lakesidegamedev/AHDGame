@@ -1,4 +1,9 @@
 import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
+import {
+  buildUniversalTaxReceiptBulkOps,
+  convertCountryUniversalReceiptsToLocal,
+  type UniversalTaxAccumulatorByCountry,
+} from "./universalTaxTurn";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { type JournalContext } from "./resume/journal";
 import { settleCorporateTaxPriority } from "./corporateTaxPriority";
@@ -392,6 +397,7 @@ export async function updateCorporateTaxBases(args: {
   foreignIncomeByCountry: Map<string, number>;
   domesticIncomeByOperatingState: Map<string, number>;
   foreignIncomeByOperatingState: Map<string, number>;
+  universalTaxByCountry?: UniversalTaxAccumulatorByCountry;
 }): Promise<void> {
   const {
     db,
@@ -400,6 +406,7 @@ export async function updateCorporateTaxBases(args: {
     foreignIncomeByCountry,
     domesticIncomeByOperatingState,
     foreignIncomeByOperatingState,
+    universalTaxByCountry,
   } = args;
   const fxForCountry = (countryId: string): number => {
     const code = COUNTRY_CURRENCY_MAP[countryId as keyof typeof COUNTRY_CURRENCY_MAP];
@@ -412,6 +419,7 @@ export async function updateCorporateTaxBases(args: {
   // (scaled by its own factor, 6% domestic / 2% foreign of GDP) with 25% actual annualized
   // corp income. A budget is written to if EITHER pool has contributions - the other side
   // falls back to just the GDP-floor.
+  const updatedFederalBudgetIds = new Set<string>();
   const federalTaxBaseOps: AnyBulkWriteOperation<FederalBudget>[] = lookups.federalBudgets
     .filter(
       (b): b is typeof b & { countryId: string } =>
@@ -419,6 +427,7 @@ export async function updateCorporateTaxBases(args: {
         (domesticIncomeByCountry.has(b.countryId) || foreignIncomeByCountry.has(b.countryId))
     )
     .map((b) => {
+      updatedFederalBudgetIds.add(String(b._id));
       const fxRate = fxForCountry(b.countryId);
       const domSharePct = b.taxBaseGdpShareBaseline?.domesticCorporateProfits;
       const forSharePct = b.taxBaseGdpShareBaseline?.foreignCorporateProfits;
@@ -430,6 +439,7 @@ export async function updateCorporateTaxBases(args: {
       const forActual = (foreignIncomeByCountry.get(b.countryId) ?? 0) * fxRate;
       const domBlended = domGdp * 0.75 + domActual * 0.25;
       const forBlended = forGdp * 0.75 + forActual * 0.25;
+      const countryUniversal = universalTaxByCountry?.get(b.countryId);
       return {
         updateOne: {
           filter: { _id: b._id },
@@ -437,13 +447,28 @@ export async function updateCorporateTaxBases(args: {
             $set: {
               "taxBases.domesticCorporateProfits": domBlended,
               "taxBases.foreignCorporateProfits": forBlended,
+              ...(countryUniversal
+                ? {
+                    universalTaxReceiptsLocal: convertCountryUniversalReceiptsToLocal(
+                      b.countryId,
+                      countryUniversal,
+                      lookups.exchangeRatesByCurrency
+                    ),
+                  }
+                : {}),
             },
           },
         },
       };
     });
-  if (federalTaxBaseOps.length > 0) {
-    await federalBudgetCollection(db).bulkWrite(federalTaxBaseOps);
+  const extraUniversalOps = buildUniversalTaxReceiptBulkOps({
+    federalBudgets: lookups.federalBudgets,
+    accumulator: universalTaxByCountry,
+    exchangeRatesByCurrency: lookups.exchangeRatesByCurrency,
+    alreadyUpdatedBudgetIds: updatedFederalBudgetIds,
+  });
+  if (federalTaxBaseOps.length > 0 || extraUniversalOps.length > 0) {
+    await federalBudgetCollection(db).bulkWrite([...federalTaxBaseOps, ...extraUniversalOps]);
   }
 
   // State tax bases: a state gets written to if it has any domestic OR foreign

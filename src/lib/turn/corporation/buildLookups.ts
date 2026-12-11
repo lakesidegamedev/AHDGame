@@ -1,4 +1,5 @@
 import { sectorIdHex } from "./sectorTurnSharedCache";
+import { buildUniversalTaxRatesByCountry } from "./universalTaxTurn";
 import { findMergedRegionMetricsMany } from "@/lib/macroMetrics/merge";
 import type { CorporationProductReads } from "./buildLookupsLoad";
 import type { Db } from "mongodb";
@@ -1345,6 +1346,7 @@ export async function buildCorporationLookups(
     federalBudgets,
     domesticCorpTaxRateByCountry,
     foreignCorpTaxRateByCountry,
+    universalTaxRatesByCountry: buildUniversalTaxRatesByCountry(federalBudgets),
     domesticStateCorpTaxRateByState,
     foreignStateCorpTaxRateByState,
     ...((overheadCfg?.producerConsumerEconomyStage ?? 0) >= 1 ||

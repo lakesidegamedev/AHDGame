@@ -175,12 +175,19 @@ describe.skipIf(!enabled)("legislative supply at the national and regional execu
         sponsorId: null,
         sponsorName: "Assembly",
         category: "appropriations",
-        supplyPlan: {
-          periodStart,
-          kind: "annual",
-          lines: [{ programId: program, percent: 60 }],
-          ...(!regional && isolated && { packageId: "labor-hhs-education" }),
-        },
+        supplyPlan: regional
+          ? {
+              periodStart,
+              kind: "annual",
+              lines: [{ programId: program, percent: 60 }],
+            }
+          : {
+              periodStart,
+              kind: "omnibus",
+              durationYears: 4,
+              escalation: { mode: "none" },
+              lines: [{ programId: program, percent: 60 }],
+            },
         votes: {},
         votesFor: 1,
         votesAgainst: 0,
@@ -225,11 +232,9 @@ describe.skipIf(!enabled)("legislative supply at the national and regional execu
       ).toContainEqual({ programId: program, percent: 60 });
       const scope = { countryId: "US" as const, ...(regional ? { stateId } : {}) };
       const docket = await loadSupplyDocket(db, scope, turn);
-      expect(docket.status).toBe(!regional && isolated ? "partial" : "funded");
-      if (!regional && isolated) {
-        expect(docket.packages?.filter((p) => p.status === "funded").map((p) => p.id)).toEqual([
-          "labor-hhs-education",
-        ]);
+      expect(docket.status).toBe("funded");
+      if (!regional) {
+        expect(docket.omnibus?.enabled).toBe(true);
       }
       expect(docket.programs.find((p) => p.programId === benefit)).toMatchObject({
         protected: true,

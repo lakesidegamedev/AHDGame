@@ -34,9 +34,22 @@ export async function applyEnactedBillEffects(
         bill.supplyPlan
       );
       const supplyOutcome = result === "ineligible" ? "ineligible" : "enacted";
-      if (national)
+      if (national) {
         await billsCollection(db).updateOne({ _id: bill._id }, { $set: { supplyOutcome } });
-      else await stateBillsCollection(db).updateOne({ _id: bill._id }, { $set: { supplyOutcome } });
+        if (result === "enacted" && bill.supplyPlan.kind === "omnibus") {
+          const { enactOmnibusReconciliationPackage } =
+            await import("@/lib/appropriations/enactOmnibusPackage");
+          await enactOmnibusReconciliationPackage(
+            db,
+            countryId,
+            bill,
+            bill.supplyPlan,
+            currentTurn
+          );
+        }
+      } else {
+        await stateBillsCollection(db).updateOne({ _id: bill._id }, { $set: { supplyOutcome } });
+      }
     }
     const legislationTypes = await applyLegislationEffect(db, bill, currentTurn);
     if (legislationTypes) await onBillEnacted(db, bill, currentTurn, legislationTypes);

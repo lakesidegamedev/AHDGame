@@ -7,6 +7,7 @@ import { getExecutiveTermLimit } from "@/lib/elections/executiveTermLimits";
 import { getDb } from "@/lib/mongodb";
 import WhiteHouseClient from "@/app/whitehouse/WhiteHouseClient";
 import { LeaderLegacyPanel } from "@/components/government/LeaderLegacyPanel";
+import { SupplyDocketLink } from "@/components/budget/SupplyDocketLink";
 import { ParliamentaryExecutiveHub } from "./ParliamentaryExecutiveHub";
 import { OnePartyExecutiveHub } from "./OnePartyExecutiveHub";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
@@ -64,6 +65,7 @@ export default async function ExecutivePage({ params }: PageProps) {
   ) {
     return (
       <>
+        <SupplyDocketLink countryId={countryId} />
         <ParliamentaryExecutiveHub countryId={countryId} />
         <LeaderLegacyPanel countryCode={countryId} />
       </>
@@ -73,6 +75,7 @@ export default async function ExecutivePage({ params }: PageProps) {
   if (runtime.governmentType === "onePartyState") {
     return (
       <>
+        <SupplyDocketLink countryId={countryId} />
         <OnePartyExecutiveHub countryId={countryId} />
         <LeaderLegacyPanel countryCode={countryId} />
       </>
@@ -82,6 +85,7 @@ export default async function ExecutivePage({ params }: PageProps) {
   // presidential — the only remaining government type.
   return (
     <>
+      <SupplyDocketLink countryId={countryId} />
       <WhiteHouseClient
         countryId={countryId}
         // The shell no longer imports the registry: the page already holds the

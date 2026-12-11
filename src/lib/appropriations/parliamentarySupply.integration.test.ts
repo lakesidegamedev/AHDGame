@@ -16,11 +16,11 @@ vi.mock("@/lib/legislationEffects", () => ({ applyLegislationEffect: vi.fn() }))
 afterEach(() => vi.unstubAllEnvs());
 
 it.each([
-  { countryId: "UK", chamber: "commons", config: UK_NATIONAL_CONFIG },
-  { countryId: "DE", chamber: "bundestag", config: DE_NATIONAL_CONFIG },
+  { countryId: "UK", chamber: "commons", durationYears: 5, config: UK_NATIONAL_CONFIG },
+  { countryId: "DE", chamber: "bundestag", durationYears: 4, config: DE_NATIONAL_CONFIG },
 ] as const)(
-  "applies one $countryId appropriation after its chamber passes it",
-  async ({ countryId, chamber, config }) => {
+  "applies one $countryId multi-year omnibus appropriation after its chamber passes it",
+  async ({ countryId, chamber, durationYears, config }) => {
     vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "1");
     const { db, memory } = createTransactionalMemoryDb();
     const turn = 100;
@@ -61,13 +61,19 @@ it.each([
       currentChamber: chamber,
       status: "active",
       category: "appropriations",
-      title: "Annual appropriations",
+      title: `${durationYears}-Year Budget Bill`,
       votingEndsOnTurn: turn,
       votesFor: 0,
       votesAgainst: 0,
       votesAbstain: 0,
       coSponsors: [],
-      supplyPlan: { kind: "annual", periodStart, lines: [{ programId, percent: 125 }] },
+      supplyPlan: {
+        kind: "omnibus",
+        durationYears,
+        escalation: { mode: "none" },
+        periodStart,
+        lines: [{ programId, percent: 125 }],
+      },
     };
     const rejectedId = new ObjectId();
     memory.seed("bills", [{ ...bill, _id: rejectedId, votes: { [`npp_${member}`]: "against" } }]);
@@ -87,7 +93,8 @@ it.each([
     });
     const docket = await loadSupplyDocket(db, { countryId }, turn);
     expect(docket.status).toBe("funded");
-    expect(docket.packages).toBeUndefined();
+    expect(docket.omnibus?.enabled).toBe(true);
+    expect(docket.omnibus?.durationYears).toBe(durationYears);
     expect(docket.programs.find((program) => program.programId === programId)?.percent).toBe(125);
     expect(await memory.collection("federalBudget").findOne({ _id: "federal" })).not.toHaveProperty(
       "legislativeSupply"
@@ -100,7 +107,7 @@ it.each([
   }
 );
 
-it("waits for the Sangiin before funding Japan after the Shugiin passes the bill", async () => {
+it("waits for the Sangiin before funding Japan after the Shugiin passes a 4-year omnibus bill", async () => {
   vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "1");
   const { db, memory } = createTransactionalMemoryDb();
   const countryId = "JP";
@@ -137,14 +144,20 @@ it("waits for the Sangiin before funding Japan after the Shugiin passes the bill
       currentChamber: "shugiin",
       status: "active",
       category: "appropriations",
-      title: "Annual appropriations",
+      title: "Four-Year General Account Budget Bill",
       coSponsors: [],
       votingEndsOnTurn: firstVote,
       votesFor: 0,
       votesAgainst: 0,
       votesAbstain: 0,
       votes: { [`npp_${lowerMember}`]: "for" },
-      supplyPlan: { kind: "annual", periodStart, lines: [] },
+      supplyPlan: {
+        kind: "omnibus",
+        durationYears: 4,
+        escalation: { mode: "none" },
+        periodStart,
+        lines: [],
+      },
     },
   ]);
   const resolveVote = (turn: number) =>
@@ -169,5 +182,6 @@ it("waits for the Sangiin before funding Japan after the Shugiin passes the bill
   });
   const docket = await loadSupplyDocket(db, { countryId }, secondVote);
   expect(docket.status).toBe("funded");
-  expect(docket.packages).toBeUndefined();
+  expect(docket.omnibus?.enabled).toBe(true);
+  expect(docket.omnibus?.durationYears).toBe(4);
 });

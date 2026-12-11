@@ -1,5 +1,9 @@
 import { appropriationsStartTurn } from "@/lib/appropriations/config";
 import { renewUnopposedSupply } from "@/lib/appropriations/automatic";
+import {
+  cycleAnchorContextFromGameState,
+  getCycleAnchors,
+} from "@/lib/elections/cycleAnchorContext";
 import { TurnMustStopError } from "@/lib/turn/turnMustStop";
 import { isFiscalYearEnd } from "@/lib/budget/fiscalYear";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
@@ -104,7 +108,8 @@ export function getResourceAndFinanceStartPhases(
               return await renewUnopposedSupply(
                 context.db,
                 context.newTurn,
-                context.gameState.preset
+                context.gameState.preset,
+                getCycleAnchors(cycleAnchorContextFromGameState(context.gameState))
               );
             } catch (error) {
               throw new TurnMustStopError("legislativeSupply", error);

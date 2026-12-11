@@ -458,6 +458,7 @@ export function settleCorporationAccounts(
     capacityBindingEvents: context.pendingCapacityBindingEvents,
     settledMarketingSpendAnchorByBuyerId: new Map(context.marketingSpendAnchorByBuyerId),
     advertisingDeliveredAnchorBySellerId: new Map(context.advertisingSellerDeliveredValues),
+    universalTaxByCountry: context.universalTaxByCountry,
   };
 }
 

@@ -1,6 +1,15 @@
+import { appropriationsStartTurn } from "@/lib/appropriations/config";
 import type { SupplyPlan } from "@/lib/appropriations/rules";
-import { usAppropriationBillTitle } from "@/lib/appropriations/rules/usAppropriations";
+import { resolveNationalOmnibusAuthority } from "@/lib/appropriations/delegation";
+import {
+  nationalOmnibusBillTitle,
+  resolveNationalBudgetProfile,
+  usesNationalOmnibus,
+} from "@/lib/appropriations/rules/countryBudgetProfile";
 import { validateSupplyBillFiling } from "./validateSupplyBillFiling";
+import { getNationalBudgetId } from "@/lib/bonds/sovereign";
+import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { notifyChambersVoteOpen } from "@/lib/turn/billLifecycle/lifecycleHelpers";
 import { insertOpenBill } from "@/lib/legislature/commands/insertOpenBill";
 import { afterCommit } from "@/lib/db/sessionDb";
 import { withAtomicStatusResult } from "@/lib/api/withAtomicStatusResult";
@@ -153,23 +162,37 @@ async function proposeNationalBillInTransaction(
     confirmElectionRisk,
   } = input;
 
-  const federalPlan =
-    isUsCongress && category === "appropriations" && input.supplyPlan?.packageId
-      ? input.supplyPlan
-      : undefined;
-  const partyAccess = input.proposeViaPartyNpp
-    ? await resolveNationalPartyNppAccess(
-        db,
-        countryId,
-        character,
-        memberOriginKeys.map((chamber) => ({
-          chamber,
-          officeType: getOfficeTypeForChamber(countryId, chamber, preset, config),
-        })),
-        undefined,
-        federalPlan
-      )
-    : null;
+  const isSupply = category === "appropriations";
+  if (isSupply) {
+    const startTurn = appropriationsStartTurn();
+    if (startTurn === null || (gameState?.currentTurn ?? 0) < startTurn) {
+      return { status: 409, body: { error: "The appropriations process has not opened." } };
+    }
+  }
+  const budgetProfile = isSupply ? resolveNationalBudgetProfile(countryId, config) : null;
+  const isNationalOmnibusSupply = isSupply && usesNationalOmnibus({ countryId });
+  if (isNationalOmnibusSupply && input.proposeViaPartyNpp && budgetProfile) {
+    return {
+      status: 403,
+      body: {
+        error: `Only the ${budgetProfile.executiveTitle} or the ${budgetProfile.executiveTitle}'s designated drafter can introduce the ${budgetProfile.cosmetic.measureLabel}.`,
+      },
+    };
+  }
+  const partyAccess =
+    input.proposeViaPartyNpp && !isNationalOmnibusSupply
+      ? await resolveNationalPartyNppAccess(
+          db,
+          countryId,
+          character,
+          memberOriginKeys.map((chamber) => ({
+            chamber,
+            officeType: getOfficeTypeForChamber(countryId, chamber, preset, config),
+          })),
+          undefined,
+          undefined
+        )
+      : null;
   if (partyAccess && !partyAccess.authorized)
     return {
       status: 403,
@@ -217,8 +240,40 @@ async function proposeNationalBillInTransaction(
     };
   }
 
-  const isSupply = category === "appropriations";
-  const isAdmin = !isSupply && authUser.isAdmin === true && !input.proposeViaPartyNpp;
+  const isAdmin =
+    (!isSupply || isNationalOmnibusSupply) &&
+    authUser.isAdmin === true &&
+    !input.proposeViaPartyNpp;
+  let omnibusAuthority: Awaited<ReturnType<typeof resolveNationalOmnibusAuthority>> | null = null;
+  if (isNationalOmnibusSupply && budgetProfile) {
+    if (chamber !== budgetProfile.originChamberKey) {
+      return {
+        status: 400,
+        body: {
+          error: `${budgetProfile.cosmetic.workbenchTitle} bills must start in the ${budgetProfile.originChamberName}.`,
+        },
+      };
+    }
+    const federalBudget = await federalBudgetCollection(db).findOne(
+      { _id: getNationalBudgetId(countryId) },
+      { projection: { legislativeSupply: 1 } }
+    );
+    omnibusAuthority = await resolveNationalOmnibusAuthority(
+      db,
+      countryId,
+      character,
+      federalBudget?.legislativeSupply,
+      preset
+    );
+    if (!omnibusAuthority.canDraft && !isAdmin) {
+      return {
+        status: 403,
+        body: {
+          error: `Only the ${budgetProfile.executiveTitle} or the ${budgetProfile.executiveTitle}'s designated drafter can write and introduce the ${budgetProfile.cosmetic.measureLabel}.`,
+        },
+      };
+    }
+  }
   const officialFilter: Record<string, unknown> = {
     characterId: character._id,
     officeType: { $in: allowedOriginOfficeTypes },
@@ -226,10 +281,12 @@ async function proposeNationalBillInTransaction(
       ? { $or: [{ countryId: usCountryId }, { countryId: { $exists: false } }] }
       : { countryId }),
   };
-  const official = partySponsor
-    ? null
-    : await electedOfficialsCollection(db).findOne(officialFilter);
-  const usingAdminOverride = isAdmin && !official;
+  const official =
+    partySponsor || isNationalOmnibusSupply
+      ? null
+      : await electedOfficialsCollection(db).findOne(officialFilter);
+  const usingAdminOverride =
+    isAdmin && !official && !(isNationalOmnibusSupply && omnibusAuthority?.canDraft);
   const usingSovereignOverride =
     !isSupply && !input.proposeViaPartyNpp && mayRuleByDecree(character, countryId);
   if (isUsCongress && chamber === "joint" && !usingSovereignOverride) {
@@ -244,9 +301,10 @@ async function proposeNationalBillInTransaction(
   // key (e.g. "npcDelegate" maps to "npc"), so round-trip it through
   // getChamberKeyForOfficeType.
   let sponsorChamberKey: string = lowerKey;
-  if (usingAdminOverride || usingSovereignOverride) sponsorChamberKey = chamber;
+  if (usingAdminOverride || usingSovereignOverride || isNationalOmnibusSupply)
+    sponsorChamberKey = chamber;
   if (partySponsor) sponsorChamberKey = partySponsor.chamber;
-  if (!partySponsor && !isAdmin && !usingSovereignOverride) {
+  if (!partySponsor && !isAdmin && !usingSovereignOverride && !isNationalOmnibusSupply) {
     if (!official) {
       const chamberLabels =
         allowedOriginKeys.length > 1 && upperKey
@@ -307,7 +365,23 @@ async function proposeNationalBillInTransaction(
     }
   }
 
-  if (!isAdmin && !partySponsor) {
+  if (isNationalOmnibusSupply) {
+    const existingOmnibus = await billsCollection(db).findOne(
+      {
+        ...buildActiveNationalBillFilter(countryId, NATIONAL_TERMINAL_STATUSES),
+        category: "appropriations",
+      },
+      { projection: { _id: 1 } }
+    );
+    if (existingOmnibus) {
+      return {
+        status: 409,
+        body: {
+          error: `An active ${budgetProfile?.cosmetic.scopeAdjective ?? "national"} appropriations bill is already before ${budgetProfile?.legislatureName ?? "the legislature"}. Wait for it to pass, fail, or be withdrawn before introducing another.`,
+        },
+      };
+    }
+  } else if (!isAdmin && !partySponsor) {
     // Player suggestion #77 — bicameral relief: once a sponsor's bill has
     // cleared its FIRST chamber (passed_origin, or active_other = now being
     // voted on in the second chamber), the first chamber is free, so let them
@@ -318,29 +392,16 @@ async function proposeNationalBillInTransaction(
       : (NATIONAL_TERMINAL_STATUSES as BillStatus[]);
     const existingActiveBill = await billsCollection(db).findOne({
       sponsorId: character._id,
-      ...buildActiveNationalBillFilter(
-        countryId,
-        federalPlan ? NATIONAL_TERMINAL_STATUSES : proposalBlockingStatuses
-      ),
-      ...(federalPlan
-        ? {
-            "supplyPlan.packageId": federalPlan.packageId,
-            "supplyPlan.periodStart": federalPlan.periodStart,
-            "supplyPlan.kind": federalPlan.kind,
-          }
-        : isUsCongress
-          ? { "supplyPlan.packageId": null }
-          : {}),
+      ...buildActiveNationalBillFilter(countryId, proposalBlockingStatuses),
+      ...(usesNationalOmnibus({ countryId }) ? { category: { $ne: "appropriations" } } : {}),
     });
     if (existingActiveBill) {
       return {
         status: 403,
         body: {
-          error: federalPlan
-            ? "You already have this funding measure in progress for that fiscal period."
-            : config.legislature.bicameral
-              ? "You already have a bill in progress in its first chamber. Wait for it to advance to the second chamber, pass, fail, or be signed before proposing another."
-              : "You already have a bill in progress. Wait for it to pass, fail, or be signed before proposing another.",
+          error: config.legislature.bicameral
+            ? "You already have a bill in progress in its first chamber. Wait for it to advance to the second chamber, pass, fail, or be signed before proposing another."
+            : "You already have a bill in progress. Wait for it to pass, fail, or be signed before proposing another.",
         },
       };
     }
@@ -754,12 +815,21 @@ async function proposeNationalBillInTransaction(
   ];
   const stateId = getNationalDocId(countryId) ?? `${countryId.toLowerCase()}_national`;
 
+  const bypassUsFloorGate = isNationalOmnibusSupply;
+  const usesUsFloorGate = isUsCongress && !usingSovereignOverride && !bypassUsFloorGate;
+  const omnibusTitle =
+    isNationalOmnibusSupply && budgetProfile && supply.filing
+      ? nationalOmnibusBillTitle(
+          budgetProfile,
+          supply.filing.supplyPlan.kind,
+          supply.filing.supplyPlan.periodStart,
+          supply.filing.supplyStatement.fiscalYear
+        )
+      : title.trim();
   const bill: Omit<Bill, "_id"> = {
     countryId,
     stateId,
-    title: federalPlan?.packageId
-      ? usAppropriationBillTitle(federalPlan.packageId, federalPlan.kind, federalPlan.periodStart)
-      : title.trim(),
+    title: omnibusTitle,
     summary: summary.trim(),
     ...(fullText?.trim() ? { fullText: fullText.trim() } : {}),
     originChamber: chamberKey,
@@ -769,8 +839,8 @@ async function proposeNationalBillInTransaction(
     ...(partySponsor ? { nppSponsored: true, proposalPayerId: character._id } : {}),
     sponsorParty: character.party ?? undefined,
     ...(usingAdminOverride ? { adminProposed: true } : {}),
-    status: isUsCongress && !usingSovereignOverride ? "proposed" : "active",
-    ...(isUsCongress && !usingSovereignOverride ? { floorLeadershipGate: true } : {}),
+    status: usesUsFloorGate ? "proposed" : "active",
+    ...(usesUsFloorGate ? { floorLeadershipGate: true } : {}),
     votesFor: 0,
     votesAgainst: 0,
     votesAbstain: 0,
@@ -785,15 +855,20 @@ async function proposeNationalBillInTransaction(
     ...(npiCost > 0 ? { proposalNpiCost: npiCost } : {}),
     ...(!isAdmin ? { proposalActionCost: actionCost } : {}),
     proposedAt: now,
-    ...(!(isUsCongress && !usingSovereignOverride)
-      ? { votingStartedAt: now, votingEndsAt, votingEndsOnTurn }
-      : {}),
+    ...(!usesUsFloorGate ? { votingStartedAt: now, votingEndsAt, votingEndsOnTurn } : {}),
     createdAt: now,
     updatedAt: now,
   };
 
   try {
     const result = await insertOpenBill(db, bill, { immediatelyEnacted: usingSovereignOverride });
+    if (isNationalOmnibusSupply && budgetProfile) {
+      await notifyChambersVoteOpen(
+        db,
+        { ...bill, _id: result.insertedId } as Bill,
+        budgetProfile.originChamberKey
+      );
+    }
     if (!partySponsor && !usingAdminOverride)
       await afterCommit(db, () => awardBillSponsored(authUser.userId, character._id));
     if (usingSovereignOverride) {
@@ -804,8 +879,13 @@ async function proposeNationalBillInTransaction(
       body: {
         success: true,
         billId: result.insertedId.toString(),
-        ...(isUsCongress && !usingSovereignOverride
-          ? { message: "Bill proposed; awaiting a floor vote." }
+        ...(usesUsFloorGate ? { message: "Bill proposed; awaiting a floor vote." } : {}),
+        ...(isNationalOmnibusSupply && budgetProfile
+          ? {
+              message: omnibusAuthority?.isDelegate
+                ? `${budgetProfile.cosmetic.workbenchTitle} introduced by ${budgetProfile.executiveTitle} delegation; ${budgetProfile.originChamberShortName} voting is now open.`
+                : `${budgetProfile.cosmetic.workbenchTitle} introduced; ${budgetProfile.originChamberShortName} voting is now open.`,
+            }
           : {}),
         ...(usingSovereignOverride
           ? { enacted: true, message: "Law enacted by head-of-state authority." }
