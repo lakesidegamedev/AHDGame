@@ -10,15 +10,34 @@ describe("forex fee cash preview", () => {
   it("links bond positions to their bond page while leaving other references alone", () => {
     render(
       <NextIntlClientProvider locale="en" messages={messages}>
-        <PropBookPanel corporationId="10" currency="USD" positions={[
-          { asset: "bond", ref: "64b0000000000000000000bb", units: 1, markValue: 10, costBasis: 10 },
-          { asset: "equity", ref: "OLD", units: 1, markValue: 10, costBasis: 10 },
-        ]} markValue={20} sovereignTreasuryMarkValue={0} cashReserves={1000} totalLoans={0}
-          borrowings={{}} propLeverage={null} canMutate={false} onChanged={vi.fn()} showToast={vi.fn()} />
+        <PropBookPanel
+          corporationId="10"
+          currency="USD"
+          positions={[
+            {
+              asset: "bond",
+              ref: "64b0000000000000000000bb",
+              units: 1,
+              markValue: 10,
+              costBasis: 10,
+            },
+            { asset: "equity", ref: "OLD", units: 1, markValue: 10, costBasis: 10 },
+          ]}
+          markValue={20}
+          sovereignTreasuryMarkValue={0}
+          cashReserves={1000}
+          totalLoans={0}
+          borrowings={{}}
+          propLeverage={null}
+          canMutate={false}
+          onChanged={vi.fn()}
+          showToast={vi.fn()}
+        />
       </NextIntlClientProvider>
     );
-    expect(screen.getByRole("link", { name: "64b0000000000000000000bb" }).getAttribute("href"))
-      .toBe("/bond/64b0000000000000000000bb");
+    expect(
+      screen.getByRole("link", { name: "64b0000000000000000000bb" }).getAttribute("href")
+    ).toBe("/bond/64b0000000000000000000bb");
     expect(screen.getByText("OLD").closest("a")).toBeNull();
   });
   it("offers the player opening universe while keeping an existing equity exit", () => {
