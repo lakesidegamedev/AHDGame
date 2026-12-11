@@ -63,7 +63,7 @@ export function groupMailIntoThreads(
         from: m.mine ? "you" : "them",
         time: m.createdAt,
         body: m.body,
-        ...(m.mine ? {} : { id: m._id }),
+        id: m._id,
       })),
       latestAt: sorted[sorted.length - 1].createdAt,
     });

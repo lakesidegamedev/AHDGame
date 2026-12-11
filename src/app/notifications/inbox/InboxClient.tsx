@@ -370,9 +370,16 @@ export function InboxClient() {
       dispatch({ type: "ARCHIVE", id: item.id });
       try {
         if (item.kind === "mail") {
-          await Promise.all(
-            receivedMailIds(item).map((id) => fetch(`/api/mail/${id}`, { method: "DELETE" }))
+          const responses = await Promise.all(
+            (item.messages ?? [])
+              .filter((message) => message.id)
+              .map((message) =>
+                fetch(`/api/mail/${message.from === "you" ? "sent/" : ""}${message.id}`, {
+                  method: "DELETE",
+                })
+              )
           );
+          if (responses.some((response) => !response.ok)) throw new Error("Archive request failed");
           refreshNav?.();
         } else {
           const response = await fetch("/api/notifications", {
