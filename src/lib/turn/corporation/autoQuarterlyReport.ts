@@ -35,12 +35,30 @@ export interface AutoQuarterlyReportDraft {
   netIncome: number;
   totalCosts: number;
   liquidCapital: number;
+  sectorNpv: number;
   totalAssets: number;
   totalLiabilities: number;
   equity: number;
   dividendRate: number;
   dividendsPaid: number;
   headcount: number;
+  operatingCashFlow: number;
+  investingCashFlow: number;
+  financingCashFlow: number;
+  netCashChange: number;
+  basicEps: number;
+  dilutedEps: number;
+  openingEquity: number;
+  closingEquity: number;
+  contingentLiabilities: number;
+  auditorStatus: string;
+  accountingPoliciesNote: string;
+  resultsOfOperations: string;
+  liquidityAndCapitalResources: string;
+  materialChangesInFinancialCondition: string;
+  highlights: string[];
+  risks: string[];
+  outlook: string;
 }
 
 /**
@@ -101,9 +119,23 @@ export interface AutoQuarterlyReportInput {
   liquidCapitalLocal: number;
   /** Snapshot sector NPV in anchor. 0 in the API path, which has no turn snapshot. */
   sectorNpvAnchor?: number;
+  /** Previous report's sector NPV in home currency, for investing cash flow. */
+  previousSectorNpvAnchor?: number;
   /** Bond + loan debt in anchor. 0 in the API path, which has no turn snapshot. */
   liabilitiesAnchor?: number;
+  /** Contingent liabilities (tax/producer arrears) in anchor. */
+  contingentLiabilitiesAnchor?: number;
   dividendRate?: number;
+  /** Optional: previous report's liquid capital, for cash-flow change. */
+  previousLiquidCapital?: number;
+  /** Optional: previous report's total liabilities, for financing cash flow. */
+  previousTotalLiabilities?: number;
+  /** Optional: previous report's equity, for equity-change statement. */
+  previousEquity?: number;
+  /** Optional: total shares, for EPS. */
+  totalShares?: number;
+  /** Optional: dividends paid this period, for financing cash flow. */
+  dividendsPaid?: number;
 }
 
 export function buildAutoQuarterlyReport(
@@ -117,15 +149,40 @@ export function buildAutoQuarterlyReport(
   const netIncomeAnchorPerTurn = (Number(input.lastEarningsAnnualAnchor) || 0) / TURNS_PER_YEAR;
   const revenue = anchorToCorpCapital(revenueAnchorPerTurn, homeCurrencyCode, homeFxRate);
   const netIncome = anchorToCorpCapital(netIncomeAnchorPerTurn, homeCurrencyCode, homeFxRate);
+  const sectorNpvHome = anchorToCorpCapital(
+    input.sectorNpvAnchor ?? 0,
+    homeCurrencyCode,
+    homeFxRate
+  );
   const totalLiabilities = anchorToCorpCapital(
     input.liabilitiesAnchor ?? 0,
     homeCurrencyCode,
     homeFxRate
   );
-  const totalAssets =
-    input.liquidCapitalLocal +
-    anchorToCorpCapital(input.sectorNpvAnchor ?? 0, homeCurrencyCode, homeFxRate);
+  const totalAssets = input.liquidCapitalLocal + sectorNpvHome;
   const headcount = input.sectors.reduce((sum, sec) => sum + (Number(sec.workers) || 0), 0);
+  const equity = totalAssets - totalLiabilities;
+  const totalShares = Number(input.totalShares ?? 0);
+  const basicEps = totalShares > 0 ? netIncome / totalShares : 0;
+  const previousLiquid = Number(input.previousLiquidCapital ?? input.liquidCapitalLocal);
+  const netCashChange = input.liquidCapitalLocal - previousLiquid;
+  const previousSectorNpvHome = Number(input.previousSectorNpvAnchor ?? sectorNpvHome);
+  // Investing: increase in operating assets is cash out.
+  const investingCashFlow = -(sectorNpvHome - previousSectorNpvHome);
+  // Financing: increase in debt is cash in; dividends paid are cash out.
+  const previousTotalLiabilities = Number(input.previousTotalLiabilities ?? totalLiabilities);
+  const debtDelta = totalLiabilities - previousTotalLiabilities;
+  const dividendsPaid = Number(input.dividendsPaid ?? 0);
+  const financingCashFlow = debtDelta - dividendsPaid;
+  const contingentLiabilities = anchorToCorpCapital(
+    input.contingentLiabilitiesAnchor ?? 0,
+    homeCurrencyCode,
+    homeFxRate
+  );
+  // Operating absorbs the remainder (net income plus working capital and
+  // non-cash items such as depreciation, which are not tracked separately).
+  const operatingCashFlow = netCashChange - investingCashFlow - financingCashFlow;
+  const openingEquity = Number(input.previousEquity ?? equity);
   return {
     period: `T${input.currentTurn}`,
     publishedTurn: input.currentTurn,
@@ -135,12 +192,31 @@ export function buildAutoQuarterlyReport(
     // is real operating cost rather than a currency artefact.
     totalCosts: Math.max(0, revenue - netIncome),
     liquidCapital: input.liquidCapitalLocal,
+    sectorNpv: sectorNpvHome,
     totalAssets,
     totalLiabilities,
-    equity: totalAssets - totalLiabilities,
+    equity,
     dividendRate: input.dividendRate ?? 0,
-    dividendsPaid: 0,
+    dividendsPaid,
     headcount,
+    operatingCashFlow,
+    investingCashFlow,
+    financingCashFlow,
+    netCashChange,
+    basicEps,
+    dilutedEps: basicEps,
+    openingEquity,
+    closingEquity: equity,
+    contingentLiabilities,
+    auditorStatus: "unaudited",
+    accountingPoliciesNote: "All figures are in home currency per turn.",
+    resultsOfOperations: `Revenue ${revenue.toFixed(2)}, net income ${netIncome.toFixed(2)}.`,
+    liquidityAndCapitalResources: `Liquid capital ${input.liquidCapitalLocal.toFixed(2)}.`,
+    materialChangesInFinancialCondition:
+      netCashChange !== 0 ? `Net cash change ${netCashChange.toFixed(2)}.` : "",
+    highlights: revenue > 0 ? [`Revenue of ${revenue.toFixed(2)}`] : [],
+    risks: netIncome < 0 ? ["Net income is negative."] : [],
+    outlook: "",
   };
 }
 

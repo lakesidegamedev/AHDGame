@@ -340,6 +340,7 @@ export interface QuarterlyReport {
   totalCosts: number;
   netIncome: number;
   liquidCapital: number;
+  sectorNpv?: number;
   totalAssets: number;
   totalLiabilities: number;
   equity: number;
@@ -348,6 +349,21 @@ export interface QuarterlyReport {
   dividendRate: number;
   dividendsPaid: number;
   headcount: number;
+  // IRL-style statement extensions.
+  operatingCashFlow?: number;
+  investingCashFlow?: number;
+  financingCashFlow?: number;
+  netCashChange?: number;
+  basicEps?: number;
+  dilutedEps?: number;
+  openingEquity?: number;
+  closingEquity?: number;
+  contingentLiabilities?: number;
+  auditorStatus?: string;
+  accountingPoliciesNote?: string;
+  resultsOfOperations?: string;
+  liquidityAndCapitalResources?: string;
+  materialChangesInFinancialCondition?: string;
   highlights: string[];
   risks: string[];
   outlook: string;
