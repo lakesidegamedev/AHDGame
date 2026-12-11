@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 import {
   COMMODITY_LABELS,
@@ -69,6 +70,7 @@ export default function ResourceCapacityPanel({
   prospectingEnabled = false,
   corpCanProspect = false,
 }: ResourceCapacityPanelProps) {
+  const tProspecting = useTranslations("corporations.prospecting");
   const [period, setPeriod] = useState<MoneyPeriod>("turn");
   const [showOtherStates, setShowOtherStates] = useState(false);
   const [prospectResource, setProspectResource] = useState<ExtractableResource | null>(null);
@@ -91,14 +93,25 @@ export default function ResourceCapacityPanel({
   const suffix = MONEY_PERIOD_SUFFIX[period];
 
   const {
-    surveys,
+    surveys = [],
+    mySurveys = [],
+    currentTurn: surveyCurrentTurn = null,
     loading: surveysLoading,
     refresh,
   } = useProspectingSurveys({
     stateId,
-    corporationId: corpId,
-    enabled: canProspect,
+    countryId,
+    includeMine: true,
+    enabled: prospectingEnabled,
   });
+
+  const effectiveTurn = surveyCurrentTurn ?? currentTurn;
+  const activeResourcesInState = new Set(
+    surveys.filter((s) => s.status === "active").map((s) => s.resource)
+  );
+  const stateSurveyIds = new Set(surveys.map((s) => s._id));
+  const mySurveyIds = new Set(mySurveys.map((s) => s._id));
+  const myOtherStateSurveys = mySurveys.filter((s) => !stateSurveyIds.has(s._id));
 
   return (
     <section className="rounded-xl border border-card-border bg-card p-6 shadow-card">
@@ -192,6 +205,11 @@ export default function ResourceCapacityPanel({
                     {usedPct != null && (
                       <span className="text-body-sm tabular-nums text-muted">
                         {formatPercent(usedPct, 0)} used
+                      </span>
+                    )}
+                    {activeResourcesInState.has(resource) && (
+                      <span className="rounded-md border border-primary/30 bg-card-muted/60 px-2 py-0.5 text-body-sm font-medium text-primary">
+                        {tProspecting("surveyActiveBadge")}
                       </span>
                     )}
                   </div>
@@ -351,14 +369,38 @@ export default function ResourceCapacityPanel({
         </div>
       )}
 
-      {canProspect && (
-        <div className="mt-5 border-t border-card-border pt-4">
-          <p className="mb-2 text-body-sm font-medium text-muted">Geological surveys</p>
-          <ProspectingSurveyList
-            surveys={surveys}
-            currentTurn={currentTurn}
-            loading={surveysLoading}
-          />
+      {prospectingEnabled && (
+        <div className="mt-5 space-y-5 border-t border-card-border pt-4">
+          <div>
+            <p className="mb-2 text-body-sm font-medium text-muted">
+              {tProspecting("sectionInState")}
+            </p>
+            <ProspectingSurveyList
+              surveys={surveys}
+              currentTurn={effectiveTurn}
+              loading={surveysLoading}
+              highlightCorporationId={corpId}
+              mySurveyIds={mySurveyIds}
+              emptyMessage={
+                myOtherStateSurveys.length > 0 ? tProspecting("emptyInState") : undefined
+              }
+            />
+          </div>
+
+          {myOtherStateSurveys.length > 0 && (
+            <div className="border-t border-card-border/60 pt-4">
+              <p className="mb-2 text-body-sm font-medium text-muted">
+                {tProspecting("sectionOtherStates")}
+              </p>
+              <ProspectingSurveyList
+                surveys={myOtherStateSurveys}
+                currentTurn={effectiveTurn}
+                showState
+                highlightCorporationId={corpId}
+                mySurveyIds={mySurveyIds}
+              />
+            </div>
+          )}
         </div>
       )}
 

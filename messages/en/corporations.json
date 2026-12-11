@@ -1333,6 +1333,28 @@
       "accept": "Accept",
       "reject": "Reject",
       "working": "Working"
+    },
+    "prospecting": {
+      "loading": "Loading surveys...",
+      "empty": "No geological surveys yet.",
+      "emptyInState": "No geological surveys in this state yet.",
+      "sectionInState": "Geological surveys in this state",
+      "sectionOtherStates": "Your geological surveys in other states",
+      "activeHeading": "Active surveys",
+      "recentHeading": "Recent outcomes",
+      "surveyActiveBadge": "Survey active",
+      "resolvingNextTurn": "Resolving next turn",
+      "resolvingTurn": "Resolving next turn (T{turn})",
+      "completesTurn": "Completes T{turn}",
+      "turnsProgress": "Turn {elapsed} of {total} · {left, plural, one {# turn left} other {# turns left}} (T{completesTurn})",
+      "struckDeposits": "Struck deposits",
+      "cameUpDry": "Came up dry",
+      "resolvedOnTurn": "T{turn}",
+      "sponsorYourCompany": "Your company",
+      "sponsorCorporation": "Corporation",
+      "sponsorFederal": "Federal government",
+      "sponsorState": "State government",
+      "sponsorYoursSuffix": "{label} (Yours)"
     }
   }
 }
