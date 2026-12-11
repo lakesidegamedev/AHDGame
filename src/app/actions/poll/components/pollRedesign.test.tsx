@@ -36,7 +36,7 @@ const context: ElectionContext = {
 };
 
 describe("ElectionComparisonPanel", () => {
-  it("shows a clear message when no current count exists", () => {
+  it("shows a clear message when no current estimate exists", () => {
     render(
       <ElectionComparisonPanel
         electionContext={context}
@@ -45,7 +45,7 @@ describe("ElectionComparisonPanel", () => {
         myParty="3"
       />
     );
-    expect(screen.getByText(/No current vote count is available/)).toBeTruthy();
+    expect(screen.getByText(/No current vote estimate is available/)).toBeTruthy();
     expect(screen.queryByText(/100.0%/)).toBeNull();
   });
 
@@ -74,7 +74,7 @@ describe("ElectionComparisonPanel", () => {
       />
     );
     expect(screen.getByText(/You lead Rival One/)).toBeTruthy();
-    expect(screen.getByText(/by 20K votes/)).toBeTruthy();
+    expect(screen.getByText(/by 20K estimated votes/)).toBeTruthy();
     const pool = screen.getByRole("img", { name: /Combined pool/ });
     const widths = Array.from(pool.children).map((c) => (c as HTMLElement).style.backgroundColor);
     expect(widths).toEqual(["#112233", "#aabbcc"]);

@@ -39,7 +39,6 @@ import {
   resolvePresidentApproval,
 } from "@/lib/elections/engine/presidentialCoattail";
 import { getPresidentialConsecutiveTerms } from "@/lib/elections/resolution/presidentialTenureLedger";
-import { electionVoteTalliesCollection } from "@/lib/db/repositories/electionVoteTallies";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
@@ -133,18 +132,25 @@ export async function buildPollOverview({
   );
   const worldState = await getGameState(db);
   const electionContext = await getElectionOpponents(character);
-  const tally = electionContext
-    ? await electionVoteTalliesCollection(db).findOne({
-        electionId: new ObjectId(electionContext.electionId),
-      })
+  const projection = electionContext
+    ? await projectCampaignPoll(
+        db,
+        electionContext.electionId,
+        character,
+        turnoutDoc,
+        statePartyOrgs,
+        Boolean(electionContext.inPrimary)
+      )
     : null;
-  const votes = electionContext?.inPrimary ? tally?.primaryVotes : tally?.totalVotes;
   const currentRaceVotes =
-    electionContext && votes && Object.values(votes).some((v) => v > 0)
+    projection &&
+    electionContext &&
+    projection.myCandidateId === electionContext.candidateId &&
+    electionContext.opponents.every((o) => o.candidateId in projection.votes)
       ? {
-          myVotes: votes[electionContext.candidateId] ?? 0,
+          myVotes: projection.votes[projection.myCandidateId] ?? 0,
           opponentVotes: Object.fromEntries(
-            electionContext.opponents.map((o) => [o.candidateId, votes[o.candidateId] ?? 0])
+            electionContext.opponents.map((o) => [o.candidateId, projection.votes[o.candidateId]])
           ),
         }
       : null;

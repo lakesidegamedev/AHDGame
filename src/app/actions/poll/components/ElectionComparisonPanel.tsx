@@ -53,7 +53,7 @@ export function ElectionComparisonPanel({
   if (!useInRaceTotals) {
     return (
       <p className="rounded-lg border border-card-border bg-card p-5 text-body-sm text-muted">
-        No current vote count is available for this race yet.
+        No current vote estimate is available for this race yet.
       </p>
     );
   }
@@ -104,12 +104,12 @@ export function ElectionComparisonPanel({
       className="rounded-lg border border-card-border bg-card p-5 sm:p-6"
     >
       <h2 id="poll-race-heading" className="text-heading font-semibold">
-        {useInRaceTotals ? "Votes counted" : "Vote potential"}
+        Current vote estimate
       </h2>
       <p className="mt-1 text-body-sm text-muted">
         {type} election in {formatRaceRegion(electionContext.state, countryId)}.{" "}
         {useInRaceTotals
-          ? "Current votes counted in this race."
+          ? "Estimated vote split at current conditions."
           : "Rival figures come from reachable voters. Commission a poll during the race for an estimated share."}
       </p>
 
@@ -120,7 +120,7 @@ export function ElectionComparisonPanel({
           </span>
           <span className="tabular-nums text-foreground">
             {" "}
-            by {formatNum(Math.abs(lead))} votes
+            by {formatNum(Math.abs(lead))} estimated votes
           </span>
         </p>
       )}
@@ -212,7 +212,7 @@ export function ElectionComparisonPanel({
       </ul>
 
       <p className="mt-4 text-body-sm text-muted">
-        These shares reflect votes counted so far, and may change as more votes are counted.
+        These are estimates of incoming votes, not votes already counted.
       </p>
 
       {electionContext.lastElection && (
