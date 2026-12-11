@@ -148,7 +148,7 @@ function simulateAutonomousStabilization(config: {
       expected
     );
     const gap = effectiveInfl - config.targetInflation;
-    const cooldown = rateChangeCooldownFor(gap);
+    const cooldown = rateChangeCooldownFor(gap, prime, config.neutralRate);
 
     if (turn - lastChangeTurn >= cooldown) {
       const taylorTarget = computeNppChairActivityTarget({
@@ -163,6 +163,7 @@ function simulateAutonomousStabilization(config: {
         targetRate: taylorTarget,
         alignment: config.alignment ?? "hawk",
         inflationGap: gap,
+        neutralRate: config.neutralRate,
       });
       const nextPrime = snapToPrimeRateGrid(
         Math.max(0, Math.min(PRIME_RATE_CEILING, prime + step))
@@ -354,5 +355,17 @@ describe("autonomous crisis stabilization simulations (live Turn 555 archetypes)
     expect(res.endPrime).toBeLessThan(8.0);
     expect(res.endInflation).toBeGreaterThan(0.0);
     expect(res.endExpected).toBeGreaterThan(-1.0);
+  });
+
+  it("unwinds extreme post-crisis rates rapidly when an autonomous chair hits deflation (ECB 33.5% scenario)", () => {
+    const step = computeNppChairRateStep({
+      currentRate: 33.5,
+      targetRate: 0.25,
+      alignment: "hawk",
+      inflationGap: -8,
+      neutralRate: 2.5,
+    });
+    // Severe restrictive excess (+39pp) unlocks the -12pp cut cap instead of crawling at -1.75pp.
+    expect(step).toBe(-12);
   });
 });

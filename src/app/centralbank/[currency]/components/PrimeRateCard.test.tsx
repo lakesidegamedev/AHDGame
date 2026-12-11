@@ -117,4 +117,27 @@ describe("PrimeRateCard hike range", () => {
     expect(screen.getAllByText("10.00%").length).toBeGreaterThan(0);
     expect((screen.getByText("Confirm rate change") as HTMLButtonElement).disabled).toBe(false);
   });
+
+  it("offers quick-pick cut steps and waives scrutiny copy when unwinding extreme rates in deflation", () => {
+    render(
+      <PrimeRateCard
+        {...baseProps({ primeRate: 29 })}
+        governance={allowedGovernance()}
+        inflationRate={-6}
+        expectedInflation={1.23}
+        targetInflation={2}
+        neutralPrimeRate={2.75}
+      />
+    );
+    expect(screen.getByText(/Cut max -12\.00%/)).toBeTruthy();
+    expect(screen.getByText(/one change per 2 turns/)).toBeTruthy();
+    expect(screen.getByText(/Allowed range this change: 17\.00% to 29\.75%/)).toBeTruthy();
+    expect(screen.queryByText(/add 10 scrutiny/)).toBeNull();
+    expect(screen.getByText("Cut by")).toBeTruthy();
+
+    fireEvent.click(screen.getByText("-12.00"));
+    expect(screen.getAllByText("17.00%").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Aggressive cut/)).toBeNull();
+    expect((screen.getByText("Confirm rate change") as HTMLButtonElement).disabled).toBe(false);
+  });
 });
