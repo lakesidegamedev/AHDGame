@@ -34,7 +34,7 @@ export function PollResults({
           countryId={(character.countryId ?? "US") as CountryId}
           myPotentialVoters={poll.totalPotentialVoters}
           myAppeal={poll.overallAppeal}
-          inRaceVoteShare={poll.inRaceVoteShare}
+          inRaceVoteShare={pollData.currentRaceVotes ?? undefined}
           myParty={character.party}
           partyColors={pollData.partyColors}
         />

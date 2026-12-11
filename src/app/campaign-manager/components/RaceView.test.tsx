@@ -174,7 +174,7 @@ describe("RaceView", () => {
         "Democratic primary. Only Democratic members vote. Top 1 advances to the general in 3 turns."
       )
     ).toBeTruthy();
-    expect(screen.getByText(/Primary poll share comes from a score/)).toBeTruthy();
+    expect(screen.getByText(/Primary standings can include votes already counted/)).toBeTruthy();
   });
 });
 

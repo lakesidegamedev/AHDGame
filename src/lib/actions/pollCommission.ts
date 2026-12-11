@@ -132,6 +132,28 @@ export async function buildPollOverview({
   );
   const worldState = await getGameState(db);
   const electionContext = await getElectionOpponents(character);
+  const projection = electionContext
+    ? await projectCampaignPoll(
+        db,
+        electionContext.electionId,
+        character,
+        turnoutDoc,
+        statePartyOrgs,
+        Boolean(electionContext.inPrimary)
+      )
+    : null;
+  const currentRaceVotes =
+    projection &&
+    electionContext &&
+    projection.myCandidateId === electionContext.candidateId &&
+    electionContext.opponents.every((o) => o.candidateId in projection.votes)
+      ? {
+          myVotes: projection.votes[projection.myCandidateId] ?? 0,
+          opponentVotes: Object.fromEntries(
+            electionContext.opponents.map((o) => [o.candidateId, projection.votes[o.candidateId]])
+          ),
+        }
+      : null;
   const demographicTurnout = computeStateDemographicTurnout(
     character.homeState,
     // Age-aware electorate (P1b-1c): turnout is computed over the voting-age
@@ -199,6 +221,7 @@ export async function buildPollOverview({
         }
       : null,
     electionContext,
+    currentRaceVotes,
     demographicTurnout,
     partyColors,
     myParty: character.party ?? null,
