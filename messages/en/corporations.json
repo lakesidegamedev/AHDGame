@@ -914,6 +914,7 @@
         "title": "Corporation supply priority is active",
         "note": "These corporation controls support market sales, own operations first or wholly owned group priority, using the existing eligibility, inheritance and discount rules. They are the same controls used in CEO Office.",
         "corporation": "Supply policy corporation",
+        "selectorHelp": "This selector lists corporations you run as CEO. A wholly owned subsidiary follows its wholly owning parent's supply policy, even when it has a different CEO.",
         "office": "Corporation supply priority is active. Use the Internal supply controls in CEO Office, or open the Group Supply chain page. Strategic directions are independent of this supply policy.",
         "unavailable": "Corporation supply priority requires the plants market system.",
         "limits": "The active system follows full economic ownership and its existing inheritance rules. It does not use formalized Group Chain receiving opt-in or the separate Group Chain forecast. Last-turn receipts appear in the corporation controls. Negotiated agreements keep their existing terms.",
