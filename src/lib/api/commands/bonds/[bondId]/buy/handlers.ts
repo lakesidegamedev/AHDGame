@@ -43,7 +43,6 @@ import type { CurrencyCode } from "@/lib/constants/currencies";
 import { wasCeoWithinTurns } from "@/lib/corporations/ceoHistory";
 import { EX_CEO_BOND_PURCHASE_BLOCK_TURNS } from "@/lib/constants/bonds";
 import { reserveBondUnitsForHolder } from "@/lib/bonds/bondHolderOps";
-import { sovereignBondCapError } from "@/lib/bonds/holderCap";
 import { creditBondPool, loadBondQuote } from "@/lib/bonds/marketPool";
 import { rejectDuringTurn } from "@/lib/api/rejectDuringTurn";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
@@ -192,10 +191,6 @@ export async function POST(request: Request, { params }: RouteParams) {
                   corp,
                   fxRates[corpCurrency ?? bondCurrency] ?? 1
                 );
-          const corpCapErr = sovereignBondCapError(bond, "corporationId", corp._id, units);
-          if (corpCapErr) {
-            return errorResponse(400, corpCapErr);
-          }
           const corpDebit = await atomicallyDebitCorpLiquidCapital(db, corp._id, costInCorpCapital);
           if (!corpDebit.ok) {
             const corpSym = CURRENCY_SYMBOLS[corpCurrency ?? "USD"] ?? "$";
@@ -339,18 +334,6 @@ export async function POST(request: Request, { params }: RouteParams) {
                 400,
                 "Previous CEOs cannot buy bonds in this corporation at this time."
               );
-            }
-
-            // Everything that can reject the order runs before any conversion, so a
-            // refused order never leaves the wallet holding the bond currency.
-            const imperialCapErr = sovereignBondCapError(
-              bond,
-              "imperialCharacterId",
-              imperial._id,
-              units
-            );
-            if (imperialCapErr) {
-              return errorResponse(400, imperialCapErr);
             }
 
             // Currency conversion for imperial characters
@@ -506,13 +489,6 @@ export async function POST(request: Request, { params }: RouteParams) {
               400,
               "Previous CEOs cannot buy bonds in this corporation at this time."
             );
-          }
-
-          // Everything that can reject the order runs before any conversion, so a
-          // refused order never leaves the wallet holding the bond currency.
-          const charCapErr = sovereignBondCapError(bond, "characterId", character._id, units);
-          if (charCapErr) {
-            return errorResponse(400, charCapErr);
           }
 
           // Convert currency for purchase
