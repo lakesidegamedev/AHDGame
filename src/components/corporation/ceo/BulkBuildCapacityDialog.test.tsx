@@ -134,6 +134,17 @@ it("lets CEO select sectors via filters/checkboxes, quotes exact sectorIds, conf
   });
   expect(onApplied).toHaveBeenCalledTimes(1);
   expect(screen.getByText("Built")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Clear (1)" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Retail (1)" }));
+  fireEvent.click(screen.getByRole("button", { name: "Quote 1 sector" }));
+  await waitFor(() =>
+    expect(onRequest).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        mode: "preview",
+        sectorIds: ["s2"],
+      })
+    )
+  );
 });
 
 it("auto-quotes pre-selected sectors and supports High run preset including 100% internal sites", async () => {

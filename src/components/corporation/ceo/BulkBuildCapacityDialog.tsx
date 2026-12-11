@@ -440,6 +440,7 @@ export default function BulkBuildCapacityDialog({
     }
     setPreview(null);
     setResult(r.data);
+    setSelectedIds(new Set());
     if ((r.data.builtCount ?? 0) > 0) onApplied();
   }
 
