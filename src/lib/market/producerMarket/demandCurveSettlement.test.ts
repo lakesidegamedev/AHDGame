@@ -195,5 +195,48 @@ describe("seller preference curve in settlement", () => {
       const result = runOrders(false, list);
       expect(result.offers.find((o) => o.id === "o3")!.soldUnits).toBe(0);
     });
+
+    it("clears cheaper sellers before dearer ones on a budget-capped mega-order", () => {
+      const capexOffers = [
+        offer("cheap", "seller-cheap", 60_000, 1_000, {
+          commodity: "construction_services",
+          book: "country:US",
+        }),
+        offer("dear", "seller-dear", 82_000, 4_000, {
+          commodity: "construction_services",
+          book: "country:US",
+        }),
+      ];
+      const capexOrder: PurchaseOrder = {
+        id: "investment:US:construction_services",
+        accountId: "capex",
+        commodity: "construction_services",
+        book: "country:US",
+        units: 10_000,
+        maximumUnitPrice: 90_000,
+        maximumSpend: 142_000_000,
+        countryId: "US",
+      };
+      const result = settleProducerMarket({
+        turn: 1,
+        trackCountryBooks: true,
+        accounts: [
+          { id: "capex", cash: 142_000_000 },
+          { id: "seller-cheap", cash: 0 },
+          { id: "seller-dear", cash: 0 },
+        ],
+        offers: capexOffers,
+        orders: [capexOrder],
+        demandCurve: { priceSensitivity: DEMAND_CURVE_PRICE_SENSITIVITY, preferenceByAccount: {} },
+      });
+      const sold = new Map(result.offers.map((o) => [o.id, o.soldUnits]));
+      expect(sold.get("cheap")).toBeCloseTo(1_000, 6);
+      expect(sold.get("dear")).toBeCloseTo(1_000, 6);
+      expect(result.orders[0].cost).toBeLessThanOrEqual(142_000_000 + 1e-3);
+      expect(result.orders[0].cost).toBeCloseTo(142_000_000, 0);
+      const replay = replayUnits(result);
+      expect(replay.get("cheap")).toBeCloseTo(1_000, 6);
+      expect(replay.get("dear")).toBeCloseTo(1_000, 6);
+    });
   });
 });
