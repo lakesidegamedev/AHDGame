@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   calculateMoneyAggregates,
   annualizedMoneyGrowthPct,
+  M2_GROWTH_LOOKBACK_TURNS,
   MIN_MONEY_GROWTH_BASE_TURNS,
+  unsterilizedBroadMoney,
 } from "./rules/calculate";
 
 describe("money supply aggregates", () => {
@@ -92,6 +94,15 @@ describe("bank deposits in M2", () => {
       bankDeposits: 400,
     });
     expect(after.m2).toBe(before.m2);
+  });
+
+  it("adds positive ON RRP balances into unsterilized broad money and prefers a 24-turn lookback", () => {
+    expect(M2_GROWTH_LOOKBACK_TURNS).toBe(24);
+    expect(unsterilizedBroadMoney(700, 300)).toBe(1_000);
+    expect(unsterilizedBroadMoney(1_000, 0)).toBe(1_000);
+    expect(unsterilizedBroadMoney(1_000, null)).toBe(1_000);
+    expect(unsterilizedBroadMoney(1_000, -50)).toBe(1_000);
+    expect(unsterilizedBroadMoney(1_000, Number.NaN)).toBe(1_000);
   });
 
   it("leaves M1 untouched by bank deposits", () => {

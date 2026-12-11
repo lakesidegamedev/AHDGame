@@ -41,19 +41,20 @@ const FISCAL_COEFF_SURPLUS = 0.08;
 const TARIFF_COEFF_UP = 0.06;
 const TARIFF_COEFF_DOWN = 0.025;
 const WAGE_GROWTH_BASELINE = 2.5;
-const WAGE_COEFF_UP_ANCHORED = 0.18;
-const WAGE_COEFF_UP_UNANCHORED = 0.28;
+const WAGE_COEFF_UP_ANCHORED = 0.16;
+const WAGE_COEFF_UP_UNANCHORED = 0.24;
 const WAGE_COEFF_DOWN = 0.08;
 
-// Commodity price momentum: wider upward envelope than V1 (+8 pp vs +3 pp).
-const COMMODITY_MOMENTUM_COEFF = 10.0;
+// Commodity price momentum: wider upward envelope than V1 (+7.2 pp vs +3 pp).
+const COMMODITY_MOMENTUM_COEFF_UP = 9.0;
+const COMMODITY_MOMENTUM_COEFF_DOWN = 10.0;
 const COMMODITY_MOMENTUM_CLAMP_UP = 0.8;
 const COMMODITY_MOMENTUM_CLAMP_DOWN = -0.25;
 
 // Physical shortage channel (from demand/supply imbalance): 0 on balanced markets,
-// ~1.5-2.5 pp on partial shortages, up to +8.5 pp under economy-wide collapse.
-const SHORTAGE_COEFF = 4.2;
-const SHORTAGE_MAX_PP = 8.5;
+// ~1.5-2.5 pp on partial shortages, up to +6.5 pp under economy-wide collapse.
+const SHORTAGE_COEFF = 3.4;
+const SHORTAGE_MAX_PP = 6.5;
 
 // FX depreciation pass-through: allows major currency crises to drive up to +14 pp.
 const FOREX_COEFF_UP = 9.0;
@@ -62,16 +63,16 @@ const FOREX_CLAMP_UP = 1.55;
 const FOREX_CLAMP_DOWN = -0.25;
 const FOREX_DEFLATION_ATTENUATION_HALFLIFE = 4.0;
 
-const SAVINGS_COEFF_UP = 1.0;
-const SAVINGS_COEFF_DOWN = 0.5;
+const SAVINGS_COEFF_UP = 0.85;
+const SAVINGS_COEFF_DOWN = 0.45;
 
-// Excess M2 growth: linear up to 15% excess, convex above 15%, capped at +35 pp.
-const M2_CONVEX_KINK_PCT = 15.0;
+// Excess M2 growth: linear up to 25% excess, convex above 25%, capped at +25 pp.
+const M2_CONVEX_KINK_PCT = 25.0;
 const M2_FLOOR_PP = -3.0;
-const M2_CEILING_PP = 35.0;
+const M2_CEILING_PP = 25.0;
 
-const BASE_INERTIA = 0.35;
-const BASE_MEAN_REVERSION = 0.07;
+const BASE_INERTIA = 0.68;
+const BASE_MEAN_REVERSION = 0.035;
 
 function finiteOr(value: unknown, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
@@ -190,11 +191,11 @@ export function calculateInflationV2WithBreakdown(inputs: InflationV2Inputs): {
   if (expectationsMode) {
     const realRateGap = Math.max(-18, Math.min(18, neutralReal - realRate));
     const rateTransmission = 0.75 + 0.25 * credMult;
-    const monetaryRaw = realRateGap >= 0 ? realRateGap * 0.55 : realRateGap * 0.68;
+    const monetaryRaw = realRateGap >= 0 ? realRateGap * 0.48 : realRateGap * 0.68;
     const highInflRamp = Math.max(0, Math.min(1, (prevInfl - (target + 2.0)) / 4.0));
     const volckerBonus =
       highInflRamp > 0 && realRate > neutralReal + 0.5
-        ? -Math.min(10, (realRate - neutralReal - 0.5) * 0.85 * highInflRamp * credMult)
+        ? -Math.min(8, (realRate - neutralReal - 0.5) * 0.75 * highInflRamp * credMult)
         : 0;
     monetary = monetaryRaw * rateTransmission + volckerBonus;
   } else {
@@ -213,7 +214,7 @@ export function calculateInflationV2WithBreakdown(inputs: InflationV2Inputs): {
   );
   const excessM2 = m2Growth - gdpGrowthIn;
   const monetizationAmp =
-    deficitPct > 8 && (realRate < 0 || excessM2 > 10)
+    deficitPct > 8 && (realRate < 0 || excessM2 > 12)
       ? 1 + Math.min(0.65, ((deficitPct - 8) / 40) * 0.45 + Math.max(0, -realRate) * 0.03)
       : 1;
   const fiscal =
@@ -233,7 +234,10 @@ export function calculateInflationV2WithBreakdown(inputs: InflationV2Inputs): {
     COMMODITY_MOMENTUM_CLAMP_DOWN,
     Math.min(COMMODITY_MOMENTUM_CLAMP_UP, commodityMomentum)
   );
-  const commodity = clampedMomentum * COMMODITY_MOMENTUM_COEFF;
+  const commodity =
+    clampedMomentum >= 0
+      ? clampedMomentum * COMMODITY_MOMENTUM_COEFF_UP
+      : clampedMomentum * COMMODITY_MOMENTUM_COEFF_DOWN;
 
   // Physical shortage pressure bypasses the ceiling-lock paradox of price-change-only metrics.
   const shortage = Math.min(SHORTAGE_MAX_PP, shortageIndex * SHORTAGE_COEFF);
@@ -254,13 +258,13 @@ export function calculateInflationV2WithBreakdown(inputs: InflationV2Inputs): {
       ? savingsPressure * SAVINGS_COEFF_UP
       : savingsPressure * SAVINGS_COEFF_DOWN;
 
-  // 5. Money supply (convex above 15% excess M2 growth so printing trillions causes runaway CPI).
+  // 5. Money supply (convex above 25% excess M2 growth so printing trillions causes runaway CPI).
   let rawMoneySupply: number;
   if (excessM2 <= M2_CONVEX_KINK_PCT) {
     rawMoneySupply = excessM2 * m2Coeff;
   } else {
     const linearPart = M2_CONVEX_KINK_PCT * m2Coeff;
-    const convexPart = (excessM2 - M2_CONVEX_KINK_PCT) * (m2Coeff * 1.9);
+    const convexPart = (excessM2 - M2_CONVEX_KINK_PCT) * (m2Coeff * 1.5);
     rawMoneySupply = linearPart + convexPart;
   }
   const moneySupply = Math.max(M2_FLOOR_PP, Math.min(M2_CEILING_PP, rawMoneySupply));
@@ -268,29 +272,29 @@ export function calculateInflationV2WithBreakdown(inputs: InflationV2Inputs): {
   // 6. Inflation expectations & hyperinflation / deflation-trap loop.
   const behindCurve = Math.max(0, -realRate);
   const unanchorGap = Math.max(0, prevInfl - (target + 3.0));
-  const credibilityDrag = 1 + (scrutiny / 100) * 0.4;
+  const credibilityDrag = 1 + (scrutiny / 100) * 0.35;
   const monetizedDeficitFuel =
-    deficitPct > 15 && (excessM2 > 10 || realRate < -8.0)
+    deficitPct > 15 && (excessM2 > 12 || realRate < -8.0)
       ? Math.max(0, deficitPct - 15) * 0.012
       : 0;
   const monetaryFxFuel =
-    Math.max(0, excessM2 - 14) * 0.032 + Math.max(0, forexPressure - 0.18) * 1.1;
+    Math.max(0, excessM2 - 18) * 0.03 + Math.max(0, forexPressure - 0.18) * 1.1;
   const hyperFuel = Math.min(1, monetaryFxFuel + monetizedDeficitFuel);
   let expectations = 0;
   if (expectationsMode) {
     const expGapUp = Math.max(0, expInfl - target);
     const expGapDown = Math.max(0, -expInfl);
-    if (expInfl > target + 1.0) {
-      const linearDrift = Math.min(6.0, expGapUp * 0.45 * credibilityDrag);
-      const behindCurveKick = Math.min(2.5, behindCurve * 0.14);
+    if (expInfl > target + 1.5) {
+      const linearDrift = Math.min(4.0, expGapUp * 0.22 * credibilityDrag);
+      const behindCurveKick = Math.min(2.0, behindCurve * 0.09);
       const runawayExcess = Math.max(0, prevInfl - 18.0);
       const spiralSlope =
-        monetaryFxFuel >= 0.35 ? 0.25 + 0.85 * hyperFuel : 0.14 + 0.32 * hyperFuel;
+        monetaryFxFuel >= 0.35 ? 0.22 + 0.75 * hyperFuel : 0.12 + 0.28 * hyperFuel;
       const spiralKick =
         runawayExcess > 0 && realRate < -5.0 && hyperFuel > 0.22
-          ? Math.min(260, runawayExcess * spiralSlope)
+          ? Math.min(200, runawayExcess * spiralSlope)
           : 0;
-      const realDampener = realRate > 0 ? Math.max(0.15, 1 - realRate / 4.5) : 1;
+      const realDampener = realRate > 0 ? Math.max(0.1, 1 - realRate / 3.5) : 1;
       expectations = (linearDrift + behindCurveKick + spiralKick) * realDampener;
     } else if (expInfl < -0.25) {
       const streakBoost = offTargetStreak <= -6 ? 1.2 : 1.0;
@@ -302,18 +306,21 @@ export function calculateInflationV2WithBreakdown(inputs: InflationV2Inputs): {
       primeRate: effectiveRate,
       neutralPrimeRate: neutral,
     });
-    const durableVelocityPp = Math.max(-1.0, Math.min(1.0, hhShift.durableShift * 2.0));
+    const durableVelocityPp =
+      hhShift.durableShift < 0
+        ? Math.max(-1.0, hhShift.durableShift * 2.0)
+        : Math.min(0.6, hhShift.durableShift * 1.5);
     expectations += durableVelocityPp;
   } else if (unanchorGap > 0 && realRate < 1.5) {
-    const linearDrift = Math.min(4.5, unanchorGap * 0.14 * credibilityDrag);
-    const behindCurveKick = Math.min(2.5, behindCurve * 0.12);
+    const linearDrift = Math.min(4.0, unanchorGap * 0.14 * credibilityDrag);
+    const behindCurveKick = Math.min(2.0, behindCurve * 0.1);
     const runawayExcess = Math.max(0, prevInfl - 18.0);
-    const spiralSlope = monetaryFxFuel >= 0.35 ? 0.25 + 0.85 * hyperFuel : 0.14 + 0.32 * hyperFuel;
+    const spiralSlope = monetaryFxFuel >= 0.35 ? 0.22 + 0.75 * hyperFuel : 0.12 + 0.28 * hyperFuel;
     const spiralKick =
       runawayExcess > 0 && realRate < -5.0 && hyperFuel > 0.22
-        ? Math.min(260, runawayExcess * spiralSlope)
+        ? Math.min(200, runawayExcess * spiralSlope)
         : 0;
-    const realDampener = realRate > 0 ? Math.max(0.2, 1 - realRate / 2.0) : 1;
+    const realDampener = realRate > 0 ? Math.max(0.15, 1 - realRate / 2.5) : 1;
     expectations = (linearDrift + behindCurveKick + spiralKick) * realDampener;
   } else if (prevInfl > target + 4.0 && realRate >= 2.0) {
     expectations = -Math.min(8.0, (realRate - 1.5) * 0.4 * credMult);
@@ -337,7 +344,7 @@ export function calculateInflationV2WithBreakdown(inputs: InflationV2Inputs): {
     expectations;
 
   const anchorStrength = expectationsMode
-    ? Math.max(0, Math.min(1, 1 - Math.max(0, Math.abs(expInfl - target) - 1.0) / 5.0))
+    ? Math.max(0, Math.min(1, 1 - Math.max(0, Math.abs(expInfl - target) - 1.5) / 6.0))
     : Math.max(0, Math.min(1, 1 - unanchorGap / 14));
   const effectiveMeanReversion = BASE_MEAN_REVERSION * anchorStrength;
   const smoothedRaw = BASE_INERTIA * prevInfl + (1 - BASE_INERTIA) * rawInflation;
@@ -345,7 +352,7 @@ export function calculateInflationV2WithBreakdown(inputs: InflationV2Inputs): {
   const smoothed = smoothedRaw + meanReversion;
 
   const regimeDeltaCap =
-    prevInfl >= 30 ? Math.min(25, 4 + prevInfl * 0.16) : prevInfl >= 12 ? 4.0 : 2.0;
+    prevInfl >= 30 ? Math.min(12, 2.0 + prevInfl * 0.08) : prevInfl >= 12 ? 1.5 : 0.75;
 
   const delta = smoothed - prevInfl;
   const activeStimulus = realRate < 0 || policy > 0.3 || excessM2 > 4;
@@ -355,7 +362,7 @@ export function calculateInflationV2WithBreakdown(inputs: InflationV2Inputs): {
     delta > 0 &&
     (!expectationsMode || activeStimulus);
   const maxPositiveDelta = recoveringFromDeepDeflation
-    ? Math.max(regimeDeltaCap, target - prevInfl)
+    ? Math.max(regimeDeltaCap, Math.min(1.5, (target - prevInfl) * 0.25))
     : regimeDeltaCap;
 
   const stepAlpha = 1 - (1 - effectiveMeanReversion) * BASE_INERTIA;

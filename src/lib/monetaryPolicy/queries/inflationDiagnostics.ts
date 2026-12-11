@@ -187,7 +187,13 @@ export async function loadInflationDiagnostics(
     ),
     gameConfigCollection(db).findOne(
       { _id: "default" },
-      { projection: { moneySupplyEnabled: 1, inflationRegimeV2Enabled: 1 } }
+      {
+        projection: {
+          moneySupplyEnabled: 1,
+          inflationRegimeV2Enabled: 1,
+          consumerInflationExpectationsEnabled: 1,
+        },
+      }
     ),
     loadTurnTariffInflationExposure(db, currentTurn),
     federalBudgetCollection(db)
@@ -346,6 +352,8 @@ export async function loadInflationDiagnostics(
       bankReserveRequirement: bank.bankReserveRequirement,
       baselineReserveRequirement: defaultReserveRequirement(getEraUnitScale(gameState?.preset)),
       iorbRate: bank.iorbRate,
+      overnightRepoBalance: bank.overnightRepoBalance,
+      externalBroadMoney: bank.externalBroadMoney,
       primeRate,
       forwardGuidance: bank.forwardGuidance,
       credibilityMultiplier: transmissionMultiplier(centralBankScrutiny),
@@ -375,6 +383,9 @@ export async function loadInflationDiagnostics(
       commodityPressure,
       shortagePressure,
       regimeV2Enabled: gameConfig?.inflationRegimeV2Enabled === true,
+      consumerExpectationsEnabled: gameConfig?.consumerInflationExpectationsEnabled === true,
+      expectedInflation: finiteOr(budget?.economicFactors?.expectedInflation, previousInflation),
+      offTargetInflationStreak: finiteOr(budget?.economicFactors?.offTargetInflationStreak, 0),
       forexPressure,
       savingsPressure,
       policyStancePressure,
