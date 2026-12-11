@@ -11,6 +11,7 @@ import BackButton from "@/components/BackButton";
 
 import { OPERATING_SECTOR_TYPES } from "@/lib/constants/corporationsClient";
 import { CorporationMasthead } from "@/components/corporation/CorporationMasthead";
+import { EditorialStancePanel } from "@/components/corporation/EditorialStancePanel";
 import AdminViewLabel from "@/components/corporation/AdminViewLabel";
 
 import { CorpNoticesPanel } from "@/components/corporation/CorpNoticesPanel";
@@ -434,24 +435,35 @@ export function renderCorporationDetailPageView(
               return (
                 <div className="space-y-8">
                   {tab === "overview" && (
-                    <OverviewTab
-                      corporation={corporation}
-                      financials={financials}
-                      balanceSheet={balanceSheet}
-                      bondInfo={bondInfo}
-                      bondInfoFailed={bondInfoFailed}
-                      onRetryBondInfo={() => void fetchBondInfo({ force: true })}
-                      sectors={sectors}
-                      corpId={id}
-                      periodView={periodView}
-                      onPeriodViewChange={setPeriodView}
-                      onTabChange={setTab}
-                      financialFogOfWar={financialFogOfWar}
-                      isCeo={isCeo}
-                      myCharacterId={myCharacterId}
-                      openVotes={openVotes}
-                      onTrade={canTrade ? openTrade : undefined}
-                    />
+                    <>
+                      <OverviewTab
+                        corporation={corporation}
+                        financials={financials}
+                        balanceSheet={balanceSheet}
+                        bondInfo={bondInfo}
+                        bondInfoFailed={bondInfoFailed}
+                        onRetryBondInfo={() => void fetchBondInfo({ force: true })}
+                        sectors={sectors}
+                        corpId={id}
+                        periodView={periodView}
+                        onPeriodViewChange={setPeriodView}
+                        onTabChange={setTab}
+                        financialFogOfWar={financialFogOfWar}
+                        isCeo={isCeo}
+                        myCharacterId={myCharacterId}
+                        openVotes={openVotes}
+                        onTrade={canTrade ? openTrade : undefined}
+                      />
+                      {corporation.mediaEditorialEnabled === true &&
+                        sectors.some((sector) => sector.sectorType === "media") && (
+                          <EditorialStancePanel
+                            corporationId={id}
+                            stance={corporation.editorialStance}
+                            isCeo={corporation.canEditEditorialStance === true}
+                            onSaved={() => void fetchCorporation()}
+                          />
+                        )}
+                    </>
                   )}
 
                   {tab === "financials" && financials && (
