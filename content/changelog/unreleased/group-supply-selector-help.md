@@ -4,7 +4,7 @@ title: Explain the group supply policy selector
 summary: The group supply panel explains which corporations appear and how wholly owned subsidiaries inherit supply policy.
 tags: [corporations, supply]
 badges: [patch]
-areas: [client]
+areas: [frontend]
 ---
 
 ## What changed
