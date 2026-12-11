@@ -40,11 +40,15 @@ export function recordedRevenueSplit(statement: {
 }): { costs: number; interestAndTax: number; dividends: number; retained: number } | null {
   if (!(Number.isFinite(statement.revenue) && statement.revenue > 0)) return null;
   if (!(statement.retained >= 0)) return null;
-  const interestAndTax = statement.tax - statement.otherNet;
-  if (interestAndTax < 0) return null;
+  const rawInterestAndTax = statement.tax - statement.otherNet;
+  // When net non-operating inflows exceed tax, offset costs so all four parts
+  // still come from this recorded turn and add up to recorded revenue.
+  const costs =
+    rawInterestAndTax < 0 ? statement.costs + rawInterestAndTax : Math.max(0, statement.costs);
+  if (costs < 0) return null;
   return {
-    costs: Math.max(0, statement.costs),
-    interestAndTax,
+    costs,
+    interestAndTax: Math.max(0, rawInterestAndTax),
     dividends: Math.max(0, statement.dividendPaid),
     retained: statement.retained,
   };

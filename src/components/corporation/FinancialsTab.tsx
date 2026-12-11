@@ -38,9 +38,12 @@ import { CountryStatement } from "./finance/CountryStatement";
 import { useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import {
+  bondCouponNote,
+  bondCouponSettlementStatus,
   buildAllocation,
   cashAfterContracts,
   corpIncomeBasis,
+  forecastGapNote,
   netMarginPct,
 } from "./financials/financialsModel";
 import {
@@ -139,6 +142,7 @@ export default function FinancialsTab({
   const waterfall = computeIncomeStatementWaterfall(financials);
   const grossProfit = waterfall.grossProfit;
   const basis = corpIncomeBasis(financials);
+  const couponStatus = bondCouponSettlementStatus(financials);
   const settlement = financials.supplyAgreementSettlementDaily ?? 0;
   const unpaidSettlement = financials.supplyAgreementUnpaidAnchor ?? 0;
   const hasContracts = Math.abs(settlement) > 0 || unpaidSettlement > 0;
@@ -676,6 +680,7 @@ export default function FinancialsTab({
                             label="Bond coupon income"
                             amount={fmt(scale(financials.bondCouponIncome))}
                             amountClass="text-success"
+                            note={bondCouponNote(couponStatus, fmt, scale)}
                           />
                         )}
                         {balanceSheet?.assets.bankEquity != null && (
@@ -732,7 +737,7 @@ export default function FinancialsTab({
                           label="Difference from forecast"
                           amount={fmtSigned(scale(basis.netIncome - financials.income))}
                           amountClass={signTone(basis.netIncome - financials.income)}
-                          note="Recorded net income less the forecast"
+                          note={forecastGapNote(couponStatus, fmt, scale)}
                         />
                       </>
                     )}

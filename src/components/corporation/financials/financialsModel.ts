@@ -1,4 +1,7 @@
-import { corpIncomeBasis } from "@/lib/corporations/rules/incomeBasis";
+import {
+  corpIncomeBasis,
+  type BondCouponSettlementStatus,
+} from "@/lib/corporations/rules/incomeBasis";
 import type { Financials } from "../CorporationPageTypes";
 import { scaleMoney, type MoneyPeriod } from "@/lib/constants/moneyTimescale";
 
@@ -68,7 +71,40 @@ export function cashAfterContracts(
   return corpIncomeBasis(f).retained + (f.supplyAgreementSettlementDaily ?? 0);
 }
 
-export { corpIncomeBasis } from "@/lib/corporations/rules/incomeBasis";
+export {
+  bondCouponSettlementStatus,
+  corpIncomeBasis,
+  type BondCouponSettlementStatus,
+} from "@/lib/corporations/rules/incomeBasis";
+
+/** Inline note explaining why projected bond coupons differed from last turn's settled cash. */
+export function bondCouponNote(
+  status: BondCouponSettlementStatus | null,
+  fmt: (local: number) => string,
+  scale: (daily: number) => number
+): string | undefined {
+  if (!status || status.kind === "paid") return undefined;
+  const prefix = status.turn != null ? `Turn ${status.turn} settled` : "Last turn settled";
+  if (status.kind === "arrears") {
+    return `${prefix} ${fmt(scale(status.settledDaily))} of ${fmt(scale(status.expectedDaily))} owed (issuer arrears)`;
+  }
+  return `${prefix} ${fmt(scale(status.settledDaily))} (holdings changed since last turn)`;
+}
+
+/** Inline note for the forecast-to-recorded net income difference row. */
+export function forecastGapNote(
+  status: BondCouponSettlementStatus | null,
+  fmt: (local: number) => string,
+  scale: (daily: number) => number
+): string {
+  if (status?.kind === "arrears") {
+    return `Recorded net income less forecast (${fmt(scale(status.unpaidDaily))} unpaid bond coupons last turn)`;
+  }
+  if (status?.kind === "new_holdings") {
+    return `Recorded net income less forecast (${fmt(scale(status.unpaidDaily))} from bonds added after last turn)`;
+  }
+  return "Recorded net income less the forecast";
+}
 
 export type ValuationTone = "over" | "under" | "fair";
 

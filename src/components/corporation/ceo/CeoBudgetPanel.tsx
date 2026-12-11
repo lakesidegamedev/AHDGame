@@ -41,7 +41,14 @@ import {
   type AutopilotBudgetBand,
 } from "@/lib/corporations/rules/autopilotBudgetRule";
 import { CURRENCY_SYMBOLS, type CurrencyCode } from "@/lib/constants/currencies";
+import { computeIncomeStatementWaterfall } from "@/lib/corporations/rules/incomeStatementWaterfall";
 import type { CorporationDetail, Financials } from "../CorporationPageTypes";
+import {
+  bondCouponNote,
+  bondCouponSettlementStatus,
+  corpIncomeBasis,
+  forecastGapNote,
+} from "../financials/financialsModel";
 import {
   DenseSection,
   Segmented,
@@ -282,12 +289,10 @@ export default function CeoBudgetPanel({
     );
   }
 
-  const grossProfit =
-    revenue -
-    financials.maintenanceCosts -
-    financials.laborCosts -
-    financials.growthCosts -
-    (financials.freightCosts ?? 0);
+  const waterfall = computeIncomeStatementWaterfall(financials);
+  const grossProfit = waterfall.grossProfit;
+  const basis = corpIncomeBasis(financials);
+  const couponStatus = bondCouponSettlementStatus(financials);
   const tax = financials.federalTax + financials.stateTax;
   // A flow-through LLC pays no corporate income tax: the charge is the owners'
   // tax on its profit, collected at source (same split the Financials tab shows).
@@ -362,6 +367,7 @@ export default function CeoBudgetPanel({
           pct={pctOfRevenue(financials.maintenanceCosts)}
         />
         {costLine("Wages", financials.laborCosts)}
+        {costLine("Cost of goods resold", financials.storeGoodsCost ?? 0)}
         {costLine("Growth investment", financials.growthCosts)}
         {costLine("Freight charges", financials.freightCosts ?? 0)}
         <StatementLine
@@ -371,6 +377,16 @@ export default function CeoBudgetPanel({
           pct={pctOfRevenue(grossProfit)}
           strong
         />
+        {waterfall.subsidyReceived !== 0 && (
+          <StatementLine
+            indent
+            label="Subsidy received"
+            amount={money.fmtSigned(scale(waterfall.subsidyReceived))}
+            amountClass={signTone(waterfall.subsidyReceived)}
+            pct={pctOfRevenue(waterfall.subsidyReceived)}
+            note="Paid by the government"
+          />
+        )}
 
         <StatementGroup>
           Operating budgets{dirty ? <span className="ml-2 text-foreground">unsaved</span> : null}
@@ -557,6 +573,19 @@ export default function CeoBudgetPanel({
         {tax > 0 && passThroughOwnerTax <= 0 && (
           <StatementLine indent label="Corporate tax" amount={cost(tax)} pct={pctOfRevenue(tax)} />
         )}
+        {(financials.bankLoanInterestCost ?? 0) > 0 && (
+          <StatementLine
+            indent
+            label="Bank loan interest"
+            amount={cost(financials.bankLoanInterestCost ?? 0)}
+            pct={pctOfRevenue(financials.bankLoanInterestCost ?? 0)}
+            note={
+              (financials.bankLoanPrincipalCost ?? 0) > 0
+                ? `tax-deductible · plus ${money.fmt(scale(financials.bankLoanPrincipalCost ?? 0))} scheduled principal`
+                : "tax-deductible"
+            }
+          />
+        )}
         {financials.bondInterestCost > 0 && (
           <StatementLine indent label="Bond interest" amount={cost(financials.bondInterestCost)} />
         )}
@@ -579,6 +608,7 @@ export default function CeoBudgetPanel({
             indent
             label="Bond coupon income"
             amount={money.fmt(scale(financials.bondCouponIncome))}
+            note={bondCouponNote(couponStatus, money.fmt, scale)}
           />
         )}
         {financials.imfFacilityInterestReceivedDaily > 0 && (
@@ -596,13 +626,41 @@ export default function CeoBudgetPanel({
           />
         )}
         <StatementLine
-          label="Net income"
+          label="Net income, forecast"
           amount={money.fmtSigned(scale(financials.income))}
           amountClass={signTone(financials.income)}
           pct={pctOfRevenue(financials.income)}
           strong
           title="Projected from the saved budgets and current rates."
         />
+        {basis.isRealized && (
+          <>
+            <StatementGroup>
+              {financials.realizedIncomeTurn != null
+                ? `Last turn recorded (turn ${financials.realizedIncomeTurn})`
+                : "Last turn recorded"}
+            </StatementGroup>
+            <StatementLine
+              indent
+              label="Difference from forecast"
+              amount={money.fmtSigned(scale(basis.netIncome - financials.income))}
+              amountClass={signTone(basis.netIncome - financials.income)}
+              note={forecastGapNote(couponStatus, money.fmt, scale)}
+            />
+            <StatementLine
+              label={
+                financials.historicalBondFeesUnavailable
+                  ? "Net income, last turn estimate"
+                  : "Net income, last turn"
+              }
+              amount={money.fmtSigned(scale(basis.netIncome))}
+              amountClass={signTone(basis.netIncome)}
+              pct={pctOfRevenue(basis.netIncome)}
+              strong
+              title="What the engine booked last turn. The lines above are the current forecast and can differ."
+            />
+          </>
+        )}
       </StatementTable>
     </DenseSection>
   );
