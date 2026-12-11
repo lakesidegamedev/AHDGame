@@ -28,6 +28,7 @@ import {
   type IsolatedMongod,
 } from "@/lib/test-utils/realMongoFixture";
 import { runRetention } from "./retention";
+import { selectGuardedHistory } from "./historyGuards";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/r2", () => ({
@@ -105,13 +106,29 @@ describe.skipIf(!REAL_MONGO_ENABLED && !federationUri)(
       "preserves every tied extremum and singleton in %s",
       async (name, groupField, anchor, old) => {
         const group = new ObjectId();
-        const col = db.collection<{ value: number; turn: number }>(name);
+        const col = db.collection<{ value: number; turn?: number | null }>(name);
+        await col.createIndex(
+          groupField === "corporationId" ? { corporationId: 1, turn: -1 } : { characterId: 1 }
+        );
         await col.insertMany([
           { [groupField]: group, turn: anchor, value: 10 },
           { [groupField]: group, turn: anchor, value: 20 },
           { [groupField]: group, turn: old, value: 30 },
           { [groupField]: new ObjectId(), turn: old, value: 40 },
+          { turn: old, value: 50 },
+          { [groupField]: null, turn: old, value: 60 },
+          { [groupField]: group, turn: null, value: 70 },
+          { [groupField]: group, value: 80 },
         ]);
+        const selection = await selectGuardedHistory(
+          col,
+          { groupField, kind: groupField === "corporationId" ? "MAX_PER_GROUP" : "MIN_PER_GROUP" },
+          "turn",
+          3000 - 168,
+          1
+        );
+        expect(selection.ids).toHaveLength(1);
+        expect(await col.findOne({ _id: selection.ids[0] })).toMatchObject({ value: 30 });
         const result = await runRetention({ dryRun: false, collections: [name] });
         expect(result.results[0]).toMatchObject({
           matchCount: 4,
@@ -119,10 +136,48 @@ describe.skipIf(!REAL_MONGO_ENABLED && !federationUri)(
           archivedCount: 1,
           deletedCount: 1,
         });
-        expect((await col.distinct("value")).sort((a, b) => a - b)).toEqual([10, 20, 40]);
-        expect(await col.countDocuments({})).toBe(3);
+        expect((await col.distinct("value")).sort((a, b) => a - b)).toEqual([
+          10, 20, 40, 50, 60, 70, 80,
+        ]);
+        expect(await col.countDocuments({})).toBe(7);
       }
     );
+
+    it("keeps a row that became the latest while its archive was uploaded", async () => {
+      const col = db.collection("corporationHistory");
+      const corporationId = new ObjectId();
+      const { insertedIds } = await col.insertMany([
+        { corporationId, turn: 1 },
+        { corporationId, turn: 2 },
+      ]);
+      vi.mocked(uploadVerifiedArchive).mockImplementationOnce(async () => {
+        await col.deleteOne({ _id: insertedIds[1] });
+      });
+      const result = await runRetention({ dryRun: false, collections: ["corporationHistory"] });
+      expect(result.results[0]).toMatchObject({ archivedCount: 1, deletedCount: 0 });
+      expect(await col.findOne({ _id: insertedIds[0] })).toBeTruthy();
+    });
+
+    it("stops a verified guarded batch when a turn starts before deletion", async () => {
+      const state = db.collection<{ _id: string; isProcessing?: boolean }>("gameState");
+      const col = db.collection("corporationHistory");
+      const corporationId = new ObjectId();
+      const { insertedIds } = await col.insertMany([
+        { corporationId, turn: 1 },
+        { corporationId, turn: 2 },
+      ]);
+      vi.mocked(uploadVerifiedArchive).mockImplementationOnce(async () => {
+        await state.updateOne({ _id: "current" }, { $set: { isProcessing: true } });
+      });
+      try {
+        const result = await runRetention({ dryRun: false, collections: ["corporationHistory"] });
+        expect(result.results[0]).toMatchObject({ skipped: "turn-processing" });
+        expect(result.results[0].error).toBeUndefined();
+        expect(await col.findOne({ _id: insertedIds[0] })).toBeTruthy();
+      } finally {
+        await state.updateOne({ _id: "current" }, { $unset: { isProcessing: "" } });
+      }
+    });
 
     it("moves active action rows to one verified archive and preserves exact historical queries", async () => {
       const col = db.collection("actionLogs");
