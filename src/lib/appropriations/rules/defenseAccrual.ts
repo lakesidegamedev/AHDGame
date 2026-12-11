@@ -1,5 +1,8 @@
 import { programPercent, type FiscalSupply, type SupplyBudgetLine } from "./programFunding";
-import { nationalAnnualSecurityProgram, usAppropriationForProgram } from "./usAppropriations";
+import {
+  nationalAnnualSecurityProgram,
+  usAppropriationForProgram,
+} from "@/lib/countries/us/appropriations";
 
 // Foreign affairs and civil preparedness share a legacy budget category with defense.
 // Only the military share of those receipts is deposited in the procurement account.

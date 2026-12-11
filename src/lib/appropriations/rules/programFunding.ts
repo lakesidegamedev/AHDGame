@@ -1,5 +1,5 @@
 import { supplyPercent, type SupplyState } from "../rules";
-import { nationalAnnualSecurityProgram } from "./usAppropriations";
+import { nationalAnnualSecurityProgram } from "@/lib/countries/us/appropriations";
 import { usesNationalOmnibus } from "./countryBudgetProfile";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countriesTables";
 import type { CountryId } from "@/lib/constants/countriesCore";

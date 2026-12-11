@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { OMNIBUS_TAX_TYPES } from "@/lib/appropriations/rules/fiscalPackage";
-import { US_APPROPRIATIONS } from "@/lib/appropriations/rules/usAppropriations";
+import { US_APPROPRIATIONS } from "@/lib/countries/us/appropriations";
 import { containsBlockedName, containsSlur } from "@/lib/moderation";
 import { ZOD_COUNTRY_ENUM } from "@/lib/constants/countries";
 import { OPERATING_SECTOR_TYPES } from "@/lib/constants/corporations";

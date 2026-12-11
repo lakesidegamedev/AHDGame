@@ -7,7 +7,7 @@ import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { enactSupplyBill, loadSupplyDocket, SupplyDocketUnavailable } from "./service";
 import { renewUnopposedSupply } from "./automatic";
 import type { SupplyPlan } from "./rules";
-import { usAppropriationForProgram } from "./rules/usAppropriations";
+import { usAppropriationForProgram } from "@/lib/countries/us/appropriations";
 
 const period = getFiscalCalendarConfig("US").startTurnInYear;
 const national = { countryId: "US" } as const;

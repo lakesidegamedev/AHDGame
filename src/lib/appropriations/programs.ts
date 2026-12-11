@@ -44,7 +44,7 @@ import {
   type SupplyBudgetLine,
 } from "./rules/programFunding";
 import type { SupplyProgram } from "./rules";
-import { nationalAnnualSecurityProgram } from "./rules/usAppropriations";
+import { nationalAnnualSecurityProgram } from "@/lib/countries/us/appropriations";
 import { usesNationalOmnibus } from "./rules/countryBudgetProfile";
 
 export interface SupplyScope {

@@ -6,7 +6,7 @@ import {
   type RegionalSupplyRow,
   type SupplyBudgetLine,
 } from "./programFunding";
-import { nationalAnnualSecurityProgram } from "./usAppropriations";
+import { nationalAnnualSecurityProgram } from "@/lib/countries/us/appropriations";
 import { statementLabel, type StatementBook, type StatementInputLine } from "./statement";
 
 export interface StatementSpending {

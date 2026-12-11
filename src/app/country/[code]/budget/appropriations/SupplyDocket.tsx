@@ -42,10 +42,7 @@ import {
   nationalOmnibusBillSummary,
   nationalOmnibusBillTitle,
 } from "@/lib/appropriations/rules/countryBudgetProfile";
-import {
-  usOmnibusBillTitle,
-  usesUSAppropriations,
-} from "@/lib/appropriations/rules/usAppropriations";
+import { usOmnibusBillTitle, usesUSAppropriations } from "@/lib/countries/us/appropriations";
 import { supplyDocketUrl, type SupplyDocketView } from "@/lib/appropriations/docketView";
 import { PresidentialDelegationCard } from "./PresidentialDelegationCard";
 import { apiErrorText } from "@/lib/errors/catalog";

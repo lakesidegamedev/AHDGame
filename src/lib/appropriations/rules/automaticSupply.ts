@@ -1,6 +1,6 @@
 import type { CountryConfig } from "@/lib/constants/countries";
 import { resolveCountryOfficeLayout } from "@/lib/countries/rules/officeLayout";
-import type { USAppropriationId } from "./usAppropriations";
+import type { USAppropriationId } from "@/lib/countries/us/appropriations";
 import { OMNIBUS_YEARS, fiscalPeriod, grantSupply, supplyStatus, type SupplyState } from "../rules";
 
 export function supplyOfficeRole(

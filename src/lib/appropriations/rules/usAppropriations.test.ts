@@ -8,7 +8,7 @@ import {
   US_APPROPRIATIONS,
   statementForUSAppropriation,
   usAppropriationForProgram,
-} from "./usAppropriations";
+} from "@/lib/countries/us/appropriations";
 
 const military = "us.defense.armedForces.primary";
 const diplomacy = "us.defense.diplomacy.primary";

@@ -6,7 +6,10 @@ import {
   nationalOmnibusBillTitle,
   resolveNationalBudgetProfile,
 } from "./rules/countryBudgetProfile";
-import { usAppropriationBillTitle, type USAppropriationId } from "./rules/usAppropriations";
+import {
+  usAppropriationBillTitle,
+  type USAppropriationId,
+} from "@/lib/countries/us/appropriations";
 import { OMNIBUS_YEARS } from "./rules";
 import { MongoBulkWriteError, ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
 import { FEDERAL_SUPPLY_PARTY_NPP_INDEX } from "@/lib/legislature/nationalPartyNppIndex";

@@ -12,7 +12,7 @@ import {
 import { fiscalSupply, suppliedSpendingTotal } from "./programFunding";
 import { buildSupplyStatement, projectSupplyStatement } from "./statement";
 import { nationalStatementBook } from "./statementBooks";
-import { US_APPROPRIATIONS, usAppropriationForProgram } from "./usAppropriations";
+import { US_APPROPRIATIONS, usAppropriationForProgram } from "@/lib/countries/us/appropriations";
 
 const health = "us.health.outcomes.primary";
 const farms = "us.sec.ruralDevelopment";

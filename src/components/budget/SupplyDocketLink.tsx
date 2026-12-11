@@ -5,7 +5,7 @@ import {
   resolveNationalBudgetProfile,
   usesNationalOmnibus,
 } from "@/lib/appropriations/rules/countryBudgetProfile";
-import { usesUSAppropriations } from "@/lib/appropriations/rules/usAppropriations";
+import { usesUSAppropriations } from "@/lib/countries/us/appropriations";
 import type { CountryId } from "@/lib/constants/countries";
 
 export function SupplyDocketLink({ countryId, stateId }: { countryId: string; stateId?: string }) {

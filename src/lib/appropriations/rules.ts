@@ -25,7 +25,7 @@ import {
   isUSAppropriationId,
   usAppropriationForProgram,
   type USAppropriationId,
-} from "./rules/usAppropriations";
+} from "@/lib/countries/us/appropriations";
 
 export type { SupplyDrafterDelegation, SupplyEscalation } from "./rules/omnibus";
 export {

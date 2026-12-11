@@ -14,7 +14,7 @@ import {
 } from "../rules";
 import { appropriationEffectStrength } from "./effectStrength";
 import type { ProgramBonusSpec } from "./bonuses";
-import { statementForUSAppropriation } from "./usAppropriations";
+import { statementForUSAppropriation } from "@/lib/countries/us/appropriations";
 
 export type StatementBasis =
   "national-budget" | "department-authority" | "state-budget" | "regional-budget";

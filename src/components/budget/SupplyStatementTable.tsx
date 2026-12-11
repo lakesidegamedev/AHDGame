@@ -11,10 +11,7 @@ import {
 import { appropriationEffectStrength } from "@/lib/appropriations/rules/effectStrength";
 import { numberToTitleWord } from "@/lib/appropriations/rules/countryBudgetProfile";
 import { projectSupplyStatement, type SupplyStatement } from "@/lib/appropriations/rules/statement";
-import {
-  statementForUSAppropriation,
-  US_APPROPRIATIONS,
-} from "@/lib/appropriations/rules/usAppropriations";
+import { statementForUSAppropriation, US_APPROPRIATIONS } from "@/lib/countries/us/appropriations";
 import { formatPercent } from "@/lib/ui/numbers";
 import {
   BonusImpactPills,

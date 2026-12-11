@@ -1,5 +1,3 @@
-import { COUNTRY_CONFIGS } from "@/lib/constants/countriesTables";
-import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import type { SupplyPlan } from "@/lib/appropriations/rules";
 import type { SupplyStatement, SupplyStatementLine } from "@/lib/appropriations/rules/statement";
 
@@ -57,7 +55,7 @@ export const US_APPROPRIATIONS = [
 export type USAppropriationId = (typeof US_APPROPRIATIONS)[number]["id"];
 
 export function usesUSAppropriations(scope: { countryId: string; stateId?: string }) {
-  return countryHasFeature("congressionalAppropriations", scope.countryId) && !scope.stateId;
+  return scope.countryId === "US" && !scope.stateId;
 }
 
 export function isUSAppropriationId(value: unknown): value is USAppropriationId {
@@ -338,11 +336,17 @@ const authorities: Record<USAppropriationId, readonly string[]> = {
   ],
 };
 
-const LOWERCASE_COUNTRY_PREFIXES = new Set(
-  Object.keys(COUNTRY_CONFIGS).map((id) => id.toLowerCase())
-);
 const OPENING_SERVICES_PREFIX = "opening-services:";
 const PRIMARY_SUFFIX = ".primary";
+
+function isCountryPrefix(segment: string): boolean {
+  if (segment.length < 2 || segment.length > 3 || segment === "sec") return false;
+  for (let i = 0; i < segment.length; i++) {
+    const code = segment.charCodeAt(i);
+    if (code < 97 || code > 122) return false;
+  }
+  return true;
+}
 
 function accountKey(programId: string): string {
   let key = programId.toLowerCase();
@@ -350,7 +354,7 @@ function accountKey(programId: string): string {
     key = key.slice(OPENING_SERVICES_PREFIX.length);
   } else {
     const dotIndex = key.indexOf(".");
-    if (dotIndex > 0 && LOWERCASE_COUNTRY_PREFIXES.has(key.slice(0, dotIndex))) {
+    if (dotIndex > 0 && isCountryPrefix(key.slice(0, dotIndex))) {
       key = key.slice(dotIndex + 1);
     }
   }

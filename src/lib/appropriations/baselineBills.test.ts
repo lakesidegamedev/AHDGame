@@ -2,7 +2,7 @@ import { ObjectId, type Db } from "mongodb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getCountryConfig, getRegionalExecutiveOfficeKey } from "@/lib/constants/countries";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
-import { usOmnibusBillTitle } from "./rules/usAppropriations";
+import { usOmnibusBillTitle } from "@/lib/countries/us/appropriations";
 import { renewUnopposedSupply } from "./automatic";
 import { supplyOfficeRole } from "./rules/automaticSupply";
 

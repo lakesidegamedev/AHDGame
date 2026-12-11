@@ -1,5 +1,5 @@
 import type { Bill } from "@/lib/db/types";
-import { US_APPROPRIATIONS } from "@/lib/appropriations/rules/usAppropriations";
+import { US_APPROPRIATIONS } from "@/lib/countries/us/appropriations";
 import { summarizeNationalBonusImpacts } from "@/lib/appropriations/rules/bonuses";
 import {
   numberToTitleWord,

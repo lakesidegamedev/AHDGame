@@ -54,7 +54,7 @@ describe("spendingProvider", () => {
     const { appropriationsStartTurn } = await import("@/lib/appropriations/config");
     const { getFiscalCalendarConfig } = await import("@/lib/countrySystems/fiscalCalendar");
     const { fiscalPeriod, grantSupply } = await import("@/lib/appropriations/rules");
-    const fiscalStart = getFiscalCalendarConfig("US").startTurnInYear;
+    const fiscalStart = getFiscalCalendarConfig("UK").startTurnInYear;
     const turn = 100;
     const { periodStart } = fiscalPeriod(turn, fiscalStart);
     const authority = grantSupply(
@@ -67,13 +67,13 @@ describe("spendingProvider", () => {
     const inputs = {
       turn,
       states: [
-        { _id: "PA", countryId: "US" as const, population: 10 },
-        { _id: "NY", countryId: "US" as const, population: 10 },
+        { _id: "LON", countryId: "UK" as const, population: 10 },
+        { _id: "MAN", countryId: "UK" as const, population: 10 },
       ],
       federalBudgets: [
         {
-          _id: "federal",
-          countryId: "US" as const,
+          _id: "UK",
+          countryId: "UK" as const,
           gdp: 0,
           spending: {
             byCategory: { healthcare: 100, welfare: 200 },
@@ -83,11 +83,11 @@ describe("spendingProvider", () => {
           },
         },
       ],
-      stateBudgets: [{ _id: "PA", countryId: "US", spending: { byCategory: { transport: 400 } } }],
+      stateBudgets: [{ _id: "LON", countryId: "UK", spending: { byCategory: { transport: 400 } } }],
       regionalBudgets: [
         {
-          _id: "PA",
-          countryId: "US",
+          _id: "LON",
+          countryId: "UK",
           legislativeSupply: authority,
           programSettlements: {
             transit: {
@@ -102,22 +102,57 @@ describe("spendingProvider", () => {
     };
     vi.mocked(appropriationsStartTurn).mockReturnValueOnce(null);
     const opening = await spendingProvider(db as unknown as Db, inputs);
-    expect(opening.perCapitaByRegion.get("PA")).toMatchObject({
+    expect(opening.perCapitaByRegion.get("LON")).toMatchObject({
       healthcare: 5,
       social: 10,
       infrastructure: 40,
     });
     vi.mocked(appropriationsStartTurn).mockReturnValueOnce(1);
     const lapse = await spendingProvider(db as unknown as Db, inputs);
-    expect(lapse.perCapitaByRegion.get("PA")).toMatchObject({
+    expect(lapse.perCapitaByRegion.get("LON")).toMatchObject({
       healthcare: 0,
       social: 10,
       infrastructure: 20,
     });
-    expect(lapse.perCapitaByRegion.get("NY")).toMatchObject({
+    expect(lapse.perCapitaByRegion.get("MAN")).toMatchObject({
       healthcare: 0,
       social: 10,
       infrastructure: 0,
+    });
+  });
+
+  it("keeps US federal spending on the annual budget schedule without a second supply lapse", async () => {
+    const { appropriationsStartTurn } = await import("@/lib/appropriations/config");
+    vi.mocked(appropriationsStartTurn).mockReturnValueOnce(1);
+    const result = await spendingProvider(db as unknown as Db, {
+      turn: 100,
+      states: [
+        { _id: "PA", countryId: "US", population: 10 },
+        { _id: "NY", countryId: "US", population: 10 },
+      ],
+      federalBudgets: [
+        {
+          _id: "federal",
+          countryId: "US",
+          gdp: 0,
+          spending: {
+            byCategory: { healthcare: 100, welfare: 200 },
+            supplyPrograms: [
+              { programId: "clinics", category: "healthcare", annual: 100, protected: false },
+            ],
+          },
+        },
+      ],
+      stateBudgets: [],
+      regionalBudgets: [],
+    });
+    expect(result.perCapitaByRegion.get("PA")).toMatchObject({
+      healthcare: 5,
+      social: 10,
+    });
+    expect(result.perCapitaByRegion.get("NY")).toMatchObject({
+      healthcare: 5,
+      social: 10,
     });
   });
 
