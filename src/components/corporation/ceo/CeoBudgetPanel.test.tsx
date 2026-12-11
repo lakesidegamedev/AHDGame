@@ -327,3 +327,53 @@ describe("CeoBudgetPanel: tax line label", () => {
     expect(screen.queryByText("Corporate tax")).toBeNull();
   });
 });
+
+describe("CeoBudgetPanel: reconciliation with Financials and Overview", () => {
+  it("renders bank loan interest, cost of goods resold, subsidies, and last-turn recorded net income", () => {
+    // All daily figures divide cleanly by 24 turns/day for the default per-turn view.
+    const perTurn = (n: number) => n * 24;
+    renderBudget({
+      financials: {
+        totalRevenue: perTurn(10_300),
+        maintenanceCosts: perTurn(2_000),
+        laborCosts: perTurn(1_000),
+        storeGoodsCost: perTurn(500),
+        growthCosts: perTurn(300),
+        freightCosts: perTurn(200),
+        subsidyReceived: perTurn(200),
+        operatingCosts: perTurn(4_000),
+        operatingIncome: perTurn(6_500),
+        federalTax: perTurn(150),
+        stateTax: perTurn(66),
+        bankLoanInterestCost: perTurn(247),
+        bankLoanPrincipalCost: perTurn(100),
+        bondInterestCost: perTurn(248),
+        bondCouponIncome: perTurn(3_500),
+        dividendIncomeReceived: perTurn(1),
+        // 6500 - 216 - 247 - 248 + 3500 + 1 = 9290
+        income: perTurn(9_290),
+        // Recorded turn settled $0 of $3,450 owed in bond coupons: 9290 - 3490 = 5800
+        realizedIncome: perTurn(5_800),
+        realizedDividendPaid: 0,
+        realizedIncomeTurn: 577,
+        realizedBondCouponIncome: 0,
+        realizedBondCouponExpected: perTurn(3_450),
+        dividendDistribution: 0,
+      },
+    });
+    expect(screen.getByText("Cost of goods resold")).toBeTruthy();
+    expect(screen.getByText("Subsidy received")).toBeTruthy();
+    expect(screen.getByText("Bank loan interest")).toBeTruthy();
+    expect(screen.getByText("($247)")).toBeTruthy();
+    expect(screen.getByText("($248)")).toBeTruthy();
+    expect(screen.getByText("Net income, forecast")).toBeTruthy();
+    expect(screen.getByText("+$9290")).toBeTruthy();
+    expect(screen.getByText("Last turn recorded (turn 577)")).toBeTruthy();
+    expect(screen.getByText("Difference from forecast")).toBeTruthy();
+    expect(screen.getByText("-$3490")).toBeTruthy();
+    expect(screen.getByText("Net income, last turn")).toBeTruthy();
+    expect(screen.getByText("+$5800")).toBeTruthy();
+    expect(screen.getByText(/Turn 577 settled \$0 of \$3450 owed \(issuer arrears\)/)).toBeTruthy();
+    expect(screen.getByText(/\$3450 unpaid bond coupons last turn/)).toBeTruthy();
+  });
+});
