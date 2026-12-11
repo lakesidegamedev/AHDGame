@@ -131,6 +131,7 @@ export function PrimeRateCard({
     inflation: inflationRate,
     expectedInflation,
     target: targetInflation,
+    neutralRate: neutralPrimeRate,
   });
   const turnsSinceLast = lastRateChangeTurn !== null ? currentTurn - lastRateChangeTurn : Infinity;
   const cooldownRemaining = Math.max(0, limits.cooldownTurns - turnsSinceLast);
@@ -139,7 +140,10 @@ export function PrimeRateCard({
   const rateCeiling = limits.ceiling;
   const widenedSentence = widenedCapSentence(limits);
   const aggressiveCutThreshold = gridBase - MAX_RATE_CHANGE_DELTA;
-  const isAggressiveCut = pendingRate !== null && pendingRate < aggressiveCutThreshold - 1e-9;
+  const isAggressiveCut =
+    limits.aggressiveCutScrutinyApplies &&
+    pendingRate !== null &&
+    pendingRate < aggressiveCutThreshold - 1e-9;
 
   return (
     <CentralBankSection title="Prime rate" level="aside">
@@ -254,6 +258,22 @@ export function PrimeRateCard({
               ))}
             </div>
           )}
+          {limits.cutSteps.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-body-sm text-muted">Cut by</span>
+              {limits.cutSteps.map((step) => (
+                <button
+                  key={step}
+                  type="button"
+                  onClick={() => setPendingRate(Math.max(0, gridBase - step))}
+                  disabled={submitting || onCooldown || governedRefusal !== null}
+                  className="rounded-md border border-card-border px-2 py-1 text-body-sm tabular-nums text-foreground transition-colors hover:bg-card-elevated disabled:opacity-40"
+                >
+                  -{step.toFixed(2)}
+                </button>
+              ))}
+            </div>
+          )}
           {onCooldown && (
             <p className="text-body-sm text-warning">
               On cooldown: {cooldownRemaining} more turn
@@ -313,7 +333,7 @@ export function PrimeRateCard({
           </div>
           <p className="text-body-sm text-muted">
             Allowed range this change: {rateFloor.toFixed(2)}% to {rateCeiling.toFixed(2)}%
-            {aggressiveCutThreshold > rateFloor && (
+            {limits.aggressiveCutScrutinyApplies && aggressiveCutThreshold > rateFloor && (
               <>
                 {" "}
                 · cuts below {aggressiveCutThreshold.toFixed(2)}% add {AGGRESSIVE_CUT_SCRUTINY}{" "}

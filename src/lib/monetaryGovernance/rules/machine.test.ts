@@ -708,6 +708,46 @@ describe("term rollover and caps", () => {
     const event = decision.transition.events.find((e) => e.kind === "policy.rate_changed");
     expect(event?.meta?.scrutinyApplied).toBe(true);
   });
+
+  it("widens the cut cap up to -12pp without aggressive-cut scrutiny when unwinding extreme post-crisis rates", () => {
+    // Canada at 29% prime in -6% deflation (gap -8, neutral 2.75% -> restrictive excess 34.25pp).
+    const state = baseState({
+      board: [],
+      primeRate: 29,
+      chairInfamy: 40,
+      inflationGap: -8,
+      neutralRate: 2.75,
+      lastRateChangeTurn: 106,
+    });
+    // Cooldown shortens to 2 turns, so turn 108 (2 turns after 106) is allowed.
+    const allowedCut = decideGovernance(
+      state,
+      { type: "set_rate", rate: 17, countryId: "US" },
+      CHAIR,
+      clock(108)
+    );
+    expect(allowedCut.allowed).toBe(true);
+    if (!allowedCut.allowed) return;
+    expect(allowedCut.next.primeRate).toBe(17);
+    expect(allowedCut.next.chairInfamy).toBe(40);
+    const event = allowedCut.transition.events.find((e) => e.kind === "policy.rate_changed");
+    expect(event?.meta?.scrutinyApplied).toBe(false);
+
+    // Exceeding the -12pp tier is still rejected with delta-cut.
+    const tooDeep = decideGovernance(
+      state,
+      { type: "set_rate", rate: 16.75, countryId: "US" },
+      CHAIR,
+      clock(108)
+    );
+    expect(tooDeep.allowed).toBe(false);
+    if (!tooDeep.allowed) expect(tooDeep.reason).toBe("delta-cut");
+
+    // Rate grid reflects the widened floor (17.00%..29.75%).
+    const choices = normalizedRateChoices(state);
+    expect(Math.min(...choices)).toBe(17);
+    expect(Math.max(...choices)).toBe(29.75);
+  });
 });
 
 describe("authority", () => {
