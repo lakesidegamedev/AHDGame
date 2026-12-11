@@ -39,6 +39,8 @@ export interface SharePurchaseModalProps {
     name: string;
     liquidCapital: number;
     liquidCurrencyCode?: string;
+    bankCashReserves?: number;
+    bankCurrency?: string;
     isInvestmentBank?: boolean;
   } | null;
   myOrders: MyShareOrder[];
