@@ -719,7 +719,7 @@ it("keeps the network hub dialog open while submitting after browser translation
   expect(onSubmit).toHaveBeenCalledWith(plantSizeUnits("telecommunications"), undefined);
   rerender(dialog(true));
   expect(screen.getByRole("dialog")).toBeTruthy();
-  expect(button.disabled).toBe(true);
+  expect(button.hasAttribute("disabled")).toBe(true);
 });
 
 describe("BuildCapacityDialog first income and founding price", () => {
