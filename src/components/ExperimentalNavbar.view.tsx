@@ -79,6 +79,7 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
     imperialCharacter,
     isImperialMode,
     justiceOffice,
+    centralBankOffice,
     megaPanel,
     mobileDock,
     mobileMenuOpen,
@@ -714,6 +715,7 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
               activeElection={activeElection}
               cabinetOffice={cabinetOffice}
               justiceOffice={justiceOffice}
+              centralBankOffice={centralBankOffice}
               governorOffice={governorOffice}
               stateLegislatureLabel={stateLegislatureLabel}
               pageCountry={pageCountry}
@@ -804,6 +806,7 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
                 activeElection={activeElection}
                 cabinetOffice={cabinetOffice}
                 justiceOffice={justiceOffice}
+                centralBankOffice={centralBankOffice}
                 governorOffice={governorOffice}
                 stateLegislatureLabel={stateLegislatureLabel}
                 pageCountry={pageCountry}

@@ -16,6 +16,7 @@ import {
   type NavbarGovernorOffice,
   type NavbarHomeState,
   type NavbarJusticeOffice,
+  type NavbarCentralBankOffice,
   type NavbarUser,
 } from "./navbar/navbarTypes";
 import { isActionRequiredType } from "@/lib/inbox/priority";
@@ -79,6 +80,7 @@ interface NavbarProps {
   activeElection?: NavbarActiveElection;
   cabinetOffice?: NavbarCabinetOffice;
   justiceOffice?: NavbarJusticeOffice;
+  centralBankOffice?: NavbarCentralBankOffice;
   governorOffice?: NavbarGovernorOffice;
   activePresidentElectionId?: string;
   activePresidentElectionSeatId?: string;
@@ -125,6 +127,7 @@ export const Navbar = React.memo(function Navbar({
   activeElection,
   cabinetOffice,
   justiceOffice,
+  centralBankOffice,
   governorOffice,
   activePresidentElectionId,
   activePresidentElectionSeatId,
@@ -472,6 +475,7 @@ export const Navbar = React.memo(function Navbar({
                 currentParty={currentParty}
                 cabinetOffice={cabinetOffice}
                 justiceOffice={justiceOffice}
+                centralBankOffice={centralBankOffice}
                 activePresidentElectionId={activePresidentElectionId}
                 activePresidentElectionSeatId={activePresidentElectionSeatId}
                 isUKContext={isUKContext}
@@ -705,6 +709,7 @@ export const Navbar = React.memo(function Navbar({
           activeElection={activeElection}
           cabinetOffice={cabinetOffice}
           justiceOffice={justiceOffice}
+          centralBankOffice={centralBankOffice}
           governorOffice={governorOffice}
           activePresidentElectionId={activePresidentElectionId}
           activePresidentElectionSeatId={activePresidentElectionSeatId}

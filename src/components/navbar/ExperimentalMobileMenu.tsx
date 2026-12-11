@@ -58,6 +58,10 @@ import type {
   NavLinkRef,
 } from "./experimentalNavTypes";
 import { campaignManagerHref } from "@/lib/campaignManager/links";
+import {
+  centralBankOfficeLabelKey,
+  type CentralBankOfficeNavEntry,
+} from "@/lib/navigation/centralBankOfficeNavEntry";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 
 export interface ExperimentalMobileMenuProps {
@@ -86,6 +90,7 @@ export interface ExperimentalMobileMenuProps {
   activeElection?: { id: string; seatId?: string; label: string };
   cabinetOffice?: { positionId: string; positionName: string; countryCode: string };
   justiceOffice?: { countryCode: string; seatNumber: number };
+  centralBankOffice?: CentralBankOfficeNavEntry;
   governorOffice?: { stateId: string; stateName: string; countryCode: string };
   stateLegislatureLabel: string;
   pageCountry: string;
@@ -129,6 +134,7 @@ export function ExperimentalMobileMenu({
   activeElection,
   cabinetOffice,
   justiceOffice,
+  centralBankOffice,
   governorOffice,
   stateLegislatureLabel,
   pageCountry,
@@ -592,6 +598,15 @@ export function ExperimentalMobileMenu({
                             className="flex items-center rounded-lg px-3 py-2 text-body text-muted transition-colors hover:bg-white/5"
                           >
                             {t("menus.nation.justiceOffice")}
+                          </Link>
+                        )}
+                        {centralBankOffice && (
+                          <Link
+                            href={centralBankOffice.href}
+                            onClick={onClose}
+                            className="flex items-center rounded-lg px-3 py-2 text-body text-muted transition-colors hover:bg-white/5"
+                          >
+                            {t(centralBankOfficeLabelKey(centralBankOffice))}
                           </Link>
                         )}
                         {currentParty && (

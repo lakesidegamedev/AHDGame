@@ -7,24 +7,21 @@ import type {
 } from "@/app/banking/BankingHubSections";
 import {
   BankingHero,
-  PrivateBankRow,
   YourSavingsSection,
   AccountCardHeader,
 } from "@/app/banking/BankingHubSections";
+import {
+  PrivateBanksSection,
+  SortableTh,
+  sortRows,
+  toggleSort,
+  type SortState,
+} from "@/app/banking/PrivateBanksSection";
 
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import {
-  ArrowDown,
-  ArrowRight,
-  ArrowUp,
-  ArrowUpDown,
-  Building2,
-  HandCoins,
-  Landmark,
-  WalletCards,
-} from "lucide-react";
+import { ArrowRight, Building2, HandCoins, Landmark, WalletCards } from "lucide-react";
 import { CountryFlag } from "@/components/CountryFlag";
 import { Badge, Button, EmptyState, Input, Skeleton } from "@/components/ui";
 import { useToast } from "@/contexts/ToastContext";
@@ -146,6 +143,10 @@ export function BankingHubClient() {
   }
 
   const primary = data.centralBanks.find((b) => b.isPrimary);
+  const primaryCountryName =
+    primary?.countryName ??
+    data.privateBanks.find((b) => b.countryId === data.primaryCountryId)?.countryName ??
+    data.primaryCountryId;
   const resolvedTab: HubTab = data.privateBankingEnabled ? activeTab : "central";
   const visibleTabs: Array<{ id: HubTab; label: string; icon: typeof Landmark; count?: number }> = [
     ...(data.privateBankingEnabled
@@ -206,25 +207,16 @@ export function BankingHubClient() {
             id="private-banks-heading"
             title="Private banks"
             description="Chartered institutions compete on rates while reserve rules and deposit insurance shape their risk."
-            aside={
-              <Badge color="default" variant="outline">
-                {data.privateBanks.length} chartered
-              </Badge>
-            }
           />
-          {data.privateBanks.length === 0 ? (
-            <EmptyState
-              title="No chartered banks yet"
-              description="A corporation that owns a financial sector can issue a bank charter from its Bank console."
-            />
-          ) : (
-            <PrivateBanksTable
-              banks={data.privateBanks}
-              hasCharacter={!!data.characterId}
-              onDeposit={setDepositBank}
-              onBorrow={(bank) => setLoanBankId(bank.corporationId)}
-            />
-          )}
+          <PrivateBanksSection
+            banks={data.privateBanks}
+            primaryCountryId={data.primaryCountryId}
+            primaryCountryName={primaryCountryName}
+            hasCharacter={!!data.characterId}
+            fxRates={data.displayFxRates ?? data.exchangeRates}
+            onDeposit={setDepositBank}
+            onBorrow={(bank) => setLoanBankId(bank.corporationId)}
+          />
         </section>
       )}
 
@@ -372,93 +364,6 @@ function SectionHeading({ id, title, description, aside }: SectionHeadingProps) 
   );
 }
 
-// ── Sortable tables ────────────────────────────────────────────────────
-
-type SortDirection = "asc" | "desc";
-type SortState<K extends string> = { key: K; dir: SortDirection } | null;
-
-function toggleSort<K extends string>(
-  current: SortState<K>,
-  column: K,
-  defaultDir: SortDirection
-): SortState<K> {
-  if (current?.key === column) {
-    return { key: column, dir: current.dir === "asc" ? "desc" : "asc" };
-  }
-  return { key: column, dir: defaultDir };
-}
-
-function SortableTh<K extends string>({
-  label,
-  column,
-  sort,
-  onToggle,
-  defaultDir = "desc",
-  align = "left",
-  className = "",
-}: {
-  label: string;
-  column: K;
-  sort: SortState<K>;
-  onToggle: (column: K, defaultDir: SortDirection) => void;
-  defaultDir?: SortDirection;
-  align?: "left" | "right";
-  className?: string;
-}) {
-  const dir = sort && sort.key === column ? sort.dir : null;
-  return (
-    <th
-      scope="col"
-      aria-sort={dir === "asc" ? "ascending" : dir === "desc" ? "descending" : undefined}
-      className={`px-4 py-3 font-semibold ${align === "right" ? "text-right" : "text-left"} ${className}`}
-    >
-      <button
-        type="button"
-        onClick={() => onToggle(column, defaultDir)}
-        className={`group inline-flex items-center gap-1 uppercase tracking-widest transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-          align === "right" ? "flex-row-reverse" : ""
-        } ${dir ? "text-foreground" : ""}`}
-      >
-        {label}
-        {dir ? (
-          dir === "asc" ? (
-            <ArrowUp className="h-3 w-3 text-primary" aria-hidden />
-          ) : (
-            <ArrowDown className="h-3 w-3 text-primary" aria-hidden />
-          )
-        ) : (
-          <ArrowUpDown
-            className="h-3 w-3 text-muted/40 transition-colors group-hover:text-muted"
-            aria-hidden
-          />
-        )}
-      </button>
-    </th>
-  );
-}
-
-function sortRows<T, K extends string>(
-  rows: T[],
-  sort: SortState<K>,
-  metric: (row: T, key: K) => number | string | null,
-  tiebreak: (row: T) => string
-): T[] {
-  if (!sort) return rows;
-  const { key, dir } = sort;
-  return [...rows].sort((a, b) => {
-    const av = metric(a, key);
-    const bv = metric(b, key);
-    let cmp: number;
-    if (av == null && bv == null) cmp = 0;
-    else if (av == null) return 1;
-    else if (bv == null) return -1;
-    else if (typeof av === "string") cmp = av.localeCompare(String(bv));
-    else cmp = av - Number(bv);
-    const ordered = dir === "asc" ? cmp : -cmp;
-    return ordered === 0 ? tiebreak(a).localeCompare(tiebreak(b)) : ordered;
-  });
-}
-
 // ── Central banks table ────────────────────────────────────────────────
 
 type CentralBankSortKey = "name" | "prime" | "apy";
@@ -566,126 +471,6 @@ function CentralBanksTable({ banks }: { banks: HubCentralBank[] }) {
                 )}
               </td>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-// ── Private banks table ────────────────────────────────────────────────
-
-type PrivateBankSortKey = "name" | "depositApy" | "loanRate" | "health" | "deposits";
-
-function PrivateBanksTable({
-  banks,
-  hasCharacter,
-  onDeposit,
-  onBorrow,
-}: {
-  banks: HubPrivateBank[];
-  hasCharacter: boolean;
-  onDeposit: (bank: HubPrivateBank) => void;
-  onBorrow: (bank: HubPrivateBank) => void;
-}) {
-  const [sort, setSort] = useState<SortState<PrivateBankSortKey>>({
-    key: "depositApy",
-    dir: "desc",
-  });
-  const estRateLabel = hasCharacter ? "Est. yours" : "Est. personal";
-
-  const sorted = useMemo(
-    () =>
-      sortRows(
-        banks,
-        sort,
-        (bank, key) => {
-          switch (key) {
-            case "name":
-              return bank.name.toLowerCase();
-            case "depositApy":
-              return bank.charterType === "investment" ? null : bank.saverApyPercent;
-            case "loanRate":
-              return bank.charterType === "investment" ? null : bank.lendingRatePercent;
-            case "health":
-              return bank.confidence;
-            case "deposits":
-              return bank.totalDeposits;
-            default:
-              return bank.name.toLowerCase();
-          }
-        },
-        (bank) => bank.name
-      ),
-    [banks, sort]
-  );
-
-  const onToggle = (key: PrivateBankSortKey, dir: SortDirection) =>
-    setSort((cur) => toggleSort(cur, key, dir));
-
-  return (
-    <div className="overflow-x-auto rounded-2xl border border-card-border bg-card shadow-card">
-      <table className="w-full min-w-[960px] text-body">
-        <thead>
-          <tr className="border-b border-card-border bg-card-elevated/45 text-body font-semibold text-foreground">
-            <SortableTh
-              label="Bank"
-              column="name"
-              sort={sort}
-              onToggle={onToggle}
-              defaultDir="asc"
-              className="pl-5"
-            />
-            <th scope="col" className="px-4 py-3 text-left font-semibold">
-              Charter
-            </th>
-            <SortableTh
-              label="Savings APY"
-              column="depositApy"
-              sort={sort}
-              onToggle={onToggle}
-              align="right"
-            />
-            <SortableTh
-              label="Loan rate"
-              column="loanRate"
-              sort={sort}
-              onToggle={onToggle}
-              defaultDir="asc"
-              align="right"
-            />
-            <SortableTh
-              label="Health"
-              column="health"
-              sort={sort}
-              onToggle={onToggle}
-              align="right"
-            />
-            <SortableTh
-              label="Deposits"
-              column="deposits"
-              sort={sort}
-              onToggle={onToggle}
-              align="right"
-            />
-            <th
-              scope="col"
-              className="sticky right-0 z-20 border-l border-card-border bg-card-elevated px-4 py-3 text-right font-semibold"
-            >
-              <span className="sr-only">Actions</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-card-border">
-          {sorted.map((bank) => (
-            <PrivateBankRow
-              key={bank.corporationId}
-              bank={bank}
-              estRateLabel={estRateLabel}
-              hasCharacter={hasCharacter}
-              onDeposit={() => onDeposit(bank)}
-              onBorrow={() => onBorrow(bank)}
-            />
           ))}
         </tbody>
       </table>
