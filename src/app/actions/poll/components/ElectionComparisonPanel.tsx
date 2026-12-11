@@ -49,6 +49,20 @@ export function ElectionComparisonPanel({
   partyColors?: Record<string, string>;
   countryId?: CountryId;
 }) {
+  const savedIds = Object.keys(inRaceVoteShare?.opponentVotes ?? {});
+  const currentIds = electionContext.opponents.map((opponent) => opponent.candidateId);
+  if (
+    savedIds.length > 0 &&
+    (savedIds.length !== currentIds.length || currentIds.some((id) => !savedIds.includes(id)))
+  ) {
+    return (
+      <p className="rounded-lg border border-card-border bg-card p-5 text-body-sm text-muted">
+        This saved poll does not match the current candidates. Commission a new poll for a current
+        comparison.
+      </p>
+    );
+  }
+
   // When the poll was taken during a race, use group-level allocation totals (matches the election engine).
   const useInRaceTotals = inRaceVoteShare && Object.keys(inRaceVoteShare.opponentVotes).length > 0;
 
@@ -103,7 +117,7 @@ export function ElectionComparisonPanel({
       <p className="mt-1 text-body-sm text-muted">
         {type} election in {formatRaceRegion(electionContext.state, countryId)}.{" "}
         {useInRaceTotals
-          ? "Group-level allocation, the same as the election engine."
+          ? "An estimate from when this poll was taken."
           : "Rival figures come from reachable voters. Commission a poll during the race for an estimated share."}
       </p>
 

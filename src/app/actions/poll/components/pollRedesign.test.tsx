@@ -36,6 +36,33 @@ const context: ElectionContext = {
 };
 
 describe("ElectionComparisonPanel", () => {
+  it("does not compare saved votes with a different set of opponents", () => {
+    render(
+      <ElectionComparisonPanel
+        electionContext={context}
+        myPotentialVoters={60000}
+        myAppeal={30}
+        myParty="3"
+        inRaceVoteShare={{ myVotes: 9730000, opponentVotes: { old: 3500000 } }}
+      />
+    );
+    expect(screen.getByText(/This saved poll does not match the current candidates/)).toBeTruthy();
+    expect(screen.queryByText(/100.0%/)).toBeNull();
+  });
+
+  it("shows a matching saved race comparison", () => {
+    render(
+      <ElectionComparisonPanel
+        electionContext={context}
+        myPotentialVoters={60000}
+        myAppeal={30}
+        myParty="3"
+        inRaceVoteShare={{ myVotes: 60000, opponentVotes: { c1: 40000 } }}
+      />
+    );
+    expect(screen.getByText(/You lead Rival One/)).toBeTruthy();
+  });
+
   it("colors each candidate by its party and reports the lead", () => {
     render(
       <ElectionComparisonPanel
