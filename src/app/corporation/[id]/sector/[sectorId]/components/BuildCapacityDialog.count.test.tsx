@@ -689,6 +689,39 @@ function render(ui: ReactElement) {
   );
 }
 
+it("keeps the network hub dialog open while submitting after browser translation", () => {
+  const onSubmit = vi.fn();
+  const dialog = (submitting: boolean) => (
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+      <BuildCapacityDialog
+        open
+        onClose={vi.fn()}
+        plants={plants}
+        sectorType="telecommunications"
+        sectorLabel="Telecommunications"
+        submitting={submitting}
+        errorMessage=""
+        onSubmit={onSubmit}
+      />
+    </NextIntlClientProvider>
+  );
+  const { rerender } = renderView(dialog(false));
+  const button = screen.getByRole("button", { name: "Build 1 network hub" });
+  const label = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
+  const textNodes: Node[] = [];
+  for (let text = label.nextNode(); text; text = label.nextNode()) textNodes.push(text);
+  for (const text of textNodes) {
+    const translated = document.createElement("font");
+    translated.textContent = text.textContent;
+    text.parentNode?.replaceChild(translated, text);
+  }
+  fireEvent.click(button);
+  expect(onSubmit).toHaveBeenCalledWith(plantSizeUnits("telecommunications"), undefined);
+  rerender(dialog(true));
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  expect(button.disabled).toBe(true);
+});
+
 describe("BuildCapacityDialog first income and founding price", () => {
   it("shows first income next turn for any order size", () => {
     const { input } = renderDialog();
