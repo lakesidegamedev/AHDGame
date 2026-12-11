@@ -146,6 +146,26 @@ it("can focus notifications on urgent and actionable items", () => {
   expect(screen.getByRole("button", { name: "Archive Title urgent" })).toBeTruthy();
 });
 
+it("archives both sides of a mail thread from the player's inbox", async () => {
+  const thread: InboxItem = {
+    ...notif("thread"),
+    kind: "mail",
+    messages: [
+      { id: "sent1", from: "you", time: new Date().toISOString(), body: "hello" },
+      { id: "received1", from: "them", time: new Date().toISOString(), body: "reply" },
+    ],
+  };
+  mockUseInboxData.mockReturnValue(hookResult([thread], vi.fn()));
+  mockFetch(() => okJson({ success: true }));
+  render(<InboxClient />);
+  fireEvent.click(screen.getAllByText("Title thread")[0]);
+  fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+  await waitFor(() => {
+    expect(global.fetch).toHaveBeenCalledWith("/api/mail/sent/sent1", { method: "DELETE" });
+    expect(global.fetch).toHaveBeenCalledWith("/api/mail/received1", { method: "DELETE" });
+  });
+});
+
 describe("InboxClient handleMarkAllRead", () => {
   beforeEach(() => {
     vi.clearAllMocks();
