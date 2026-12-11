@@ -268,6 +268,28 @@
       "accept": "Annehmen",
       "reject": "Ablehnen",
       "working": "Läuft"
+    },
+    "prospecting": {
+      "loading": "Gutachten werden geladen...",
+      "empty": "Noch keine geologischen Gutachten.",
+      "emptyInState": "Noch keine geologischen Gutachten in diesem Bundesstaat.",
+      "sectionInState": "Geologische Gutachten in diesem Bundesstaat",
+      "sectionOtherStates": "Deine geologischen Gutachten in anderen Bundesstaaten",
+      "activeHeading": "Laufende Gutachten",
+      "recentHeading": "Letzte Ergebnisse",
+      "surveyActiveBadge": "Gutachten läuft",
+      "resolvingNextTurn": "Abschluss nächste Runde",
+      "resolvingTurn": "Abschluss nächste Runde (R{turn})",
+      "completesTurn": "Abschluss R{turn}",
+      "turnsProgress": "Runde {elapsed} von {total} · {left, plural, one {# Runde übrig} other {# Runden übrig}} (R{completesTurn})",
+      "struckDeposits": "Vorkommen entdeckt",
+      "cameUpDry": "Keine Vorkommen gefunden",
+      "resolvedOnTurn": "R{turn}",
+      "sponsorYourCompany": "Dein Konzern",
+      "sponsorCorporation": "Konzern",
+      "sponsorFederal": "Bundesregierung",
+      "sponsorState": "Landesregierung",
+      "sponsorYoursSuffix": "{label} (Deins)"
     }
   }
 }
