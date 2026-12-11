@@ -1,4 +1,5 @@
 import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import { isAnnualAppropriationCountry } from "@/lib/budget/rules/annualAppropriations";
 import {
   loadRegionalSupplyBudgets,
   supplyProjection,
@@ -169,7 +170,9 @@ export async function spendingProvider(
     const byCat = suppliedCategories(
       fb.spending?.byCategory ?? {},
       fb.spending?.supplyPrograms,
-      fiscalSupply(cid, fb.legislativeSupply, turn, start, "national")
+      isAnnualAppropriationCountry(cid)
+        ? undefined
+        : fiscalSupply(cid, fb.legislativeSupply, turn, start, "national")
     );
     federalCapitalPerCapita.set(cid, publicCapitalSpend(byCat) / pop);
     const rec: Partial<Record<SpendingCategory, number>> = {};

@@ -27,6 +27,7 @@ import { getEligibleCharactersForWhip } from "@/lib/partyWhips/playerWhip";
 import { statecraftWhipBonus } from "@/lib/partyWhips/whipSuccess";
 import { USE_GROWTH_INCREMENT } from "@/lib/stats/statsConstants";
 import { appropriationsStartTurn } from "./config";
+import { syncAnnualBudgetLimitsForAmendedOmnibusBill } from "@/lib/budget/nationalAnnualBudget";
 import { resolveSittingNationalExecutive } from "./delegation";
 import { resolveFallbackNationalSupplyPrograms } from "./fallbackSupplyPrograms";
 import { loadSupplyPrograms } from "./programs";
@@ -575,6 +576,14 @@ export async function amendNationalOmnibusBill(
         error: `This ${profile.cosmetic.shortMeasureNoun} changed state before your amendment could be applied. Refresh and retry.`,
       },
     };
+  }
+  if (updated.budgetFiscalYear != null) {
+    await syncAnnualBudgetLimitsForAmendedOmnibusBill(db, {
+      countryId,
+      billId: updated._id,
+      fiscalYear: updated.budgetFiscalYear,
+      supplyPlan: nextPlan,
+    });
   }
 
   // Binding quid-pro-quo: immediately fire a FOR-only whip for the Leader's party

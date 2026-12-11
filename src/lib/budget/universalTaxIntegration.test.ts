@@ -1,5 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { ObjectId, type Db } from "mongodb";
+import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { displayRevenueEntries } from "@/components/budget/treasury/displayRevenue";
@@ -32,6 +33,10 @@ describe("universal taxes end-to-end integration & multi-country reconciliation"
     db = createMockDb();
   });
 
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   function seedBudget(doc: Record<string, unknown>) {
     db.collectionMocks.federalBudget = {
       ...db.collectionMocks.federalBudget,
@@ -40,6 +45,7 @@ describe("universal taxes end-to-end integration & multi-country reconciliation"
   }
 
   it("nets real corporate carbon receipts (fossil vs solar) and bank levy charter receipts in calculateFederalRevenue", async () => {
+    vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "1");
     const gdp = 20_000_000_000_000; // $20T
     // Carbon proxy = 6% of GDP = $1.2T. Real energy corps cover $200B/yr of GDP,
     // half fossil ($100B taxable -> $10B receipts at 10%) and half solar ($0 taxable -> $0 receipts).
@@ -136,52 +142,119 @@ describe("universal taxes end-to-end integration & multi-country reconciliation"
     expect(displayedSum).toBeCloseTo(rev.total, 2);
   });
 
-  it("sweeps chartered bank levy cleanly with replay protection and records federalBudget receipts", async () => {
+  it("leaves universal taxes inactive when AHD_APPROPRIATIONS_START_TURN is unset", async () => {
+    vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "");
+    const gdp = 20_000_000_000_000;
+    seedBudget({
+      _id: "federal",
+      countryId: "US",
+      gdp,
+      taxBases: {
+        taxableIncome: 7_000_000_000_000,
+        domesticCorporateProfits: 1_200_000_000_000,
+        foreignCorporateProfits: 400_000_000_000,
+        wagesAndSalaries: 6_200_000_000_000,
+        importValue: 3_600_000_000_000,
+        taxableSales: 11_000_000_000_000,
+      },
+      revenue: { healthcareIncome: 0, other: 0 },
+    });
+
+    const { calculateFederalRevenue } = await import("./revenue");
+    const rev = await calculateFederalRevenue(
+      db as unknown as Db,
+      {
+        incomeTax: 22,
+        incomeTaxLow: 10,
+        incomeTaxMiddle: 20,
+        incomeTaxHigh: 35,
+        capitalGainsTaxLow: 0,
+        capitalGainsTaxMiddle: 15,
+        capitalGainsTaxHigh: 20,
+        domesticCorporateTax: 21,
+        foreignCorporateTax: 21,
+        payrollTax: 15,
+        tariffs: 5,
+        salesTax: 0,
+        carbonTax: 10,
+        resourceWindfallTax: 15,
+        digitalServicesTax: 3,
+        bankLevy: 1,
+        estateTax: 25,
+        wealthTax: 1,
+      },
+      "federal"
+    );
+    expect(rev.carbonTax).toBeUndefined();
+    expect(rev.resourceWindfallTax).toBeUndefined();
+    expect(rev.digitalServicesTax).toBeUndefined();
+    expect(rev.bankLevy).toBeUndefined();
+    expect(rev.estateTax).toBeUndefined();
+    expect(rev.wealthTax).toBeUndefined();
+    expect(rev.capitalGainsTax).toBe(0);
+  });
+
+  it("sweeps chartered bank levy cleanly and rebuilds settled receipts on retry without double-charging", async () => {
     const bankId = new ObjectId();
-    const corpBulkWrite = vi.fn().mockResolvedValue({ modifiedCount: 1 });
-    const budgetBulkWrite = vi.fn().mockResolvedValue({ modifiedCount: 1 });
+    const memory = createInMemoryDb();
+    memory.seed("federalBudget", [{ _id: "UK", countryId: "UK", taxRates: { bankLevy: 1.0 } }]);
+    memory.seed("corporations", [
+      {
+        _id: bankId,
+        countryId: "UK",
+        bankCharter: {
+          status: "active",
+          bankCash: 10_000_000_000,
+          totalDeposits: 40_000_000_000,
+          interbankBorrowings: 8_000_000_000,
+        },
+      },
+    ]);
 
-    db.collectionMocks.federalBudget = {
-      ...db.collectionMocks.federalBudget,
-      find: vi.fn().mockReturnValue({
-        toArray: vi
-          .fn()
-          .mockResolvedValue([{ _id: "UK", countryId: "UK", taxRates: { bankLevy: 1.0 } }]),
-      }),
-      bulkWrite: budgetBulkWrite,
-    } as typeof db.collectionMocks.federalBudget;
-
-    db.collectionMocks.corporations = {
-      ...db.collectionMocks.corporations,
-      find: vi.fn().mockReturnValue({
-        toArray: vi.fn().mockResolvedValue([
-          {
-            _id: bankId,
-            countryId: "UK",
-            bankCharter: {
-              status: "active",
-              bankCash: 10_000_000_000,
-              totalDeposits: 40_000_000_000,
-              interbankBorrowings: 8_000_000_000,
-            },
-          },
-        ]),
-      }),
-      bulkWrite: corpBulkWrite,
-    } as typeof db.collectionMocks.corporations;
-
-    const result = await sweepCharteredBankLevy(db as unknown as Db, 42);
-    expect(result.banksAssessed).toBe(1);
-    expect(result.countriesAssessed).toBe(1);
+    const first = await sweepCharteredBankLevy(memory as unknown as Db, 42);
+    expect(first.banksAssessed).toBe(1);
+    expect(first.countriesAssessed).toBe(1);
     // 48B * 1% / 48 turns = 10M per turn
-    expect(result.totalCollectedByCountryLocal.UK).toBeCloseTo(10_000_000, 2);
-    expect(corpBulkWrite).toHaveBeenCalledTimes(1);
-    expect(budgetBulkWrite).toHaveBeenCalledTimes(1);
+    expect(first.totalCollectedByCountryLocal.UK).toBeCloseTo(10_000_000, 2);
 
-    const corpOp = corpBulkWrite.mock.calls[0][0][0].updateOne;
-    expect(corpOp.filter["bankCharter.lastBankLevyTurn"]).toEqual({ $ne: 42 });
-    expect(corpOp.update.$inc["bankCharter.bankCash"]).toBeCloseTo(-10_000_000, 2);
-    expect(corpOp.update.$set["bankCharter.lastBankLevyTurn"]).toBe(42);
+    const bankAfterFirst = await memory.collection("corporations").findOne({ _id: bankId });
+    expect((bankAfterFirst?.bankCharter as Record<string, unknown>)?.bankCash).toBeCloseTo(
+      9_990_000_000,
+      2
+    );
+    expect((bankAfterFirst?.bankCharter as Record<string, unknown>)?.lastBankLevyTurn).toBe(42);
+    expect((bankAfterFirst?.bankCharter as Record<string, unknown>)?.lastBankLevyPaid).toBeCloseTo(
+      10_000_000,
+      2
+    );
+    expect(
+      (bankAfterFirst?.bankCharter as Record<string, unknown>)?.lastBankLevyCoveredBase
+    ).toBeCloseTo(1_000_000_000, 2);
+
+    // Simulate a crash before budget receipt persistence by wiping the budget field,
+    // then retry the sweep on the same turn. Banks must NOT be charged twice AND
+    // receipts must be rebuilt from the persisted settled bank records (not zeroed).
+    await memory
+      .collection("federalBudget")
+      .updateOne({ _id: "UK" }, { $unset: { bankLevyCharterReceiptsLocal: "" } });
+
+    const retry = await sweepCharteredBankLevy(memory as unknown as Db, 42);
+    expect(retry.banksAssessed).toBe(0);
+    expect(retry.countriesAssessed).toBe(1);
+    expect(retry.totalCollectedByCountryLocal.UK).toBeCloseTo(10_000_000, 2);
+
+    const bankAfterRetry = await memory.collection("corporations").findOne({ _id: bankId });
+    expect((bankAfterRetry?.bankCharter as Record<string, unknown>)?.bankCash).toBeCloseTo(
+      9_990_000_000,
+      2
+    );
+    const budgetAfterRetry = await memory.collection("federalBudget").findOne({ _id: "UK" });
+    expect(budgetAfterRetry?.bankLevyCharterReceiptsLocal).toMatchObject({
+      receiptsLocal: 10_000_000,
+      coveredBaseLocal: 1_000_000_000,
+      taxableBaseLocal: 1_000_000_000,
+      payerCount: 1,
+    });
   });
 
   it("reconciles projectOmnibusRevenue rows to proposedTotal across US, UK, DE, JP, CN, and DD", () => {

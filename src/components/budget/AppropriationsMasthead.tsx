@@ -5,10 +5,9 @@ import { NationalSeal } from "@/components/national/NationalSeal";
 import { StackBar, type StackSegment } from "@/components/budget/treasury/primitives";
 import { SPEND_COLORS } from "@/components/budget/treasury/fiscalColors";
 import { useGameClock } from "@/contexts/useGameClock";
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCore";
 import type { SupplyDocketView } from "@/lib/appropriations/docketView";
-import { OMNIBUS_YEARS } from "@/lib/appropriations/rules";
-import { numberToTitleWord } from "@/lib/appropriations/rules/countryBudgetProfile";
+import { OMNIBUS_YEARS, numberToTitleWord } from "@/lib/appropriations/rules/omnibus";
 import type { OmnibusFiscalSummary } from "@/lib/appropriations/rules/fiscalPackage";
 import type { SupplyStatement } from "@/lib/appropriations/rules/statement";
 import { formatPercent } from "@/lib/ui/numbers";
@@ -67,7 +66,7 @@ function ExpirationClockChip({
 
   return (
     <div
-      className={`rounded-lg border px-2.5 py-1 font-mono text-xs font-semibold tabular-nums ${
+      className={`rounded-lg border px-2.5 py-1 font-mono text-body-sm font-semibold tabular-nums ${
         expired
           ? "border-error/45 bg-error/15 text-error"
           : urgent
@@ -223,7 +222,7 @@ export function AppropriationsMasthead({
               </div>
             )}
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+              <div className="flex flex-wrap items-center gap-2 text-body-sm text-muted">
                 <Link
                   href={legislatureHref}
                   className="font-medium text-primary-ink hover:underline"
@@ -234,7 +233,7 @@ export function AppropriationsMasthead({
                   <>
                     <span aria-hidden>·</span>
                     <span
-                      className="rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider"
+                      className="rounded border px-1.5 py-0.5 font-mono text-body-sm font-semibold uppercase tracking-wider"
                       style={{
                         backgroundColor: cosmetic.palette[0],
                         borderColor: `${cosmetic.accent}80`,
@@ -274,23 +273,25 @@ export function AppropriationsMasthead({
                   {headerTitle}
                 </h1>
                 <span
-                  className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusTone}`}
+                  className={`rounded-full border px-2 py-0.5 text-body-sm font-semibold ${statusTone}`}
                 >
                   {STATUS_LABELS[docket.status]}
                 </span>
                 {isAdminOverride && (
-                  <span className="rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-[11px] font-semibold text-warning">
+                  <span className="rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-body-sm font-semibold text-warning">
                     Admin override
                   </span>
                 )}
                 {!canFile && (
-                  <span className="rounded-full border border-primary/35 bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary-ink">
+                  <span className="rounded-full border border-primary/35 bg-primary/10 px-2 py-0.5 text-body-sm font-semibold text-primary-ink">
                     Sandbox
                   </span>
                 )}
               </div>
               {cosmetic?.workbenchSubtitle && (
-                <p className="mt-0.5 truncate text-xs text-muted">{cosmetic.workbenchSubtitle}</p>
+                <p className="mt-0.5 truncate text-body-sm text-muted">
+                  {cosmetic.workbenchSubtitle}
+                </p>
               )}
             </div>
           </div>
@@ -305,14 +306,14 @@ export function AppropriationsMasthead({
       {fiscalSummary ? (
         <div className="grid grid-cols-2 gap-px bg-card-border lg:grid-cols-4">
           <div className="bg-card px-4 py-3" title={exact(fiscalSummary.revenue.proposedTotal)}>
-            <div className="text-xs font-medium text-muted">Proposed revenue</div>
+            <div className="text-body-sm font-medium text-muted">Proposed revenue</div>
             <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
               <span className="font-mono text-heading font-bold tabular-nums text-foreground">
                 {fmt(fiscalSummary.revenue.proposedTotal)}
               </span>
               {Math.abs(fiscalSummary.revenue.delta) >= 1 && (
                 <span
-                  className={`font-mono text-xs font-semibold tabular-nums ${
+                  className={`font-mono text-body-sm font-semibold tabular-nums ${
                     fiscalSummary.revenue.delta > 0 ? "text-success" : "text-warning"
                   }`}
                 >
@@ -320,13 +321,13 @@ export function AppropriationsMasthead({
                 </span>
               )}
             </div>
-            <div className="mt-0.5 font-mono text-[11px] text-muted tabular-nums">
+            <div className="mt-0.5 font-mono text-body-sm text-muted tabular-nums">
               Baseline {fmt(fiscalSummary.revenue.baselineTotal)}/yr
             </div>
           </div>
 
           <div className="bg-card px-4 py-3" title={exact(fiscalSummary.proposedYearOneSpending)}>
-            <div className="text-xs font-medium text-muted">Proposed spending (Y1)</div>
+            <div className="text-body-sm font-medium text-muted">Proposed spending (Y1)</div>
             <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
               <span
                 className={`font-mono text-heading font-bold tabular-nums ${
@@ -341,7 +342,7 @@ export function AppropriationsMasthead({
               </span>
               {Math.abs(fiscalSummary.spendingDelta) >= 1 && (
                 <span
-                  className={`font-mono text-xs font-semibold tabular-nums ${
+                  className={`font-mono text-body-sm font-semibold tabular-nums ${
                     fiscalSummary.spendingDelta > 0 ? "text-warning" : "text-success"
                   }`}
                 >
@@ -349,16 +350,16 @@ export function AppropriationsMasthead({
                 </span>
               )}
             </div>
-            <div className="mt-0.5 font-mono text-[11px] text-muted tabular-nums">
+            <div className="mt-0.5 font-mono text-body-sm text-muted tabular-nums">
               {fmt(discretionaryBaseline)} adj · {fmt(fixedBaseline)} fixed
             </div>
           </div>
 
           <div className="bg-card px-4 py-3" title={exact(fiscalSummary.proposedYearOneBalance)}>
-            <div className="flex items-center gap-1.5 text-xs font-medium text-muted">
+            <div className="flex items-center gap-1.5 text-body-sm font-medium text-muted">
               <span>Annual balance</span>
               <span
-                className={`rounded px-1.5 py-0.2 text-[10px] font-semibold ${
+                className={`rounded px-1.5 py-0.2 text-body-sm font-semibold ${
                   fiscalSummary.proposedYearOneBalance >= 0
                     ? "bg-success/15 text-success"
                     : "bg-error/15 text-error"
@@ -377,7 +378,7 @@ export function AppropriationsMasthead({
               </span>
               {Math.abs(fiscalSummary.balanceDelta) >= 1 && (
                 <span
-                  className={`font-mono text-xs font-semibold tabular-nums ${
+                  className={`font-mono text-body-sm font-semibold tabular-nums ${
                     fiscalSummary.balanceDelta > 0 ? "text-success" : "text-error"
                   }`}
                 >
@@ -385,15 +386,15 @@ export function AppropriationsMasthead({
                 </span>
               )}
             </div>
-            <div className="mt-0.5 font-mono text-[11px] text-muted tabular-nums">
+            <div className="mt-0.5 font-mono text-body-sm text-muted tabular-nums">
               Baseline {fmtSigned(fiscalSummary.baselineYearOneBalance)}/yr
             </div>
           </div>
 
           <div className="bg-card px-4 py-3" title={exact(fiscalSummary.fourYearBalance)}>
-            <div className="flex items-center gap-1.5 text-xs font-medium text-muted">
+            <div className="flex items-center gap-1.5 text-body-sm font-medium text-muted">
               <span>{durationWord}-year net balance</span>
-              <span className="font-mono text-[10px] text-muted">{escalationNote}</span>
+              <span className="font-mono text-body-sm text-muted">{escalationNote}</span>
             </div>
             <div
               className={`mt-0.5 font-mono text-heading font-bold tabular-nums ${
@@ -402,7 +403,7 @@ export function AppropriationsMasthead({
             >
               {fmtSigned(fiscalSummary.fourYearBalance)}
             </div>
-            <div className="mt-0.5 font-mono text-[11px] text-muted tabular-nums">
+            <div className="mt-0.5 font-mono text-body-sm text-muted tabular-nums">
               Rev {fmt(fiscalSummary.fourYearRevenue)} · Spend {fmt(fiscalSummary.fourYearSpending)}
             </div>
           </div>
@@ -410,17 +411,17 @@ export function AppropriationsMasthead({
       ) : (
         <div className="grid grid-cols-2 gap-px bg-card-border lg:grid-cols-4">
           <div className="bg-card px-4 py-3" title={exact(statement.baselineTotal)}>
-            <div className="text-xs font-medium text-muted">Baseline annual</div>
+            <div className="text-body-sm font-medium text-muted">Baseline annual</div>
             <div className="mt-0.5 font-mono text-heading font-bold tabular-nums text-foreground">
               {fmt(statement.baselineTotal)}
             </div>
-            <div className="mt-0.5 font-mono text-[11px] text-muted tabular-nums">
+            <div className="mt-0.5 font-mono text-body-sm text-muted tabular-nums">
               {fmt(discretionaryBaseline)} adjustable · {fmt(fixedBaseline)} fixed
             </div>
           </div>
 
           <div className="bg-card px-4 py-3" title={exact(statement.proposedTotal)}>
-            <div className="text-xs font-medium text-muted">
+            <div className="text-body-sm font-medium text-muted">
               {isUsOmnibus ? "Proposed Year 1" : "Proposed annual"}
             </div>
             <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
@@ -437,7 +438,7 @@ export function AppropriationsMasthead({
               </span>
               {annualDelta !== null && Math.abs(annualDelta) >= 1 && (
                 <span
-                  className={`font-mono text-xs font-semibold tabular-nums ${
+                  className={`font-mono text-body-sm font-semibold tabular-nums ${
                     annualDelta > 0 ? "text-warning" : "text-success"
                   }`}
                 >
@@ -445,7 +446,7 @@ export function AppropriationsMasthead({
                 </span>
               )}
             </div>
-            <div className="mt-0.5 text-[11px] text-muted">
+            <div className="mt-0.5 text-body-sm text-muted">
               {statement.fiscalYear !== null
                 ? isUsOmnibus
                   ? `FY ${statement.fiscalYear} to ${statement.fiscalYear + durationYears - 1}`
@@ -455,23 +456,23 @@ export function AppropriationsMasthead({
           </div>
 
           <div className="bg-card px-4 py-3" title={exact(fourYearTotal)}>
-            <div className="text-xs font-medium text-muted">
+            <div className="text-body-sm font-medium text-muted">
               {isUsOmnibus ? `${durationWord}-year total` : "In force"}
             </div>
             <div className="mt-0.5 font-mono text-heading font-bold tabular-nums text-gold">
               {isUsOmnibus ? fmt(fourYearTotal) : fmt(statement.currentTotal)}
             </div>
-            <div className="mt-0.5 text-[11px] text-muted">
+            <div className="mt-0.5 text-body-sm text-muted">
               {isUsOmnibus ? escalationNote : `Active on turn ${statement.asOfTurn}`}
             </div>
           </div>
 
           <div className="bg-card px-4 py-3">
-            <div className="text-xs font-medium text-muted">Adjusted programs</div>
+            <div className="text-body-sm font-medium text-muted">Adjusted programs</div>
             <div className="mt-0.5 font-mono text-heading font-bold tabular-nums text-foreground">
               {adjustedCount} / {adjustableTotal}
             </div>
-            <div className="mt-0.5 text-[11px] text-muted">
+            <div className="mt-0.5 text-body-sm text-muted">
               {isUsOmnibus
                 ? `Starts in ${originChamberShort}${filibusterExempt ? " · Filibuster-exempt" : ""}`
                 : "Discretionary lines"}

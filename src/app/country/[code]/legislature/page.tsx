@@ -5,6 +5,7 @@ import { NationalPartyBillAction } from "@/components/legislation/NationalPartyB
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { CHAMBER_HERO } from "@/app/congress/components/CongressConstants";
+import { appropriationsStartTurn } from "@/lib/appropriations/config";
 import { loadNationalSupplyExpirationSummary } from "@/lib/appropriations/expiration";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getDb } from "@/lib/mongodb";
@@ -119,9 +120,10 @@ export default async function LegislaturePage({ params, searchParams }: PageProp
   const requestedChamber = showUsCongress ? (await searchParams).chamber : undefined;
   const initialChamber = Array.isArray(requestedChamber) ? requestedChamber[0] : requestedChamber;
   const photo = CHAMBER_HERO[initialChamber === "house" ? "house" : "senate"].image;
-  const supplyExpiration = !showUsCongress
-    ? await loadNationalSupplyExpirationSummary(await getDb(), id)
-    : null;
+  const supplyExpiration =
+    !showUsCongress && appropriationsStartTurn() !== null
+      ? await loadNationalSupplyExpirationSummary(await getDb(), id)
+      : null;
   return (
     <>
       {showUsCongress && <link rel="preload" href={photo} as="image" fetchPriority="high" />}

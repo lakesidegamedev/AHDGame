@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "mongodb";
 
 const { runMigrationsMock } = vi.hoisted(() => ({
@@ -24,6 +24,10 @@ const db = { collection: vi.fn(() => ({ findOne })) } as unknown as Db;
 beforeEach(() => {
   runMigrationsMock.mockClear();
   findOne.mockReset().mockResolvedValue(null);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe("runRequiredStartupMigrations", () => {
@@ -147,5 +151,20 @@ describe("runRequiredStartupMigrations", () => {
     findOne.mockResolvedValue({ preset: "2027-default", currentTurn: 55 });
     await runRequiredStartupMigrations(db);
     expect(runMigrationsMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("gates appropriations sponsor and period index migrations behind AHD_APPROPRIATIONS_START_TURN", async () => {
+    vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "");
+    await runRequiredStartupMigrations(db);
+    const offOnly = runMigrationsMock.mock.calls[1]?.[1]?.only as string[];
+    expect(offOnly).not.toContain("2026-12-07-federal-appropriations-sponsors");
+    expect(offOnly).not.toContain("2026-12-07-appropriations-period-indexes");
+
+    runMigrationsMock.mockClear();
+    vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "1");
+    await runRequiredStartupMigrations(db);
+    const onOnly = runMigrationsMock.mock.calls[1]?.[1]?.only as string[];
+    expect(onOnly).toContain("2026-12-07-federal-appropriations-sponsors");
+    expect(onOnly).toContain("2026-12-07-appropriations-period-indexes");
   });
 });

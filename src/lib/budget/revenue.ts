@@ -6,6 +6,7 @@ import {
   tieredCapitalGainsTaxRevenue,
   universalTaxProxyBase,
 } from "./rules/universalTaxes";
+import { appropriationsStartTurn } from "@/lib/appropriations/config";
 /**
  * Federal / state revenue projections.
  *
@@ -371,9 +372,11 @@ export async function calculateFederalRevenue(
   // each personal-income bracket budget-neutrally into ordinary income +
   // realized capital gains so day-1 totals match legacy calibration to the cent
   // while moving any capital-gains slider changes real national receipts.
+  const universalTaxesEnabled = appropriationsStartTurn() !== null;
   const sourceTaxRates = taxRates ?? federalBudget?.taxRates;
   const hasFlatCapitalGains = normalizedTaxRates.capitalGainsTax !== undefined;
   const hasExplicitTieredCapitalGains =
+    universalTaxesEnabled &&
     !hasFlatCapitalGains &&
     (sourceTaxRates?.capitalGainsTaxLow !== undefined ||
       sourceTaxRates?.capitalGainsTaxMiddle !== undefined ||
@@ -479,26 +482,36 @@ export async function calculateFederalRevenue(
   // CN UMCT (城市维护建设税) — surcharge on VAT (salesTax) receipts. Non-CN: rate undefined → 0.
   const urbanMaintenanceTax = salesTax * ((normalizedTaxRates.urbanMaintenanceTax ?? 0) / 100);
   // Universal Stamp Duty / Financial Transaction Tax (CN keeps calibrated 2%-of-GDP base).
-  const stampDuty = nettedUniversal("stampDuty", normalizedTaxRates.stampDuty ?? 0);
+  const stampDuty = universalTaxesEnabled
+    ? nettedUniversal("stampDuty", normalizedTaxRates.stampDuty ?? 0)
+    : gdpLocal * 0.02 * ((normalizedTaxRates.stampDuty ?? 0) / 100);
   // IE Universal Social Charge — separate levy on gross wages above thresholds.
   // Non-IE: rate undefined → 0.
   const universalSocialCharge =
     bases.wagesAndSalaries * ((normalizedTaxRates.universalSocialCharge ?? 0) / 100);
   // Universal Excise Tax (IE legacy multiplier > 30 keeps calibrated 1.5%-of-GDP base).
-  const exciseDuty = nettedUniversal("exciseDuty", normalizedTaxRates.exciseDuty ?? 0);
+  const exciseDuty = universalTaxesEnabled
+    ? nettedUniversal("exciseDuty", normalizedTaxRates.exciseDuty ?? 0)
+    : gdpLocal * 0.015 * ((normalizedTaxRates.exciseDuty ?? 0) / 100);
   // Production-method-aware Carbon Tax, Resource Windfall, Digital Services, Bank Levy, Estate, Wealth.
-  const carbonTax = nettedUniversal("carbonTax", normalizedTaxRates.carbonTax ?? 0);
-  const resourceWindfallTax = nettedUniversal(
-    "resourceWindfallTax",
-    normalizedTaxRates.resourceWindfallTax ?? 0
-  );
-  const digitalServicesTax = nettedUniversal(
-    "digitalServicesTax",
-    normalizedTaxRates.digitalServicesTax ?? 0
-  );
-  const bankLevy = nettedUniversal("bankLevy", normalizedTaxRates.bankLevy ?? 0);
-  const estateTax = nettedUniversal("estateTax", normalizedTaxRates.estateTax ?? 0);
-  const wealthTax = nettedUniversal("wealthTax", normalizedTaxRates.wealthTax ?? 0);
+  const carbonTax = universalTaxesEnabled
+    ? nettedUniversal("carbonTax", normalizedTaxRates.carbonTax ?? 0)
+    : 0;
+  const resourceWindfallTax = universalTaxesEnabled
+    ? nettedUniversal("resourceWindfallTax", normalizedTaxRates.resourceWindfallTax ?? 0)
+    : 0;
+  const digitalServicesTax = universalTaxesEnabled
+    ? nettedUniversal("digitalServicesTax", normalizedTaxRates.digitalServicesTax ?? 0)
+    : 0;
+  const bankLevy = universalTaxesEnabled
+    ? nettedUniversal("bankLevy", normalizedTaxRates.bankLevy ?? 0)
+    : 0;
+  const estateTax = universalTaxesEnabled
+    ? nettedUniversal("estateTax", normalizedTaxRates.estateTax ?? 0)
+    : 0;
+  const wealthTax = universalTaxesEnabled
+    ? nettedUniversal("wealthTax", normalizedTaxRates.wealthTax ?? 0)
+    : 0;
   // IE Local Property Tax (LPT) — Revenue Commissioners-administered annual
   // charge. Computed against a band-averaged residential property base
   // calibrated at 0.5× GDP, so the 0.18% statutory mid-band rate yields

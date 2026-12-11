@@ -10,7 +10,8 @@ import {
 } from "@/lib/countries/rules/officeLayout";
 import type { CycleAnchors } from "@/lib/elections/cycleAnchorContext";
 import type { SupplyPlan } from "../rules";
-import { MAX_OMNIBUS_YEARS, MIN_OMNIBUS_YEARS, OMNIBUS_YEARS } from "./omnibus";
+import { MAX_OMNIBUS_YEARS, MIN_OMNIBUS_YEARS, OMNIBUS_YEARS, numberToTitleWord } from "./omnibus";
+export { numberToTitleWord } from "./omnibus";
 
 export type AmendmentAuthorityMode = "us_floor_leaders" | "largest_party_chair";
 
@@ -236,19 +237,6 @@ const GOVERNING_CYCLE_ANCHOR_BY_COUNTRY: Partial<Record<CountryId, keyof CycleAn
   NEN: "nenAssembly",
   RCA: "rcaAssembly",
 };
-
-const NUMBER_WORDS: Record<number, string> = {
-  2: "Two",
-  3: "Three",
-  4: "Four",
-  5: "Five",
-  6: "Six",
-  7: "Seven",
-};
-
-export function numberToTitleWord(n: number): string {
-  return NUMBER_WORDS[n] ?? String(n);
-}
 
 export function usesNationalOmnibus(scope: { countryId: string; stateId?: string }): boolean {
   return !scope.stateId && Object.hasOwn(COUNTRY_CONFIGS, scope.countryId.toUpperCase());

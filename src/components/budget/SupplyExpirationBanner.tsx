@@ -89,7 +89,7 @@ export function SupplyExpirationBanner({
         <div className="flex min-w-0 items-center gap-3">
           <span aria-hidden className={`h-8 w-[3px] shrink-0 rounded-full ${accentBar}`} />
           <div className="min-w-0 space-y-0.5">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+            <p className="text-body-sm font-semibold uppercase tracking-wider text-muted">
               {scopeAdjCap} budget expiration timer
             </p>
             <h2 className="text-body font-semibold text-foreground">
@@ -98,7 +98,7 @@ export function SupplyExpirationBanner({
           </div>
         </div>
         <div
-          className={`shrink-0 rounded-lg border px-3 py-1.5 font-mono text-xs font-semibold tabular-nums ${badgeTone}`}
+          className={`shrink-0 rounded-lg border px-3 py-1.5 font-mono text-body-sm font-semibold tabular-nums ${badgeTone}`}
         >
           {expired
             ? "Expired (shutdown active)"
@@ -111,7 +111,7 @@ export function SupplyExpirationBanner({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-card-border/70 bg-card/50 px-5 py-2.5 text-xs text-muted">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-card-border/70 bg-card/50 px-5 py-2.5 text-body-sm text-muted">
         <p className="min-w-0 flex-1">
           {expired
             ? `Discretionary ${scopeAdj} programs are halted until ${legislatureName} enacts a ${measureLabel} or temporary continuation bill (drafted by the ${executiveTitle} or a delegate).`

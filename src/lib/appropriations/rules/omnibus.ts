@@ -12,6 +12,19 @@ export const MAX_SUPPLY_PERCENT = 200;
 export const OMNIBUS_QUICK_SET_PERCENTS = [25, 50, 100, 125, 150, 175, 200] as const;
 export const OMNIBUS_PRESET_ANNUAL_RATES = [1, 2, 3, 5, 10] as const;
 
+const NUMBER_WORDS: Record<number, string> = {
+  2: "Two",
+  3: "Three",
+  4: "Four",
+  5: "Five",
+  6: "Six",
+  7: "Seven",
+};
+
+export function numberToTitleWord(n: number): string {
+  return NUMBER_WORDS[n] ?? String(n);
+}
+
 export type SupplyEscalation =
   { mode: "none" } | { mode: "economic" } | { mode: "preset"; annualPercent: number };
 

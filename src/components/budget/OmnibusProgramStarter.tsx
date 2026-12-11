@@ -20,7 +20,7 @@ import {
 } from "./supplyMoneyFormat";
 
 const field =
-  "rounded-lg border border-card-border bg-background px-2.5 py-1 text-xs text-foreground focus:border-primary focus:outline-none";
+  "rounded-lg border border-card-border bg-background px-2.5 py-1 text-body-sm text-foreground focus:border-primary focus:outline-none";
 
 export function OmnibusProgramStarter({
   availablePrograms,
@@ -109,17 +109,17 @@ export function OmnibusProgramStarter({
           <h2 className="text-body font-semibold text-foreground">
             Start new {scopeAdjective} programs
           </h2>
-          <span className="rounded-full bg-card-muted px-2 py-0.5 font-mono text-[11px] text-muted tabular-nums">
+          <span className="rounded-full bg-card-muted px-2 py-0.5 font-mono text-body-sm text-muted tabular-nums">
             {availablePrograms.length} available
           </span>
           {startedPrograms.length > 0 && (
-            <span className="rounded-full border border-success/40 bg-success/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-success tabular-nums">
+            <span className="rounded-full border border-success/40 bg-success/10 px-2 py-0.5 font-mono text-body-sm font-semibold text-success tabular-nums">
               +{startedPrograms.length} added
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-3 font-mono text-xs tabular-nums">
+        <div className="flex items-center gap-3 font-mono text-body-sm tabular-nums">
           {startedYearOneTotal > 0 ? (
             <span className="font-semibold text-warning" title={exact(startedYearOneTotal)}>
               {fmtSigned(startedYearOneTotal)}/yr
@@ -147,11 +147,11 @@ export function OmnibusProgramStarter({
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded border border-success/40 bg-success/10 px-1.5 py-0.5 text-[10px] font-semibold text-success">
+                    <span className="rounded border border-success/40 bg-success/10 px-1.5 py-0.5 text-body-sm font-semibold text-success">
                       New
                     </span>
                     <span className="text-body-sm font-semibold text-foreground">{def.title}</span>
-                    <span className="text-xs text-muted">{def.domain}</span>
+                    <span className="text-body-sm text-muted">{def.domain}</span>
                   </div>
                   <BonusImpactPills bonuses={scaledBonuses} compact />
                 </div>
@@ -166,7 +166,7 @@ export function OmnibusProgramStarter({
                           disabled={busy}
                           title={`${lvl.name} (${fmt(lvl.annualCost)}/yr at 100%)`}
                           onClick={() => onUpdateProgram(started.programId, { level: lvl.level })}
-                          className={`px-2 py-0.5 font-mono text-[11px] tabular-nums ${pillClass(
+                          className={`px-2 py-0.5 font-mono text-body-sm tabular-nums ${pillClass(
                             started.level === lvl.level
                           )}`}
                         >
@@ -191,7 +191,7 @@ export function OmnibusProgramStarter({
                           }
                         />
                       </div>
-                      <span className="w-10 text-right font-mono text-xs font-semibold tabular-nums text-foreground">
+                      <span className="w-10 text-right font-mono text-body-sm font-semibold tabular-nums text-foreground">
                         {pct}%
                       </span>
                     </div>
@@ -211,7 +211,7 @@ export function OmnibusProgramStarter({
                       type="button"
                       disabled={busy}
                       onClick={() => onRemoveProgram(started.programId)}
-                      className="rounded-lg border border-card-border bg-card px-2 py-1 text-xs font-medium text-muted hover:border-error/45 hover:text-error"
+                      className="rounded-lg border border-card-border bg-card px-2 py-1 text-body-sm font-medium text-muted hover:border-error/45 hover:text-error"
                     >
                       Remove
                     </button>
@@ -249,14 +249,14 @@ export function OmnibusProgramStarter({
                 </option>
               ))}
             </select>
-            <span className="ml-auto text-xs text-muted tabular-nums">
+            <span className="ml-auto text-body-sm text-muted tabular-nums">
               Showing {filteredCatalog.length} programs
             </span>
           </div>
 
           <div className="max-h-80 divide-y divide-card-border/50 overflow-y-auto">
             {filteredCatalog.length === 0 ? (
-              <div className="px-5 py-6 text-center text-xs text-muted">
+              <div className="px-5 py-6 text-center text-body-sm text-muted">
                 No unenacted {scopeAdjective} programs match this filter.
               </div>
             ) : (
@@ -273,10 +273,10 @@ export function OmnibusProgramStarter({
                         <span className="text-body-sm font-medium text-foreground">
                           {prog.title}
                         </span>
-                        <span className="text-[11px] text-muted">{prog.domain}</span>
+                        <span className="text-body-sm text-muted">{prog.domain}</span>
                       </div>
                       {lvlObj && (
-                        <p className="mt-0.5 line-clamp-1 text-[11px] text-muted">
+                        <p className="mt-0.5 line-clamp-1 text-body-sm text-muted">
                           L{lvlObj.level}: {lvlObj.name}
                         </p>
                       )}
@@ -300,7 +300,7 @@ export function OmnibusProgramStarter({
                                 [prog.programId]: lvl.level,
                               }))
                             }
-                            className={`px-2 py-0.5 font-mono text-[11px] tabular-nums ${pillClass(
+                            className={`px-2 py-0.5 font-mono text-body-sm tabular-nums ${pillClass(
                               chosenLevel === lvl.level
                             )}`}
                           >
@@ -310,7 +310,7 @@ export function OmnibusProgramStarter({
                       </div>
 
                       <span
-                        className="w-24 text-right font-mono text-xs font-semibold tabular-nums text-foreground"
+                        className="w-24 text-right font-mono text-body-sm font-semibold tabular-nums text-foreground"
                         title={exact(lvlObj?.annualCost)}
                       >
                         {fmt(lvlObj?.annualCost)}/yr
@@ -328,7 +328,7 @@ export function OmnibusProgramStarter({
                               title: prog.title,
                             })
                           }
-                          className="rounded-lg border border-success/45 bg-success/10 px-2.5 py-1 text-xs font-semibold text-success hover:bg-success/20"
+                          className="rounded-lg border border-success/45 bg-success/10 px-2.5 py-1 text-body-sm font-semibold text-success hover:bg-success/20"
                         >
                           + Start
                         </button>

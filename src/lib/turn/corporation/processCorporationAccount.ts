@@ -548,16 +548,19 @@ function prepareProcessCorporationAccount(
       (isDomestic
         ? (context.lookups.domesticStateCorpTaxRateByState.get(s.stateId) ?? 0)
         : (context.lookups.foreignStateCorpTaxRateByState.get(s.stateId) ?? 0));
-    const universal = assessSectorUniversalTaxes({
-      countryId: s.countryId,
-      sectorType: s.sectorType,
-      methodId: s.operatingMethod,
-      hourlyRevenueAnchor: s.hourlyRevenue,
-      sectorTaxableProfitAnchor: sectorTaxable,
-      isStateOwned: corpIsStateOwned,
-      rates: context.lookups.universalTaxRatesByCountry?.get(s.countryId),
-    });
-    if (universal.items.length > 0) {
+    const universalRates = context.lookups.universalTaxRatesByCountry?.get(s.countryId);
+    const universal = universalRates
+      ? assessSectorUniversalTaxes({
+          countryId: s.countryId,
+          sectorType: s.sectorType,
+          methodId: s.operatingMethod,
+          hourlyRevenueAnchor: s.hourlyRevenue,
+          sectorTaxableProfitAnchor: sectorTaxable,
+          isStateOwned: corpIsStateOwned,
+          rates: universalRates,
+        })
+      : null;
+    if (universal && universal.items.length > 0) {
       sectorUniversalAssessments.set(sectorIdHex(s.sectorId), universal);
     }
     sectorTaxAssessments.set(sectorIdHex(s.sectorId), {
@@ -569,7 +572,8 @@ function prepareProcessCorporationAccount(
       nationalRate: federalRate,
       regionalRate: stateRate,
     });
-    const fedTax = sectorTaxable * (federalRate / 100) + universal.resourceWindfallTaxAnchor;
+    const fedTax =
+      sectorTaxable * (federalRate / 100) + (universal?.resourceWindfallTaxAnchor ?? 0);
     const stTax = sectorTaxable * (stateRate / 100);
     totalFederalTax += fedTax;
     totalStateTax += stTax;

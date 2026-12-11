@@ -29,21 +29,24 @@ export function buildResetAuthorityClaims(
     const annual = Object.values(account.familyAnnualDemand);
     if (annual.reduce((sum, value) => sum + value, 0) !== account.annualAuthority)
       throw new Error("Account authority does not reconcile to its programs");
+    const appropriated = appropriatedDemand?.get(account._id);
     return {
       id: account._id,
       category: account.externallySettled ? "mandatory" : "existing",
-      amount: Object.entries(
-        appropriatedDemand?.get(account._id) ?? account.familyAnnualDemand
-      ).reduce(
-        (sum, [id, annualDemand]) =>
-          sum +
-          programFundingRequestPerTurn(
-            annualDemand,
-            supplyByAccount.get(account._id)?.[id] ?? 100,
-            turn
+      // An enacted annual appropriation ceiling is the single spending schedule
+      // for its account; never multiply it again by an omnibus percentage.
+      amount: appropriated
+        ? Object.values(appropriated).reduce((sum, value) => sum + scheduled(value), 0)
+        : Object.entries(account.familyAnnualDemand).reduce(
+            (sum, [id, annualDemand]) =>
+              sum +
+              programFundingRequestPerTurn(
+                annualDemand,
+                supplyByAccount.get(account._id)?.[id] ?? 100,
+                turn
+              ),
+            0
           ),
-        0
-      ),
     };
   });
   claims.push({

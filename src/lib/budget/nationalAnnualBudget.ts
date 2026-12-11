@@ -27,10 +27,12 @@ import { DEPARTMENT_DEFINITIONS } from "@/lib/governmentFinance/departmentCatalo
 import { STARTING_YEAR, TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { calculateFiscalYearForCountry } from "@/lib/countrySystems/fiscalCalendar";
 import {
+  deriveDepartmentAppropriationsFromSupplyPlan,
   isAnnualAppropriationCountry,
   type AnnualAppropriationCountry,
   type DepartmentAppropriation,
 } from "./rules/annualAppropriations";
+import type { SupplyPlan } from "@/lib/appropriations/rules";
 
 import { findEnactedAnnualBudget } from "./annualBudgetRecords";
 import { annualBudgetsCollection } from "@/lib/db/repositories/annualBudgets";
@@ -342,4 +344,155 @@ export async function resolveCanadianBudgetDefeat(db: Db, bill: Bill, now: Date)
   if (!government) return;
   const { unformGovernmentAndVacatePM } = await import("@/lib/turn/parliamentaryGovernment");
   await unformGovernmentAndVacatePM(db, COUNTRY_CONFIGS.CA.id, now, { reason: "no-confidence" });
+}
+
+async function computeOmnibusDepartmentLimits(
+  db: Db,
+  worldId: string,
+  countryId: AnnualAppropriationCountry,
+  fiscalYear: number,
+  currentTurn: number,
+  supplyPlan: Pick<SupplyPlan, "kind" | "lines" | "cancelledPrograms">
+): Promise<DepartmentAppropriation[]> {
+  const [accounts, programs, prior] = await Promise.all([
+    resetDepartmentAccountsCollection<ResetDepartmentAccountSnapshot>(db)
+      .find(
+        { worldId, countryId, externallySettled: false },
+        {
+          projection: {
+            departmentId: 1,
+            countryId: 1,
+            externallySettled: 1,
+            familyAnnualDemand: 1,
+          },
+        }
+      )
+      .toArray(),
+    resetLawProgramsCollection<CurrentNationalLawProgram>(db)
+      .find(
+        { worldId, country: countryId, scope: "national" },
+        { projection: { country: 1, scope: 1, familyId: 1, choice: 1, fundingAccountId: 1 } }
+      )
+      .toArray(),
+    supplyPlan.kind === "continuation"
+      ? findEnactedAnnualBudget(db, worldId, countryId, fiscalYear, currentTurn + 1)
+      : Promise.resolve(null),
+  ]);
+  return deriveDepartmentAppropriationsFromSupplyPlan(
+    accounts,
+    (account, familyId) => activeDepartmentProgramFundingControl(account, familyId, programs),
+    supplyPlan,
+    prior?.limits
+  );
+}
+
+/**
+ * Register a tabled `annualBudgets` record when the omnibus workbench files a
+ * budget bill for an annual-appropriation country (US or CA) in a Cabinet v2
+ * world. Keeping one canonical `annualBudgets` record ensures forecasting,
+ * treasury claims, department payments, rollover, and Canadian defeat
+ * confidence all share one source of truth.
+ */
+export async function registerAnnualBudgetForOmnibusBill(
+  db: Db,
+  input: {
+    countryId: string;
+    gameState: GameState | null;
+    billId: ObjectId;
+    supplyPlan: Pick<SupplyPlan, "kind" | "lines" | "cancelledPrograms">;
+  }
+): Promise<
+  | { ok: true; fiscalYear?: number; limits?: DepartmentAppropriation[] }
+  | { ok: false; status: number; error: string }
+> {
+  if (!isAnnualAppropriationCountry(input.countryId)) {
+    return { ok: true };
+  }
+  const world = annualBudgetWorld(input.gameState, input.countryId);
+  if (!world) return { ok: true };
+
+  const _id = budgetId(world.worldId, input.countryId, world.fiscalYear);
+  const existing = await annualBudgetsCollection(db).findOne({ _id });
+  const vote = await getBudgetVote(db, existing);
+  if (
+    existing &&
+    (existing.status === "enacted" || !vote || !REPLACEABLE_STATUSES.has(vote.status))
+  ) {
+    return {
+      ok: false,
+      status: 409,
+      error: "A budget for this fiscal year is already before the legislature or enacted.",
+    };
+  }
+
+  const currentTurn = input.gameState?.currentTurn ?? 0;
+  const [limits, government] = await Promise.all([
+    computeOmnibusDepartmentLimits(
+      db,
+      world.worldId,
+      input.countryId,
+      world.fiscalYear,
+      currentTurn,
+      input.supplyPlan
+    ),
+    input.countryId === COUNTRY_CONFIGS.US.id
+      ? Promise.resolve(null)
+      : getGovernmentFormationsCollection(db).findOne(
+          { _id: input.countryId, status: "formed" },
+          { projection: { formedAt: 1, formedTurn: 1 } }
+        ),
+  ]);
+
+  const budget: NationalAnnualBudget = {
+    _id,
+    ...world,
+    countryId: input.countryId,
+    limits,
+    billId: input.billId,
+    status: "tabled",
+    ...(government
+      ? {
+          governmentFormedAt: government.formedAt,
+          governmentFormedTurn: government.formedTurn,
+        }
+      : {}),
+  };
+  await annualBudgetsCollection(db).replaceOne({ _id }, budget, { upsert: true });
+  return { ok: true, fiscalYear: world.fiscalYear, limits };
+}
+
+/**
+ * Keep a tabled `annualBudgets` record synchronized whenever a chamber floor
+ * amendment updates an annual-appropriation country's omnibus spending plan.
+ */
+export async function syncAnnualBudgetLimitsForAmendedOmnibusBill(
+  db: Db,
+  input: {
+    countryId: string;
+    billId: ObjectId;
+    fiscalYear: number;
+    supplyPlan: Pick<SupplyPlan, "kind" | "lines" | "cancelledPrograms">;
+  }
+): Promise<void> {
+  if (!isAnnualAppropriationCountry(input.countryId)) return;
+  const state = await getGameState(db);
+  const world = annualBudgetWorld(state, input.countryId);
+  if (!world) return;
+  const limits = await computeOmnibusDepartmentLimits(
+    db,
+    world.worldId,
+    input.countryId,
+    input.fiscalYear,
+    state?.currentTurn ?? 0,
+    input.supplyPlan
+  );
+  await annualBudgetsCollection(db).updateOne(
+    {
+      billId: input.billId,
+      countryId: input.countryId,
+      fiscalYear: input.fiscalYear,
+      status: "tabled",
+    },
+    { $set: { limits } }
+  );
 }

@@ -6,6 +6,7 @@ import { loadRuntimeCountryOffices } from "@/lib/countries/runtimeOffices";
 import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
 import { officialsCountryScope } from "@/lib/db/electedOfficialScope";
+import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
@@ -215,6 +216,14 @@ export async function resolveNationalOmnibusAuthority(
   const isExecutive = charId !== null && charId === execId;
   const isDelegate =
     charId !== null && activeDelegation !== null && activeDelegation.delegateCharacterId === charId;
+  let isFinanceMinister = false;
+  if (charId !== null && !isExecutive && !isDelegate && config.financeMinisterCabinetId) {
+    const minister = await cabinetMembersCollection(db).findOne(
+      { countryId, positionId: config.financeMinisterCabinetId, characterId: character!._id },
+      { projection: { _id: 1 } }
+    );
+    isFinanceMinister = Boolean(minister);
+  }
   return {
     countryId,
     executiveTitle: profile.executiveTitle,
@@ -225,7 +234,7 @@ export async function resolveNationalOmnibusAuthority(
     presidentName: executive.name,
     isPresident: isExecutive,
     isDelegate,
-    canDraft: isExecutive || isDelegate,
+    canDraft: isExecutive || isDelegate || isFinanceMinister,
     activeDelegation,
   };
 }

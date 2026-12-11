@@ -61,6 +61,7 @@ import { migration as bucketApprovalsRename } from "./entries/2026-11-11-bucket-
 import { migration as regionGroupDriftToBuckets } from "./entries/2026-11-11-region-group-drift-to-buckets";
 import { migration as scotusCareerAchievements } from "./entries/2026-10-16-scotus-career-achievements";
 import type { Migration } from "./types";
+import { appropriationsStartTurn } from "@/lib/appropriations/config";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 
 /**
@@ -173,8 +174,6 @@ export const REQUIRED_STARTUP_INDEX_MIGRATIONS: readonly Migration[] = [
   supplyAgreementPlanIndex,
   // Turn-phase probes on bonds and money moves stay bounded by live work.
   turnGrowthIndexes,
-  appropriationsPeriodIndexes,
-  federalAppropriationsSponsors,
   playerReadIndexes,
   crisisV2Indexes,
   crisisV2LeverIndexes,
@@ -198,9 +197,15 @@ export async function runRequiredStartupMigrations(db: Db): Promise<RunSummary> 
 
   // Only metadata migrations run past their markers. Historical data repairs
   // remain marker-gated; no old-world data heal is implied by this pass.
+  const indexMigrations: Migration[] = [
+    ...REQUIRED_STARTUP_INDEX_MIGRATIONS,
+    ...(appropriationsStartTurn() !== null
+      ? [appropriationsPeriodIndexes, federalAppropriationsSponsors]
+      : []),
+  ];
   const indexes = await runMigrations(db, {
-    migrations: [...REQUIRED_STARTUP_INDEX_MIGRATIONS],
-    only: REQUIRED_STARTUP_INDEX_MIGRATIONS.map((migration) => migration.id),
+    migrations: indexMigrations,
+    only: indexMigrations.map((migration) => migration.id),
     force: true,
     dryRun: false,
   });

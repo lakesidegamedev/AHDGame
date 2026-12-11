@@ -347,7 +347,7 @@ export function OmnibusAmendmentPanel({
         }`}
       >
         <div className="bg-card px-5 py-2.5">
-          <div className="text-xs font-medium text-muted">{lowerName}</div>
+          <div className="text-body-sm font-medium text-muted">{lowerName}</div>
           <div className="mt-0.5 flex items-center gap-2">
             <span
               className={`font-mono text-body-sm font-semibold tabular-nums ${
@@ -370,7 +370,7 @@ export function OmnibusAmendmentPanel({
         </div>
         {bicameral && upperKey && (
           <div className="bg-card px-5 py-2.5">
-            <div className="text-xs font-medium text-muted">{upperName}</div>
+            <div className="text-body-sm font-medium text-muted">{upperName}</div>
             <div className="mt-0.5 flex items-center gap-2">
               <span
                 className={`font-mono text-body-sm font-semibold tabular-nums ${
@@ -393,7 +393,7 @@ export function OmnibusAmendmentPanel({
           </div>
         )}
         <div className="bg-card px-5 py-2.5">
-          <div className="text-xs font-medium text-muted">Amendment bargain</div>
+          <div className="text-body-sm font-medium text-muted">Amendment bargain</div>
           <div className="mt-0.5 text-body-sm font-medium text-foreground">
             1 leader amendment / vote · Binding FOR whip
           </div>
@@ -445,12 +445,12 @@ export function OmnibusAmendmentPanel({
             className="space-y-4 rounded-xl border border-primary/40 bg-background p-4 sm:p-5"
           >
             <div className="space-y-1">
-              <h3 className="text-body font-semibold text-foreground">
+              <h3 className="text-body-lg font-semibold text-foreground">
                 {isUsFloorLeaders
                   ? `${chamberLabel(activeChamber)} Majority Leader spending amendment`
                   : `${chamberLabel(activeChamber)} floor spending amendment`}
               </h3>
-              <p className="text-xs text-muted">
+              <p className="text-body-sm text-muted">
                 Applying this amendment updates the bill immediately without resetting the 24-hour
                 vote timer and automatically whips your party FOR passage in the{" "}
                 {chamberLabel(activeChamber)}.
@@ -459,7 +459,7 @@ export function OmnibusAmendmentPanel({
 
             {/* Quick-set pill bar */}
             <div className="flex flex-wrap items-center gap-2.5">
-              <span className="text-xs font-semibold uppercase tracking-wide text-muted">
+              <span className="text-body-sm font-semibold uppercase tracking-wide text-muted">
                 Set all sliders
               </span>
               <div className={`${PILL_TRACK} flex-wrap`}>
@@ -468,7 +468,7 @@ export function OmnibusAmendmentPanel({
                     key={pct}
                     type="button"
                     disabled={busy}
-                    className={`px-3 py-1 font-mono text-xs tabular-nums ${pillClass(false)}`}
+                    className={`px-3 py-1 font-mono text-body-sm tabular-nums ${pillClass(false)}`}
                     onClick={() => setAllSliders(pct)}
                   >
                     {pct}%
@@ -478,7 +478,7 @@ export function OmnibusAmendmentPanel({
               <button
                 type="button"
                 disabled={busy}
-                className="rounded-full border border-card-border bg-card px-3 py-1 text-xs font-medium text-muted hover:text-foreground"
+                className="rounded-full border border-card-border bg-card px-3 py-1 text-body-sm font-medium text-muted hover:text-foreground"
                 onClick={resetEditorToBill}
               >
                 Reset to bill
@@ -536,7 +536,7 @@ export function OmnibusAmendmentPanel({
                             type="button"
                             disabled={busy}
                             onClick={() => setPresetAnnualRate(String(rate))}
-                            className={`px-2 py-0.5 font-mono text-xs tabular-nums ${pillClass(
+                            className={`px-2 py-0.5 font-mono text-body-sm tabular-nums ${pillClass(
                               presetAnnualRate === String(rate)
                             )}`}
                           >
@@ -553,7 +553,7 @@ export function OmnibusAmendmentPanel({
                         value={presetAnnualRate}
                         disabled={busy}
                         onChange={(e) => setPresetAnnualRate(e.target.value)}
-                        className={`${control} w-16 px-2 py-1 text-right font-mono text-xs`}
+                        className={`${control} w-16 px-2 py-1 text-right font-mono text-body-sm`}
                       />
                     </div>
                   )}
@@ -565,14 +565,14 @@ export function OmnibusAmendmentPanel({
             {draftPreview && (
               <dl className="grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-card-border bg-card-border sm:grid-cols-3">
                 <div className="bg-card px-3.5 py-2.5">
-                  <dt className="text-xs text-muted">Amended Year 1 total</dt>
-                  <dd className="mt-0.5 font-mono text-base font-bold tabular-nums text-foreground">
+                  <dt className="text-body-sm text-muted">Amended Year 1 total</dt>
+                  <dd className="mt-0.5 font-mono text-body-lg font-bold tabular-nums text-foreground">
                     {formatMoney(draftPreview.proposedTotal, currency, inMillions)}
                   </dd>
                 </div>
                 <div className="bg-card px-3.5 py-2.5">
-                  <dt className="text-xs text-muted">Amended {durationYears}-year total</dt>
-                  <dd className="mt-0.5 font-mono text-base font-bold tabular-nums text-gold">
+                  <dt className="text-body-sm text-muted">Amended {durationYears}-year total</dt>
+                  <dd className="mt-0.5 font-mono text-body-lg font-bold tabular-nums text-gold">
                     {formatMoney(
                       draftPreview.multiYearSchedule?.fourYearTotal,
                       currency,
@@ -581,7 +581,7 @@ export function OmnibusAmendmentPanel({
                   </dd>
                 </div>
                 <div className="bg-card px-3.5 py-2.5">
-                  <dt className="text-xs text-muted">Escalation</dt>
+                  <dt className="text-body-sm text-muted">Escalation</dt>
                   <dd className="mt-0.5 text-body-sm font-semibold text-foreground">
                     {describeEscalation(draftEscalation)}
                   </dd>
@@ -628,7 +628,7 @@ export function OmnibusAmendmentPanel({
                           <span className="text-body-sm font-semibold text-foreground">
                             {line.title}
                           </span>
-                          <span className="text-xs text-muted">
+                          <span className="text-body-sm text-muted">
                             {line.domain ?? line.category} · Bill: {basePct}%
                           </span>
                         </div>
@@ -661,9 +661,9 @@ export function OmnibusAmendmentPanel({
                             onChange={(e) =>
                               setEdits((prev) => ({ ...prev, [id]: e.target.value }))
                             }
-                            className={`${control} w-16 px-2 py-1 text-right font-mono text-xs`}
+                            className={`${control} w-16 px-2 py-1 text-right font-mono text-body-sm`}
                           />
-                          <span className="text-xs text-muted">%</span>
+                          <span className="text-body-sm text-muted">%</span>
                         </div>
                         <EffectStrengthMeter
                           fundingPercent={numeric}
@@ -677,7 +677,7 @@ export function OmnibusAmendmentPanel({
               </div>
             </div>
 
-            <label className="block space-y-1 text-xs font-medium text-muted">
+            <label className="block space-y-1 text-body-sm font-medium text-muted">
               Amendment note (optional)
               <input
                 type="text"
@@ -712,7 +712,7 @@ export function OmnibusAmendmentPanel({
 
         {amendments.length > 0 && (
           <div className="space-y-2.5 border-t border-card-border pt-4">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">
+            <h3 className="text-body-lg font-semibold uppercase tracking-wider text-muted">
               Amendment history ({amendments.length})
             </h3>
             <ol className="space-y-2.5">
@@ -729,7 +729,7 @@ export function OmnibusAmendmentPanel({
                         : `${chamberLabel(item.chamber)} amendment by ${item.amendedByName}`}
                       )
                     </span>
-                    <span className="font-mono text-xs text-muted tabular-nums">
+                    <span className="font-mono text-body-sm text-muted tabular-nums">
                       Turn {item.amendedOnTurn}
                     </span>
                   </div>
@@ -739,7 +739,7 @@ export function OmnibusAmendmentPanel({
                       {item.changedLines.map((line) => (
                         <span
                           key={line.programId}
-                          className="rounded-md border border-card-border bg-card px-2 py-0.5 font-mono text-xs tabular-nums"
+                          className="rounded-md border border-card-border bg-card px-2 py-0.5 font-mono text-body-sm tabular-nums"
                         >
                           {line.title}: {line.fromPercent}% to {line.toPercent}%
                         </span>
@@ -751,13 +751,13 @@ export function OmnibusAmendmentPanel({
                       item.newEscalation.mode === "preset" &&
                       item.previousEscalation.annualPercent !==
                         item.newEscalation.annualPercent)) && (
-                    <p className="text-xs text-muted">
+                    <p className="text-body-sm text-muted">
                       Escalation: {describeEscalation(item.previousEscalation)} to{" "}
                       {describeEscalation(item.newEscalation)}
                     </p>
                   )}
                   {item.whipSummary && (
-                    <p className="text-xs font-medium text-primary-ink">
+                    <p className="text-body-sm font-medium text-primary-ink">
                       Binding FOR whip issued ({item.whipSummary.partyName}):{" "}
                       {item.whipSummary.fellInLine} NPPs fell in line
                       {item.whipSummary.ignored > 0 ? `, ${item.whipSummary.ignored} defied` : ""}

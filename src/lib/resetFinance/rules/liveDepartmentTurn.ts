@@ -44,13 +44,17 @@ export function settleLiveDepartmentTurn(input: {
   }
   // Family schedules, rather than an independently rounded account total,
   // keep per-turn requests and paid authority aligned to the unit.
-  const scheduledAuthority = Object.entries(
-    input.appropriatedDemand ?? account.familyAnnualDemand
-  ).reduce(
-    (sum, [id, amount]) =>
-      sum + programFundingRequestPerTurn(amount, input.supplyByFamily?.[id] ?? 100, turn),
-    0
-  );
+  // When an annual appropriation schedule is in force, it is the sole ceiling.
+  const scheduledAuthority = input.appropriatedDemand
+    ? Object.values(input.appropriatedDemand).reduce(
+        (sum, amount) => sum + includedAuthorityPerTurn(amount, turn),
+        0
+      )
+    : Object.entries(account.familyAnnualDemand).reduce(
+        (sum, [id, amount]) =>
+          sum + programFundingRequestPerTurn(amount, input.supplyByFamily?.[id] ?? 100, turn),
+        0
+      );
   const authorityPaid = integerAmount(input.authorityPaid, "paid Cabinet authority");
   const replaying = account.accruedThroughTurn === turn;
   const unpaidAuthority = integerAmount(account.unpaidAuthority ?? 0, "unpaid authority");
@@ -115,16 +119,16 @@ export function settleLiveDepartmentTurn(input: {
       });
     const percent =
       fundingControl === "adjustable" ? (account.programAllocationPercents[familyId] ?? 100) : 100;
-    const votedSupply = input.supplyByFamily?.[familyId];
+    const limit = input.appropriatedDemand?.[familyId];
+    const votedSupply =
+      input.appropriatedDemand === undefined ? input.supplyByFamily?.[familyId] : undefined;
     const supply = votedSupply ?? 100;
     const suppliedAnnual = annualProgramFundingRequest(baseAnnual, supply);
     const request = annualProgramFundingRequest(
       suppliedAnnual,
       supply !== 100 ? Math.min(100, percent) : percent
     );
-    const limit = input.appropriatedDemand?.[familyId];
-    const requestedAnnual =
-      limit === undefined ? request : Math.min(annualProgramFundingRequest(limit, supply), request);
+    const requestedAnnual = limit === undefined ? request : Math.min(limit, request);
     const basePeriod = includedAuthorityPerTurn(baseAnnual, turn);
     const requestedPeriod = includedAuthorityPerTurn(requestedAnnual, turn);
     return {

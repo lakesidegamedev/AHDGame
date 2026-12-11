@@ -53,12 +53,12 @@ export async function sweepCharteredBankLevy(
   }
   if (rateByCountry.size === 0) return empty;
 
+  const countryKeys = [...rateByCountry.keys()] as CountryId[];
   const activeBanks = await corporationsCollection(db)
     .find(
       {
-        countryId: { $in: [...rateByCountry.keys()] as CountryId[] },
+        countryId: { $in: countryKeys },
         "bankCharter.status": "active",
-        "bankCharter.lastBankLevyTurn": { $ne: turn },
       },
       {
         projection: {
@@ -67,13 +67,15 @@ export async function sweepCharteredBankLevy(
           "bankCharter.bankCash": 1,
           "bankCharter.totalDeposits": 1,
           "bankCharter.interbankBorrowings": 1,
+          "bankCharter.lastBankLevyTurn": 1,
+          "bankCharter.lastBankLevyPaid": 1,
+          "bankCharter.lastBankLevyCoveredBase": 1,
         },
       }
     )
     .toArray();
 
   const bankOps: AnyBulkWriteOperation<Corporation>[] = [];
-  const bucketByCountry = new Map<string, UniversalTaxReceiptBucket>();
   const now = new Date();
 
   for (const corp of activeBanks) {
@@ -82,9 +84,12 @@ export async function sweepCharteredBankLevy(
           bankCash?: number;
           totalDeposits?: number;
           interbankBorrowings?: number;
+          lastBankLevyTurn?: number;
+          lastBankLevyPaid?: number;
+          lastBankLevyCoveredBase?: number;
         }
       | undefined;
-    if (!charter) continue;
+    if (!charter || charter.lastBankLevyTurn === turn) continue;
     const ratePct = rateByCountry.get(corp.countryId) ?? 0;
     if (ratePct <= 0) continue;
 
@@ -100,42 +105,88 @@ export async function sweepCharteredBankLevy(
 
     if (assessed.coveredBasePerTurnLocal <= 0 && assessed.levyLocal <= 0) continue;
 
-    if (assessed.levyLocal > 0) {
-      bankOps.push({
-        updateOne: {
-          filter: {
-            _id: corp._id,
-            "bankCharter.status": "active",
-            "bankCharter.lastBankLevyTurn": { $ne: turn },
-            "bankCharter.bankCash": { $gte: assessed.levyLocal },
-          },
-          update: {
-            $inc: { "bankCharter.bankCash": -assessed.levyLocal },
-            $set: {
-              "bankCharter.lastBankLevyTurn": turn,
-              "bankCharter.lastBankLevyPaid": assessed.levyLocal,
-              updatedAt: now,
-            },
+    bankOps.push({
+      updateOne: {
+        filter: {
+          _id: corp._id,
+          "bankCharter.status": "active",
+          "bankCharter.lastBankLevyTurn": { $ne: turn },
+          ...(assessed.levyLocal > 0
+            ? { "bankCharter.bankCash": { $gte: assessed.levyLocal } }
+            : {}),
+        },
+        update: {
+          ...(assessed.levyLocal > 0
+            ? { $inc: { "bankCharter.bankCash": -assessed.levyLocal } }
+            : {}),
+          $set: {
+            "bankCharter.lastBankLevyTurn": turn,
+            "bankCharter.lastBankLevyPaid": assessed.levyLocal,
+            "bankCharter.lastBankLevyCoveredBase": assessed.coveredBasePerTurnLocal,
+            updatedAt: now,
           },
         },
-      });
-    }
+      },
+    });
+  }
 
+  if (bankOps.length > 0) {
+    await corporationsCollection(db).bulkWrite(bankOps);
+  }
+
+  // Rebuild receipts strictly from persisted bank settlement records for this
+  // turn so retries after partial failure never erase already-charged receipts
+  // and concurrent CAS misses are never booked as collected revenue.
+  const settledBanks = await corporationsCollection(db)
+    .find(
+      {
+        countryId: { $in: countryKeys },
+        "bankCharter.status": "active",
+        "bankCharter.lastBankLevyTurn": turn,
+      },
+      {
+        projection: {
+          countryId: 1,
+          "bankCharter.lastBankLevyPaid": 1,
+          "bankCharter.lastBankLevyCoveredBase": 1,
+        },
+      }
+    )
+    .toArray();
+
+  const bucketByCountry = new Map<string, UniversalTaxReceiptBucket>();
+  for (const corp of settledBanks) {
+    const charter = corp.bankCharter as
+      | {
+          lastBankLevyPaid?: number;
+          lastBankLevyCoveredBase?: number;
+        }
+      | undefined;
+    if (!charter) continue;
+    const paid =
+      typeof charter.lastBankLevyPaid === "number" &&
+      Number.isFinite(charter.lastBankLevyPaid) &&
+      charter.lastBankLevyPaid > 0
+        ? charter.lastBankLevyPaid
+        : 0;
+    const covered =
+      typeof charter.lastBankLevyCoveredBase === "number" &&
+      Number.isFinite(charter.lastBankLevyCoveredBase) &&
+      charter.lastBankLevyCoveredBase > 0
+        ? charter.lastBankLevyCoveredBase
+        : 0;
+    if (paid <= 0 && covered <= 0) continue;
     const prev = bucketByCountry.get(corp.countryId) ?? {
       receiptsLocal: 0,
       coveredBaseLocal: 0,
       taxableBaseLocal: 0,
       payerCount: 0,
     };
-    prev.receiptsLocal += assessed.levyLocal;
-    prev.coveredBaseLocal += assessed.coveredBasePerTurnLocal;
-    prev.taxableBaseLocal += assessed.coveredBasePerTurnLocal;
+    prev.receiptsLocal += paid;
+    prev.coveredBaseLocal += covered;
+    prev.taxableBaseLocal += covered;
     prev.payerCount = (prev.payerCount ?? 0) + 1;
     bucketByCountry.set(corp.countryId, prev);
-  }
-
-  if (bankOps.length > 0) {
-    await corporationsCollection(db).bulkWrite(bankOps);
   }
 
   const budgetOps: AnyBulkWriteOperation<FederalBudget>[] = [];

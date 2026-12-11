@@ -55,6 +55,7 @@ import { getBankId } from "@/lib/centralBank/helpers";
 import { loadBankingPolicy } from "@/lib/banking/policy";
 import { processBankTreasuryTurn } from "@/lib/banking/bankTreasury";
 import { sweepCharteredBankLevy } from "./bankingLevySweep";
+import { appropriationsStartTurn } from "@/lib/appropriations/config";
 
 import { recoverBankingSettlements } from "@/lib/banking/recovery";
 
@@ -701,9 +702,11 @@ async function runBankingTurn(
       });
     }
 
-    await timedBankingStage(db, turn, "bankLevy", async () => {
-      await sweepCharteredBankLevy(db, turn);
-    });
+    if (appropriationsStartTurn() !== null) {
+      await timedBankingStage(db, turn, "bankLevy", async () => {
+        await sweepCharteredBankLevy(db, turn);
+      });
+    }
 
     // What this pass leaves behind for the repair queue. Reported on the turn
     // summary so a half-applied move shows up in phase results the same turn,

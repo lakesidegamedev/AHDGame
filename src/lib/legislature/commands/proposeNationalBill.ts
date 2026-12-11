@@ -7,6 +7,7 @@ import {
   usesNationalOmnibus,
 } from "@/lib/appropriations/rules/countryBudgetProfile";
 import { validateSupplyBillFiling } from "./validateSupplyBillFiling";
+import { registerAnnualBudgetForOmnibusBill } from "@/lib/budget/nationalAnnualBudget";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { notifyChambersVoteOpen } from "@/lib/turn/billLifecycle/lifecycleHelpers";
@@ -826,7 +827,35 @@ async function proposeNationalBillInTransaction(
           supply.filing.supplyStatement.fiscalYear
         )
       : title.trim();
-  const bill: Omit<Bill, "_id"> = {
+  const billId = new ObjectId();
+  let omnibusBudgetFiscalYear: number | undefined;
+  if (isNationalOmnibusSupply && supply.filing) {
+    const annualRegistration = await registerAnnualBudgetForOmnibusBill(db, {
+      countryId,
+      gameState: gameStateForTurn ?? gameState,
+      billId,
+      supplyPlan: supply.filing.supplyPlan,
+    });
+    if (!annualRegistration.ok) {
+      if (!isAdmin) {
+        await charactersCollection(db).updateOne(
+          { _id: character._id },
+          {
+            $inc: {
+              actions: actionCost,
+              ...(npiCost > 0 ? { nationalInfluence: npiCost } : {}),
+            },
+            $set: { updatedAt: new Date() },
+          }
+        );
+      }
+      return { status: annualRegistration.status, body: { error: annualRegistration.error } };
+    }
+    omnibusBudgetFiscalYear = annualRegistration.fiscalYear;
+  }
+
+  const bill: Omit<Bill, "_id"> & { _id: ObjectId } = {
+    _id: billId,
     countryId,
     stateId,
     title: omnibusTitle,
@@ -846,6 +875,7 @@ async function proposeNationalBillInTransaction(
     votesAbstain: 0,
     votes: {},
     category,
+    ...(omnibusBudgetFiscalYear != null ? { budgetFiscalYear: omnibusBudgetFiscalYear } : {}),
     provisions: combinedProvisions,
     ...supply.filing,
     ...(firstPolicy && {

@@ -105,10 +105,33 @@ export interface StatementProgram {
 }
 
 export function statementLabel(key: string): string {
-  const spaced = key
-    .replace(/([a-z\d])([A-Z])/g, "$1 $2")
-    .replace(/[._:-]+/g, " ")
-    .trim();
+  const parts: string[] = [];
+  let current = "";
+  let prevCode = -1;
+  for (let i = 0; i < key.length; i++) {
+    const code = key.charCodeAt(i);
+    const isSep = code === 46 || code === 95 || code === 58 || code === 45; // . _ : -
+    if (isSep) {
+      if (current) {
+        parts.push(current);
+        current = "";
+      }
+      prevCode = code;
+      continue;
+    }
+    const isUpper = code >= 65 && code <= 90;
+    const prevLowerOrDigit =
+      (prevCode >= 97 && prevCode <= 122) || (prevCode >= 48 && prevCode <= 57);
+    if (isUpper && prevLowerOrDigit && current) {
+      parts.push(current);
+      current = key[i]!;
+    } else {
+      current += key[i]!;
+    }
+    prevCode = code;
+  }
+  if (current) parts.push(current);
+  const spaced = parts.join(" ").trim();
   return spaced ? spaced.charAt(0).toUpperCase() + spaced.slice(1) : key;
 }
 

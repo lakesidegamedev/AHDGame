@@ -165,7 +165,9 @@ function grantCoverage(
   fiscalStart: number,
   nextPeriodStart: number,
   presidentialAnchorTurn?: number,
-  electionCycleTurns = PRESIDENTIAL_CYCLE_TURNS
+  electionCycleTurns = PRESIDENTIAL_CYCLE_TURNS,
+  carryForwardOnLapse = false,
+  hasPriorGrant = false
 ): {
   status: "opening" | "funded" | "continuation" | "transition" | "shutdown";
   fundedThrough: number | null;
@@ -184,6 +186,9 @@ function grantCoverage(
     electionCycleTurns
   );
   if (bridgeThrough !== null) return { status: "transition", fundedThrough: bridgeThrough };
+  if (carryForwardOnLapse) {
+    return { status: hasPriorGrant ? "continuation" : "opening", fundedThrough: null };
+  }
   return { status: "shutdown", fundedThrough: null };
 }
 
@@ -233,7 +238,8 @@ export function supplyStatus(
   fiscalStart: number,
   packageId?: USAppropriationId,
   presidentialAnchorTurn?: number,
-  electionCycleTurns?: number
+  electionCycleTurns?: number,
+  carryForwardOnLapse = false
 ) {
   const period = fiscalPeriod(turn, fiscalStart);
   const anchor = presidentialAnchorTurn ?? state?.presidentialAnchorTurn;
@@ -244,6 +250,7 @@ export function supplyStatus(
       ...federalCoverage(federalSupplyPackages(state, turn, startTurn, fiscalStart)),
     };
   const grant = activeGrant(state, turn, packageId);
+  const prior = grant ? undefined : latestPriorGrant(state, turn, packageId);
   return {
     ...period,
     ...grantCoverage(
@@ -253,7 +260,9 @@ export function supplyStatus(
       fiscalStart,
       period.nextPeriodStart,
       anchor,
-      cycleTurns
+      cycleTurns,
+      carryForwardOnLapse,
+      prior !== undefined
     ),
   };
 }
@@ -270,7 +279,8 @@ export function supplyPercent(
   programId: string,
   protectedProgram: boolean,
   presidentialAnchorTurn?: number,
-  electionCycleTurns?: number
+  electionCycleTurns?: number,
+  carryForwardOnLapse = false
 ) {
   if (protectedProgram || startTurn === null || turn < startTurn) return 100;
   const anchor = presidentialAnchorTurn ?? state?.presidentialAnchorTurn;
@@ -278,6 +288,7 @@ export function supplyPercent(
   const packageId = scopeForProgram(state, turn, programId);
   const period = fiscalPeriod(turn, fiscalStart);
   const grant = activeGrant(state, turn, packageId);
+  const prior = grant ? undefined : latestPriorGrant(state, turn, packageId);
   const coverage = grantCoverage(
     grant,
     turn,
@@ -285,12 +296,13 @@ export function supplyPercent(
     fiscalStart,
     period.nextPeriodStart,
     anchor,
-    cycleTurns
+    cycleTurns,
+    carryForwardOnLapse,
+    prior !== undefined
   );
   if (coverage.status === "shutdown") return 0;
   const source =
-    grant ??
-    (coverage.status === "transition" ? latestPriorGrant(state, turn, packageId) : undefined);
+    grant ?? (coverage.status === "transition" || carryForwardOnLapse ? prior : undefined);
   if (!source) return 100;
   const base = source.lines.find((line) => line.programId === programId)?.percent ?? 100;
   return escalatedSupplyPercent(base, source, turn, MAX_SUPPLY_PERCENT);

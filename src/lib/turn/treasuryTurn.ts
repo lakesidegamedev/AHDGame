@@ -97,6 +97,7 @@ const bankInsuranceKey = (currencyCode: string) => `bankInsurance:${currencyCode
 import { appropriationsStartTurn } from "@/lib/appropriations/config";
 import { treasuryProgramEffects } from "@/lib/appropriations/rules/treasuryProgramEffects";
 import { fiscalSupply, suppliedSpendingTotal } from "@/lib/appropriations/rules/programFunding";
+import { isAnnualAppropriationCountry } from "@/lib/budget/rules/annualAppropriations";
 
 /**
  * The fields this phase reads off a budget, and nothing else.
@@ -635,15 +636,6 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     const expired = expires !== undefined && _turn >= expires && baseSpending !== undefined;
     const surplus = expired ? (b.revenue?.total ?? 0) - spending.total : b.surplus;
     const revenue = b.revenue?.total ?? 0;
-    const supply = fiscalSupply(
-      b.countryId,
-      b.legislativeSupply,
-      _turn,
-      appropriationsStartTurn(),
-      "national"
-    );
-    const spendingTotal = suppliedSpendingTotal(spending, supply);
-    const debtInterest = spending?.debtInterest ?? 0;
     const countryId = String(b.countryId ?? b._id);
     // A Cabinet-v2 country settles its revenue and department authority in
     // resetFinance. Keep this legacy shell for debt service, enforcement,
@@ -651,6 +643,18 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     // here as well would spend the same revenue and appropriations twice.
     const primaryFiscalSliceOwnedByV2 =
       resetSystemVersionsForCountry(gameStateDoc, RESET_V2_READY, countryId).cabinet === "v2";
+    const supply =
+      isAnnualAppropriationCountry(countryId) && primaryFiscalSliceOwnedByV2
+        ? undefined
+        : fiscalSupply(
+            b.countryId,
+            b.legislativeSupply,
+            _turn,
+            appropriationsStartTurn(),
+            "national"
+          );
+    const spendingTotal = suppliedSpendingTotal(spending, supply);
+    const debtInterest = spending?.debtInterest ?? 0;
 
     // Live debt-service on the bond-owned stock (the per-turn cash leg of coupon
     // service). Uses the PRE-slice stock so the rate reflects this turn's opening

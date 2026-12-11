@@ -1,4 +1,4 @@
-import { COUNTRY_CONFIGS } from "@/lib/constants/countriesTables";
+import { NATIONAL_SCOPE } from "@/lib/constants/nationalScope";
 import type { Collection, Document } from "mongodb";
 import type { FederalBudget } from "@/lib/db/types/budget";
 import type { CollectionSource } from "./source";
@@ -8,7 +8,7 @@ export function nationalBudgetCountryFilter(countries: readonly string[]) {
     $or: [
       { countryId: { $in: [...countries] } },
       {
-        _id: { $in: countries.map((id) => (id === COUNTRY_CONFIGS.US.id ? "federal" : id)) },
+        _id: { $in: countries.map((id) => (id === NATIONAL_SCOPE.federal ? "federal" : id)) },
         countryId: { $exists: false },
       },
     ],
@@ -20,7 +20,7 @@ export function withNationalBudgetCountry<T extends { _id: string; countryId?: s
   budget: T
 ): T {
   if (budget.countryId) return budget;
-  return { ...budget, countryId: budget._id === "federal" ? COUNTRY_CONFIGS.US.id : budget._id };
+  return { ...budget, countryId: budget._id === "federal" ? NATIONAL_SCOPE.federal : budget._id };
 }
 
 /**

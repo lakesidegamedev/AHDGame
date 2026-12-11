@@ -103,6 +103,7 @@ import { appropriationsStartTurn } from "@/lib/appropriations/config";
 import { loadRegionalSupplyBudgets } from "@/lib/appropriations/regionalSpendingInputs";
 import { fundedRegionalSpending } from "@/lib/appropriations/rules/regionalSpending";
 import { fiscalSupply, suppliedCategories } from "@/lib/appropriations/rules/programFunding";
+import { isAnnualAppropriationCountry } from "@/lib/budget/rules/annualAppropriations";
 import { sumStateWelfareSpending } from "@/lib/market/producerMarket/welfareTransferRules";
 import { sumStateTransportSpending } from "@/lib/market/producerMarket/rules/mobilityDemand";
 import type { IncomeShares } from "@/lib/budget/rules/incomeTaxTiers";
@@ -329,13 +330,16 @@ export async function buildCorporationLookups(
       ? storedFederalBudgets
       : storedFederalBudgets.map((stored) => {
           const budget = withNationalBudgetCountry(stored);
-          const supply = fiscalSupply(
-            budget.countryId,
-            budget.legislativeSupply,
-            supplyTurn,
-            supplyStart,
-            "national"
-          );
+          const supply =
+            budget.countryId && isAnnualAppropriationCountry(budget.countryId)
+              ? undefined
+              : fiscalSupply(
+                  budget.countryId,
+                  budget.legislativeSupply,
+                  supplyTurn,
+                  supplyStart,
+                  "national"
+                );
           if (!supply || !budget.spending) return budget;
           return {
             ...budget,
@@ -1336,7 +1340,9 @@ export async function buildCorporationLookups(
     federalBudgets,
     domesticCorpTaxRateByCountry,
     foreignCorpTaxRateByCountry,
-    universalTaxRatesByCountry: buildUniversalTaxRatesByCountry(federalBudgets),
+    ...(supplyStart !== null
+      ? { universalTaxRatesByCountry: buildUniversalTaxRatesByCountry(federalBudgets) }
+      : {}),
     domesticStateCorpTaxRateByState,
     foreignStateCorpTaxRateByState,
     ...((overheadCfg?.producerConsumerEconomyStage ?? 0) >= 1 ||

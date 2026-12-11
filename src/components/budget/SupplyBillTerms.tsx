@@ -58,17 +58,17 @@ export function SupplyBillTerms({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {isOmnibus && (
-              <span className="rounded-full border border-primary/35 bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary-ink">
+              <span className="rounded-full border border-primary/35 bg-primary/10 px-2.5 py-0.5 text-body-sm font-semibold text-primary-ink">
                 {measureBadge}
               </span>
             )}
             {outcome === "enacted" && (
-              <span className="rounded-full border border-success/35 bg-success/10 px-2.5 py-0.5 text-xs font-semibold text-success">
+              <span className="rounded-full border border-success/35 bg-success/10 px-2.5 py-0.5 text-body-sm font-semibold text-success">
                 Enacted
               </span>
             )}
             {outcome === "ineligible" && (
-              <span className="rounded-full border border-warning/35 bg-warning/10 px-2.5 py-0.5 text-xs font-semibold text-warning">
+              <span className="rounded-full border border-warning/35 bg-warning/10 px-2.5 py-0.5 text-body-sm font-semibold text-warning">
                 Ineligible
               </span>
             )}
@@ -133,7 +133,7 @@ export function SupplyBillTerms({
               Boolean(plan.cancelledPrograms?.length) ||
               Boolean(plan.startedPrograms?.length) ||
               Boolean(plan.subsidyChanges?.length)) && (
-              <div className="flex flex-wrap gap-2 pt-1 text-xs">
+              <div className="flex flex-wrap gap-2 pt-1 text-body-sm">
                 {Boolean(plan.taxChanges?.length) && (
                   <span className="rounded-full border border-primary/35 bg-primary/10 px-2.5 py-0.5 font-medium text-primary-ink">
                     {plan.taxChanges!.length} {scopeAdjective} tax{" "}
@@ -169,7 +169,7 @@ export function SupplyBillTerms({
             <p className="text-success">These funding terms took effect.</p>
           )}
           {statement && (
-            <p className="text-xs text-muted">
+            <p className="text-body-sm text-muted">
               {isOmnibus
                 ? "The statement reflects the current spending terms on this bill."
                 : "The statement uses the budget and rates on file when the bill was introduced."}

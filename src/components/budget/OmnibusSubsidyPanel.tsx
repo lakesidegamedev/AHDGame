@@ -62,16 +62,16 @@ function SubsidyControlRow({
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-body-sm font-semibold text-foreground">{line.label}</span>
             {active ? (
-              <span className="rounded-full border border-success/35 bg-success/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-success tabular-nums">
+              <span className="rounded-full border border-success/35 bg-success/10 px-2 py-0.5 font-mono text-body-sm font-semibold text-success tabular-nums">
                 {formatPercentagePoints(line.proposedMarginBonusPp, 1)} margin
               </span>
             ) : (
-              <span className="rounded-full bg-card-muted px-2 py-0.5 text-[10px] text-muted">
+              <span className="rounded-full bg-card-muted px-2 py-0.5 text-body-sm text-muted">
                 Off
               </span>
             )}
           </div>
-          <div className="mt-0.5 text-[11px] text-muted">
+          <div className="mt-0.5 text-body-sm text-muted">
             {qualifyingCount} qualifying {qualifyingCount === 1 ? "operation" : "operations"}
           </div>
         </div>
@@ -82,7 +82,7 @@ function SubsidyControlRow({
           </div>
           {Math.abs(line.annualCostDelta) >= 1 && (
             <div
-              className={`text-[11px] font-semibold ${
+              className={`text-body-sm font-semibold ${
                 line.annualCostDelta > 0 ? "text-warning" : "text-success"
               }`}
             >
@@ -105,7 +105,7 @@ function SubsidyControlRow({
                 percent: line.proposedPercent,
               })
             }
-            className={`px-2 py-0.5 text-[11px] ${pillClass(!line.proposedDomesticOnly)}`}
+            className={`px-2 py-0.5 text-body-sm ${pillClass(!line.proposedDomesticOnly)}`}
           >
             All corps
           </button>
@@ -120,7 +120,7 @@ function SubsidyControlRow({
                 percent: line.proposedPercent,
               })
             }
-            className={`px-2 py-0.5 text-[11px] ${pillClass(line.proposedDomesticOnly)}`}
+            className={`px-2 py-0.5 text-body-sm ${pillClass(line.proposedDomesticOnly)}`}
           >
             Domestic only
           </button>
@@ -146,7 +146,7 @@ function SubsidyControlRow({
               }
             />
           </div>
-          <span className="w-10 shrink-0 text-right font-mono text-xs font-semibold tabular-nums text-foreground">
+          <span className="w-10 shrink-0 text-right font-mono text-body-sm font-semibold tabular-nums text-foreground">
             {line.proposedPercent}%
           </span>
         </div>
@@ -216,18 +216,18 @@ export function OmnibusSubsidyPanel({
           <h2 className="text-body font-semibold text-foreground">
             Sector &amp; economy subsidies
           </h2>
-          <span className="rounded-full bg-card-muted px-2 py-0.5 font-mono text-[11px] text-muted tabular-nums">
+          <span className="rounded-full bg-card-muted px-2 py-0.5 font-mono text-body-sm text-muted tabular-nums">
             {activeCount} active
           </span>
           {hasChanges && (
-            <span className="rounded-full border border-primary/35 bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary-ink">
+            <span className="rounded-full border border-primary/35 bg-primary/10 px-2 py-0.5 text-body-sm font-semibold text-primary-ink">
               Modified
             </span>
           )}
         </div>
 
         <div
-          className="flex items-baseline gap-2 font-mono text-xs tabular-nums"
+          className="flex items-baseline gap-2 font-mono text-body-sm tabular-nums"
           title={exact(subsidies.proposedTotalAnnualCost)}
         >
           <span className="font-bold text-foreground">
@@ -247,7 +247,7 @@ export function OmnibusSubsidyPanel({
 
       {open && (
         <div className="space-y-3 border-t border-card-border bg-card-elevated/15 px-5 py-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-body-sm text-muted">
             <span>
               Set a blanket economy subsidy or target individual sectors. Standard 100% grants
               +7.5pp operating margin; 200% doubles both margin boost and treasury cost.
@@ -257,7 +257,7 @@ export function OmnibusSubsidyPanel({
                 type="button"
                 disabled={busy}
                 onClick={onResetSubsidies}
-                className="rounded-full border border-card-border bg-card px-2.5 py-0.5 text-xs font-medium text-muted hover:bg-card-elevated hover:text-foreground"
+                className="rounded-full border border-card-border bg-card px-2.5 py-0.5 text-body-sm font-medium text-muted hover:bg-card-elevated hover:text-foreground"
               >
                 Reset subsidies
               </button>

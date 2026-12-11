@@ -52,7 +52,7 @@ const SHORT_TAX_BAR_LABELS: Record<OmnibusTaxType, string> = {
 };
 
 const inputClass =
-  "rounded-lg border border-card-border bg-background px-2 py-1 font-mono text-xs text-foreground tabular-nums focus:border-primary focus:outline-none";
+  "rounded-lg border border-card-border bg-background px-2 py-1 font-mono text-body-sm text-foreground tabular-nums focus:border-primary focus:outline-none";
 
 function sliderVariantForTax(
   proposedRate: number,
@@ -182,7 +182,7 @@ export function OmnibusRevenuePanel({
             </h2>
           </div>
           <span
-            className={`rounded-full border px-2.5 py-0.5 font-mono text-xs font-semibold tabular-nums ${
+            className={`rounded-full border px-2.5 py-0.5 font-mono text-body-sm font-semibold tabular-nums ${
               fiscalSummary.fourYearBalance >= 0
                 ? "border-success/40 bg-success/10 text-success"
                 : "border-error/40 bg-error/10 text-error"
@@ -204,18 +204,18 @@ export function OmnibusRevenuePanel({
                 className="min-w-0 bg-card px-3.5 py-2.5"
                 title={`Rev ${exact(yr.revenue)} · Spend ${exact(yr.spending)} · Net ${exact(yr.surplus)}`}
               >
-                <dt className="text-[11px] font-medium text-muted">
+                <dt className="text-body-sm font-medium text-muted">
                   Y{yr.yearNumber}
                   {yr.fiscalYear !== null ? ` (FY ${yr.fiscalYear})` : ""}
                 </dt>
                 <dd
-                  className={`mt-0.5 font-mono text-sm font-bold tabular-nums ${
+                  className={`mt-0.5 font-mono text-body font-bold tabular-nums ${
                     isSurplus ? "text-success" : "text-error"
                   }`}
                 >
                   {fmtSigned(yr.surplus)}
                 </dd>
-                <dd className="mt-0.5 font-mono text-[11px] text-muted tabular-nums">
+                <dd className="mt-0.5 font-mono text-body-sm text-muted tabular-nums">
                   Rev {fmt(yr.revenue)} · Spend {fmt(yr.spending)}
                 </dd>
               </div>
@@ -225,17 +225,17 @@ export function OmnibusRevenuePanel({
             className="min-w-0 bg-card-elevated/40 px-3.5 py-2.5"
             title={`${durationYears}Y Rev ${exact(fiscalSummary.fourYearRevenue)} · ${durationYears}Y Spend ${exact(fiscalSummary.fourYearSpending)}`}
           >
-            <dt className="text-[11px] font-semibold text-muted">
+            <dt className="text-body-sm font-semibold text-muted">
               {durationWord}-year net balance
             </dt>
             <dd
-              className={`mt-0.5 font-mono text-sm font-bold tabular-nums ${
+              className={`mt-0.5 font-mono text-body font-bold tabular-nums ${
                 fiscalSummary.fourYearBalance >= 0 ? "text-success" : "text-error"
               }`}
             >
               {fmtSigned(fiscalSummary.fourYearBalance)}
             </dd>
-            <dd className="mt-0.5 font-mono text-[11px] text-muted tabular-nums">
+            <dd className="mt-0.5 font-mono text-body-sm text-muted tabular-nums">
               Rev {fmt(fiscalSummary.fourYearRevenue)} · Spend {fmt(fiscalSummary.fourYearSpending)}
             </dd>
           </div>
@@ -254,14 +254,14 @@ export function OmnibusRevenuePanel({
               {scopeAdjectiveCap} tax levers &amp; revenue schedule
             </h2>
             {changedTaxCount > 0 && (
-              <span className="rounded-full bg-primary/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-primary-ink tabular-nums">
+              <span className="rounded-full bg-primary/15 px-2 py-0.5 font-mono text-body-sm font-semibold text-primary-ink tabular-nums">
                 {changedTaxCount} adjusted
               </span>
             )}
           </div>
           <div className="flex items-center gap-3">
             <span
-              className="font-mono text-xs text-muted tabular-nums"
+              className="font-mono text-body-sm text-muted tabular-nums"
               title={exact(revenueContext.gdp)}
             >
               GDP {fmt(revenueContext.gdp)}
@@ -271,7 +271,7 @@ export function OmnibusRevenuePanel({
                 type="button"
                 disabled={busy}
                 onClick={onResetTaxes}
-                className="rounded-full border border-card-border bg-card px-2.5 py-0.5 text-xs font-medium text-muted hover:bg-card-elevated hover:text-foreground"
+                className="rounded-full border border-card-border bg-card px-2.5 py-0.5 text-body-sm font-medium text-muted hover:bg-card-elevated hover:text-foreground"
               >
                 Reset taxes
               </button>
@@ -300,10 +300,10 @@ export function OmnibusRevenuePanel({
             return (
               <div key={group}>
                 <div className="flex items-center justify-between gap-3 bg-card-elevated/30 px-5 py-2">
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">
+                  <h3 className="text-body-lg font-semibold uppercase tracking-wide text-muted">
                     {group}
                   </h3>
-                  <div className="flex items-baseline gap-2 font-mono text-xs tabular-nums">
+                  <div className="flex items-baseline gap-2 font-mono text-body-sm tabular-nums">
                     <span className="font-semibold text-foreground">{fmt(groupTotal)}</span>
                     {Math.abs(groupDelta) >= 1 && (
                       <span
@@ -318,7 +318,7 @@ export function OmnibusRevenuePanel({
                 </div>
 
                 <div className="overflow-x-auto">
-                  <table className="w-full border-collapse text-left text-xs">
+                  <table className="w-full border-collapse text-left text-body-sm">
                     <tbody className="divide-y divide-card-border/50">
                       {levers.map((lever) => {
                         const changed = Math.abs(lever.proposedRate - lever.currentRate) > 0.001;
@@ -338,24 +338,24 @@ export function OmnibusRevenuePanel({
                                   {lever.label}
                                 </span>
                                 {lever.pullsFromRealEconomy && (
-                                  <span className="rounded bg-card-elevated px-1.5 py-0.5 text-[10px] font-medium text-muted">
+                                  <span className="rounded bg-card-elevated px-1.5 py-0.5 text-body-sm font-medium text-muted">
                                     Corps &amp; Economy
                                   </span>
                                 )}
                                 {lever.taxType === "carbonTax" && (
-                                  <span className="rounded bg-success/10 px-1.5 py-0.5 text-[10px] font-medium text-success">
+                                  <span className="rounded bg-success/10 px-1.5 py-0.5 text-body-sm font-medium text-success">
                                     {lever.exemptEntityCount
                                       ? `${lever.exemptEntityCount} green exempt`
                                       : "Green energy exempt"}
                                   </span>
                                 )}
                                 {changed && (
-                                  <span className="rounded bg-primary/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-primary-ink tabular-nums">
+                                  <span className="rounded bg-primary/10 px-1.5 py-0.5 font-mono text-body-sm font-semibold text-primary-ink tabular-nums">
                                     was {formatPercent(lever.currentRate, 1)}
                                   </span>
                                 )}
                               </div>
-                              <div className="mt-0.5 text-[11px] text-muted">
+                              <div className="mt-0.5 text-body-sm text-muted">
                                 {lever.affectsBudgetReceipts ? (
                                   <span className="font-mono tabular-nums">
                                     {lever.pullsFromRealEconomy &&
@@ -373,7 +373,7 @@ export function OmnibusRevenuePanel({
                                 )}
                               </div>
                               {lever.note && lever.affectsBudgetReceipts && (
-                                <div className="mt-0.5 text-[10px] leading-snug text-muted/85">
+                                <div className="mt-0.5 text-body-sm leading-snug text-muted/85">
                                   {lever.note}
                                 </div>
                               )}
@@ -399,7 +399,7 @@ export function OmnibusRevenuePanel({
                                       }
                                     />
                                   </div>
-                                  <label className="inline-flex shrink-0 items-center gap-0.5 text-xs text-muted">
+                                  <label className="inline-flex shrink-0 items-center gap-0.5 text-body-sm text-muted">
                                     <input
                                       aria-label={`Tax rate for ${lever.label}`}
                                       type="number"
@@ -423,7 +423,7 @@ export function OmnibusRevenuePanel({
                                   </label>
                                 </div>
                               ) : (
-                                <div className="text-right font-mono text-xs font-semibold tabular-nums text-foreground">
+                                <div className="text-right font-mono text-body-sm font-semibold tabular-nums text-foreground">
                                   {formatPercent(lever.proposedRate, 1)}
                                 </div>
                               )}
@@ -444,7 +444,7 @@ export function OmnibusRevenuePanel({
                                   </div>
                                   {Math.abs(lever.revenueDelta) >= 1 && (
                                     <div
-                                      className={`text-[11px] font-semibold ${
+                                      className={`text-body-sm font-semibold ${
                                         lever.revenueDelta > 0 ? "text-success" : "text-warning"
                                       }`}
                                     >
@@ -453,7 +453,7 @@ export function OmnibusRevenuePanel({
                                   )}
                                 </>
                               ) : (
-                                <span className="text-[11px] text-muted">Investor tax</span>
+                                <span className="text-body-sm text-muted">Investor tax</span>
                               )}
                             </td>
                           </tr>
@@ -468,13 +468,13 @@ export function OmnibusRevenuePanel({
 
           {/* Non-tax receipts and reconciled total rows */}
           <div className="bg-card-elevated/20">
-            <table className="w-full border-collapse text-left text-xs">
+            <table className="w-full border-collapse text-left text-body-sm">
               <tbody className="divide-y divide-card-border/50">
                 <tr>
                   <th scope="row" className="py-2 pl-5 pr-3 font-medium text-muted">
                     Enacted law revenue
                   </th>
-                  <td className="px-3 py-2 text-right text-[11px] text-muted">
+                  <td className="px-3 py-2 text-right text-body-sm text-muted">
                     Statutory receipts
                   </td>
                   <td
@@ -489,7 +489,7 @@ export function OmnibusRevenuePanel({
                     <th scope="row" className="py-2 pl-5 pr-3 font-medium text-muted">
                       Country-specific statutory taxes &amp; surcharges
                     </th>
-                    <td className="px-3 py-2 text-right text-[11px] text-muted">
+                    <td className="px-3 py-2 text-right text-body-sm text-muted">
                       Existing national levies
                     </td>
                     <td
@@ -504,7 +504,7 @@ export function OmnibusRevenuePanel({
                   <th scope="row" className="py-2 pl-5 pr-3 font-medium text-muted">
                     Healthcare &amp; other {scopeAdjective} receipts
                   </th>
-                  <td className="px-3 py-2 text-right text-[11px] text-muted">Non-tax receipts</td>
+                  <td className="px-3 py-2 text-right text-body-sm text-muted">Non-tax receipts</td>
                   <td
                     className="w-[10rem] py-2 pl-3 pr-5 text-right font-mono text-body-sm font-medium tabular-nums text-foreground"
                     title={exact(revenue.nonTaxTotal)}
@@ -517,7 +517,7 @@ export function OmnibusRevenuePanel({
                     <th scope="row" className="py-2 pl-5 pr-3 font-medium text-warning">
                       Laffer revenue cap adjustment (above {lafferCapPct}% of GDP)
                     </th>
-                    <td className="px-3 py-2 text-right text-[11px] text-warning">
+                    <td className="px-3 py-2 text-right text-body-sm text-warning">
                       Diminishing returns
                     </td>
                     <td
@@ -535,7 +535,7 @@ export function OmnibusRevenuePanel({
                   >
                     Total annual {scopeAdjective} revenue
                   </th>
-                  <td className="px-3 py-2.5 text-right font-mono text-xs text-muted tabular-nums">
+                  <td className="px-3 py-2.5 text-right font-mono text-body-sm text-muted tabular-nums">
                     Baseline {fmt(revenue.baselineTotal)}
                   </td>
                   <td
@@ -547,7 +547,7 @@ export function OmnibusRevenuePanel({
                     </div>
                     {Math.abs(revenue.delta) >= 1 && (
                       <div
-                        className={`text-[11px] font-semibold ${
+                        className={`text-body-sm font-semibold ${
                           revenue.delta > 0 ? "text-success" : "text-warning"
                         }`}
                       >

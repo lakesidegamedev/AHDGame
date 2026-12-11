@@ -58,7 +58,7 @@ import {
 } from "@/lib/urls";
 
 const inputClass =
-  "rounded-lg border border-card-border bg-background px-2 py-1 font-mono text-xs text-foreground tabular-nums focus:border-primary focus:outline-none";
+  "rounded-lg border border-card-border bg-background px-2 py-1 font-mono text-body-sm text-foreground tabular-nums focus:border-primary focus:outline-none";
 
 function sliderVariantForPercent(percent: number): "error" | "warning" | "primary" | "success" {
   if (percent < 50) return "error";
@@ -648,7 +648,7 @@ export function SupplyForm({
             }}
           />
         </div>
-        <label className="inline-flex shrink-0 items-center gap-0.5 text-xs text-muted">
+        <label className="inline-flex shrink-0 items-center gap-0.5 text-body-sm text-muted">
           <input
             className={`${inputClass} w-14 text-right`}
             aria-label={`Proposed rate for ${program.title}`}

@@ -66,7 +66,7 @@ interface OmnibusControlsRibbonProps {
 }
 
 const field =
-  "rounded-lg border border-card-border bg-background px-2.5 py-1 text-xs text-foreground focus:border-primary focus:outline-none";
+  "rounded-lg border border-card-border bg-background px-2.5 py-1 text-body-sm text-foreground focus:border-primary focus:outline-none";
 
 const STATUS_HEADINGS: Record<SupplyDocketStatus, string> = {
   opening: "Opening funding",
@@ -154,13 +154,13 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
                 role="tab"
                 aria-selected={activeTab === "spending"}
                 onClick={() => onTabChange("spending")}
-                className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs ${pillClass(
+                className={`inline-flex items-center gap-1.5 px-3 py-1 text-body-sm ${pillClass(
                   activeTab === "spending"
                 )}`}
               >
                 <span>Spending</span>
                 {spendingChangesCount > 0 && (
-                  <span className="rounded-full bg-background/70 px-1.5 font-mono text-[10px] tabular-nums">
+                  <span className="rounded-full bg-background/70 px-1.5 font-mono text-body-sm tabular-nums">
                     {spendingChangesCount}
                   </span>
                 )}
@@ -170,20 +170,22 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
                 role="tab"
                 aria-selected={activeTab === "revenue"}
                 onClick={() => onTabChange("revenue")}
-                className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs ${pillClass(
+                className={`inline-flex items-center gap-1.5 px-3 py-1 text-body-sm ${pillClass(
                   activeTab === "revenue"
                 )}`}
               >
                 <span>Revenue &amp; Taxes</span>
                 {revenueChangesCount > 0 && (
-                  <span className="rounded-full bg-background/70 px-1.5 font-mono text-[10px] tabular-nums">
+                  <span className="rounded-full bg-background/70 px-1.5 font-mono text-body-sm tabular-nums">
                     {revenueChangesCount}
                   </span>
                 )}
               </button>
             </div>
           ) : (
-            <span className="text-xs font-semibold text-foreground">{STATUS_HEADINGS[status]}</span>
+            <span className="text-body-sm font-semibold text-foreground">
+              {STATUS_HEADINGS[status]}
+            </span>
           )}
 
           {isUsOmnibus && isOmnibusKind && canInteract && onImportPrevious && (
@@ -196,20 +198,20 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
                   : `No previous ${shortMeasureNoun} is on file to import`
               }
               onClick={onImportPrevious}
-              className="rounded-lg border border-card-border bg-card-elevated/40 px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary/45 hover:bg-card-elevated disabled:cursor-not-allowed disabled:opacity-45"
+              className="rounded-lg border border-card-border bg-card-elevated/40 px-2.5 py-1 text-body-sm font-medium text-foreground transition-colors hover:border-primary/45 hover:bg-card-elevated disabled:cursor-not-allowed disabled:opacity-45"
             >
               Import previous {shortMeasureNoun}
             </button>
           )}
           {importedLabel && (
-            <span className="text-[11px] font-medium text-primary-ink">
+            <span className="text-body-sm font-medium text-primary-ink">
               Imported: {importedLabel}
             </span>
           )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <label className="inline-flex items-center gap-1.5 text-xs text-muted">
+          <label className="inline-flex items-center gap-1.5 text-body-sm text-muted">
             <span className="sr-only">
               {isUsOmnibus ? "Omnibus start period" : "Fiscal period"}
             </span>
@@ -225,7 +227,7 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
             </select>
           </label>
 
-          <label className="inline-flex items-center gap-1.5 text-xs text-muted">
+          <label className="inline-flex items-center gap-1.5 text-body-sm text-muted">
             <span className="sr-only">Measure</span>
             <select
               aria-label="Measure"
@@ -271,7 +273,7 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
               className="flex flex-wrap items-center gap-2"
               aria-label="Automatic slider presets"
             >
-              <span className="text-xs font-semibold uppercase tracking-wide text-muted">
+              <span className="text-body-sm font-semibold uppercase tracking-wide text-muted">
                 Set all
               </span>
               <div className={`${PILL_TRACK} flex-wrap`}>
@@ -284,7 +286,7 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
                       type="button"
                       disabled={busy}
                       title={`${pct}% funding produces ${effPct}% direct law effect (diminishing returns)`}
-                      className={`px-2 py-0.5 font-mono text-xs tabular-nums ${pillClass(selected)}`}
+                      className={`px-2 py-0.5 font-mono text-body-sm tabular-nums ${pillClass(selected)}`}
                       onClick={() => onQuickSetAll(pct)}
                     >
                       {pct}%
@@ -295,7 +297,7 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
               <button
                 type="button"
                 disabled={busy}
-                className="rounded-full border border-card-border bg-card px-2.5 py-0.5 text-xs font-medium text-muted hover:bg-card-elevated hover:text-foreground"
+                className="rounded-full border border-card-border bg-card px-2.5 py-0.5 text-body-sm font-medium text-muted hover:bg-card-elevated hover:text-foreground"
                 onClick={onResetAll}
               >
                 Reset
@@ -305,7 +307,7 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
 
           {showTaxToolbar && onNudgeAllTaxes && (
             <div className="flex flex-wrap items-center gap-2" aria-label="Quick tax adjustments">
-              <span className="text-xs font-semibold uppercase tracking-wide text-muted">
+              <span className="text-body-sm font-semibold uppercase tracking-wide text-muted">
                 All taxes
               </span>
               <div className={PILL_TRACK}>
@@ -315,7 +317,7 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
                     type="button"
                     disabled={busy}
                     onClick={() => onNudgeAllTaxes(delta)}
-                    className={`px-2.5 py-0.5 font-mono text-xs tabular-nums ${pillClass(false)}`}
+                    className={`px-2.5 py-0.5 font-mono text-body-sm tabular-nums ${pillClass(false)}`}
                   >
                     {delta > 0 ? `+${delta}pp` : `${delta}pp`}
                   </button>
@@ -326,7 +328,7 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
                   type="button"
                   disabled={busy}
                   onClick={onResetTaxes}
-                  className="rounded-full border border-card-border bg-card px-2.5 py-0.5 text-xs font-medium text-muted hover:bg-card-elevated hover:text-foreground"
+                  className="rounded-full border border-card-border bg-card px-2.5 py-0.5 text-body-sm font-medium text-muted hover:bg-card-elevated hover:text-foreground"
                 >
                   Reset taxes
                 </button>
@@ -335,7 +337,7 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
           )}
 
           {isUsOmnibus && isOmnibusKind && canInteract && activeTab === "spending" && (
-            <label className="inline-flex cursor-pointer items-center gap-1.5 border-l border-card-border pl-3 text-xs font-medium text-foreground">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 border-l border-card-border pl-3 text-body-sm font-medium text-foreground">
               <input
                 type="checkbox"
                 className="h-3.5 w-3.5 rounded accent-primary"
@@ -352,7 +354,7 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
             canInteract &&
             activeTab === "spending" &&
             autoIncreaseEnabled && (
-              <div className="flex flex-wrap items-center gap-2.5 text-xs">
+              <div className="flex flex-wrap items-center gap-2.5 text-body-sm">
                 <label
                   className="inline-flex cursor-pointer items-center gap-1.5 text-foreground"
                   title={`GDP ${formatPercent(economicGdpGrowth, 1)} + inflation ${formatPercent(economicInflationRate, 1)}`}
@@ -390,7 +392,7 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
                           key={rate}
                           type="button"
                           disabled={busy}
-                          className={`px-2 py-0.5 font-mono text-[11px] tabular-nums ${pillClass(
+                          className={`px-2 py-0.5 font-mono text-body-sm tabular-nums ${pillClass(
                             presetAnnualRate === String(rate)
                           )}`}
                           onClick={() => onPresetAnnualRateChange(String(rate))}
@@ -419,19 +421,19 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
 
         <div className="flex flex-wrap items-center gap-2.5">
           {error && (
-            <span role="alert" className="text-xs font-medium text-error">
+            <span role="alert" className="text-body-sm font-medium text-error">
               {error}
             </span>
           )}
 
           {billId ? (
             <div className="flex items-center gap-2.5">
-              <span role="status" className="text-xs font-semibold text-success">
+              <span role="status" className="text-body-sm font-semibold text-success">
                 Bill introduced
               </span>
               <Link
                 href={billHref}
-                className="rounded-lg bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground"
+                className="rounded-lg bg-primary px-3.5 py-1.5 text-body-sm font-semibold text-primary-foreground"
               >
                 View the bill and vote
               </Link>
@@ -445,7 +447,7 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
                   ? `${billName} · Admin override (no action cost)`
                   : `${billName} · ${sponsor.label} (${BILL_PROPOSE_ACTION_COST} AP)`
               }
-              className="rounded-lg bg-primary px-4 py-1.5 text-xs font-semibold text-primary-foreground shadow-sm transition-opacity hover:opacity-90 disabled:opacity-50"
+              className="rounded-lg bg-primary px-4 py-1.5 text-body-sm font-semibold text-primary-foreground shadow-sm transition-opacity hover:opacity-90 disabled:opacity-50"
             >
               {busy
                 ? "Submitting..."
@@ -456,7 +458,7 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
                     : "File funding bill"}
             </button>
           ) : (
-            <span className="text-xs text-muted">
+            <span className="text-body-sm text-muted">
               Preview only ({executiveTitle} or delegate files)
             </span>
           )}

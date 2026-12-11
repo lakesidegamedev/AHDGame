@@ -119,7 +119,7 @@ export function PresidentialDelegationCard({
             <span aria-hidden className="h-4 w-[3px] shrink-0 rounded-full bg-primary" />
             <h2 className="text-body font-semibold text-foreground">{headingLabel}</h2>
           </div>
-          <span className="text-xs text-muted">
+          <span className="text-body-sm text-muted">
             Current delegate:{" "}
             <strong className="font-semibold text-foreground">
               {authority.activeDelegation
@@ -130,7 +130,7 @@ export function PresidentialDelegationCard({
         </div>
 
         <div className="space-y-3 px-5 py-3.5">
-          <p className="text-xs text-muted">
+          <p className="text-body-sm text-muted">
             As {executiveTitle}, you write and introduce the {measureLabel} into the{" "}
             {originChamberName}, or delegate another {countryLabel} player character to write and
             introduce it on your behalf. You retain drafting access even while a delegate is
@@ -138,7 +138,7 @@ export function PresidentialDelegationCard({
           </p>
 
           <div className="flex flex-wrap items-end gap-3">
-            <label className="flex min-w-[12rem] flex-1 flex-col gap-1 text-xs font-medium text-muted">
+            <label className="flex min-w-[12rem] flex-1 flex-col gap-1 text-body-sm font-medium text-muted">
               Filter {countryLabel} players
               <input
                 type="search"
@@ -151,7 +151,7 @@ export function PresidentialDelegationCard({
                 onChange={(event) => setSearch(event.target.value)}
               />
             </label>
-            <label className="flex min-w-[14rem] flex-1 flex-col gap-1 text-xs font-medium text-muted">
+            <label className="flex min-w-[14rem] flex-1 flex-col gap-1 text-body-sm font-medium text-muted">
               Delegate {shortMeasureNoun} writer
               <select
                 aria-label="Delegate omnibus writer"
@@ -221,7 +221,7 @@ export function PresidentialDelegationCard({
 
   return (
     <section
-      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-card-border bg-card px-5 py-2.5 text-xs text-muted"
+      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-card-border bg-card px-5 py-2.5 text-body-sm text-muted"
       aria-label="Executive drafting notice"
     >
       <p>

@@ -23,11 +23,40 @@ export function scaledSupplyPrograms(
     : {};
 }
 
+const HEALTHCARE_RESET_FAMILY_IDS: ReadonlySet<string> = new Set([
+  "L16",
+  "L17",
+  "L18",
+  "L19",
+  "L20",
+  "L21",
+  "L51",
+]);
+
+const EDUCATION_RESET_FAMILY_IDS: ReadonlySet<string> = new Set([
+  "L10",
+  "L11",
+  "L12",
+  "L13",
+  "L14",
+]);
+
+function isResetFamilyId(id: string): boolean {
+  return (
+    id.length === 3 &&
+    id.charCodeAt(0) === 76 &&
+    id.charCodeAt(1) >= 48 &&
+    id.charCodeAt(1) <= 57 &&
+    id.charCodeAt(2) >= 48 &&
+    id.charCodeAt(2) <= 57
+  );
+}
+
 /** Consumer-market accounts for reviewed programs with a separately booked annual allocation. */
 export function fundedProgramCategory(familyId: string): string {
   if (familyId === "L01" || familyId === "L02") return "welfare";
-  if (/^L(?:1[6-9]|2[01]|51)$/.test(familyId)) return "healthcare";
-  if (/^L1[0-4]$/.test(familyId)) return "education";
+  if (HEALTHCARE_RESET_FAMILY_IDS.has(familyId)) return "healthcare";
+  if (EDUCATION_RESET_FAMILY_IDS.has(familyId)) return "education";
   if (familyId === "L26") return "publicTransit";
   return "resetLegislation";
 }
@@ -54,6 +83,88 @@ export function externalSupplyProgram(legislationTypeId: string, budgetCategory 
   );
 }
 
+const DISCRETIONARY_ADMIN_FRAGMENTS: readonly string[] = [
+  "admin",
+  "enforcement",
+  "research",
+  "outreach",
+  "construction",
+  "integrity",
+];
+
+const STANDING_BENEFIT_SEQUENCES: readonly (readonly string[])[] = [
+  ["social", "security"],
+  ["social", "insurance"],
+  ["pension"],
+  ["pensions"],
+  ["medicare"],
+  ["medicaid"],
+  ["universal", "care"],
+  ["health", "insurance"],
+  ["medical", "insurance"],
+  ["nhs", "funding"],
+  ["federal", "healthcare", "funding"],
+  ["universal", "credit"],
+  ["food", "assistance"],
+  ["cash", "assistance"],
+  ["direct", "payments"],
+  ["unemployment", "benefits"],
+  ["child", "benefit"],
+];
+
+function isDelimiterChar(code: number): boolean {
+  return code === 46 || code === 95 || code === 58 || code === 45; // . _ : -
+}
+
+function isLowerAscii(code: number): boolean {
+  return code >= 97 && code <= 122;
+}
+
+function isUpperAscii(code: number): boolean {
+  return code >= 65 && code <= 90;
+}
+
+function tokenizeProgramId(raw: string): { normalized: string; tokens: string[] } {
+  const parts: string[] = [];
+  let current = "";
+  let prevCode = -1;
+  for (let i = 0; i < raw.length; i++) {
+    const code = raw.charCodeAt(i);
+    if (isDelimiterChar(code)) {
+      if (current) {
+        parts.push(current);
+        current = "";
+      }
+      prevCode = code;
+      continue;
+    }
+    if (isUpperAscii(code) && isLowerAscii(prevCode) && current) {
+      parts.push(current);
+      current = String.fromCharCode(code + 32);
+    } else {
+      current += isUpperAscii(code) ? String.fromCharCode(code + 32) : raw[i]!;
+    }
+    prevCode = code;
+  }
+  if (current) parts.push(current);
+  return { normalized: parts.join("_"), tokens: parts };
+}
+
+function matchesTokenSequence(tokens: readonly string[], sequence: readonly string[]): boolean {
+  if (sequence.length > tokens.length) return false;
+  for (let start = 0; start <= tokens.length - sequence.length; start++) {
+    let matched = true;
+    for (let offset = 0; offset < sequence.length; offset++) {
+      if (tokens[start + offset] !== sequence[offset]) {
+        matched = false;
+        break;
+      }
+    }
+    if (matched) return true;
+  }
+  return false;
+}
+
 /** A statutory transfer keeps its entitlement. Annual administration and new facilities need supply. */
 export function legacyProgramProtected(
   legislationTypeId: string,
@@ -65,11 +176,10 @@ export function legacyProgramProtected(
     externalSupplyProgram(legislationTypeId, budgetCategory)
   )
     return true;
-  const id = legislationTypeId.replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase();
-  if (/(?:admin|enforcement|research|outreach|construction|integrity)/.test(id)) return false;
-  const benefit =
-    /(?:^|[._:-])(?:social_security|social_insurance|pensions?|medicare|medicaid|universal_care|health_insurance|medical_insurance|nhs_funding|federal_healthcare_funding|universal_credit|food_assistance|cash_assistance|direct_payments|unemployment_benefits|child_benefit)(?:[._:-]|$)/;
-  return benefit.test(id) || benefitCategories.has(budgetCategory);
+  const { normalized, tokens } = tokenizeProgramId(legislationTypeId);
+  if (DISCRETIONARY_ADMIN_FRAGMENTS.some((fragment) => normalized.includes(fragment))) return false;
+  if (benefitCategories.has(budgetCategory)) return true;
+  return STANDING_BENEFIT_SEQUENCES.some((sequence) => matchesTokenSequence(tokens, sequence));
 }
 
 export interface RegionalSupplyRow {
@@ -86,7 +196,7 @@ export function regionalSupplyLine(row: RegionalSupplyRow): SupplyBudgetLine {
   const openingCategory = id.startsWith("opening-services:")
     ? id.slice("opening-services:".length)
     : undefined;
-  const reset = /^L\d\d$/.test(id);
+  const reset = isResetFamilyId(id);
   const category = row.budgetCategory ?? openingCategory ?? (reset ? "resetLegislation" : "other");
   const resetControl =
     reset && ROW_CHOICES.has(row.policyOptionId)

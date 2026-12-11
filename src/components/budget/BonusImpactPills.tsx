@@ -156,7 +156,7 @@ export function BonusImpactPills({
           <span
             key={`${bonus.metricId}:${bonus.unit}`}
             title={bonus.note ? `${bonus.metricLabel} (${bonus.note})` : bonus.metricLabel}
-            className={`inline-flex max-w-full items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] leading-tight transition-colors ${pillTone(
+            className={`inline-flex max-w-full items-center gap-1 rounded border px-1.5 py-0.5 text-body-sm leading-tight transition-colors ${pillTone(
               changed ? bonus.sentiment : "neutral"
             )}`}
           >
@@ -202,7 +202,7 @@ export function EffectStrengthMeter({
   if (compact) {
     return (
       <span
-        className={`font-mono text-[11px] font-medium tabular-nums ${textTone}`}
+        className={`font-mono text-body-sm font-medium tabular-nums ${textTone}`}
         title={`Diminishing-returns output: ${fundingPercent}% funding produces ${effectPct}% direct law effect`}
       >
         {effectPct}% effect
@@ -234,7 +234,7 @@ export function EffectStrengthMeter({
           style={{ left: `${baselineTickLeft}%` }}
         />
       </div>
-      <div className="flex items-center justify-between gap-2 text-[11px] tabular-nums">
+      <div className="flex items-center justify-between gap-2 text-body-sm tabular-nums">
         <span className="text-muted">{fundingPercent}%</span>
         <span className={`font-mono font-semibold ${textTone}`}>{effectPct}% effect</span>
       </div>
@@ -264,8 +264,10 @@ export function NationalMetricImpactPanel({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span aria-hidden className="h-3.5 w-[3px] shrink-0 rounded-full bg-primary" />
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-foreground">{title}</h2>
-          <span className="font-mono text-xs text-muted tabular-nums">
+          <h2 className="text-body-sm font-semibold uppercase tracking-wide text-foreground">
+            {title}
+          </h2>
+          <span className="font-mono text-body-sm text-muted tabular-nums">
             ({impacts.length} {impacts.length === 1 ? "metric" : "metrics"}
             {improvedCount > 0 ? `, ${improvedCount} up` : ""}
             {reducedCount > 0 ? `, ${reducedCount} down` : ""})
@@ -275,7 +277,7 @@ export function NationalMetricImpactPanel({
           <button
             type="button"
             onClick={() => setExpanded((prev) => !prev)}
-            className="text-xs font-medium text-primary-ink hover:underline"
+            className="text-body-sm font-medium text-primary-ink hover:underline"
           >
             {expanded ? "Collapse" : `+${impacts.length - limit} more`}
           </button>
@@ -287,7 +289,7 @@ export function NationalMetricImpactPanel({
           <span
             key={`${impact.metricId}:${impact.unit}`}
             title={`${impact.metricLabel} (${impact.domain}, ${impact.programCount} programs)`}
-            className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs ${pillTone(
+            className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-body-sm ${pillTone(
               impact.sentiment
             )}`}
           >
