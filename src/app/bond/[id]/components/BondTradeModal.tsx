@@ -32,6 +32,7 @@ export function BondTradeModal({
   bond,
   bondId,
   userContext,
+  initialSide = "buy",
   autoConvertEnabled = true,
   onAutoConvertChange,
   onClose,
@@ -40,6 +41,7 @@ export function BondTradeModal({
   bond: BondDetail;
   bondId: string;
   userContext: BondUserContext;
+  initialSide?: "buy" | "sell";
   autoConvertEnabled?: boolean;
   onAutoConvertChange?: (enabled: boolean) => void;
   onClose: () => void;
@@ -58,7 +60,7 @@ export function BondTradeModal({
   const { euroMonetaryUnion } = useWorldFlags();
   const unitsInputId = useId();
   const pendingTrades = useRef(new Map<string, string>());
-  const [side, setSide] = useState<"buy" | "sell">("buy");
+  const [side, setSide] = useState<"buy" | "sell">(initialSide);
   const [account, setAccount] = useState<"character" | "corporation" | "investmentBank">(
     "character"
   );
