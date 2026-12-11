@@ -882,6 +882,60 @@ describe("buildCapacity — mothball / reactivate", () => {
     const res = await buildCapacity(request({ action: "mothball" }), { params });
     expect(res.status).toBe(400);
   });
+
+  function processingGameState() {
+    db.collectionMocks.gameState.findOne.mockResolvedValue({
+      _id: "current",
+      currentTurn: CURRENT_TURN,
+      currentYear: CAPACITY_ANCHOR_YEAR,
+      isProcessing: true,
+      processingStartedAt: new Date(),
+      processingHeartbeatAt: new Date(),
+    });
+  }
+
+  it("mothballs while a turn is processing", async () => {
+    await wireMocks(sectorDoc());
+    processingGameState();
+    const res = await buildCapacity(request({ action: "mothball" }), { params });
+    expect(res.status).toBe(200);
+    expect(sectorSet().mothballed).toBe(true);
+  });
+
+  it("resizes while a turn is processing", async () => {
+    await wireMocks(sectorDoc({ capitalStock: 10000, capacityBookAnchor: 500000 }));
+    processingGameState();
+    const res = await buildCapacity(request({ action: "resize", activePercent: 25 }), { params });
+    expect(res.status).toBe(200);
+    expect(sectorSet()).toMatchObject({ activeCapacityPercent: 25 });
+  });
+
+  it("still rejects builds while a turn is processing", async () => {
+    await wireMocks(sectorDoc());
+    processingGameState();
+    const res = await buildCapacity(request({ action: "build", units: 10 }), { params });
+    expect(res.status).toBe(409);
+    expect(db.collectionMocks.corporateSectors.updateOne).not.toHaveBeenCalled();
+  });
+
+  it("still rejects cancels while a turn is processing", async () => {
+    await wireMocks(
+      sectorDoc({
+        buildQueue: [
+          {
+            unitsOrdered: 10,
+            strategyId: "standard",
+            costPaidAnchor: 1000,
+            startTurn: CURRENT_TURN - 1,
+            onlineTurn: CURRENT_TURN + 5,
+          },
+        ],
+      })
+    );
+    processingGameState();
+    const res = await buildCapacity(request({ action: "cancel", orderIndex: 0 }), { params });
+    expect(res.status).toBe(409);
+  });
 });
 
 describe("capacity recovery route", () => {
