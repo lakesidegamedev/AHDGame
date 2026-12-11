@@ -213,9 +213,9 @@ async function updatePrimeRateInner(params: {
     ...(myChar ? { characterId: myChar._id.toString() } : {}),
     countryId: bankHomeCountryId,
   };
-  const inflationGap = isAdmin
+  const inflationVsTarget = isAdmin
     ? null
-    : ((await loadInflationVsTarget(db, bankHomeCountryId, currentYear))?.gap ?? null);
+    : await loadInflationVsTarget(db, bankHomeCountryId, currentYear);
   const now = new Date();
   const decision = decideGovernance(
     bankToJurisdictionState(bank, {
@@ -223,7 +223,8 @@ async function updatePrimeRateInner(params: {
       governmentControlled,
       fxCommitment,
       commandEconomy,
-      inflationGap,
+      inflationGap: inflationVsTarget?.gap ?? null,
+      neutralRate: inflationVsTarget?.neutralRate ?? null,
     }),
     { type: "set_rate", rate, countryId },
     machineActor,

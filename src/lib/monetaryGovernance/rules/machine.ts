@@ -26,6 +26,7 @@ import {
   NPP_CHAIR_HIGH_INFLATION_HIKE_DELTA,
   PRIME_RATE_CEILING,
   fomcMeetingIntervalFor,
+  maxCutDeltaFor,
   maxHikeDeltaFor,
   rateChangeCooldownFor,
   PRIME_RATE_STEP,
@@ -267,6 +268,7 @@ function committeeRateExecutionRefusal(
     | "rateChangesThisTerm"
     | "lastRateChangeTurn"
     | "inflationGap"
+    | "neutralRate"
   >,
   delta: number,
   turn: number
@@ -274,17 +276,19 @@ function committeeRateExecutionRefusal(
   if (state.commandEconomy) return "command-economy";
   if (rateChangeRefusalFor(state.fxCommitment)) return "fx-committed";
   if (!Number.isFinite(delta) || !Number.isFinite(state.primeRate)) return "invalid-rate";
-  // Committee motions respect the same inflation-gap hike cap as direct sets.
+  // Committee motions respect the same inflation-gap hike and cut caps as direct sets.
+  const stored = snapToPrimeRateGrid(state.primeRate);
   const maxHike =
     state.inflationGap != null
       ? maxHikeDeltaFor(state.inflationGap)
       : NPP_CHAIR_HIGH_INFLATION_HIKE_DELTA;
+  const maxCut = maxCutDeltaFor(state.inflationGap, stored, state.neutralRate);
   if (delta > maxHike + EPSILON) return "delta-hike";
-  if (delta < -(MAX_RATE_CUT_DELTA + EPSILON)) return "delta-cut";
-  const requested = snapToPrimeRateGrid(state.primeRate) + delta;
+  if (delta < -(maxCut + EPSILON)) return "delta-cut";
+  const requested = stored + delta;
   if (requested < 0 || requested > PRIME_RATE_CEILING) return "out-of-range";
   if (state.rateChangesThisTerm >= RATE_CHANGES_PER_TERM) return "term-cap";
-  const cooldown = rateChangeCooldownFor(state.inflationGap);
+  const cooldown = rateChangeCooldownFor(state.inflationGap, stored, state.neutralRate);
   if (typeof state.lastRateChangeTurn === "number" && turn - state.lastRateChangeTurn < cooldown)
     return "cooldown";
   return null;
@@ -295,7 +299,7 @@ function canChangeRate(state: JurisdictionState, turn: number): boolean {
   if (state.commandEconomy || rateChangeRefusalFor(state.fxCommitment)) return false;
   if (state.rateChangesThisTerm >= RATE_CHANGES_PER_TERM) return false;
   const last = state.lastRateChangeTurn;
-  const cooldown = rateChangeCooldownFor(state.inflationGap);
+  const cooldown = rateChangeCooldownFor(state.inflationGap, state.primeRate, state.neutralRate);
   if (typeof last === "number" && turn - last < cooldown) return false;
   return true;
 }
@@ -584,7 +588,7 @@ function handleTurnStart(
 
   if (!hadActiveMeeting && !next.activeMeeting && event.macro && boardCanCarry(next.board)) {
     const last = next.lastMeetingTurn;
-    const interval = fomcMeetingIntervalFor(next.inflationGap);
+    const interval = fomcMeetingIntervalFor(next.inflationGap, next.primeRate, next.neutralRate);
     const due = typeof last !== "number" || clock.turn - last >= interval;
     if (due) openMeetingInto(state, next, transition, event.macro, clock);
   }
@@ -637,7 +641,7 @@ function handleOpenMeeting(
     );
   }
   const last = state.lastMeetingTurn;
-  const interval = fomcMeetingIntervalFor(state.inflationGap);
+  const interval = fomcMeetingIntervalFor(state.inflationGap, state.primeRate, state.neutralRate);
   if (typeof last === "number" && clock.turn - last < interval) {
     return refuse("too-soon", `The next meeting opens on turn ${last + interval}.`);
   }
@@ -915,6 +919,7 @@ function handleSetRate(
   if (fxRefusal) return refuse("fx-committed", fxRefusal);
   const delta = requested - stored;
   const isAdmin = actor.kind === "admin";
+  const maxCut = maxCutDeltaFor(state.inflationGap, stored, state.neutralRate);
   if (!isAdmin) {
     const maxHike = maxHikeDeltaFor(state.inflationGap);
     if (delta > maxHike + EPSILON) {
@@ -923,14 +928,11 @@ function handleSetRate(
         `Rate hikes are limited to +${maxHike.toFixed(2)}% per adjustment.`
       );
     }
-    if (delta < -(MAX_RATE_CUT_DELTA + EPSILON)) {
-      return refuse(
-        "delta-cut",
-        `Rate cuts are limited to -${MAX_RATE_CUT_DELTA.toFixed(2)}% per adjustment.`
-      );
+    if (delta < -(maxCut + EPSILON)) {
+      return refuse("delta-cut", `Rate cuts are limited to -${maxCut.toFixed(2)}% per adjustment.`);
     }
     const last = state.lastRateChangeTurn;
-    const cooldown = rateChangeCooldownFor(state.inflationGap);
+    const cooldown = rateChangeCooldownFor(state.inflationGap, stored, state.neutralRate);
     if (typeof last === "number" && clock.turn - last < cooldown) {
       const wait = cooldown - (clock.turn - last);
       return refuse(
@@ -947,7 +949,8 @@ function handleSetRate(
   }
   const next = cloneState(state);
   const transition = blankTransition();
-  const scrutinyApplied = !isAdmin && delta < -(MAX_RATE_CHANGE_DELTA + EPSILON);
+  const scrutinyApplied =
+    !isAdmin && maxCut <= MAX_RATE_CUT_DELTA && delta < -(MAX_RATE_CHANGE_DELTA + EPSILON);
   const interferenceApplied = state.governmentControlled && !isAdmin;
   let scrutinyAdded = 0;
   if (scrutinyApplied && !state.governmentControlled) scrutinyAdded += AGGRESSIVE_CUT_SCRUTINY;
@@ -1107,16 +1110,19 @@ export function decideGovernance(
 export function nextCadenceTurn(state: JurisdictionState): number | null {
   if (state.activeMeeting && state.activeMeeting.status === "voting") return null;
   if (typeof state.lastMeetingTurn !== "number") return null;
-  return state.lastMeetingTurn + fomcMeetingIntervalFor(state.inflationGap);
+  return (
+    state.lastMeetingTurn +
+    fomcMeetingIntervalFor(state.inflationGap, state.primeRate, state.neutralRate)
+  );
 }
 
 /**
  * The grid of rates a direct set may pick: quarter-point steps inside the
- * hike and cut deltas around the snapped stored rate, clamped to [0, 25].
+ * hike and cut deltas around the snapped stored rate, clamped to [0, PRIME_RATE_CEILING].
  */
 export function normalizedRateChoices(state: JurisdictionState): number[] {
   const stored = snapToPrimeRateGrid(state.primeRate);
-  const floor = Math.max(0, stored - MAX_RATE_CUT_DELTA);
+  const floor = Math.max(0, stored - maxCutDeltaFor(state.inflationGap, stored, state.neutralRate));
   const ceiling = Math.min(PRIME_RATE_CEILING, stored + maxHikeDeltaFor(state.inflationGap));
   const choices: number[] = [];
   const start = Math.ceil((floor - EPSILON) / PRIME_RATE_STEP) * PRIME_RATE_STEP;

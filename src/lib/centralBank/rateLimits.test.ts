@@ -85,4 +85,50 @@ describe("computeRateLimits", () => {
     expect(limits.inflation).toBe(1.0);
     expect(limits.expectedInflation).toBe(15.0);
   });
+
+  it("widens cut caps up to -12pp, waives scrutiny, and shortens cooldown when unwinding extreme rates or deep deflation", () => {
+    // Live Canada at 29% prime in -6% deflation vs 2% target and 2.75% neutral.
+    const canada = computeRateLimits({
+      primeRate: 29,
+      inflation: -6,
+      expectedInflation: 1.23,
+      target: 2,
+      neutralRate: 2.75,
+    });
+    expect(canada.widened).toBe(false);
+    expect(canada.cutWidened).toBe(true);
+    expect(canada.aggressiveCutScrutinyApplies).toBe(false);
+    expect(canada.maxCut).toBe(12);
+    expect(canada.floor).toBe(17);
+    expect(canada.cooldownTurns).toBe(2);
+    expect(canada.cutSteps).toEqual([0.75, 1.5, 3, 6, 9, 12]);
+    const sentence = widenedCapSentence(canada);
+    expect(sentence).toContain("12.00 points");
+    expect(sentence).toContain("no aggressive-cut scrutiny");
+    expect(sentence).toContain("2 turns");
+    expect(sentence).not.toMatch(new RegExp("[\u2013\u2014]"));
+
+    // Post-crisis normalization even once inflation returns to target (25.5% prime vs 5% neutral).
+    const postCrisis = computeRateLimits({
+      primeRate: 25.5,
+      inflation: 3.0,
+      target: 3.0,
+      neutralRate: 5.0,
+    });
+    expect(postCrisis.cutWidened).toBe(true);
+    expect(postCrisis.maxCut).toBe(12);
+    expect(postCrisis.cooldownTurns).toBe(2);
+
+    // Deep deflation from an ordinary 5% prime clips floor at 0% and offers exact 5% quick cut.
+    const deepDeflation = computeRateLimits({
+      primeRate: 5,
+      inflation: -3.5,
+      target: 2,
+      neutralRate: 2.75,
+    });
+    expect(deepDeflation.cutWidened).toBe(true);
+    expect(deepDeflation.maxCut).toBe(6);
+    expect(deepDeflation.floor).toBe(0);
+    expect(deepDeflation.cutSteps).toEqual([0.75, 1.5, 3, 5]);
+  });
 });

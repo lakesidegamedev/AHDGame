@@ -235,6 +235,7 @@ export async function castFomcBallot(
     governmentControlled: await isBankGovernmentControlledLive(bank, bank.countryId),
     ...policies.get(jurisdiction.anchorCountryId)!,
     inflationGap: inflationVsTarget?.gap ?? null,
+    neutralRate: inflationVsTarget?.neutralRate ?? null,
   });
   const decision = decideGovernance(
     state,
@@ -310,6 +311,7 @@ export async function setFomcMotion(
     governmentControlled: await isBankGovernmentControlledLive(bank, bank.countryId),
     ...policies.get(jurisdiction.anchorCountryId)!,
     inflationGap: inflationVsTarget?.gap ?? null,
+    neutralRate: inflationVsTarget?.neutralRate ?? null,
   });
   const decision = decideGovernance(
     state,
@@ -475,6 +477,7 @@ export async function processFomcMeetings(
       governmentControlled: false,
       ...policies.get(jurisdiction.anchorCountryId)!,
       inflationGap: effectiveMacroInfl - macro.targetInflation,
+      neutralRate: macro.neutralRate,
     });
     let hasActiveNomination = false;
     if (board.some((s) => s.occupantType === "vacant")) {

@@ -215,6 +215,7 @@ export async function GET(_request: Request, context: RouteContext) {
         : null,
       commandEconomy: commandEconomyEnabled && resolvedLevel < COMMAND_CEILING,
       inflationGap: inflationVsTarget?.gap ?? null,
+      neutralRate: inflationVsTarget?.neutralRate ?? null,
     });
     const isAdmin = (auth as { isAdmin?: boolean }).isAdmin === true;
     const viewerRole = isAdmin
@@ -250,6 +251,7 @@ export async function GET(_request: Request, context: RouteContext) {
         inflation: inflationVsTarget?.inflation,
         expectedInflation: inflationVsTarget?.expectedInflation,
         target: inflationVsTarget?.target,
+        neutralRate: inflationVsTarget?.neutralRate,
       }),
     };
 
