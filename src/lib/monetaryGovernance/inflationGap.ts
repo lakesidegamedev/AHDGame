@@ -7,7 +7,7 @@
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
-import { getInflationTarget } from "@/lib/budget/inflation";
+import { getInflationTarget, getNeutralPrimeRate } from "@/lib/budget/inflation";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { resolveEffectiveInflationTarget } from "@/lib/centralBank/rules/policyTarget";
 import { resolveEffectiveInflationSignal } from "@/lib/nppAutonomy/rules/chairToolkit";
@@ -21,6 +21,8 @@ export interface InflationVsTarget {
   /** Stored consumer expected inflation (%) when Consumer Expectations is enabled, else null. */
   expectedInflation: number | null;
   target: number;
+  /** Country/era neutral prime rate (%) for measuring restrictive rate excess. */
+  neutralRate: number;
   /** Effective inflation signal minus target, in pp (incorporates expectedInflation when enabled). */
   gap: number;
 }
@@ -55,6 +57,7 @@ export async function loadInflationVsTarget(
     getInflationTarget(anchorCountryId, currentYear),
     cb?.targetInflationOverride
   );
+  const neutralRate = getNeutralPrimeRate(anchorCountryId, currentYear);
   const expected = budget?.economicFactors?.expectedInflation;
   const expectedInflation =
     gc?.consumerInflationExpectationsEnabled === true &&
@@ -67,5 +70,5 @@ export async function loadInflationVsTarget(
     target,
     expectedInflation ?? undefined
   );
-  return { inflation, expectedInflation, target, gap: effectiveInflation - target };
+  return { inflation, expectedInflation, target, neutralRate, gap: effectiveInflation - target };
 }

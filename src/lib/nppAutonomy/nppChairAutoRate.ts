@@ -13,7 +13,7 @@ import { getNationalDocId } from "@/lib/constants/nationalScope";
 import {
   NPP_CHAIR_STEP_FRACTION,
   NPP_CHAIR_TARGET_GROWTH,
-  MAX_RATE_CUT_DELTA,
+  maxCutDeltaFor,
   maxHikeDeltaFor,
   PRIME_RATE_CEILING,
   GOVERNMENT_RATE_IDLE_TURNS,
@@ -88,28 +88,32 @@ export interface NppChairTurnInputs {
 
 /**
  * Bounded step toward the target: 0.5x the gap under ordinary conditions (rising
- * to 0.75x for crisis inflation hikes >= 12 pp over target), clamped to the
- * tiered hike cap and PRIME_RATE_CEILING.
+ * to 0.75x for crisis hikes >= 12 pp over target or severe crisis cuts >= 6 pp cap),
+ * clamped to the tiered hike/cut caps and [0, PRIME_RATE_CEILING].
  */
 export function computeNppChairRateStep(params: {
   currentRate: number;
   targetRate: number;
   alignment?: ChairAlignment | null;
   inflationGap?: number;
+  neutralRate?: number;
 }): number {
   const policy = chairAlignmentPolicy(params.alignment);
   const desired = params.targetRate - params.currentRate;
+  const hikeCap = maxHikeDeltaFor(params.inflationGap);
+  const cutCap = maxCutDeltaFor(params.inflationGap, params.currentRate, params.neutralRate);
   const crisisHike =
     desired > 0 &&
     typeof params.inflationGap === "number" &&
     Number.isFinite(params.inflationGap) &&
     params.inflationGap >= 12;
-  const stepFraction = crisisHike ? 0.75 : NPP_CHAIR_STEP_FRACTION;
+  const crisisCut = desired < 0 && cutCap >= 6;
+  const stepFraction = crisisHike || crisisCut ? 0.75 : NPP_CHAIR_STEP_FRACTION;
   let step = stepFraction * desired;
   step *= step >= 0 ? policy.hikeStepMult : policy.cutStepMult;
-  const hikeCap = maxHikeDeltaFor(params.inflationGap);
   const headroom = Math.max(0, PRIME_RATE_CEILING - params.currentRate);
-  return Math.max(-MAX_RATE_CUT_DELTA, Math.min(hikeCap, headroom, step));
+  const floorRoom = Math.max(0, params.currentRate);
+  return Math.max(-Math.min(cutCap, floorRoom), Math.min(hikeCap, headroom, step));
 }
 
 function finiteOr(value: unknown, fallback: number): number {
@@ -189,13 +193,17 @@ export async function processNppChairAutoRate(
     expectedInflation
   );
   const inflationGap = effectiveInflation - targetInflation;
+  const neutralRate =
+    commonIndicators?.neutralRate ??
+    getEraMonetaryBaseline(countryId, currentYear)?.neutralPrimeRate ??
+    COUNTRY_CONFIGS[countryId].centralBank.defaultPrimeRate;
 
   const lastChange = bank.lastRateChangeTurn;
   if (governmentControlled) {
-    if (!isStandingAdviceDue(bank, currentTurn, inflationGap)) return undefined;
+    if (!isStandingAdviceDue(bank, currentTurn, inflationGap, neutralRate)) return undefined;
   } else if (
     typeof lastChange === "number" &&
-    currentTurn - lastChange < rateChangeCooldownFor(inflationGap)
+    currentTurn - lastChange < rateChangeCooldownFor(inflationGap, bank.primeRate, neutralRate)
   ) {
     return undefined;
   }
@@ -211,10 +219,6 @@ export async function processNppChairAutoRate(
     commonIndicators?.gdpGrowth ??
     finiteOr(nationalMetrics?.economic?.gdpGrowth?.value, NPP_CHAIR_TARGET_GROWTH);
 
-  const neutralRate =
-    commonIndicators?.neutralRate ??
-    getEraMonetaryBaseline(countryId, currentYear)?.neutralPrimeRate ??
-    COUNTRY_CONFIGS[countryId].centralBank.defaultPrimeRate;
   let activityNote = `growth ${gdpGrowth.toFixed(1)}%`;
   let taylorTarget: number;
   if (commonIndicators) {
@@ -290,6 +294,7 @@ export async function processNppChairAutoRate(
     targetRate,
     alignment: bank.chairAlignment,
     inflationGap,
+    neutralRate,
   });
   if (Math.abs(step) <= 1e-9) return undefined;
 
@@ -364,9 +369,11 @@ export async function processNppChairAutoRate(
  * active cooldown old.
  */
 export function isStandingAdviceDue(
-  bank: Pick<CentralBank, "lastRateChangeTurn" | "lastStandingAdviceTurn">,
+  bank: Pick<CentralBank, "lastRateChangeTurn" | "lastStandingAdviceTurn"> &
+    Partial<Pick<CentralBank, "primeRate">>,
   currentTurn: number,
-  inflationGap?: number
+  inflationGap?: number,
+  neutralRate?: number
 ): boolean {
   const lastGovernmentMove =
     typeof bank.lastRateChangeTurn === "number" ? bank.lastRateChangeTurn : 0;
@@ -374,7 +381,9 @@ export function isStandingAdviceDue(
   const lastAdvice = bank.lastStandingAdviceTurn;
   if (typeof lastAdvice === "number" && lastAdvice > lastGovernmentMove) {
     const cooldown =
-      inflationGap !== undefined ? rateChangeCooldownFor(inflationGap) : RATE_CHANGE_COOLDOWN_TURNS;
+      inflationGap !== undefined
+        ? rateChangeCooldownFor(inflationGap, bank.primeRate, neutralRate)
+        : RATE_CHANGE_COOLDOWN_TURNS;
     return currentTurn - lastAdvice >= cooldown;
   }
   return true;
