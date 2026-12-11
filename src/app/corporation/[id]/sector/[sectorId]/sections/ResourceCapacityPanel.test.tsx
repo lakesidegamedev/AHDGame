@@ -83,7 +83,7 @@ describe("ResourceCapacityPanel", () => {
     expect(screen.queryByTestId("state-surveys-list")).toBeNull();
   });
 
-  it("shows both local state surveys and the viewer's surveys in other states without duplicating local rows", () => {
+  it("shows only local state surveys and does not render surveys from other states inside the sector panel", () => {
     const localCorpSurvey: ProspectingSurveyRow = {
       _id: "s-local",
       initiatorType: "corporation",
@@ -96,12 +96,13 @@ describe("ResourceCapacityPanel", () => {
       costAnchor: 500_000,
       status: "active",
     };
-    const otherTreasurySurvey: ProspectingSurveyRow = {
-      _id: "s-treasury",
-      initiatorType: "national_government",
-      countryId: "US",
-      stateId: "PA",
-      resource: "iron",
+    const otherCountrySurvey: ProspectingSurveyRow = {
+      _id: "s-huabei",
+      initiatorType: "corporation",
+      corporationId: "corp1",
+      countryId: "CN",
+      stateId: "HB",
+      resource: "coal",
       startedTurn: 555,
       completesTurn: 561,
       costAnchor: 500_000,
@@ -109,7 +110,7 @@ describe("ResourceCapacityPanel", () => {
     };
     surveyMock.useProspectingSurveys.mockReturnValue({
       surveys: [localCorpSurvey],
-      mySurveys: [localCorpSurvey, otherTreasurySurvey],
+      mySurveys: [localCorpSurvey, otherCountrySurvey],
       currentTurn: 556,
       loading: false,
       refresh: vi.fn(),
@@ -125,9 +126,8 @@ describe("ResourceCapacityPanel", () => {
     });
     expect(screen.getByText("Survey active")).toBeTruthy();
     expect(screen.getByTestId("state-surveys-list").textContent).toBe("s-local:TX:corporation");
-    expect(screen.getByTestId("other-surveys-list").textContent).toBe(
-      "s-treasury:PA:national_government"
-    );
+    expect(screen.queryByTestId("other-surveys-list")).toBeNull();
+    expect(screen.queryByText(/s-huabei/)).toBeNull();
   });
 
   it("hides Prospect from a non-CEO even when the company is allowed", () => {

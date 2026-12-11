@@ -109,9 +109,7 @@ export default function ResourceCapacityPanel({
   const activeResourcesInState = new Set(
     surveys.filter((s) => s.status === "active").map((s) => s.resource)
   );
-  const stateSurveyIds = new Set(surveys.map((s) => s._id));
   const mySurveyIds = new Set(mySurveys.map((s) => s._id));
-  const myOtherStateSurveys = mySurveys.filter((s) => !stateSurveyIds.has(s._id));
 
   return (
     <section className="rounded-xl border border-card-border bg-card p-6 shadow-card">
@@ -370,37 +368,18 @@ export default function ResourceCapacityPanel({
       )}
 
       {prospectingEnabled && (
-        <div className="mt-5 space-y-5 border-t border-card-border pt-4">
-          <div>
-            <p className="mb-2 text-body-sm font-medium text-muted">
-              {tProspecting("sectionInState")}
-            </p>
-            <ProspectingSurveyList
-              surveys={surveys}
-              currentTurn={effectiveTurn}
-              loading={surveysLoading}
-              highlightCorporationId={corpId}
-              mySurveyIds={mySurveyIds}
-              emptyMessage={
-                myOtherStateSurveys.length > 0 ? tProspecting("emptyInState") : undefined
-              }
-            />
-          </div>
-
-          {myOtherStateSurveys.length > 0 && (
-            <div className="border-t border-card-border/60 pt-4">
-              <p className="mb-2 text-body-sm font-medium text-muted">
-                {tProspecting("sectionOtherStates")}
-              </p>
-              <ProspectingSurveyList
-                surveys={myOtherStateSurveys}
-                currentTurn={effectiveTurn}
-                showState
-                highlightCorporationId={corpId}
-                mySurveyIds={mySurveyIds}
-              />
-            </div>
-          )}
+        <div className="mt-5 border-t border-card-border pt-4">
+          <p className="mb-2 text-body-sm font-medium text-muted">
+            {tProspecting("sectionInState")}
+          </p>
+          <ProspectingSurveyList
+            surveys={surveys}
+            currentTurn={effectiveTurn}
+            loading={surveysLoading}
+            highlightCorporationId={corpId}
+            mySurveyIds={mySurveyIds}
+            emptyMessage={tProspecting("emptyInState")}
+          />
         </div>
       )}
 
