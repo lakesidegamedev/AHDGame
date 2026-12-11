@@ -1257,7 +1257,7 @@ export async function buildCorporationLookups(
     priceRatioByCommodity,
     marginLevelTrimPp: SECTOR_MARGIN_LEVEL_TRIM_PP,
     managementOverheadPpByCorpId,
-    conglomerateScopeByCorpId,
+    ...(conglomerateScopeByCorpId ? { conglomerateScopeByCorpId } : {}),
     honestBalanceSheetsStage,
     corporateLoanDebtByCorpId,
     corporateLoanInterestAnchorByCorpId,

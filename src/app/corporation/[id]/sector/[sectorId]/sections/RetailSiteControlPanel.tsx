@@ -193,7 +193,7 @@ export default function RetailSiteControlPanel({
       {status && (
         <p
           role="status"
-          className={`text-body-sm ${status.tone === "err" ? "text-danger" : "text-success"}`}
+          className={`text-body-sm ${status.tone === "err" ? "text-error" : "text-success"}`}
         >
           {status.text}
         </p>

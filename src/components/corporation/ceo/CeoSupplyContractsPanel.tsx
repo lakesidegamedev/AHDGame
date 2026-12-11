@@ -362,7 +362,7 @@ export default function CeoSupplyContractsPanel({
       {status && (
         <p
           role="status"
-          className={`text-body-sm ${status.tone === "err" ? "text-danger" : "text-success"}`}
+          className={`text-body-sm ${status.tone === "err" ? "text-error" : "text-success"}`}
         >
           {status.text}
         </p>
