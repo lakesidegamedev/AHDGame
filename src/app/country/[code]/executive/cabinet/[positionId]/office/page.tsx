@@ -503,7 +503,11 @@ export default function CabinetOfficePage() {
                     <TradeEmbargoPanel
                       countryId={countryId as CountryId}
                       canAct={canAct}
-                      actionsRemaining={data.member?.ministerialActions ?? 0}
+                      actionsRemaining={
+                        data.cabinetVersion === "v2" && data.resetCabinetActions
+                          ? data.resetCabinetActions.charges
+                          : (data.member?.ministerialActions ?? 0)
+                      }
                     />
                   )}
 
@@ -511,7 +515,11 @@ export default function CabinetOfficePage() {
                     <EmergencyMechanicPanel
                       config={mechanics.emergency}
                       regionData={data.regionData}
-                      actionsRemaining={data.member?.ministerialActions ?? 0}
+                      actionsRemaining={
+                        data.cabinetVersion === "v2" && data.resetCabinetActions
+                          ? data.resetCabinetActions.charges
+                          : (data.member?.ministerialActions ?? 0)
+                      }
                       canAct={canAct}
                       countryCode={countryCode}
                       positionId={positionId}
@@ -664,7 +672,10 @@ export default function CabinetOfficePage() {
                           portfolioKey: estatePortfolio,
                           estates: data.estates,
                           estateSummary: data.estateSummary,
-                          ministerialActions: data.member?.ministerialActions,
+                          ministerialActions:
+                            data.cabinetVersion === "v2" && data.resetCabinetActions
+                              ? data.resetCabinetActions.charges
+                              : data.member?.ministerialActions,
                         }
                       : null
                   }

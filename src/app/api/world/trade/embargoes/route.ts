@@ -16,12 +16,8 @@ import { NATIONAL_TERMINAL_STATUSES } from "@/lib/congress/billProposalLimits";
 import { imposeEmbargo, liftEmbargo } from "@/lib/trade/commands/embargoCommands";
 import { resolveLegislatedEmbargoes } from "@/lib/trade/reconcileEmbargoes";
 import { getCabinetMembersCollection } from "@/lib/db/collections/cabinetMembers";
-import type { UnifiedCabinetMember } from "@/lib/db/types/unifiedCabinetMember";
-import {
-  refundMinisterialAction,
-  resolveMinisterialRemaining,
-  spendMinisterialAction,
-} from "@/lib/cabinet/ministerialActionPool";
+import { getGameState } from "@/lib/gameState";
+import { officeActionPool } from "@/lib/resetCabinet/actionPool";
 import { TRADE_MINISTER_POSITION_BY_COUNTRY } from "@/lib/constants/internationalOrganizations";
 import { TRADE_EMBARGO_MAX_DURATION_TURNS } from "@/lib/trade/constants";
 import { billsCollection } from "@/lib/db/repositories/bills";
@@ -73,8 +69,7 @@ export async function POST(request: Request) {
     const seatPositionId = TRADE_MINISTER_POSITION_BY_COUNTRY[sourceCountry];
     const charging = seatPositionId != null && minister.auth.positionId === seatPositionId;
     const membersCol = getCabinetMembersCollection(db);
-    let chargedMember: UnifiedCabinetMember | null = null;
-    let chargedDay: string | null = null;
+    let chargedPool: ReturnType<typeof officeActionPool> | null = null;
     if (charging) {
       const member = await membersCol.findOne({
         countryId: sourceCountry,
@@ -84,16 +79,17 @@ export async function POST(request: Request) {
         throw badRequest("No cabinet actions remaining to impose an embargo this turn.");
       }
       // Shared UK pool: both offices of a dual holder spend one balance (issue #2049).
-      const actions = await resolveMinisterialRemaining(db, sourceCountry, member);
+      const gameState = await getGameState(db);
+      const pool = officeActionPool(db, gameState, sourceCountry, member);
+      const actions = await pool.remaining();
       if (actions < 1) {
         throw badRequest("No cabinet actions remaining to impose an embargo this turn.");
       }
-      const spend = await spendMinisterialAction(db, sourceCountry, member);
+      const spend = await pool.spend();
       if (!spend.ok) {
         throw badRequest("No cabinet actions remaining to impose an embargo this turn.");
       }
-      chargedMember = member;
-      chargedDay = spend.spentDay;
+      chargedPool = pool;
     }
 
     const currentTurn = await getCurrentTurn(db);
@@ -113,8 +109,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: true, embargoId: result.embargoId.toString() });
     } catch (err) {
       // Refund the cabinet action — the embargo was rejected or failed to enact.
-      if (chargedMember && chargedDay) {
-        await refundMinisterialAction(db, sourceCountry, chargedMember, chargedDay);
+      if (chargedPool) {
+        await chargedPool.refund();
       }
       throw err;
     }
