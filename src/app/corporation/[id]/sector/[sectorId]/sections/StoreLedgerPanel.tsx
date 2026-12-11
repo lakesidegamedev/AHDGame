@@ -5,6 +5,7 @@ import { COMMODITY_LABELS, type CommodityType } from "@/lib/constants/commoditie
 import { MONEY_PERIOD_FACTOR } from "@/lib/constants/moneyTimescale";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { StoreLedgerView } from "@/lib/stores/rules/storeLedgerView";
+import type { StockStoreLedgerView } from "@/lib/stores/rules/stock/liveAdapter";
 
 const COST_LABELS: Record<StoreLedgerView["runningCostRows"][number]["key"], string> = {
   wages: "Wages",
@@ -23,14 +24,51 @@ const COST_LABELS: Record<StoreLedgerView["runningCostRows"][number]["key"], str
  */
 export default function StoreLedgerPanel({
   ledger,
+  stockLedger,
   liquidCurrencyCode,
 }: {
-  ledger: StoreLedgerView;
+  ledger?: StoreLedgerView | null;
+  stockLedger?: StockStoreLedgerView | null;
   liquidCurrencyCode?: string | null;
 }) {
   const { formatAmount } = useCurrency();
   const code = (liquidCurrencyCode as CurrencyCode | undefined) ?? undefined;
   const money = (daily: number) => formatAmount(daily * MONEY_PERIOD_FACTOR.turn, code);
+
+  if (stockLedger) {
+    return (
+      <section
+        aria-labelledby="store-ledger-heading"
+        className="mb-6 rounded-xl border border-border bg-surface p-4"
+      >
+        <h2 id="store-ledger-heading" className="text-body-lg font-semibold">
+          Store shelf ledger, per turn
+        </h2>
+        <p className="mt-1 text-body-sm text-muted">
+          Reconciled stock-holding store P&amp;L. Every visible source row adds up directly to
+          operating profit.
+        </p>
+        <dl className="mt-3 divide-y divide-border text-body-sm">
+          {stockLedger.rows.map((row) => (
+            <Row
+              key={row.key}
+              strong={row.key === "revenue"}
+              label={row.label}
+              value={row.value < 0 ? `- ${money(-row.value)}` : money(row.value)}
+            />
+          ))}
+          <Row strong label="Operating profit" value={money(stockLedger.operatingProfit)} />
+        </dl>
+        <p className="mt-3 text-body-sm text-muted">
+          Freight pull: {Math.round(stockLedger.freightUnitsLocalDaily)} local /{" "}
+          {Math.round(stockLedger.freightUnitsInterstateDaily)} interstate units per day. Closing
+          shelf inventory value: {formatAmount(stockLedger.closingStockValue, code)}.
+        </p>
+      </section>
+    );
+  }
+
+  if (!ledger) return null;
   const noSales = ledger.soldToHouseholds <= 0;
   return (
     <section

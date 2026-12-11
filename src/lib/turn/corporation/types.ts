@@ -241,6 +241,14 @@ export interface CorporationLookups {
    * count and gameConfig.managementOverheadPpPerDoubling. Absent = none.
    */
   managementOverheadPpByCorpId?: Map<string, number>;
+  /**
+   * Conglomerate scope running-cost credit/surcharge per private corporation id
+   * when gameConfig.conglomerateScopeStage >= 1. Applied outside SIZE_COST_CAP_PP.
+   */
+  conglomerateScopeByCorpId?: Map<
+    string,
+    import("@/lib/stores/rules/stock/conglomerateScope").ConglomerateScopeEffect
+  >;
   /** gameConfig.fundedOverheadStage; absent = on (1), 0 = off. */
   fundedOverheadStage?: number;
   /** gameConfig.fundedHeadcountStage; absent = off. */

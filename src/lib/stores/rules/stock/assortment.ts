@@ -16,7 +16,7 @@ export interface AssortmentProfile {
   /** Breadth in [0, 1]: 0 is a single-good specialist, 1 carries every store good. */
   breadth: number;
   /** Label for UI badges. */
-  archetype: "specialist" | "focused" | "generalist";
+  focusStyle: "specialist" | "focused" | "generalist";
   /** Category service multiplier: specialists earn higher quality/selection appeal. */
   serviceMultiplier: number;
   /** Multiplies choice price elasticity: specialists keep shoppers at higher markups. */
@@ -44,12 +44,12 @@ export function assortmentProfile(
   const count = Math.min(total, Math.max(1, Math.floor(carriedCount)));
   const breadth = total <= 1 ? 0 : (count - 1) / (total - 1);
   const focus = 1 - breadth;
-  const archetype = breadth === 0 ? "specialist" : breadth >= 1 ? "generalist" : "focused";
+  const focusStyle = breadth === 0 ? "specialist" : breadth >= 1 ? "generalist" : "focused";
 
   return {
     carriedCount: count,
     breadth,
-    archetype,
+    focusStyle,
     serviceMultiplier: 1 + SPECIALIST_SERVICE_BONUS * focus,
     elasticityMultiplier: 1 - SPECIALIST_ELASTICITY_DISCOUNT * focus,
     spoilageMultiplier: 1 - SPECIALIST_SPOILAGE_DISCOUNT * focus,

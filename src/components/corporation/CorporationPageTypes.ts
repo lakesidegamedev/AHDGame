@@ -920,6 +920,8 @@ export interface SectorDetail {
   pricingPosture?: number | null;
   /** CEO-only: wage-level multiplier (1 = baseline). Absent for other viewers. */
   wageLevel?: number;
+  /** CEO-only: whether this consumer-good producer auto-sells into the retail wholesale pool. */
+  sellToRetailPool?: boolean;
   /** Active for-sale listing — null when not on the secondary market */
   forSale?: {
     foreclosed?: boolean;

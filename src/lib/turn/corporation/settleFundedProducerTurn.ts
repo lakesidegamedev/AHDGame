@@ -117,6 +117,7 @@ import { producerPublicCarryCollection } from "@/lib/db/repositories/producerPub
 import { producerEconomyAccountsCollection } from "@/lib/db/repositories/producerEconomyAccounts";
 import { producerMarketOutcomesCollection } from "@/lib/db/repositories/producerMarketOutcomes";
 import { fundedBuyerDemandRows } from "@/lib/market/producerMarket/fundedBuyerDemandRules";
+import { runStockRetailTurnFromFundedSettlement } from "@/lib/stores/stockRetailTurn";
 import { recordPhaseSubstep } from "@/lib/observability/phaseSubsteps";
 import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
 import type { RunFundedProducerTurnStageContext } from "@/lib/turn/corporation/fundedProducerTurn";
@@ -1225,6 +1226,32 @@ async function completeFundedPublication(
   const outcomeWrites: (() => Promise<unknown>)[] = [
     () => timedTail("publishMarketOutcome", publishMarketOutcome),
   ];
+  if ((context.input.env.stockRetailStage ?? 0) >= 1) {
+    const stateCountryByStateId = new Map<string, string>();
+    for (const scope of context.scopeById.values()) {
+      if (scope.kind === "households" && scope.stateId && scope.countryId) {
+        stateCountryByStateId.set(scope.stateId, scope.countryId);
+      }
+    }
+    outcomeWrites.push(() =>
+      timedTail("stockRetailTurn", () =>
+        runStockRetailTurnFromFundedSettlement({
+          db: context.db,
+          worldEpoch: context.worldEpoch,
+          turn: context.turn,
+          rollout: {
+            stockRetailStage: context.input.env.stockRetailStage,
+            stockRetailStartTurn: context.input.env.stockRetailStartTurn,
+            stockRetailDurationTurns: context.input.env.stockRetailDurationTurns,
+            legacyMarkup: context.input.env.storeMarkup,
+          },
+          storeSales: settled.result.storeSales,
+          clearingPrices,
+          stateCountryByStateId,
+        })
+      )
+    );
+  }
   if (countryBooks && settled.result.companyBooks) {
     const byCommodity = new Map<string, ProducerMarketCompanyBookRow[]>();
     for (const c of settled.result.companyBooks) {

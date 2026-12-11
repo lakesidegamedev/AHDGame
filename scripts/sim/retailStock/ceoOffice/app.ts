@@ -369,7 +369,7 @@ interface EvalResult {
   rivals: {
     id: string;
     name: string;
-    archetype: string;
+    focusStyle: string;
     shareHome: number;
     soldUnits: number;
     profitDaily: number;
@@ -763,7 +763,7 @@ function evaluateOffice(
     return {
       id: s.id,
       name: names[s.id] ?? s.id,
-      archetype: assortmentProfile(s.range.length).archetype,
+      focusStyle: assortmentProfile(s.range.length).focusStyle,
       shareHome: caAllBudget > 0 ? caRev / caAllBudget : 0,
       soldUnits: sold,
       profitDaily: l.profit * TURNS_PER_DAY,
@@ -965,9 +965,9 @@ function render(): void {
 
   $("corp-title").textContent = `${ui.corpName} / ${ui.siteLabel}`;
   const archTone =
-    assort.archetype === "specialist"
+    assort.focusStyle === "specialist"
       ? "border-[var(--success)] text-[var(--success)]"
-      : assort.archetype === "focused"
+      : assort.focusStyle === "focused"
         ? "border-[var(--primary)] text-[var(--primary)]"
         : "border-[var(--warning)] text-[var(--warning)]";
   const scopeTone =
@@ -984,7 +984,7 @@ function render(): void {
         : "Pricing: Manual";
 
   $("header-badges").innerHTML = `
-    <span class="px-2 py-0.5 rounded-full text-xs border ${archTone}">${esc(assort.archetype)} (${ui.range.length}/3 goods)</span>
+    <span class="px-2 py-0.5 rounded-full text-xs border ${archTone}">${esc(assort.focusStyle)} (${ui.range.length}/3 goods)</span>
     <span class="px-2 py-0.5 rounded-full text-xs border border-[var(--border)]">${esc(rules.name)} (${rules.reach === "country" ? "National" : "State"})</span>
     <span class="px-2 py-0.5 rounded-full text-xs border border-[var(--border)]">${esc(modeLabel)}</span>
     <span class="px-2 py-0.5 rounded-full text-xs border ${scopeTone}">Scope: ${signedPct(scope.runningCostDelta)} (${ui.ownedSectors.length} ${ui.ownedSectors.length === 1 ? "sector" : "sectors"})</span>`;
@@ -1069,9 +1069,9 @@ function renderStoreSetup(ev: EvalResult): string {
     .join("");
 
   const assortLine =
-    assort.archetype === "specialist"
+    assort.focusStyle === "specialist"
       ? `Specialist focus: +${pct(assort.serviceMultiplier - 1)} quality, strong markup power, -${pct(1 - assort.spoilageMultiplier)} spoilage, niche customer pool.`
-      : assort.archetype === "focused"
+      : assort.focusStyle === "focused"
         ? `Balanced focus: +${pct(assort.serviceMultiplier - 1)} quality and moderate markup power across ${ui.range.length} categories.`
         : `Generalist volume play: maximum one-stop traffic and loss-leader pull, tighter margins and ${fmt(assort.complexityCostPerUnit, 3)}/u handling cost.`;
 
@@ -1220,7 +1220,7 @@ function renderStoreSetup(ev: EvalResult): string {
       <section class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 space-y-2">
         <div class="flex items-center justify-between gap-2">
           <h2 class="font-semibold text-sm">2. What you sell</h2>
-          <span class="text-xs font-medium capitalize">${esc(assort.archetype)}</span>
+          <span class="text-xs font-medium capitalize">${esc(assort.focusStyle)}</span>
         </div>
         <div class="flex flex-wrap gap-2">
           ${STORE_GOODS.map(
@@ -1363,7 +1363,7 @@ function renderStoreSetup(ev: EvalResult): string {
                     r
                   ) => `<tr class="border-t border-[var(--card-border)] ${r.id === "player" ? "font-semibold" : ""}">
                     <td class="py-1.5 pr-2">${esc(r.name)}</td>
-                    <td class="py-1.5 pr-2 text-[var(--muted-foreground)]">${esc(r.archetype)}</td>
+                    <td class="py-1.5 pr-2 text-[var(--muted-foreground)]">${esc(r.focusStyle)}</td>
                     <td class="py-1.5 pr-2 text-right tabular-nums">${pct(r.shareHome, 1)}</td>
                     <td class="py-1.5 pr-2 text-right tabular-nums">${fmt(r.profitPerUnit, 3)}</td>
                     <td class="py-1.5 text-right tabular-nums">${money(r.profitDaily)}</td>

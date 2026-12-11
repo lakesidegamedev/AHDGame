@@ -733,6 +733,8 @@ export interface PlantsData {
 
   /** A store's settled turn: goods bought, sold to households, markup, running costs. */
   storeLedger?: import("@/lib/stores/rules/storeLedgerView").StoreLedgerView;
+  /** Reconciled stock-holding retail shelf P&L when stockRetailStage is active. */
+  stockStoreLedger?: import("@/lib/stores/rules/stock/liveAdapter").StockStoreLedgerView;
   /** Units handed free to the company's own sites; not sales and not unsold. */
   ownSiteUnits?: number | null;
   unsoldUnits: number | null;

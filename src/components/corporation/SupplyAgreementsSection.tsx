@@ -1,7 +1,6 @@
 "use client";
 import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 
-import { SupplyOfferBoard } from "./SupplyOfferBoard";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
@@ -1271,7 +1270,10 @@ export default function SupplyAgreementsSection({
         </form>
       )}
 
-      <SupplyOfferBoard key={corpId} corpId={corpId} onRespond={openResponse} />
+      <p className="text-body-sm text-muted">
+        Send direct supply contract requests from the CEO Office desk or use Propose agreement
+        above.
+      </p>
 
       {loading ? (
         <p className="text-body-sm text-muted">Loading agreements…</p>

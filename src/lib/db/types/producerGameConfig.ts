@@ -485,4 +485,26 @@ export interface ProducerGameConfig {
    * legacy. See src/lib/market/producerMarket/liveMode.ts.
    */
   producerMarketLiveFromTurn?: number;
+
+  /**
+   * Stock-holding retail redesign: >= 1 replaces pass-through retail with
+   * shelf inventory, 1-turn restock lag, differentiated format freight/inputs,
+   * and routed wholesale contracts, phased in over stockRetailDurationTurns.
+   * 0 or absent = legacy pass-through retail.
+   */
+  stockRetailStage?: number;
+
+  /** First turn of the stock-holding retail phase-in; absent = fully active while stage >= 1. */
+  stockRetailStartTurn?: number;
+
+  /** Length of the stock-holding retail rollout in turns (48 to 96 recommended; default 72). */
+  stockRetailDurationTurns?: number;
+
+  /**
+   * Conglomerate scope surcharge: >= 1 applies the distinct-sector-type
+   * running-cost credit/surcharge (-12% for 1 sector, 0% for 2, +4.5% per
+   * additional off-focus sector up to +45%) outside SIZE_COST_CAP_PP.
+   * 0 or absent = off.
+   */
+  conglomerateScopeStage?: number;
 }

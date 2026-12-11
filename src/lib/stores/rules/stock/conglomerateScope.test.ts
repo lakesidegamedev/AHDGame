@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { conglomerateScopeEffect, MAX_SCOPE_SURCHARGE } from "./conglomerateScope";
+import {
+  conglomerateScopeByCorp,
+  conglomerateScopeEffect,
+  MAX_SCOPE_SURCHARGE,
+} from "./conglomerateScope";
 
 describe("conglomerateScopeEffect", () => {
   it("rewards a pure single-sector specialist and leaves a 2-sector focus neutral", () => {
@@ -20,5 +24,33 @@ describe("conglomerateScopeEffect", () => {
     expect(four.runningCostDelta).toBeGreaterThan(0);
     expect(ten.runningCostDelta).toBeGreaterThan(four.runningCostDelta);
     expect(twenty.runningCostDelta).toBeCloseTo(MAX_SCOPE_SURCHARGE);
+  });
+
+  it("counts distinct active sector types per corporation and ignores mothballed sites", () => {
+    const map = conglomerateScopeByCorp(
+      new Map([
+        [
+          "c1",
+          [
+            { sectorType: "retail" },
+            { sectorType: "retail" },
+            { sectorType: "manufacturing", mothballed: true },
+          ],
+        ],
+        [
+          "c2",
+          [
+            { sectorType: "retail" },
+            { sectorType: "logistics" },
+            { sectorType: "manufacturing" },
+            { sectorType: "agriculture" },
+          ],
+        ],
+      ])
+    );
+    expect(map.get("c1")?.distinctSectorTypes).toBe(1);
+    expect(map.get("c1")?.runningCostMultiplier).toBeCloseTo(0.88);
+    expect(map.get("c2")?.distinctSectorTypes).toBe(4);
+    expect(map.get("c2")?.runningCostMultiplier).toBeCloseTo(1.09);
   });
 });

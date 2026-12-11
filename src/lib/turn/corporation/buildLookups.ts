@@ -60,6 +60,7 @@ import {
   managementOverheadPp,
 } from "@/lib/constants/corporations";
 import { controlGroupRootByCorpId, groupTotals } from "@/lib/corporations/groups/controlGroups";
+import { conglomerateScopeByCorp } from "@/lib/stores/rules/stock/conglomerateScope";
 import { INVESTOR_CONFIDENCE_BASELINE } from "@/lib/nationalization/constants";
 import { NATIONAL_SCOPE } from "@/lib/constants/nationalScope";
 import type { EconomicModelState } from "@/lib/constants/economicModels";
@@ -210,6 +211,7 @@ export async function buildCorporationLookups(
           producerExtractionRebalanceStage?: number;
           producerExtractionRebalanceStartTurn?: number;
           producerExtractionCapacityRebasedTurn?: number;
+          conglomerateScopeStage?: number;
         }>(db).findOne(
           { _id: "default" },
           {
@@ -237,6 +239,7 @@ export async function buildCorporationLookups(
               producerExtractionRebalanceStage: 1,
               producerExtractionRebalanceStartTurn: 1,
               producerExtractionCapacityRebasedTurn: 1,
+              conglomerateScopeStage: 1,
             },
           }
         );
@@ -834,6 +837,10 @@ export async function buildCorporationLookups(
       if (pp > 0) managementOverheadPpByCorpId.set(corpId, pp);
     }
   }
+  const conglomerateScopeByCorpId =
+    (overheadCfg?.conglomerateScopeStage ?? 0) >= 1
+      ? conglomerateScopeByCorp(sectorsByCorp)
+      : undefined;
 
   // State-owned corporations: overhead and sprawl on the whole country's
   // holdings (gameConfig.soeSizeCostScale). Empty when off.
@@ -1250,6 +1257,7 @@ export async function buildCorporationLookups(
     priceRatioByCommodity,
     marginLevelTrimPp: SECTOR_MARGIN_LEVEL_TRIM_PP,
     managementOverheadPpByCorpId,
+    conglomerateScopeByCorpId,
     honestBalanceSheetsStage,
     corporateLoanDebtByCorpId,
     corporateLoanInterestAnchorByCorpId,

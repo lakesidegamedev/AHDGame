@@ -296,6 +296,12 @@ export type ProducerPhysicalEnv = Pick<
   lowUseCostStage?: number;
   /** gameConfig.wholePlantsStage on: capacity moves in whole plants. */
   wholePlants?: boolean;
+  /** gameConfig.stockRetailStage: >= 1 activates stock-holding retail stores (0 = off). */
+  stockRetailStage?: number;
+  /** gameConfig.stockRetailStartTurn: turn when stock-holding retail phase-in begins. */
+  stockRetailStartTurn?: number;
+  /** gameConfig.stockRetailDurationTurns: rollout length in turns (48 to 96, default 72). */
+  stockRetailDurationTurns?: number;
   /** Last settled funded producer turn when missed turns leave it behind the previous turn. */
   producerOpeningTurn?: number;
   producerOpeningTurnsBySector?: ReadonlyMap<string, number>;
@@ -327,7 +333,12 @@ export type ProducerPhysicalEnv = Pick<
     | "legacyTechStartingYear"
     | "legacyTechMode"
   > &
-    Partial<Pick<CorporationLookups, "exchangeRatesByCurrency" | "econWorkerScaleByCountry">>;
+    Partial<
+      Pick<
+        CorporationLookups,
+        "exchangeRatesByCurrency" | "econWorkerScaleByCountry" | "conglomerateScopeByCorpId"
+      >
+    >;
 };
 
 /** Per-commodity rate scaling for one plant's recipe. */
@@ -1276,7 +1287,11 @@ export function prepareProducerPhysicalSector(input: {
         : LOW_USE_COLD_UPKEEP_FRACTION
       : undefined,
   });
-  plan.otherOperatingCost = siteBills.running;
+  const scopeMultiplier = !stateOwned
+    ? (lookups.conglomerateScopeByCorpId?.get(input.corpId ?? corp._id.toString())
+        ?.runningCostMultiplier ?? 1)
+    : 1;
+  plan.otherOperatingCost = siteBills.running * scopeMultiplier;
   // Cold upkeep alone: the floor the site bill keeps when short inputs cut the run.
   plan.idleOperatingCost = siteBills.idle;
   // Value active capacity at current market reference prices so nominal

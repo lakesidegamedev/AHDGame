@@ -7,9 +7,9 @@ describe("assortmentProfile", () => {
     const mid = assortmentProfile(2, 3);
     const gen = assortmentProfile(3, 3);
 
-    expect(spec.archetype).toBe("specialist");
-    expect(mid.archetype).toBe("focused");
-    expect(gen.archetype).toBe("generalist");
+    expect(spec.focusStyle).toBe("specialist");
+    expect(mid.focusStyle).toBe("focused");
+    expect(gen.focusStyle).toBe("generalist");
 
     expect(spec.serviceMultiplier).toBeGreaterThan(mid.serviceMultiplier);
     expect(mid.serviceMultiplier).toBeGreaterThan(gen.serviceMultiplier);

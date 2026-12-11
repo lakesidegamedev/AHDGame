@@ -1,0 +1,110 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ObjectId, type Db } from "mongodb";
+import { createAsyncIterableCursor, createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
+
+vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
+vi.mock("@/lib/api/requireAuth", () => ({ requireBasicAuth: vi.fn() }));
+vi.mock("@/lib/api/corporations/resolveQuery", () => ({
+  resolveCorporation: vi.fn(),
+  requireCeo: vi.fn(),
+}));
+vi.mock("@/lib/api/rateLimit", () => ({
+  checkRateLimit: vi.fn(() => ({ ok: true })),
+  rateLimitResponse: vi.fn(),
+}));
+
+let db: MockDb;
+const corpId = new ObjectId();
+const sectorId = new ObjectId();
+
+beforeEach(async () => {
+  vi.clearAllMocks();
+  db = createMockDb();
+  db.collection("corporateSectors");
+
+  const { getDb } = await import("@/lib/mongodb");
+  vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
+  const { requireBasicAuth } = await import("@/lib/api/requireAuth");
+  vi.mocked(requireBasicAuth).mockResolvedValue({
+    ok: true,
+    user: { userId: "ceo-user" },
+  } as never);
+  const { resolveCorporation, requireCeo } = await import("@/lib/api/corporations/resolveQuery");
+  vi.mocked(resolveCorporation).mockResolvedValue({
+    ok: true,
+    corporation: { _id: corpId, userId: "ceo-user" },
+  } as never);
+  vi.mocked(requireCeo).mockReturnValue(null);
+});
+
+describe("retailSiteConfig commands", () => {
+  it("returns normalized auto config, assortment, scope, and chain scale on GET", async () => {
+    db.collectionMocks.corporateSectors.findOne.mockResolvedValue({
+      _id: sectorId,
+      corporationId: corpId,
+      sectorType: "retail",
+      strategyId: "brick_mortar",
+      stateId: "ca",
+      retailConfig: { range: ["food"], pricingMode: "auto" },
+    });
+    db.collectionMocks.corporateSectors.find.mockReturnValue(
+      createAsyncIterableCursor([
+        { sectorType: "retail", stateId: "ca" },
+        { sectorType: "retail", stateId: "tx" },
+      ])
+    );
+
+    const { getRetailSiteConfig } = await import("./retailSiteConfig");
+    const res = await getRetailSiteConfig(new Request("http://localhost/api/test"), {
+      params: Promise.resolve({ id: corpId.toString(), sectorId: sectorId.toString() }),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.config.pricingMode).toBe("auto");
+    expect(body.assortment.focusStyle).toBe("specialist");
+    expect(body.scope.runningCostDelta).toBeCloseTo(-0.12);
+    expect(body.chain.stateCount).toBe(2);
+  });
+
+  it("saves valid retailConfig on POST and rejects non-retail sectors", async () => {
+    db.collectionMocks.corporateSectors.findOne.mockResolvedValueOnce({
+      _id: sectorId,
+      corporationId: corpId,
+      sectorType: "retail",
+      strategyId: "standard",
+    });
+
+    const { updateRetailSiteConfig } = await import("./retailSiteConfig");
+    const res = await updateRetailSiteConfig(
+      new Request("http://localhost/api/test?scope=retail-config", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          range: ["food", "consumer_goods"],
+          pricingMode: "volume_leader",
+          autoInventory: true,
+        }),
+      }),
+      { params: Promise.resolve({ id: corpId.toString(), sectorId: sectorId.toString() }) }
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.config.pricingMode).toBe("volume_leader");
+    expect(db.collectionMocks.corporateSectors.updateOne).toHaveBeenCalledTimes(1);
+
+    db.collectionMocks.corporateSectors.findOne.mockResolvedValueOnce({
+      _id: sectorId,
+      corporationId: corpId,
+      sectorType: "manufacturing",
+    });
+    const bad = await updateRetailSiteConfig(
+      new Request("http://localhost/api/test?scope=retail-config", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ pricingMode: "auto" }),
+      }),
+      { params: Promise.resolve({ id: corpId.toString(), sectorId: sectorId.toString() }) }
+    );
+    expect(bad.status).toBe(400);
+  });
+});

@@ -18,6 +18,7 @@ import { AutopilotCard } from "./AutopilotCard";
 import CeoBudgetPanel from "./ceo/CeoBudgetPanel";
 import CeoCapitalPanel from "./ceo/CeoCapitalPanel";
 import CeoGovernancePanel from "./ceo/CeoGovernancePanel";
+import CeoSupplyContractsPanel from "./ceo/CeoSupplyContractsPanel";
 import CeoOperationsTable, {
   type BulkOperationsResult,
   type SectorLeverResult,
@@ -287,6 +288,13 @@ export default function CeoOfficeTab({
         corpId={corpId}
         section="policy"
         onOpenFlows={onTabChange ? () => onTabChange("commodities") : undefined}
+      />
+
+      <CeoSupplyContractsPanel
+        corpId={corpId}
+        sectors={sectors}
+        supplyAgreementsEnabled={Boolean(corporation.supplyAgreementsEnabled)}
+        onRefresh={onRefresh}
       />
 
       <CeoOperationsTable

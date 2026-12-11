@@ -25,8 +25,8 @@ export interface ConglomerateScopeEffect {
   offFocusSectorTypes: number;
   /**
    * Running-cost adjustment as a signed fraction: negative is a specialist
-   * efficiency credit (-0.10), zero is neutral (2 sectors), positive is a
-   * conglomerate complexity surcharge (up to +1.20).
+   * efficiency credit (-0.12), zero is neutral (2 sectors), positive is a
+   * conglomerate complexity surcharge (up to +0.45).
    */
   runningCostDelta: number;
   /** Multiplier applied to fixed and variable running costs (`1 + runningCostDelta`). */
@@ -54,4 +54,20 @@ export function conglomerateScopeEffect(distinctSectorTypes: number): Conglomera
     runningCostDelta: surcharge,
     runningCostMultiplier: 1 + surcharge,
   };
+}
+
+/** Computes each corporation's scope credit or surcharge from its active (non-mothballed) sectors. */
+export function conglomerateScopeByCorp(
+  sectorsByCorp: ReadonlyMap<string, readonly { sectorType: string; mothballed?: boolean | null }[]>
+): Map<string, ConglomerateScopeEffect> {
+  const out = new Map<string, ConglomerateScopeEffect>();
+  for (const [corpId, sectors] of sectorsByCorp) {
+    const distinct = new Set<string>();
+    for (const s of sectors) {
+      if (s.mothballed === true) continue;
+      distinct.add(s.sectorType);
+    }
+    if (distinct.size > 0) out.set(corpId, conglomerateScopeEffect(distinct.size));
+  }
+  return out;
 }
