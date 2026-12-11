@@ -32,6 +32,19 @@ function show() {
     </NextIntlClientProvider>
   );
 }
+it("explains funded group limits and preserves a previously saved group setting", async () => {
+  fetcher.mockResolvedValue({
+    ok: true,
+    json: async () => ({ ...view, fundedMarket: true, policy: { priority: "group", discount: 0 } }),
+  });
+  show();
+  await screen.findByText(/priority only reserves output for sites in the same corporation/);
+  expect(screen.getByLabelText("Supply priority")).toHaveProperty("value", "group");
+  expect(
+    screen.getByRole("option", { name: "Own sites first (saved group setting)" })
+  ).toHaveProperty("disabled", true);
+  expect(screen.queryByRole("option", { name: "Own plants, then wholly owned group" })).toBeNull();
+});
 it("saves funded market pricing and its selected discount even under market priority", async () => {
   fetcher.mockResolvedValue({ ok: true, json: async () => ({ ...view, fundedMarket: true }) });
   show();

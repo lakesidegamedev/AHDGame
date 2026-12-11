@@ -912,7 +912,7 @@
       },
       "activeSupply": {
         "title": "Corporation supply priority is active",
-        "note": "These corporation controls support market sales, own operations first or wholly owned group priority, using the existing eligibility, inheritance and discount rules. They are the same controls used in CEO Office.",
+        "note": "These corporation controls use the supply rules for the current market. They are the same controls used in CEO Office.",
         "corporation": "Supply policy corporation",
         "selectorHelp": "This selector lists corporations you run as CEO. A wholly owned subsidiary follows its wholly owning parent's supply policy, even when it has a different CEO.",
         "office": "Corporation supply priority is active. Use the Internal supply controls in CEO Office, or open the Group Supply chain page. Strategic directions are independent of this supply policy.",
@@ -977,6 +977,8 @@
       "market": "Open market (default)",
       "own": "Own plants first",
       "group": "Own plants, then wholly owned group",
+      "fundedSavedGroup": "Own sites first (saved group setting)",
+      "fundedGroupLimit": "In this market, priority only reserves output for sites in the same corporation. It does not reserve output for separate parent or subsidiary corporations, even when wholly owned.",
       "discount": "Internal discount",
       "discountValue": "{percent}% below market",
       "freeTransfer": "Output sent to your own plants is a free transfer: your plants get it at no cost and this plant books no revenue for it. Any market value shown for it on a sector page is an estimate, not a charge.",
