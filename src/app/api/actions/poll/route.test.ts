@@ -170,9 +170,6 @@ describe("commissioning a campaign-aware poll", () => {
           socialPosition: 0,
           favorability: 40,
           politicalInfluence: 40,
-          overallAppeal: 20,
-          totalPotentialVoters: 0,
-          totalEstimatedVoters: 0,
         },
       ],
     });

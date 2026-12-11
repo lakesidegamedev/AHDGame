@@ -89,7 +89,6 @@ export function ElectionComparisonPanel({
   ];
   const grandTotal = entries.reduce((a, e) => a + e.votes, 0) || 1;
   const share = (v: number) => (v / grandTotal) * 100;
-  const myShare = share(myVotes);
   const rivals = entries.slice(1);
   const topRival = rivals.reduce<Entry | null>(
     (best, e) => (!best || e.votes > best.votes ? e : best),
