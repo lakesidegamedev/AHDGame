@@ -1,6 +1,7 @@
 "use client";
 
 import { useReducer } from "react";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { formatBankMoney } from "@/components/banking/formatBankMoney";
 import type { CurrencyCode } from "@/lib/constants/currencies";
@@ -374,7 +375,15 @@ export function PropBookPanel({
               {positions.map((pos) => (
                 <tr key={`${pos.asset}:${pos.ref}`}>
                   <Td className="text-muted">{pos.asset}</Td>
-                  <Td className="font-mono text-body-sm text-foreground">{pos.ref}</Td>
+                  <Td className="font-mono text-body-sm text-foreground">
+                    {pos.asset === "bond" && /^[a-f\d]{24}$/i.test(pos.ref) ? (
+                      <Link href={`/bond/${pos.ref}`} className="text-primary hover:underline">
+                        {pos.ref}
+                      </Link>
+                    ) : (
+                      pos.ref
+                    )}
+                  </Td>
                   <Td align="right">{pos.units.toLocaleString("en-US")}</Td>
                   <Td align="right">{formatBankMoney(pos.costBasis, currency)}</Td>
                   <Td align="right">
