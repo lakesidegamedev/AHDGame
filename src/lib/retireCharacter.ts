@@ -381,6 +381,22 @@ export async function retireCharacter(
     await releaseCorporationHeldSharesToFloat(db, ceoCorpId, now);
   }
 
+  // Do not let a vacancy caretaker restore the retiring character's account
+  // as the owner. A CEO may instead serve a corporation owned by someone else.
+  await corporationsCollection(db).updateMany(
+    { ceoId: characterId, userId },
+    { $unset: { userId: "" }, $set: { updatedAt: now } }
+  );
+  // An appointed caretaker may already be occupying the retiring CEO's seat.
+  await corporationsCollection(db).updateMany(
+    {
+      "caretakerCeo.underlyingCharacterId": characterId,
+      "caretakerCeo.underlyingUserId": userId,
+      userId,
+    },
+    { $unset: { userId: "", caretakerCeo: "" }, $set: { updatedAt: now } }
+  );
+
   await corporationsCollection(db).updateMany(
     { ceoId: characterId },
     { $set: { ceoId: null as unknown as ObjectId, ceoVacant: true, updatedAt: now } }
