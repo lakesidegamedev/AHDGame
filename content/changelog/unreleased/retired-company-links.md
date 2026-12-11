@@ -4,7 +4,7 @@ title: Retired characters release company links
 summary: Retiring a character no longer leaves their account attached to companies they led.
 tags: [corporations, characters]
 badges: [patch]
-areas: [game]
+areas: [backend]
 ---
 
 ## What changed
