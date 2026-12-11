@@ -14,6 +14,8 @@ vi.mock("@/lib/api/rateLimit", () => ({
 function makeCursor<T>(rows: T[]) {
   return {
     project: vi.fn().mockReturnThis(),
+    sort: vi.fn().mockReturnThis(),
+    limit: vi.fn().mockReturnThis(),
     toArray: vi.fn().mockResolvedValue(rows),
   };
 }
@@ -192,5 +194,151 @@ describe("GET /api/discord-bot/marketshare", () => {
     expect(holdings.revenueAnchor).toBe(100_000);
     // And the genuinely larger corp ranks first, which is the reported symptom.
     expect(json.companies[0].corporationName).toBe("Real Giant");
+  });
+
+  it("computes turn-over-turn market share history and percentage-point changes", async () => {
+    const corpA = new ObjectId();
+    const corpB = new ObjectId();
+
+    db.collectionMocks.states = db.collection("states");
+    db.collectionMocks.states.find.mockReturnValue(
+      makeCursor([{ _id: "US-CA", name: "California", gdp: 1_000_000, countryId: "US" }])
+    );
+
+    db.collectionMocks.corporateSectors = db.collection("corporateSectors");
+    db.collectionMocks.corporateSectors.find.mockReturnValue(
+      makeCursor([
+        {
+          _id: new ObjectId(),
+          corporationId: corpA,
+          stateId: "US-CA",
+          sectorType: "technology",
+          revenue: 600_000,
+        },
+        {
+          _id: new ObjectId(),
+          corporationId: corpB,
+          stateId: "US-CA",
+          sectorType: "technology",
+          revenue: 400_000,
+        },
+      ])
+    );
+
+    db.collectionMocks.exchangeRates = db.collection("exchangeRates");
+    db.collectionMocks.exchangeRates.find.mockReturnValue(
+      makeCursor([{ currencyCode: "USD", rate: 1 }])
+    );
+
+    db.collectionMocks.corporations = db.collection("corporations");
+    db.collectionMocks.corporations.find.mockReturnValue(
+      makeCursor([
+        {
+          _id: corpA,
+          name: "Alpha Tech",
+          sequentialId: 1,
+          brandColor: "#22c55e",
+          countryId: "US",
+          liquidCurrencyCode: "USD",
+        },
+        {
+          _id: corpB,
+          name: "Beta Corp",
+          sequentialId: 2,
+          brandColor: "#ef4444",
+          countryId: "US",
+          liquidCurrencyCode: "USD",
+        },
+      ])
+    );
+
+    db.collectionMocks.gameState = db.collection("gameState");
+    db.collectionMocks.gameState.findOne.mockResolvedValue({ _id: "current", currentTurn: 12 });
+
+    db.collectionMocks.corporationHistory = db.collection("corporationHistory");
+    db.collectionMocks.corporationHistory.find.mockReturnValue(
+      makeCursor([
+        // Turn 10: Alpha 40%, Beta 60%
+        {
+          corporationId: corpA,
+          turn: 10,
+          sectorRevenueByTypeState: [
+            { sectorType: "technology", stateId: "US-CA", revenueAnchor: 400_000 },
+          ],
+        },
+        {
+          corporationId: corpB,
+          turn: 10,
+          sectorRevenueByTypeState: [
+            { sectorType: "technology", stateId: "US-CA", revenueAnchor: 600_000 },
+          ],
+        },
+        // Turn 11: Alpha 50%, Beta 50%
+        {
+          corporationId: corpA,
+          turn: 11,
+          sectorRevenueByTypeState: [
+            { sectorType: "technology", stateId: "US-CA", revenueAnchor: 500_000 },
+          ],
+        },
+        {
+          corporationId: corpB,
+          turn: 11,
+          sectorRevenueByTypeState: [
+            { sectorType: "technology", stateId: "US-CA", revenueAnchor: 500_000 },
+          ],
+        },
+        // Turn 12 (matches current live): Alpha 60%, Beta 40%
+        {
+          corporationId: corpA,
+          turn: 12,
+          sectorRevenueByTypeState: [
+            { sectorType: "technology", stateId: "US-CA", revenueAnchor: 600_000 },
+          ],
+        },
+        {
+          corporationId: corpB,
+          turn: 12,
+          sectorRevenueByTypeState: [
+            { sectorType: "technology", stateId: "US-CA", revenueAnchor: 400_000 },
+          ],
+        },
+      ])
+    );
+
+    const request = new Request("https://example.com/api/discord-bot/marketshare?type=technology");
+    const { GET } = await import("./route");
+    const json = await (await GET(request)).json();
+
+    expect(db.collectionMocks.corporationHistory.find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        "sectorRevenueByTypeState.sectorType": "technology",
+        turn: { $gte: 1 },
+      }),
+      expect.any(Object)
+    );
+
+    expect(json.companies[0]).toMatchObject({
+      corporationName: "Alpha Tech",
+      marketSharePercent: 60,
+      marketShareChange: 10,
+    });
+    expect(json.companies[1]).toMatchObject({
+      corporationName: "Beta Corp",
+      marketSharePercent: 40,
+      marketShareChange: -10,
+    });
+    expect(json.history.turns).toEqual([10, 11, 12]);
+    expect(json.history.series).toHaveLength(2);
+    expect(json.history.series[0]).toMatchObject({
+      corporationName: "Alpha Tech",
+      values: [40, 50, 60],
+      changePercent: 10,
+    });
+    expect(json.history.series[1]).toMatchObject({
+      corporationName: "Beta Corp",
+      values: [60, 50, 40],
+      changePercent: -10,
+    });
   });
 });

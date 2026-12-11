@@ -607,6 +607,12 @@ export interface CorpSnapshot {
   actualSharePrice: number;
   totalShares: number;
   sectorNPV: number;
+  /** Per-sector-type and state share-eligible revenue (₳) for market-share history. */
+  sectorRevenueByTypeState?: Array<{
+    sectorType: string;
+    stateId: string;
+    revenueAnchor: number;
+  }>;
   /**
    * Funded valuation (gameConfig.fundedValuationStage >= 1): units sold this
    * turn at each sector's fixed base mix price, anchor. The share price growth
