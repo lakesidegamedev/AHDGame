@@ -893,7 +893,6 @@ export default function OverviewTab({
           <div className="grid gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_300px]">
             <div className="min-w-0 space-y-6">
               <TransitionReviewCard corpId={corpId} sectors={sectors} isCeo={isCeo} />
-              <QuarterlyReportPanel corporationId={corpId} isCeo={isCeo} onRefresh={() => {}} />
               <DenseSection
                 title="Key statistics"
                 meta={fogged ? "~ estimated from the last quarterly report" : undefined}
@@ -948,7 +947,6 @@ export default function OverviewTab({
       ) : (
         <div className="space-y-6">
           <TransitionReviewCard corpId={corpId} sectors={sectors} isCeo={isCeo} />
-          <QuarterlyReportPanel corporationId={corpId} isCeo={isCeo} onRefresh={() => {}} />
           <p className="border-y border-card-border py-2 text-body-sm text-muted">
             Privately held. Revenue, cash and the books are disclosed to the CEO only.
           </p>
@@ -961,6 +959,13 @@ export default function OverviewTab({
           </div>
         </div>
       )}
+
+      <QuarterlyReportPanel
+        corporationId={corpId}
+        isCeo={isCeo}
+        liquidCurrencyCode={corporation.liquidCurrencyCode}
+        countryId={corporation.countryId}
+      />
 
       {/* Full-width sectors table avoids desktop sideways scroll and the empty void below the sidebar. */}
       <DenseSection
