@@ -351,6 +351,18 @@ describe("retireCharacter", () => {
     await retireCharacter(db as unknown as Db, character, userId, "player_deleted");
 
     expect(db.collection("corporations").updateMany).toHaveBeenCalledWith(
+      { ceoId: charId, userId },
+      { $unset: { userId: "" }, $set: { updatedAt: expect.any(Date) } }
+    );
+    expect(db.collection("corporations").updateMany).toHaveBeenCalledWith(
+      {
+        "caretakerCeo.underlyingCharacterId": charId,
+        "caretakerCeo.underlyingUserId": userId,
+        userId,
+      },
+      { $unset: { userId: "", caretakerCeo: "" }, $set: { updatedAt: expect.any(Date) } }
+    );
+    expect(db.collection("corporations").updateMany).toHaveBeenCalledWith(
       { ceoId: charId },
       { $set: { ceoId: null, ceoVacant: true, updatedAt: expect.any(Date) } }
     );
