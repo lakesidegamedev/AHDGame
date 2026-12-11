@@ -181,7 +181,7 @@ describe("MarketHub", () => {
   it("does not fetch bonds or funds on an unrelated tab", async () => {
     search = "tab=commodities";
     render(<MarketHub />);
-    await waitFor(() => expect(screen.getAllByText("Detail", { selector: "a" })[0]).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("link", { name: /oil/ })).toBeTruthy());
     expect(
       calls.some((u) => u.startsWith("/api/bonds") || u.startsWith("/api/investment-funds"))
     ).toBe(false);
