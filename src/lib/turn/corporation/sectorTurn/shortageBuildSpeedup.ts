@@ -103,6 +103,9 @@ export function shortageBuildSpeedupOps(args: {
             "buildQueue.$[o].startTurn": next.startTurn,
             "buildQueue.$[o].onlineTurn": next.onlineTurn,
             "buildQueue.$[o].accelerated": true,
+            // The completion turn the player was quoted, kept so the sector
+            // page can say what was brought forward.
+            "buildQueue.$[o].acceleratedFromTurn": order.onlineTurn,
             updatedAt: now,
           },
         },

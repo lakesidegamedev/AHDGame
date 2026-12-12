@@ -56,6 +56,13 @@ export interface PlantBuildOrderView {
   onlineTurn: number;
   /** Turns still to run before the capacity fully lands. 0 = lands next turn. */
   turnsRemaining: number;
+  /** True when the shortage speed-up shortened this order's remaining window. */
+  accelerated: boolean;
+  /**
+   * Completion turn this order carried before the speed-up. Null when the
+   * order was never brought forward.
+   */
+  acceleratedFromTurn: number | null;
   /** Fraction of capacity DELIVERED so far, 0-1. */
   progress: number;
 }
