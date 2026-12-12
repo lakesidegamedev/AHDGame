@@ -68,6 +68,7 @@ export function accrueBondCoupons({
   forexEnabled: boolean;
   gameState: GameState | null;
   spreadStrengths: { [k: string]: number | undefined };
+  corpPayments: Map<string, number>;
   /**
    * Bank prop-book bond coupons, keyed by the bank's corporation id, in ₳.
    * Kept apart from `corpPayments` because these land in
