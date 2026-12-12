@@ -8,6 +8,7 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 
 interface RouteParams {
   params: Promise<{ id: string; sectorId: string }>;
@@ -47,6 +48,13 @@ export async function setRetailWholesalePool(request: Request, { params }: Route
     if (!parsed.success) return errorResponse(parsed.status, parsed.error);
 
     const db = await getDb();
+    const cfg = await gameConfigCollection(db).findOne(
+      { _id: "default" },
+      { projection: { retailV2Enabled: 1 } }
+    );
+    if (cfg?.retailV2Enabled !== true) {
+      return errorResponse(403, "Retail V2 is not enabled in this world");
+    }
     const resolved = await resolveCorporation(db, id);
     if (!resolved.ok) return resolved.response;
     const ceoCheck = requireCeo(resolved.corporation, auth.user);

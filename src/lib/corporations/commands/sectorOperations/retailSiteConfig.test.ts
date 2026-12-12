@@ -21,6 +21,11 @@ beforeEach(async () => {
   vi.clearAllMocks();
   db = createMockDb();
   db.collection("corporateSectors");
+  db.collection("gameConfig");
+  db.collectionMocks.gameConfig.findOne.mockResolvedValue({
+    _id: "default",
+    retailV2Enabled: true,
+  });
 
   const { getDb } = await import("@/lib/mongodb");
   vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
@@ -106,5 +111,29 @@ describe("retailSiteConfig commands", () => {
       { params: Promise.resolve({ id: corpId.toString(), sectorId: sectorId.toString() }) }
     );
     expect(bad.status).toBe(400);
+  });
+
+  it("returns 403 and writes nothing when Retail V2 is disabled", async () => {
+    db.collectionMocks.gameConfig.findOne.mockResolvedValue({
+      _id: "default",
+      retailV2Enabled: false,
+    });
+    const { getRetailSiteConfig, updateRetailSiteConfig } = await import("./retailSiteConfig");
+
+    const getRes = await getRetailSiteConfig(new Request("http://localhost/api/test"), {
+      params: Promise.resolve({ id: corpId.toString(), sectorId: sectorId.toString() }),
+    });
+    expect(getRes.status).toBe(403);
+
+    const postRes = await updateRetailSiteConfig(
+      new Request("http://localhost/api/test?scope=retail-config", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ pricingMode: "auto" }),
+      }),
+      { params: Promise.resolve({ id: corpId.toString(), sectorId: sectorId.toString() }) }
+    );
+    expect(postRes.status).toBe(403);
+    expect(db.collectionMocks.corporateSectors.updateOne).not.toHaveBeenCalled();
   });
 });

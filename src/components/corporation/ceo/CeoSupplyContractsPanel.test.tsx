@@ -101,6 +101,7 @@ describe("CeoSupplyContractsPanel", () => {
           }),
         ]}
         supplyAgreementsEnabled={true}
+        retailV2Enabled={true}
         onRefresh={onRefresh}
       />
     );
@@ -197,6 +198,7 @@ describe("CeoSupplyContractsPanel", () => {
           }),
         ]}
         supplyAgreementsEnabled={true}
+        retailV2Enabled={true}
         onRefresh={vi.fn()}
       />
     );
@@ -220,5 +222,33 @@ describe("CeoSupplyContractsPanel", () => {
         })
       )
     );
+  });
+
+  it("hides Retail V2 wholesale pool toggles and DTC friction copy when retailV2Enabled is false", async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes("view=counterparties")) {
+        return { ok: true, json: async () => ({ counterparties: [] }) };
+      }
+      return { ok: true, json: async () => ({ agreements: [] }) };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <CeoSupplyContractsPanel
+        corpId="corp-prod"
+        sectors={[
+          makeSector({ _id: "sec-mfg", sectorType: "manufacturing", sellToRetailPool: true }),
+        ]}
+        supplyAgreementsEnabled={true}
+        retailV2Enabled={false}
+        onRefresh={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole("heading", { name: "Direct supply contracts" })).toBeTruthy();
+    expect(screen.queryByText(/Auto-sell to retail pool/)).toBeNull();
+    expect(screen.queryByText(/60% to 65%/)).toBeNull();
+    expect(screen.queryByText(/zero retail DTC penalty/)).toBeNull();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
   });
 });

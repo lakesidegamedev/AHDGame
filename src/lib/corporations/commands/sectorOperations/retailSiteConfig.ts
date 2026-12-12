@@ -8,6 +8,7 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import { assortmentProfile } from "@/lib/stores/rules/stock/assortment";
 import { chainScaleEffect } from "@/lib/stores/rules/stock/chainScale";
@@ -54,6 +55,13 @@ export async function getRetailSiteConfig(_request: Request, { params }: RoutePa
     if (!ObjectId.isValid(sectorId)) return errorResponse(400, "Invalid sector ID");
 
     const db = await getDb();
+    const cfg = await gameConfigCollection(db).findOne(
+      { _id: "default" },
+      { projection: { retailV2Enabled: 1 } }
+    );
+    if (cfg?.retailV2Enabled !== true) {
+      return errorResponse(403, "Retail V2 is not enabled in this world");
+    }
     const resolved = await resolveCorporation(db, id);
     if (!resolved.ok) return resolved.response;
     const ceoCheck = requireCeo(resolved.corporation, auth.user);
@@ -136,6 +144,13 @@ export async function updateRetailSiteConfig(request: Request, { params }: Route
     if (!parsed.success) return errorResponse(parsed.status, parsed.error);
 
     const db = await getDb();
+    const cfg = await gameConfigCollection(db).findOne(
+      { _id: "default" },
+      { projection: { retailV2Enabled: 1 } }
+    );
+    if (cfg?.retailV2Enabled !== true) {
+      return errorResponse(403, "Retail V2 is not enabled in this world");
+    }
     const resolved = await resolveCorporation(db, id);
     if (!resolved.ok) return resolved.response;
     const ceoCheck = requireCeo(resolved.corporation, auth.user);

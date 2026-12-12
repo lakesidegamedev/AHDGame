@@ -112,7 +112,7 @@ export default function CeoSupplyContractsPanel({
   corpId,
   sectors,
   supplyAgreementsEnabled,
-  retailV2Enabled = true,
+  retailV2Enabled = false,
   onRefresh,
 }: {
   corpId: string;
@@ -351,13 +351,12 @@ export default function CeoSupplyContractsPanel({
     >
       <div>
         <h2 id="ceo-supply-contracts-heading" className="text-body-lg font-semibold">
-          Retail channel &amp; direct supply contracts
+          {retailV2Enabled ? "Retail channel & direct supply contracts" : "Direct supply contracts"}
         </h2>
         <p className="mt-1 text-body-sm text-muted">
-          Only household consumer goods (Food, Consumer goods, Electronics) route through retail
-          stores, where direct-to-consumer sales reach 60% to 65% without stores. Industrial and
-          service outputs (steel, energy, construction, healthcare, freight) trade direct with zero
-          retail penalty.
+          {retailV2Enabled
+            ? "Only household consumer goods (Food, Consumer goods, Electronics) route through retail stores, where direct-to-consumer sales reach 60% to 65% without stores. Industrial and service outputs (steel, energy, construction, healthcare, freight) trade direct with zero retail penalty."
+            : "Send bilateral supply contract requests directly to another corporation's CEO, using either fixed daily units or a percentage of supplier output."}
         </p>
       </div>
 
@@ -466,11 +465,13 @@ export default function CeoSupplyContractsPanel({
                     </option>
                   ))}
                 </select>
-                <span className="block text-muted">
-                  {retailRouted
-                    ? "Retail-routed consumer good (eligible for store wholesale & chain contracts)"
-                    : "Direct B2B commodity (sells direct with zero retail DTC penalty)"}
-                </span>
+                {retailV2Enabled && (
+                  <span className="block text-muted">
+                    {retailRouted
+                      ? "Retail-routed consumer good (eligible for store wholesale & chain contracts)"
+                      : "Direct B2B commodity (sells direct with zero retail DTC penalty)"}
+                  </span>
+                )}
               </label>
 
               <label className="space-y-1">

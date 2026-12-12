@@ -103,6 +103,7 @@ export async function buildSectorDetailPayload({
       ? {
           ...plants,
           retailV2Enabled: governorConfig?.retailV2Enabled === true,
+          ...(governorConfig?.retailV2Enabled !== true ? { stockStoreLedger: undefined } : {}),
         }
       : plants,
     commodities: {
