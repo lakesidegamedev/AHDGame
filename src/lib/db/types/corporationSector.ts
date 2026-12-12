@@ -45,6 +45,13 @@ export interface SectorBuildOrder {
    */
   accelerated?: boolean;
   /**
+   * The `onlineTurn` this order carried before the shortage speed-up rewrote
+   * it, stamped once alongside `accelerated`. The sector page shows it so a
+   * player quoted a later completion can see why the order landed early
+   * rather than having appeared to vanish from the queue.
+   */
+  acceleratedFromTurn?: number;
+  /**
    * Marks orders placed under the per-turn delivery model. Every order with a
    * positive window delivers linearly across `[startTurn, onlineTurn]` whether
    * or not this is set. See `src/lib/corporations/buildDelivery.ts`.

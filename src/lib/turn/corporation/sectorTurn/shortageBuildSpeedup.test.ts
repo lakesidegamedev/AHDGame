@@ -95,6 +95,8 @@ describe("shortageBuildSpeedupOps", () => {
     expect(ops).toHaveLength(1);
     expect(ops[0].updateOne.update.$set["buildQueue.$[o].onlineTurn"]).toBe(197);
     expect(ops[0].updateOne.update.$set["buildQueue.$[o].accelerated"]).toBe(true);
+    // The quoted completion turn is kept so the sector page can show what moved.
+    expect(ops[0].updateOne.update.$set["buildQueue.$[o].acceleratedFromTurn"]).toBe(203);
     expect(ops[0].updateOne.arrayFilters[0]).toMatchObject({
       "o.startTurn": 155,
       "o.onlineTurn": 203,

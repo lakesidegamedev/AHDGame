@@ -701,6 +701,33 @@ describe("buildSectorPlantsSection", () => {
     expect(s.buildQueue[1]).toMatchObject({ orderIndex: 1, turnsRemaining: 0, progress: 1 });
   });
 
+  it("keeps the completion turn a shortage-accelerated order was quoted", () => {
+    const s = buildSectorPlantsSection({
+      eraUnitScale: 1,
+      ...BASE_ARGS,
+      sector: sectorFixture({
+        buildQueue: [
+          {
+            unitsOrdered: 40,
+            costPaidAnchor: 4000,
+            startTurn: 90,
+            onlineTurn: 105,
+            accelerated: true,
+            acceleratedFromTurn: 112,
+          },
+          { unitsOrdered: 40, costPaidAnchor: 4000, startTurn: 90, onlineTurn: 105 },
+        ],
+        buildDeliverySettledTurn: BASE_ARGS.currentTurn,
+      }),
+    });
+    expect(s.buildQueue[0]).toMatchObject({
+      onlineTurn: 105,
+      accelerated: true,
+      acceleratedFromTurn: 112,
+    });
+    expect(s.buildQueue[1]).toMatchObject({ accelerated: false, acceleratedFromTurn: null });
+  });
+
   it("counts the governor down from the sector's first plants turn", () => {
     const active = buildSectorPlantsSection({
       eraUnitScale: 1,
