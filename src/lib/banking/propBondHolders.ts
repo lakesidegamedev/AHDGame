@@ -4,22 +4,9 @@ import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 
 /**
- * Bond units a bank's prop book holds must exist TWICE, in two shapes:
- *
- * - `bankCharter.propBook` is the bank's own position record (mark, cost basis);
- * - a `holders` row on the bond is the only thing that consumes `publicFloat`
- *   and the only thing the coupon phase pays.
- *
- * Writing only the prop book let a player buy the same units over and over
- * beyond the issued float, and paid them no coupons. These helpers keep both
- * in step and stamp the row with `bankPropBook` so the coupon phase can credit
- * `bankCharter.cashReserves` (where the purchase came from) rather than the
- * corporation's `liquidCapital`.
- *
- * Both writes are guarded by the exact `publicFloat` read, because every other
- * path that changes a bond's holder rows also moves the float: if a concurrent
- * buy, sale, coupon turn or maturity touched the bond between the read and the
- * write, the guard misses and the caller retries instead of double-spending.
+ * Keeps bond `publicFloat` and `holders` rows in step with `bankCharter.propBook`.
+ * Stamps `bankPropBook: true` so coupons credit `bankCharter.cashReserves`,
+ * guarded by the exact `publicFloat` read to prevent concurrent double-spends.
  */
 
 export type PropBondHolderResult = { ok: true; publicFloat: number } | { ok: false; error: string };
