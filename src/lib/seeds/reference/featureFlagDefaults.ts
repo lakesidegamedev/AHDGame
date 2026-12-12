@@ -93,6 +93,8 @@ export const FRESH_WORLD_GAME_CONFIG_FLAGS = {
   explicitPlantCostsEnabled: true,
   householdConsumptionEnabled: true,
   productLinesV2Enabled: true,
+  // Opt-in Retail V2 (stock-holding stores, format freight, scope surcharge, routed wholesale): starts off until toggled by an admin.
+  retailV2Enabled: false,
   mediaProductSlatesEnabled: true,
   mediaEditorialEnabled: true,
   mediaOperatingModelsEnabled: true,

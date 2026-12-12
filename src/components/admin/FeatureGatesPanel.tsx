@@ -232,6 +232,7 @@ export function FeatureGatesPanel() {
   const [commandEconomyTolerance, setCommandEconomyTolerance] = useState(
     COMMAND_ECONOMY_DEFAULT_TOLERANCE
   );
+  const [retailV2Enabled, setRetailV2Enabled] = useState(false);
   const [loading, setLoading] = useState(true);
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -249,6 +250,7 @@ export function FeatureGatesPanel() {
         const data = (await marketRes.json()) as {
           commandEconomyEnabled?: boolean;
           commandEconomySecondEconomyTolerance?: number;
+          retailV2Enabled?: boolean;
         };
         setCommandEconomyEnabled(data.commandEconomyEnabled === true);
         setCommandEconomyTolerance(
@@ -256,6 +258,7 @@ export function FeatureGatesPanel() {
             ? data.commandEconomySecondEconomyTolerance
             : COMMAND_ECONOMY_DEFAULT_TOLERANCE
         );
+        setRetailV2Enabled(data.retailV2Enabled === true);
       }
     } catch {
       // silent
@@ -322,7 +325,7 @@ export function FeatureGatesPanel() {
       });
       const data = (await res.json()) as { error?: string };
       if (!res.ok) {
-        setError(apiErrorText(data, "Failed to update command economy"));
+        setError(apiErrorText(data, "Failed to update market configuration"));
         return;
       }
       if (typeof body.commandEconomyEnabled === "boolean") {
@@ -330,6 +333,9 @@ export function FeatureGatesPanel() {
       }
       if (typeof body.commandEconomySecondEconomyTolerance === "number") {
         setCommandEconomyTolerance(body.commandEconomySecondEconomyTolerance);
+      }
+      if (typeof body.retailV2Enabled === "boolean") {
+        setRetailV2Enabled(body.retailV2Enabled);
       }
     } catch {
       setError("Network error");
@@ -713,6 +719,43 @@ export function FeatureGatesPanel() {
               <span>1 — tolerated</span>
             </span>
           </label>
+        </div>
+
+        {/* Retail V2: gameConfig flag via /api/admin/config/market (shared with Economy -> Market). */}
+        <div className="rounded-lg border border-card-border bg-background/40 p-4">
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="text-body font-semibold">Retail V2</span>
+              <span
+                className="shrink-0 rounded-full px-2 py-0.5 text-body-sm font-semibold uppercase tracking-wider"
+                style={{
+                  background: retailV2Enabled ? "rgba(34,197,94,0.15)" : "rgba(148,163,184,0.15)",
+                  color: retailV2Enabled ? "var(--success)" : "var(--muted)",
+                }}
+              >
+                {retailV2Enabled ? "On" : "Off"}
+              </span>
+            </div>
+            <button
+              type="button"
+              disabled={savingKey === "retailV2Enabled"}
+              onClick={() =>
+                void patchMarketFlags({ retailV2Enabled: !retailV2Enabled }, "retailV2Enabled")
+              }
+              className={`shrink-0 rounded-md border px-3 py-1.5 text-body-sm font-medium transition-colors disabled:opacity-50 ${
+                retailV2Enabled
+                  ? "border-destructive/40 bg-destructive/5 text-destructive hover:bg-destructive/10"
+                  : "border-primary/40 bg-primary/10 text-primary hover:bg-primary/20"
+              }`}
+            >
+              {savingKey === "retailV2Enabled" ? "…" : retailV2Enabled ? "Disable" : "Enable"}
+            </button>
+          </div>
+          <p className="text-body-sm text-muted">
+            Stock-holding retail stores with 1-turn restock lag, format-specific inputs and freight
+            pull, specialist vs generalist trade-offs, conglomerate scope surcharge, and routed
+            consumer wholesale pool. Defaults off on every world; enable in sandbox for testing.
+          </p>
         </div>
       </div>
 

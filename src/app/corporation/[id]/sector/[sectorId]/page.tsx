@@ -36,6 +36,7 @@ import { EditorialStancePanel } from "@/components/corporation/EditorialStancePa
 import PlantPanel from "./sections/PlantPanel";
 import MarketMoneyPanel from "./sections/MarketMoneyPanel";
 import StoreLedgerPanel from "./sections/StoreLedgerPanel";
+import RetailSiteControlPanel from "./sections/RetailSiteControlPanel";
 import StateFreightCard from "./components/StateFreightCard";
 import { useGameTurnStatus } from "@/hooks/useGameEvents";
 import { ArrowLeft, Hammer } from "lucide-react";
@@ -908,12 +909,26 @@ export default function SectorDetailPage() {
                       runCapacityAction({ action: "resize", activePercent })
                     }
                   />
-                  {sector.sectorType === "retail" && plants.storeLedger && (
-                    <StoreLedgerPanel
-                      ledger={plants.storeLedger}
-                      liquidCurrencyCode={corporation.liquidCurrencyCode}
+                  {sector.sectorType === "retail" && plants.retailV2Enabled === true && (
+                    <RetailSiteControlPanel
+                      corpId={corpId}
+                      sectorId={sectorId}
+                      strategyId={plants.strategyId}
+                      isCeo={isCeo}
+                      onSaved={() => void fetchData()}
                     />
                   )}
+                  {sector.sectorType === "retail" &&
+                    (plants.storeLedger ||
+                      (plants.retailV2Enabled === true && plants.stockStoreLedger)) && (
+                      <StoreLedgerPanel
+                        ledger={plants.storeLedger}
+                        stockLedger={
+                          plants.retailV2Enabled === true ? plants.stockStoreLedger : null
+                        }
+                        liquidCurrencyCode={corporation.liquidCurrencyCode}
+                      />
+                    )}
                   <MarketMoneyPanel
                     plants={plants}
                     sectorType={sector.sectorType}

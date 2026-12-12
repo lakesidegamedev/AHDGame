@@ -9,6 +9,7 @@ interface MarketFlags {
   sectorQualityEnabled: boolean;
   qualityPremiumPricingEnabled: boolean;
   productLinesV2Enabled: boolean;
+  retailV2Enabled: boolean;
   mediaOperatingModelsEnabled: boolean;
   mediaProductSlatesEnabled: boolean;
   supplyAgreementsEnabled: boolean;
@@ -52,6 +53,12 @@ const FEATURE_TOGGLES: Array<{
     label: "Manufacturing product lines v2",
     description:
       "One active product project per corporation, allocated across owned plants. During development, paid R&D funds the project until its cost is met.",
+  },
+  {
+    key: "retailV2Enabled",
+    label: "Retail V2",
+    description:
+      "Stock-holding retail stores with 1-turn restock lag, format-differentiated inputs and freight pull, specialist vs generalist trade-offs, conglomerate scope surcharge, and routed wholesale supply contracts. Flag defaults off.",
   },
   {
     key: "mediaOperatingModelsEnabled",
@@ -126,6 +133,7 @@ export function MarketAdminPanel() {
           sectorQualityEnabled: data.sectorQualityEnabled === true,
           qualityPremiumPricingEnabled: data.qualityPremiumPricingEnabled === true,
           productLinesV2Enabled: data.productLinesV2Enabled === true,
+          retailV2Enabled: data.retailV2Enabled === true,
           mediaOperatingModelsEnabled: data.mediaOperatingModelsEnabled === true,
           mediaProductSlatesEnabled: data.mediaProductSlatesEnabled === true,
           supplyAgreementsEnabled: data.supplyAgreementsEnabled === true,

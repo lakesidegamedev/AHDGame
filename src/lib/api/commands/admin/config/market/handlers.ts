@@ -39,6 +39,7 @@ export const marketSettingsSchema = z.object({
   // Package B: quality → premium pricing coupling (requires sectorQualityEnabled).
   qualityPremiumPricingEnabled: z.boolean().optional(),
   productLinesV2Enabled: z.boolean().optional(),
+  retailV2Enabled: z.boolean().optional(),
   mediaOperatingModelsEnabled: z.boolean().optional(),
   mediaProductSlatesEnabled: z.boolean().optional(),
   supplyAgreementsEnabled: z.boolean().optional(),
@@ -90,6 +91,7 @@ export async function readMarketSettings() {
         sectorQualityEnabled: 1,
         qualityPremiumPricingEnabled: 1,
         productLinesV2Enabled: 1,
+        retailV2Enabled: 1,
         mediaOperatingModelsEnabled: 1,
         mediaProductSlatesEnabled: 1,
         supplyAgreementsEnabled: 1,
@@ -118,6 +120,7 @@ export async function readMarketSettings() {
     sectorQualityEnabled: config?.sectorQualityEnabled === true,
     qualityPremiumPricingEnabled: config?.qualityPremiumPricingEnabled === true,
     productLinesV2Enabled: config?.productLinesV2Enabled === true,
+    retailV2Enabled: config?.retailV2Enabled === true,
     mediaOperatingModelsEnabled: config?.mediaOperatingModelsEnabled === true,
     mediaProductSlatesEnabled: config?.mediaProductSlatesEnabled === true,
     supplyAgreementsEnabled: config?.supplyAgreementsEnabled === true,
@@ -176,6 +179,7 @@ export async function changeMarketSettings(request: Request, operator: string) {
       sectorQualityEnabled,
       qualityPremiumPricingEnabled,
       productLinesV2Enabled,
+      retailV2Enabled,
       mediaOperatingModelsEnabled,
       mediaProductSlatesEnabled,
       supplyAgreementsEnabled,
@@ -208,6 +212,7 @@ export async function changeMarketSettings(request: Request, operator: string) {
       sectorQualityEnabled?: boolean;
       qualityPremiumPricingEnabled?: boolean;
       productLinesV2Enabled?: boolean;
+      retailV2Enabled?: boolean;
       mediaOperatingModelsEnabled?: boolean;
       mediaProductSlatesEnabled?: boolean;
       supplyAgreementsEnabled?: boolean;
@@ -379,6 +384,7 @@ export async function changeMarketSettings(request: Request, operator: string) {
       governorSet.qualityPremiumPricingEnabled = qualityPremiumPricingEnabled;
     if (typeof productLinesV2Enabled === "boolean")
       governorSet.productLinesV2Enabled = productLinesV2Enabled;
+    if (typeof retailV2Enabled === "boolean") governorSet.retailV2Enabled = retailV2Enabled;
     if (typeof mediaOperatingModelsEnabled === "boolean")
       governorSet.mediaOperatingModelsEnabled = mediaOperatingModelsEnabled;
     if (typeof mediaProductSlatesEnabled === "boolean")
