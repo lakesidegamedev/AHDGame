@@ -34,6 +34,7 @@ export function accrueBondCoupons({
   gameState,
   spreadStrengths,
   corpPayments,
+  bankCouponPayments,
   corpCouponSpreadFees,
   addNppPayment,
   totalCouponsPaid,
@@ -67,7 +68,13 @@ export function accrueBondCoupons({
   forexEnabled: boolean;
   gameState: GameState | null;
   spreadStrengths: { [k: string]: number | undefined };
-  corpPayments: Map<string, number>;
+  /**
+   * Bank prop-book bond coupons, keyed by the bank's corporation id, in ₳.
+   * Kept apart from `corpPayments` because these land in
+   * `bankCharter.cashReserves` (where the units were bought from), not in the
+   * corporation's `liquidCapital`. `bondTurn` applies them.
+   */
+  bankCouponPayments: Map<string, number>;
   corpCouponSpreadFees: Array<{
     fromCurrency: CurrencyCode;
     toCurrency: CurrencyCode;
@@ -216,7 +223,16 @@ export function accrueBondCoupons({
       } else if (holder.corporationId) {
         const key = holder.corporationId.toString();
         const holderCorp = corpMap.get(key);
-        const holderCurrency = (resolveCorpLiquidCurrencyCode(holderCorp) ?? "USD") as CurrencyCode;
+        // A bank prop-book holding was paid for out of `bankCharter.cashReserves`
+        // and is denominated in that charter's currency, so its coupon goes back
+        // there. A plain corporate holder is paid into `liquidCapital`.
+        const bankProp = holder.bankPropBook === true;
+        const charterCurrency = holderCorp?.bankCharter?.currency as CurrencyCode | undefined;
+        const holderCurrency = (
+          bankProp
+            ? (charterCurrency ?? resolveCorpLiquidCurrencyCode(holderCorp) ?? "USD")
+            : (resolveCorpLiquidCurrencyCode(holderCorp) ?? "USD")
+        ) as CurrencyCode;
         // Foreign coupon income converts into the corp's home currency — charge
         // the same FX spread players pay, skimmed before crediting.
         const couponSpreadRate = forexEnabled
@@ -229,7 +245,11 @@ export function accrueBondCoupons({
           : 0;
         const couponSpreadAnchor = paymentAnchor * couponSpreadRate;
         const netCouponAnchor = paymentAnchor - couponSpreadAnchor;
-        corpPayments.set(key, (corpPayments.get(key) ?? 0) + netCouponAnchor);
+        if (bankProp) {
+          bankCouponPayments.set(key, (bankCouponPayments.get(key) ?? 0) + netCouponAnchor);
+        } else {
+          corpPayments.set(key, (corpPayments.get(key) ?? 0) + netCouponAnchor);
+        }
         if (couponSpreadAnchor > 0) {
           corpCouponSpreadFees.push({
             fromCurrency: bondCcy,
@@ -237,10 +257,12 @@ export function accrueBondCoupons({
             fee: localAmountForTx * couponSpreadRate,
           });
         }
-        const holderFxRate = fxRateForCorpFromMap(holderCorp, fxByCurrency);
+        const holderFxRate = bankProp
+          ? (fxByCurrency.get(holderCurrency) ?? 1)
+          : fxRateForCorpFromMap(holderCorp, fxByCurrency);
         const holderLocalAmount = anchorToCorpCapital(
           netCouponAnchor,
-          resolveCorpLiquidCurrencyCode(holderCorp),
+          bankProp ? holderCurrency : resolveCorpLiquidCurrencyCode(holderCorp),
           holderFxRate
         );
         txBondEntries.push({
@@ -261,6 +283,7 @@ export function accrueBondCoupons({
             bondCurrency: bondCcy,
             bondAmount: Math.round(localAmountForTx * 100) / 100,
             fxSpreadAnchor: couponSpreadAnchor,
+            ...(bankProp ? { bankPropBook: true } : {}),
           },
         });
       } else if (holder.nppId) {

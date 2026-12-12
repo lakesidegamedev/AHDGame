@@ -518,6 +518,9 @@ async function processBondTurnInScope(
     nppReturnKinds.set(nppIdStr, returns);
   }
   const corpPayments = new Map<string, number>(); // corporationId (holder) -> coupon amount (₳)
+  // Bank prop-book bond coupons (₳), keyed by the bank corporation id. These are
+  // credited to `bankCharter.cashReserves` below, never to `liquidCapital`.
+  const bankCouponPayments = new Map<string, number>();
   const corpCouponCosts = new Map<string, number>(); // corporationId (issuer) -> total coupon cost (₳)
   // Maturity face-value flows pre-computed in Phase 1.5 so they enter the
   // unified pre-default delta (Phase 2) instead of the post-default Phase 5.
@@ -626,6 +629,7 @@ async function processBondTurnInScope(
     gameState,
     spreadStrengths,
     corpPayments,
+    bankCouponPayments,
     corpCouponSpreadFees,
     addNppPayment,
     totalCouponsPaid,
@@ -742,6 +746,47 @@ async function processBondTurnInScope(
       (tx, ops) => corporationsCollection(tx).bulkWrite(ops),
       CORPORATE_SETTLEMENT_LANES
     );
+  }
+  // Bank prop-book coupons: the bank bought these units out of its own
+  // reserves, so the coupon lands in `bankCharter.cashReserves`. It must not go
+  // through `liquidCapital`, which is the company's cash rather than the bank's.
+  const bankCouponOps = [];
+  for (const [bankIdStr, amountAnchor] of bankCouponPayments) {
+    if (!(amountAnchor > 0)) continue;
+    const bank = corpMap.get(bankIdStr);
+    const charterCurrency = (bank?.bankCharter?.currency ??
+      resolveCorpLiquidCurrencyCode(bank) ??
+      "USD") as CurrencyCode;
+    const localDelta = anchorToCorpCapital(
+      amountAnchor,
+      charterCurrency,
+      fxByCurrency.get(charterCurrency) ?? 1
+    );
+    if (!(localDelta > 0)) continue;
+    bankCouponOps.push({
+      updateOne: {
+        filter: { _id: new ObjectId(bankIdStr), "bankCharter.status": "active" },
+        update: {
+          $inc: { "bankCharter.cashReserves": localDelta },
+          $set: { updatedAt: now },
+        },
+      },
+    });
+  }
+  if (bankCouponOps.length > 0) {
+    await settleBondTurnBatches(
+      db,
+      "corporations-bank-coupons",
+      turn,
+      bankCouponOps,
+      (tx, ops) => corporationsCollection(tx).bulkWrite(ops),
+      CORPORATE_SETTLEMENT_LANES
+    );
+  }
+  // Coupon-fee history covers every coupon income leg, bank holdings included.
+  const couponIncomeForFees = new Map(corpPayments);
+  for (const [bankIdStr, amountAnchor] of bankCouponPayments) {
+    couponIncomeForFees.set(bankIdStr, (couponIncomeForFees.get(bankIdStr) ?? 0) + amountAnchor);
   }
 
   steps.mark("couponsAndMaturities");
@@ -1226,7 +1271,7 @@ async function processBondTurnInScope(
     ],
     [
       "tail.couponFees",
-      () => recordBondCouponFees(db, turn, couponFeesByCorp, corpPayments, corpCouponCosts),
+      () => recordBondCouponFees(db, turn, couponFeesByCorp, couponIncomeForFees, corpCouponCosts),
     ],
     [
       "tail.fxFees",
