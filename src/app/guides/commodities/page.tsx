@@ -804,14 +804,20 @@ Examples:
                   {
                     name: "E-Commerce",
                     supply: "None (resells goods)",
-                    demand: "Software 0.10, Freight 0.12, Advertising",
+                    demand: "Freight, Software, Plastics, Advertising",
                     note: "Online-first stores",
                   },
                   {
                     name: "Brick & Mortar",
                     supply: "None (resells goods)",
-                    demand: "Real Estate Services 0.12, Energy 0.12, Advertising, Freight",
-                    note: "Physical storefronts; highest infrastructure costs",
+                    demand: "Real Estate Services, Energy, Advertising, Freight, Plastics",
+                    note: "Physical storefronts and shopping centers",
+                  },
+                  {
+                    name: "E-Commerce Fulfillment",
+                    supply: "None (resells goods)",
+                    demand: "Freight, Software, Real Estate Services",
+                    note: "Online-first fulfillment centers. Requires Omnichannel Fulfillment research.",
                   },
                 ],
               },
