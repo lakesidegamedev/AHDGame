@@ -264,6 +264,14 @@ export interface BondHolder {
   nppId?: ObjectId;
   /** Private-bank treasury holder. Always paired with the charter epoch below. */
   bankId?: ObjectId;
+  /**
+   * Set on a private bank's PROP-BOOK holding (bought from `bankCharter.cashReserves`
+   * through `/bank/prop/positions`). The row is keyed by the bank's
+   * `corporationId`; the marker is what routes its coupons into
+   * `bankCharter.cashReserves` instead of the corporation's `liquidCapital`.
+   * Never set on a treasury lot (that path uses `bankId` + `bankTreasuryTradeId`).
+   */
+  bankPropBook?: boolean;
   /** Charter epoch owning this position; rechartering cannot inherit holdings. */
   charteredTurn?: number;
   /** In-flight bank treasury reservation. Excluded from coupons until cash settles. */
