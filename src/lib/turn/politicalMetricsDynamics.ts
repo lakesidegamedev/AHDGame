@@ -54,6 +54,7 @@ import {
 import { macroResidualFor } from "@/lib/politicalLegislation/macroResidual";
 import type { MacroMetricsDoc } from "@/lib/db/types/macroMetrics";
 import { resolveGameYear } from "@/lib/era/era";
+import { appropriationsStartTurn } from "@/lib/appropriations/config";
 import {
   loadMacroSharedInputs,
   type MacroSharedInputs,
@@ -186,8 +187,13 @@ async function loadPoliticalMetricsInputs(
   db: Db,
   turnNumber: number,
   cadence: number,
-  shared = loadMacroSharedInputs(db, true)
+  shared = loadMacroSharedInputs(db, true, turnNumber)
 ) {
+  const supplyStart = appropriationsStartTurn();
+  const regionalBudgets =
+    supplyStart !== null && turnNumber >= supplyStart
+      ? shared.then((inputs) => inputs.regionalBudgets ?? [])
+      : undefined;
   const docsPromise = politicalMetricsCollection(db)
     .find(
       {},
@@ -242,7 +248,8 @@ async function loadPoliticalMetricsInputs(
       turnNumber,
       true,
       undefined,
-      shared.then((inputs) => inputs.stateBudgets)
+      shared.then((inputs) => inputs.stateBudgets),
+      regionalBudgets
     ),
     shared.then((inputs) => inputs.states),
   ]);

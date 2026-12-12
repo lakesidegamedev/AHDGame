@@ -8,6 +8,8 @@ import {
   openingNationalTreasurySnapshots,
   type ResetNationalTreasurySnapshot,
 } from "./rules/treasurySnapshot";
+import { buildResetAuthorityClaims } from "./rules/authorityClaims";
+import { settleLiveDepartmentTurn } from "./rules/liveDepartmentTurn";
 import { settleResetTreasuryCashTurn } from "./settleCashTurn";
 import type { ResetDepartmentAccountSnapshot } from "./rules/liveDepartmentAccount";
 
@@ -185,6 +187,241 @@ function fixture() {
 
 describe("v2 treasury and paid Cabinet turn integration", () => {
   beforeEach(() => vi.clearAllMocks());
+  it("never lets an omnibus percentage override an enacted annual ceiling across claims, payments, or cash turns", async () => {
+    vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "1");
+    try {
+      const { accounts, budgets, enacted, run } = fixture();
+      const us = accounts[0]!;
+      us.familyAnnualDemand = { L18: 100 };
+      us.annualAuthority = 100;
+      const reserve = {
+        _id: "US",
+        worldId: "world",
+        countryId: "US" as const,
+        sourceTurn: 1,
+        grossAnnualClaim: 0,
+        annualAuthority: 0,
+        grantReservation: 0,
+      };
+      // Direct rule check: a 60-unit annual cap with a 200% omnibus supply MUST schedule
+      // 60 units across the 48-turn year, never 120.
+      const appropriatedDemand = new Map<string, Record<string, number>>([
+        ["US:health", { L18: 60 }],
+      ]);
+      const supply200 = new Map<string, Record<string, number>>([["US:health", { L18: 200 }]]);
+      let annualScheduledByClaims = 0;
+      let annualScheduledByDept = 0;
+      for (let turn = 2; turn <= 49; turn++) {
+        const claims = buildResetAuthorityClaims(
+          [us],
+          reserve,
+          turn,
+          appropriatedDemand,
+          supply200
+        );
+        annualScheduledByClaims += claims[0]!.amount;
+        const dept = settleLiveDepartmentTurn({
+          account: { ...us, accruedThroughTurn: turn - 1 },
+          turn,
+          authorityPaid: claims[0]!.amount,
+          appropriatedDemand: { L18: 60 },
+          supplyByFamily: { L18: 200 },
+        });
+        annualScheduledByDept += dept.scheduledAuthority;
+      }
+      expect(annualScheduledByClaims).toBe(60);
+      expect(annualScheduledByDept).toBe(60);
+
+      // End-to-end cash turn check: US uses the enacted annual budget ceiling (240/yr = 5/turn),
+      // ignoring a 200% legislativeSupply grant on the same budget document.
+      us.familyAnnualDemand = { L18: 480, L16: 480 };
+      us.annualAuthority = 960;
+      Object.assign(budgets[0]!, {
+        legislativeSupply: {
+          revision: 1,
+          grants: [
+            {
+              periodStart: 1,
+              effectiveTurn: 1,
+              through: 192,
+              kind: "omnibus",
+              durationYears: 4,
+              billId: "omni-200",
+              lines: [{ programId: "L18", percent: 200 }],
+            },
+          ],
+        },
+      });
+      enacted.mockResolvedValue([
+        {
+          countryId: "US",
+          fiscalYear: 2027,
+          limits: [{ departmentId: "health", discretionaryLimit: 240 }],
+        },
+      ]);
+      await run({ enforceAnnualAppropriations: true });
+      // Discretionary L18 capped at 240/48 = 5; mandatory L16 preserved at 480/48 = 10; total = 15.
+      expect(us.lastAuthorityPaid).toBe(15);
+      expect(us.lastProgramDelivery.L18?.outlaid).toBe(5);
+      expect(us.lastProgramDelivery.L16?.outlaid).toBe(10);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("never cuts spending during preview rollover even when an omnibus grant lapses", async () => {
+    vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "1");
+    try {
+      const { treasuries, accounts, run } = fixture();
+      for (const treasury of treasuries) treasury.settledThroughTurn = 39;
+      for (const account of accounts) account.accruedThroughTurn = 39;
+      // Turn 40 is past the US fiscal boundary with no active legislativeSupply grant.
+      // With annual enforcement off (preview mode), existing funding continues untouched.
+      await run({
+        gameState: { ...state, currentTurn: 39 },
+        turn: 40,
+        enforceAnnualAppropriations: false,
+      });
+      expect(accounts[0]!.lastAuthorityPaid).toBe(10);
+      expect(accounts[0]!.lastProgramDelivery.L18?.outlaid).toBe(10);
+      expect(accounts[1]!.lastAuthorityPaid).toBe(10);
+      expect(accounts[2]!.lastAuthorityPaid).toBe(10);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("carries forward the last enacted US annual package on rollover when a replacement is late", async () => {
+    vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "1");
+    try {
+      const { treasuries, accounts, budgets, enacted, run } = fixture();
+      for (const treasury of treasuries) treasury.settledThroughTurn = 39;
+      for (const account of accounts) account.accruedThroughTurn = 39;
+      budgets[0]!.fiscalYear = 2028;
+      accounts[0]!.familyAnnualDemand.L16 = 480;
+      accounts[0]!.annualAuthority += 480;
+      // Only FY 2027 was enacted (FY 2028 is late/defeated): FY 2027 carries forward.
+      enacted.mockResolvedValue([
+        {
+          countryId: "US",
+          fiscalYear: 2027,
+          limits: [{ departmentId: "health", discretionaryLimit: 240 }],
+        },
+      ]);
+      await run({
+        gameState: { ...state, currentTurn: 39 },
+        turn: 40,
+        enforceAnnualAppropriations: true,
+      });
+      expect(accounts[0]!.lastProgramDelivery.L18?.outlaid).toBe(5);
+      expect(accounts[0]!.lastProgramDelivery.L16?.outlaid).toBe(10);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("halts non-annual-budget v2 discretionary deliveries on lapse when enforced and restores future supply", async () => {
+    vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "1");
+    try {
+      const { treasuries, accounts, budgets, run } = fixture();
+      for (const treasury of treasuries) treasury.settledThroughTurn = 59;
+      for (const account of accounts) account.accruedThroughTurn = 59;
+      const uk = accounts[1]!;
+      uk.familyAnnualDemand.L16 = 480;
+      uk.annualAuthority += 480;
+      uk.balance = 100;
+      // UK fiscal year starts at turn 13 in-year, so turn 61 is period 2 (lapsed without grant).
+      const at = (turn: number) =>
+        run({
+          gameState: { ...state, currentTurn: turn - 1 },
+          turn,
+          enforceAnnualAppropriations: true,
+        });
+      await at(60);
+      expect(uk.lastProgramDelivery.L18).toEqual({
+        requested: 0,
+        outlaid: 0,
+        implementationFactor: 0,
+      });
+      expect(uk.lastProgramDelivery.L16?.outlaid).toBe(10);
+      expect(uk.unpaidAuthority).toBe(0);
+      expect(uk.balance).toBe(100);
+      const frozen = structuredClone(uk);
+      await at(60);
+      expect(uk).toEqual(frozen);
+      Object.assign(budgets[1]!, {
+        legislativeSupply: {
+          revision: 1,
+          grants: [
+            {
+              periodStart: 13,
+              effectiveTurn: 61,
+              through: 108,
+              kind: "omnibus",
+              durationYears: 2,
+              billId: "approved",
+              lines: [{ programId: "L18", percent: 50 }],
+            },
+          ],
+        },
+      });
+      uk.programAllocationPercents.L18 = 200;
+      await at(61);
+      expect(uk.lastProgramDelivery.L18).toEqual({
+        requested: 5,
+        outlaid: 5,
+        implementationFactor: 0.5,
+        metricEffectMultiplier: expect.closeTo(7 / 12, 8),
+      });
+      expect(uk.lastProgramDelivery.L16?.outlaid).toBe(10);
+      expect(uk.unpaidAuthority).toBe(0);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+  it("uses the frozen sovereign supply receipt after an interrupted department write", async () => {
+    vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "1");
+    try {
+      const { mock, treasuries, accounts, budgets, run } = fixture();
+      for (const treasury of treasuries) treasury.settledThroughTurn = 59;
+      for (const account of accounts) account.accruedThroughTurn = 59;
+      accounts[1]!.balance = 100;
+      const at = () =>
+        run({
+          gameState: { ...state, currentTurn: 59 },
+          turn: 60,
+          enforceAnnualAppropriations: true,
+        });
+      mock
+        .collection("resetDepartmentAccounts")
+        .bulkWrite.mockRejectedValueOnce(new Error("interrupted"));
+      await expect(at()).rejects.toThrow("interrupted");
+      const closedCash = structuredClone(treasuries[1]);
+      Object.assign(budgets[1]!, {
+        legislativeSupply: {
+          revision: 1,
+          grants: [
+            {
+              periodStart: 13,
+              effectiveTurn: 60,
+              through: 108,
+              kind: "omnibus",
+              durationYears: 2,
+              billId: "later",
+              lines: [],
+            },
+          ],
+        },
+      });
+      await at();
+      expect(accounts[1]!.lastProgramDelivery.L18?.outlaid).toBe(0);
+      expect(accounts[1]!.balance).toBe(100);
+      expect(treasuries[1]).toEqual(closedCash);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("does not duplicate a funded bond service liability or create spendable cash", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { treasuries, accounts, run } = fixture();

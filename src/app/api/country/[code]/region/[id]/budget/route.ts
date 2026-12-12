@@ -1,3 +1,4 @@
+import { resolveAppropriationsStartTurn } from "@/lib/appropriations/runtimeFlag";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 // GET /api/country/[code]/region/[id]/budget — Return the budget breakdown for a region/state
 // Auth: requireAuth
@@ -134,6 +135,9 @@ async function serveRegionalBudget(
       .toArray();
 
     return NextResponse.json({
+      ...((await resolveAppropriationsStartTurn(db)) !== null
+        ? { supplyDocketAvailable: true }
+        : {}),
       budget: {
         ...fallbackStateBudget,
         fiscalYear: liveFiscalYear,
@@ -228,6 +232,7 @@ async function serveRegionalBudget(
   const grantBreakdown = [{ program: grantLabel, amount: grantAmount }];
 
   return NextResponse.json({
+    ...((await resolveAppropriationsStartTurn(db)) !== null ? { supplyDocketAvailable: true } : {}),
     budget,
     enactedLaws,
     grantBreakdown,
@@ -260,6 +265,7 @@ async function serveStateBudget(
   const balance = stateBudget.revenue.total - spending.total;
 
   return NextResponse.json({
+    ...((await resolveAppropriationsStartTurn(db)) !== null ? { supplyDocketAvailable: true } : {}),
     budget: {
       ...stateBudget,
       spending,

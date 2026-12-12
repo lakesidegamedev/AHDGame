@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { grantSupply } from "@/lib/appropriations/rules";
+import { fiscalSupply } from "@/lib/appropriations/rules/programFunding";
+import { settleSuppliedRegionalBudget } from "@/lib/appropriations/rules/regionalSettlement";
 import { settleRegionalBudget, type RegionalProgramClaim } from "./regionalSettlement";
 
 function claim(
@@ -19,6 +22,33 @@ function claim(
 }
 
 describe("settleRegionalBudget", () => {
+  it.each([99, 100, 101])(
+    "gives a region the same effect for fifty paid at a %i percent vote",
+    (percent) => {
+      const proposal = {
+        periodStart: 40,
+        kind: "annual" as const,
+        lines: [{ programId: "clinic", percent }],
+      };
+      const state = grantSupply(undefined, proposal, 40, 40, "clinic");
+      const input = { availableBudget: 50, claims: [claim("clinic", 100)] };
+      const supply = fiscalSupply("US", state, 40, 1, "regional");
+      const program = settleSuppliedRegionalBudget(input, supply).programs[0]!;
+      expect(program.fundedAmount).toBe(50);
+      expect(program.implementationFactor).toBe(0.5);
+      expect(program.metricEffectMultiplier).toBeCloseTo(7 / 12, 12);
+      expect(settleSuppliedRegionalBudget(input).programs[0]).not.toHaveProperty(
+        "metricEffectMultiplier"
+      );
+      const mandatory = settleSuppliedRegionalBudget(
+        { ...input, claims: [claim("medicaid", 100)] },
+        supply
+      ).programs[0]!;
+      expect(mandatory.implementationFactor).toBe(0.5);
+      expect(mandatory).not.toHaveProperty("metricEffectMultiplier");
+    }
+  );
+
   it("fully funds regional services through borrowing when revenue is insufficient", () => {
     const result = settleRegionalBudget({
       availableBudget: 50,

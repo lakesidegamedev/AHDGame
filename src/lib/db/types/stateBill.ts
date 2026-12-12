@@ -1,8 +1,9 @@
+import type { SupplyStatement } from "@/lib/appropriations/rules/statement";
 import type { ObjectId } from "mongodb";
 import type { OperatingSectorType } from "../../constants/corporations";
 import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { BillVoteSnapshot } from "./voteSnapshot";
-import type { PolicyShiftLedgerEntry, ResetLawProvision } from "./legislation";
+import type { FiledSupplyPlan, PolicyShiftLedgerEntry, ResetLawProvision } from "./legislation";
 
 export type StateBillStatus =
   | "proposed"
@@ -74,6 +75,9 @@ export type StateBillProvision =
   | ResetLawProvision;
 
 export interface StateBill {
+  supplyPlan?: FiledSupplyPlan;
+  supplyStatement?: SupplyStatement;
+  supplyOutcome?: "enacted" | "ineligible";
   _id: ObjectId;
   stateId: string;
   /** Country the state belongs to — required for country-isolation queries. */

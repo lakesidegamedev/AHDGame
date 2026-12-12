@@ -10,7 +10,7 @@ import {
   openingLawFundingControl,
   type LawFundingControl,
 } from "@/lib/resetLegislation/rules/fundingControl";
-import { annualProgramFundingRequest } from "./programRequest";
+import { annualProgramFundingRequest, programFundingRequestPerTurn } from "./programRequest";
 
 function integerAmount(value: number, label: string): number {
   if (!Number.isSafeInteger(value) || value < 0) throw new Error(`Invalid ${label}`);
@@ -35,6 +35,7 @@ export function settleLiveDepartmentTurn(input: {
   authorityPaid: number;
   fundingControls?: Readonly<Record<string, LawFundingControl>>;
   activeFamilyIds?: readonly string[];
+  supplyByFamily?: Readonly<Record<string, number>>;
   appropriatedDemand?: Readonly<Record<string, number>>;
 }): LiveDepartmentTurnResult {
   const { account, turn } = input;
@@ -43,9 +44,17 @@ export function settleLiveDepartmentTurn(input: {
   }
   // Family schedules, rather than an independently rounded account total,
   // keep per-turn requests and paid authority aligned to the unit.
-  const scheduledAuthority = Object.values(
-    input.appropriatedDemand ?? account.familyAnnualDemand
-  ).reduce((sum, amount) => sum + includedAuthorityPerTurn(amount, turn), 0);
+  // When an annual appropriation schedule is in force, it is the sole ceiling.
+  const scheduledAuthority = input.appropriatedDemand
+    ? Object.values(input.appropriatedDemand).reduce(
+        (sum, amount) => sum + includedAuthorityPerTurn(amount, turn),
+        0
+      )
+    : Object.entries(account.familyAnnualDemand).reduce(
+        (sum, [id, amount]) =>
+          sum + programFundingRequestPerTurn(amount, input.supplyByFamily?.[id] ?? 100, turn),
+        0
+      );
   const authorityPaid = integerAmount(input.authorityPaid, "paid Cabinet authority");
   const replaying = account.accruedThroughTurn === turn;
   const unpaidAuthority = integerAmount(account.unpaidAuthority ?? 0, "unpaid authority");
@@ -110,8 +119,15 @@ export function settleLiveDepartmentTurn(input: {
       });
     const percent =
       fundingControl === "adjustable" ? (account.programAllocationPercents[familyId] ?? 100) : 100;
-    const request = annualProgramFundingRequest(baseAnnual, percent);
     const limit = input.appropriatedDemand?.[familyId];
+    const votedSupply =
+      input.appropriatedDemand === undefined ? input.supplyByFamily?.[familyId] : undefined;
+    const supply = votedSupply ?? 100;
+    const suppliedAnnual = annualProgramFundingRequest(baseAnnual, supply);
+    const request = annualProgramFundingRequest(
+      suppliedAnnual,
+      supply !== 100 ? Math.min(100, percent) : percent
+    );
     const requestedAnnual = limit === undefined ? request : Math.min(limit, request);
     const basePeriod = includedAuthorityPerTurn(baseAnnual, turn);
     const requestedPeriod = includedAuthorityPerTurn(requestedAnnual, turn);
@@ -129,13 +145,20 @@ export function settleLiveDepartmentTurn(input: {
       periodDemand: requestedPeriod,
       requestedOutlay: requestedPeriod,
       requestedEncumbrance: 0,
+      ...(fundingControl === "adjustable" &&
+      votedSupply !== undefined &&
+      votedSupply > 0 &&
+      basePeriod > 0
+        ? { metricFundingBaseline: basePeriod, metricFundingLimit: votedSupply / 100 }
+        : {}),
       capacity: {
         capacityType: "1991-existing-service-proxy",
         maintenanceDemand: 0,
         programDemand: 1,
         sourceBreakdown: { workforce: 1, facilities: 0, systems: 0, efficiency: 0 },
       },
-      coverageRatio: basePeriod === 0 ? 1 : Math.min(1, requestedPeriod / basePeriod),
+      coverageRatio:
+        basePeriod === 0 ? Math.min(1, supply / 100) : Math.min(1, requestedPeriod / basePeriod),
       rampFactor: 1,
       createsArrearsOnShortfall: false,
     };
@@ -169,6 +192,9 @@ export function settleLiveDepartmentTurn(input: {
                 requested: program.requested,
                 outlaid: program.outlaid,
                 implementationFactor: program.implementation.implementationFactor,
+                ...(program.implementation.metricEffectMultiplier !== undefined && {
+                  metricEffectMultiplier: program.implementation.metricEffectMultiplier,
+                }),
               },
             ])
           ),

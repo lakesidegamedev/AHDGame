@@ -9,6 +9,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
 import { executePresidentialBillAction } from "./presidentialBillAction";
 
+const { enactSupplyBill } = vi.hoisted(() => ({ enactSupplyBill: vi.fn() }));
+vi.mock("@/lib/appropriations/service", () => ({ enactSupplyBill }));
+
 vi.mock("@/lib/legislationEffects", () => ({
   applyLegislationEffect: vi.fn().mockResolvedValue(undefined),
 }));
@@ -78,12 +81,14 @@ describe("executePresidentialBillAction", () => {
     expect(result.error).toBe("This bill is not awaiting presidential action.");
   });
 
-  it("emits a US game-event webhook naming the vetoed bill and president", async () => {
+  it("opens a veto override without granting supply and announces the president's veto", async () => {
     const sponsorId = new ObjectId();
     const bill = {
       _id: billId,
       status: "enrolled",
       title: "Clean Air Act",
+      category: "appropriations",
+      supplyPlan: { periodStart: 1, kind: "annual", lines: [] },
       countryId: "US",
       sponsorId,
       sponsorName: "Bob",
@@ -147,6 +152,7 @@ describe("executePresidentialBillAction", () => {
         }),
       })
     );
+    expect(enactSupplyBill).not.toHaveBeenCalled();
     expect(deleteBillWhips).toHaveBeenCalledWith({
       targetType: "bill",
       targetId: billId,
