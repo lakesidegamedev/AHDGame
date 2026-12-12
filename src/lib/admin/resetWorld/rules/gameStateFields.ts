@@ -35,6 +35,12 @@ const GAME_STATE_OPERATOR_FLAG_AUDIT_FIELDS = [
   "demographicsSystemVersionAt",
   "eraSystemEnabledBy",
   "eraSystemEnabledAt",
+  "appropriationsEnabledBy",
+  "appropriationsEnabledAt",
+  "universalTaxesEnabledBy",
+  "universalTaxesEnabledAt",
+  "annualAppropriationsEnforcementEnabledBy",
+  "annualAppropriationsEnforcementEnabledAt",
 ] as const;
 
 /** Retention reasons for fields on the persistent GameState singleton. */
@@ -123,4 +129,5 @@ export const STALE_PROGRESS_GAME_STATE_UNSET: Readonly<Record<string, "">> = Obj
   euroAdoptedCountries: "",
   euroAdoptionAuthorizations: "",
   euroMonetaryUnion: "",
+  appropriationsStartTurn: "",
 });

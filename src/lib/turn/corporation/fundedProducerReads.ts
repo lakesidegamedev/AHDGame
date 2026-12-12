@@ -163,7 +163,7 @@ export function startFundedProducerReads(
   ] as const;
   const treasury =
     (input.env.fiscalScaleStage ?? 0) >= FISCAL_SCALE_STAGE.TAX_AND_SPEND
-      ? cashReady.then(() => loadTreasuryFundingBudgets(db))
+      ? cashReady.then(() => loadTreasuryFundingBudgets(db, turn))
       : null;
   const prepareReads = prepareFundedProducerReads(db, input, basis, opening);
   const reads = {

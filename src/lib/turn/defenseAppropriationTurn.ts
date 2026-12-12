@@ -12,6 +12,9 @@ import {
   type AppropriationSettlement,
 } from "@/lib/military/appropriation";
 import { resolveSeedRosterUpkeep } from "@/lib/military/seedRosterUpkeepPin";
+import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import { fiscalSupply } from "@/lib/appropriations/rules/programFunding";
+import { fundedDefenseAccrualBase } from "@/lib/appropriations/rules/defenseAccrual";
 import { resolveDefenseLineFrom } from "./defenseEnvelope";
 import type { MilitaryUnit } from "@/lib/db/types/militaryUnit";
 import {
@@ -25,7 +28,12 @@ interface DefenseAppropriationPreload {
   settings?: Pick<CabinetSetting, "tierSetting"> | null;
   budget?: Pick<
     FederalBudget,
-    "defenseAppropriation" | "treasuryBalance" | "spending" | "baselineSpendingByCategory" | "gdp"
+    | "defenseAppropriation"
+    | "treasuryBalance"
+    | "spending"
+    | "baselineSpendingByCategory"
+    | "gdp"
+    | "legislativeSupply"
   > | null;
   seedRosterUpkeep?: number;
   readinessOps?: AnyBulkWriteOperation<MilitaryUnit>[];
@@ -101,9 +109,17 @@ export async function applyDefenseAppropriation(
     const pot = budget.defenseAppropriation;
     if (pot.accruedThroughTurn >= turn) return null;
     const line = resolveDefenseLineFrom(budget);
+    const supply = fiscalSupply(
+      countryId,
+      budget.legislativeSupply,
+      turn,
+      appropriationsStartTurn(),
+      "national"
+    );
+    const accrualBase = fundedDefenseAccrualBase(line, budget.spending?.supplyPrograms, supply);
     settlement = settleAppropriation(
       pot.balance,
-      accrualPerTurn(line),
+      accrualPerTurn(accrualBase),
       upkeepPerTurn(
         totalUpkeep,
         preloaded?.seedRosterUpkeep ?? (await resolveSeedRosterUpkeep(db, preset, countryId)),

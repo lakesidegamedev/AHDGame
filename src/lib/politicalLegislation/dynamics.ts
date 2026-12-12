@@ -5,6 +5,7 @@
  * only; the national display stays the SP1 read-time aggregate.
  */
 
+import { clampMetricEffectStrength } from "@/lib/appropriations/rules/effectStrength";
 import { POLITICAL_METRIC_FAMILIES } from "../politicalMetrics/families";
 import type { PoliticalMetricId } from "../politicalMetrics/types";
 import { getCatalog } from "./catalog";
@@ -25,10 +26,17 @@ export const DRIFT_RATE_PER_TURN = 0.02;
 /** §2.1 ruling: minimum per-turn movement while a gap exists. */
 const DRIFT_FLOOR = 0.01;
 
-function lawPoints(kind: "primary" | "secondary", level: number, weight: number): number {
-  return kind === "primary"
-    ? PRIMARY_POINTS_PER_LEVEL * level
-    : SECONDARY_POINTS_PER_LEVEL * level * weight;
+function lawPoints(
+  kind: "primary" | "secondary",
+  level: number,
+  weight: number,
+  strength: number
+): number {
+  const points =
+    kind === "primary"
+      ? PRIMARY_POINTS_PER_LEVEL * level
+      : SECONDARY_POINTS_PER_LEVEL * level * weight;
+  return points * clampMetricEffectStrength(strength);
 }
 
 /**
@@ -46,9 +54,9 @@ export function lawTargets(
     if (law.kind === "tax") continue;
     const level = levels.get(law.id) ?? 0;
     if (level <= 0) continue;
-    const multiplier = Math.max(0, Math.min(1, contributionMultipliers.get(law.id) ?? 1));
+    const strength = contributionMultipliers.get(law.id) ?? 1;
     for (const target of law.targets) {
-      out[target.metricId] += lawPoints(law.kind, level, target.weight) * multiplier;
+      out[target.metricId] += lawPoints(law.kind, level, target.weight, strength);
     }
   }
   return out;
@@ -132,9 +140,7 @@ export function metricModifierRows(
       title: law.title,
       levelName: law.levels[level]?.name ?? `Level ${level}`,
       level,
-      points:
-        lawPoints(law.kind, level, target.weight) *
-        Math.max(0, Math.min(1, contributionMultipliers.get(law.id) ?? 1)),
+      points: lawPoints(law.kind, level, target.weight, contributionMultipliers.get(law.id) ?? 1),
     });
   }
   return rows.sort((a, b) => b.points - a.points);

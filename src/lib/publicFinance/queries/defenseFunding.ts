@@ -11,6 +11,9 @@ import {
   upkeepPerTurn,
 } from "@/lib/military/appropriation";
 import { resolveSeedRosterUpkeep } from "@/lib/military/seedRosterUpkeepPin";
+import { resolveAppropriationsStartTurn } from "@/lib/appropriations/runtimeFlag";
+import { fiscalSupply } from "@/lib/appropriations/rules/programFunding";
+import { fundedDefenseAccrualBase } from "@/lib/appropriations/rules/defenseAccrual";
 import { resolveDefenseLineFrom } from "@/lib/turn/defenseEnvelope";
 import { getMilitaryUnitsCollection } from "@/lib/db/collections/militaryUnits";
 import { getCabinetSettingsCollection } from "@/lib/db/collections/cabinetSettings";
@@ -56,9 +59,10 @@ export async function loadDefenseFunding(
   countryId: CountryId,
   budget: Pick<
     FederalBudget,
-    "spending" | "baselineSpendingByCategory" | "gdp" | "defenseAppropriation"
+    "spending" | "baselineSpendingByCategory" | "gdp" | "defenseAppropriation" | "legislativeSupply"
   >,
-  preset: string
+  preset: string,
+  turn = 0
 ): Promise<DefenseFundingPosition | null> {
   const units = await getMilitaryUnitsCollection(db).find({ countryId }).toArray();
   if (units.length === 0) return null;
@@ -71,7 +75,16 @@ export async function loadDefenseFunding(
 
   const lineAnnual = resolveDefenseLineFrom(budget);
   const { totalUpkeep } = aggregateForce(units, countryId, tier);
-  const accrual = accrualPerTurn(lineAnnual);
+  const supply = fiscalSupply(
+    countryId,
+    budget.legislativeSupply,
+    turn,
+    await resolveAppropriationsStartTurn(db),
+    "national"
+  );
+  const accrual = accrualPerTurn(
+    fundedDefenseAccrualBase(lineAnnual, budget.spending?.supplyPrograms, supply)
+  );
   const upkeep = upkeepPerTurn(
     totalUpkeep,
     await resolveSeedRosterUpkeep(db, preset, countryId),

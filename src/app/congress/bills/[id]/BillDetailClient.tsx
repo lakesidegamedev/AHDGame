@@ -1,5 +1,9 @@
 "use client";
 
+import { SupplyBillTerms } from "@/components/budget/SupplyBillTerms";
+import { SupplyExpirationBanner } from "@/components/budget/SupplyExpirationBanner";
+import { OmnibusAmendmentPanel } from "@/components/budget/OmnibusAmendmentPanel";
+
 import { useState, useEffect, useCallback, useRef } from "react";
 import { trackAction } from "@/lib/observability/actionBreadcrumb";
 import { captureProductEvent } from "@/lib/analytics/capture";
@@ -286,6 +290,10 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
           onDesignate={() => void handleAction("designate_confidence")}
         />
 
+        {bill.supplyExpiration && (
+          <SupplyExpirationBanner expiration={bill.supplyExpiration} currentBillId={bill.id} />
+        )}
+
         {/* Messages */}
         {message && (
           <div className="rounded-lg bg-success/10 border border-success/30 px-4 py-3 text-body text-success">
@@ -544,6 +552,32 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
                 </div>
               )}
 
+            {bill.supplyPlan?.kind === "omnibus" && (
+              <OmnibusAmendmentPanel
+                billId={bill.id}
+                currentChamber={bill.currentChamber}
+                status={bill.status}
+                plan={bill.supplyPlan}
+                statement={bill.supplyStatement}
+                budgetProfile={bill.budgetProfile}
+                amendmentRevision={bill.amendmentRevision ?? 0}
+                chamberApprovedRevision={bill.chamberApprovedRevision}
+                pingPongRound={bill.pingPongRound ?? 0}
+                amendments={bill.supplyAmendments ?? []}
+                canAmend={bill.canAmendOmnibus === true}
+                blockedReason={bill.amendOmnibusBlockedReason}
+                onAmended={fetchBill}
+              />
+            )}
+
+            {bill.supplyPlan && (
+              <SupplyBillTerms
+                plan={bill.supplyPlan}
+                outcome={bill.supplyOutcome}
+                statement={bill.supplyStatement}
+                budgetProfile={bill.budgetProfile}
+              />
+            )}
             {/* Provisions: what the bill would change, proposed vs current */}
             {(bill.provisions?.length ?? 0) > 0 && (
               <div className="min-w-0 rounded-xl border border-card-border bg-card p-5">

@@ -2,6 +2,7 @@ export const BASE_TURN_PHASE_NAMES = [
   "bannedShareholderRelease",
   "inactiveShareholderShareRelease",
   "incomeTaxBases",
+  "legislativeSupply",
   "coldWarTension",
   "actionRefresh",
   "fundGeneration",

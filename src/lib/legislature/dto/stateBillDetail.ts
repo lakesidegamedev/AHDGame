@@ -1,5 +1,6 @@
 import type { VoteByParty } from "@/lib/congress/billVoting";
 import type { BillProvisionDisplay } from "@/lib/legislature/dto/stateLegislature";
+import type { StateBill } from "@/lib/db/types";
 import type { VoteShiftPreview } from "@/lib/legislature/voteShiftPreview";
 
 export interface StateBillDetail {
@@ -8,6 +9,9 @@ export interface StateBillDetail {
   countryId: string;
   title: string;
   summary: string;
+  supplyPlan?: StateBill["supplyPlan"];
+  supplyStatement?: StateBill["supplyStatement"];
+  supplyOutcome?: StateBill["supplyOutcome"];
   adminProposed?: boolean;
   sponsorId?: string | null;
   sponsorSequentialId?: number;

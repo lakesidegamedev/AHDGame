@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
+import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { getFederalMultiplier } from "@shared/constants/formulas";
 
 // The drift helper hits the DB; stub it to null (non-devolved region) so the tick-rate
@@ -28,6 +29,64 @@ describe("computeStateTickRates — country-aware national scope multiplier", ()
     db.collection("statePolicies");
     db.collection("states");
     db.collection("legislationTypes");
+  });
+
+  it("matches local and national per-turn projections to the settled strength", async () => {
+    const memory = createInMemoryDb();
+    const local = memory as unknown as Db;
+    memory.seed("gameState", [{ _id: "current", currentTurn: 40 }]);
+    memory.seed("states", [{ _id: "KAN", countryId: "JP", population: 100, gdp: 200 }]);
+    memory.seed("legislationTypes", [
+      {
+        _id: "clinic",
+        countryScope: "jp",
+        policyOptions: [
+          {
+            id: "l2",
+            effectDirection: 1,
+            metricEffects: [{ category: "population", metricId: "birthRate", ratePerTurn: 2 }],
+          },
+        ],
+      },
+    ]);
+    memory.seed("statePolicies", [
+      {
+        stateId: "jp_national",
+        legislationTypeId: "clinic",
+        policyOptionId: "l2",
+        effectDirection: 1,
+      },
+    ]);
+    memory.seed("federalBudget", [
+      {
+        _id: "JP",
+        countryId: "JP",
+        treasuryAccrual: {
+          turn: 40,
+          programMetricEffects: [{ programId: "clinic", multiplier: 1.25 }],
+        },
+      },
+    ]);
+    vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "1");
+    try {
+      const {
+        computeStateTickRates,
+        computeNationalMetricTickRate,
+        computeAllNationalMetricTickRates,
+      } = await import("./stateTickRates");
+      const expected = 2 * 1.25 * getFederalMultiplier("JP");
+      expect((await computeStateTickRates(local, "KAN", "JP")).population?.birthRate).toBeCloseTo(
+        expected
+      );
+      expect(
+        (await computeAllNationalMetricTickRates(local, "jp_national")).population?.birthRate
+      ).toBeCloseTo(expected);
+      expect(
+        await computeNationalMetricTickRate(local, "jp_national", "population", "birthRate")
+      ).toBeCloseTo(expected);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("divides a national policy's tick by its own country's region count, not the US 1/50", async () => {

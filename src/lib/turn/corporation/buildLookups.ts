@@ -1,5 +1,6 @@
 import { resolveGroupRows } from "@/lib/corporations/groups/groupMembership";
 import { sectorIdHex } from "./sectorTurnSharedCache";
+import { buildUniversalTaxRatesByCountry } from "./universalTaxTurn";
 import { findMergedRegionMetricsMany } from "@/lib/macroMetrics/merge";
 import type { CorporationProductReads } from "./buildLookupsLoad";
 import type { Db } from "mongodb";
@@ -97,6 +98,13 @@ import { bondAccruesCoupon, perTurnCouponPayment } from "@/lib/constants/bonds";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import { isCorporateBond } from "@/lib/bonds/sovereign";
 import { bondPoolCurrency } from "@/lib/bonds/marketPool";
+import { withNationalBudgetCountry } from "@/lib/db/repositories/federalBudget";
+import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import { universalTaxesEnabled } from "@/lib/appropriations/runtimeScope";
+import { loadRegionalSupplyBudgets } from "@/lib/appropriations/regionalSpendingInputs";
+import { fundedRegionalSpending } from "@/lib/appropriations/rules/regionalSpending";
+import { fiscalSupply, suppliedCategories } from "@/lib/appropriations/rules/programFunding";
+import { isAnnualAppropriationCountry } from "@/lib/budget/rules/annualAppropriations";
 import { sumStateWelfareSpending } from "@/lib/market/producerMarket/welfareTransferRules";
 import { sumStateTransportSpending } from "@/lib/market/producerMarket/rules/mobilityDemand";
 import type { IncomeShares } from "@/lib/budget/rules/incomeTaxTiers";
@@ -255,7 +263,7 @@ export async function buildCorporationLookups(
       eraUnitScale,
       registeredCountries,
       centralBanks,
-      federalBudgets,
+      federalBudgets: storedFederalBudgets,
       allStateMetrics,
       stateBudgets,
       commodityPrices,
@@ -315,6 +323,37 @@ export async function buildCorporationLookups(
     earlyAutomationPoliciesRead ?? Promise.resolve(undefined),
     earlyBlockadeClosureRead ?? Promise.resolve(undefined),
   ]);
+
+  const supplyStart = appropriationsStartTurn();
+  const supplyTurn = options?.productionTurn ?? embargoTurn;
+  const federalBudgets =
+    supplyStart === null
+      ? storedFederalBudgets
+      : storedFederalBudgets.map((stored) => {
+          const budget = withNationalBudgetCountry(stored);
+          const supply =
+            budget.countryId && isAnnualAppropriationCountry(budget.countryId)
+              ? undefined
+              : fiscalSupply(
+                  budget.countryId,
+                  budget.legislativeSupply,
+                  supplyTurn,
+                  supplyStart,
+                  "national"
+                );
+          if (!supply || !budget.spending) return budget;
+          return {
+            ...budget,
+            spending: {
+              ...budget.spending,
+              byCategory: suppliedCategories(
+                budget.spending.byCategory ?? {},
+                budget.spending.supplyPrograms,
+                supply
+              ),
+            },
+          };
+        });
 
   // Only comprehensive blocks suppress foreign corporations' local production.
   const corporateEmbargoSuppression = new Set<string>();
@@ -587,7 +626,19 @@ export async function buildCorporationLookups(
     const topIncome = sb.taxRates?.incomeTaxHigh ?? sb.taxRates?.incomeTax;
     if (typeof topIncome === "number") personalTopIncomeTaxRateByState.set(sb._id, topIncome);
     const stateKey = sb.stateId ?? sb._id;
-    const byCat = sb.spending?.byCategory;
+    const shares = (sb as { incomeTaxShares?: IncomeShares }).incomeTaxShares;
+    if (stateKey && shares) {
+      stateIncomeSharesByState.set(stateKey, shares);
+    }
+  }
+  const regionalBudgets = await loadRegionalSupplyBudgets(db, supplyTurn, supplyStart);
+  const regionalSpending = fundedRegionalSpending(
+    stateBudgets,
+    regionalBudgets,
+    supplyTurn,
+    supplyStart
+  );
+  for (const [stateKey, byCat] of regionalSpending) {
     const hc =
       typeof byCat?.healthcare === "number"
         ? byCat.healthcare
@@ -613,10 +664,6 @@ export async function buildCorporationLookups(
         stateKey,
         (stateTransportSpendingByState.get(stateKey) ?? 0) + tr
       );
-    }
-    const shares = (sb as { incomeTaxShares?: IncomeShares }).incomeTaxShares;
-    if (stateKey && shares) {
-      stateIncomeSharesByState.set(stateKey, shares);
     }
   }
   const statePopulationByState = new Map<string, number>();
@@ -1294,6 +1341,9 @@ export async function buildCorporationLookups(
     federalBudgets,
     domesticCorpTaxRateByCountry,
     foreignCorpTaxRateByCountry,
+    ...(universalTaxesEnabled()
+      ? { universalTaxRatesByCountry: buildUniversalTaxRatesByCountry(federalBudgets) }
+      : {}),
     domesticStateCorpTaxRateByState,
     foreignStateCorpTaxRateByState,
     ...((overheadCfg?.producerConsumerEconomyStage ?? 0) >= 1 ||

@@ -207,6 +207,7 @@ export interface ModifiersInput {
   nationalContributionMultipliers?: ReadonlyMap<string, number>;
   /** The region's own enacted levels; an EMPTY map at national scope. */
   regionalLevels: ReadonlyMap<string, number>;
+  regionalContributionMultipliers?: ReadonlyMap<string, number>;
   nationalPoints: number;
   /** Raw (un-halved) regional ladder points; composeTarget applies the factor. */
   regionalSupplementPoints: number;
@@ -229,7 +230,12 @@ export function buildModifiers(input: ModifiersInput): MetricModifiersInfo {
   );
   const regionalLaws =
     input.regionalLevels.size > 0
-      ? metricModifierRows(input.countryId, input.metricId, input.regionalLevels).map((row) => ({
+      ? metricModifierRows(
+          input.countryId,
+          input.metricId,
+          input.regionalLevels,
+          input.regionalContributionMultipliers
+        ).map((row) => ({
           ...row,
           points: row.points * REGIONAL_SUPPLEMENT_FACTOR,
         }))

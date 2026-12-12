@@ -1,4 +1,5 @@
 import type { BillChamber, BillStatus } from "@/lib/db/types/legislation";
+import type { SupplyExpirationSummary } from "@/lib/appropriations/rules/amendments";
 import type { CountryId } from "@/lib/constants/countries";
 import type { BillProposalAutoFailWarning } from "@/lib/legislature/billAutoFailWarning";
 import type { VoteShiftPreview } from "@/lib/legislature/voteShiftPreview";
@@ -88,6 +89,8 @@ export interface BillDisplay {
   requiresExecutiveAction: boolean;
   /** When the bill failed (for timeline display) */
   failedAt: string | null;
+  amendmentRevision?: number;
+  pingPongRound?: number;
 }
 
 export interface BillsResponse {
@@ -110,4 +113,6 @@ export interface BillsResponse {
   proposalWarnings?: Record<string, BillProposalAutoFailWarning | null>;
   /** Optional warning that the new proposal will auto-fail against current law */
   autoFailWarning?: BillProposalAutoFailWarning | null;
+  /** Current US federal budget expiration timer summary for legislators. */
+  supplyExpiration?: SupplyExpirationSummary | null;
 }

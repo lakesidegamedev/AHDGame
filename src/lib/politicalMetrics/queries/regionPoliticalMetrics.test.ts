@@ -166,11 +166,44 @@ describe("loadRegionPoliticalMetrics", () => {
     }
   });
 
-  it("supplements the target with the region's OWN enacted levels at half strength", async () => {
-    const transit = findMetric((await load())!, "infrastructure.transit");
-    const row = transit.modifiers.regionalLaws.find((r) => r.lawId === TRANSIT_LAW);
-    expect(row?.points).toBe(PRIMARY_POINTS_PER_LEVEL * 4 * REGIONAL_SUPPLEMENT_FACTOR);
-  });
+  it.each([
+    { strength: 1.25, settled: 575 },
+    { strength: 0.5, settled: 575 },
+    { strength: 0, settled: 574 },
+  ])(
+    "reconciles the displayed regional transit contribution with its settled strength $strength",
+    async ({ strength, settled }) => {
+      const metricId = "infrastructure.transit";
+      db.collection("politicalMetrics")
+        .find()
+        .toArray.mockResolvedValue(DOCS.map((doc) => ({ ...doc, residuals: { [metricId]: 0 } })));
+      db.collection("stateBudgets")
+        .find()
+        .toArray.mockResolvedValue([
+          {
+            _id: "GA",
+            regionalProgramSettlements: {
+              transit: {
+                legislationTypeId: TRANSIT_LAW,
+                lastSettledTurn: settled,
+                implementationFactor: Math.min(1, strength || 1),
+                metricEffectMultiplier: strength || 1.25,
+              },
+            },
+          },
+        ]);
+      const { modifiers } = findMetric((await load())!, metricId);
+      const row = modifiers.regionalLaws.find((r) => r.lawId === TRANSIT_LAW);
+      expect(row?.points).toBe(
+        PRIMARY_POINTS_PER_LEVEL * 4 * REGIONAL_SUPPLEMENT_FACTOR * strength
+      );
+      const lawPoints = [...modifiers.laws, ...modifiers.regionalLaws].reduce(
+        (sum, r) => sum + r.points,
+        0
+      );
+      expect(modifiers.target).toBe(Math.round(10 * (lawPoints + modifiers.residual)) / 10);
+    }
+  );
 
   it("shows the NATIONAL level for a law in force, not the region's empty row", async () => {
     // GA has no us.education.universalSchooling.primary row in this fixture, so

@@ -21,12 +21,16 @@ export function regionalLawClaims(
       category,
       annualCost,
       claim: {
+        category,
         programId: id,
         legislationTypeId: law.legislationTypeId,
         policyOptionId: option?.id ?? String(law.policyOptionIndex ?? "current"),
         authorizedCost: Math.max(0, annualCost),
         obligationPriority: implementation?.obligationPriority ?? 5,
-        fundingSemantics: implementation?.fundingSemantics ?? "appropriation_included",
+        fundingSemantics:
+          implementation?.fundingSemantics ??
+          types.get(law.legislationTypeId)?.administration?.fundingSemantics ??
+          "appropriation_included",
         continuing: previous.has(id),
       },
     };

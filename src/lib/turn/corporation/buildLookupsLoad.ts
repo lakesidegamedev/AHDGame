@@ -1,3 +1,4 @@
+import { appropriationsStartTurn } from "@/lib/appropriations/config";
 import { startExtractionIndependentReads } from "./buildLookupsExtraction";
 import { excludePendingFederationFirms } from "@/lib/world/succession/rules/pendingFirmActivity";
 import type { CorporateSector } from "@/lib/db/types";
@@ -507,6 +508,12 @@ export function loadCorporationFederalBudgets(db: Db, politicalMediaMarketEnable
           crisisChoice: 1,
           "taxRates.domesticCorporateTax": 1,
           "taxRates.foreignCorporateTax": 1,
+          "taxRates.exciseDuty": 1,
+          "taxRates.carbonTax": 1,
+          "taxRates.resourceWindfallTax": 1,
+          "taxRates.digitalServicesTax": 1,
+          "taxRates.stampDuty": 1,
+          "taxRates.bankLevy": 1,
           // Pass-through owners are taxed at the top personal rate.
           "taxRates.incomeTaxHigh": 1,
           "taxRates.incomeTax": 1,
@@ -530,6 +537,9 @@ export function loadCorporationFederalBudgets(db: Db, politicalMediaMarketEnable
           // outlay by category, converted from the budget's own currency.
           currencyCode: 1,
           "spending.byCategory": 1,
+          ...(appropriationsStartTurn() !== null
+            ? { legislativeSupply: 1, "spending.supplyPrograms": 1 }
+            : {}),
           ...(politicalMediaMarketEnabled === true
             ? {
                 treasuryCashLocal: 1,
@@ -985,6 +995,13 @@ export async function loadCorporationLookupInputs({
             countryId: 1,
             incomeTaxShares: 1,
             "spending.byCategory": 1,
+            ...(appropriationsStartTurn() !== null
+              ? {
+                  legislativeSupply: 1,
+                  "authorizedSpending.byCategory": 1,
+                  regionalProgramSettlements: 1,
+                }
+              : {}),
             "taxRates.domesticCorporateTax": 1,
             "taxRates.foreignCorporateTax": 1,
             "taxRates.incomeTaxHigh": 1,

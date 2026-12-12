@@ -12,7 +12,11 @@ import type { HouseholdPublicationSource } from "./householdPublication";
 import { HOUSING_REFERENCE_INPUTS, type HousingPublicationSource } from "./housingPublication";
 import { housingFunding, type HousingRole } from "./housingFunding";
 import { advanceHousing, type HousingModelState, type HousingState } from "./housing";
-import { deliveredLawFactor, type MetricLawProgram, type MetricLawSettlement } from "./lawDelivery";
+import {
+  deliveredLawMetricStrength,
+  type MetricLawProgram,
+  type MetricLawSettlement,
+} from "./lawDelivery";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 
 export const HOUSING_MODEL_ASSUMPTIONS = [
@@ -280,7 +284,7 @@ export function prepareCalibratedHousing(input: {
         return Math.max(
           max,
           (level < 0 ? 0 : [0, 0.1, 0.25, 0.4, 0.5][level]!) *
-            deliveredLawFactor(p, input.settlements.get(p._id), input.turn)
+            deliveredLawMetricStrength(p, input.settlements.get(p._id), input.turn)
         );
       }, 0);
     const rentPressure = Math.max(

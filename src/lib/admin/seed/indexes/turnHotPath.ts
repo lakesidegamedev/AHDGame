@@ -1,5 +1,6 @@
 import type { CreateIndexesOptions, Db, IndexSpecification } from "mongodb";
 import { ensureIndex } from "./helpers";
+import { SUPPLY_BILL_PERIOD_INDEXES } from "@/lib/appropriations/indexes";
 
 // Equality/range prefixes used by turn queries. Keep these in bootstrap and
 // the existing-world installer so a reset cannot reintroduce collection scans.
@@ -9,6 +10,7 @@ const TURN_HOT_PATH_INDEXES: ReadonlyArray<{
   name: string;
   partialFilterExpression?: CreateIndexesOptions["partialFilterExpression"];
 }> = [
+  ...SUPPLY_BILL_PERIOD_INDEXES,
   { collection: "sourcingNetworkLoad", key: { turn: -1 }, name: "sourcingNetworkLoad_turn_desc" },
   {
     collection: "bills",
