@@ -1,8 +1,9 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { ObjectId } from "mongodb";
+import { MongoError, MongoErrorLabel, MongoServerError, ObjectId } from "mongodb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { getDb } from "@/lib/mongodb";
 import { processSavingsInterestTurn } from "./savingsInterestTurn";
+import { TurnMustStopError } from "./turnMustStop";
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/financialTxLog/emit", () => ({
   emitTx: vi.fn().mockResolvedValue("applied"),
@@ -192,3 +193,65 @@ it("finishes a partial currency rollout without requiring unmigrated account mir
   expect(f.memory.collection("savingsAccounts").docs).toHaveLength(1);
   expect(f.memory.collection("savingsLedger").docs).toHaveLength(2);
 });
+
+it.each([false, true])(
+  "retries a quarterly payout write conflict (retry exhausted: %s)",
+  async (exhausted) => {
+    const f = setup();
+    const conflict = new MongoServerError({ message: "WriteConflict", code: 112 });
+    conflict.addErrorLabel(MongoErrorLabel.TransientTransactionError);
+
+    const startSession = f.db.client.startSession.bind(f.db.client);
+    f.db.client.startSession = () => {
+      const session = startSession();
+      const withTransaction = session.withTransaction.bind(session);
+      session.withTransaction = async (work, options) => {
+        try {
+          return await withTransaction(work, options);
+        } catch (error) {
+          expect(error).toBe(conflict);
+          if (
+            error instanceof MongoError &&
+            error.hasErrorLabel(MongoErrorLabel.TransientTransactionError)
+          ) {
+            return withTransaction(work, options);
+          }
+          throw error;
+        }
+      };
+      return session;
+    };
+
+    const batches = f.memory.collection("playerIncomeTaxBatches");
+    const insertBatch = batches.insertOne.bind(batches);
+    const writeBatch = vi.spyOn(batches, "insertOne").mockImplementation(async (...args) => {
+      const result = await insertBatch(...args);
+      if (exhausted || writeBatch.mock.calls.length === 1) throw conflict;
+      return result;
+    });
+
+    const settlement = processSavingsInterestTurn(f.db, 12);
+    if (exhausted) {
+      await expect(settlement).rejects.toBeInstanceOf(TurnMustStopError);
+      await expect(settlement).rejects.toMatchObject({ phase: "incomePayout", cause: conflict });
+    } else {
+      await settlement;
+    }
+
+    expect(writeBatch).toHaveBeenCalledTimes(2);
+    const expectedBalance = exhausted ? 10000 : 10002.6;
+    expect(f.memory.collection("characters").docs[0].currencyBalances.savings.USD).toBe(
+      expectedBalance
+    );
+    expect(f.memory.collection("savingsAccounts").docs[0].balance).toBe(expectedBalance);
+    expect(f.memory.collection("centralBanks").docs[0].savingsInterestPaidLifetime ?? 0).toBe(
+      exhausted ? 0 : 2.6
+    );
+    const receiptCount = exhausted ? 0 : 1;
+    expect(batches.docs).toHaveLength(receiptCount);
+    expect(
+      f.memory.collection("bankMoneyMoves").docs.filter((r) => r.kind === "turn-value-settlement")
+    ).toHaveLength(receiptCount);
+    expect(f.memory.collection("savingsLedger").docs).toHaveLength(receiptCount);
+  }
+);
