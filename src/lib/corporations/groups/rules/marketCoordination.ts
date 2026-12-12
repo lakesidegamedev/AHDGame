@@ -35,6 +35,12 @@ export interface GroupMarketReceipt {
   amountAnchor: number;
   /** Gross benchmark is accounted once; rebate settles on actual consumption. */
   discount?: number;
+  /** Anchor freight added to the goods value for a cross-region delivery. */
+  freightAnchor?: number;
+  /** Same freight, per delivered unit, for the sector input-cost rail. */
+  freightPerUnitAnchor?: number;
+  /** State-line crossings the lane was charged for; 0 is a co-located delivery. */
+  freightHops?: number;
 }
 export interface CoordinationBook {
   commodity: string;
@@ -44,10 +50,51 @@ export interface CoordinationBook {
   unitPriceAnchor: number;
   /** With freight settlement, only co-located deliveries bypass the public network. */
   members: readonly SupplyMember[];
+  /**
+   * Public freight rate for the world and commodity. Absent means no delivery
+   * crosses a state line: only co-located lanes are legal, as before.
+   */
+  freight?: CoordinationFreight;
   sellers: readonly CoordinationSeller[];
   buyers: readonly CoordinationBuyer[];
 }
+export interface CoordinationFreight {
+  /** Public freight rate for one unit over one state-line crossing, per-turn anchor money. */
+  perUnitPerHopAnchor: number;
+  /** Crossings between the two states; `null` when no haul exists between them. */
+  laneHops: (seller: CoordinationSeller, buyer: CoordinationBuyer) => number | null;
+  /** Trade-policy gate for a foreign leg. Absent blocks every cross-country lane. */
+  tradeOpen?: (seller: CoordinationSeller, buyer: CoordinationBuyer) => boolean;
+}
+export interface GroupLaneQuote {
+  hops: number;
+  freightPerUnitAnchor: number;
+}
 const finitePositive = (n: number) => (Number.isFinite(n) && n > 0 ? n : 0);
+/**
+ * Price one group delivery lane. A co-located delivery is free of freight; every
+ * other lane pays the public rate for the crossings it makes, so a group
+ * preference never becomes a cheaper transport network than the open market.
+ * Fails closed: no route, no rate, or no open trade route means no lane.
+ */
+export function groupSupplyLaneQuote(
+  seller: Pick<CoordinationSeller, "countryId" | "stateId">,
+  buyer: Pick<CoordinationBuyer, "countryId" | "stateId">,
+  freight?: CoordinationFreight
+): GroupLaneQuote | null {
+  if (!seller.countryId || !buyer.countryId || !seller.stateId || !buyer.stateId) return null;
+  if (seller.countryId === buyer.countryId && seller.stateId === buyer.stateId)
+    return { hops: 0, freightPerUnitAnchor: 0 };
+  if (!freight) return null;
+  const perUnitPerHopAnchor = finitePositive(freight.perUnitPerHopAnchor);
+  if (!(perUnitPerHopAnchor > 0)) return null;
+  const foreign = seller.countryId !== buyer.countryId;
+  if (foreign && freight.tradeOpen?.(seller as CoordinationSeller, buyer as CoordinationBuyer) !== true)
+    return null;
+  const hops = freight.laneHops(seller as CoordinationSeller, buyer as CoordinationBuyer);
+  if (hops == null || !Number.isFinite(hops) || hops <= 0) return null;
+  return { hops, freightPerUnitAnchor: perUnitPerHopAnchor * hops };
+}
 export function coordinateGroupBook(input: CoordinationBook) {
   const receipts: GroupMarketReceipt[] = [];
   const reservedBySeller = new Map<string, number>();
@@ -102,6 +149,9 @@ export function coordinateGroupBook(input: CoordinationBook) {
     });
   }
   const lanes = new Set<string>();
+  const laneQuoteByPair = new Map<string, GroupLaneQuote>();
+  const pairKey = (supplierSectorId: string, buyerSectorId: string) =>
+    supplierSectorId + "\u0000" + buyerSectorId;
   const eligibleSellers = input.sellers.filter((s) => {
     const m = members.get(s.memberId);
     return m?.operator === "npp" && !m.vacant && !m.stateOwned;
@@ -113,10 +163,13 @@ export function coordinateGroupBook(input: CoordinationBook) {
   for (const s of eligibleSellers)
     for (const b of eligibleBuyers) {
       if (members.get(s.memberId)!.rootId !== members.get(b.memberId)!.rootId) continue;
-      // Never turn a group preference into a trade-policy or transport bypass.
-      if (s.memberId === b.memberId || !s.countryId || s.countryId !== b.countryId) continue;
-      if (!s.stateId || s.stateId !== b.stateId) continue;
+      if (s.memberId === b.memberId) continue;
+      // Never turn a group preference into a trade-policy or transport bypass:
+      // only a co-located delivery skips the network, the rest pay its rate.
+      const quote = groupSupplyLaneQuote(s, b, input.freight);
+      if (!quote) continue;
       lanes.add(groupSupplyLane(s.sectorId, b.sectorId, input.commodity));
+      laneQuoteByPair.set(pairKey(s.sectorId, b.sectorId), quote);
     }
   const offers = eligibleSellers.map((s) => ({
     memberId: s.sectorId,
@@ -149,6 +202,9 @@ export function coordinateGroupBook(input: CoordinationBook) {
   for (const r of reservations) {
     const seller = sellerBySector.get(r.supplierId)!;
     const buyer = buyerBySector.get(r.buyerId)!;
+    const quote = laneQuoteByPair.get(pairKey(r.supplierId, r.buyerId));
+    const freightPerUnitAnchor = quote?.freightPerUnitAnchor ?? 0;
+    const freightAnchor = r.units * freightPerUnitAnchor;
     receipts.push({
       supplierId: seller.memberId,
       supplierSectorId: seller.sectorId,
@@ -158,9 +214,15 @@ export function coordinateGroupBook(input: CoordinationBook) {
       units: r.units,
       amountAnchor: r.amountAnchor,
       discount: clampGroupDiscount(members.get(seller.memberId)?.supplyDiscount),
+      ...(freightPerUnitAnchor > 0
+        ? { freightPerUnitAnchor, freightAnchor, freightHops: quote!.hops }
+        : {}),
     });
     reservedBySeller.set(seller.sectorId, (reservedBySeller.get(seller.sectorId) ?? 0) + r.units);
-    spendByBuyer.set(buyer.memberId, (spendByBuyer.get(buyer.memberId) ?? 0) + r.amountAnchor);
+    spendByBuyer.set(
+      buyer.memberId,
+      (spendByBuyer.get(buyer.memberId) ?? 0) + r.amountAnchor + freightAnchor
+    );
   }
   const reserved = receipts.reduce((sum, r) => sum + r.units, 0);
   if (!(reserved > 0)) return empty();

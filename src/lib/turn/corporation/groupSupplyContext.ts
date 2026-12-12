@@ -6,7 +6,10 @@ import { CEO_ARCHETYPE_MODIFIERS } from "@/lib/npp/ceoArchetype";
 import { groupOperator } from "@/lib/corporations/groups/operator";
 import { computeSupplyAgreementSectorDemand } from "@/lib/corporations/groups/rules/inputDemand";
 import { getEffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
+import { FREIGHT_CLASS_BY_COMMODITY, freightTeuPerUnitHop } from "@/lib/logistics/freightClass";
 import {
+  COMMODITY_BASE_PRICES,
+  COMMODITY_TYPES,
   commodityMixWeight,
   eraScaledBasePrices,
   plantsSupplyScaledUnits,
@@ -115,6 +118,25 @@ export function buildGroupSupplyContext(
   }
   // The era price table is one object per world, not one per sector.
   const basePrices = eraScaledBasePrices(lookups.eraUnitScale);
+  // Public freight rate per unit per state-line crossing, per-turn anchor money,
+  // so a cross-region group lane pays what the sourcing pass would have charged
+  // to haul the same goods into that state.
+  const freightUnitChargePerHopByCommodity = new Map<CommodityType, number>();
+  {
+    const freightUnitPrice =
+      COMMODITY_BASE_PRICES.freight *
+      (lookups.priceRatioByCommodity.get("freight" as CommodityType) ?? 1);
+    for (const commodity of COMMODITY_TYPES) {
+      const freightClass = FREIGHT_CLASS_BY_COMMODITY[commodity];
+      if (!freightClass) continue;
+      const perHop = (freightUnitPrice * freightTeuPerUnitHop(freightClass)) / TURNS_PER_DAY;
+      if (perHop > 0) freightUnitChargePerHopByCommodity.set(commodity, perHop);
+    }
+  }
+  const tradeOpen = lookups.tradeRoutes
+    ? (commodity: CommodityType, fromCountryId: string, toCountryId: string) =>
+        lookups.tradeRoutes!.affinityFor(commodity, fromCountryId as never, toCountryId as never) > 0
+    : undefined;
   for (const [corpId, sectors] of lookups.sectorsByCorp) {
     const corp = lookups.corpById.get(corpId);
     if (!corp || corp.suspended) continue;
@@ -206,6 +228,8 @@ export function buildGroupSupplyContext(
     members,
     buyersByCommodity,
     locationBySector,
+    freightUnitChargePerHopByCommodity,
+    tradeOpen,
     physicalBySectorCommodity,
     receipts: [],
     committedOutputBySector: members.some(

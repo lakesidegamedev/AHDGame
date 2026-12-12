@@ -27,11 +27,14 @@ import type { GroupForecastBasis } from "@/lib/corporations/groups/rules/forecas
 import {
   coordinateGroupMarket,
   coordinationSlices,
+  type CoordinationFreight,
   type CoordinationBuyer,
   type GroupMarketReceipt,
 } from "@/lib/corporations/groups/rules/marketCoordination";
 import type { SupplyMember } from "@/lib/corporations/groups/rules/supply";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
+import { stateHops } from "@/lib/logistics/stateDistance";
+import { SEA_FREIGHT_HOP_EQUIV } from "@/lib/logistics/sourcingConstants";
 import {
   reserveInternalSupply,
   finishInternalSupplyCommodity,
@@ -117,6 +120,35 @@ function sellerContractFillBasis(s: ClearingSeller): number {
  * Run the clearing pass across every selling sector for every commodity.
  * Pure: consumes lagged balances/prices, returns per-sector factors.
  */
+type GroupSupplyContext = NonNullable<
+  Parameters<typeof computeClearingFactors>[0]["groupSupply"]
+>;
+/**
+ * Price the commodity's group lanes at the public freight rate. A domestic lane
+ * pays the state-line crossings between the two states; a foreign one pays the
+ * sea-hop equivalent the sourcing pass uses, and only when trade is open.
+ */
+function groupFreightFor(
+  commodity: CommodityType,
+  context: GroupSupplyContext
+): CoordinationFreight | undefined {
+  const perUnitPerHopAnchor = context.freightUnitChargePerHopByCommodity?.get(commodity);
+  if (!(typeof perUnitPerHopAnchor === "number" && perUnitPerHopAnchor > 0)) return undefined;
+  const tradeOpen = context.tradeOpen;
+  return {
+    perUnitPerHopAnchor,
+    laneHops: (seller, buyer) =>
+      seller.countryId === buyer.countryId
+        ? stateHops(seller.countryId as never, seller.stateId, buyer.stateId)
+        : SEA_FREIGHT_HOP_EQUIV,
+    ...(tradeOpen
+      ? {
+          tradeOpen: (seller, buyer) =>
+            tradeOpen(commodity, seller.countryId, buyer.countryId),
+        }
+      : {}),
+  };
+}
 export function computeClearingFactors(args: {
   sectors: readonly SectorClearingInput[];
   /** Optional own-group supply policy, inert when omitted. */
@@ -134,6 +166,13 @@ export function computeClearingFactors(args: {
     members: readonly SupplyMember[];
     buyersByCommodity: ReadonlyMap<CommodityType, readonly CoordinationBuyer[]>;
     locationBySector: ReadonlyMap<string, { countryId: string; stateId: string }>;
+    /**
+     * Public freight rate for one unit over one state-line crossing, per commodity,
+     * in per-turn anchor money. Absent leaves every lane co-located, as before.
+     */
+    freightUnitChargePerHopByCommodity?: ReadonlyMap<CommodityType, number>;
+    /** Trade-policy gate for a cross-country lane. Absent blocks every foreign leg. */
+    tradeOpen?: (commodity: CommodityType, fromCountryId: string, toCountryId: string) => boolean;
     physicalBySectorCommodity: ReadonlyMap<string, ReadonlyMap<CommodityType, number>>;
     receipts: GroupMarketReceipt[];
     committedOutputBySector?: Map<string, Map<string, number>>;
@@ -771,6 +810,7 @@ export function computeClearingFactors(args: {
             supply: bal?.supply ?? 0,
             demand: bal?.demand ?? 0,
             unitPriceAnchor: price,
+            freight: groupFreightFor(commodity, groupContext),
             members: groupContext.members
               .filter((m) => !groupContext.activeRoots || groupContext.activeRoots.has(m.rootId))
               .map((m) => ({
@@ -811,6 +851,11 @@ export function computeClearingFactors(args: {
           byCommodity.set(commodity, {
             units: (prev?.units ?? 0) + units,
             marketFactor: realizedPriceOf(receipt.supplierSectorId),
+            // A cross-region group delivery pays freight on the same era basis
+            // as the goods value it rides; co-located deliveries stay at zero.
+            freightAnchor:
+              (prev?.freightAnchor ?? 0) +
+              ((receipt.freightAnchor ?? 0) * basePrices[commodity]) / COMMODITY_BASE_PRICES[commodity],
           });
           groupContext.inputAllocationsBySector.set(receipt.buyerSectorId, byCommodity);
         }
