@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useState } from "react";
+import { pickDefaultPartyId } from "@/lib/elections/defaultPrimaryParty";
 import { RunningMateSelector } from "./RunningMateSelector";
 import { PartyLogo } from "@/components/PartyLogo";
 import { Card } from "@/components/ui";
@@ -86,14 +87,19 @@ export function PrimaryPhaseView({
   onEnter,
   onRemoveSuccess,
 }: PrimaryPhaseViewProps) {
-  // Default to the viewer's own party — that is the primary they are actually
-  // running in. Spectators land on the first (largest) party.
-  const myPartyId = useMemo(
-    () => activeParties.find((g) => g.candidates.some((c) => c.isYou))?.partyId,
-    [activeParties]
-  );
+  // Default to the primary the reader is actually in: the campaign they manage
+  // (candidate, manager or running mate), then their own candidacy, then their
+  // own party. Spectators land on the first (largest) party.
   const [selectedPartyId, setSelectedPartyId] = useState<string | null>(null);
-  const activePartyId = selectedPartyId ?? myPartyId ?? activeParties[0]?.partyId ?? null;
+  const activePartyId =
+    selectedPartyId ??
+    pickDefaultPartyId({
+      byParty: activeParties,
+      myCampaignId: election.myCampaignId ?? null,
+      myPartyId: election.myPartyId ?? null,
+    }) ??
+    activeParties[0]?.partyId ??
+    null;
   const selected = activeParties.find((g) => g.partyId === activePartyId) ?? activeParties[0];
 
   if (activeParties.length === 0) {

@@ -1,6 +1,6 @@
 ---
-date: 2026-12-11
-title: Primary board opens on the reader's own campaign party
+date: 2026-12-12
+title: Primary screens open on the reader's own campaign party
 tags: [elections, ui]
 badges: [patch]
 areas: [fullstack]
@@ -8,6 +8,6 @@ areas: [fullstack]
 
 ## What changed
 
-- The Blend primary screen now picks its opening party from the campaign the reader is on (candidate, manager or running mate), then their own candidacy, then their own party.
-- Previously it only looked for a candidate row flagged `isYou`, so a campaign manager with no filing of their own fell through to the first party in the payload and opened the rival party's board, complete with that party's filers.
-- The first party remains the last fallback so the board is never blank.
+- Both primary screens - the election page's primary phase (map, party tabs and state carve-up) and the Blend board - now pick their opening party from the campaign the reader is on: candidate, campaign manager or running mate.
+- They previously looked only for a candidate row flagged `isYou`. A campaign manager has no filing of their own, so nothing matched, the first party in the payload won, and a Democratic manager opened the Republican primary - Republican map legend, the rival leading Florida, and the campaign desk below showing their own candidate.
+- The shared rule lives in `src/lib/elections/defaultPrimaryParty.ts`: the managed campaign, then the reader's own candidacy, then the reader's party, then the first party so the board is never blank.

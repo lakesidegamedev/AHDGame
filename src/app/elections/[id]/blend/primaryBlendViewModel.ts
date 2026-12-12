@@ -201,35 +201,7 @@ function selectParty(election: ElectionDetail, selectedPartyId: string | null): 
   return election.byParty.find((p) => p.partyId === selectedPartyId) ?? election.byParty[0];
 }
 
-/**
- * Which party's board the primary screen opens on.
- *
- * The reader is often not the candidate: a campaign manager or a running mate
- * has no `isYou` row, so the old fallback (first party in the payload) opened
- * whichever primary the server happened to list first. Live, a Democratic
- * manager landed on the Republican board and saw the rival party's filers.
- *
- * Follow the campaign the reader is on first (that is the campaign the screen
- * is about), then their own candidacy, then their own party, then the first
- * party so the screen always has something to show.
- */
-export function pickDefaultPartyId(input: {
-  byParty: readonly Pick<PartyGroup, "partyId" | "candidates">[];
-  myCampaignId?: string | null;
-  myPartyId?: string | null;
-}): string | null {
-  const { byParty, myCampaignId, myPartyId } = input;
-  if (myCampaignId) {
-    const viaCampaign = byParty.find((p) =>
-      p.candidates.some((c) => c.campaignId === myCampaignId)
-    );
-    if (viaCampaign) return viaCampaign.partyId;
-  }
-  const viaCandidate = byParty.find((p) => p.candidates.some((c) => c.isYou));
-  if (viaCandidate) return viaCandidate.partyId;
-  if (myPartyId && byParty.some((p) => p.partyId === myPartyId)) return myPartyId;
-  return byParty[0]?.partyId ?? null;
-}
+export { pickDefaultPartyId } from "@/lib/elections/defaultPrimaryParty";
 
 export function buildPrimaryBlendViewModel(inp: PrimaryBlendInput): PrimaryBlendVM {
   const { election, selectedPartyId, wire } = inp;
