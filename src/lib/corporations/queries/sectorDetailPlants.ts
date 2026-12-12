@@ -1,5 +1,6 @@
 /** The plants section of the sector detail view. */
 import { storeLedgerView } from "@/lib/stores/rules/storeLedgerView";
+import { buildStockStoreLedgerView } from "@/lib/stores/rules/stock/liveAdapter";
 import type { PlantIdleCause, SectorPlantsSection, PlantBuildOrderView } from "./sectorPlantsTypes";
 import type { CorporateSector, SectorBuildOrder } from "@/lib/db/types/corporation";
 import { COMMODITY_LABELS } from "@/lib/constants/commoditiesCore";
@@ -222,6 +223,14 @@ export function buildSectorPlantsSection(args: {
           producedUnits: storeReceipt.producedUnits,
           offeredUnits: storeReceipt.offeredUnits,
         },
+      })
+    : null;
+  const stockStoreLedger = sector.retailStockState?.lastLedger
+    ? buildStockStoreLedgerView({
+        turn: sector.retailStockState.turn,
+        turnsPerDay: TURNS_PER_DAY,
+        ...(args.localPerAnchor != null ? { localPerAnchor: args.localPerAnchor } : {}),
+        ledger: sector.retailStockState.lastLedger,
       })
     : null;
   const ownSiteShare = ownSite?.share ?? 0;
@@ -677,6 +686,7 @@ export function buildSectorPlantsSection(args: {
     soldUnits,
     ...(settledOffer ? { settledOffer } : {}),
     ...(storeView ? { storeLedger: storeView } : {}),
+    ...(stockStoreLedger ? { stockStoreLedger } : {}),
     ownSiteUnits,
     unsoldUnits,
     idleUnits,

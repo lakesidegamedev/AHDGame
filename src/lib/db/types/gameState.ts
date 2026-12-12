@@ -572,6 +572,34 @@ export interface GameState {
   eraSystemEnabledBy?: string;
   eraSystemEnabledAt?: string;
   /**
+   * Admin-controlled switch for the omnibus appropriations workbench,
+   * chamber amendments, and legislative supply rules.
+   * Absent defaults off (env AHD_APPROPRIATIONS_START_TURN remains a fallback
+   * when unset).
+   */
+  appropriationsEnabled?: boolean;
+  appropriationsEnabledBy?: string;
+  appropriationsEnabledAt?: string;
+  /** Opening turn stamped when appropriations are enabled via Admin Panel. */
+  appropriationsStartTurn?: number;
+  /**
+   * Admin-controlled switch for the universal tax suite (excise, carbon,
+   * resource windfall, digital services, stamp duty, bank levy, estate, wealth)
+   * and tiered capital-gains revenue bases. Absent defaults off (env
+   * AHD_UNIVERSAL_TAXES_ENABLED remains a fallback when unset).
+   */
+  universalTaxesEnabled?: boolean;
+  universalTaxesEnabledBy?: string;
+  universalTaxesEnabledAt?: string;
+  /**
+   * Admin-controlled switch for US and Canada annual spending enforcement.
+   * Absent defaults to preview mode without cutting spending (env
+   * AHD_ENFORCE_ANNUAL_APPROPRIATIONS remains a fallback when unset).
+   */
+  annualAppropriationsEnforcementEnabled?: boolean;
+  annualAppropriationsEnforcementEnabledBy?: string;
+  annualAppropriationsEnforcementEnabledAt?: string;
+  /**
    * Per-country GDP-per-capita baseline for the era income band (metric era
    * catalog). Self-healed by computeNationalMetrics on the first flag-on turn
    * (back-solved from realized income vs the era income anchor — continuity:

@@ -1,4 +1,6 @@
 /** Funded law effects require current, post-enactment settlement evidence. */
+import { readMetricEffectMultiplier } from "@/lib/appropriations/rules/effectStrength";
+
 export interface MetricLawProgram {
   _id: string;
   country: string;
@@ -16,6 +18,7 @@ export interface MetricLawProgram {
 }
 
 export interface MetricLawSettlement {
+  metricEffectMultiplier?: number;
   implementationFactor: number;
   lastSettledTurn: number;
   validThroughTurn?: number;
@@ -84,6 +87,17 @@ export function deliveredLawFactor(
     : 0;
 }
 
+export function deliveredLawMetricStrength(
+  program: MetricLawProgram,
+  paid: MetricLawSettlement | undefined,
+  turn: number
+): number {
+  return readMetricEffectMultiplier(
+    deliveredLawFactor(program, paid, turn),
+    paid?.metricEffectMultiplier
+  );
+}
+
 /** Scope matching is shared by mechanism owners, never inferred from a region id alone. */
 export function metricLawApplies(
   program: Pick<MetricLawProgram, "country" | "scope" | "regionId">,
@@ -141,7 +155,7 @@ export function deliveredMetricEffects(
 ): Record<string, number> {
   const effects: Record<string, number> = {};
   for (const program of programs) {
-    const factor = deliveredLawFactor(program, settlements.get(program._id), turn);
+    const factor = deliveredLawMetricStrength(program, settlements.get(program._id), turn);
     if (factor === 0) continue;
     for (const effect of program.primaryMetricEffects) {
       if (/^\d{2}$/.test(effect.metricId) && Number.isFinite(effect.favorableNormalizedPoints)) {
@@ -193,7 +207,7 @@ export function netMetricLawPressureByFamily(
   for (const program of programs) {
     const factor = isUnbookedOpeningStatute(program, settlements)
       ? 1
-      : deliveredLawFactor(program, settlements.get(program._id), turn);
+      : deliveredLawMetricStrength(program, settlements.get(program._id), turn);
     if (factor === 0) continue;
     for (const effect of program.primaryMetricEffects)
       add(program.familyId, effect.metricId, effect.favorableNormalizedPoints * factor);

@@ -1,6 +1,6 @@
 /** @vitest-environment happy-dom */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { FeatureGatesPanel } from "./FeatureGatesPanel";
 
 afterEach(() => vi.restoreAllMocks());
@@ -60,5 +60,84 @@ describe("reset system controls", () => {
     const metrics = within(section).getByText("Metrics").closest("div.rounded-lg");
     expect(metrics).toBeTruthy();
     expect(metrics!.querySelector("button.bg-primary")?.textContent).toBe("v2");
+  });
+
+  it("exposes the Retail V2 toggle on the Admin dashboard and PATCHes /api/admin/config/market", async () => {
+    const state = {
+      booleans: {},
+      nppAutonomyLevel: "off",
+      nppForeignPolicyMode: "off",
+      nppForeignPolicyStage: "votes",
+      nppEntryViabilityMode: "off",
+      resetSystemVersions: {
+        metrics: "v1",
+        legislation: "v1",
+        cabinet: "v1",
+        demographics: "v1",
+      },
+      resetSystemSelections: {
+        metrics: "v1",
+        legislation: "v1",
+        cabinet: "v1",
+        demographics: "v1",
+      },
+      resetV2Ready: {
+        metrics: false,
+        legislation: false,
+        cabinet: false,
+        demographics: false,
+      },
+      resetV2Seeded: {
+        metrics: false,
+        legislation: false,
+        cabinet: false,
+        demographics: false,
+      },
+    };
+    const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+      if (url === "/api/admin/feature-gates") {
+        return Promise.resolve(
+          new Response(JSON.stringify(state), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          })
+        );
+      }
+      if (url === "/api/admin/config/market" && init?.method === "PATCH") {
+        return Promise.resolve(
+          new Response(JSON.stringify({ ok: true }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          })
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ retailV2Enabled: false }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      );
+    });
+    global.fetch = fetchMock as typeof fetch;
+
+    render(<FeatureGatesPanel />);
+    const heading = await screen.findByText("Retail V2");
+    const card = heading.closest("div.rounded-lg") as HTMLElement;
+    expect(card).toBeTruthy();
+    expect(within(card).getByText("Off")).toBeTruthy();
+
+    fireEvent.click(within(card).getByRole("button", { name: "Enable" }));
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/admin/config/market",
+        expect.objectContaining({
+          method: "PATCH",
+          body: JSON.stringify({ retailV2Enabled: true }),
+        })
+      )
+    );
+    expect(await within(card).findByText("On")).toBeTruthy();
+    expect(within(card).getByRole("button", { name: "Disable" })).toBeTruthy();
   });
 });

@@ -1,3 +1,5 @@
+import { SupplyDocketLink } from "@/components/budget/SupplyDocketLink";
+import { resolveAppropriationsStartTurn } from "@/lib/appropriations/runtimeFlag";
 import type { Metadata } from "next";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { COUNTRY_DISPLAY_LABELS } from "@/lib/constants/countryDisplayLabels";
@@ -5,6 +7,8 @@ import { getTreasuryIdentity } from "@/lib/constants/treasuryIdentity";
 import { publicPageMetadata } from "@/lib/siteMetadata";
 import { COUNTRY_LABELS } from "./BudgetLabels";
 import { NationalBudgetClient } from "./NationalBudgetClient";
+
+export const dynamic = "force-dynamic";
 
 interface PageProps {
   params: Promise<{ code: string }>;
@@ -33,12 +37,16 @@ export default async function NationalBudgetPage({ params }: PageProps) {
   const labelsKey = Object.hasOwn(COUNTRY_LABELS, countryId)
     ? (countryId as keyof typeof COUNTRY_LABELS)
     : "US";
+  const appropriationsEnabled = (await resolveAppropriationsStartTurn()) !== null;
   return (
-    <NationalBudgetClient
-      countryId={countryId}
-      labels={COUNTRY_LABELS[labelsKey]}
-      treasuryIdentity={getTreasuryIdentity(countryId)}
-      executiveLabel={COUNTRY_DISPLAY_LABELS[countryId].executiveLabel}
-    />
+    <>
+      <SupplyDocketLink countryId={countryId} enabled={appropriationsEnabled} />
+      <NationalBudgetClient
+        countryId={countryId}
+        labels={COUNTRY_LABELS[labelsKey]}
+        treasuryIdentity={getTreasuryIdentity(countryId)}
+        executiveLabel={COUNTRY_DISPLAY_LABELS[countryId].executiveLabel}
+      />
+    </>
   );
 }

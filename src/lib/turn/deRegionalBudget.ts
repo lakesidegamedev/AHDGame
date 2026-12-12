@@ -15,6 +15,9 @@
  */
 
 import type { Db } from "mongodb";
+import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import { fiscalSupply } from "@/lib/appropriations/rules/programFunding";
+import { regionalPolicyReceipts } from "@/lib/appropriations/rules/regionalPolicies";
 import type { AnyBulkWriteOperation } from "mongodb";
 import type { StatePolicy } from "@/lib/db/types/statePolicy";
 import type { LegislationType } from "@/lib/db/types/legislation";
@@ -398,17 +401,29 @@ export async function processLaenderRegionalBudgets(
 
     // Sum all enacted regional spending costs (no DE-specific tax exclusions yet)
     const spendingPolicies = regionPolicies;
-    let enactedBillCosts = 0;
-    for (const policy of spendingPolicies) {
-      const costPerCapita = getOptionCostPerCapita(policy, legTypeMap);
-      enactedBillCosts += costPerCapita * region.population;
-    }
+    const policyCosts = spendingPolicies.map((policy) => ({
+      policy,
+      cost: getOptionCostPerCapita(policy, legTypeMap) * region.population,
+    }));
+    let enactedBillCosts = policyCosts.reduce((sum, row) => sum + row.cost, 0);
     // DE regional budgets need the subsidy line in the same write path because
     // the generic subsidy phase cannot win a parallel write race against this one.
     const subsidyCosts = stateCostByStateId.get(region._id) ?? 0;
     enactedBillCosts += subsidyCosts;
 
-    const surplus = budgetResult.totalBudget - enactedBillCosts;
+    const delivery = regionalPolicyReceipts(
+      enactedBillCosts,
+      policyCosts,
+      legTypeMap,
+      turnNumber,
+      fiscalSupply(
+        countryId,
+        existingBudget?.legislativeSupply,
+        turnNumber,
+        appropriationsStartTurn()
+      )
+    );
+    const surplus = budgetResult.totalBudget - (delivery.fundedBillCosts ?? enactedBillCosts);
     const isOverBudget = surplus < 0;
     const previousTurnsOver = existingBudget?.turnsOverBudget ?? 0;
     const turnsOverBudget = isOverBudget ? previousTurnsOver + 1 : 0;
@@ -428,6 +443,7 @@ export async function processLaenderRegionalBudgets(
       tradeTaxRevenue: budgetResult.tradeTaxRevenue,
       totalBudget: budgetResult.totalBudget,
       enactedBillCosts,
+      ...delivery,
       subsidyCosts,
       surplus,
       isOverBudget,

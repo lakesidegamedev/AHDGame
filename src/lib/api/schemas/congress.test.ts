@@ -21,6 +21,73 @@ describe("proposeBillSchema — custom category", () => {
     expect(result.provisions).toEqual([]);
   });
 
+  it("accepts funding only as the sole plan on an appropriations bill", () => {
+    const filing = {
+      ...base,
+      category: "appropriations",
+      provisions: [],
+      supplyPlan: {
+        kind: "annual",
+        periodStart: 49,
+        lines: [{ programId: "health", percent: 125 }],
+      },
+    };
+    expect(proposeBillSchema.safeParse(filing).success).toBe(true);
+    expect(proposeBillSchema.safeParse({ ...filing, category: "custom" }).success).toBe(false);
+    expect(proposeBillSchema.safeParse({ ...filing, supplyPlan: undefined }).success).toBe(false);
+    expect(
+      proposeBillSchema.safeParse({
+        ...filing,
+        provisions: [{ legislationTypeId: "health", effectDirection: 1 }],
+      }).success
+    ).toBe(false);
+    expect(
+      proposeBillSchema.safeParse({
+        ...filing,
+        supplyPlan: {
+          ...filing.supplyPlan,
+          lines: [{ programId: "health", percent: 125, title: "Misleading label" }],
+        },
+      }).success
+    ).toBe(false);
+    expect(
+      proposeBillSchema.safeParse({
+        ...filing,
+        supplyPlan: {
+          kind: "omnibus",
+          durationYears: 4,
+          periodStart: 40,
+          escalation: { mode: "economic" },
+          lines: [{ programId: "health", percent: 150 }],
+        },
+      }).success
+    ).toBe(true);
+    expect(
+      proposeBillSchema.safeParse({
+        ...filing,
+        supplyPlan: {
+          kind: "omnibus",
+          durationYears: 4,
+          periodStart: 40,
+          escalation: { mode: "preset", annualPercent: 5 },
+          lines: [],
+        },
+      }).success
+    ).toBe(true);
+    expect(
+      proposeBillSchema.safeParse({
+        ...filing,
+        supplyPlan: {
+          kind: "omnibus",
+          durationYears: 4,
+          periodStart: 40,
+          escalation: { mode: "preset", annualPercent: 0 },
+          lines: [],
+        },
+      }).success
+    ).toBe(false);
+  });
+
   it("rejects a non-custom bill with no provisions", () => {
     const r = proposeBillSchema.safeParse({ ...base, category: "economy", provisions: [] });
     expect(r.success).toBe(false);

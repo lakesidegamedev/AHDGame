@@ -60,7 +60,7 @@ export async function processClimateFeedbackTurn(
     stateMetricsCollection<EmissionsRow>(db)
       .find({}, { projection: { _id: 1, "environment.carbonEmissions.value": 1 } })
       .toArray(),
-    spendingProvider(db),
+    spendingProvider(db, { turn }),
     loadActiveAgencyNudgesByCountry(db, turn),
     // Opted-in worlds: carbon pricing, coal phase-out and clean power laws cut
     // what each country's regions emit.

@@ -9,6 +9,8 @@ import centralBankEn from "../../messages/en/centralBank.json";
 import centralBankDe from "../../messages/de/centralBank.json";
 import navEn from "../../messages/en/nav.json";
 import navDe from "../../messages/de/nav.json";
+import appropriationsEn from "../../messages/en/appropriations.json";
+import appropriationsDe from "../../messages/de/appropriations.json";
 
 type Tree = { [key: string]: string | Tree };
 
@@ -25,6 +27,7 @@ const names = (s: string) => [...s.matchAll(/\{(\w+)/g)].map((m) => m[1]).sort()
 
 // Keys that must exist in German. Add new player-facing keys here as they land.
 const CORPORATIONS = [
+  "corporations.supplyAgreements.directDeskNote",
   "corporations.supplyAgreements.negotiation.moneyMarket",
   "corporations.supplyAgreements.negotiation.moneyRange",
   "corporations.supplyAgreements.negotiation.moneyBuyerSide",
@@ -86,6 +89,13 @@ const CORPORATIONS = [
     (k) => `corporations.quarterlyReports.${k}`
   ),
   ...Object.keys(corporationsEn.corporations.board).map((k) => `corporations.board.${k}`),
+  ...Object.keys(corporationsEn.corporations.retailSite).map((k) => `corporations.retailSite.${k}`),
+  ...Object.keys(corporationsEn.corporations.ceoSupplyContracts).map(
+    (k) => `corporations.ceoSupplyContracts.${k}`
+  ),
+  ...Object.keys(corporationsEn.corporations.storeShelfLedger).map(
+    (k) => `corporations.storeShelfLedger.${k}`
+  ),
 ];
 
 const ELECTIONS = [
@@ -150,12 +160,25 @@ const NAV = [
   "nav.desktop.descriptions.centralBankSeat",
 ];
 
+function collectLeafKeys(tree: Tree, prefix = ""): string[] {
+  const keys: string[] = [];
+  for (const [k, v] of Object.entries(tree)) {
+    const next = prefix ? `${prefix}.${k}` : k;
+    if (typeof v === "string") keys.push(next);
+    else if (v && typeof v === "object") keys.push(...collectLeafKeys(v, next));
+  }
+  return keys;
+}
+
+const APPROPRIATIONS = collectLeafKeys(appropriationsEn as unknown as Tree);
+
 describe.each([
   ["corporations", CORPORATIONS, corporationsEn, corporationsDe],
   ["elections", ELECTIONS, electionsEn, electionsDe],
   ["governmentConfidence", GOVERNMENT_CONFIDENCE, governmentConfidenceEn, governmentConfidenceDe],
   ["centralBank", CENTRAL_BANK, centralBankEn, centralBankDe],
   ["nav", NAV, navEn, navDe],
+  ["appropriations", APPROPRIATIONS, appropriationsEn, appropriationsDe],
 ] as Array<[string, string[], Tree, Tree]>)("German parity: %s", (_n, keys, en, de) => {
   it.each(keys)("%s is translated with the same placeholders", (key) => {
     const english = get(en, key);

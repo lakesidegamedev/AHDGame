@@ -131,6 +131,44 @@ describe("calculateFederalSpending", () => {
     });
   });
 
+  it("books a current reviewed program once, preserves a retained law, and omits its superseded source", async () => {
+    const db = createMockDb();
+    db.collection("enactedLaws").find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue(
+        ["old", "retained"].map((legislationTypeId) => ({
+          legislationTypeId,
+          countryId: "CN",
+          scope: "national",
+          budgetCategory: "health",
+          annualCostUsd: 200,
+        }))
+      ),
+    });
+    db.collection("states").find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([{ _id: "HB", countryId: "CN", population: 1000 }]),
+    });
+    const current = { programId: "L18", category: "healthcare", protected: false, annual: 720 };
+    const sources = {
+      types: new Map(),
+      owners: new Map(),
+      superseded: new Map([["CN", new Set(["old"])]]),
+      newPrograms: new Map([["CN", [current]]]),
+    };
+    const budget = await calculateFederalSpending(
+      db as unknown as Db,
+      mockBudget(),
+      0,
+      undefined,
+      {},
+      {},
+      sources
+    );
+    expect(budget.supplyPrograms?.map((row) => row.programId)).toEqual(["retained", "L18"]);
+    expect(budget.byCategory.healthcare).toBe(720);
+    expect(budget.byCategory.health).toBeCloseTo(200 * getGdpIndexedCostScale("CN", 1000));
+    expect(budget.total).toBeCloseTo(720 + budget.byCategory.health!);
+  });
+
   it("includes realized refugee services once in ordinary recurring spending", async () => {
     const db = createMockDb();
     const spending = await calculateFederalSpending(

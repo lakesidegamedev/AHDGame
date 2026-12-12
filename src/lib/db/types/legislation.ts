@@ -1,4 +1,10 @@
+import type { SupplyStatement } from "@/lib/appropriations/rules/statement";
+import type {
+  ChamberApprovedRevision,
+  OmnibusAmendmentRecord,
+} from "@/lib/appropriations/rules/amendments";
 import type { ObjectId } from "mongodb";
+import type { SupplyPlan, SupplyLine } from "@/lib/appropriations/rules";
 import type { MetricCategoryId } from "./stateMetrics";
 import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { WarGoal } from "@/lib/military/warGoals";
@@ -476,7 +482,24 @@ export interface BillLifecycleReceipt {
   transitionedTo: Record<string, number>;
 }
 
+export interface FiledSupplyPlan extends SupplyPlan {
+  lines: (SupplyLine & { title?: string })[];
+}
+
 export interface Bill {
+  supplyPlan?: FiledSupplyPlan;
+  supplyStatement?: SupplyStatement;
+  supplyOutcome?: "enacted" | "ineligible";
+  /** Monotonic revision of omnibus spending terms; incremented on each floor amendment. */
+  amendmentRevision?: number;
+  /** Most recent amendment revision passed by each chamber for bicameral reconciliation. */
+  chamberApprovedRevision?: ChamberApprovedRevision;
+  /** Number of bicameral bounce-backs triggered by chamber amendments. */
+  pingPongRound?: number;
+  /** Timestamp of the most recent bounce-back so whip windows reset on a fresh chamber vote. */
+  lastChamberBounceAt?: Date;
+  /** History of Majority Leader floor spending amendments applied to this omnibus bill. */
+  supplyAmendments?: OmnibusAmendmentRecord[];
   confidenceDesignation?: {
     pmCharacterId: ObjectId;
     formedAt: Date;

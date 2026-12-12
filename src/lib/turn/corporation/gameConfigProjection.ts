@@ -114,6 +114,8 @@ export const CORPORATION_TURN_GAME_CONFIG_PROJECTION = {
   householdSpendingPowerRampTurns: 1,
   householdSpendingPowerStartTurn: 1,
   storeMarkup: 1,
+  retailV2Enabled: 1,
+  conglomerateScopeStage: 1,
   producerTransitionPackageEnabled: 1,
   producerShortageBuildFactor: 1,
   producerWageShareStage: 1,
