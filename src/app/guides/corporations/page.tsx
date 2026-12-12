@@ -112,40 +112,38 @@ export default function CorporationGuidePage() {
             <p className="text-body text-muted leading-relaxed">
               Your corporation has a <strong className="text-foreground">primary type</strong>{" "}
               (required) and an optional <strong className="text-foreground">secondary type</strong>
-              , set from the CEO Office. This is the single most impactful structural decision you
-              make. A <Tag variant="negative">−15 pp</Tag> margin penalty on every off-type sector
-              will drain any corporation over time.
+              , set from the CEO Office. On worlds using the new focus rates, the revenue
+              adjustments below phase in over 48 turns. You can see the amount applied to paid sales
+              under Sector fit for your company in the site&apos;s Market &amp; money view.
             </p>
             <div className="overflow-x-auto rounded-xl border border-card-border">
               <table className="w-full text-body">
                 <thead>
                   <tr className="border-b border-card-border bg-card">
                     <th className="px-4 py-2.5 text-left font-semibold text-muted">Sector owned</th>
-                    <th className="px-4 py-2.5 text-left font-semibold text-muted">Modifier</th>
-                    <th className="px-4 py-2.5 text-left font-semibold text-muted">Why</th>
+                    <th className="px-4 py-2.5 text-left font-semibold text-muted">
+                      Revenue adjustment after 48 turns
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-card-border/60">
                   <tr>
                     <td className="px-4 py-2.5 text-foreground">Matches your primary type</td>
                     <td className="px-4 py-2.5">
-                      <Tag variant="positive">+5 pp</Tag>
+                      <Tag variant="positive">+15%</Tag>
                     </td>
-                    <td className="px-4 py-2.5 text-muted">Core competency bonus</td>
                   </tr>
                   <tr>
                     <td className="px-4 py-2.5 text-foreground">Matches your secondary type</td>
                     <td className="px-4 py-2.5">
-                      <Tag variant="positive">+2.5 pp</Tag>
+                      <Tag variant="positive">+5%</Tag>
                     </td>
-                    <td className="px-4 py-2.5 text-muted">Half-strength diversification bonus</td>
                   </tr>
                   <tr>
                     <td className="px-4 py-2.5 text-foreground">Everything else</td>
                     <td className="px-4 py-2.5">
-                      <Tag variant="negative">−15 pp</Tag>
+                      <Tag variant="negative">−25%</Tag>
                     </td>
-                    <td className="px-4 py-2.5 text-muted">Off-focus penalty</td>
                   </tr>
                 </tbody>
               </table>
@@ -158,10 +156,10 @@ export default function CorporationGuidePage() {
             </p>
             <SubHeader>Secondary type trade-off</SubHeader>
             <p className="text-body text-muted leading-relaxed">
-              A secondary type gives matching sectors a margin bonus of 2.5 percentage points.
-              Choosing one <strong className="text-foreground">doubles the sprawl penalty</strong>{" "}
-              once you exceed the 15-sector threshold (see Sprawl section). Worth it if you
-              genuinely want two sector classes and invest in Logistics & Operations Strength.
+              Choosing a secondary type{" "}
+              <strong className="text-foreground">doubles the sprawl penalty</strong> once you
+              exceed the 15-sector threshold (see Sprawl section). Worth it if you genuinely want
+              two sector classes and invest in Logistics & Operations Strength.
             </p>
             <Callout kind="warning" label="Type switching costs you:">
               Changing your primary or secondary type triggers a{" "}
@@ -242,14 +240,18 @@ export default function CorporationGuidePage() {
                 <tbody className="divide-y divide-card-border/60 text-muted">
                   <tr>
                     <td className="px-4 py-2.5 text-foreground font-medium">
-                      Corporate type match
+                      Corporate type match (legacy margin)
                     </td>
                     <td className="px-4 py-2.5">
                       <Tag variant="positive">+5 pp</Tag> / <Tag variant="negative">−15 pp</Tag>
                     </td>
                     <td className="px-4 py-2.5">All</td>
                     <td className="px-4 py-2.5">
-                      Your primary type +5 pp, your secondary type +2.5 pp, other types −15 pp
+                      Primary +5 pp, secondary +2.5 pp, outside focus −15 pp. See{" "}
+                      <Link href="#focus" className="text-primary hover:underline">
+                        sector focus
+                      </Link>{" "}
+                      for the paid sales adjustments.
                     </td>
                   </tr>
                   <tr>
@@ -940,7 +942,7 @@ sectorNPV = (yearly sector profit) ÷ 0.25         ← 25% discount rate`}</Form
                 {[
                   [
                     "Stay focused.",
-                    "The −15% off-type penalty will drain a diversified corp. Pick a primary type and stick to it.",
+                    "Check the sector fit line in Market & money before expanding outside your primary and secondary types.",
                   ],
                   [
                     "Scout states before expanding.",

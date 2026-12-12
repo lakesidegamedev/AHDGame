@@ -574,7 +574,11 @@ export default function MarginsPanel({
                     modifier={margins.sectorTypeMatchModifier}
                     rawValue={null}
                     rawUnit=""
-                    tooltip="Sectors matching your primary type get +5%. Secondary type match: +2.5%. Mismatched: -15% penalty. The CEO can change the primary and secondary type in Settings at the top of the corporation page."
+                    tooltip={
+                      pnl?.revenueEffects
+                        ? "Sector focus affects output. See the sector fit line in Market & money for the paid sales adjustment."
+                        : "Primary focus adds 5 margin points, secondary focus adds 2.5, and sectors outside focus lose 15. The CEO can change both types in company settings."
+                    }
                     icon={Layers}
                   />
                 )}

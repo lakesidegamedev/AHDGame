@@ -67,6 +67,7 @@ export const marketSettingsSchema = z.object({
   extractionOutputScaleEnabled: z.boolean().optional(),
   // Opt-in 24-turn extraction intensity rebalance, headroom uplift, and geology-scaled prospecting.
   extractionRebalanceEnabled: z.boolean().optional(),
+  corporateFocusRevenueEnabled: z.boolean().optional(),
   // Command-economy regime (P0 / command-lite). Default off; stamps audit
   // fields when toggled. Tolerance lever is 0 (full repression) → 1 (tolerated).
   commandEconomyEnabled: z.boolean().optional(),
@@ -105,6 +106,7 @@ export async function readMarketSettings() {
         extractionOutputScaleEnabled: 1,
         producerExtractionRebalanceStage: 1,
         producerExtractionRebalanceStartTurn: 1,
+        corporateFocusRevenueStartTurn: 1,
         commandEconomyEnabled: 1,
         mediaRegulationEnabled: 1,
         commandEconomySecondEconomyTolerance: 1,
@@ -137,6 +139,8 @@ export async function readMarketSettings() {
       typeof config?.producerExtractionRebalanceStartTurn === "number"
         ? config.producerExtractionRebalanceStartTurn
         : null,
+    corporateFocusRevenueEnabled: config?.corporateFocusRevenueStartTurn != null,
+    corporateFocusRevenueStartTurn: config?.corporateFocusRevenueStartTurn ?? null,
     commandEconomyEnabled: config?.commandEconomyEnabled === true,
     mediaRegulationEnabled: config?.mediaRegulationEnabled === true,
     commandEconomySecondEconomyTolerance:
@@ -199,6 +203,7 @@ export async function changeMarketSettings(request: Request, operator: string) {
       nppCorpsAttackable,
       extractionOutputScaleEnabled,
       extractionRebalanceEnabled,
+      corporateFocusRevenueEnabled,
       commandEconomyEnabled,
       commandEconomySecondEconomyTolerance,
       mediaRegulationEnabled,
@@ -445,6 +450,7 @@ export async function changeMarketSettings(request: Request, operator: string) {
         governorUnset.producerExtractionRebalanceStartTurn = "";
       }
     }
+    if (corporateFocusRevenueEnabled === false) governorUnset.corporateFocusRevenueStartTurn = "";
     if (typeof commandEconomyEnabled === "boolean") {
       governorSet.commandEconomyEnabled = commandEconomyEnabled;
       governorSet.commandEconomyEnabledBy = operator;
@@ -477,6 +483,9 @@ export async function changeMarketSettings(request: Request, operator: string) {
       };
       if (Object.keys(governorUnset).length > 0) {
         updateDoc.$unset = governorUnset;
+      }
+      if (corporateFocusRevenueEnabled === true) {
+        updateDoc.$min = { corporateFocusRevenueStartTurn: currentTurn + 1 };
       }
       return gameConfig.updateOne(guard, updateDoc, {
         upsert: !effectiveMediaProductSlatesEnabled,

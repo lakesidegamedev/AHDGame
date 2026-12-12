@@ -94,7 +94,7 @@ export function ChangeFocusModal({
       <div className="space-y-3 text-body-sm">
         <label className="block space-y-1">
           <span className="font-semibold uppercase tracking-[0.08em] text-muted">
-            Primary focus (+5 pts margin)
+            Primary focus
           </span>
           <select
             className={INPUT}
@@ -110,7 +110,7 @@ export function ChangeFocusModal({
         </label>
         <label className="block space-y-1">
           <span className="font-semibold uppercase tracking-[0.08em] text-muted">
-            Secondary focus (+2.5 pts · optional)
+            Secondary focus (optional)
           </span>
           <select
             className={INPUT}

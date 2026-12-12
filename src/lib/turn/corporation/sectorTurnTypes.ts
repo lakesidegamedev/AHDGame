@@ -74,6 +74,7 @@ export interface SectorTurnResult {
   fundedDominanceCostPct?: number;
   /** Fit, policy, event and monopoly legs a funded turn applies as revenue effects (points of sold revenue). */
   fundedRevenueLegs?: import("@/lib/corporations/rules/revenueEffects").RevenueEffectLegs;
+  fundedFocusRevenueRollout?: import("@/lib/corporations/specialization/rules").CorporateFocusRevenueRollout;
   /** Subsidy points a funded turn pays as its own government credit. */
   fundedSubsidyPp?: number;
   /** Revenue the funded plant sold before effects, anchor per turn. */

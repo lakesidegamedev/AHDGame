@@ -156,6 +156,45 @@ function run(mode: "capital" | "plants", sector: CorporateSector, currentTurn = 
 }
 
 describe("funded receipt sector accounting", () => {
+  it.each([
+    { focus: "primary", primary: "manufacturing", secondary: "energy", oldPp: 5, targetPp: 15 },
+    { focus: "secondary", primary: "energy", secondary: "manufacturing", oldPp: 2.5, targetPp: 5 },
+    { focus: "outside", primary: "energy", secondary: null, oldPp: -15, targetPp: -25 },
+  ] as const)("phases in $focus focus revenue and reconciles the site accounts", (scenario) => {
+    const corp = { ...makeCorp(), type: scenario.primary, secondaryType: scenario.secondary };
+    const sector = makeSector({ plantsStartTurn: 900, capitalStock: 1000 });
+    const startTurn = 1000;
+    for (const [elapsed, progress] of [
+      [-1, 0],
+      [0, 1 / 48],
+      [23, 0.5],
+      [47, 1],
+      [48, 1],
+    ]) {
+      const turn = startTurn + elapsed;
+      const receipt = { turn, revenue: 1000, profit: 250, producedUnits: 10, soldUnits: 10 };
+      const env = makeEnv("plants", turn);
+      env.isFunded = true;
+      env.lookups.fundedValuationStage = 1;
+      env.lookups.revenueEffects = {
+        enabled: true,
+        monopolyCharge: false,
+        dominanceCost: false,
+        corporateFocusStartTurn: startTurn,
+      };
+      const result = processFundedSector(env, corp, sector, 1, "USD", 1, receipt);
+      const focus = result.fundedRevenueEffects?.find((line) => line.key === "sectorTypeMatch");
+      const expectedPp = scenario.oldPp + (scenario.targetPp - scenario.oldPp) * progress;
+      expect(focus?.amount).toBeCloseTo(expectedPp * 10);
+      expect(result.fundedSalesRevenue).toBe(1000);
+      const pnl = sectorUpdateOf(env).plantsPnl as NonNullable<CorporateSector["plantsPnl"]>;
+      const adjustments = pnl.revenueEffects?.reduce((total, effect) => total + effect.amount, 0);
+      expect(pnl.salesRevenue).toBe(1000 * TURNS_PER_DAY);
+      expect(pnl.revenue).toBeCloseTo(pnl.salesRevenue! + adjustments!, 0);
+      expect(pnl.revenue).toBeCloseTo(result.hourlyRevenue * TURNS_PER_DAY, 0);
+    }
+  });
+
   it.each([false, true])(
     "books the sovereign default loss with explicit plant costs %s",
     (explicitPlantCosts) => {
@@ -228,7 +267,12 @@ describe("funded receipt sector accounting", () => {
         env.lookups.fundedTariffs = fundedTariffs;
         env.lookups.wholePlantsOn = capacity === "whole plants";
         env.market.throughputEnabled = false;
-        env.lookups.revenueEffects = { enabled: true, monopolyCharge: true, dominanceCost: true };
+        env.lookups.revenueEffects = {
+          enabled: true,
+          monopolyCharge: true,
+          dominanceCost: true,
+          corporateFocusStartTurn: 980,
+        };
         env.lookups.marketShareBySectorId.set(sector._id.toHexString(), 90);
         env.lookups.regionalConditionMarginByState!.set(STATE_ID, -3);
         env.lookups.macroInflationByCountry.set(COUNTRY_ID, -1.5);

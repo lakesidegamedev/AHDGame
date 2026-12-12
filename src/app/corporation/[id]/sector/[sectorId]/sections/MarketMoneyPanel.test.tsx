@@ -55,6 +55,35 @@ const plants = {
 } as unknown as PlantsData;
 
 describe("MarketMoneyPanel period switcher, profit bridge, and reconciliation", () => {
+  it("includes the focus adjustment in the displayed sales total", () => {
+    render(
+      <MarketMoneyPanel
+        plants={{
+          ...plants,
+          pnl: {
+            ...plants.pnl,
+            salesRevenueAnchor: 24_000,
+            revenueAnchor: 18_000,
+            revenueEffects: [
+              { key: "sectorTypeMatch", label: "Sector fit for your company", anchor: -6_000 },
+            ],
+          },
+        }}
+        sectorType="manufacturing"
+        financials={null}
+        corporation={{ _id: "corp-1", name: "Example Company" }}
+      />
+    );
+
+    expect(screen.getByText("Sales to buyers").closest("div")?.textContent).toContain("M1000");
+    expect(screen.getByText("Sector fit for your company").closest("div")?.textContent).toContain(
+      "− M250"
+    );
+    expect(screen.getByText("Total revenue (per turn)").closest("div")?.textContent).toContain(
+      "M750"
+    );
+  });
+
   it("defaults to Per turn, switches cleanly to Daily and Annual, and keeps SOE remittance", () => {
     render(
       <MarketMoneyPanel

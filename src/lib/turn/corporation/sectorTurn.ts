@@ -1197,6 +1197,9 @@ function prepareProcessSector(
         fundedDominancePenaltyPp:
           dominanceCostPct > 0 ? -dominanceCostPct : fundedSizeLegs.dominance,
         ...fundedRevenueAdjustments({
+          corp,
+          sector,
+          currentTurn,
           embargoLegacyMothball,
           lookups,
           revenueEffectLegs,

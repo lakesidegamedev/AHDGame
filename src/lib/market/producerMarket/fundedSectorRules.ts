@@ -24,6 +24,7 @@ import { restartProductionFactor } from "@/lib/turn/corporation/rules/restartRun
 import { computeSectorOutputUnits } from "@/lib/turn/corporation/sectorOutputUnits";
 
 import type { SiteCostParts } from "@/lib/corporations/rules/costBreakdown";
+import type { CorporateFocusRevenueRollout } from "@/lib/corporations/specialization/rules";
 import {
   computeRevenueEffects,
   subsidyReceived,
@@ -113,6 +114,7 @@ export interface LegacySectorResultLike {
    * funded turn turns into revenue effects. Absent = revenue effects off.
    */
   fundedRevenueLegs?: RevenueEffectLegs;
+  fundedFocusRevenueRollout?: CorporateFocusRevenueRollout;
   /** Subsidy legs in points of sold revenue, paid by the government on its own line. */
   fundedSubsidyPp?: number;
   /** Revenue the plant sold, before effects (set by `fundedSectorResult`). */
@@ -152,7 +154,11 @@ export function fundedSectorResult<T extends LegacySectorResultLike>(
   const managementOverhead = (revenue * Math.max(0, finite(legacy.fundedSizeCostPp ?? 0))) / 100;
   const costs = producerCosts + dominanceCost + growthCost + compliance + managementOverhead;
   const effects = legacy.fundedRevenueLegs
-    ? computeRevenueEffects({ soldRevenue: revenue, legs: legacy.fundedRevenueLegs })
+    ? computeRevenueEffects({
+        soldRevenue: revenue,
+        legs: legacy.fundedRevenueLegs,
+        focusRollout: legacy.fundedFocusRevenueRollout,
+      })
     : null;
   const effectsTotal = effects?.totalAmount ?? 0;
   const totalRevenue = revenue + effectsTotal;

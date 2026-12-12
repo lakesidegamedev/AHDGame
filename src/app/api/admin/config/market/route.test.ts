@@ -798,4 +798,36 @@ describe("GET/PATCH /api/admin/config/market — extractionRebalanceEnabled", ()
       { upsert: true }
     );
   });
+
+  it("schedules corporate focus revenue for the next turn and can clear the schedule", async () => {
+    const config = db.collectionMocks.gameConfig!;
+    config.findOne.mockResolvedValue({ _id: "default" });
+    db.collectionMocks.gameState!.findOne.mockResolvedValue({ _id: "current", currentTurn: 417 });
+    const { GET, PATCH } = await import("./route");
+
+    expect(await (await GET()).json()).toMatchObject({
+      corporateFocusRevenueEnabled: false,
+      corporateFocusRevenueStartTurn: null,
+    });
+    const enable = await PATCH(makePatchRequest({ corporateFocusRevenueEnabled: true }));
+    expect(enable.status).toBe(200);
+    expect(config.updateOne).toHaveBeenLastCalledWith(
+      { _id: "default" },
+      { $set: {}, $min: { corporateFocusRevenueStartTurn: 418 } },
+      { upsert: true }
+    );
+
+    config.findOne.mockResolvedValue({ _id: "default", corporateFocusRevenueStartTurn: 418 });
+    expect(await (await GET()).json()).toMatchObject({
+      corporateFocusRevenueEnabled: true,
+      corporateFocusRevenueStartTurn: 418,
+    });
+    const disable = await PATCH(makePatchRequest({ corporateFocusRevenueEnabled: false }));
+    expect(disable.status).toBe(200);
+    expect(config.updateOne).toHaveBeenLastCalledWith(
+      { _id: "default" },
+      { $set: {}, $unset: { corporateFocusRevenueStartTurn: "" } },
+      { upsert: true }
+    );
+  });
 });

@@ -1,10 +1,39 @@
 /**
  * Corporate specialization rewards sectors in the company's chosen industries.
- * The operating bonus reduces costs without lowering the payroll cost basis.
+ * corporateFocusRevenueRollout phases in a new share of paid sales over 48 turns.
  */
 export const SECTOR_TYPE_MATCH_BONUS = 5;
 export const SECTOR_TYPE_SECONDARY_MATCH_BONUS = 2.5;
 export const SECTOR_TYPE_MISMATCH_PENALTY = -15;
+
+export const CORPORATE_FOCUS_REVENUE_TURNS = 48;
+
+export interface CorporateFocusRevenueRollout {
+  targetPp: number;
+  progress: number;
+}
+
+export function corporateFocusRevenueRollout(input: {
+  sectorType: string;
+  primaryType: string;
+  secondaryType?: string | null;
+  startTurn?: number;
+  turn: number;
+}): CorporateFocusRevenueRollout | undefined {
+  const { startTurn, turn, sectorType, primaryType, secondaryType } = input;
+  if (
+    startTurn === undefined ||
+    !Number.isSafeInteger(startTurn) ||
+    startTurn < 0 ||
+    turn < startTurn
+  )
+    return undefined;
+  const targetPp = sectorType === primaryType ? 15 : sectorType === secondaryType ? 5 : -25;
+  return {
+    targetPp,
+    progress: Math.min(1, (turn - startTurn + 1) / CORPORATE_FOCUS_REVENUE_TURNS),
+  };
+}
 
 export function getSectorTypeMatchModifier(
   sectorType: string,

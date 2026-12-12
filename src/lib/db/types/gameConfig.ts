@@ -361,6 +361,8 @@ export interface GameConfig extends ProducerGameConfig {
    * Absent = on; false turns them off.
    */
   fundedRevenueEffects?: boolean;
+  /** First of 48 turns changing sector fit on paid sales. Absent keeps the existing rates. */
+  corporateFocusRevenueStartTurn?: number;
   /**
    * Monopoly charge on funded turns: a revenue cut from the state share over
    * 50% plus the country share over 30%. Absent = on; false = off.

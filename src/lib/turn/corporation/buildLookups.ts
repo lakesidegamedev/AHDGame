@@ -203,6 +203,7 @@ export async function buildCorporationLookups(
           soeSizeCostScale?: number;
           dominanceRunningCostScale?: number;
           fundedRevenueEffects?: boolean;
+          corporateFocusRevenueStartTurn?: number;
           fundedMonopolyCharge?: boolean;
           fundedDominanceCost?: boolean;
           honestBalanceSheetsStage?: number;
@@ -232,6 +233,7 @@ export async function buildCorporationLookups(
               soeSizeCostScale: 1,
               dominanceRunningCostScale: 1,
               fundedRevenueEffects: 1,
+              corporateFocusRevenueStartTurn: 1,
               fundedMonopolyCharge: 1,
               fundedDominanceCost: 1,
               honestBalanceSheetsStage: 1,
@@ -855,6 +857,7 @@ export async function buildCorporationLookups(
   // Revenue effects ship on: only an explicit false turns them off.
   const revenueEffects = {
     enabled: overheadCfg?.fundedRevenueEffects !== false,
+    corporateFocusStartTurn: overheadCfg?.corporateFocusRevenueStartTurn,
     monopolyCharge: overheadCfg?.fundedMonopolyCharge !== false,
     dominanceCost: overheadCfg?.fundedDominanceCost !== false,
   };

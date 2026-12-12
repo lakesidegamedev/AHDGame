@@ -989,10 +989,10 @@ function MoveSectorsModal({
               const checked = validPicked.includes(s.id);
               const match =
                 s.sectorType === toCorp.primaryType
-                  ? { label: "Primary (+5 pts)", cls: "text-success" }
+                  ? { label: "Primary focus", cls: "text-success" }
                   : toCorp.secondaryType && s.sectorType === toCorp.secondaryType
-                    ? { label: "Secondary (+2.5 pts)", cls: "text-info" }
-                    : { label: "Off-focus (-15 pts)", cls: "text-warning" };
+                    ? { label: "Secondary focus", cls: "text-info" }
+                    : { label: "Outside focus", cls: "text-warning" };
               return (
                 <label
                   key={s.id}

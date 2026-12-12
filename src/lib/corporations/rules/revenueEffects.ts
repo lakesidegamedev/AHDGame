@@ -6,6 +6,7 @@
  * Subsidies are sized here but credited on their own line, since the
  * government pays them. Pure: plain data in, plain data out.
  */
+import type { CorporateFocusRevenueRollout } from "@/lib/corporations/specialization/rules";
 
 /** Cap on the net of all revenue effects, as a percentage of sold revenue. */
 export const REVENUE_EFFECT_CAP_PCT = 30;
@@ -66,7 +67,7 @@ export interface RevenueEffectsResult {
   totalAmount: number;
   /** True when the cap shrank the legs. */
   capped: boolean;
-  /** Factor applied to every leg, 1 when uncapped. */
+  /** Scale for the pre-rollout stack. */
   scale: number;
 }
 
@@ -77,6 +78,7 @@ export function computeRevenueEffects(input: {
   soldRevenue: number;
   legs: RevenueEffectLegs;
   capPct?: number;
+  focusRollout?: CorporateFocusRevenueRollout;
 }): RevenueEffectsResult {
   const sold = Math.max(0, finite(input.soldRevenue));
   const cap = Math.max(0, finite(input.capPct ?? REVENUE_EFFECT_CAP_PCT));
@@ -87,17 +89,29 @@ export function computeRevenueEffects(input: {
   const rawTotal = raw.reduce((sum, leg) => sum + leg.pp, 0);
   const capped = Math.abs(rawTotal) > cap;
   const scale = capped ? cap / Math.abs(rawTotal) : 1;
-  const lines = raw.map(({ key, pp }) => ({
-    key,
-    label: REVENUE_EFFECT_LABELS[key],
-    pp: pp * scale,
-    amount: (sold * pp * scale) / 100,
-  }));
+  const rollout = input.focusRollout;
+  const focusPp = rollout ? finite(input.legs.sectorTypeMatch) : 0;
+  const targetFocus = rollout ? Math.max(-cap, Math.min(cap, rollout.targetPp)) : 0;
+  const otherPp = rawTotal - focusPp;
+  // Give sector fit its full rate at rollout end and fit the other effects into the net cap.
+  const boundedOtherPp = Math.max(-cap - targetFocus, Math.min(cap - targetFocus, otherPp));
+  const otherScale = rollout && otherPp !== 0 ? boundedOtherPp / otherPp : 1;
+  if (rollout && focusPp === 0) raw.push({ key: "sectorTypeMatch", pp: 0 });
+  const lines = raw.map(({ key, pp }) => {
+    let effectivePp = pp * scale;
+    let amount = (sold * pp * scale) / 100;
+    if (rollout) {
+      const targetPp = key === "sectorTypeMatch" ? targetFocus : pp * otherScale;
+      effectivePp = effectivePp * (1 - rollout.progress) + targetPp * rollout.progress;
+      amount = (sold * effectivePp) / 100;
+    }
+    return { key, label: REVENUE_EFFECT_LABELS[key], pp: effectivePp, amount };
+  });
   return {
     lines,
-    totalPp: rawTotal * scale,
+    totalPp: rollout ? lines.reduce((sum, line) => sum + line.pp, 0) : rawTotal * scale,
     totalAmount: lines.reduce((sum, line) => sum + line.amount, 0),
-    capped,
+    capped: rollout && rollout.progress === 1 ? otherScale !== 1 : capped || otherScale !== 1,
     scale,
   };
 }

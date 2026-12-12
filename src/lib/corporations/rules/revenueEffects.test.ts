@@ -44,8 +44,25 @@ describe("computeRevenueEffects", () => {
   });
 
   it("pays nothing on zero sold revenue", () => {
-    const r = computeRevenueEffects({ soldRevenue: 0, legs: { homeLocation: 5 } });
+    const r = computeRevenueEffects({
+      soldRevenue: 0,
+      legs: { homeLocation: 5 },
+      focusRollout: { targetPp: 15, progress: 1 },
+    });
     expect(r.totalAmount).toBe(0);
+  });
+
+  it("preserves the full focus rate inside the cap on a mixed stack", () => {
+    const r = computeRevenueEffects({
+      soldRevenue: 1000,
+      legs: { sectorTypeMatch: -15, regulatoryBurden: -25, homeLocation: 5 },
+      focusRollout: { targetPp: -25, progress: 1 },
+    });
+    expect(r.lines).toContainEqual(
+      expect.objectContaining({ key: "sectorTypeMatch", pp: -25, amount: -250 })
+    );
+    expect(r.capped).toBe(true);
+    expect(r.totalAmount).toBe(-300);
   });
 });
 

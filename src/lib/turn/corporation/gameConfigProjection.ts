@@ -11,6 +11,7 @@ export const CORPORATION_TURN_GAME_CONFIG_PROJECTION = {
   soeSizeCostScale: 1,
   dominanceRunningCostScale: 1,
   fundedRevenueEffects: 1,
+  corporateFocusRevenueStartTurn: 1,
   fundedMonopolyCharge: 1,
   fundedDominanceCost: 1,
   honestBalanceSheetsStage: 1,

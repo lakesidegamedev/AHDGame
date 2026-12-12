@@ -282,7 +282,12 @@ export interface CorporationLookups {
    */
   /** The funded market charges import tariffs itself (producerTariffStage >= 1). */
   fundedTariffs?: boolean;
-  revenueEffects?: { enabled: boolean; monopolyCharge: boolean; dominanceCost: boolean };
+  revenueEffects?: {
+    enabled: boolean;
+    monopolyCharge: boolean;
+    dominanceCost: boolean;
+    corporateFocusStartTurn?: number;
+  };
   dominanceRunningCost?: {
     scale: number;
     localShareBySectorId: Map<string, number>;

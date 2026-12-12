@@ -12,6 +12,7 @@ import { writeCorpEconomicLocal } from "@/lib/currency/corpEconomyFields";
 
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 import { fundedSizeCostPp } from "@/lib/corporations/rules/fundedSizeCost";
+import { corporateFocusRevenueRollout } from "@/lib/corporations/specialization/rules";
 
 import { sectorVintageYear } from "@/lib/energyTransition/policies";
 
@@ -962,10 +963,36 @@ export function settleSectorAccounts(
 export function fundedRevenueAdjustments(
   context: Pick<
     ProcessSectorStageContext,
-    "embargoLegacyMothball" | "lookups" | "revenueEffectLegs" | "subsidyMod" | "dominanceCostPct"
+    | "embargoLegacyMothball"
+    | "lookups"
+    | "revenueEffectLegs"
+    | "subsidyMod"
+    | "dominanceCostPct"
+    | "corp"
+    | "sector"
+    | "currentTurn"
   >
-): Pick<SectorTurnResult, "fundedRevenueLegs" | "fundedSubsidyPp" | "fundedDominanceCostPct"> {
+): Pick<
+  SectorTurnResult,
+  "fundedRevenueLegs" | "fundedFocusRevenueRollout" | "fundedSubsidyPp" | "fundedDominanceCostPct"
+> {
+  const { corp, sector, currentTurn, lookups, embargoLegacyMothball } = context;
+  const startTurn = lookups.revenueEffects?.corporateFocusStartTurn;
+  const focusRollout =
+    startTurn != null &&
+    lookups.revenueEffects?.enabled === true &&
+    !embargoLegacyMothball &&
+    !isStateOwned(corp)
+      ? corporateFocusRevenueRollout({
+          sectorType: sector.sectorType,
+          primaryType: corp.type,
+          secondaryType: corp.secondaryType,
+          startTurn,
+          turn: currentTurn,
+        })
+      : undefined;
   return {
+    ...(focusRollout ? { fundedFocusRevenueRollout: focusRollout } : {}),
     // Revenue effects and the dominance cost: absent when off.
     ...(!context.embargoLegacyMothball &&
     (context.lookups.revenueEffects?.enabled === true ||
