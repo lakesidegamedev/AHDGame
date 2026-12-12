@@ -957,7 +957,7 @@ export const IPO_MIN_FLOAT_PCT = 1;
 /** Maximum % of total shares the founder may float to the public at IPO (keeps founder above 50% control) */
 export const IPO_MAX_FLOAT_PCT = 49;
 
-/** Turns that must elapse between founding/last-privatization and a private→public IPO */
+/** Turns a corporation must wait after privatization before it can go public again. */
 export const IPO_COOLDOWN_TURNS = 96;
 
 /** Duration in turns of an open privatization buyout vote */
