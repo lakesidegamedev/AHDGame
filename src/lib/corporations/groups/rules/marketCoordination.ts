@@ -89,7 +89,10 @@ export function groupSupplyLaneQuote(
   const perUnitPerHopAnchor = finitePositive(freight.perUnitPerHopAnchor);
   if (!(perUnitPerHopAnchor > 0)) return null;
   const foreign = seller.countryId !== buyer.countryId;
-  if (foreign && freight.tradeOpen?.(seller as CoordinationSeller, buyer as CoordinationBuyer) !== true)
+  if (
+    foreign &&
+    freight.tradeOpen?.(seller as CoordinationSeller, buyer as CoordinationBuyer) !== true
+  )
     return null;
   const hops = freight.laneHops(seller as CoordinationSeller, buyer as CoordinationBuyer);
   if (hops == null || !Number.isFinite(hops) || hops <= 0) return null;

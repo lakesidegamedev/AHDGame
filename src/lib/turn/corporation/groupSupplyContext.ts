@@ -135,7 +135,8 @@ export function buildGroupSupplyContext(
   }
   const tradeOpen = lookups.tradeRoutes
     ? (commodity: CommodityType, fromCountryId: string, toCountryId: string) =>
-        lookups.tradeRoutes!.affinityFor(commodity, fromCountryId as never, toCountryId as never) > 0
+        lookups.tradeRoutes!.affinityFor(commodity, fromCountryId as never, toCountryId as never) >
+        0
     : undefined;
   for (const [corpId, sectors] of lookups.sectorsByCorp) {
     const corp = lookups.corpById.get(corpId);

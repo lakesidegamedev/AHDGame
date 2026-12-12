@@ -3,11 +3,7 @@ import { coordinateGroupBook, groupSupplyLaneQuote } from "./marketCoordination"
 import { groupInputCost } from "./inputPricing";
 import { coordinationFixture } from "./testFixtures";
 
-const freight = (
-  hops: number | null,
-  perUnitPerHopAnchor: number,
-  tradeOpen?: boolean
-) => ({
+const freight = (hops: number | null, perUnitPerHopAnchor: number, tradeOpen?: boolean) => ({
   perUnitPerHopAnchor,
   laneHops: () => hops,
   ...(tradeOpen === undefined ? {} : { tradeOpen: () => tradeOpen }),
@@ -56,7 +52,12 @@ describe("cross-region group supply lanes", () => {
   it("needs a route and a positive rate before it hauls anything", () => {
     const f = coordinationFixture();
     f.buyers[0].stateId = "NY";
-    for (const priced of [freight(null, 0.25), freight(3, 0), freight(3, Number.NaN), freight(0, 0.25)]) {
+    for (const priced of [
+      freight(null, 0.25),
+      freight(3, 0),
+      freight(3, Number.NaN),
+      freight(0, 0.25),
+    ]) {
       f.freight = priced;
       expect(coordinateGroupBook(f).receipts).toEqual([]);
     }
@@ -95,6 +96,8 @@ describe("freight on the sector input-cost rail", () => {
 
   it("leaves the public-price path untouched without freight", () => {
     expect(groupInputCost(10, 10, 12, undefined).cost).toBeCloseTo(120);
-    expect(groupInputCost(10, 10, 12, { units: 4, marketFactor: 1 }).cost).toBeCloseTo(6 * 12 + 4 * 10);
+    expect(groupInputCost(10, 10, 12, { units: 4, marketFactor: 1 }).cost).toBeCloseTo(
+      6 * 12 + 4 * 10
+    );
   });
 });

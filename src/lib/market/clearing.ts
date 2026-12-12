@@ -120,9 +120,7 @@ function sellerContractFillBasis(s: ClearingSeller): number {
  * Run the clearing pass across every selling sector for every commodity.
  * Pure: consumes lagged balances/prices, returns per-sector factors.
  */
-type GroupSupplyContext = NonNullable<
-  Parameters<typeof computeClearingFactors>[0]["groupSupply"]
->;
+type GroupSupplyContext = NonNullable<Parameters<typeof computeClearingFactors>[0]["groupSupply"]>;
 /**
  * Price the commodity's group lanes at the public freight rate. A domestic lane
  * pays the state-line crossings between the two states; a foreign one pays the
@@ -143,8 +141,7 @@ function groupFreightFor(
         : SEA_FREIGHT_HOP_EQUIV,
     ...(tradeOpen
       ? {
-          tradeOpen: (seller, buyer) =>
-            tradeOpen(commodity, seller.countryId, buyer.countryId),
+          tradeOpen: (seller, buyer) => tradeOpen(commodity, seller.countryId, buyer.countryId),
         }
       : {}),
   };
@@ -855,7 +852,8 @@ export function computeClearingFactors(args: {
             // as the goods value it rides; co-located deliveries stay at zero.
             freightAnchor:
               (prev?.freightAnchor ?? 0) +
-              ((receipt.freightAnchor ?? 0) * basePrices[commodity]) / COMMODITY_BASE_PRICES[commodity],
+              ((receipt.freightAnchor ?? 0) * basePrices[commodity]) /
+                COMMODITY_BASE_PRICES[commodity],
           });
           groupContext.inputAllocationsBySector.set(receipt.buyerSectorId, byCommodity);
         }
