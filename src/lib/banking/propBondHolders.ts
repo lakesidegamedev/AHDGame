@@ -25,12 +25,14 @@ function findBankRowIndex(holders: BondHolder[], bankId: ObjectId): number {
 }
 
 function unitPrice(bond: { faceValue?: number; marketPrice?: number }): number {
-  const face = Number.isFinite(bond.faceValue) && (bond.faceValue ?? 0) > 0
-    ? (bond.faceValue as number)
-    : BOND_UNIT_FACE_VALUE;
-  const price = Number.isFinite(bond.marketPrice) && (bond.marketPrice ?? 0) > 0
-    ? (bond.marketPrice as number)
-    : 1;
+  const face =
+    Number.isFinite(bond.faceValue) && (bond.faceValue ?? 0) > 0
+      ? (bond.faceValue as number)
+      : BOND_UNIT_FACE_VALUE;
+  const price =
+    Number.isFinite(bond.marketPrice) && (bond.marketPrice ?? 0) > 0
+      ? (bond.marketPrice as number)
+      : 1;
   return face * price;
 }
 
@@ -66,7 +68,12 @@ export async function reservePropBondUnits(
       : price;
 
   if (index >= 0) {
-    holders[index] = { ...holders[index]!, units: previousUnits + units, avgCostPerUnit, bankPropBook: true };
+    holders[index] = {
+      ...holders[index]!,
+      units: previousUnits + units,
+      avgCostPerUnit,
+      bankPropBook: true,
+    };
   } else {
     holders.push({ corporationId: bankId, units, avgCostPerUnit, bankPropBook: true });
   }
@@ -103,10 +110,7 @@ export async function releasePropBondUnits(
   now: Date
 ): Promise<PropBondHolderResult> {
   const bonds = bondsCollection(db);
-  const bond = await bonds.findOne(
-    { _id: bondId },
-    { projection: { holders: 1, publicFloat: 1 } }
-  );
+  const bond = await bonds.findOne({ _id: bondId }, { projection: { holders: 1, publicFloat: 1 } });
   if (!bond) return { ok: false, error: "Bond not found" };
 
   const holders: BondHolder[] = (bond.holders ?? []).map((holder) => ({ ...holder }));

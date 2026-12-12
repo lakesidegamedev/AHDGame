@@ -755,7 +755,8 @@ async function processBondTurnInScope(
     if (!(amountAnchor > 0)) continue;
     const bank = corpMap.get(bankIdStr);
     const charterCurrency = (bank?.bankCharter?.currency ??
-      resolveCorpLiquidCurrencyCode(bank) ?? "USD") as CurrencyCode;
+      resolveCorpLiquidCurrencyCode(bank) ??
+      "USD") as CurrencyCode;
     const localDelta = anchorToCorpCapital(
       amountAnchor,
       charterCurrency,
@@ -785,10 +786,7 @@ async function processBondTurnInScope(
   // Coupon-fee history covers every coupon income leg, bank holdings included.
   const couponIncomeForFees = new Map(corpPayments);
   for (const [bankIdStr, amountAnchor] of bankCouponPayments) {
-    couponIncomeForFees.set(
-      bankIdStr,
-      (couponIncomeForFees.get(bankIdStr) ?? 0) + amountAnchor
-    );
+    couponIncomeForFees.set(bankIdStr, (couponIncomeForFees.get(bankIdStr) ?? 0) + amountAnchor);
   }
 
   steps.mark("couponsAndMaturities");
@@ -1273,8 +1271,7 @@ async function processBondTurnInScope(
     ],
     [
       "tail.couponFees",
-      () =>
-        recordBondCouponFees(db, turn, couponFeesByCorp, couponIncomeForFees, corpCouponCosts),
+      () => recordBondCouponFees(db, turn, couponFeesByCorp, couponIncomeForFees, corpCouponCosts),
     ],
     [
       "tail.fxFees",

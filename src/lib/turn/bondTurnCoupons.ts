@@ -228,9 +228,11 @@ export function accrueBondCoupons({
         // there. A plain corporate holder is paid into `liquidCapital`.
         const bankProp = holder.bankPropBook === true;
         const charterCurrency = holderCorp?.bankCharter?.currency as CurrencyCode | undefined;
-        const holderCurrency = (bankProp
-          ? (charterCurrency ?? resolveCorpLiquidCurrencyCode(holderCorp) ?? "USD")
-          : (resolveCorpLiquidCurrencyCode(holderCorp) ?? "USD")) as CurrencyCode;
+        const holderCurrency = (
+          bankProp
+            ? (charterCurrency ?? resolveCorpLiquidCurrencyCode(holderCorp) ?? "USD")
+            : (resolveCorpLiquidCurrencyCode(holderCorp) ?? "USD")
+        ) as CurrencyCode;
         // Foreign coupon income converts into the corp's home currency — charge
         // the same FX spread players pay, skimmed before crediting.
         const couponSpreadRate = forexEnabled

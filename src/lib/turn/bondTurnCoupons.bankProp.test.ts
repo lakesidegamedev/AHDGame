@@ -99,7 +99,10 @@ describe("accrueBondCoupons — bank prop-book holders", () => {
     const bankRow = result.txBondEntries.find(
       (entry) => String(entry.subjectId) === bankId.toString()
     );
-    expect(bankRow).toMatchObject({ type: "bond_coupon", meta: { bankPropBook: true, units: 100 } });
+    expect(bankRow).toMatchObject({
+      type: "bond_coupon",
+      meta: { bankPropBook: true, units: 100 },
+    });
   });
 
   it("keeps an ordinary corporate bondholder on the liquid-capital leg", () => {
