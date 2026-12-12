@@ -201,6 +201,8 @@ function selectParty(election: ElectionDetail, selectedPartyId: string | null): 
   return election.byParty.find((p) => p.partyId === selectedPartyId) ?? election.byParty[0];
 }
 
+export { pickDefaultPartyId } from "@/lib/elections/defaultPrimaryParty";
+
 export function buildPrimaryBlendViewModel(inp: PrimaryBlendInput): PrimaryBlendVM {
   const { election, selectedPartyId, wire } = inp;
   const detail = inp.detail ?? null;

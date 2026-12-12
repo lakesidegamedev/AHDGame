@@ -4,7 +4,11 @@ import type {
   PartyGroup,
   CandidateDetail,
 } from "../components/ElectionDetailTypes";
-import { buildPrimaryBlendViewModel, type PrimaryBlendInput } from "./primaryBlendViewModel";
+import {
+  buildPrimaryBlendViewModel,
+  pickDefaultPartyId,
+  type PrimaryBlendInput,
+} from "./primaryBlendViewModel";
 import type { PrimaryPartyDetail } from "@/lib/elections/dto/primaryPartyDetail";
 
 function candidate(over: Partial<CandidateDetail> = {}): CandidateDetail {
@@ -656,5 +660,61 @@ describe("projected delegates versus delegates won", () => {
     // Blank here would read as "not yet counted" rather than "beaten so far".
     const vm = withParty({ awardedDelegates: { c1: 312, c2: 96, c3: 0, c4: 0 } });
     expect(vm.field[2].delegatesAwarded).toBe("0");
+  });
+});
+
+describe("pickDefaultPartyId", () => {
+  const democratic = party({
+    partyId: "1",
+    candidates: [candidate({ id: "c1", characterId: "ch1", isYou: false })],
+  });
+  const republican = party({
+    partyId: "2",
+    partyName: "Republican Party",
+    candidates: [
+      candidate({
+        id: "c2",
+        characterId: "ch2",
+        characterName: "Rival",
+        party: "2",
+        campaignId: "camp-2" as never,
+        isYou: false,
+      }),
+    ],
+  });
+
+  it("follows the campaign the reader manages, not the first party listed", () => {
+    expect(
+      pickDefaultPartyId({
+        byParty: [republican, democratic],
+        myCampaignId: "camp-2",
+        myPartyId: null,
+      })
+    ).toBe("2");
+  });
+
+  it("falls back to the reader's own candidacy", () => {
+    const own = party({
+      partyId: "1",
+      candidates: [candidate({ id: "c1", characterId: "ch1", isYou: true })],
+    });
+    expect(
+      pickDefaultPartyId({
+        byParty: [republican, own],
+        myCampaignId: null,
+        myPartyId: null,
+      })
+    ).toBe("1");
+  });
+
+  it("falls back to the reader's party when they have no row at all", () => {
+    expect(
+      pickDefaultPartyId({ byParty: [republican, democratic], myPartyId: "1" })
+    ).toBe("1");
+  });
+
+  it("still opens the first party when nothing matches, so the board is never blank", () => {
+    expect(pickDefaultPartyId({ byParty: [republican, democratic] })).toBe("2");
+    expect(pickDefaultPartyId({ byParty: [] })).toBeNull();
   });
 });
