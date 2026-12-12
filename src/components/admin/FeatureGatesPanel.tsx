@@ -360,7 +360,10 @@ export function FeatureGatesPanel() {
         </p>
       ) : null}
 
-      <div className="mb-5 space-y-3" aria-label="Reset-era system versions">
+      <div
+        className="mb-2 grid grid-cols-1 items-start gap-2 sm:grid-cols-2"
+        aria-label="Reset-era system versions"
+      >
         {VERSION_GATES.map((gate) => {
           const liveVersion = state.resetSystemVersions[gate.system];
           const selection = state.resetSystemSelections?.[gate.system] ?? liveVersion;
@@ -368,40 +371,40 @@ export function FeatureGatesPanel() {
           return (
             <div
               key={gate.system}
-              className="rounded-lg border border-card-border bg-background/40 p-4"
+              className="min-w-0 rounded-lg border border-card-border bg-background/40 p-3"
             >
-              <div className="mb-1 flex items-center justify-between gap-2">
+              <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                 <span className="text-body font-semibold">{gate.label}</span>
                 <span className="text-body-sm font-medium text-muted">{liveVersion} live</span>
+                <div className="inline-flex shrink-0 gap-1 rounded-lg border border-card-border bg-card p-1">
+                  {(["v1", "v2"] as const).map((choice) => (
+                    <button
+                      key={choice}
+                      type="button"
+                      disabled={savingKey === gate.system || (choice === "v2" && !v2Ready)}
+                      title={
+                        choice === "v2" && !v2Ready
+                          ? "Available after the complete v2 runtime path is released"
+                          : undefined
+                      }
+                      onClick={() =>
+                        void post(
+                          { kind: "reset-system-version", system: gate.system, value: choice },
+                          gate.system
+                        )
+                      }
+                      className={`rounded-md px-3 py-1.5 text-body-sm font-medium transition-colors disabled:opacity-50 ${
+                        selection === choice
+                          ? "bg-primary text-primary-foreground"
+                          : "text-muted hover:bg-background hover:text-foreground"
+                      }`}
+                    >
+                      {choice}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <p className="mb-3 text-body-sm text-muted">{gate.desc}</p>
-              <div className="inline-flex gap-1 rounded-lg border border-card-border bg-card p-1">
-                {(["v1", "v2"] as const).map((choice) => (
-                  <button
-                    key={choice}
-                    type="button"
-                    disabled={savingKey === gate.system || (choice === "v2" && !v2Ready)}
-                    title={
-                      choice === "v2" && !v2Ready
-                        ? "Available after the complete v2 runtime path is released"
-                        : undefined
-                    }
-                    onClick={() =>
-                      void post(
-                        { kind: "reset-system-version", system: gate.system, value: choice },
-                        gate.system
-                      )
-                    }
-                    className={`rounded-md px-3 py-1.5 text-body-sm font-medium transition-colors disabled:opacity-50 ${
-                      selection === choice
-                        ? "bg-primary text-primary-foreground"
-                        : "text-muted hover:bg-background hover:text-foreground"
-                    }`}
-                  >
-                    {choice}
-                  </button>
-                ))}
-              </div>
+              <p className="text-body-sm text-muted">{gate.desc}</p>
               <p className="mt-2 text-body-sm text-muted">
                 Next reset: {selection}. Changing this selection does not switch the running world.
               </p>
@@ -415,128 +418,94 @@ export function FeatureGatesPanel() {
         })}
       </div>
 
-      {/* NPP autonomy level selector */}
-      <div className="mb-5 rounded-lg border border-card-border bg-background/40 p-4">
-        <div className="mb-1 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="text-body font-semibold">NPP autonomy</span>
-            <DefaultBadge />
+      <div className="mb-2 grid grid-cols-1 items-start gap-2 sm:grid-cols-2">
+        {/* NPP autonomy level selector */}
+        <div className="min-w-0 rounded-lg border border-card-border bg-background/40 p-3">
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-body font-semibold">NPP autonomy</span>
+              <DefaultBadge />
+            </div>
+            <span className="text-body-sm font-medium text-muted">
+              {state.nppAutonomyLevel === "off" ? "Off" : state.nppAutonomyLevel}
+            </span>
           </div>
-          <span className="text-body-sm font-medium text-muted">
-            {NPP_LEVELS.find((l) => l.value === state.nppAutonomyLevel)?.label}
-          </span>
+          <p className="mb-2 text-body-sm text-muted">
+            Fresh seeds start at <span className="font-semibold">v4</span>. {NPP_LEVEL_AXIS_NOTE}{" "}
+            {NPP_LEVELS.find((l) => l.value === state.nppAutonomyLevel)?.blurb}
+          </p>
+          <div className="inline-flex flex-wrap gap-1 rounded-lg border border-card-border bg-card p-1">
+            {NPP_LEVELS.map((lvl) => {
+              const active = state.nppAutonomyLevel === lvl.value;
+              return (
+                <button
+                  key={lvl.value}
+                  type="button"
+                  disabled={savingKey === "level"}
+                  title={`${lvl.label}: ${lvl.blurb}`}
+                  aria-label={lvl.label}
+                  aria-pressed={active}
+                  onClick={() => void post({ kind: "level", value: lvl.value }, "level")}
+                  className={`rounded-md px-3 py-1.5 text-body-sm font-medium transition-colors disabled:opacity-50 ${
+                    active
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted hover:bg-background hover:text-foreground"
+                  }`}
+                >
+                  {lvl.value === "off" ? "Off" : lvl.value}
+                </button>
+              );
+            })}
+          </div>
+          <details className="mt-2 border-t border-card-border pt-2">
+            <summary className="cursor-pointer text-body-sm font-medium text-muted">
+              Autonomy level reference
+            </summary>
+            <ul className="mt-2 space-y-2">
+              {NPP_LEVELS.map((lvl) => (
+                <li key={lvl.value} className="text-body-sm leading-relaxed">
+                  <span
+                    className={`block font-semibold ${
+                      state.nppAutonomyLevel === lvl.value ? "text-primary" : "text-foreground"
+                    }`}
+                  >
+                    {lvl.label}
+                  </span>
+                  <span className="text-muted">{lvl.blurb}</span>
+                </li>
+              ))}
+            </ul>
+          </details>
         </div>
-        <p className="mb-3 text-body-sm text-muted">
-          Fresh seeds start at <span className="font-semibold">v4</span>. {NPP_LEVEL_AXIS_NOTE}{" "}
-          {NPP_LEVELS.find((l) => l.value === state.nppAutonomyLevel)?.blurb}
-        </p>
-        <div className="inline-flex flex-wrap gap-1 rounded-lg border border-card-border bg-card p-1">
-          {NPP_LEVELS.map((lvl) => {
-            const active = state.nppAutonomyLevel === lvl.value;
-            return (
-              <button
-                key={lvl.value}
-                type="button"
-                disabled={savingKey === "level"}
-                onClick={() => void post({ kind: "level", value: lvl.value }, "level")}
-                className={`rounded-md px-3 py-1.5 text-body-sm font-medium transition-colors disabled:opacity-50 ${
-                  active
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted hover:bg-background hover:text-foreground"
-                }`}
-              >
-                {lvl.label}
-              </button>
-            );
-          })}
-        </div>
-        {/* TLDR — what each level does, visible before enabling anything. */}
-        <ul className="mt-3 space-y-1 border-t border-card-border pt-2.5">
-          {NPP_LEVELS.map((lvl) => (
-            <li key={lvl.value} className="flex gap-2 text-body-sm leading-relaxed">
-              <span
-                className={`w-24 shrink-0 font-semibold ${
-                  state.nppAutonomyLevel === lvl.value ? "text-primary" : "text-foreground"
-                }`}
-              >
-                {lvl.label}
-              </span>
-              <span className="text-muted">{lvl.blurb}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
 
-      <div className="mb-5 rounded-lg border border-card-border bg-background/40 p-4">
-        <div className="mb-1 flex items-center justify-between gap-2">
-          <span className="text-body font-semibold">NPP foreign policy</span>
-          <span className="text-body-sm font-medium text-muted">
-            {
-              NPP_FOREIGN_POLICY_MODES.find((mode) => mode.value === state.nppForeignPolicyMode)
-                ?.label
-            }
-          </span>
-        </div>
-        <p className="mb-3 text-body-sm text-muted">
-          Defaults to shadow when absent. Active mode can cast organization votes, table diplomacy,
-          aid allies, support alliance war entry, impose embargoes, and introduce tariff bills.
-        </p>
-        <div className="inline-flex flex-wrap gap-1 rounded-lg border border-card-border bg-card p-1">
-          {NPP_FOREIGN_POLICY_MODES.map((mode) => {
-            const active = state.nppForeignPolicyMode === mode.value;
-            return (
-              <button
-                key={mode.value}
-                type="button"
-                disabled={savingKey === "foreign-policy-mode"}
-                title={mode.blurb}
-                onClick={() =>
-                  void post(
-                    { kind: "foreign-policy-mode", value: mode.value },
-                    "foreign-policy-mode"
-                  )
-                }
-                className={`rounded-md px-3 py-1.5 text-body-sm font-medium transition-colors disabled:opacity-50 ${
-                  active
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted hover:bg-background hover:text-foreground"
-                }`}
-              >
-                {mode.label}
-              </button>
-            );
-          })}
-        </div>
-        <p className="mt-3 border-t border-card-border pt-2.5 text-body-sm leading-relaxed text-muted">
-          {
-            NPP_FOREIGN_POLICY_MODES.find((mode) => mode.value === state.nppForeignPolicyMode)
-              ?.blurb
-          }
-        </p>
-        <div className="mt-3 border-t border-card-border pt-3">
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <span className="text-body-sm font-semibold">Active capability stage</span>
+        <div className="min-w-0 rounded-lg border border-card-border bg-background/40 p-3">
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-body font-semibold">NPP foreign policy</span>
             <span className="text-body-sm font-medium text-muted">
               {
-                NPP_FOREIGN_POLICY_STAGES.find(
-                  (stage) => stage.value === state.nppForeignPolicyStage
-                )?.label
+                NPP_FOREIGN_POLICY_MODES.find((mode) => mode.value === state.nppForeignPolicyMode)
+                  ?.label
               }
             </span>
           </div>
+          <p className="mb-2 text-body-sm text-muted">
+            Defaults to shadow when absent. Active mode can cast organization votes, table
+            diplomacy, aid allies, support alliance war entry, impose embargoes, and introduce
+            tariff bills.
+          </p>
           <div className="inline-flex flex-wrap gap-1 rounded-lg border border-card-border bg-card p-1">
-            {NPP_FOREIGN_POLICY_STAGES.map((stage) => {
-              const active = state.nppForeignPolicyStage === stage.value;
+            {NPP_FOREIGN_POLICY_MODES.map((mode) => {
+              const active = state.nppForeignPolicyMode === mode.value;
               return (
                 <button
-                  key={stage.value}
+                  key={mode.value}
                   type="button"
-                  disabled={savingKey === "foreign-policy-stage"}
-                  title={stage.blurb}
+                  disabled={savingKey === "foreign-policy-mode"}
+                  title={mode.blurb}
                   onClick={() =>
                     void post(
-                      { kind: "foreign-policy-stage", value: stage.value },
-                      "foreign-policy-stage"
+                      { kind: "foreign-policy-mode", value: mode.value },
+                      "foreign-policy-mode"
                     )
                   }
                   className={`rounded-md px-3 py-1.5 text-body-sm font-medium transition-colors disabled:opacity-50 ${
@@ -545,77 +514,120 @@ export function FeatureGatesPanel() {
                       : "text-muted hover:bg-background hover:text-foreground"
                   }`}
                 >
-                  {stage.label}
+                  {mode.label}
                 </button>
               );
             })}
           </div>
-          <p className="mt-2 text-body-sm leading-relaxed text-muted">
+          <p className="mt-2 border-t border-card-border pt-2 text-body-sm leading-relaxed text-muted">
             {
-              NPP_FOREIGN_POLICY_STAGES.find((stage) => stage.value === state.nppForeignPolicyStage)
+              NPP_FOREIGN_POLICY_MODES.find((mode) => mode.value === state.nppForeignPolicyMode)
+                ?.blurb
+            }
+          </p>
+          <div className="mt-2 border-t border-card-border pt-2">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="text-body-sm font-semibold">Active capability stage</span>
+              <span className="text-body-sm font-medium text-muted">
+                {
+                  NPP_FOREIGN_POLICY_STAGES.find(
+                    (stage) => stage.value === state.nppForeignPolicyStage
+                  )?.label
+                }
+              </span>
+            </div>
+            <div className="inline-flex flex-wrap gap-1 rounded-lg border border-card-border bg-card p-1">
+              {NPP_FOREIGN_POLICY_STAGES.map((stage) => {
+                const active = state.nppForeignPolicyStage === stage.value;
+                return (
+                  <button
+                    key={stage.value}
+                    type="button"
+                    disabled={savingKey === "foreign-policy-stage"}
+                    title={stage.blurb}
+                    onClick={() =>
+                      void post(
+                        { kind: "foreign-policy-stage", value: stage.value },
+                        "foreign-policy-stage"
+                      )
+                    }
+                    className={`rounded-md px-3 py-1.5 text-body-sm font-medium transition-colors disabled:opacity-50 ${
+                      active
+                        ? "bg-primary text-primary-foreground"
+                        : "text-muted hover:bg-background hover:text-foreground"
+                    }`}
+                  >
+                    {stage.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-2 text-body-sm leading-relaxed text-muted">
+              {
+                NPP_FOREIGN_POLICY_STAGES.find(
+                  (stage) => stage.value === state.nppForeignPolicyStage
+                )?.blurb
+              }
+            </p>
+          </div>
+        </div>
+
+        <div className="min-w-0 rounded-lg border border-card-border bg-background/40 p-3">
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-body font-semibold">NPP entry viability</span>
+              <DefaultBadge />
+            </div>
+            <span className="text-body-sm font-medium text-muted">
+              {
+                NPP_ENTRY_VIABILITY_MODES.find((mode) => mode.value === state.nppEntryViabilityMode)
+                  ?.label
+              }
+            </span>
+          </div>
+          <p className="mb-2 text-body-sm text-muted">
+            Safety rollout for autonomous mine founding. Observe is the seed and legacy-world
+            default, so deployment cannot reject a placement until an admin explicitly promotes it.
+          </p>
+          <div className="inline-flex flex-wrap gap-1 rounded-lg border border-card-border bg-card p-1">
+            {NPP_ENTRY_VIABILITY_MODES.map((mode) => {
+              const active = state.nppEntryViabilityMode === mode.value;
+              return (
+                <button
+                  key={mode.value}
+                  type="button"
+                  disabled={savingKey === "npp-entry-viability-mode"}
+                  title={mode.blurb}
+                  onClick={() =>
+                    void post(
+                      { kind: "npp-entry-viability-mode", value: mode.value },
+                      "npp-entry-viability-mode"
+                    )
+                  }
+                  className={`rounded-md px-3 py-1.5 text-body-sm font-medium transition-colors disabled:opacity-50 ${
+                    active
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted hover:bg-background hover:text-foreground"
+                  }`}
+                >
+                  {mode.label}
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-2 border-t border-card-border pt-2 text-body-sm leading-relaxed text-muted">
+            {
+              NPP_ENTRY_VIABILITY_MODES.find((mode) => mode.value === state.nppEntryViabilityMode)
                 ?.blurb
             }
           </p>
         </div>
-      </div>
 
-      <div className="mb-5 rounded-lg border border-card-border bg-background/40 p-4">
-        <div className="mb-1 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="text-body font-semibold">NPP entry viability</span>
-            <DefaultBadge />
-          </div>
-          <span className="text-body-sm font-medium text-muted">
-            {
-              NPP_ENTRY_VIABILITY_MODES.find((mode) => mode.value === state.nppEntryViabilityMode)
-                ?.label
-            }
-          </span>
-        </div>
-        <p className="mb-3 text-body-sm text-muted">
-          Safety rollout for autonomous mine founding. Observe is the seed and legacy-world default,
-          so deployment cannot reject a placement until an admin explicitly promotes it.
-        </p>
-        <div className="inline-flex flex-wrap gap-1 rounded-lg border border-card-border bg-card p-1">
-          {NPP_ENTRY_VIABILITY_MODES.map((mode) => {
-            const active = state.nppEntryViabilityMode === mode.value;
-            return (
-              <button
-                key={mode.value}
-                type="button"
-                disabled={savingKey === "npp-entry-viability-mode"}
-                title={mode.blurb}
-                onClick={() =>
-                  void post(
-                    { kind: "npp-entry-viability-mode", value: mode.value },
-                    "npp-entry-viability-mode"
-                  )
-                }
-                className={`rounded-md px-3 py-1.5 text-body-sm font-medium transition-colors disabled:opacity-50 ${
-                  active
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted hover:bg-background hover:text-foreground"
-                }`}
-              >
-                {mode.label}
-              </button>
-            );
-          })}
-        </div>
-        <p className="mt-3 border-t border-card-border pt-2.5 text-body-sm leading-relaxed text-muted">
-          {
-            NPP_ENTRY_VIABILITY_MODES.find((mode) => mode.value === state.nppEntryViabilityMode)
-              ?.blurb
-          }
-        </p>
-      </div>
-
-      {/* Market configuration flags (gameConfig) */}
-      <div className="mb-5 space-y-3">
+        {/* Market configuration flags (gameConfig) */}
         {/* Command economy — gameConfig flags via /api/admin/config/market (not /feature-gates). */}
-        <div className="rounded-lg border border-card-border bg-background/40 p-4">
-          <div className="mb-1 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+        <div className="min-w-0 rounded-lg border border-card-border bg-background/40 p-3">
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-body font-semibold">
                 Command economy (USSR/China planned regime)
               </span>
@@ -653,12 +665,12 @@ export function FeatureGatesPanel() {
                   : "Enable"}
             </button>
           </div>
-          <p className="mb-3 text-body-sm text-muted">
+          <p className="mb-2 text-body-sm text-muted">
             Fixed non-convertible currencies, administered prices, shortage/overhang, second
             economy. Set from the era on every bootstrap.
           </p>
           <label className="block text-body-sm text-muted">
-            <span className="mb-1 flex items-center justify-between gap-2">
+            <span className="mb-1 flex flex-wrap items-center justify-between gap-2">
               <span>Second-economy tolerance</span>
               <span className="font-semibold text-foreground tabular-nums">
                 {commandEconomyTolerance.toFixed(2)}
@@ -700,8 +712,8 @@ export function FeatureGatesPanel() {
               className="flex items-center justify-between gap-3 rounded-lg border border-card-border bg-background/40 p-3"
             >
               <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="truncate text-body font-medium">{gate.label}</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-body font-medium">{gate.label}</span>
                   <span
                     className="shrink-0 rounded-full px-2 py-0.5 text-body-sm font-semibold uppercase tracking-wider"
                     style={{
@@ -713,7 +725,9 @@ export function FeatureGatesPanel() {
                   </span>
                   {isDefaultOn(gate.key) ? <DefaultBadge /> : null}
                 </div>
-                <p className="truncate text-body-sm text-muted">{gate.desc}</p>
+                <p className="truncate text-body-sm text-muted" title={gate.desc}>
+                  {gate.desc}
+                </p>
               </div>
               <button
                 type="button"
