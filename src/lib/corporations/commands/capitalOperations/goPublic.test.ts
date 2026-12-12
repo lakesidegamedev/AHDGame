@@ -186,7 +186,7 @@ describe("goPublic command", () => {
 
   it("rejects when within IPO_COOLDOWN_TURNS of last privatization", async () => {
     // Founded at turn 0, then privatized at turn 950, currentTurn 1000.
-    // Cooldown anchor = max(0, 950) = 950 → 50 turns since → still in cooldown.
+    // Only 50 turns have passed since privatization.
     const corp = makeCorp({ foundedAtTurn: 0, lastPrivatizationTurn: 950 });
     const { db } = makeDb();
     const result = await goPublic({
