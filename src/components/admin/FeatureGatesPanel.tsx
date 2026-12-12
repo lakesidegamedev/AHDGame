@@ -79,8 +79,13 @@ export const BOOLEAN_GATES: BooleanGate[] = [
   },
   {
     key: "appropriationsEnabled",
-    label: "Omnibus appropriations & taxes",
-    desc: "Enable the omnibus appropriations workbench, chamber amendments, universal tax suite, and legislative supply tracking.",
+    label: "Omnibus appropriations",
+    desc: "Enable the omnibus appropriations workbench, chamber amendments, and legislative supply tracking.",
+  },
+  {
+    key: "universalTaxesEnabled",
+    label: "Universal tax suite",
+    desc: "Enable universal corporate, bank, carbon, excise, wealth, inheritance, and tiered capital-gains tax bases.",
   },
   {
     key: "annualAppropriationsEnforcementEnabled",

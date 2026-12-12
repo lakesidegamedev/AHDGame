@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
+import { useTranslations } from "next-intl";
 import { Slider } from "@/components/ui/Slider";
 import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
 import {
@@ -54,13 +55,6 @@ interface OmnibusAmendmentPanelProps {
 const control =
   "rounded-lg border border-card-border bg-background px-3 py-1.5 text-body-sm text-foreground focus:border-primary focus:outline-none";
 
-function describeEscalation(escalation: SupplyEscalation | undefined): string {
-  const normalized = normalizeSupplyEscalation(escalation);
-  if (normalized.mode === "none") return "Flat rates (no auto-increase)";
-  if (normalized.mode === "economic") return "Auto-increase with GDP and inflation";
-  return `Auto-increase +${normalized.annualPercent}%/yr`;
-}
-
 function chamberTitle(chamber: OmnibusChamber): string {
   return chamber === "house" ? "House" : "Senate";
 }
@@ -79,10 +73,11 @@ function sliderVariantForPercent(percent: number): "error" | "warning" | "primar
 function formatMoney(
   value: number | null | undefined,
   currencyCode: string,
-  inMillions: boolean
+  inMillions: boolean,
+  unavailableLabel: string
 ): string {
   if (inMillions) return formatBudgetAmount(value, currencyCode, true);
-  if (value === null || value === undefined || !Number.isFinite(value)) return "Unavailable";
+  if (value === null || value === undefined || !Number.isFinite(value)) return unavailableLabel;
   return new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: currencyCode,
@@ -106,6 +101,13 @@ export function OmnibusAmendmentPanel({
   blockedReason,
   onAmended,
 }: OmnibusAmendmentPanelProps) {
+  const t = useTranslations("appropriations.amendments");
+  const describeEscalation = (escalation: SupplyEscalation | undefined): string => {
+    const normalized = normalizeSupplyEscalation(escalation);
+    if (normalized.mode === "none") return t("escalationFlat");
+    if (normalized.mode === "economic") return t("escalationEconomic");
+    return t("escalationPreset", { percent: normalized.annualPercent });
+  };
   const lowerKey = budgetProfile?.originChamberKey ?? "house";
   const lowerName = budgetProfile?.originChamberName ?? "House of Representatives";
   const lowerShort = budgetProfile?.originChamberShortName ?? "House";
@@ -224,11 +226,11 @@ export function OmnibusAmendmentPanel({
       return val !== undefined && !validRate(val);
     });
     if (badLine) {
-      setError(`Enter a whole rate from 0 to ${MAX_SUPPLY_PERCENT}% for ${badLine.title}.`);
+      setError(t("invalidRate", { max: MAX_SUPPLY_PERCENT, title: badLine.title }));
       return;
     }
     if (autoIncreaseEnabled && autoIncreaseMode === "preset" && !validPreset) {
-      setError(`Enter a whole annual increase from 1 to ${MAX_ESCALATION_PERCENT}%.`);
+      setError(t("invalidEscalation", { max: MAX_ESCALATION_PERCENT }));
       return;
     }
     setBusy(true);
@@ -247,16 +249,16 @@ export function OmnibusAmendmentPanel({
       });
       const body = await res.json();
       if (!res.ok) {
-        setError(apiErrorText(body, "Could not apply omnibus amendment."));
+        setError(apiErrorText(body, t("applyError")));
         return;
       }
-      setFeedback(body.message ?? "Amendment applied and party whipped FOR.");
+      setFeedback(body.message ?? t("applySuccessFallback"));
       setEditorOpen(false);
       setEdits({});
       setNote("");
       await onAmended();
     } catch {
-      setError("Network error while applying amendment.");
+      setError(t("networkError"));
     } finally {
       setBusy(false);
     }
@@ -284,12 +286,15 @@ export function OmnibusAmendmentPanel({
   const currency = statement?.currencyCode ?? "USD";
   const inMillions = usesCompactBudgetScale(statement?.baselineTotal);
   const originalDraftLabel = budgetProfile
-    ? `Original ${budgetProfile.executiveTitle.toLowerCase()} ${shortMeasureNoun} (Revision 0)`
-    : "Original presidential omnibus (Revision 0)";
+    ? t("originalExecutiveDraft", {
+        executive: budgetProfile.executiveTitle.toLowerCase(),
+        noun: shortMeasureNoun,
+      })
+    : t("originalPresidentialDraft");
 
   return (
     <section
-      aria-label="Omnibus floor amendments"
+      aria-label={t("sectionAria")}
       className="overflow-hidden rounded-xl border border-card-border bg-card shadow-card"
     >
       {/* Header band */}
@@ -298,28 +303,28 @@ export function OmnibusAmendmentPanel({
           <div className="flex items-center gap-2.5">
             <span aria-hidden className="h-4 w-[3px] shrink-0 rounded-full bg-primary" />
             <h2 className="text-body-lg font-semibold text-foreground">
-              {bicameral
-                ? "Floor spending amendments & bicameral status"
-                : "Floor spending amendments & chamber status"}
+              {bicameral ? t("headingBicameral") : t("headingUnicameral")}
             </h2>
           </div>
           <p className="text-body-sm text-muted">
-            Current text:{" "}
+            {t("currentText")}{" "}
             <strong className="font-semibold text-foreground">
-              {amendmentRevision === 0 ? originalDraftLabel : `Revision ${amendmentRevision}`}
+              {amendmentRevision === 0
+                ? originalDraftLabel
+                : t("revision", { rev: amendmentRevision })}
             </strong>
-            {bicameral && pingPongRound > 0 ? ` · Bicameral round-trip ${pingPongRound}` : ""}
+            {bicameral && pingPongRound > 0 ? t("roundTrip", { round: pingPongRound }) : ""}
             {" · "}
-            {lowerShort} approved:{" "}
+            {t("chamberApproved", { chamber: lowerShort })}{" "}
             <strong className="font-semibold text-foreground">
-              {lowerRev !== undefined ? `Rev ${lowerRev}` : "Pending"}
+              {lowerRev !== undefined ? t("revShort", { rev: lowerRev }) : t("pending")}
             </strong>
             {bicameral && upperKey && (
               <>
                 {" · "}
-                {upperShort} approved:{" "}
+                {t("chamberApproved", { chamber: upperShort })}{" "}
                 <strong className="font-semibold text-foreground">
-                  {upperRev !== undefined ? `Rev ${upperRev}` : "Pending"}
+                  {upperRev !== undefined ? t("revShort", { rev: upperRev }) : t("pending")}
                 </strong>
               </>
             )}
@@ -335,7 +340,7 @@ export function OmnibusAmendmentPanel({
             }}
             className="rounded-lg bg-primary px-4 py-2 text-body-sm font-semibold text-primary-foreground shadow-sm transition-opacity hover:opacity-90"
           >
-            {editorOpen ? "Close amendment editor" : "Amend spending & whip party FOR"}
+            {editorOpen ? t("closeEditor") : t("openEditor")}
           </button>
         )}
       </div>
@@ -360,11 +365,11 @@ export function OmnibusAmendmentPanel({
             >
               {lowerRev !== undefined
                 ? lowerRev === amendmentRevision
-                  ? `Aligned (Rev ${lowerRev})`
-                  : `Passed Rev ${lowerRev} (re-vote needed)`
+                  ? t("aligned", { rev: lowerRev })
+                  : t("reVoteNeeded", { rev: lowerRev })
                 : activeChamber === lowerKey
-                  ? "Voting now"
-                  : "Pending"}
+                  ? t("votingNow")
+                  : t("pending")}
             </span>
           </div>
         </div>
@@ -383,34 +388,29 @@ export function OmnibusAmendmentPanel({
               >
                 {upperRev !== undefined
                   ? upperRev === amendmentRevision
-                    ? `Aligned (Rev ${upperRev})`
-                    : `Passed Rev ${upperRev} (re-vote needed)`
+                    ? t("aligned", { rev: upperRev })
+                    : t("reVoteNeeded", { rev: upperRev })
                   : activeChamber === upperKey
-                    ? "Voting now"
-                    : "Pending"}
+                    ? t("votingNow")
+                    : t("pending")}
               </span>
             </div>
           </div>
         )}
         <div className="bg-card px-5 py-2.5">
-          <div className="text-body-sm font-medium text-muted">Amendment bargain</div>
-          <div className="mt-0.5 text-body-sm font-medium text-foreground">
-            1 leader amendment / vote · Binding FOR whip
-          </div>
+          <div className="text-body-sm font-medium text-muted">{t("bargainLabel")}</div>
+          <div className="mt-0.5 text-body-sm font-medium text-foreground">{t("bargainValue")}</div>
         </div>
       </div>
 
       <div className="space-y-4 px-5 py-4">
         <p className="text-body-sm text-muted">
-          During an active 24-hour vote,{" "}
-          {isUsFloorLeaders
-            ? "the sitting chamber Majority Leader"
-            : `the ${budgetProfile?.amendmentAuthorityLabel ?? "largest party leader"}`}{" "}
-          may adjust spending levels once without restarting the clock in exchange for immediately
-          whipping their party FOR passage (even if normal whips are exhausted).
-          {bicameral
-            ? " If a chamber amends and passes the bill, it returns to the other chamber for a fresh 24-hour vote on the revised text."
-            : ""}
+          {t("rulesSummary", {
+            authority: isUsFloorLeaders
+              ? t("sittingMajorityLeader")
+              : `the ${budgetProfile?.amendmentAuthorityLabel ?? t("largestPartyLeader")}`,
+          })}
+          {bicameral ? t("rulesBicameralAddon") : ""}
         </p>
 
         {blockedReason && (
@@ -447,20 +447,18 @@ export function OmnibusAmendmentPanel({
             <div className="space-y-1">
               <h3 className="text-body-lg font-semibold text-foreground">
                 {isUsFloorLeaders
-                  ? `${chamberLabel(activeChamber)} Majority Leader spending amendment`
-                  : `${chamberLabel(activeChamber)} floor spending amendment`}
+                  ? t("editorTitleUs", { chamber: chamberLabel(activeChamber) })
+                  : t("editorTitleGeneral", { chamber: chamberLabel(activeChamber) })}
               </h3>
               <p className="text-body-sm text-muted">
-                Applying this amendment updates the bill immediately without resetting the 24-hour
-                vote timer and automatically whips your party FOR passage in the{" "}
-                {chamberLabel(activeChamber)}.
+                {t("editorSubtitle", { chamber: chamberLabel(activeChamber) })}
               </p>
             </div>
 
             {/* Quick-set pill bar */}
             <div className="flex flex-wrap items-center gap-2.5">
               <span className="text-body-sm font-semibold uppercase tracking-wide text-muted">
-                Set all sliders
+                {t("setAllSliders")}
               </span>
               <div className={`${PILL_TRACK} flex-wrap`}>
                 {OMNIBUS_QUICK_SET_PERCENTS.map((pct) => (
@@ -481,7 +479,7 @@ export function OmnibusAmendmentPanel({
                 className="rounded-full border border-card-border bg-card px-3 py-1 text-body-sm font-medium text-muted hover:text-foreground"
                 onClick={resetEditorToBill}
               >
-                Reset to bill
+                {t("resetToBill")}
               </button>
             </div>
 
@@ -495,7 +493,7 @@ export function OmnibusAmendmentPanel({
                   disabled={busy}
                   onChange={(e) => setAutoIncreaseEnabled(e.target.checked)}
                 />
-                <span>Auto-increase spending every year (Years 2 to {durationYears})</span>
+                <span>{t("autoIncreaseYears", { years: durationYears })}</span>
               </label>
 
               {autoIncreaseEnabled && (
@@ -510,7 +508,7 @@ export function OmnibusAmendmentPanel({
                       onChange={() => setAutoIncreaseMode("economic")}
                     />
                     <span>
-                      GDP + inflation
+                      {t("gdpInflation")}
                       {statement.economicEscalationRate != null
                         ? ` (${formatPercent(statement.economicEscalationRate, 1)}/yr)`
                         : ""}
@@ -525,7 +523,7 @@ export function OmnibusAmendmentPanel({
                       disabled={busy}
                       onChange={() => setAutoIncreaseMode("preset")}
                     />
-                    <span>Preset %/yr</span>
+                    <span>{t("presetPerYear")}</span>
                   </label>
                   {autoIncreaseMode === "preset" && (
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -545,7 +543,7 @@ export function OmnibusAmendmentPanel({
                         ))}
                       </div>
                       <input
-                        aria-label="Custom amendment annual increase percent"
+                        aria-label={t("customEscalationAria")}
                         type="number"
                         min={1}
                         max={MAX_ESCALATION_PERCENT}
@@ -565,23 +563,31 @@ export function OmnibusAmendmentPanel({
             {draftPreview && (
               <dl className="grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-card-border bg-card-border sm:grid-cols-3">
                 <div className="bg-card px-3.5 py-2.5">
-                  <dt className="text-body-sm text-muted">Amended Year 1 total</dt>
+                  <dt className="text-body-sm text-muted">{t("amendedYear1Total")}</dt>
                   <dd className="mt-0.5 font-mono text-body-lg font-bold tabular-nums text-foreground">
-                    {formatMoney(draftPreview.proposedTotal, currency, inMillions)}
-                  </dd>
-                </div>
-                <div className="bg-card px-3.5 py-2.5">
-                  <dt className="text-body-sm text-muted">Amended {durationYears}-year total</dt>
-                  <dd className="mt-0.5 font-mono text-body-lg font-bold tabular-nums text-gold">
                     {formatMoney(
-                      draftPreview.multiYearSchedule?.fourYearTotal,
+                      draftPreview.proposedTotal,
                       currency,
-                      inMillions
+                      inMillions,
+                      t("unavailable")
                     )}
                   </dd>
                 </div>
                 <div className="bg-card px-3.5 py-2.5">
-                  <dt className="text-body-sm text-muted">Escalation</dt>
+                  <dt className="text-body-sm text-muted">
+                    {t("amendedMultiYearTotal", { years: durationYears })}
+                  </dt>
+                  <dd className="mt-0.5 font-mono text-body-lg font-bold tabular-nums text-gold">
+                    {formatMoney(
+                      draftPreview.multiYearSchedule?.fourYearTotal,
+                      currency,
+                      inMillions,
+                      t("unavailable")
+                    )}
+                  </dd>
+                </div>
+                <div className="bg-card px-3.5 py-2.5">
+                  <dt className="text-body-sm text-muted">{t("escalationLabel")}</dt>
                   <dd className="mt-0.5 text-body-sm font-semibold text-foreground">
                     {describeEscalation(draftEscalation)}
                   </dd>
@@ -590,18 +596,15 @@ export function OmnibusAmendmentPanel({
             )}
 
             {draftImpacts.length > 0 && (
-              <NationalMetricImpactPanel
-                impacts={draftImpacts}
-                title="Amended national metric impact preview"
-              />
+              <NationalMetricImpactPanel impacts={draftImpacts} title={t("impactPreviewTitle")} />
             )}
 
             {/* Program slider rows */}
             <div className="space-y-2">
               <input
                 type="search"
-                aria-label="Filter programs to amend"
-                placeholder="Search programs, domains, or metrics..."
+                aria-label={t("filterProgramsAria")}
+                placeholder={t("searchPlaceholder")}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className={`${control} w-full`}
@@ -629,7 +632,10 @@ export function OmnibusAmendmentPanel({
                             {line.title}
                           </span>
                           <span className="text-body-sm text-muted">
-                            {line.domain ?? line.category} · Bill: {basePct}%
+                            {t("billPercent", {
+                              category: line.domain ?? line.category,
+                              pct: basePct,
+                            })}
                           </span>
                         </div>
                         <BonusImpactPills bonuses={scaledBonuses} compact />
@@ -638,7 +644,7 @@ export function OmnibusAmendmentPanel({
                         <div className="flex items-center gap-2">
                           <div className="min-w-0 flex-1">
                             <Slider
-                              aria-label={`Amend slider for ${line.title}`}
+                              aria-label={t("amendSliderAria", { title: line.title })}
                               min={0}
                               max={MAX_SUPPLY_PERCENT}
                               step={1}
@@ -651,7 +657,7 @@ export function OmnibusAmendmentPanel({
                             />
                           </div>
                           <input
-                            aria-label={`Amend rate for ${line.title}`}
+                            aria-label={t("amendRateAria", { title: line.title })}
                             type="number"
                             min={0}
                             max={MAX_SUPPLY_PERCENT}
@@ -678,11 +684,11 @@ export function OmnibusAmendmentPanel({
             </div>
 
             <label className="block space-y-1 text-body-sm font-medium text-muted">
-              Amendment note (optional)
+              {t("noteLabel")}
               <input
                 type="text"
                 maxLength={MAX_AMENDMENT_NOTE_LENGTH}
-                placeholder="Explain the spending deal offered to secure chamber passage"
+                placeholder={t("notePlaceholder")}
                 value={note}
                 disabled={busy}
                 onChange={(e) => setNote(e.target.value)}
@@ -697,14 +703,14 @@ export function OmnibusAmendmentPanel({
                 onClick={() => setEditorOpen(false)}
                 className="rounded-lg border border-card-border bg-card px-4 py-2 text-body-sm font-medium text-foreground hover:bg-card-elevated"
               >
-                Cancel
+                {t("cancel")}
               </button>
               <button
                 type="submit"
                 disabled={busy}
                 className="rounded-lg bg-primary px-4 py-2 text-body-sm font-semibold text-primary-foreground shadow-sm transition-opacity hover:opacity-90 disabled:opacity-50"
               >
-                {busy ? "Applying amendment & whipping FOR..." : "Apply amendment & whip party FOR"}
+                {busy ? t("applying") : t("applyButton")}
               </button>
             </div>
           </form>
@@ -713,7 +719,7 @@ export function OmnibusAmendmentPanel({
         {amendments.length > 0 && (
           <div className="space-y-2.5 border-t border-card-border pt-4">
             <h3 className="text-body-lg font-semibold uppercase tracking-wider text-muted">
-              Amendment history ({amendments.length})
+              {t("historyHeading", { count: amendments.length })}
             </h3>
             <ol className="space-y-2.5">
               {amendments.map((item) => (
@@ -723,14 +729,20 @@ export function OmnibusAmendmentPanel({
                 >
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <span className="font-semibold text-foreground">
-                      Revision {item.revision} (
                       {isUsFloorLeaders
-                        ? `${chamberLabel(item.chamber)} Majority Leader ${item.amendedByName}`
-                        : `${chamberLabel(item.chamber)} amendment by ${item.amendedByName}`}
-                      )
+                        ? t("historyItemUs", {
+                            rev: item.revision,
+                            chamber: chamberLabel(item.chamber),
+                            name: item.amendedByName,
+                          })
+                        : t("historyItemGeneral", {
+                            rev: item.revision,
+                            chamber: chamberLabel(item.chamber),
+                            name: item.amendedByName,
+                          })}
                     </span>
                     <span className="font-mono text-body-sm text-muted tabular-nums">
-                      Turn {item.amendedOnTurn}
+                      {t("turn", { turn: item.amendedOnTurn })}
                     </span>
                   </div>
                   {item.note && <p className="italic text-muted">&ldquo;{item.note}&rdquo;</p>}
@@ -741,7 +753,11 @@ export function OmnibusAmendmentPanel({
                           key={line.programId}
                           className="rounded-md border border-card-border bg-card px-2 py-0.5 font-mono text-body-sm tabular-nums"
                         >
-                          {line.title}: {line.fromPercent}% to {line.toPercent}%
+                          {t("lineChange", {
+                            title: line.title,
+                            from: line.fromPercent,
+                            to: line.toPercent,
+                          })}
                         </span>
                       ))}
                     </div>
@@ -752,19 +768,26 @@ export function OmnibusAmendmentPanel({
                       item.previousEscalation.annualPercent !==
                         item.newEscalation.annualPercent)) && (
                     <p className="text-body-sm text-muted">
-                      Escalation: {describeEscalation(item.previousEscalation)} to{" "}
-                      {describeEscalation(item.newEscalation)}
+                      {t("escalationChange", {
+                        from: describeEscalation(item.previousEscalation),
+                        to: describeEscalation(item.newEscalation),
+                      })}
                     </p>
                   )}
                   {item.whipSummary && (
                     <p className="text-body-sm font-medium text-primary-ink">
-                      Binding FOR whip issued ({item.whipSummary.partyName}):{" "}
-                      {item.whipSummary.fellInLine} NPPs fell in line
-                      {item.whipSummary.ignored > 0 ? `, ${item.whipSummary.ignored} defied` : ""}
-                      {item.whipSummary.notifiedPlayers > 0
-                        ? `, ${item.whipSummary.notifiedPlayers} party players notified`
-                        : ""}
-                      .
+                      {t("whipSummary", {
+                        party: item.whipSummary.partyName ?? item.whipSummary.partyId,
+                        fell: item.whipSummary.fellInLine,
+                        ignoredPart:
+                          item.whipSummary.ignored > 0
+                            ? t("whipIgnored", { count: item.whipSummary.ignored })
+                            : "",
+                        notifiedPart:
+                          item.whipSummary.notifiedPlayers > 0
+                            ? t("whipNotified", { count: item.whipSummary.notifiedPlayers })
+                            : "",
+                      })}
                     </p>
                   )}
                 </li>

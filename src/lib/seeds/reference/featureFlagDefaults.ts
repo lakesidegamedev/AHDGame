@@ -154,6 +154,8 @@ export const NON_GAMEPLAY_GAME_STATE_FIELDS: Readonly<Record<string, string>> = 
   eurozoneEnabled: "era-derived: seedForex sets it per preset (no euro before 1999)",
   appropriationsEnabled:
     "staged rollout switch: absent means off on fresh and live worlds until an admin enables it in Feature Gates",
+  universalTaxesEnabled:
+    "staged rollout switch: absent means off on fresh and live worlds until an admin enables universal taxes in Feature Gates",
   annualAppropriationsEnforcementEnabled:
     "staged rollout switch: absent means preview mode without spending cuts until an admin enables enforcement in Feature Gates",
 };

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { NationalSeal } from "@/components/national/NationalSeal";
 import { StackBar, type StackSegment } from "@/components/budget/treasury/primitives";
 import { SPEND_COLORS } from "@/components/budget/treasury/fiscalColors";
@@ -18,29 +19,20 @@ import {
   usesCompactBudgetScale,
 } from "./supplyMoneyFormat";
 
-const STATUS_LABELS: Record<SupplyDocketView["docket"]["status"], string> = {
-  opening: "Opening funding",
-  funded: "Funding in force",
-  continuation: "Temporary funding in force",
-  transition: "Post-election transition funding in force",
-  partial: "Partial government shutdown",
-  shutdown: "Government shutdown",
-};
-
-const SHORT_SEGMENT_LABELS: Record<string, string> = {
-  "Health & Social Protection": "Healthcare",
-  "Defense & Foreign Affairs": "Defense",
-  "Economy & Labor": "Economy",
-  "Education, Science & Skills": "Education",
-  "Infrastructure, Housing & Connectivity": "Infrastructure",
-  "Environment, Energy & Resources": "Environment",
-  "Public Order & Justice": "Justice",
-  "Governance, Rights & Information": "Governance",
-  "Society & Demography": "Society",
-  "Debt service": "Debt interest",
-  Grants: "Grants",
-  "Intergovernmental grants": "Grants",
-  "Social Security": "Soc. Sec.",
+const SEGMENT_LABEL_KEYS: Record<string, string> = {
+  "Health & Social Protection": "healthcare",
+  "Defense & Foreign Affairs": "defense",
+  "Economy & Labor": "economy",
+  "Education, Science & Skills": "education",
+  "Infrastructure, Housing & Connectivity": "infrastructure",
+  "Environment, Energy & Resources": "environment",
+  "Public Order & Justice": "justice",
+  "Governance, Rights & Information": "governance",
+  "Society & Demography": "society",
+  "Debt service": "debtInterest",
+  Grants: "grants",
+  "Intergovernmental grants": "grants",
+  "Social Security": "socialSecurity",
 };
 
 function ExpirationClockChip({
@@ -48,6 +40,7 @@ function ExpirationClockChip({
 }: {
   expiration: NonNullable<SupplyDocketView["supplyExpiration"]>;
 }) {
+  const t = useTranslations("appropriations.masthead");
   const clock = useGameClock();
   const liveTurn = Math.max(clock.currentTurn || 0, expiration.currentTurn);
   const expired =
@@ -75,12 +68,13 @@ function ExpirationClockChip({
       }`}
     >
       {expired
-        ? "Expired · Shutdown"
+        ? t("expiredShutdown")
         : turnsRemaining !== null && expiration.expiresOnTurn !== null
-          ? `Expires turn ${expiration.expiresOnTurn} · ${
-              formattedClock ?? `${turnsRemaining}t left`
-            }`
-          : "Active"}
+          ? t("expiresTurn", {
+              turn: expiration.expiresOnTurn,
+              remaining: formattedClock ?? t("turnsLeftShort", { turns: turnsRemaining }),
+            })
+          : t("active")}
     </div>
   );
 }
@@ -114,6 +108,8 @@ export function AppropriationsMasthead({
   isAdminOverride: boolean;
   showSpendingMixBar?: boolean;
 }) {
+  const t = useTranslations("appropriations.masthead");
+  const tStatus = useTranslations("appropriations.status");
   const { docket, supplyExpiration, omnibusAuthority, budgetProfile } = view;
   const cosmetic = isUsOmnibus ? budgetProfile?.cosmetic : undefined;
   const durationYears =
@@ -163,31 +159,34 @@ export function AppropriationsMasthead({
     bySlice.set(key, (bySlice.get(key) ?? 0) + line.proposedAnnual);
   }
   if (fiscalSummary && fiscalSummary.startedYearOneCost > 0) {
-    bySlice.set("New programs", fiscalSummary.startedYearOneCost);
+    bySlice.set(t("newProgramsSlice"), fiscalSummary.startedYearOneCost);
   }
   if (fiscalSummary && fiscalSummary.subsidies.annualCostDelta > 0) {
-    bySlice.set(
-      "Subsidies",
-      (bySlice.get("Subsidies") ?? 0) + fiscalSummary.subsidies.annualCostDelta
-    );
+    const subKey = t("subsidiesSlice");
+    bySlice.set(subKey, (bySlice.get(subKey) ?? 0) + fiscalSummary.subsidies.annualCostDelta);
   }
   const sortedSlices = Array.from(bySlice.entries()).sort(([, a], [, b]) => b - a);
   const stackTotal = sortedSlices.reduce((sum, [, v]) => sum + v, 0);
-  const segments: StackSegment[] = sortedSlices.map(([label, value], idx) => ({
-    key: label,
-    label: SHORT_SEGMENT_LABELS[label] ?? label,
-    value,
-    color: SPEND_COLORS[idx % SPEND_COLORS.length],
-  }));
+  const segments: StackSegment[] = sortedSlices.map(([label, value], idx) => {
+    const segKey = SEGMENT_LABEL_KEYS[label];
+    return {
+      key: label,
+      label: segKey ? t(`segments.${segKey}`) : label,
+      value,
+      color: SPEND_COLORS[idx % SPEND_COLORS.length],
+    };
+  });
 
   const fourYearTotal = statement.multiYearSchedule?.fourYearTotal ?? null;
   const esc = statement.multiYearSchedule?.escalation;
   const escalationNote =
     !esc || esc.mode === "none"
-      ? `Flat Y1 to Y${durationYears}`
+      ? t("escalationFlat", { years: durationYears })
       : esc.mode === "economic"
-        ? `GDP+CPI (${formatPercent(statement.multiYearSchedule?.economicRateUsed ?? 0, 1)}/yr)`
-        : `+${esc.annualPercent}%/yr`;
+        ? t("escalationEconomic", {
+            rate: formatPercent(statement.multiYearSchedule?.economicRateUsed ?? 0, 1),
+          })
+        : t("escalationPreset", { percent: esc.annualPercent });
 
   const statusTone =
     docket.status === "shutdown" || docket.status === "partial"
@@ -199,8 +198,8 @@ export function AppropriationsMasthead({
   const upperCountry = countryId.toUpperCase() as CountryId;
 
   const headerTitle = isUsOmnibus
-    ? (cosmetic?.workbenchTitle ?? `${scopeName} federal omnibus`)
-    : `${scopeName} funding docket`;
+    ? (cosmetic?.workbenchTitle ?? t("defaultOmnibusTitle", { scopeName }))
+    : t("defaultDocketTitle", { scopeName });
 
   return (
     <header className="overflow-hidden rounded-xl border border-card-border bg-card shadow-card">
@@ -227,7 +226,7 @@ export function AppropriationsMasthead({
                   href={legislatureHref}
                   className="font-medium text-primary-ink hover:underline"
                 >
-                  Back to legislature
+                  {t("backToLegislature")}
                 </Link>
                 {cosmetic && (
                   <>
@@ -245,14 +244,17 @@ export function AppropriationsMasthead({
                   </>
                 )}
                 <span aria-hidden>·</span>
-                <span>Turn {view.turn}</span>
+                <span>{t("turn", { turn: view.turn })}</span>
                 {statement.fiscalYear !== null && (
                   <>
                     <span aria-hidden>·</span>
                     <span>
                       {isUsOmnibus
-                        ? `FY ${statement.fiscalYear} to ${statement.fiscalYear + durationYears - 1}`
-                        : `FY ${statement.fiscalYear}`}
+                        ? t("fiscalYearRange", {
+                            start: statement.fiscalYear,
+                            end: statement.fiscalYear + durationYears - 1,
+                          })
+                        : t("fiscalYearSingle", { year: statement.fiscalYear })}
                     </span>
                   </>
                 )}
@@ -260,10 +262,11 @@ export function AppropriationsMasthead({
                   <>
                     <span aria-hidden>·</span>
                     <span>
-                      Drafter:{" "}
-                      {omnibusAuthority?.activeDelegation
-                        ? omnibusAuthority.activeDelegation.delegateName
-                        : `${execShortTitle} ${execName}`}
+                      {t("drafter", {
+                        name: omnibusAuthority?.activeDelegation
+                          ? omnibusAuthority.activeDelegation.delegateName
+                          : `${execShortTitle} ${execName}`,
+                      })}
                     </span>
                   </>
                 )}
@@ -275,16 +278,16 @@ export function AppropriationsMasthead({
                 <span
                   className={`rounded-full border px-2 py-0.5 text-body-sm font-semibold ${statusTone}`}
                 >
-                  {STATUS_LABELS[docket.status]}
+                  {tStatus(docket.status)}
                 </span>
                 {isAdminOverride && (
                   <span className="rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-body-sm font-semibold text-warning">
-                    Admin override
+                    {t("adminOverride")}
                   </span>
                 )}
                 {!canFile && (
                   <span className="rounded-full border border-primary/35 bg-primary/10 px-2 py-0.5 text-body-sm font-semibold text-primary-ink">
-                    Sandbox
+                    {t("sandbox")}
                   </span>
                 )}
               </div>
@@ -306,7 +309,7 @@ export function AppropriationsMasthead({
       {fiscalSummary ? (
         <div className="grid grid-cols-2 gap-px bg-card-border lg:grid-cols-4">
           <div className="bg-card px-4 py-3" title={exact(fiscalSummary.revenue.proposedTotal)}>
-            <div className="text-body-sm font-medium text-muted">Proposed revenue</div>
+            <div className="text-body-sm font-medium text-muted">{t("proposedRevenue")}</div>
             <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
               <span className="font-mono text-heading font-bold tabular-nums text-foreground">
                 {fmt(fiscalSummary.revenue.proposedTotal)}
@@ -322,12 +325,12 @@ export function AppropriationsMasthead({
               )}
             </div>
             <div className="mt-0.5 font-mono text-body-sm text-muted tabular-nums">
-              Baseline {fmt(fiscalSummary.revenue.baselineTotal)}/yr
+              {t("baselinePerYear", { amount: fmt(fiscalSummary.revenue.baselineTotal) })}
             </div>
           </div>
 
           <div className="bg-card px-4 py-3" title={exact(fiscalSummary.proposedYearOneSpending)}>
-            <div className="text-body-sm font-medium text-muted">Proposed spending (Y1)</div>
+            <div className="text-body-sm font-medium text-muted">{t("proposedSpendingY1")}</div>
             <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
               <span
                 className={`font-mono text-heading font-bold tabular-nums ${
@@ -351,13 +354,16 @@ export function AppropriationsMasthead({
               )}
             </div>
             <div className="mt-0.5 font-mono text-body-sm text-muted tabular-nums">
-              {fmt(discretionaryBaseline)} adj · {fmt(fixedBaseline)} fixed
+              {t("adjAndFixedShort", {
+                adj: fmt(discretionaryBaseline),
+                fixed: fmt(fixedBaseline),
+              })}
             </div>
           </div>
 
           <div className="bg-card px-4 py-3" title={exact(fiscalSummary.proposedYearOneBalance)}>
             <div className="flex items-center gap-1.5 text-body-sm font-medium text-muted">
-              <span>Annual balance</span>
+              <span>{t("annualBalance")}</span>
               <span
                 className={`rounded px-1.5 py-0.2 text-body-sm font-semibold ${
                   fiscalSummary.proposedYearOneBalance >= 0
@@ -365,7 +371,7 @@ export function AppropriationsMasthead({
                     : "bg-error/15 text-error"
                 }`}
               >
-                {fiscalSummary.proposedYearOneBalance >= 0 ? "Surplus" : "Deficit"}
+                {fiscalSummary.proposedYearOneBalance >= 0 ? t("surplus") : t("deficit")}
               </span>
             </div>
             <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
@@ -387,13 +393,13 @@ export function AppropriationsMasthead({
               )}
             </div>
             <div className="mt-0.5 font-mono text-body-sm text-muted tabular-nums">
-              Baseline {fmtSigned(fiscalSummary.baselineYearOneBalance)}/yr
+              {t("baselinePerYear", { amount: fmtSigned(fiscalSummary.baselineYearOneBalance) })}
             </div>
           </div>
 
           <div className="bg-card px-4 py-3" title={exact(fiscalSummary.fourYearBalance)}>
             <div className="flex items-center gap-1.5 text-body-sm font-medium text-muted">
-              <span>{durationWord}-year net balance</span>
+              <span>{t("multiYearNetBalance", { durationWord })}</span>
               <span className="font-mono text-body-sm text-muted">{escalationNote}</span>
             </div>
             <div
@@ -404,25 +410,31 @@ export function AppropriationsMasthead({
               {fmtSigned(fiscalSummary.fourYearBalance)}
             </div>
             <div className="mt-0.5 font-mono text-body-sm text-muted tabular-nums">
-              Rev {fmt(fiscalSummary.fourYearRevenue)} · Spend {fmt(fiscalSummary.fourYearSpending)}
+              {t("revAndSpend", {
+                rev: fmt(fiscalSummary.fourYearRevenue),
+                spend: fmt(fiscalSummary.fourYearSpending),
+              })}
             </div>
           </div>
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-px bg-card-border lg:grid-cols-4">
           <div className="bg-card px-4 py-3" title={exact(statement.baselineTotal)}>
-            <div className="text-body-sm font-medium text-muted">Baseline annual</div>
+            <div className="text-body-sm font-medium text-muted">{t("baselineAnnual")}</div>
             <div className="mt-0.5 font-mono text-heading font-bold tabular-nums text-foreground">
               {fmt(statement.baselineTotal)}
             </div>
             <div className="mt-0.5 font-mono text-body-sm text-muted tabular-nums">
-              {fmt(discretionaryBaseline)} adjustable · {fmt(fixedBaseline)} fixed
+              {t("adjustableAndFixed", {
+                adj: fmt(discretionaryBaseline),
+                fixed: fmt(fixedBaseline),
+              })}
             </div>
           </div>
 
           <div className="bg-card px-4 py-3" title={exact(statement.proposedTotal)}>
             <div className="text-body-sm font-medium text-muted">
-              {isUsOmnibus ? "Proposed Year 1" : "Proposed annual"}
+              {isUsOmnibus ? t("proposedYear1") : t("proposedAnnual")}
             </div>
             <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
               <span
@@ -449,33 +461,36 @@ export function AppropriationsMasthead({
             <div className="mt-0.5 text-body-sm text-muted">
               {statement.fiscalYear !== null
                 ? isUsOmnibus
-                  ? `FY ${statement.fiscalYear} to ${statement.fiscalYear + durationYears - 1}`
-                  : `FY ${statement.fiscalYear}`
-                : `Turn ${statement.asOfTurn}`}
+                  ? t("fiscalYearRange", {
+                      start: statement.fiscalYear,
+                      end: statement.fiscalYear + durationYears - 1,
+                    })
+                  : t("fiscalYearSingle", { year: statement.fiscalYear })
+                : t("turn", { turn: statement.asOfTurn })}
             </div>
           </div>
 
           <div className="bg-card px-4 py-3" title={exact(fourYearTotal)}>
             <div className="text-body-sm font-medium text-muted">
-              {isUsOmnibus ? `${durationWord}-year total` : "In force"}
+              {isUsOmnibus ? t("multiYearTotal", { durationWord }) : t("inForce")}
             </div>
             <div className="mt-0.5 font-mono text-heading font-bold tabular-nums text-gold">
               {isUsOmnibus ? fmt(fourYearTotal) : fmt(statement.currentTotal)}
             </div>
             <div className="mt-0.5 text-body-sm text-muted">
-              {isUsOmnibus ? escalationNote : `Active on turn ${statement.asOfTurn}`}
+              {isUsOmnibus ? escalationNote : t("activeOnTurn", { turn: statement.asOfTurn })}
             </div>
           </div>
 
           <div className="bg-card px-4 py-3">
-            <div className="text-body-sm font-medium text-muted">Adjusted programs</div>
+            <div className="text-body-sm font-medium text-muted">{t("adjustedPrograms")}</div>
             <div className="mt-0.5 font-mono text-heading font-bold tabular-nums text-foreground">
               {adjustedCount} / {adjustableTotal}
             </div>
             <div className="mt-0.5 text-body-sm text-muted">
               {isUsOmnibus
-                ? `Starts in ${originChamberShort}${filibusterExempt ? " · Filibuster-exempt" : ""}`
-                : "Discretionary lines"}
+                ? `${t("startsInChamber", { chamber: originChamberShort })}${filibusterExempt ? t("filibusterExemptSuffix") : ""}`
+                : t("discretionaryLines")}
             </div>
           </div>
         </div>

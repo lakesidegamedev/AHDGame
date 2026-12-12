@@ -1,8 +1,7 @@
 "use client";
 
-import Link from "next/link";
-import { supplyDocketUrl } from "@/lib/appropriations/docketView";
 import { useEffect, useState } from "react";
+import { SupplyDocketLink } from "./SupplyDocketLink";
 import { IncomeTaxRates } from "./IncomeTaxRates";
 import { BudgetSummaryCard } from "./BudgetSummaryCard";
 import type { StateBudget } from "@/lib/db/types/budget";
@@ -93,14 +92,12 @@ export function StateBudgetSection({ stateId, countryId, regionCode }: StateBudg
     <div className="space-y-6">
       <h2 className="text-heading font-semibold">State budget - FY{budget.fiscalYear}</h2>
 
-      {data.supplyDocketAvailable && (
-        <Link
-          className="text-body-sm text-primary-ink underline"
-          href={supplyDocketUrl(countryId, stateId)}
-        >
-          Legislative funding docket
-        </Link>
-      )}
+      <SupplyDocketLink
+        countryId={countryId}
+        stateId={stateId}
+        enabled={Boolean(data.supplyDocketAvailable)}
+        inline
+      />
 
       {/* Summary Cards */}
       <div className="grid grid-cols-1 md:grid-cols-5 gap-4">

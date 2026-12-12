@@ -7,6 +7,7 @@ import {
   getScopedAppropriationsFlags,
   resolveAppropriationsFlagsFromGameState,
   runWithAppropriationsFlags,
+  universalTaxesEnabled,
   type AppropriationsGameStateSlice,
   type AppropriationsRuntimeFlags,
 } from "./runtimeScope";
@@ -15,6 +16,7 @@ const APPROPRIATIONS_FLAGS_PROJECTION = {
   appropriationsEnabled: 1,
   appropriationsStartTurn: 1,
   annualAppropriationsEnforcementEnabled: 1,
+  universalTaxesEnabled: 1,
   currentTurn: 1,
 } as const;
 
@@ -40,6 +42,7 @@ export async function loadAppropriationsFlags(db?: Db): Promise<AppropriationsRu
     return {
       startTurn: appropriationsStartTurn(),
       enforceAnnualAppropriations: annualAppropriationsEnforcement(),
+      universalTaxesEnabled: universalTaxesEnabled(),
     };
   }
   const fromDoc = resolveAppropriationsFlagsFromGameState(doc);
@@ -49,7 +52,15 @@ export async function loadAppropriationsFlags(db?: Db): Promise<AppropriationsRu
     typeof doc.annualAppropriationsEnforcementEnabled === "boolean"
       ? doc.annualAppropriationsEnforcementEnabled
       : annualAppropriationsEnforcement();
-  return { startTurn, enforceAnnualAppropriations };
+  const universalTaxes =
+    typeof doc.universalTaxesEnabled === "boolean"
+      ? doc.universalTaxesEnabled
+      : universalTaxesEnabled();
+  return {
+    startTurn,
+    enforceAnnualAppropriations,
+    universalTaxesEnabled: universalTaxes,
+  };
 }
 
 export async function resolveAppropriationsStartTurn(db?: Db): Promise<number | null> {
@@ -58,6 +69,10 @@ export async function resolveAppropriationsStartTurn(db?: Db): Promise<number | 
 
 export async function resolveAnnualAppropriationsEnforcement(db?: Db): Promise<boolean> {
   return (await loadAppropriationsFlags(db)).enforceAnnualAppropriations;
+}
+
+export async function resolveUniversalTaxesEnabled(db?: Db): Promise<boolean> {
+  return (await loadAppropriationsFlags(db)).universalTaxesEnabled;
 }
 
 export async function withAppropriationsFlags<T>(

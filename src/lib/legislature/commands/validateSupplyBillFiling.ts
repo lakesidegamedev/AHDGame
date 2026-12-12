@@ -1,5 +1,9 @@
 import type { Db } from "mongodb";
-import { resolveAppropriationsStartTurn } from "@/lib/appropriations/runtimeFlag";
+import {
+  resolveAppropriationsStartTurn,
+  resolveUniversalTaxesEnabled,
+} from "@/lib/appropriations/runtimeFlag";
+import { isUniversalTaxKey } from "@/lib/budget/rules/universalTaxes";
 import { validateDocketPlan, type SupplyPlan } from "@/lib/appropriations/rules";
 import type { CountryId } from "@/lib/constants/countries";
 import { loadRuntimeCountryOffices } from "@/lib/countries/runtimeOffices";
@@ -122,6 +126,24 @@ export async function validateSupplyBillFiling(
       ...(profile ? { expectedDurationYears: profile.durationYears } : {}),
     });
     if (error) return reject(400, error);
+
+    if (normalizedPlan.taxChanges?.length) {
+      const universalActive = await resolveUniversalTaxesEnabled(db);
+      if (!universalActive) {
+        const blocked = normalizedPlan.taxChanges.find(
+          (change) =>
+            isUniversalTaxKey(change.taxType) &&
+            change.taxType !== "exciseDuty" &&
+            change.taxType !== "stampDuty"
+        );
+        if (blocked) {
+          return reject(
+            409,
+            "Universal tax suite changes cannot be filed while the universal tax suite gate is off."
+          );
+        }
+      }
+    }
 
     let enrichedStarts = normalizedPlan.startedPrograms;
     if (normalizedPlan.startedPrograms?.length) {

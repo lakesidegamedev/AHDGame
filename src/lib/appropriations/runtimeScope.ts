@@ -5,12 +5,14 @@ import { runtimeConfig } from "@/lib/config/runtime";
 export interface AppropriationsRuntimeFlags {
   startTurn: number | null;
   enforceAnnualAppropriations: boolean;
+  universalTaxesEnabled: boolean;
 }
 
 export interface AppropriationsGameStateSlice {
   appropriationsEnabled?: boolean;
   appropriationsStartTurn?: number;
   annualAppropriationsEnforcementEnabled?: boolean;
+  universalTaxesEnabled?: boolean;
   currentTurn?: number;
 }
 
@@ -21,6 +23,10 @@ export function envAppropriationsStartTurn(): number | null {
   if (!raw || !/^[1-9]\d*$/.test(raw)) return null;
   const turn = Number(raw);
   return Number.isSafeInteger(turn) ? turn : null;
+}
+
+export function envUniversalTaxesEnabled(): boolean {
+  return readEnv("AHD_UNIVERSAL_TAXES_ENABLED") === "true";
 }
 
 export function resolveAppropriationsFlagsFromGameState(
@@ -42,7 +48,16 @@ export function resolveAppropriationsFlagsFromGameState(
       ? state.annualAppropriationsEnforcementEnabled
       : runtimeConfig.annualAppropriationsEnforcement();
 
-  return { startTurn, enforceAnnualAppropriations };
+  const universalTaxes =
+    typeof state?.universalTaxesEnabled === "boolean"
+      ? state.universalTaxesEnabled
+      : envUniversalTaxesEnabled();
+
+  return {
+    startTurn,
+    enforceAnnualAppropriations,
+    universalTaxesEnabled: universalTaxes,
+  };
 }
 
 export function runWithAppropriationsFlags<T>(flags: AppropriationsRuntimeFlags, work: () => T): T {
@@ -57,4 +72,10 @@ export function annualAppropriationsEnforcement(): boolean {
   const scoped = runtimeScope.getStore();
   if (scoped !== undefined) return scoped.enforceAnnualAppropriations;
   return runtimeConfig.annualAppropriationsEnforcement();
+}
+
+export function universalTaxesEnabled(): boolean {
+  const scoped = runtimeScope.getStore();
+  if (scoped !== undefined) return scoped.universalTaxesEnabled;
+  return envUniversalTaxesEnabled();
 }

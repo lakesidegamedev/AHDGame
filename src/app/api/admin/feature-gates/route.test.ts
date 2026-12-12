@@ -193,6 +193,7 @@ describe("admin feature gates foreign policy mode", () => {
 
   it("defaults appropriations switches off and toggles them with start-turn stamping and indexes", async () => {
     vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "");
+    vi.stubEnv("AHD_UNIVERSAL_TAXES_ENABLED", "");
     vi.stubEnv("AHD_ENFORCE_ANNUAL_APPROPRIATIONS", "");
     db.collection("gameState").findOne.mockResolvedValue({ _id: "current", currentTurn: 52 });
     const { GET, POST } = await import("./route");
@@ -201,6 +202,7 @@ describe("admin feature gates foreign policy mode", () => {
     await expect(initial.json()).resolves.toMatchObject({
       booleans: {
         appropriationsEnabled: false,
+        universalTaxesEnabled: false,
         annualAppropriationsEnforcementEnabled: false,
       },
     });

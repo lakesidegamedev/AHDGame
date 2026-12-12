@@ -1,9 +1,25 @@
 /** @vitest-environment happy-dom */
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { cleanup, fireEvent, render as rtlRender, screen, waitFor } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import enAppropriations from "../../../../../../messages/en/appropriations.json";
+import deAppropriations from "../../../../../../messages/de/appropriations.json";
 import type { SupplyDocketView } from "@/lib/appropriations/docketView";
+import { resolveNationalBudgetProfile } from "@/lib/appropriations/rules/countryBudgetProfile";
 import { buildSupplyStatement } from "@/lib/appropriations/rules/statement";
 import { SupplyForm } from "./SupplyDocket";
+
+function render(ui: ReactElement, locale: "en" | "de" = "en") {
+  const messages = locale === "de" ? deAppropriations : enAppropriations;
+  return rtlRender(ui, {
+    wrapper: ({ children }) => (
+      <NextIntlClientProvider locale={locale} messages={messages}>
+        {children}
+      </NextIntlClientProvider>
+    ),
+  });
+}
 
 const testStatement = buildSupplyStatement({
   book: {
@@ -877,6 +893,109 @@ describe("US four-year presidential omnibus appropriations docket", () => {
         { taxType: "incomeTaxHigh", rate: 40 },
         { taxType: "domesticCorporateTax", rate: 25 },
       ])
+    );
+  });
+
+  it("renders translated German copy and aria-labels across spending and revenue panels", () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ candidates: [] })));
+    const fiscalView = buildOmnibusView({
+      scopeName: "Germany",
+      budgetProfile: resolveNationalBudgetProfile("DE"),
+      omnibusAuthority: {
+        presidentCharacterId: "chancellor-1",
+        presidentName: "Chancellor Alpha",
+        isPresident: false,
+        isDelegate: false,
+        canDraft: false,
+        activeDelegation: null,
+      },
+      omnibusFiscal: {
+        revenue: {
+          gdp: 30_000_000_000_000,
+          eraYear: 2029,
+          countryId: "DE",
+          currencyCode: "EUR",
+          incomeTaxShares: { low: 0.1, middle: 0.4, high: 0.5 },
+          taxBases: {
+            taxableIncome: 10_000_000_000_000,
+            domesticCorporateProfits: 2_000_000_000_000,
+            foreignCorporateProfits: 500_000_000_000,
+            wagesAndSalaries: 10_000_000_000_000,
+            importValue: 4_000_000_000_000,
+            taxableSales: 10_000_000_000_000,
+          },
+          currentRates: {
+            incomeTaxLow: 10,
+            incomeTaxMiddle: 20,
+            incomeTaxHigh: 30,
+            capitalGainsTaxLow: 10,
+            capitalGainsTaxMiddle: 20,
+            capitalGainsTaxHigh: 30,
+            domesticCorporateTax: 20,
+            foreignCorporateTax: 20,
+            payrollTax: 15,
+            salesTax: 19,
+            tariffs: 0,
+            exciseDuty: 0,
+            carbonTax: 5,
+            resourceWindfallTax: 0,
+            digitalServicesTax: 0,
+            stampDuty: 0,
+            bankLevy: 0,
+            estateTax: 0,
+            wealthTax: 0,
+          },
+          levers: [
+            {
+              taxType: "carbonTax",
+              label: "CO2-Steuer",
+              group: "Consumption, Carbon & Trade",
+              currentRate: 5,
+              minRate: 0,
+              maxRate: 50,
+              step: 0.5,
+              baseAmount: 1_000_000_000_000,
+              currentRevenue: 50_000_000_000,
+              affectsBudgetReceipts: true,
+            },
+          ],
+          nonTaxReceipts: {
+            lawRevenue: 0,
+            healthcareIncome: 0,
+            other: 0,
+          },
+          currentTotalRevenue: 50_000_000_000,
+        },
+        subsidies: {
+          marginBonusAt100Pp: 7.5,
+          currentTotalAnnualCost: 0,
+          economyWide: {
+            scopeType: "economy_wide",
+            label: "Blanket economy subsidy",
+            currentActive: false,
+            currentDomesticOnly: false,
+            currentPercent: 0,
+            annualCostAt100All: 100_000_000_000,
+            annualCostAt100Domestic: 60_000_000_000,
+            qualifyingSectorsAll: 10,
+            qualifyingSectorsDomestic: 6,
+          },
+          sectors: [],
+        },
+        availablePrograms: [],
+        previousOmnibus: null,
+      },
+    });
+
+    render(<SupplyForm countryId="DE" view={fiscalView} />, "de");
+
+    expect(screen.getByRole("tab", { name: /Einnahmen & Steuern/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: /Einnahmen & Steuern/ }));
+    expect(screen.getByText("Ökostrom befreit")).toBeTruthy();
+    const slider = screen.getByLabelText("Steuersatzregler für CO2-Steuer");
+    fireEvent.change(slider, { target: { value: "10" } });
+    expect(screen.getAllByRole("button", { name: "Steuern zurücksetzen" }).length).toBeGreaterThan(
+      0
     );
   });
 });

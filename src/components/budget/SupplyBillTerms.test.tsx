@@ -1,6 +1,9 @@
 /** @vitest-environment happy-dom */
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { cleanup, fireEvent, render as rtlRender, screen, within } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
 import { afterEach, describe, expect, it } from "vitest";
+import enAppropriations from "../../../messages/en/appropriations.json";
 import type { SupplyPlan } from "@/lib/appropriations/rules";
 import {
   buildSupplyStatement,
@@ -8,6 +11,16 @@ import {
   type StatementInputLine,
 } from "@/lib/appropriations/rules/statement";
 import { SupplyBillTerms } from "./SupplyBillTerms";
+
+function render(ui: ReactElement) {
+  return rtlRender(ui, {
+    wrapper: ({ children }) => (
+      <NextIntlClientProvider locale="en" messages={enAppropriations}>
+        {children}
+      </NextIntlClientProvider>
+    ),
+  });
+}
 
 afterEach(cleanup);
 

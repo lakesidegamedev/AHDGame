@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useGameEvents } from "@/hooks/useGameEvents";
 import { Slider } from "@/components/ui/Slider";
@@ -88,6 +89,7 @@ interface SubmitState {
 }
 
 export function SupplyDocket({ countryId, stateId }: { countryId: string; stateId?: string }) {
+  const t = useTranslations("appropriations.docket");
   const [view, setView] = useState<SupplyDocketView | null>(null);
   const [error, setError] = useState("");
   const [needsLogin, setNeedsLogin] = useState(false);
@@ -105,7 +107,7 @@ export function SupplyDocket({ countryId, stateId }: { countryId: string; stateI
         const response = await fetch(endpoint, { cache: "no-store" });
         const body = await response.json();
         if (active) setNeedsLogin(response.status === 401);
-        if (!response.ok) throw new Error(apiErrorText(body, "Could not load the funding docket."));
+        if (!response.ok) throw new Error(apiErrorText(body, t("loadError")));
         if (active) {
           setView(body);
           setError("");
@@ -113,7 +115,7 @@ export function SupplyDocket({ countryId, stateId }: { countryId: string; stateI
       } catch (cause) {
         if (active) {
           setView(null);
-          setError(cause instanceof Error ? cause.message : "Could not load the funding docket.");
+          setError(cause instanceof Error ? cause.message : t("loadError"));
         }
       }
     }
@@ -121,7 +123,7 @@ export function SupplyDocket({ countryId, stateId }: { countryId: string; stateI
     return () => {
       active = false;
     };
-  }, [countryId, stateId, revision]);
+  }, [countryId, stateId, revision, t]);
 
   const legislature = stateId
     ? regionLegislatureUrl(countryId, stateId)
@@ -140,7 +142,7 @@ export function SupplyDocket({ countryId, stateId }: { countryId: string; stateI
               className="font-semibold underline underline-offset-2"
               href={`/login?returnTo=${encodeURIComponent(supplyDocketUrl(countryId, stateId))}`}
             >
-              Sign in
+              {t("signIn")}
             </Link>
           ) : (
             <button
@@ -148,7 +150,7 @@ export function SupplyDocket({ countryId, stateId }: { countryId: string; stateI
               className="font-semibold underline underline-offset-2"
               onClick={reload}
             >
-              Retry
+              {t("retry")}
             </button>
           )}
         </div>
@@ -159,7 +161,7 @@ export function SupplyDocket({ countryId, stateId }: { countryId: string; stateI
           role="status"
           className="rounded-xl border border-card-border bg-card px-6 py-10 text-center text-body-sm text-muted shadow-card"
         >
-          Loading appropriations docket...
+          {t("loading")}
         </div>
       )}
 
@@ -195,6 +197,7 @@ export function SupplyForm({
   legislatureHref?: string;
   onDelegationChanged?: () => void;
 }) {
+  const t = useTranslations("appropriations.docket");
   const { docket, sponsors, omnibusAuthority, omnibusFiscal, budgetProfile } = view;
   const isUsOmnibus =
     !stateId &&
@@ -428,7 +431,10 @@ export function SupplyForm({
     ? budgetProfile
       ? nationalOmnibusBillTitle(budgetProfile, kind, periodStart, statement.fiscalYear)
       : usOmnibusBillTitle(kind, periodStart, statement.fiscalYear)
-    : `${kind === "annual" ? "Annual appropriations" : "Continuing resolution"} for turn ${periodStart}`;
+    : t("billTitleFallback", {
+        measure: kind === "annual" ? t("annualMeasure") : t("continuationMeasure"),
+        turn: periodStart,
+      });
 
   const programs = useMemo(
     () => new Map(billPrograms.map((program) => [program.programId, program])),
@@ -629,7 +635,7 @@ export function SupplyForm({
       <div className="flex min-w-[13.5rem] items-center gap-2">
         <div className="min-w-0 flex-1">
           <Slider
-            aria-label={`Funding slider for ${program.title}`}
+            aria-label={t("fundingSliderAria", { title: program.title })}
             min={0}
             max={MAX_SUPPLY_PERCENT}
             step={1}
@@ -648,7 +654,7 @@ export function SupplyForm({
         <label className="inline-flex shrink-0 items-center gap-0.5 text-body-sm text-muted">
           <input
             className={`${inputClass} w-14 text-right`}
-            aria-label={`Proposed rate for ${program.title}`}
+            aria-label={t("proposedRateAria", { title: program.title })}
             type="number"
             min={0}
             max={MAX_SUPPLY_PERCENT}
@@ -690,7 +696,7 @@ export function SupplyForm({
       if (invalid) {
         setSubmitState((prev) => ({
           ...prev,
-          error: `Enter a whole rate from 0 to ${MAX_SUPPLY_PERCENT}% for ${invalid.title}.`,
+          error: t("invalidProgramRate", { max: MAX_SUPPLY_PERCENT, title: invalid.title }),
         }));
         return;
       }
@@ -703,7 +709,7 @@ export function SupplyForm({
     ) {
       setSubmitState((prev) => ({
         ...prev,
-        error: `Enter a whole annual increase percentage from 1 to ${MAX_ESCALATION_PERCENT}%.`,
+        error: t("invalidEscalationRate", { max: MAX_ESCALATION_PERCENT }),
       }));
       return;
     }
@@ -720,10 +726,10 @@ export function SupplyForm({
             isUsOmnibus && budgetProfile
               ? nationalOmnibusBillSummary(budgetProfile, kind, periodStart)
               : kind === "omnibus"
-                ? `Four-year federal omnibus appropriations bill beginning on turn ${periodStart}.`
+                ? t("omnibusSummaryFallback", { turn: periodStart })
                 : kind === "annual"
-                  ? `Annual funding bill for turn ${periodStart}.`
-                  : `Continuing resolution for turn ${periodStart}.`,
+                  ? t("annualSummaryFallback", { turn: periodStart })
+                  : t("continuationSummaryFallback", { turn: periodStart }),
           chamber: sponsor.chamber,
           category: "appropriations",
           provisions: [],
@@ -738,7 +744,7 @@ export function SupplyForm({
         setSubmitState((prev) => ({
           ...prev,
           risk: body?.requiresElectionRiskConfirmation ? true : prev.risk,
-          error: apiErrorText(body, "Could not file the funding bill."),
+          error: apiErrorText(body, t("fileBillError")),
         }));
         return;
       }
@@ -751,7 +757,7 @@ export function SupplyForm({
     } catch {
       setSubmitState((prev) => ({
         ...prev,
-        error: "Network error while filing the funding bill.",
+        error: t("fileBillNetworkError"),
       }));
     } finally {
       submitting.current = false;

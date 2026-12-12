@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import {
   MAX_ESCALATION_PERCENT,
   OMNIBUS_PRESET_ANNUAL_RATES,
@@ -68,16 +69,9 @@ interface OmnibusControlsRibbonProps {
 const field =
   "rounded-lg border border-card-border bg-background px-2.5 py-1 text-body-sm text-foreground focus:border-primary focus:outline-none";
 
-const STATUS_HEADINGS: Record<SupplyDocketStatus, string> = {
-  opening: "Opening funding",
-  funded: "Funding in force",
-  continuation: "Temporary funding in force",
-  transition: "Post-election transition funding in force",
-  partial: "Partial government shutdown",
-  shutdown: "Government shutdown",
-};
-
 export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
+  const t = useTranslations("appropriations.controls");
+  const tStatus = useTranslations("appropriations.status");
   const {
     isUsOmnibus,
     budgetProfile,
@@ -130,7 +124,7 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
   const shortMeasureNoun = budgetProfile?.cosmetic.shortMeasureNoun ?? "omnibus";
   const measureOptionLabel = budgetProfile?.cosmetic.measureLabel ?? "4-year omnibus";
   const continuationOptionLabel =
-    budgetProfile?.cosmetic.continuationLabel ?? "Continuing resolution (4t)";
+    budgetProfile?.cosmetic.continuationLabel ?? t("continuationFallback");
   const originChamberShort = budgetProfile?.originChamberShortName ?? "House";
   const executiveTitle = budgetProfile?.executiveTitle ?? "President";
   const showSlidersToolbar =
@@ -139,16 +133,16 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
 
   return (
     <section
-      aria-label="Appropriations drafting controls"
+      aria-label={t("sectionAria")}
       className="overflow-hidden rounded-xl border border-card-border bg-card shadow-card"
     >
-      <h2 className="sr-only">{STATUS_HEADINGS[status]}</h2>
+      <h2 className="sr-only">{tStatus(status)}</h2>
 
       {/* Row 0: Tabs (Spending | Revenue & Taxes) + Import Previous + Period / Measure / Sponsor */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-card-border px-4 py-2.5 sm:px-5">
         <div className="flex flex-wrap items-center gap-2.5">
           {hasRevenueTab && onTabChange ? (
-            <div className={PILL_TRACK} role="tablist" aria-label="Omnibus sections">
+            <div className={PILL_TRACK} role="tablist" aria-label={t("sectionsAria")}>
               <button
                 type="button"
                 role="tab"
@@ -158,7 +152,7 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
                   activeTab === "spending"
                 )}`}
               >
-                <span>Spending</span>
+                <span>{t("tabSpending")}</span>
                 {spendingChangesCount > 0 && (
                   <span className="rounded-full bg-background/70 px-1.5 font-mono text-body-sm tabular-nums">
                     {spendingChangesCount}
@@ -174,7 +168,7 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
                   activeTab === "revenue"
                 )}`}
               >
-                <span>Revenue &amp; Taxes</span>
+                <span>{t("tabRevenue")}</span>
                 {revenueChangesCount > 0 && (
                   <span className="rounded-full bg-background/70 px-1.5 font-mono text-body-sm tabular-nums">
                     {revenueChangesCount}
@@ -183,9 +177,7 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
               </button>
             </div>
           ) : (
-            <span className="text-body-sm font-semibold text-foreground">
-              {STATUS_HEADINGS[status]}
-            </span>
+            <span className="text-body-sm font-semibold text-foreground">{tStatus(status)}</span>
           )}
 
           {isUsOmnibus && isOmnibusKind && canInteract && onImportPrevious && (
@@ -194,18 +186,18 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
               disabled={busy || !previousOmnibus}
               title={
                 previousOmnibus
-                  ? `Load sliders, taxes, and subsidies from "${previousOmnibus.title}"`
-                  : `No previous ${shortMeasureNoun} is on file to import`
+                  ? t("importPreviousTitle", { title: previousOmnibus.title })
+                  : t("importPreviousNone", { noun: shortMeasureNoun })
               }
               onClick={onImportPrevious}
               className="rounded-lg border border-card-border bg-card-elevated/40 px-2.5 py-1 text-body-sm font-medium text-foreground transition-colors hover:border-primary/45 hover:bg-card-elevated disabled:cursor-not-allowed disabled:opacity-45"
             >
-              Import previous {shortMeasureNoun}
+              {t("importPrevious", { noun: shortMeasureNoun })}
             </button>
           )}
           {importedLabel && (
             <span className="text-body-sm font-medium text-primary-ink">
-              Imported: {importedLabel}
+              {t("importedLabel", { label: importedLabel })}
             </span>
           )}
         </div>
@@ -213,24 +205,26 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
         <div className="flex flex-wrap items-center gap-2">
           <label className="inline-flex items-center gap-1.5 text-body-sm text-muted">
             <span className="sr-only">
-              {isUsOmnibus ? "Omnibus start period" : "Fiscal period"}
+              {isUsOmnibus ? t("omnibusStartPeriod") : t("fiscalPeriod")}
             </span>
             <select
-              aria-label={isUsOmnibus ? "Omnibus start period" : "Fiscal period"}
+              aria-label={isUsOmnibus ? t("omnibusStartPeriod") : t("fiscalPeriod")}
               className={field}
               value={periodStart}
               disabled={busy || Boolean(billId)}
               onChange={(event) => onPeriodStartChange(Number(event.target.value))}
             >
-              <option value={currentPeriodStart}>Current period (turn {currentPeriodStart})</option>
-              <option value={nextPeriodStart}>Next period (turn {nextPeriodStart})</option>
+              <option value={currentPeriodStart}>
+                {t("currentPeriod", { turn: currentPeriodStart })}
+              </option>
+              <option value={nextPeriodStart}>{t("nextPeriod", { turn: nextPeriodStart })}</option>
             </select>
           </label>
 
           <label className="inline-flex items-center gap-1.5 text-body-sm text-muted">
-            <span className="sr-only">Measure</span>
+            <span className="sr-only">{t("measure")}</span>
             <select
-              aria-label="Measure"
+              aria-label={t("measure")}
               className={field}
               value={kind}
               disabled={busy || Boolean(billId)}
@@ -241,7 +235,7 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
               {isUsOmnibus ? (
                 <option value="omnibus">{measureOptionLabel}</option>
               ) : (
-                <option value="annual">Annual appropriations</option>
+                <option value="annual">{t("annualAppropriations")}</option>
               )}
               <option value="continuation">{continuationOptionLabel}</option>
             </select>
@@ -249,7 +243,7 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
 
           {sponsors.length > 1 && (
             <select
-              aria-label="File through"
+              aria-label={t("fileThrough")}
               className={field}
               value={sponsorIndex}
               disabled={busy || Boolean(billId)}
@@ -269,12 +263,9 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
       <div className="flex flex-wrap items-center justify-between gap-3 bg-card-elevated/30 px-4 py-2.5 sm:px-5">
         <div className="flex flex-wrap items-center gap-3">
           {showSlidersToolbar && (
-            <div
-              className="flex flex-wrap items-center gap-2"
-              aria-label="Automatic slider presets"
-            >
+            <div className="flex flex-wrap items-center gap-2" aria-label={t("sliderPresetsAria")}>
               <span className="text-body-sm font-semibold uppercase tracking-wide text-muted">
-                Set all
+                {t("setAll")}
               </span>
               <div className={`${PILL_TRACK} flex-wrap`}>
                 {OMNIBUS_QUICK_SET_PERCENTS.map((pct) => {
@@ -285,7 +276,7 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
                       key={pct}
                       type="button"
                       disabled={busy}
-                      title={`${pct}% funding produces ${effPct}% direct law effect (diminishing returns)`}
+                      title={t("sliderEffectTooltip", { pct, effPct })}
                       className={`px-2 py-0.5 font-mono text-body-sm tabular-nums ${pillClass(selected)}`}
                       onClick={() => onQuickSetAll(pct)}
                     >
@@ -300,15 +291,15 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
                 className="rounded-full border border-card-border bg-card px-2.5 py-0.5 text-body-sm font-medium text-muted hover:bg-card-elevated hover:text-foreground"
                 onClick={onResetAll}
               >
-                Reset
+                {t("reset")}
               </button>
             </div>
           )}
 
           {showTaxToolbar && onNudgeAllTaxes && (
-            <div className="flex flex-wrap items-center gap-2" aria-label="Quick tax adjustments">
+            <div className="flex flex-wrap items-center gap-2" aria-label={t("quickTaxAria")}>
               <span className="text-body-sm font-semibold uppercase tracking-wide text-muted">
-                All taxes
+                {t("allTaxes")}
               </span>
               <div className={PILL_TRACK}>
                 {[-5, -2, 2, 5].map((delta) => (
@@ -330,7 +321,7 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
                   onClick={onResetTaxes}
                   className="rounded-full border border-card-border bg-card px-2.5 py-0.5 text-body-sm font-medium text-muted hover:bg-card-elevated hover:text-foreground"
                 >
-                  Reset taxes
+                  {t("resetTaxes")}
                 </button>
               )}
             </div>
@@ -345,7 +336,7 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
                 disabled={busy}
                 onChange={(event) => onAutoIncreaseToggle(event.target.checked)}
               />
-              <span>Auto-increase spending every year</span>
+              <span>{t("autoIncrease")}</span>
             </label>
           )}
 
@@ -357,7 +348,10 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
               <div className="flex flex-wrap items-center gap-2.5 text-body-sm">
                 <label
                   className="inline-flex cursor-pointer items-center gap-1.5 text-foreground"
-                  title={`GDP ${formatPercent(economicGdpGrowth, 1)} + inflation ${formatPercent(economicInflationRate, 1)}`}
+                  title={t("economicTooltip", {
+                    gdp: formatPercent(economicGdpGrowth, 1),
+                    inflation: formatPercent(economicInflationRate, 1),
+                  })}
                 >
                   <input
                     type="radio"
@@ -367,9 +361,7 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
                     disabled={busy}
                     onChange={() => onAutoIncreaseModeChange("economic")}
                   />
-                  <span>
-                    Grow with GDP and inflation ({formatPercent(economicCombinedRate, 1)}/yr)
-                  </span>
+                  <span>{t("growEconomic", { rate: formatPercent(economicCombinedRate, 1) })}</span>
                 </label>
 
                 <label className="inline-flex cursor-pointer items-center gap-1.5 text-foreground">
@@ -381,7 +373,7 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
                     disabled={busy}
                     onChange={() => onAutoIncreaseModeChange("preset")}
                   />
-                  <span>Grow at a preset annual rate</span>
+                  <span>{t("growPreset")}</span>
                 </label>
 
                 {autoIncreaseMode === "preset" && (
@@ -397,12 +389,12 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
                           )}`}
                           onClick={() => onPresetAnnualRateChange(String(rate))}
                         >
-                          +{rate}%/yr
+                          {t("presetRatePill", { rate })}
                         </button>
                       ))}
                     </div>
                     <input
-                      aria-label="Custom annual increase percent"
+                      aria-label={t("customEscalationAria")}
                       type="number"
                       min={1}
                       max={MAX_ESCALATION_PERCENT}
@@ -429,13 +421,13 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
           {billId ? (
             <div className="flex items-center gap-2.5">
               <span role="status" className="text-body-sm font-semibold text-success">
-                Bill introduced
+                {t("billIntroduced")}
               </span>
               <Link
                 href={billHref}
                 className="rounded-lg bg-primary px-3.5 py-1.5 text-body-sm font-semibold text-primary-foreground"
               >
-                View the bill and vote
+                {t("viewBillAndVote")}
               </Link>
             </div>
           ) : canFile && sponsor ? (
@@ -444,23 +436,29 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
               disabled={busy}
               title={
                 sponsor.adminOverride
-                  ? `${billName} · Admin override (no action cost)`
-                  : `${billName} · ${sponsor.label} (${BILL_PROPOSE_ACTION_COST} AP)`
+                  ? t("submitTitleAdmin", { billName })
+                  : t("submitTitleSponsor", {
+                      billName,
+                      sponsorLabel: sponsor.label,
+                      cost: BILL_PROPOSE_ACTION_COST,
+                    })
               }
               className="rounded-lg bg-primary px-4 py-1.5 text-body-sm font-semibold text-primary-foreground shadow-sm transition-opacity hover:opacity-90 disabled:opacity-50"
             >
               {busy
-                ? "Submitting..."
+                ? t("submitting")
                 : risk
-                  ? "Confirm election risk and file bill"
+                  ? t("confirmElectionRisk")
                   : isUsOmnibus && isOmnibusKind
-                    ? `Introduce ${durationWordLower}-year ${shortMeasureNoun} in the ${originChamberShort}`
-                    : "File funding bill"}
+                    ? t("introduceOmnibus", {
+                        durationWord: durationWordLower,
+                        noun: shortMeasureNoun,
+                        chamber: originChamberShort,
+                      })
+                    : t("fileFundingBill")}
             </button>
           ) : (
-            <span className="text-body-sm text-muted">
-              Preview only ({executiveTitle} or delegate files)
-            </span>
+            <span className="text-body-sm text-muted">{t("previewOnly", { executiveTitle })}</span>
           )}
         </div>
       </div>

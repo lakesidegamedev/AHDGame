@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { useTranslations } from "next-intl";
 import { Slider } from "@/components/ui/Slider";
 import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
 import { MAX_SUPPLY_PERCENT, type SupplyPlan } from "@/lib/appropriations/rules";
@@ -28,22 +29,6 @@ import {
 
 type StatementLine = SupplyStatement["lines"][number];
 type ScopeFilter = "all" | "editable" | "fixed" | "changed" | "cancelled";
-
-const kindLabels: Record<StatementLine["kind"], string> = {
-  annual: "Appropriated",
-  standing: "Standing law",
-  external: "Funded separately",
-  credit: "Credit",
-  unitemized: "Other booked",
-  unpriced: "Authorization",
-};
-
-const basisLabels = {
-  "national-budget": "National budget",
-  "department-authority": "Department spending authority",
-  "state-budget": "State budget",
-  "regional-budget": "Regional budget",
-};
 
 const field =
   "rounded-lg border border-card-border bg-background px-2.5 py-1 text-body-sm text-foreground focus:border-primary focus:outline-none";
@@ -73,12 +58,14 @@ interface StatementGroup {
   allFixed: boolean;
 }
 
-function spendingGroups(statement: SupplyStatement, currentOnly: boolean): StatementGroup[] {
+function spendingGroups(
+  statement: SupplyStatement,
+  currentOnly: boolean,
+  standingGroupLabel: string,
+  mandatoryGroupLabel: string
+): StatementGroup[] {
   if (currentOnly) {
-    const scopes = [
-      ...US_APPROPRIATIONS,
-      { id: null, shortTitle: "Standing and separately funded spending" },
-    ];
+    const scopes = [...US_APPROPRIATIONS, { id: null, shortTitle: standingGroupLabel }];
     return scopes.map(({ id, shortTitle: name }) => {
       const slice = statementForUSAppropriation(statement, id);
       const editableIds = slice.lines
@@ -103,7 +90,7 @@ function spendingGroups(statement: SupplyStatement, currentOnly: boolean): State
     const bucket = line.domain
       ? line.domain
       : hasDomains && line.fixed
-        ? "Mandatory & Fixed Obligations"
+        ? mandatoryGroupLabel
         : line.category;
     const existing = buckets.get(bucket);
     if (existing) existing.push(line);
@@ -157,6 +144,7 @@ export function SupplyStatementTable({
   defaultCollapsedDomains?: boolean;
   currentOnly?: boolean;
 }) {
+  const t = useTranslations("appropriations.statement");
   const [query, setQuery] = useState("");
   const [scopeFilter, setScopeFilter] = useState<ScopeFilter>("all");
   const [toggledGroups, setToggledGroups] = useState<Record<string, boolean>>({});
@@ -210,7 +198,7 @@ export function SupplyStatementTable({
 
   const term = query.trim().toLowerCase();
   const changedOnly = scopeFilter === "changed";
-  const allGroups = spendingGroups(statement, currentOnly);
+  const allGroups = spendingGroups(statement, currentOnly, t("standingGroup"), t("mandatoryGroup"));
   const useAccordion =
     defaultCollapsedDomains && allGroups.length > 2 && statement.lines.length > 12;
 
@@ -236,7 +224,7 @@ export function SupplyStatementTable({
           line.domain ?? "",
           line.enactedLevelName ?? "",
           line.kind,
-          kindLabels[line.kind],
+          t(`kind.${line.kind}`),
           bonusText,
         ].some((text) => text.toLowerCase().includes(term));
       }),
@@ -260,23 +248,37 @@ export function SupplyStatementTable({
           : "sm:grid-cols-4";
   const hasEscalation = Boolean(schedule && schedule.escalation.mode !== "none");
 
-  const totals: [string, number | null][] = [
-    [plan.packageId ? "Bill baseline" : "Budget baseline", statement.baselineTotal],
-    [currentOnly ? "In force" : "In force before bill", statement.currentTotal],
+  const totals: { key: string; label: string; value: number | null; isChange?: boolean }[] = [
+    {
+      key: "baseline",
+      label: plan.packageId ? t("billBaseline") : t("budgetBaseline"),
+      value: statement.baselineTotal,
+    },
+    {
+      key: "inForce",
+      label: currentOnly ? t("inForce") : t("inForceBeforeBill"),
+      value: statement.currentTotal,
+    },
   ];
   if (!currentOnly) {
     totals.push(
-      [
-        statement.unpricedChanges
+      {
+        key: "proposed",
+        label: statement.unpricedChanges
           ? isOmnibus
-            ? "Proposed Year 1 at known amounts"
-            : "Proposed at known amounts"
+            ? t("proposedY1Known")
+            : t("proposedKnown")
           : isOmnibus
-            ? "Proposed Year 1"
-            : "Proposed",
-        statement.proposedTotal,
-      ],
-      [statement.unpricedChanges ? "Change at known amounts" : "Change from in force", annualChange]
+            ? t("proposedY1")
+            : t("proposed"),
+        value: statement.proposedTotal,
+      },
+      {
+        key: "change",
+        label: statement.unpricedChanges ? t("changeKnown") : t("changeFromInForce"),
+        value: annualChange,
+        isChange: true,
+      }
     );
   }
 
@@ -308,29 +310,35 @@ export function SupplyStatementTable({
           <span aria-hidden className="h-4 w-[3px] shrink-0 rounded-full bg-primary" />
           <h2 className="text-body font-semibold text-foreground">
             {currentOnly
-              ? "Full federal spending statement"
+              ? t("titleCurrentOnly")
               : isOmnibus
-                ? "Spending schedule by policy domain"
+                ? t("titleOmnibus")
                 : plan.packageId
-                  ? "Bill spending statement"
-                  : "Government spending statement"}
+                  ? t("titlePackage")
+                  : t("titleDefault")}
           </h2>
         </div>
         <p className="text-body-sm text-muted">
-          {statement.fiscalYear !== null &&
-            (isOmnibus
-              ? `FY ${statement.fiscalYear} to ${statement.fiscalYear + durationYears - 1} · `
-              : `Fiscal year ${statement.fiscalYear} · `)}
-          Turn {plan.periodStart} ·{" "}
-          {plan.packageId ? "Bill authority" : basisLabels[statement.basis]} ·{" "}
-          {statement.currencyCode}
+          {t("metaLine", {
+            fyPrefix:
+              statement.fiscalYear !== null
+                ? isOmnibus
+                  ? t("fyRange", {
+                      start: statement.fiscalYear,
+                      end: statement.fiscalYear + durationYears - 1,
+                    })
+                  : t("fySingle", { year: statement.fiscalYear })
+                : "",
+            turn: plan.periodStart,
+            basis: plan.packageId ? t("billAuthority") : t(`basis.${statement.basis}`),
+            currency: statement.currencyCode,
+          })}
         </p>
       </div>
 
       {/* Slim 1-row reconciliation strip */}
       <dl className="grid grid-cols-2 gap-px border-b border-card-border bg-card-border sm:grid-cols-5">
-        {totals.map(([label, value]) => {
-          const isChange = label.startsWith("Change");
+        {totals.map(({ key, label, value, isChange }) => {
           const changeTone =
             !isChange || value === null || Math.abs(value) < 0.005
               ? "text-foreground"
@@ -338,7 +346,7 @@ export function SupplyStatementTable({
                 ? "text-warning"
                 : "text-success";
           return (
-            <div key={label} className="min-w-0 bg-card px-3.5 py-2" title={exact(value)}>
+            <div key={key} className="min-w-0 bg-card px-3.5 py-2" title={exact(value)}>
               <dt className="truncate text-body-sm font-medium text-muted">{label}</dt>
               <dd className={`mt-0.5 font-mono text-body font-bold tabular-nums ${changeTone}`}>
                 {isChange ? signed(value) : amount(value)}
@@ -349,7 +357,7 @@ export function SupplyStatementTable({
         {!currentOnly && (
           <div className="min-w-0 bg-card-elevated/40 px-3.5 py-2" title={exact(rateChangeTotal)}>
             <dt className="truncate text-body-sm font-medium text-muted">
-              Change from renewing existing rates
+              {t("changeFromRenewal")}
             </dt>
             <dd
               className={`mt-0.5 font-mono text-body font-bold tabular-nums ${
@@ -370,18 +378,20 @@ export function SupplyStatementTable({
       {schedule && (
         <div
           className="border-b border-card-border bg-card-elevated/25 px-5 py-2.5"
-          aria-label={`${durationWord}-year spending projection`}
+          aria-label={t("projectionAria", { durationWord })}
         >
           <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-2 text-body-sm">
             <h3 className="font-semibold text-foreground">
-              {durationWord}-year {shortMeasureNoun} spending projection
+              {t("projectionHeading", { durationWord, noun: shortMeasureNoun })}
             </h3>
             <span className="text-muted">
               {schedule.escalation.mode === "none"
-                ? `Flat rates across Years 1 to ${durationYears}`
+                ? t("projectionFlat", { years: durationYears })
                 : schedule.escalation.mode === "economic"
-                  ? `Auto-increase with GDP and inflation (${formatPercent(schedule.economicRateUsed ?? 0, 1)}/yr, cap 200%)`
-                  : `Auto-increase at +${schedule.escalation.annualPercent}% per year (cap 200%)`}
+                  ? t("projectionEconomic", {
+                      rate: formatPercent(schedule.economicRateUsed ?? 0, 1),
+                    })
+                  : t("projectionPreset", { percent: schedule.escalation.annualPercent })}
             </span>
           </div>
           <dl
@@ -410,7 +420,9 @@ export function SupplyStatementTable({
               </div>
             ))}
             <div className="min-w-0 bg-card px-3 py-1.5" title={exact(schedule.fourYearTotal)}>
-              <dt className="text-body-sm font-semibold text-muted">{durationWord}-year total</dt>
+              <dt className="text-body-sm font-semibold text-muted">
+                {t("multiYearTotal", { durationWord })}
+              </dt>
               <dd className="font-mono text-body-sm font-bold tabular-nums text-gold">
                 {amount(schedule.fourYearTotal)}
               </dd>
@@ -421,16 +433,12 @@ export function SupplyStatementTable({
 
       {(continuation || !statement.complete || statement.unpricedChanges) && (
         <div className="flex flex-wrap gap-x-4 gap-y-1 border-b border-card-border px-5 py-2 text-body-sm text-muted">
-          {continuation && (
-            <span>Amounts are annualized. Continues existing rates for up to four turns.</span>
-          )}
+          {continuation && <span>{t("continuationBanner")}</span>}
           {!statement.complete && (
-            <span className="font-medium text-warning">Budget record incomplete.</span>
+            <span className="font-medium text-warning">{t("incompleteBanner")}</span>
           )}
           {statement.unpricedChanges && (
-            <span className="font-medium text-warning">
-              Some adjusted programs lack separate booked dollar lines.
-            </span>
+            <span className="font-medium text-warning">{t("unpricedBanner")}</span>
           )}
         </div>
       )}
@@ -439,20 +447,20 @@ export function SupplyStatementTable({
       <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-card-border bg-card-elevated/30 px-5 py-2.5">
         <div className="flex flex-wrap items-center gap-2">
           {!currentOnly && (
-            <div className={PILL_TRACK} role="group" aria-label="Filter lines">
+            <div className={PILL_TRACK} role="group" aria-label={t("filterLinesAria")}>
               <button
                 type="button"
                 className={`px-2.5 py-0.5 text-body-sm ${pillClass(scopeFilter === "all")}`}
                 onClick={() => setScopeFilter("all")}
               >
-                All ({statement.lines.length})
+                {t("filterAll", { count: statement.lines.length })}
               </button>
               <button
                 type="button"
                 className={`px-2.5 py-0.5 text-body-sm ${pillClass(scopeFilter === "editable")}`}
                 onClick={() => setScopeFilter("editable")}
               >
-                Adjustable ({editableCount})
+                {t("filterAdjustable", { count: editableCount })}
               </button>
               {fixedCount > 0 && (
                 <button
@@ -460,7 +468,7 @@ export function SupplyStatementTable({
                   className={`px-2.5 py-0.5 text-body-sm ${pillClass(scopeFilter === "fixed")}`}
                   onClick={() => setScopeFilter("fixed")}
                 >
-                  Fixed ({fixedCount})
+                  {t("filterFixed", { count: fixedCount })}
                 </button>
               )}
               {changedCount > 0 && (
@@ -469,7 +477,7 @@ export function SupplyStatementTable({
                   className={`px-2.5 py-0.5 text-body-sm ${pillClass(scopeFilter === "changed")}`}
                   onClick={() => setScopeFilter("changed")}
                 >
-                  Changed ({changedCount})
+                  {t("filterChanged", { count: changedCount })}
                 </button>
               )}
               {cancelledCount > 0 && (
@@ -478,18 +486,18 @@ export function SupplyStatementTable({
                   className={`px-2.5 py-0.5 text-body-sm ${pillClass(scopeFilter === "cancelled")}`}
                   onClick={() => setScopeFilter("cancelled")}
                 >
-                  Cancelled ({cancelledCount})
+                  {t("filterCancelled", { count: cancelledCount })}
                 </button>
               )}
             </div>
           )}
 
           <label className="inline-flex items-center">
-            <span className="sr-only">Find a program or category</span>
+            <span className="sr-only">{t("searchAria")}</span>
             <input
               type="search"
-              aria-label="Find a program or category"
-              placeholder="Search programs or metrics..."
+              aria-label={t("searchAria")}
+              placeholder={t("searchPlaceholder")}
               className={`${field} w-52 sm:w-64`}
               value={query}
               onKeyDown={(event) => {
@@ -501,7 +509,7 @@ export function SupplyStatementTable({
 
           {!currentOnly && (
             <select
-              aria-label="Show funding lines"
+              aria-label={t("showLinesAria")}
               className={field}
               value={changedOnly ? "changed" : "all"}
               onChange={(event) =>
@@ -512,8 +520,8 @@ export function SupplyStatementTable({
                 )
               }
             >
-              <option value="all">All funding lines</option>
-              <option value="changed">Changed rates only</option>
+              <option value="all">{t("allFundingLines")}</option>
+              <option value="changed">{t("changedRatesOnly")}</option>
             </select>
           )}
 
@@ -526,14 +534,14 @@ export function SupplyStatementTable({
                 setScopeFilter("all");
               }}
             >
-              Show all lines
+              {t("showAllLines")}
             </button>
           )}
         </div>
 
         <div className="flex items-center gap-3 text-body-sm text-muted">
           <span className="tabular-nums">
-            Showing {visibleCount} of {statement.lines.length} funding lines
+            {t("showingCount", { visible: visibleCount, total: statement.lines.length })}
           </span>
           {allGroups.length > 1 && (
             <button
@@ -541,7 +549,7 @@ export function SupplyStatementTable({
               onClick={() => setAllOpen(anyCollapsed)}
               className="rounded border border-card-border bg-card px-2 py-0.5 text-body-sm font-medium text-foreground hover:bg-card-elevated"
             >
-              {anyCollapsed ? "Expand all" : "Collapse all"}
+              {anyCollapsed ? t("expandAll") : t("collapseAll")}
             </button>
           )}
         </div>
@@ -550,9 +558,7 @@ export function SupplyStatementTable({
       {/* Domain Accordion & Rows */}
       <div className="divide-y divide-card-border">
         {groups.length === 0 ? (
-          <div className="px-5 py-8 text-center text-body-sm text-muted">
-            No funding lines match the current filter.
-          </div>
+          <div className="px-5 py-8 text-center text-body-sm text-muted">{t("emptyFilter")}</div>
         ) : (
           groups.map((group) => {
             const open = isGroupOpen(group.key);
@@ -613,12 +619,12 @@ export function SupplyStatementTable({
                         </span>
                         {group.allFixed && (
                           <span className="rounded-full border border-card-border px-2 py-0.5 text-body-sm text-muted">
-                            Fixed
+                            {t("fixedBadge")}
                           </span>
                         )}
                         {domainCancelledCount > 0 && (
                           <span className="rounded-full border border-error/40 bg-error/10 px-2 py-0.5 font-mono text-body-sm font-semibold text-error tabular-nums">
-                            {domainCancelledCount} cancelled
+                            {t("cancelledCount", { count: domainCancelledCount })}
                           </span>
                         )}
                       </div>
@@ -645,7 +651,7 @@ export function SupplyStatementTable({
                     <div className="flex w-52 shrink-0 items-center gap-2.5 sm:w-60">
                       <div className="min-w-0 flex-1">
                         <Slider
-                          aria-label={`Set all ${group.name} programs`}
+                          aria-label={t("groupSliderAria", { name: group.name })}
                           min={0}
                           max={MAX_SUPPLY_PERCENT}
                           step={5}
@@ -751,17 +757,17 @@ export function SupplyStatementTable({
                                   )}
                                   {isCancelled && (
                                     <span className="rounded border border-error/40 bg-error/10 px-1.5 py-0.5 text-body-sm font-semibold text-error">
-                                      Cancelled (Repealed)
+                                      {t("cancelledRepealed")}
                                     </span>
                                   )}
                                   {!isCancelled && !line.fixed && effectivePct === 0 && (
                                     <span className="rounded border border-warning/40 bg-warning/10 px-1.5 py-0.5 text-body-sm font-semibold text-warning">
-                                      0% (Kept alive)
+                                      {t("zeroKeptAlive")}
                                     </span>
                                   )}
                                   {line.fixed && (
                                     <span className="rounded bg-card-muted px-1.5 py-0.5 text-body-sm text-muted">
-                                      {kindLabels[line.kind]}
+                                      {t(`kind.${line.kind}`)}
                                     </span>
                                   )}
                                   {!isCancelled &&
@@ -769,7 +775,7 @@ export function SupplyStatementTable({
                                     line.currentPercent !== null &&
                                     line.currentPercent !== 100 && (
                                       <span className="font-mono text-body-sm text-muted tabular-nums">
-                                        {line.currentPercent}% active
+                                        {t("activePercent", { pct: line.currentPercent })}
                                       </span>
                                     )}
                                 </div>
@@ -780,14 +786,14 @@ export function SupplyStatementTable({
                                 <td className="w-[21rem] px-3 py-2">
                                   {isCancelled ? (
                                     <div className="flex items-center justify-end gap-2.5 text-body-sm">
-                                      <span className="text-error">Repealed to Level 0</span>
+                                      <span className="text-error">{t("repealedToZero")}</span>
                                       {onToggleCancelProgram && line.programId && (
                                         <button
                                           type="button"
                                           onClick={() => onToggleCancelProgram(line.programId!)}
                                           className="rounded-lg border border-card-border bg-card px-2 py-0.5 text-body-sm font-semibold text-foreground hover:border-primary/45"
                                         >
-                                          Restore
+                                          {t("restore")}
                                         </button>
                                       )}
                                     </div>
@@ -797,11 +803,11 @@ export function SupplyStatementTable({
                                       {onToggleCancelProgram && line.programId && line.editable && (
                                         <button
                                           type="button"
-                                          title={`Completely cancel and repeal ${line.title} (distinct from 0% paused funding)`}
+                                          title={t("cancelTooltip", { title: line.title })}
                                           onClick={() => onToggleCancelProgram(line.programId!)}
                                           className="shrink-0 rounded-lg border border-card-border bg-card px-2 py-1 text-body-sm font-medium text-muted hover:border-error/45 hover:text-error"
                                         >
-                                          Cancel
+                                          {t("cancel")}
                                         </button>
                                       )}
                                     </div>
@@ -841,7 +847,7 @@ export function SupplyStatementTable({
                                       renewalDelta > 0 ? "text-warning" : "text-success"
                                     }`}
                                   >
-                                    {signed(renewalDelta)} vs renewal
+                                    {t("vsRenewal", { delta: signed(renewalDelta) })}
                                   </div>
                                 )}
                                 {!showRateChangeDelta &&
@@ -880,9 +886,11 @@ export function SupplyStatementTable({
 
       {statement.bookedReference && (
         <div className="border-t border-card-border bg-card-elevated/30 px-5 py-2 text-body-sm text-muted">
-          <strong className="font-semibold text-foreground">Budget reference:</strong>{" "}
-          {amount(statement.bookedReference.total)} across {statement.bookedReference.lines.length}{" "}
-          accounts.
+          <strong className="font-semibold text-foreground">{t("budgetReference")}</strong>{" "}
+          {t("budgetReferenceDetail", {
+            amount: amount(statement.bookedReference.total),
+            count: statement.bookedReference.lines.length,
+          })}
         </div>
       )}
     </section>

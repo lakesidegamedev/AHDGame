@@ -10,7 +10,13 @@ describe("universal country omnibus fiscal context and reconciliation", () => {
     const memory = createInMemoryDb();
     const db = memory as unknown as Db;
     memory.seed("gameState", [
-      { _id: "current", currentTurn: 10, currentYear: 2027, preset: "2027-default" },
+      {
+        _id: "current",
+        currentTurn: 10,
+        currentYear: 2027,
+        preset: "2027-default",
+        universalTaxesEnabled: true,
+      },
     ]);
     memory.seed("federalBudget", [
       {

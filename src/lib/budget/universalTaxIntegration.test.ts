@@ -18,11 +18,15 @@ import {
   universalTaxDisplayLabel,
   universalTaxProxyBase,
 } from "./rules/universalTaxes";
+import { applyEraRevenueCap, eraRevenueCapKneePercent } from "./rules/revenueCap";
 import { sweepCharteredBankLevy } from "@/lib/turn/bankingLevySweep";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("./publicEnterpriseRevenue", () => ({
   calculateCountryOwnedBudgetRevenue: vi.fn().mockResolvedValue({ healthcareIncome: 0, other: 0 }),
+  loadPlantsBudgetContext: vi
+    .fn()
+    .mockResolvedValue({ plantsEnabled: false, currentTurn: null, rampTurns: 24 }),
 }));
 
 describe("universal taxes end-to-end integration & multi-country reconciliation", () => {
@@ -45,7 +49,7 @@ describe("universal taxes end-to-end integration & multi-country reconciliation"
   }
 
   it("nets real corporate carbon receipts (fossil vs solar) and bank levy charter receipts in calculateFederalRevenue", async () => {
-    vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "1");
+    vi.stubEnv("AHD_UNIVERSAL_TAXES_ENABLED", "true");
     const gdp = 20_000_000_000_000; // $20T
     // Carbon proxy = 6% of GDP = $1.2T. Real energy corps cover $200B/yr of GDP,
     // half fossil ($100B taxable -> $10B receipts at 10%) and half solar ($0 taxable -> $0 receipts).
@@ -142,8 +146,9 @@ describe("universal taxes end-to-end integration & multi-country reconciliation"
     expect(displayedSum).toBeCloseTo(rev.total, 2);
   });
 
-  it("leaves universal taxes inactive when AHD_APPROPRIATIONS_START_TURN is unset", async () => {
-    vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "");
+  it("leaves universal taxes and calibrated IE/CN bases untouched when appropriations is on but universal taxes is off", async () => {
+    vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "1");
+    vi.stubEnv("AHD_UNIVERSAL_TAXES_ENABLED", "");
     const gdp = 20_000_000_000_000;
     seedBudget({
       _id: "federal",
@@ -176,6 +181,8 @@ describe("universal taxes end-to-end integration & multi-country reconciliation"
         payrollTax: 15,
         tariffs: 5,
         salesTax: 0,
+        exciseDuty: 10,
+        stampDuty: 0.5,
         carbonTax: 10,
         resourceWindfallTax: 15,
         digitalServicesTax: 3,
@@ -192,6 +199,9 @@ describe("universal taxes end-to-end integration & multi-country reconciliation"
     expect(rev.estateTax).toBeUndefined();
     expect(rev.wealthTax).toBeUndefined();
     expect(rev.capitalGainsTax).toBe(0);
+    // Legacy calibrated bases stay intact (1.5% GDP for excise, 2% GDP for stamp duty).
+    expect(rev.exciseDuty).toBeCloseTo(gdp * 0.015 * 0.1, -2);
+    expect(rev.stampDuty).toBeCloseTo(gdp * 0.02 * 0.005, -2);
   });
 
   it("sweeps chartered bank levy cleanly and rebuilds settled receipts on retry without double-charging", async () => {
@@ -381,5 +391,123 @@ describe("universal taxes end-to-end integration & multi-country reconciliation"
       // Background (6% - 1% = 5%) + Real taxable (0.5%) = 5.5% of GDP * 15%
       expect(carbonLever.proposedRevenue).toBeCloseTo(s.gdp * 0.055 * 0.15, -2);
     }
+  });
+
+  it("shares a single Laffer cap helper across revenue.ts, fiscalPackage.ts, and OmnibusRevenuePanel", async () => {
+    const { applyEraRevenueCap: revenueReExport } = await import("./revenue");
+    expect(revenueReExport).toBe(applyEraRevenueCap);
+
+    // US knee = 40% of GDP; DD (1953 command economy) knee = 55% of GDP.
+    expect(eraRevenueCapKneePercent("US")).toBe(40);
+    expect(eraRevenueCapKneePercent("DD")).toBe(55);
+
+    const gdp = 10_000_000_000_000;
+    const rawTaxLike = gdp * 0.65; // 65% of GDP (above both 40% and 55% knees)
+
+    for (const countryId of ["US", "DD"] as const) {
+      const eraYear = countryId === "DD" ? 1953 : 2027;
+      const expectedCapped = applyEraRevenueCap(rawTaxLike, gdp, eraYear, countryId);
+      const expectedReduction = rawTaxLike - expectedCapped;
+      expect(expectedReduction).toBeGreaterThan(0);
+
+      const ctx: OmnibusRevenueContext = {
+        gdp,
+        eraYear,
+        countryId,
+        currencyCode: countryId === "US" ? "USD" : "DDM",
+        incomeTaxShares: { low: 0.2, middle: 0.4, high: 0.4 },
+        taxBases: {
+          taxableIncome: gdp * 0.65,
+          domesticCorporateProfits: 0,
+          foreignCorporateProfits: 0,
+          wagesAndSalaries: 0,
+          importValue: 0,
+          taxableSales: 0,
+        },
+        currentRates: {
+          incomeTaxLow: 100,
+          incomeTaxMiddle: 100,
+          incomeTaxHigh: 100,
+          capitalGainsTaxLow: 100,
+          capitalGainsTaxMiddle: 100,
+          capitalGainsTaxHigh: 100,
+          domesticCorporateTax: 0,
+          foreignCorporateTax: 0,
+          payrollTax: 0,
+          salesTax: 0,
+          tariffs: 0,
+          exciseDuty: 0,
+          carbonTax: 0,
+          resourceWindfallTax: 0,
+          digitalServicesTax: 0,
+          stampDuty: 0,
+          bankLevy: 0,
+          estateTax: 0,
+          wealthTax: 0,
+        },
+        levers: [],
+        nonTaxReceipts: {
+          lawRevenue: 0,
+          healthcareIncome: 0,
+          other: 0,
+        },
+        currentTotalRevenue: expectedCapped,
+        universalTaxesEnabled: false,
+      };
+      const projected = projectOmnibusRevenue(ctx, []);
+      expect(projected.proposedTaxLike).toBeCloseTo(rawTaxLike, 0);
+      expect(projected.proposedCapReduction).toBeCloseTo(expectedReduction, 0);
+      expect(projected.proposedTotal).toBeCloseTo(expectedCapped, 0);
+    }
+  });
+
+  it("hoists appropriations flags once per refreshNationalBudgetRevenue pass instead of reading gameState per country", async () => {
+    const { refreshNationalBudgetRevenue } = await import("./revenue");
+    const memory = createInMemoryDb();
+    memory.seed("gameState", [
+      { _id: "current", currentTurn: 10, eraYear: 2027, universalTaxesEnabled: false },
+    ]);
+    memory.seed("federalBudget", [
+      {
+        _id: "US",
+        countryId: "US",
+        gdp: 25_000_000_000_000,
+        taxRates: { incomeTaxLow: 10, incomeTaxMiddle: 20, incomeTaxHigh: 30 },
+        taxBases: { taxableIncome: 8_000_000_000_000 },
+        spending: { total: 5_000_000_000_000 },
+        debt: { principal: 0, interestRate: 3 },
+      },
+      {
+        _id: "UK",
+        countryId: "UK",
+        gdp: 3_000_000_000_000,
+        taxRates: { incomeTaxLow: 10, incomeTaxMiddle: 20, incomeTaxHigh: 30 },
+        taxBases: { taxableIncome: 1_000_000_000_000 },
+        spending: { total: 1_000_000_000_000 },
+        debt: { principal: 0, interestRate: 3 },
+      },
+      {
+        _id: "DE",
+        countryId: "DE",
+        gdp: 4_000_000_000_000,
+        taxRates: { incomeTaxLow: 10, incomeTaxMiddle: 20, incomeTaxHigh: 30 },
+        taxBases: { taxableIncome: 1_200_000_000_000 },
+        spending: { total: 1_200_000_000_000 },
+        debt: { principal: 0, interestRate: 3 },
+      },
+    ]);
+
+    const gameStateCol = memory.collection("gameState");
+    const findOneSpy = vi.spyOn(gameStateCol, "findOne");
+
+    const updated = await refreshNationalBudgetRevenue(memory as unknown as Db);
+    expect(updated).toBe(3);
+
+    // One read for hoisted appropriations flags + at most one read for eraYear inside refresh (never 3x per country).
+    const flagCalls = (findOneSpy.mock.calls as readonly unknown[][]).filter((call) => {
+      const proj = (call[1] as { projection?: Record<string, number> } | undefined)?.projection;
+      return Boolean(proj && ("universalTaxesEnabled" in proj || "appropriationsEnabled" in proj));
+    });
+    expect(flagCalls).toHaveLength(1);
   });
 });

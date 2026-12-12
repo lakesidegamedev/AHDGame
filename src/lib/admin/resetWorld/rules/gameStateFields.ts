@@ -37,6 +37,8 @@ const GAME_STATE_OPERATOR_FLAG_AUDIT_FIELDS = [
   "eraSystemEnabledAt",
   "appropriationsEnabledBy",
   "appropriationsEnabledAt",
+  "universalTaxesEnabledBy",
+  "universalTaxesEnabledAt",
   "annualAppropriationsEnforcementEnabledBy",
   "annualAppropriationsEnforcementEnabledAt",
 ] as const;

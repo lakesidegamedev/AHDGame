@@ -25,7 +25,10 @@ import {
   type ResetSystem,
   type ResetSystemVersion,
 } from "@/lib/resetVersions/rules";
-import { envAppropriationsStartTurn } from "@/lib/appropriations/runtimeScope";
+import {
+  envAppropriationsStartTurn,
+  envUniversalTaxesEnabled,
+} from "@/lib/appropriations/runtimeScope";
 import { runtimeConfig } from "@/lib/config/runtime";
 import { ensureAppropriationsIndexes } from "@/lib/migrations/startupMigrations";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
@@ -49,6 +52,7 @@ export const FEATURE_GATE_BOOLEAN_KEYS = [
   "eraSystemEnabled",
   "nppCorpStrategyEnabled",
   "appropriationsEnabled",
+  "universalTaxesEnabled",
   "annualAppropriationsEnforcementEnabled",
 ] as const;
 
@@ -125,6 +129,9 @@ async function readState(): Promise<FeatureGatesState> {
       const raw = (doc as Record<string, unknown> | null)?.[k];
       if (k === "appropriationsEnabled" && raw === undefined) {
         return [k, envAppropriationsStartTurn() !== null];
+      }
+      if (k === "universalTaxesEnabled" && raw === undefined) {
+        return [k, envUniversalTaxesEnabled()];
       }
       if (k === "annualAppropriationsEnforcementEnabled" && raw === undefined) {
         return [k, runtimeConfig.annualAppropriationsEnforcement()];

@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { useTranslations } from "next-intl";
 import { useGameEvents } from "@/hooks/useGameEvents";
 import { TreasuryMasthead, type BudgetLens } from "@/components/budget/treasury/TreasuryMasthead";
 import { FiscalStatStrip } from "@/components/budget/treasury/FiscalStatStrip";
@@ -154,6 +155,7 @@ export function NationalBudgetClient({
   treasuryIdentity: TreasuryIdentity;
   executiveLabel: string;
 }) {
+  const tBreakdown = useTranslations("appropriations.budgetBreakdown");
   const { loaded: worldFlagsLoaded } = useWorldFlags();
 
   const [data, setData] = useState<BudgetData | null>(null);
@@ -383,14 +385,14 @@ export function NationalBudgetClient({
       const label =
         labels.revenueLabels[key as keyof typeof labels.revenueLabels] ??
         (key === "capitalGainsTax"
-          ? "Capital Gains Tax"
+          ? tBreakdown("capitalGainsTax")
           : universalKey
             ? universalTaxDisplayLabel(countryId, universalKey)
             : humanizeKey(key));
       const description =
         labels.revenueDescriptions[key as keyof typeof labels.revenueDescriptions] ??
         (key === "capitalGainsTax"
-          ? "Taxes on realized investment and capital gains across income brackets."
+          ? tBreakdown("capitalGainsDescription")
           : universalKey
             ? universalTaxDescription(universalKey)
             : `${label} receipts.`);
@@ -418,18 +420,18 @@ export function NationalBudgetClient({
             {
               label:
                 universalKey === "bankLevy"
-                  ? "Private banks & financial corporations"
-                  : "Active corporations (real economy)",
+                  ? tBreakdown("banksAndFinancialCorps")
+                  : tBreakdown("activeCorpsRealEconomy"),
               amount: netted.realReceiptsLocal * scale,
               note:
                 universalKey === "carbonTax"
-                  ? "Method-adjusted (zero-emission plants exempt)"
-                  : "Collected directly from corporate cash each turn",
+                  ? tBreakdown("carbonMethodAdjustedNote")
+                  : tBreakdown("collectedFromCorpCashNote"),
             },
             {
-              label: "Background economy (netted)",
+              label: tBreakdown("backgroundEconomyNetted"),
               amount: netted.backgroundReceiptsLocal * scale,
-              note: "Residual GDP base after subtracting covered real corporate base",
+              note: tBreakdown("residualGdpBaseNote"),
             },
           ];
         }

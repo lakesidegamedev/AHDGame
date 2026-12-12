@@ -100,6 +100,7 @@ import { isCorporateBond } from "@/lib/bonds/sovereign";
 import { bondPoolCurrency } from "@/lib/bonds/marketPool";
 import { withNationalBudgetCountry } from "@/lib/db/repositories/federalBudget";
 import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import { universalTaxesEnabled } from "@/lib/appropriations/runtimeScope";
 import { loadRegionalSupplyBudgets } from "@/lib/appropriations/regionalSpendingInputs";
 import { fundedRegionalSpending } from "@/lib/appropriations/rules/regionalSpending";
 import { fiscalSupply, suppliedCategories } from "@/lib/appropriations/rules/programFunding";
@@ -1340,7 +1341,7 @@ export async function buildCorporationLookups(
     federalBudgets,
     domesticCorpTaxRateByCountry,
     foreignCorpTaxRateByCountry,
-    ...(supplyStart !== null
+    ...(universalTaxesEnabled()
       ? { universalTaxRatesByCountry: buildUniversalTaxRatesByCountry(federalBudgets) }
       : {}),
     domesticStateCorpTaxRateByState,

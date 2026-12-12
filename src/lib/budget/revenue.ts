@@ -6,7 +6,10 @@ import {
   tieredCapitalGainsTaxRevenue,
   universalTaxProxyBase,
 } from "./rules/universalTaxes";
-import { resolveAppropriationsStartTurn } from "@/lib/appropriations/runtimeFlag";
+import {
+  resolveUniversalTaxesEnabled,
+  withAppropriationsFlags,
+} from "@/lib/appropriations/runtimeFlag";
 /**
  * Federal / state revenue projections.
  *
@@ -60,61 +63,9 @@ import {
   seededSpendingEnvelope,
 } from "./rules/nonLawSpending";
 
-/**
- * Spec B revenue ceiling (flag-on only). A Laffer soft-cap: tax take above ~40%
- * of GDP is compressed (base erosion at punitive aggregate rates), so even maxing
- * every lever tops out near ~47% of GDP — below the max-everything spend, keeping
- * "max legislation" structurally unaffordable. Null year (flag off) ⇒ unchanged.
- */
-const REVENUE_CAP_KNEE = 0.4;
-const REVENUE_CAP_COMPRESS = 0.4;
+import { applyEraRevenueCap } from "./rules/revenueCap";
 
-/**
- * Per-country knee override for 1953 Stalinist command economies (BG/CS/HU/
- * PL/RO/YU, plus DD and the union republics; see `makeEasternBlocBudget1953`).
- * The 40%-of-GDP knee is calibrated for modern mixed economies; Soviet-type
- * budgets routinely ran 45-70% of national income. Their authored day-one
- * default computes to ~52% of GDP, above the generic knee, so without this
- * override the cap compresses authored defaults and turns a documented small
- * planned deficit into a large unintended one. 55% keeps every authored
- * default and reachable in-game lever uncompressed (raw revenue tops out around
- * 60% GDP) while still guarding against future levers pushing past the bloc's
- * historical range.
- */
-// Union republics belong here: republican budgets ran turnover tax and
-// enterprise profit deductions at all-Union rates with shares set by Moscow,
-// so revenue-to-GDP sat at the top of the bloc's range by construction.
-// Reunified Germany stays on the same knee: the surviving state is still
-// centrally planned.
-const COMMAND_ECONOMY_REVENUE_CAP_COUNTRIES = new Set([
-  "BG",
-  "CS",
-  "DD",
-  "HU",
-  "PL",
-  "RO",
-  "YU",
-  "UKR",
-  "BLR",
-  "BAL",
-]);
-const COMMAND_ECONOMY_REVENUE_CAP_KNEE = 0.55;
-
-export function applyEraRevenueCap(
-  rawTotal: number,
-  gdp: number | undefined,
-  eraYear: number | null,
-  countryId?: string
-): number {
-  if (eraYear == null || !gdp || gdp <= 0) return rawTotal;
-  const knee =
-    countryId && COMMAND_ECONOMY_REVENUE_CAP_COUNTRIES.has(countryId.toUpperCase())
-      ? COMMAND_ECONOMY_REVENUE_CAP_KNEE
-      : REVENUE_CAP_KNEE;
-  const share = rawTotal / gdp;
-  if (share <= knee) return rawTotal;
-  return (knee + (share - knee) * REVENUE_CAP_COMPRESS) * gdp;
-}
+export { applyEraRevenueCap };
 
 import { initializeCapitalGainsTaxRates } from "./rules/capitalGainsTax";
 import {
@@ -372,7 +323,7 @@ export async function calculateFederalRevenue(
   // each personal-income bracket budget-neutrally into ordinary income +
   // realized capital gains so day-1 totals match legacy calibration to the cent
   // while moving any capital-gains slider changes real national receipts.
-  const universalTaxesEnabled = (await resolveAppropriationsStartTurn(db)) !== null;
+  const universalTaxesEnabled = await resolveUniversalTaxesEnabled(db);
   const sourceTaxRates = taxRates ?? federalBudget?.taxRates;
   const hasFlatCapitalGains = normalizedTaxRates.capitalGainsTax !== undefined;
   const hasExplicitTieredCapitalGains =
@@ -658,6 +609,10 @@ export async function calculateFederalRevenue(
 }
 
 export async function refreshNationalBudgetRevenue(db: Db, budgetIds?: string[]): Promise<number> {
+  return withAppropriationsFlags(db, () => refreshNationalBudgetRevenueScoped(db, budgetIds));
+}
+
+async function refreshNationalBudgetRevenueScoped(db: Db, budgetIds?: string[]): Promise<number> {
   const budgets = await federalBudgetCollection(db)
     .find(budgetIds?.length ? { _id: { $in: budgetIds } } : {})
     .toArray();

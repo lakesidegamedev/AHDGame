@@ -1,10 +1,23 @@
 // @vitest-environment happy-dom
+import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render as rtlRender, screen, waitFor } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import enAppropriations from "../../../messages/en/appropriations.json";
 import { buildSupplyStatement, projectSupplyStatement } from "@/lib/appropriations/rules/statement";
 import { resolveNationalBudgetProfile } from "@/lib/appropriations/rules/countryBudgetProfile";
 import { OmnibusAmendmentPanel } from "./OmnibusAmendmentPanel";
 import { SupplyExpirationBanner } from "./SupplyExpirationBanner";
+
+function render(ui: ReactElement) {
+  return rtlRender(ui, {
+    wrapper: ({ children }) => (
+      <NextIntlClientProvider locale="en" messages={enAppropriations}>
+        {children}
+      </NextIntlClientProvider>
+    ),
+  });
+}
 
 vi.mock("@/contexts/useGameClock", () => ({
   useGameClock: () => ({

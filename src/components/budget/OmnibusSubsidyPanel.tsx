@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useTranslations } from "next-intl";
 import { Slider } from "@/components/ui/Slider";
 import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
 import { MAX_SUPPLY_PERCENT } from "@/lib/appropriations/rules";
@@ -34,6 +35,7 @@ function SubsidyControlRow({
   highlight?: boolean;
   onChange: (change: OmnibusSubsidyChange) => void;
 }) {
+  const t = useTranslations("appropriations.subsidies");
   const fmt = (v: number | null | undefined) => formatBudgetAmount(v, currencyCode, compact);
   const fmtSigned = (v: number | null | undefined) =>
     formatSignedBudgetAmount(v, currencyCode, compact);
@@ -63,16 +65,16 @@ function SubsidyControlRow({
             <span className="text-body-sm font-semibold text-foreground">{line.label}</span>
             {active ? (
               <span className="rounded-full border border-success/35 bg-success/10 px-2 py-0.5 font-mono text-body-sm font-semibold text-success tabular-nums">
-                {formatPercentagePoints(line.proposedMarginBonusPp, 1)} margin
+                {t("marginBadge", { bonus: formatPercentagePoints(line.proposedMarginBonusPp, 1) })}
               </span>
             ) : (
               <span className="rounded-full bg-card-muted px-2 py-0.5 text-body-sm text-muted">
-                Off
+                {t("offBadge")}
               </span>
             )}
           </div>
           <div className="mt-0.5 text-body-sm text-muted">
-            {qualifyingCount} qualifying {qualifyingCount === 1 ? "operation" : "operations"}
+            {t("qualifying", { count: qualifyingCount })}
           </div>
         </div>
 
@@ -93,7 +95,7 @@ function SubsidyControlRow({
       </div>
 
       <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2.5">
-        <div className={PILL_TRACK} role="group" aria-label={`Eligibility scope for ${line.label}`}>
+        <div className={PILL_TRACK} role="group" aria-label={t("scopeAria", { label: line.label })}>
           <button
             type="button"
             disabled={busy || !canInteract}
@@ -107,7 +109,7 @@ function SubsidyControlRow({
             }
             className={`px-2 py-0.5 text-body-sm ${pillClass(!line.proposedDomesticOnly)}`}
           >
-            All corps
+            {t("allCorps")}
           </button>
           <button
             type="button"
@@ -122,14 +124,14 @@ function SubsidyControlRow({
             }
             className={`px-2 py-0.5 text-body-sm ${pillClass(line.proposedDomesticOnly)}`}
           >
-            Domestic only
+            {t("domesticOnly")}
           </button>
         </div>
 
         <div className="flex min-w-[11rem] flex-1 items-center gap-2">
           <div className="min-w-0 flex-1">
             <Slider
-              aria-label={`Subsidy level for ${line.label}`}
+              aria-label={t("sliderAria", { label: line.label })}
               min={0}
               max={MAX_SUPPLY_PERCENT}
               step={10}
@@ -174,6 +176,7 @@ export function OmnibusSubsidyPanel({
   onSetSubsidy: (change: OmnibusSubsidyChange) => void;
   onResetSubsidies: () => void;
 }) {
+  const t = useTranslations("appropriations.subsidies");
   const [open, setOpen] = useState(false);
 
   const compact = usesCompactBudgetScale(
@@ -190,7 +193,7 @@ export function OmnibusSubsidyPanel({
 
   return (
     <section
-      aria-label="Sector and economy subsidies"
+      aria-label={t("sectionAria")}
       className="overflow-hidden rounded-xl border border-card-border bg-card shadow-card"
     >
       <button
@@ -213,15 +216,13 @@ export function OmnibusSubsidyPanel({
             />
           </svg>
           <span aria-hidden className="h-4 w-[3px] shrink-0 rounded-full bg-gold" />
-          <h2 className="text-body font-semibold text-foreground">
-            Sector &amp; economy subsidies
-          </h2>
+          <h2 className="text-body font-semibold text-foreground">{t("heading")}</h2>
           <span className="rounded-full bg-card-muted px-2 py-0.5 font-mono text-body-sm text-muted tabular-nums">
-            {activeCount} active
+            {t("activeCount", { count: activeCount })}
           </span>
           {hasChanges && (
             <span className="rounded-full border border-primary/35 bg-primary/10 px-2 py-0.5 text-body-sm font-semibold text-primary-ink">
-              Modified
+              {t("modified")}
             </span>
           )}
         </div>
@@ -231,7 +232,7 @@ export function OmnibusSubsidyPanel({
           title={exact(subsidies.proposedTotalAnnualCost)}
         >
           <span className="font-bold text-foreground">
-            {fmt(subsidies.proposedTotalAnnualCost)}/yr
+            {t("perYear", { amount: fmt(subsidies.proposedTotalAnnualCost) })}
           </span>
           {Math.abs(subsidies.annualCostDelta) >= 1 && (
             <span
@@ -248,10 +249,7 @@ export function OmnibusSubsidyPanel({
       {open && (
         <div className="space-y-3 border-t border-card-border bg-card-elevated/15 px-5 py-4">
           <div className="flex flex-wrap items-center justify-between gap-2 text-body-sm text-muted">
-            <span>
-              Set a blanket economy subsidy or target individual sectors. Standard 100% grants
-              +7.5pp operating margin; 200% doubles both margin boost and treasury cost.
-            </span>
+            <span>{t("description")}</span>
             {canInteract && hasChanges && (
               <button
                 type="button"
@@ -259,7 +257,7 @@ export function OmnibusSubsidyPanel({
                 onClick={onResetSubsidies}
                 className="rounded-full border border-card-border bg-card px-2.5 py-0.5 text-body-sm font-medium text-muted hover:bg-card-elevated hover:text-foreground"
               >
-                Reset subsidies
+                {t("reset")}
               </button>
             )}
           </div>

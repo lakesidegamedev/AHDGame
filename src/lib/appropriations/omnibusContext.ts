@@ -59,6 +59,7 @@ import {
 import { SUBSIDY_COST_MULTIPLIER } from "@/lib/subsidies/subsidyBudgetCosts";
 import { SUBSIDY_MARGIN_BONUS } from "@/lib/subsidies/subsidyEffects";
 import { sumRealizedRevenue } from "@/lib/turn/gdpGrowth";
+import { resolveUniversalTaxesEnabled } from "./runtimeFlag";
 import type { ProgramBonusSpec } from "./rules/bonuses";
 import { resolveNationalBudgetProfile } from "./rules/countryBudgetProfile";
 import {
@@ -531,22 +532,29 @@ export async function loadOmnibusFiscalContext(
     (law) => law.kind === "tax" && law.taxPolicy?.scope === "federal"
   );
 
+  const universalTaxesActive = await resolveUniversalTaxesEnabled(db);
   const personalSplit = splitPersonalTaxBases(taxBases.taxableIncome, incomeShares);
 
   const baseForTax = (taxType: OmnibusTaxType): number => {
     switch (taxType) {
       case "incomeTaxLow":
-        return personalSplit.ordinaryLow;
+        return universalTaxesActive
+          ? personalSplit.ordinaryLow
+          : taxBases.taxableIncome * incomeShares.low;
       case "incomeTaxMiddle":
-        return personalSplit.ordinaryMiddle;
+        return universalTaxesActive
+          ? personalSplit.ordinaryMiddle
+          : taxBases.taxableIncome * incomeShares.middle;
       case "incomeTaxHigh":
-        return personalSplit.ordinaryHigh;
+        return universalTaxesActive
+          ? personalSplit.ordinaryHigh
+          : taxBases.taxableIncome * incomeShares.high;
       case "capitalGainsTaxLow":
-        return personalSplit.capitalGainsLow;
+        return universalTaxesActive ? personalSplit.capitalGainsLow : 0;
       case "capitalGainsTaxMiddle":
-        return personalSplit.capitalGainsMiddle;
+        return universalTaxesActive ? personalSplit.capitalGainsMiddle : 0;
       case "capitalGainsTaxHigh":
-        return personalSplit.capitalGainsHigh;
+        return universalTaxesActive ? personalSplit.capitalGainsHigh : 0;
       case "domesticCorporateTax":
         return taxBases.domesticCorporateProfits;
       case "foreignCorporateTax":
@@ -558,9 +566,13 @@ export async function loadOmnibusFiscalContext(
       case "tariffs":
         return taxBases.importValue;
       default:
-        return isUniversalTaxKey(taxType)
-          ? universalTaxProxyBase(taxType, gdp, countryId, currentRates[taxType])
-          : 0;
+        if (!isUniversalTaxKey(taxType)) return 0;
+        if (!universalTaxesActive) {
+          if (taxType === "stampDuty") return gdp * 0.02;
+          if (taxType === "exciseDuty") return gdp * 0.015;
+          return 0;
+        }
+        return universalTaxProxyBase(taxType, gdp, countryId, currentRates[taxType]);
     }
   };
 
@@ -574,12 +586,18 @@ export async function loadOmnibusFiscalContext(
     const currentRate = currentRates[taxType];
     const baseAmount = baseForTax(taxType);
     const univKey = isUniversalTaxKey(taxType) ? taxType : null;
+    const isTieredCapitalGains =
+      taxType === "capitalGainsTaxLow" ||
+      taxType === "capitalGainsTaxMiddle" ||
+      taxType === "capitalGainsTaxHigh";
     const spec = univKey ? UNIVERSAL_TAX_SPECS[univKey] : null;
-    const slice = univKey ? universalRealSlices[univKey] : undefined;
+    const slice = universalTaxesActive && univKey ? universalRealSlices[univKey] : undefined;
     const realEconomyBase = slice?.taxableBaseAnnual ?? 0;
-    const backgroundEconomyBase = univKey
-      ? Math.max(0, baseAmount - (slice?.coveredBaseAnnual ?? 0))
-      : undefined;
+    const backgroundEconomyBase =
+      universalTaxesActive && univKey
+        ? Math.max(0, baseAmount - (slice?.coveredBaseAnnual ?? 0))
+        : undefined;
+    const affectsBudgetReceipts = isTieredCapitalGains ? universalTaxesActive : true;
     return {
       taxType,
       label,
@@ -589,18 +607,20 @@ export async function loadOmnibusFiscalContext(
       maxRate: Math.max(maxRate, Math.ceil(currentRate), taxType === "payrollTax" ? 30 : 0),
       step,
       baseAmount,
-      currentRevenue: baseAmount * (currentRate / 100),
-      affectsBudgetReceipts: true,
-      ...(spec?.pullsFromRealEconomy ? { pullsFromRealEconomy: true } : {}),
-      ...(univKey ? { realEconomyBase, backgroundEconomyBase } : {}),
-      ...(slice?.exemptEntityCount ? { exemptEntityCount: slice.exemptEntityCount } : {}),
-      ...(univKey
+      currentRevenue: affectsBudgetReceipts ? baseAmount * (currentRate / 100) : 0,
+      affectsBudgetReceipts,
+      ...(universalTaxesActive && spec?.pullsFromRealEconomy ? { pullsFromRealEconomy: true } : {}),
+      ...(universalTaxesActive && univKey ? { realEconomyBase, backgroundEconomyBase } : {}),
+      ...(universalTaxesActive && slice?.exemptEntityCount
+        ? { exemptEntityCount: slice.exemptEntityCount }
+        : {}),
+      ...(universalTaxesActive && univKey
         ? { note: universalTaxDescription(univKey) }
-        : taxType === "capitalGainsTaxLow" ||
-            taxType === "capitalGainsTaxMiddle" ||
-            taxType === "capitalGainsTaxHigh"
+        : isTieredCapitalGains
           ? {
-              note: "Applies to player stock sales, capital dividends, and national realized gains.",
+              note: universalTaxesActive
+                ? "Applies to player stock sales, capital dividends, and national realized gains."
+                : "Applies to player stock sales and capital dividends. National realized gains require the universal tax suite.",
             }
           : {}),
     };
@@ -608,18 +628,27 @@ export async function loadOmnibusFiscalContext(
 
   const levers: OmnibusTaxLever[] = federalTaxLaws
     .filter((law) => law.taxPolicy && isValidOmnibusTaxType(law.taxPolicy.taxType))
+    .filter((law) => {
+      const taxType = law.taxPolicy!.taxType as OmnibusTaxType;
+      return (
+        universalTaxesActive ||
+        !isUniversalTaxKey(taxType) ||
+        taxType === "stampDuty" ||
+        taxType === "exciseDuty"
+      );
+    })
     .map((law) => {
       const tp = law.taxPolicy!;
       const taxType = tp.taxType as OmnibusTaxType;
       return buildLever(taxType, law.title, tp.minRate, tp.maxRate, tp.step);
     });
 
-  // Always synthesize every core and universal tax lever not already present in the
-  // country's political catalog so all 35 nations share the full universal revenue toolkit
-  // with per-country cosmetic labels.
+  // Synthesize core tax levers for every nation, and universal tax suite levers
+  // whenever the universal tax suite gate is enabled.
   const coveredTypes = new Set(levers.map((lever) => lever.taxType));
   for (const taxType of OMNIBUS_TAX_TYPES) {
     if (coveredTypes.has(taxType)) continue;
+    if (!universalTaxesActive && isUniversalTaxKey(taxType)) continue;
     const spec = FALLBACK_TAX_LEVER_SPECS[taxType];
     const label = isUniversalTaxKey(taxType)
       ? universalTaxDisplayLabel(countryId, taxType)
@@ -639,6 +668,7 @@ export async function loadOmnibusFiscalContext(
     eraYear: eraContext.year,
     countryId,
     currencyCode,
+    universalTaxesEnabled: universalTaxesActive,
     incomeTaxShares: incomeShares,
     taxBases,
     universalRealSlices,

@@ -1,6 +1,7 @@
 import type { OperatingSectorType } from "@/lib/constants/corporationsTables";
 import { TURNS_PER_YEAR } from "@/lib/constants/calendar";
 import type { IncomeShares } from "@/lib/budget/rules/incomeTaxTiers";
+import { applyEraRevenueCap } from "@/lib/budget/rules/revenueCap";
 import {
   isUniversalTaxKey,
   nettedUniversalTaxRevenue,
@@ -109,6 +110,8 @@ export interface OmnibusRevenueContext {
   eraYear: number | null;
   countryId: string;
   currencyCode: string;
+  /** False keeps legacy excise/stamp bases and hides universal-only taxes. */
+  universalTaxesEnabled?: boolean;
   incomeTaxShares: IncomeShares;
   taxBases: {
     taxableIncome: number;
@@ -248,35 +251,6 @@ export interface OmnibusFiscalSummary {
   fourYearBalance: number;
 }
 
-// Mirror the pure Laffer cap constants in src/lib/budget/revenue.ts.
-const REVENUE_CAP_KNEE = 0.4;
-const REVENUE_CAP_COMPRESS = 0.4;
-const COMMAND_ECONOMY_COUNTRIES = new Set([
-  "BG",
-  "CS",
-  "DD",
-  "HU",
-  "PL",
-  "RO",
-  "YU",
-  "UKR",
-  "BLR",
-  "BAL",
-]);
-
-function applyRevenueCap(
-  rawTaxLike: number,
-  gdp: number,
-  eraYear: number | null,
-  countryId: string
-): number {
-  if (eraYear === null || !Number.isFinite(gdp) || gdp <= 0) return rawTaxLike;
-  const knee = COMMAND_ECONOMY_COUNTRIES.has(countryId.toUpperCase()) ? 0.55 : REVENUE_CAP_KNEE;
-  const share = rawTaxLike / gdp;
-  if (share <= knee) return rawTaxLike;
-  return (knee + (share - knee) * REVENUE_CAP_COMPRESS) * gdp;
-}
-
 export function isValidOmnibusTaxType(value: unknown): value is OmnibusTaxType {
   return typeof value === "string" && (OMNIBUS_TAX_TYPES as readonly string[]).includes(value);
 }
@@ -302,6 +276,7 @@ export function projectOmnibusRevenue(
 
   const shares = context.incomeTaxShares;
   const bases = context.taxBases;
+  const universalActive = context.universalTaxesEnabled !== false;
   const personalSplit = splitPersonalTaxBases(bases.taxableIncome, shares);
 
   const universalBreakdown = (
@@ -346,17 +321,32 @@ export function projectOmnibusRevenue(
   const leverRevenue = (taxType: OmnibusTaxType, rates: Record<OmnibusTaxType, number>): number => {
     switch (taxType) {
       case "incomeTaxLow":
-        return personalSplit.ordinaryLow * ((rates.incomeTaxLow ?? 0) / 100);
+        return (
+          (universalActive ? personalSplit.ordinaryLow : bases.taxableIncome * shares.low) *
+          ((rates.incomeTaxLow ?? 0) / 100)
+        );
       case "incomeTaxMiddle":
-        return personalSplit.ordinaryMiddle * ((rates.incomeTaxMiddle ?? 0) / 100);
+        return (
+          (universalActive ? personalSplit.ordinaryMiddle : bases.taxableIncome * shares.middle) *
+          ((rates.incomeTaxMiddle ?? 0) / 100)
+        );
       case "incomeTaxHigh":
-        return personalSplit.ordinaryHigh * ((rates.incomeTaxHigh ?? 0) / 100);
+        return (
+          (universalActive ? personalSplit.ordinaryHigh : bases.taxableIncome * shares.high) *
+          ((rates.incomeTaxHigh ?? 0) / 100)
+        );
       case "capitalGainsTaxLow":
-        return personalSplit.capitalGainsLow * ((rates.capitalGainsTaxLow ?? 0) / 100);
+        return universalActive
+          ? personalSplit.capitalGainsLow * ((rates.capitalGainsTaxLow ?? 0) / 100)
+          : 0;
       case "capitalGainsTaxMiddle":
-        return personalSplit.capitalGainsMiddle * ((rates.capitalGainsTaxMiddle ?? 0) / 100);
+        return universalActive
+          ? personalSplit.capitalGainsMiddle * ((rates.capitalGainsTaxMiddle ?? 0) / 100)
+          : 0;
       case "capitalGainsTaxHigh":
-        return personalSplit.capitalGainsHigh * ((rates.capitalGainsTaxHigh ?? 0) / 100);
+        return universalActive
+          ? personalSplit.capitalGainsHigh * ((rates.capitalGainsTaxHigh ?? 0) / 100)
+          : 0;
       case "domesticCorporateTax":
         return bases.domesticCorporateProfits * ((rates.domesticCorporateTax ?? 0) / 100);
       case "foreignCorporateTax":
@@ -368,9 +358,14 @@ export function projectOmnibusRevenue(
       case "tariffs":
         return bases.importValue * ((rates.tariffs ?? 0) / 100);
       default:
-        return isUniversalTaxKey(taxType)
-          ? universalBreakdown(taxType, rates[taxType] ?? 0).total
-          : 0;
+        if (!isUniversalTaxKey(taxType)) return 0;
+        if (!universalActive) {
+          if (taxType === "stampDuty") return context.gdp * 0.02 * ((rates.stampDuty ?? 0) / 100);
+          if (taxType === "exciseDuty")
+            return context.gdp * 0.015 * ((rates.exciseDuty ?? 0) / 100);
+          return 0;
+        }
+        return universalBreakdown(taxType, rates[taxType] ?? 0).total;
     }
   };
 
@@ -382,9 +377,10 @@ export function projectOmnibusRevenue(
     const proposedRev = lever.affectsBudgetReceipts
       ? leverRevenue(lever.taxType, proposedRates)
       : 0;
-    const univ = isUniversalTaxKey(lever.taxType)
-      ? universalBreakdown(lever.taxType, proposedRate)
-      : null;
+    const univ =
+      universalActive && isUniversalTaxKey(lever.taxType)
+        ? universalBreakdown(lever.taxType, proposedRate)
+        : null;
     return {
       ...lever,
       currentRevenue: currentRev,
@@ -413,13 +409,13 @@ export function projectOmnibusRevenue(
 
   const baselineTaxLike = calcTaxLike(context.currentRates);
   const proposedTaxLike = calcTaxLike(proposedRates);
-  const baselineAfterCap = applyRevenueCap(
+  const baselineAfterCap = applyEraRevenueCap(
     baselineTaxLike,
     context.gdp,
     context.eraYear,
     context.countryId
   );
-  const proposedAfterCap = applyRevenueCap(
+  const proposedAfterCap = applyEraRevenueCap(
     proposedTaxLike,
     context.gdp,
     context.eraYear,

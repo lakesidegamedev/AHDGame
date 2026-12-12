@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useTranslations } from "next-intl";
 import {
   type AggregateMetricImpact,
   type ProgramBonusUnit,
@@ -141,11 +142,12 @@ export function BonusImpactPills({
   compact?: boolean;
   useFullLabels?: boolean;
 }) {
+  const t = useTranslations("appropriations.bonuses");
   if (!bonuses.length) return null;
   return (
     <div
       className={`flex flex-wrap items-center gap-1 ${compact ? "mt-1" : "mt-1.5"}`}
-      aria-label="Line item metric bonuses"
+      aria-label={t("lineBonusesAria")}
     >
       {bonuses.map((bonus) => {
         const changed = Math.abs(bonus.deltaFromCurrent) >= 0.005;
@@ -189,6 +191,7 @@ export function EffectStrengthMeter({
   effectStrength: number;
   compact?: boolean;
 }) {
+  const t = useTranslations("appropriations.bonuses");
   const effectPct = Math.round(effectStrength * 100);
   const textTone =
     fundingPercent < 50
@@ -203,9 +206,9 @@ export function EffectStrengthMeter({
     return (
       <span
         className={`font-mono text-body-sm font-medium tabular-nums ${textTone}`}
-        title={`Diminishing-returns output: ${fundingPercent}% funding produces ${effectPct}% direct law effect`}
+        title={t("effectTooltip", { fundingPct: fundingPercent, effectPct })}
       >
-        {effectPct}% effect
+        {t("effectCompact", { pct: effectPct })}
       </span>
     );
   }
@@ -236,7 +239,9 @@ export function EffectStrengthMeter({
       </div>
       <div className="flex items-center justify-between gap-2 text-body-sm tabular-nums">
         <span className="text-muted">{fundingPercent}%</span>
-        <span className={`font-mono font-semibold ${textTone}`}>{effectPct}% effect</span>
+        <span className={`font-mono font-semibold ${textTone}`}>
+          {t("effectCompact", { pct: effectPct })}
+        </span>
       </div>
     </div>
   );
@@ -244,13 +249,15 @@ export function EffectStrengthMeter({
 
 export function NationalMetricImpactPanel({
   impacts,
-  title = "Projected national metric effects",
+  title,
 }: {
   impacts: readonly AggregateMetricImpact[];
   title?: string;
 }) {
+  const t = useTranslations("appropriations.bonuses");
   const [expanded, setExpanded] = useState(false);
   if (!impacts.length) return null;
+  const resolvedTitle = title ?? t("projectedTitle");
   const limit = 6;
   const visible = expanded ? impacts : impacts.slice(0, limit);
   const improvedCount = impacts.filter((item) => item.sentiment === "positive").length;
@@ -258,19 +265,21 @@ export function NationalMetricImpactPanel({
 
   return (
     <section
-      aria-label={title}
+      aria-label={resolvedTitle}
       className="rounded-xl border border-card-border bg-card px-4 py-3 shadow-card"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span aria-hidden className="h-3.5 w-[3px] shrink-0 rounded-full bg-primary" />
           <h2 className="text-body-sm font-semibold uppercase tracking-wide text-foreground">
-            {title}
+            {resolvedTitle}
           </h2>
           <span className="font-mono text-body-sm text-muted tabular-nums">
-            ({impacts.length} {impacts.length === 1 ? "metric" : "metrics"}
-            {improvedCount > 0 ? `, ${improvedCount} up` : ""}
-            {reducedCount > 0 ? `, ${reducedCount} down` : ""})
+            {t("impactSummary", {
+              count: impacts.length,
+              upPart: improvedCount > 0 ? t("upCount", { count: improvedCount }) : "",
+              downPart: reducedCount > 0 ? t("downCount", { count: reducedCount }) : "",
+            })}
           </span>
         </div>
         {impacts.length > limit && (
@@ -279,7 +288,7 @@ export function NationalMetricImpactPanel({
             onClick={() => setExpanded((prev) => !prev)}
             className="text-body-sm font-medium text-primary-ink hover:underline"
           >
-            {expanded ? "Collapse" : `+${impacts.length - limit} more`}
+            {expanded ? t("collapse") : t("more", { count: impacts.length - limit })}
           </button>
         )}
       </div>
@@ -288,7 +297,11 @@ export function NationalMetricImpactPanel({
         {visible.map((impact) => (
           <span
             key={`${impact.metricId}:${impact.unit}`}
-            title={`${impact.metricLabel} (${impact.domain}, ${impact.programCount} programs)`}
+            title={t("impactTooltip", {
+              label: impact.metricLabel,
+              domain: impact.domain,
+              count: impact.programCount,
+            })}
             className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-body-sm ${pillTone(
               impact.sentiment
             )}`}

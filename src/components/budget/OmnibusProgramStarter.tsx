@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useTranslations } from "next-intl";
 import { Slider } from "@/components/ui/Slider";
 import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
 import { MAX_SUPPLY_PERCENT } from "@/lib/appropriations/rules";
@@ -50,6 +51,7 @@ export function OmnibusProgramStarter({
   ) => void;
   onRemoveProgram: (programId: string) => void;
 }) {
+  const t = useTranslations("appropriations.programStarter");
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [domainFilter, setDomainFilter] = useState("all");
@@ -83,7 +85,7 @@ export function OmnibusProgramStarter({
 
   return (
     <section
-      aria-label={`Start new ${scopeAdjective} programs`}
+      aria-label={t("sectionAria", { scope: scopeAdjective })}
       className="overflow-hidden rounded-xl border border-card-border bg-card shadow-card"
     >
       <button
@@ -107,14 +109,14 @@ export function OmnibusProgramStarter({
           </svg>
           <span aria-hidden className="h-4 w-[3px] shrink-0 rounded-full bg-success" />
           <h2 className="text-body font-semibold text-foreground">
-            Start new {scopeAdjective} programs
+            {t("heading", { scope: scopeAdjective })}
           </h2>
           <span className="rounded-full bg-card-muted px-2 py-0.5 font-mono text-body-sm text-muted tabular-nums">
-            {availablePrograms.length} available
+            {t("available", { count: availablePrograms.length })}
           </span>
           {startedPrograms.length > 0 && (
             <span className="rounded-full border border-success/40 bg-success/10 px-2 py-0.5 font-mono text-body-sm font-semibold text-success tabular-nums">
-              +{startedPrograms.length} added
+              {t("added", { count: startedPrograms.length })}
             </span>
           )}
         </div>
@@ -122,10 +124,10 @@ export function OmnibusProgramStarter({
         <div className="flex items-center gap-3 font-mono text-body-sm tabular-nums">
           {startedYearOneTotal > 0 ? (
             <span className="font-semibold text-warning" title={exact(startedYearOneTotal)}>
-              {fmtSigned(startedYearOneTotal)}/yr
+              {t("perYear", { amount: fmtSigned(startedYearOneTotal) })}
             </span>
           ) : (
-            <span className="text-muted">Enact new statutes inside this {shortMeasureNoun}</span>
+            <span className="text-muted">{t("enactHint", { noun: shortMeasureNoun })}</span>
           )}
         </div>
       </button>
@@ -148,7 +150,7 @@ export function OmnibusProgramStarter({
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="rounded border border-success/40 bg-success/10 px-1.5 py-0.5 text-body-sm font-semibold text-success">
-                      New
+                      {t("newBadge")}
                     </span>
                     <span className="text-body-sm font-semibold text-foreground">{def.title}</span>
                     <span className="text-body-sm text-muted">{def.domain}</span>
@@ -158,13 +160,20 @@ export function OmnibusProgramStarter({
 
                 <div className="flex flex-wrap items-center gap-3">
                   {canInteract && (
-                    <div className={PILL_TRACK} role="group" aria-label={`Tier for ${def.title}`}>
+                    <div
+                      className={PILL_TRACK}
+                      role="group"
+                      aria-label={t("tierGroupAria", { title: def.title })}
+                    >
                       {def.levels.map((lvl) => (
                         <button
                           key={lvl.level}
                           type="button"
                           disabled={busy}
-                          title={`${lvl.name} (${fmt(lvl.annualCost)}/yr at 100%)`}
+                          title={t("tierOptionTitle", {
+                            name: lvl.name,
+                            amount: fmt(lvl.annualCost),
+                          })}
                           onClick={() => onUpdateProgram(started.programId, { level: lvl.level })}
                           className={`px-2 py-0.5 font-mono text-body-sm tabular-nums ${pillClass(
                             started.level === lvl.level
@@ -180,7 +189,7 @@ export function OmnibusProgramStarter({
                     <div className="flex w-44 items-center gap-2">
                       <div className="min-w-0 flex-1">
                         <Slider
-                          aria-label={`Year 1 funding for new program ${def.title}`}
+                          aria-label={t("yearOneSliderAria", { title: def.title })}
                           min={0}
                           max={MAX_SUPPLY_PERCENT}
                           step={5}
@@ -213,7 +222,7 @@ export function OmnibusProgramStarter({
                       onClick={() => onRemoveProgram(started.programId)}
                       className="rounded-lg border border-card-border bg-card px-2 py-1 text-body-sm font-medium text-muted hover:border-error/45 hover:text-error"
                     >
-                      Remove
+                      {t("remove")}
                     </button>
                   )}
                 </div>
@@ -228,20 +237,20 @@ export function OmnibusProgramStarter({
           <div className="flex flex-wrap items-center gap-2.5 border-b border-card-border bg-card-elevated/30 px-5 py-2.5">
             <input
               type="search"
-              aria-label={`Search unenacted ${scopeAdjective} programs`}
-              placeholder="Search programs to start..."
+              aria-label={t("searchAria", { scope: scopeAdjective })}
+              placeholder={t("searchPlaceholder")}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className={`${field} w-56`}
             />
             <select
-              aria-label="Filter available programs by domain"
+              aria-label={t("domainFilterAria")}
               value={domainFilter}
               onChange={(e) => setDomainFilter(e.target.value)}
               className={field}
             >
               <option value="all">
-                All domains ({availablePrograms.length - startedPrograms.length})
+                {t("allDomains", { count: availablePrograms.length - startedPrograms.length })}
               </option>
               {domains.map((dom) => (
                 <option key={dom} value={dom}>
@@ -250,14 +259,14 @@ export function OmnibusProgramStarter({
               ))}
             </select>
             <span className="ml-auto text-body-sm text-muted tabular-nums">
-              Showing {filteredCatalog.length} programs
+              {t("showing", { count: filteredCatalog.length })}
             </span>
           </div>
 
           <div className="max-h-80 divide-y divide-card-border/50 overflow-y-auto">
             {filteredCatalog.length === 0 ? (
               <div className="px-5 py-6 text-center text-body-sm text-muted">
-                No unenacted {scopeAdjective} programs match this filter.
+                {t("emptyFilter", { scope: scopeAdjective })}
               </div>
             ) : (
               filteredCatalog.map((prog) => {
@@ -286,14 +295,17 @@ export function OmnibusProgramStarter({
                       <div
                         className={PILL_TRACK}
                         role="group"
-                        aria-label={`Choose tier for ${prog.title}`}
+                        aria-label={t("chooseTierAria", { title: prog.title })}
                       >
                         {prog.levels.map((lvl) => (
                           <button
                             key={lvl.level}
                             type="button"
                             disabled={busy}
-                            title={`${lvl.name} · ${fmt(lvl.annualCost)}/yr`}
+                            title={t("tierCostTitle", {
+                              name: lvl.name,
+                              amount: fmt(lvl.annualCost),
+                            })}
                             onClick={() =>
                               setSelectedLevelById((prev) => ({
                                 ...prev,
@@ -313,7 +325,7 @@ export function OmnibusProgramStarter({
                         className="w-24 text-right font-mono text-body-sm font-semibold tabular-nums text-foreground"
                         title={exact(lvlObj?.annualCost)}
                       >
-                        {fmt(lvlObj?.annualCost)}/yr
+                        {t("perYear", { amount: fmt(lvlObj?.annualCost) })}
                       </span>
 
                       {canInteract && (
@@ -330,7 +342,7 @@ export function OmnibusProgramStarter({
                           }
                           className="rounded-lg border border-success/45 bg-success/10 px-2.5 py-1 text-body-sm font-semibold text-success hover:bg-success/20"
                         >
-                          + Start
+                          {t("startButton")}
                         </button>
                       )}
                     </div>
