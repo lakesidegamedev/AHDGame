@@ -1,11 +1,26 @@
 /**
  * @vitest-environment happy-dom
  */
+import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render as rtlRender, screen, waitFor } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import enCorporations from "../../../../../../../messages/en/corporations.json";
+import deCorporations from "../../../../../../../messages/de/corporations.json";
 import RetailSiteControlPanel from "./RetailSiteControlPanel";
 import { assortmentProfile } from "@/lib/stores/rules/stock/assortment";
 import { resolveRetailSectorConfig } from "@/lib/stores/rules/stock/sectorConfig";
+
+function render(ui: ReactElement, locale: "en" | "de" = "en") {
+  return rtlRender(
+    <NextIntlClientProvider
+      locale={locale}
+      messages={locale === "de" ? deCorporations : enCorporations}
+    >
+      {ui}
+    </NextIntlClientProvider>
+  );
+}
 
 const baseConfig = resolveRetailSectorConfig("brick_mortar", {
   range: ["food", "consumer_goods"],
@@ -121,5 +136,20 @@ describe("RetailSiteControlPanel", () => {
       />
     );
     expect(container.firstChild).toBeNull();
+  });
+
+  it("renders translated German copy under the de locale", async () => {
+    mockRetailApi();
+    render(
+      <RetailSiteControlPanel
+        corpId="corp-1"
+        sectorId="sector-1"
+        strategyId="brick_mortar"
+        isCeo={true}
+      />,
+      "de"
+    );
+    expect(await screen.findByText("Einzelhandels-Einstellungen")).toBeTruthy();
+    expect(screen.getByText(/Schnellvorlagen/)).toBeTruthy();
   });
 });

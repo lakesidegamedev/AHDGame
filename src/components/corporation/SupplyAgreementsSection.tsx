@@ -1270,10 +1270,7 @@ export default function SupplyAgreementsSection({
         </form>
       )}
 
-      <p className="text-body-sm text-muted">
-        Send direct supply contract requests from the CEO Office desk or use Propose agreement
-        above.
-      </p>
+      <p className="text-body-sm text-muted">{t("directDeskNote")}</p>
 
       {loading ? (
         <p className="text-body-sm text-muted">Loading agreements…</p>

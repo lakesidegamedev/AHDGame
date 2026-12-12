@@ -1,11 +1,22 @@
 /**
  * @vitest-environment happy-dom
  */
-import { render, screen } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { render as rtlRender, screen } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
+import enCorporations from "../../../../../../../messages/en/corporations.json";
 import { storeLedgerView } from "@/lib/stores/rules/storeLedgerView";
 import { buildStockStoreLedgerView } from "@/lib/stores/rules/stock/liveAdapter";
 import StoreLedgerPanel from "./StoreLedgerPanel";
+
+function render(ui: ReactElement) {
+  return rtlRender(
+    <NextIntlClientProvider locale="en" messages={enCorporations}>
+      {ui}
+    </NextIntlClientProvider>
+  );
+}
 
 vi.mock("@/contexts/CurrencyContext", () => ({
   useCurrency: () => ({ formatAmount: (value: number) => `M${Math.round(value)}` }),

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
 import { COMMODITY_LABELS, type CommodityType } from "@/lib/constants/commoditiesCore";
 import { isRetailRoutedCommodity } from "@/lib/stores/rules/stock/sectorConfig";
 import type { SectorDetail } from "../CorporationPageTypes";
@@ -22,13 +23,31 @@ const CONTRACT_COMMODITIES: readonly CommodityType[] = [
   "freight",
 ];
 
-const PRICE_PRESETS: ReadonlyArray<{ label: string; value: number }> = [
-  { label: "-10%", value: -0.1 },
-  { label: "-5% (Glut)", value: -0.05 },
-  { label: "Market (0%)", value: 0 },
-  { label: "+3% (Priority)", value: 0.03 },
-  { label: "+8%", value: 0.08 },
+const PRICE_PRESETS: ReadonlyArray<{
+  labelKey:
+    | "pricePresetMinus10"
+    | "pricePresetMinus5"
+    | "pricePresetMarket"
+    | "pricePresetPlus3"
+    | "pricePresetPlus8";
+  value: number;
+}> = [
+  { labelKey: "pricePresetMinus10", value: -0.1 },
+  { labelKey: "pricePresetMinus5", value: -0.05 },
+  { labelKey: "pricePresetMarket", value: 0 },
+  { labelKey: "pricePresetPlus3", value: 0.03 },
+  { labelKey: "pricePresetPlus8", value: 0.08 },
 ];
+
+const STATUS_KEY: Record<
+  AgreementSummary["status"],
+  "statusPending" | "statusActive" | "statusCancelling" | "statusCancelled"
+> = {
+  pending: "statusPending",
+  active: "statusActive",
+  cancelling: "statusCancelling",
+  cancelled: "statusCancelled",
+};
 
 interface CounterpartyOption {
   corpId: string;
@@ -79,35 +98,6 @@ interface ComposerState {
   pricePremium: number;
 }
 
-function formatPriceTerms(
-  priceMode: "fixed" | "indexed" | undefined,
-  pricePremium: number,
-  fixedUnitPrice?: number
-): string {
-  if (priceMode === "fixed" && fixedUnitPrice != null) {
-    return `Fixed ${Math.round(fixedUnitPrice)}/u`;
-  }
-  if (Math.abs(pricePremium) < 1e-6) return "Market (0%)";
-  const pct = Math.round(pricePremium * 100);
-  return `Market ${pct > 0 ? `+${pct}` : pct}%`;
-}
-
-function formatVolumeTerms(
-  volumeCap: number,
-  volumeMode?: "fixed_units" | "output_share",
-  outputShare?: number
-): string {
-  if (volumeMode === "output_share" && outputShare != null) {
-    return `${Math.round(outputShare * 100)}% of output (up to ${Math.round(volumeCap)}/day)`;
-  }
-  return `${Math.round(volumeCap)}/day`;
-}
-
-/**
- * CEO Office direct supply contracts desk and consumer-producer wholesale pool
- * controls. Replaces the old global Supply Offer Board with direct CEO-to-CEO
- * contract proposals.
- */
 export default function CeoSupplyContractsPanel({
   corpId,
   sectors,
@@ -121,6 +111,7 @@ export default function CeoSupplyContractsPanel({
   retailV2Enabled?: boolean;
   onRefresh: () => void;
 }) {
+  const t = useTranslations("corporations.ceoSupplyContracts");
   const consumerProducerSectors = sectors.filter(
     (s) => !s.mothballed && CONSUMER_PRODUCER_TYPES.has(s.sectorType)
   );
@@ -156,11 +147,11 @@ export default function CeoSupplyContractsPanel({
         }
       } catch (err: unknown) {
         if (!signal?.aborted && err instanceof Error) {
-          setStatus({ tone: "err", text: "Could not load direct supply contracts." });
+          setStatus({ tone: "err", text: t("loadAgreementsError") });
         }
       }
     },
-    [corpId, supplyAgreementsEnabled]
+    [corpId, supplyAgreementsEnabled, t]
   );
 
   useEffect(() => {
@@ -179,11 +170,11 @@ export default function CeoSupplyContractsPanel({
       })
       .catch((err: unknown) => {
         if (!controller.signal.aborted && err instanceof Error) {
-          setStatus({ tone: "err", text: "Could not load direct supply contracts." });
+          setStatus({ tone: "err", text: t("loadAgreementsError") });
         }
       });
     return () => controller.abort();
-  }, [corpId, supplyAgreementsEnabled]);
+  }, [corpId, supplyAgreementsEnabled, t]);
 
   useEffect(() => {
     if (!supplyAgreementsEnabled) return;
@@ -212,14 +203,41 @@ export default function CeoSupplyContractsPanel({
       })
       .catch((err: unknown) => {
         if (!controller.signal.aborted && err instanceof Error) {
-          setStatus({ tone: "err", text: "Could not load counterparty directory." });
+          setStatus({ tone: "err", text: t("loadCounterpartiesError") });
         }
       });
     return () => controller.abort();
-  }, [corpId, composer.role, composer.commodity, supplyAgreementsEnabled]);
+  }, [corpId, composer.role, composer.commodity, supplyAgreementsEnabled, t]);
 
   if (!supplyAgreementsEnabled && !(retailV2Enabled && consumerProducerSectors.length > 0)) {
     return null;
+  }
+
+  function formatPriceTerms(
+    priceMode: "fixed" | "indexed" | undefined,
+    pricePremium: number,
+    fixedUnitPrice?: number
+  ): string {
+    if (priceMode === "fixed" && fixedUnitPrice != null) {
+      return t("termsFixedPrice", { price: Math.round(fixedUnitPrice) });
+    }
+    if (Math.abs(pricePremium) < 1e-6) return t("termsMarketZero");
+    const pct = Math.round(pricePremium * 100);
+    return t("termsMarketOffset", { signedPct: pct > 0 ? `+${pct}` : `${pct}` });
+  }
+
+  function formatVolumeTerms(
+    volumeCap: number,
+    volumeMode?: "fixed_units" | "output_share",
+    outputShare?: number
+  ): string {
+    if (volumeMode === "output_share" && outputShare != null) {
+      return t("termsVolumeShare", {
+        pct: Math.round(outputShare * 100),
+        cap: Math.round(volumeCap),
+      });
+    }
+    return t("termsVolumeFixed", { cap: Math.round(volumeCap) });
   }
 
   async function toggleRetailPool(sector: SectorDetail, nextEnabled: boolean) {
@@ -236,17 +254,18 @@ export default function CeoSupplyContractsPanel({
       );
       const json = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
-        setStatus({ tone: "err", text: json.error ?? "Could not update retail wholesale pool." });
+        setStatus({ tone: "err", text: json.error ?? t("poolUpdateError") });
         return;
       }
       setPoolState((prev) => ({ ...prev, [sector._id]: nextEnabled }));
+      const site = sector.displayName || sector.stateName;
       setStatus({
         tone: "ok",
-        text: `${sector.displayName || sector.stateName}: auto-sell to retail pool ${nextEnabled ? "enabled" : "disabled"}.`,
+        text: nextEnabled ? t("poolUpdatedOn", { site }) : t("poolUpdatedOff", { site }),
       });
       onRefresh();
     } catch {
-      setStatus({ tone: "err", text: "Network error while updating retail pool." });
+      setStatus({ tone: "err", text: t("poolNetworkError") });
     } finally {
       setPoolBusyId(null);
     }
@@ -255,7 +274,7 @@ export default function CeoSupplyContractsPanel({
   async function handlePropose(e: React.FormEvent) {
     e.preventDefault();
     if (!composer.counterpartyCorpId) {
-      setStatus({ tone: "err", text: "Select a counterparty corporation first." });
+      setStatus({ tone: "err", text: t("selectCounterpartyError") });
       return;
     }
     const target = counterparties.find((c) => c.corpId === composer.counterpartyCorpId);
@@ -266,7 +285,7 @@ export default function CeoSupplyContractsPanel({
       : Math.max(1, Math.round(Number(composer.fixedUnits) || 0));
 
     if (!Number.isFinite(rawCap) || rawCap <= 0) {
-      setStatus({ tone: "err", text: "Enter a positive daily unit volume." });
+      setStatus({ tone: "err", text: t("positiveVolumeError") });
       return;
     }
 
@@ -292,17 +311,17 @@ export default function CeoSupplyContractsPanel({
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
-        setStatus({ tone: "err", text: json.error ?? "Could not send supply contract request." });
+        setStatus({ tone: "err", text: json.error ?? t("proposeError") });
         return;
       }
       setStatus({
         tone: "ok",
-        text: `Sent direct supply contract request to ${target?.name ?? "counterparty"}.`,
+        text: t("proposeSuccess", { counterparty: target?.name ?? t("counterpartyFallback") }),
       });
       await loadAgreements();
       onRefresh();
     } catch {
-      setStatus({ tone: "err", text: "Network error while sending contract request." });
+      setStatus({ tone: "err", text: t("proposeNetworkError") });
     } finally {
       setBusy(false);
     }
@@ -326,17 +345,17 @@ export default function CeoSupplyContractsPanel({
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
-        setStatus({ tone: "err", text: json.error ?? "Could not update agreement." });
+        setStatus({ tone: "err", text: json.error ?? t("updateError") });
         return;
       }
       setStatus({
         tone: "ok",
-        text: action === "accept" ? "Supply contract accepted." : "Supply contract updated.",
+        text: action === "accept" ? t("acceptedSuccess") : t("updatedSuccess"),
       });
       await loadAgreements();
       onRefresh();
     } catch {
-      setStatus({ tone: "err", text: "Network error while updating agreement." });
+      setStatus({ tone: "err", text: t("updateNetworkError") });
     } finally {
       setBusy(false);
     }
@@ -351,12 +370,10 @@ export default function CeoSupplyContractsPanel({
     >
       <div>
         <h2 id="ceo-supply-contracts-heading" className="text-body-lg font-semibold">
-          {retailV2Enabled ? "Retail channel & direct supply contracts" : "Direct supply contracts"}
+          {retailV2Enabled ? t("headingRetailV2") : t("headingLegacy")}
         </h2>
         <p className="mt-1 text-body-sm text-muted">
-          {retailV2Enabled
-            ? "Only household consumer goods (Food, Consumer goods, Electronics) route through retail stores, where direct-to-consumer sales reach 60% to 65% without stores. Industrial and service outputs (steel, energy, construction, healthcare, freight) trade direct with zero retail penalty."
-            : "Send bilateral supply contract requests directly to another corporation's CEO, using either fixed daily units or a percentage of supplier output."}
+          {retailV2Enabled ? t("descriptionRetailV2") : t("descriptionLegacy")}
         </p>
       </div>
 
@@ -371,14 +388,8 @@ export default function CeoSupplyContractsPanel({
 
       {retailV2Enabled && consumerProducerSectors.length > 0 && (
         <div className="space-y-2 rounded-lg border border-card-border bg-background p-3">
-          <div className="text-body-sm font-semibold">
-            Producer wholesale pool (consumer-good sites)
-          </div>
-          <p className="text-body-sm text-muted">
-            When ON, unsold consumer output automatically enters the shared retail wholesale pool so
-            stores buy from cheapest to highest. Turn OFF to restrict a site to direct sales and
-            signed supply contracts only.
-          </p>
+          <div className="text-body-sm font-semibold">{t("poolHeading")}</div>
+          <p className="text-body-sm text-muted">{t("poolDescription")}</p>
           <div className="divide-y divide-card-border">
             {consumerProducerSectors.map((sector) => {
               const enabled = poolState[sector._id] ?? sector.sellToRetailPool ?? true;
@@ -405,7 +416,7 @@ export default function CeoSupplyContractsPanel({
                         : "border-card-border bg-surface text-muted"
                     }`}
                   >
-                    {isBusy ? "Saving..." : `Auto-sell to retail pool: ${enabled ? "ON" : "OFF"}`}
+                    {isBusy ? t("poolSaving") : enabled ? t("poolToggleOn") : t("poolToggleOff")}
                   </button>
                 </div>
               );
@@ -421,12 +432,12 @@ export default function CeoSupplyContractsPanel({
             className="space-y-3 rounded-lg border border-card-border bg-background p-3 text-body-sm"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-semibold">Send direct CEO-to-CEO contract request</span>
+              <span className="font-semibold">{t("composerHeading")}</span>
               <div className="flex gap-1.5">
                 {(
                   [
-                    { id: "buyer" as const, label: "Request to buy" },
-                    { id: "seller" as const, label: "Offer to sell" },
+                    { id: "buyer" as const, label: t("roleBuy") },
+                    { id: "seller" as const, label: t("roleSell") },
                   ] as const
                 ).map((r) => (
                   <button
@@ -447,9 +458,9 @@ export default function CeoSupplyContractsPanel({
 
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="space-y-1">
-                <span className="block font-medium">Commodity</span>
+                <span className="block font-medium">{t("commodityLabel")}</span>
                 <select
-                  aria-label="Contract commodity"
+                  aria-label={t("commodityAria")}
                   value={composer.commodity}
                   onChange={(e) =>
                     setComposer((prev) => ({
@@ -467,19 +478,19 @@ export default function CeoSupplyContractsPanel({
                 </select>
                 {retailV2Enabled && (
                   <span className="block text-muted">
-                    {retailRouted
-                      ? "Retail-routed consumer good (eligible for store wholesale & chain contracts)"
-                      : "Direct B2B commodity (sells direct with zero retail DTC penalty)"}
+                    {retailRouted ? t("commodityHintRetail") : t("commodityHintDirect")}
                   </span>
                 )}
               </label>
 
               <label className="space-y-1">
                 <span className="block font-medium">
-                  {composer.role === "buyer" ? "Supplier corporation" : "Retailer / buyer"}
+                  {composer.role === "buyer"
+                    ? t("counterpartyLabelSupplier")
+                    : t("counterpartyLabelBuyer")}
                 </span>
                 <select
-                  aria-label="Counterparty corporation"
+                  aria-label={t("counterpartyAria")}
                   value={composer.counterpartyCorpId}
                   onChange={(e) =>
                     setComposer((prev) => ({ ...prev, counterpartyCorpId: e.target.value }))
@@ -487,15 +498,18 @@ export default function CeoSupplyContractsPanel({
                   className="h-9 w-full rounded-md border border-card-border bg-surface px-2 text-foreground"
                 >
                   {counterparties.length === 0 ? (
-                    <option value="">No active counterparties found</option>
+                    <option value="">{t("noCounterparties")}</option>
                   ) : (
                     counterparties.map((c) => (
                       <option key={c.corpId} value={c.corpId}>
                         {c.name}
                         {c.ticker ? ` (${c.ticker})` : ""}
-                        {c.isNpp ? " [NPP]" : ""} ({c.estimatedUnitsPerDay}/day
-                        {c.sellThrough != null ? `, ${Math.round(c.sellThrough * 100)}% fill` : ""}
-                        {c.glutDiscountLikelyAccepted ? ", glut discount likely" : ""})
+                        {c.isNpp ? ` ${t("counterpartyNppTag")}` : ""} (
+                        {t("counterpartyPerDay", { units: c.estimatedUnitsPerDay })}
+                        {c.sellThrough != null
+                          ? t("counterpartyFill", { pct: Math.round(c.sellThrough * 100) })
+                          : ""}
+                        {c.glutDiscountLikelyAccepted ? t("counterpartyGlutHint") : ""})
                       </option>
                     ))
                   )}
@@ -505,13 +519,13 @@ export default function CeoSupplyContractsPanel({
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <span className="block font-medium">Volume commitment</span>
+                <span className="block font-medium">{t("volumeLabel")}</span>
                 <div className="flex flex-wrap gap-1.5">
                   {(
                     [
-                      { id: "share_100" as const, label: "100% of output" },
-                      { id: "share_50" as const, label: "50% of output" },
-                      { id: "fixed" as const, label: "Exact units/day" },
+                      { id: "share_100" as const, label: t("volumeShare100") },
+                      { id: "share_50" as const, label: t("volumeShare50") },
+                      { id: "fixed" as const, label: t("volumeFixed") },
                     ] as const
                   ).map((opt) => (
                     <button
@@ -532,7 +546,7 @@ export default function CeoSupplyContractsPanel({
                   <input
                     type="number"
                     min={1}
-                    aria-label="Exact units per day"
+                    aria-label={t("volumeFixedAria")}
                     value={composer.fixedUnits}
                     onChange={(e) =>
                       setComposer((prev) => ({ ...prev, fixedUnits: e.target.value }))
@@ -543,11 +557,11 @@ export default function CeoSupplyContractsPanel({
               </div>
 
               <div className="space-y-1.5">
-                <span className="block font-medium">Price relative to market</span>
+                <span className="block font-medium">{t("priceLabel")}</span>
                 <div className="flex flex-wrap gap-1.5">
                   {PRICE_PRESETS.map((p) => (
                     <button
-                      key={p.label}
+                      key={p.labelKey}
                       type="button"
                       onClick={() => setComposer((prev) => ({ ...prev, pricePremium: p.value }))}
                       className={`rounded-md border px-2.5 py-1 ${
@@ -556,7 +570,7 @@ export default function CeoSupplyContractsPanel({
                           : "border-card-border text-muted"
                       }`}
                     >
-                      {p.label}
+                      {t(p.labelKey)}
                     </button>
                   ))}
                 </div>
@@ -569,7 +583,7 @@ export default function CeoSupplyContractsPanel({
                 disabled={busy || !composer.counterpartyCorpId}
                 className="rounded-md bg-primary px-4 py-1.5 font-medium text-primary-foreground disabled:opacity-50"
               >
-                {busy ? "Sending..." : "Send contract request"}
+                {busy ? t("submitSending") : t("submitSend")}
               </button>
             </div>
           </form>
@@ -577,7 +591,7 @@ export default function CeoSupplyContractsPanel({
           {agreements.length > 0 && (
             <div className="space-y-2">
               <div className="text-body-sm font-semibold">
-                Active &amp; pending direct contracts ({agreements.length})
+                {t("activeListHeading", { count: agreements.length })}
               </div>
               <div className="divide-y divide-card-border rounded-lg border border-card-border bg-background">
                 {agreements.map((a) => {
@@ -608,10 +622,15 @@ export default function CeoSupplyContractsPanel({
                           {COMMODITY_LABELS[a.commodity] ?? a.commodity}
                         </span>{" "}
                         <span className="text-muted">
-                          ({isSupplier ? "selling to" : "buying from"} {peerName})
+                          (
+                          {isSupplier
+                            ? t("directionSellingTo", { peer: peerName })
+                            : t("directionBuyingFrom", { peer: peerName })}
+                          )
                         </span>
                         <div className="text-muted">
-                          {vol} | {price} | <span className="capitalize">{a.status}</span>
+                          {vol} | {price} |{" "}
+                          <span className="capitalize">{t(STATUS_KEY[a.status])}</span>
                         </div>
                       </div>
                       <div className="flex gap-1.5">
@@ -622,7 +641,7 @@ export default function CeoSupplyContractsPanel({
                             onClick={() => void respondAgreement(a, "accept")}
                             className="rounded-md bg-primary px-2.5 py-1 font-medium text-primary-foreground"
                           >
-                            Accept
+                            {t("actionAccept")}
                           </button>
                         )}
                         {(a.status === "pending" || a.status === "active") && (
@@ -634,9 +653,9 @@ export default function CeoSupplyContractsPanel({
                           >
                             {a.status === "pending"
                               ? canAccept
-                                ? "Decline"
-                                : "Withdraw"
-                              : "Cancel"}
+                                ? t("actionDecline")
+                                : t("actionWithdraw")
+                              : t("actionCancel")}
                           </button>
                         )}
                       </div>

@@ -1,10 +1,25 @@
 /**
  * @vitest-environment happy-dom
  */
+import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render as rtlRender, screen, waitFor } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import enCorporations from "../../../../messages/en/corporations.json";
+import deCorporations from "../../../../messages/de/corporations.json";
 import CeoSupplyContractsPanel from "./CeoSupplyContractsPanel";
 import type { SectorDetail } from "../CorporationPageTypes";
+
+function render(ui: ReactElement, locale: "en" | "de" = "en") {
+  return rtlRender(
+    <NextIntlClientProvider
+      locale={locale}
+      messages={locale === "de" ? deCorporations : enCorporations}
+    >
+      {ui}
+    </NextIntlClientProvider>
+  );
+}
 
 function makeSector(overrides: Partial<SectorDetail>): SectorDetail {
   return {
@@ -249,6 +264,37 @@ describe("CeoSupplyContractsPanel", () => {
     expect(screen.queryByText(/Auto-sell to retail pool/)).toBeNull();
     expect(screen.queryByText(/60% to 65%/)).toBeNull();
     expect(screen.queryByText(/zero retail DTC penalty/)).toBeNull();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+  });
+
+  it("renders translated German copy under the de locale", async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes("view=counterparties")) {
+        return { ok: true, json: async () => ({ counterparties: [] }) };
+      }
+      return { ok: true, json: async () => ({ agreements: [] }) };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <CeoSupplyContractsPanel
+        corpId="corp-prod"
+        sectors={[
+          makeSector({ _id: "sec-mfg", sectorType: "manufacturing", sellToRetailPool: true }),
+        ]}
+        supplyAgreementsEnabled={true}
+        retailV2Enabled={true}
+        onRefresh={vi.fn()}
+      />,
+      "de"
+    );
+
+    expect(
+      screen.getByRole("heading", { name: "Einzelhandelskanal & direkte Lieferverträge" })
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: /Auto-Verkauf an Einzelhandelspool: EIN/ })
+    ).toBeTruthy();
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
   });
 });

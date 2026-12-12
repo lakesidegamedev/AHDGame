@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
 import { assortmentProfile, type AssortmentProfile } from "@/lib/stores/rules/stock/assortment";
 import type { ChainScaleEffect } from "@/lib/stores/rules/stock/chainScale";
 import type { ConglomerateScopeEffect } from "@/lib/stores/rules/stock/conglomerateScope";
@@ -11,14 +12,48 @@ import {
   resolveRetailSectorConfig,
   type ResolvedRetailSectorConfig,
   type RetailSectorConfig,
+  type RetailSitePreset,
 } from "@/lib/stores/rules/stock/sectorConfig";
 import { PERISHABLE_AUTO_COVER_CAP, strategyRules } from "@/lib/stores/rules/stock/strategies";
 import { STORE_GOODS, type StoreGood } from "@/lib/stores/rules/stock/types";
 
-const GOOD_LABELS: Record<StoreGood, string> = {
-  food: "Food",
-  consumer_goods: "Consumer goods",
-  electronics: "Electronics",
+const GOOD_KEY: Record<StoreGood, "goodFood" | "goodConsumerGoods" | "goodElectronics"> = {
+  food: "goodFood",
+  consumer_goods: "goodConsumerGoods",
+  electronics: "goodElectronics",
+};
+
+const PRESET_KEYS: Record<
+  RetailSitePreset["id"],
+  {
+    label:
+      | "presetSpecialistGrocerLabel"
+      | "presetDiscountChainLabel"
+      | "presetOneStopSuperstoreLabel"
+      | "presetNationalEcommerceLabel";
+    tagline:
+      | "presetSpecialistGrocerTagline"
+      | "presetDiscountChainTagline"
+      | "presetOneStopSuperstoreTagline"
+      | "presetNationalEcommerceTagline";
+  }
+> = {
+  specialist_grocer: {
+    label: "presetSpecialistGrocerLabel",
+    tagline: "presetSpecialistGrocerTagline",
+  },
+  discount_chain: {
+    label: "presetDiscountChainLabel",
+    tagline: "presetDiscountChainTagline",
+  },
+  one_stop_superstore: {
+    label: "presetOneStopSuperstoreLabel",
+    tagline: "presetOneStopSuperstoreTagline",
+  },
+  national_ecommerce: {
+    label: "presetNationalEcommerceLabel",
+    tagline: "presetNationalEcommerceTagline",
+  },
 };
 
 interface RetailSiteApiPayload {
@@ -47,6 +82,7 @@ export default function RetailSiteControlPanel({
   isCeo: boolean;
   onSaved?: () => void;
 }) {
+  const t = useTranslations("corporations.retailSite");
   const [data, setData] = useState<RetailSiteApiPayload | null>(null);
   const [draft, setDraft] = useState<ResolvedRetailSectorConfig>(() =>
     resolveRetailSectorConfig(strategyId)
@@ -72,20 +108,26 @@ export default function RetailSiteControlPanel({
       })
       .catch((err: unknown) => {
         if (!controller.signal.aborted && err instanceof Error) {
-          setStatus({ tone: "err", text: "Could not load retail settings." });
+          setStatus({ tone: "err", text: t("loadError") });
         }
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [corpId, sectorId, isCeo]);
+  }, [corpId, sectorId, isCeo, t]);
 
   if (!isCeo) return null;
 
   const rules = strategyRules(draft.strategyId);
   const assort = assortmentProfile(draft.range.length);
   const canLossLeader = draft.range.length >= 2;
+  const focusLabel =
+    assort.focusStyle === "specialist"
+      ? t("focusSpecialist")
+      : assort.focusStyle === "focused"
+        ? t("focusFocused")
+        : t("focusGeneralist");
 
   async function saveConfig(next: RetailSectorConfig, notice?: string) {
     setSaving(true);
@@ -105,7 +147,7 @@ export default function RetailSiteControlPanel({
         error?: string;
       };
       if (!res.ok || !json.config) {
-        setStatus({ tone: "err", text: json.error ?? "Could not save retail settings." });
+        setStatus({ tone: "err", text: json.error ?? t("saveError") });
         return;
       }
       setDraft(json.config);
@@ -118,21 +160,21 @@ export default function RetailSiteControlPanel({
             }
           : prev
       );
-      setStatus({ tone: "ok", text: notice ?? "Retail settings saved." });
+      setStatus({ tone: "ok", text: notice ?? t("saveSuccess") });
       onSaved?.();
     } catch {
-      setStatus({ tone: "err", text: "Network error while saving retail settings." });
+      setStatus({ tone: "err", text: t("saveNetworkError") });
     } finally {
       setSaving(false);
     }
   }
 
-  function applyPreset(presetId: (typeof RETAIL_SITE_PRESETS)[number]["id"]) {
+  function applyPreset(presetId: RetailSitePreset["id"]) {
     const preset = RETAIL_SITE_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
     const resolved = resolveRetailSectorConfig(draft.strategyId, preset.config);
     setDraft(resolved);
-    void saveConfig(preset.config, `Applied ${preset.label} preset.`);
+    void saveConfig(preset.config, t("presetApplied", { preset: t(PRESET_KEYS[preset.id].label) }));
   }
 
   function toggleGood(good: StoreGood) {
@@ -158,6 +200,10 @@ export default function RetailSiteControlPanel({
     void saveConfig({ pricingMode: mode });
   }
 
+  const scopeSignedPct = data?.scope
+    ? `${data.scope.runningCostDelta > 0 ? "+" : ""}${Math.round(data.scope.runningCostDelta * 100)}`
+    : "";
+
   return (
     <section
       aria-labelledby="retail-ceo-controls-heading"
@@ -166,25 +212,26 @@ export default function RetailSiteControlPanel({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 id="retail-ceo-controls-heading" className="text-body-lg font-semibold">
-            Retail store settings
+            {t("heading")}
           </h2>
-          <p className="mt-0.5 text-body-sm text-muted">
-            Retail stores carry household consumer goods only (Food, Consumer goods, Electronics).
-            Industrial and service sectors sell direct without retail stores.
-          </p>
+          <p className="mt-0.5 text-body-sm text-muted">{t("consumerOnlyNotice")}</p>
         </div>
         <div className="flex flex-wrap gap-1.5 text-body-sm">
-          <span className="rounded-full border border-border px-2.5 py-0.5 capitalize">
-            {assort.focusStyle} ({draft.range.length}/3 goods)
+          <span className="rounded-full border border-border px-2.5 py-0.5">
+            {t("badgeGoodsCount", { focus: focusLabel, count: draft.range.length })}
           </span>
           <span className="rounded-full border border-border px-2.5 py-0.5">
-            {rules.name} ({rules.reach === "country" ? "National" : "State"})
+            {t("badgeFormatReach", {
+              format: rules.name,
+              reach: rules.reach === "country" ? t("reachNational") : t("reachState"),
+            })}
           </span>
           {data?.scope && data.scope.runningCostDelta !== 0 && (
             <span className="rounded-full border border-border px-2.5 py-0.5">
-              Scope: {data.scope.runningCostDelta > 0 ? "+" : ""}
-              {Math.round(data.scope.runningCostDelta * 100)}% ({data.scope.distinctSectorTypes}{" "}
-              sectors)
+              {t("badgeScope", {
+                signedPct: scopeSignedPct,
+                count: data.scope.distinctSectorTypes,
+              })}
             </span>
           )}
         </div>
@@ -200,11 +247,11 @@ export default function RetailSiteControlPanel({
       )}
 
       {loading ? (
-        <p className="text-body-sm text-muted">Loading retail settings...</p>
+        <p className="text-body-sm text-muted">{t("loading")}</p>
       ) : (
         <div className="space-y-4">
           <div className="space-y-1.5">
-            <div className="text-body-sm font-medium">Quick playbooks (optional presets)</div>
+            <div className="text-body-sm font-medium">{t("playbooksTitle")}</div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
               {RETAIL_SITE_PRESETS.map((preset) => (
                 <button
@@ -214,8 +261,12 @@ export default function RetailSiteControlPanel({
                   onClick={() => applyPreset(preset.id)}
                   className="rounded-lg border border-border bg-background p-2.5 text-left transition-colors hover:border-foreground disabled:opacity-60"
                 >
-                  <div className="text-body-sm font-semibold">{preset.label}</div>
-                  <div className="mt-0.5 text-body-sm text-muted">{preset.tagline}</div>
+                  <div className="text-body-sm font-semibold">
+                    {t(PRESET_KEYS[preset.id].label)}
+                  </div>
+                  <div className="mt-0.5 text-body-sm text-muted">
+                    {t(PRESET_KEYS[preset.id].tagline)}
+                  </div>
                 </button>
               ))}
             </div>
@@ -223,13 +274,13 @@ export default function RetailSiteControlPanel({
 
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-body-sm font-medium">1. Consumer goods carried</span>
+              <span className="text-body-sm font-medium">{t("stepGoodsTitle")}</span>
               <span className="text-body-sm text-muted">
                 {assort.focusStyle === "specialist"
-                  ? "Specialist: +28% quality, strong markup power, -20% spoilage"
+                  ? t("focusSummarySpecialist")
                   : assort.focusStyle === "focused"
-                    ? "Focused: +14% quality, balanced margins and traffic"
-                    : "Generalist: max one-stop traffic and loss-leader pull, thinner margins"}
+                    ? t("focusSummaryFocused")
+                    : t("focusSummaryGeneralist")}
               </span>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -250,7 +301,7 @@ export default function RetailSiteControlPanel({
                       disabled={saving || (checked && draft.range.length === 1)}
                       onChange={() => toggleGood(good)}
                     />
-                    {GOOD_LABELS[good]}
+                    {t(GOOD_KEY[good])}
                   </label>
                 );
               })}
@@ -259,28 +310,28 @@ export default function RetailSiteControlPanel({
 
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-body-sm font-medium">2. Pricing strategy</span>
-              <span className="text-body-sm text-muted">Recommended: Auto (Optimal)</span>
+              <span className="text-body-sm font-medium">{t("stepPricingTitle")}</span>
+              <span className="text-body-sm text-muted">{t("recommendedAuto")}</span>
             </div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               {(
                 [
                   {
                     id: "auto" as const,
-                    title: "Auto (Optimal)",
-                    sub: "Updates markups automatically for format, focus, and rivals",
+                    title: t("pricingAutoTitle"),
+                    sub: t("pricingAutoSub"),
                   },
                   {
                     id: "volume_leader" as const,
-                    title: "Volume & Loss Leader",
+                    title: t("pricingVolumeTitle"),
                     sub: canLossLeader
-                      ? "Auto 8% featured -22% food promo to pull one-stop shoppers"
-                      : "Select at least 2 goods to cross-sell",
+                      ? t("pricingVolumeSubEnabled")
+                      : t("pricingVolumeSubDisabled"),
                   },
                   {
                     id: "manual" as const,
-                    title: "Manual",
-                    sub: "Set blanket markup, cost basis, and promos yourself",
+                    title: t("pricingManualTitle"),
+                    sub: t("pricingManualSub"),
                   },
                 ] as const
               ).map((m) => {
@@ -306,7 +357,7 @@ export default function RetailSiteControlPanel({
             {draft.pricingMode === "manual" && (
               <div className="space-y-3 rounded-lg border border-border bg-background p-3 text-body-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-medium">Manual pricing controls</span>
+                  <span className="font-medium">{t("manualControlsTitle")}</span>
                   <div className="flex gap-1">
                     {(["average_cost", "replacement_cost"] as const).map((basis) => (
                       <button
@@ -319,13 +370,16 @@ export default function RetailSiteControlPanel({
                             : "border-border"
                         }`}
                       >
-                        {basis === "average_cost" ? "Average cost" : "Replacement cost"}
+                        {basis === "average_cost"
+                          ? t("basisAverageCost")
+                          : t("basisReplacementCost")}
                       </button>
                     ))}
                   </div>
                 </div>
                 <label className="block">
-                  Blanket markup: <strong>{Math.round(draft.blanketMarkup * 100)}%</strong>
+                  {t("blanketMarkupLabel")}{" "}
+                  <strong>{Math.round(draft.blanketMarkup * 100)}%</strong>
                   <input
                     type="range"
                     min={0}
@@ -338,7 +392,7 @@ export default function RetailSiteControlPanel({
                 </label>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className="flex items-center gap-2">
-                    <span>Featured loss leader</span>
+                    <span>{t("featuredLossLeaderLabel")}</span>
                     <select
                       value={draft.lossLeader?.good ?? ""}
                       onChange={(e) => {
@@ -357,10 +411,10 @@ export default function RetailSiteControlPanel({
                       }}
                       className="rounded border border-border bg-surface px-2 py-1"
                     >
-                      <option value="">None</option>
+                      <option value="">{t("lossLeaderNone")}</option>
                       {draft.range.map((g) => (
                         <option key={g} value={g}>
-                          {GOOD_LABELS[g]}
+                          {t(GOOD_KEY[g])}
                         </option>
                       ))}
                     </select>
@@ -379,7 +433,7 @@ export default function RetailSiteControlPanel({
                     }
                     className="rounded-md bg-primary px-3 py-1 font-medium text-primary-foreground"
                   >
-                    {saving ? "Saving..." : "Save manual pricing"}
+                    {saving ? t("saving") : t("saveManualPricing")}
                   </button>
                 </div>
               </div>
@@ -388,12 +442,13 @@ export default function RetailSiteControlPanel({
 
           <details className="rounded-lg border border-border bg-background">
             <summary className="cursor-pointer px-3 py-2 text-body-sm font-medium">
-              Advanced: Stock cover & corporate scope (
-              {draft.autoInventory ? "Auto stock" : "Custom stock"})
+              {t("advancedSummary", {
+                mode: draft.autoInventory ? t("stockModeAuto") : t("stockModeCustom"),
+              })}
             </summary>
             <div className="space-y-2.5 border-t border-border p-3 text-body-sm">
               <label className="flex items-center justify-between gap-2">
-                <span>Auto stock cover (caps perishable Food at {PERISHABLE_AUTO_COVER_CAP}t)</span>
+                <span>{t("autoStockCoverLabel", { turns: PERISHABLE_AUTO_COVER_CAP })}</span>
                 <input
                   type="checkbox"
                   checked={draft.autoInventory}
@@ -407,9 +462,13 @@ export default function RetailSiteControlPanel({
               {!draft.autoInventory && (
                 <div className="space-y-2">
                   <label className="block">
-                    Target stock cover:{" "}
-                    <strong>{draft.targetCoverTurns ?? rules.defaultCoverTurns} turns</strong> (max{" "}
-                    {rules.shelfTurns}t)
+                    {t("targetCoverLabel")}{" "}
+                    <strong>
+                      {t("targetCoverValue", {
+                        turns: draft.targetCoverTurns ?? rules.defaultCoverTurns,
+                      })}
+                    </strong>{" "}
+                    {t("targetCoverMax", { maxTurns: rules.shelfTurns })}
                     <input
                       type="range"
                       min={1}
@@ -431,7 +490,7 @@ export default function RetailSiteControlPanel({
                           setDraft({ ...draft, opportunisticBuying: e.target.checked })
                         }
                       />
-                      Opportunistic buying when wholesale dips
+                      {t("opportunisticBuyingLabel")}
                     </label>
                     <button
                       type="button"
@@ -445,17 +504,18 @@ export default function RetailSiteControlPanel({
                       }
                       className="rounded border border-border px-2.5 py-1 font-medium"
                     >
-                      Save stock policy
+                      {t("saveStockPolicy")}
                     </button>
                   </div>
                 </div>
               )}
               {data?.scope && (
                 <p className="text-muted">
-                  Corporation scope: {data.scope.distinctSectorTypes} active sector types (1 sector
-                  gets -12% focus credit, 2 sectors pay 0%, each extra off-focus sector adds +4.5%
-                  up to +45%). Multi-state chain scale: {data.chain.stateCount}{" "}
-                  {data.chain.stateCount === 1 ? "state" : "states"}.
+                  {t("scopeSummary", {
+                    count: data.scope.distinctSectorTypes,
+                    states: data.chain.stateCount,
+                    stateWord: data.chain.stateCount === 1 ? t("stateSingular") : t("statePlural"),
+                  })}
                 </p>
               )}
             </div>

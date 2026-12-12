@@ -25,6 +25,7 @@ const names = (s: string) => [...s.matchAll(/\{(\w+)/g)].map((m) => m[1]).sort()
 
 // Keys that must exist in German. Add new player-facing keys here as they land.
 const CORPORATIONS = [
+  "corporations.supplyAgreements.directDeskNote",
   "corporations.supplyAgreements.negotiation.moneyMarket",
   "corporations.supplyAgreements.negotiation.moneyRange",
   "corporations.supplyAgreements.negotiation.moneyBuyerSide",
@@ -86,6 +87,13 @@ const CORPORATIONS = [
     (k) => `corporations.quarterlyReports.${k}`
   ),
   ...Object.keys(corporationsEn.corporations.board).map((k) => `corporations.board.${k}`),
+  ...Object.keys(corporationsEn.corporations.retailSite).map((k) => `corporations.retailSite.${k}`),
+  ...Object.keys(corporationsEn.corporations.ceoSupplyContracts).map(
+    (k) => `corporations.ceoSupplyContracts.${k}`
+  ),
+  ...Object.keys(corporationsEn.corporations.storeShelfLedger).map(
+    (k) => `corporations.storeShelfLedger.${k}`
+  ),
 ];
 
 const ELECTIONS = [
