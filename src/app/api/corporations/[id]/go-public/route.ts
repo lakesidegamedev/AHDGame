@@ -23,8 +23,8 @@ interface RouteParams {
  * POST /api/corporations/[id]/go-public
  * Convert a private corporation to public via late IPO.
  * CEO only. Floats `floatPct` % of post-IPO total shares to the public market
- * at the current sharePrice; proceeds flow into corp treasury. 96-turn cooldown
- * since founding (or last privatization).
+ * at the current sharePrice; proceeds flow into corp treasury. A 96-turn cooldown
+ * applies after privatization. A first IPO has no cooldown.
  */
 export async function POST(request: Request, { params }: RouteParams) {
   try {
