@@ -141,6 +141,12 @@ export interface CorporateSector {
       import("@/lib/market/producerMarket/rules").ProducerQuotePolicy
     >
   >;
+  /** Stock-holding retail site configuration (range, pricing mode, cover, loss leader). */
+  retailConfig?: import("@/lib/stores/rules/stock/sectorConfig").RetailSectorConfig;
+  /** Persisted shelf inventory, shopper memory, and last reconciled store ledger. */
+  retailStockState?: import("@/lib/stores/rules/stock/sectorConfig").RetailSectorStockState;
+  /** Producer toggle: true (or absent) auto-sells output to the shared retail wholesale pool; false = DTC + contracts only. */
+  sellToRetailPool?: boolean;
   _id: ObjectId;
   /** Recoverable defence award or factory-allocation operation holding this plant. */
   contractMutationOwner?: string;

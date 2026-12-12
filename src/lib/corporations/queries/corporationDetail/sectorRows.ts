@@ -226,11 +226,21 @@ export interface SectorRowContext {
  * a competitor's product quote policy and pay stance for free.
  */
 export function ceoSectorLevers(
-  sector: Pick<CorporateSector, "producerQuotes" | "wageLevel">,
+  sector: Pick<CorporateSector, "producerQuotes" | "wageLevel" | "sellToRetailPool">,
   viewerIsCeo: boolean
-): { producerQuotes?: CorporateSector["producerQuotes"]; wageLevel?: number } {
+): {
+  producerQuotes?: CorporateSector["producerQuotes"];
+  wageLevel?: number;
+  sellToRetailPool?: boolean;
+} {
   if (!viewerIsCeo) return {};
-  return { producerQuotes: sector.producerQuotes ?? {}, wageLevel: sector.wageLevel ?? 1 };
+  return {
+    producerQuotes: sector.producerQuotes ?? {},
+    wageLevel: sector.wageLevel ?? 1,
+    ...(typeof sector.sellToRetailPool === "boolean"
+      ? { sellToRetailPool: sector.sellToRetailPool }
+      : {}),
+  };
 }
 
 export interface SectorFinancialTotals {

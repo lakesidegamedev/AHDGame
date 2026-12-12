@@ -7,8 +7,6 @@ import { NextIntlClientProvider } from "next-intl";
 import SupplyAgreementsSection from "./SupplyAgreementsSection";
 import enCorporations from "../../../messages/en/corporations.json";
 
-vi.mock("./SupplyOfferBoard", () => ({ SupplyOfferBoard: () => null }));
-
 vi.mock("@/contexts/CurrencyContext", () => ({
   useCurrency: () => ({
     formatAmount: (n: number) => `A${Math.round(n)}`,

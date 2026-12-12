@@ -99,6 +99,10 @@ export interface SectorPlantsSection {
 
   /** A store's settled turn: goods bought, sold to households, markup, running costs. */
   storeLedger?: import("@/lib/stores/rules/storeLedgerView").StoreLedgerView;
+  /** Reconciled stock-holding retail shelf P&L when Retail V2 is active. */
+  stockStoreLedger?: import("@/lib/stores/rules/stock/liveAdapter").StockStoreLedgerView;
+  /** World switch for Retail V2 (stock-holding stores and site playbooks). */
+  retailV2Enabled?: boolean;
   /** Units handed free to the company's own sites (funded market). Not sales, not unsold. */
   ownSiteUnits: number | null;
   /** producedUnits − soldUnits − ownSiteUnits, floored at 0. */

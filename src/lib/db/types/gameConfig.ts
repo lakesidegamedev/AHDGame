@@ -15,6 +15,8 @@ export interface GameConfig extends ProducerGameConfig {
   turnEngineVersion?: "v1" | "v2";
   /** Enables product-project reads and output adapters; absent remains off. */
   productLinesV2Enabled?: boolean;
+  /** Enables Retail V2 (stock-holding stores, format freight, scope surcharge, routed wholesale); absent remains off. */
+  retailV2Enabled?: boolean;
   /** Enables media product project reads and bounded quality/brand overlays; absent remains off. */
   mediaProductSlatesEnabled?: boolean;
   /** Shared nominal commodity price level. Scarcity remains in price/base ratios. */

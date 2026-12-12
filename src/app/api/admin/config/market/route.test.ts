@@ -185,6 +185,32 @@ describe("GET/PATCH /api/admin/config/market — extractionOutputScaleEnabled", 
     expect(absent.productLinesV2Enabled).toBe(false);
   });
 
+  it("exposes the Retail V2 switch, defaults it off, and persists PATCH toggles", async () => {
+    db.collectionMocks.gameConfig!.findOne.mockResolvedValueOnce({
+      _id: "default",
+      marketSystemMode: "plants",
+      retailV2Enabled: true,
+    });
+    const { GET, PATCH } = await import("./route");
+    const enabled = (await (await GET()).json()) as { retailV2Enabled: boolean };
+    expect(enabled.retailV2Enabled).toBe(true);
+
+    db.collectionMocks.gameConfig!.findOne.mockResolvedValueOnce({
+      _id: "default",
+      marketSystemMode: "plants",
+    });
+    const absent = (await (await GET()).json()) as { retailV2Enabled: boolean };
+    expect(absent.retailV2Enabled).toBe(false);
+
+    const res = await PATCH(makePatchRequest({ retailV2Enabled: true }));
+    expect(res.status).toBe(200);
+    expect(db.collectionMocks.gameConfig!.updateOne).toHaveBeenCalledWith(
+      { _id: "default" },
+      { $set: { retailV2Enabled: true } },
+      { upsert: true }
+    );
+  });
+
   it("GET reflects shortage-responsive sourcing and defaults it off", async () => {
     db.collectionMocks.gameConfig!.findOne.mockResolvedValue({
       _id: "default",
