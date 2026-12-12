@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import { resolveAppropriationsStartTurn } from "@/lib/appropriations/runtimeFlag";
 import { validateDocketPlan, type SupplyPlan } from "@/lib/appropriations/rules";
 import type { CountryId } from "@/lib/constants/countries";
 import { loadRuntimeCountryOffices } from "@/lib/countries/runtimeOffices";
@@ -39,7 +39,7 @@ export async function validateSupplyBillFiling(
       ? { ok: true }
       : reject(400, "Funding plans require an appropriations bill.");
   }
-  const startTurn = appropriationsStartTurn();
+  const startTurn = await resolveAppropriationsStartTurn(db);
   if (startTurn === null || turn < startTurn)
     return reject(409, "The appropriations process has not opened.");
   if (

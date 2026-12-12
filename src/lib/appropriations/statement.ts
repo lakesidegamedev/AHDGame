@@ -21,7 +21,7 @@ import type { ResetLawProgramDocument } from "@/lib/resetLegislation/program";
 import { resetLawFamilyById } from "@/lib/resetLegislation/catalog";
 import { RESET_V2_READY } from "@/lib/resetVersions/availability";
 import { isResetV2Country, resetSystemVersionsForCountry } from "@/lib/resetVersions/rules";
-import { appropriationsStartTurn } from "./config";
+import { resolveAppropriationsStartTurn } from "./runtimeFlag";
 import {
   resolveCountryCycleAnchorTurn,
   resolveNationalBudgetProfile,
@@ -209,7 +209,7 @@ export async function loadSupplyStatements(
     states.map((b) => [(b.countryId ?? COUNTRY_CONFIGS.US.id) + ":" + b._id, b])
   );
   const regionById = new Map(regions.map((b) => [b.countryId + ":" + b._id, b]));
-  const startTurn = appropriationsStartTurn();
+  const startTurn = await resolveAppropriationsStartTurn(db);
   const cycleAnchors = getCycleAnchors(cycleAnchorContextFromGameState(game));
   const statements = requests.map(({ scope, turn, programs, fallbackSupplyPrograms }) => {
     const { countryId, stateId } = scope;

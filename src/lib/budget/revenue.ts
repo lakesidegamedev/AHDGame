@@ -6,7 +6,7 @@ import {
   tieredCapitalGainsTaxRevenue,
   universalTaxProxyBase,
 } from "./rules/universalTaxes";
-import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import { resolveAppropriationsStartTurn } from "@/lib/appropriations/runtimeFlag";
 /**
  * Federal / state revenue projections.
  *
@@ -372,7 +372,7 @@ export async function calculateFederalRevenue(
   // each personal-income bracket budget-neutrally into ordinary income +
   // realized capital gains so day-1 totals match legacy calibration to the cent
   // while moving any capital-gains slider changes real national receipts.
-  const universalTaxesEnabled = appropriationsStartTurn() !== null;
+  const universalTaxesEnabled = (await resolveAppropriationsStartTurn(db)) !== null;
   const sourceTaxRates = taxRates ?? federalBudget?.taxRates;
   const hasFlatCapitalGains = normalizedTaxRates.capitalGainsTax !== undefined;
   const hasExplicitTieredCapitalGains =

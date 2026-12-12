@@ -5,7 +5,7 @@ import { NationalPartyBillAction } from "@/components/legislation/NationalPartyB
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { CHAMBER_HERO } from "@/app/congress/components/CongressConstants";
-import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import { resolveAppropriationsStartTurn } from "@/lib/appropriations/runtimeFlag";
 import { loadNationalSupplyExpirationSummary } from "@/lib/appropriations/expiration";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getDb } from "@/lib/mongodb";
@@ -120,14 +120,15 @@ export default async function LegislaturePage({ params, searchParams }: PageProp
   const requestedChamber = showUsCongress ? (await searchParams).chamber : undefined;
   const initialChamber = Array.isArray(requestedChamber) ? requestedChamber[0] : requestedChamber;
   const photo = CHAMBER_HERO[initialChamber === "house" ? "house" : "senate"].image;
+  const appropriationsEnabled = (await resolveAppropriationsStartTurn()) !== null;
   const supplyExpiration =
-    !showUsCongress && appropriationsStartTurn() !== null
+    !showUsCongress && appropriationsEnabled
       ? await loadNationalSupplyExpirationSummary(await getDb(), id)
       : null;
   return (
     <>
       {showUsCongress && <link rel="preload" href={photo} as="image" fetchPriority="high" />}
-      <SupplyDocketLink countryId={id} />
+      <SupplyDocketLink countryId={id} enabled={appropriationsEnabled} />
       {supplyExpiration && (
         <div className="mx-auto max-w-7xl px-4 pb-2 sm:px-6 lg:px-8">
           <SupplyExpirationBanner expiration={supplyExpiration} />

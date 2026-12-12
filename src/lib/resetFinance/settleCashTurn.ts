@@ -1,7 +1,7 @@
 import { supplyPercent } from "@/lib/appropriations/rules";
 import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import { annualAppropriationsEnforcement } from "@/lib/appropriations/runtimeScope";
 import { getFiscalCalendarConfig } from "@/lib/countrySystems/fiscalCalendar";
-import { runtimeConfig } from "@/lib/config/runtime";
 import { logger } from "@/lib/observability/logger";
 /**
  * V2 sovereign cash and Cabinet delivery. Actual bond payouts are reconciled
@@ -153,8 +153,7 @@ export async function settleResetTreasuryCashTurn(input: {
     const start = appropriationsStartTurn();
     const fiscalStart = getFiscalCalendarConfig(country).startTurnInYear;
     const replaying = opening.settledThroughTurn === turn;
-    const enforcement =
-      input.enforceAnnualAppropriations ?? runtimeConfig.annualAppropriationsEnforcement();
+    const enforcement = input.enforceAnnualAppropriations ?? annualAppropriationsEnforcement();
     const usesAnnualBudgetAuthority = isAnnualAppropriationCountry(country);
     // Annual-budget countries (US/CA) use the enacted annualBudgets schedule as
     // their single source of spending authority. Other v2 countries only apply

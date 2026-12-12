@@ -8,8 +8,16 @@ import {
 import { usesUSAppropriations } from "@/lib/countries/us/appropriations";
 import type { CountryId } from "@/lib/constants/countries";
 
-export function SupplyDocketLink({ countryId, stateId }: { countryId: string; stateId?: string }) {
-  if (appropriationsStartTurn() === null) return null;
+export function SupplyDocketLink({
+  countryId,
+  stateId,
+  enabled,
+}: {
+  countryId: string;
+  stateId?: string;
+  enabled?: boolean;
+}) {
+  if (!(enabled ?? appropriationsStartTurn() !== null)) return null;
   const upper = countryId.toUpperCase() as CountryId;
   const label = usesUSAppropriations({ countryId: upper, stateId })
     ? "Federal omnibus appropriations"

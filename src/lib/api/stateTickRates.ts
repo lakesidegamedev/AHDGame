@@ -8,7 +8,7 @@ import type { CountryId } from "@/lib/constants/countries";
 import type { MetricCategoryId, StateMetricValue } from "@/lib/db/types/stateMetrics";
 import type { StatePolicy } from "@/lib/db/types/statePolicy";
 import { computeTickRates, resolvePolicyDeliveryMultiplier } from "@/lib/policyEffects";
-import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import { resolveAppropriationsStartTurn } from "@/lib/appropriations/runtimeFlag";
 import {
   loadDepartmentDeliveryMultipliersByCountry,
   loadRegionalDeliveryMultipliersByRegion,
@@ -108,7 +108,7 @@ function boardReferenceValue(
 }
 
 async function loadTickRateDelivery(db: Db, countryId: CountryId, regionIds: string[]) {
-  const start = appropriationsStartTurn();
+  const start = await resolveAppropriationsStartTurn(db);
   if (start === null) return;
   const world = await gameStateCollection(db).findOne(
     { _id: "current" },

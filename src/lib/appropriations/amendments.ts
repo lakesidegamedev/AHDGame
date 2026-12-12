@@ -26,7 +26,7 @@ import { getPartyNppControlStatus } from "@/lib/parties/antiAbuseGuards";
 import { getEligibleCharactersForWhip } from "@/lib/partyWhips/playerWhip";
 import { statecraftWhipBonus } from "@/lib/partyWhips/whipSuccess";
 import { USE_GROWTH_INCREMENT } from "@/lib/stats/statsConstants";
-import { appropriationsStartTurn } from "./config";
+import { resolveAppropriationsStartTurn } from "./runtimeFlag";
 import { syncAnnualBudgetLimitsForAmendedOmnibusBill } from "@/lib/budget/nationalAnnualBudget";
 import { resolveSittingNationalExecutive } from "./delegation";
 import { resolveFallbackNationalSupplyPrograms } from "./fallbackSupplyPrograms";
@@ -326,7 +326,7 @@ export async function amendNationalOmnibusBill(
   }
 ): Promise<LegislatureCommandResult> {
   const { character, bill, countryId, isAdmin, input } = params;
-  const startTurn = appropriationsStartTurn();
+  const startTurn = await resolveAppropriationsStartTurn(db);
   if (startTurn === null) {
     return { status: 409, body: { error: "Appropriations are not enabled in this world." } };
   }

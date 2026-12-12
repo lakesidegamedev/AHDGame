@@ -1,4 +1,4 @@
-import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import { resolveAppropriationsStartTurn } from "@/lib/appropriations/runtimeFlag";
 import type { SupplyPlan } from "@/lib/appropriations/rules";
 import { resolveNationalOmnibusAuthority } from "@/lib/appropriations/delegation";
 import {
@@ -165,7 +165,7 @@ async function proposeNationalBillInTransaction(
 
   const isSupply = category === "appropriations";
   if (isSupply) {
-    const startTurn = appropriationsStartTurn();
+    const startTurn = await resolveAppropriationsStartTurn(db);
     if (startTurn === null || (gameState?.currentTurn ?? 0) < startTurn) {
       return { status: 409, body: { error: "The appropriations process has not opened." } };
     }

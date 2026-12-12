@@ -8,6 +8,7 @@ import { getDb } from "@/lib/mongodb";
 import WhiteHouseClient from "@/app/whitehouse/WhiteHouseClient";
 import { LeaderLegacyPanel } from "@/components/government/LeaderLegacyPanel";
 import { SupplyDocketLink } from "@/components/budget/SupplyDocketLink";
+import { resolveAppropriationsStartTurn } from "@/lib/appropriations/runtimeFlag";
 import { ParliamentaryExecutiveHub } from "./ParliamentaryExecutiveHub";
 import { OnePartyExecutiveHub } from "./OnePartyExecutiveHub";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
@@ -57,7 +58,11 @@ export default async function ExecutivePage({ params }: PageProps) {
   if (!config) notFound();
 
   const db = await getDb();
-  const runtime = await getCountryState(db, countryId);
+  const [runtime, appropriationsStart] = await Promise.all([
+    getCountryState(db, countryId),
+    resolveAppropriationsStartTurn(db),
+  ]);
+  const appropriationsEnabled = appropriationsStart !== null;
 
   if (
     runtime.governmentType === "parliamentaryMonarchy" ||
@@ -65,7 +70,7 @@ export default async function ExecutivePage({ params }: PageProps) {
   ) {
     return (
       <>
-        <SupplyDocketLink countryId={countryId} />
+        <SupplyDocketLink countryId={countryId} enabled={appropriationsEnabled} />
         <ParliamentaryExecutiveHub countryId={countryId} />
         <LeaderLegacyPanel countryCode={countryId} />
       </>
@@ -75,7 +80,7 @@ export default async function ExecutivePage({ params }: PageProps) {
   if (runtime.governmentType === "onePartyState") {
     return (
       <>
-        <SupplyDocketLink countryId={countryId} />
+        <SupplyDocketLink countryId={countryId} enabled={appropriationsEnabled} />
         <OnePartyExecutiveHub countryId={countryId} />
         <LeaderLegacyPanel countryCode={countryId} />
       </>
@@ -85,7 +90,7 @@ export default async function ExecutivePage({ params }: PageProps) {
   // presidential — the only remaining government type.
   return (
     <>
-      <SupplyDocketLink countryId={countryId} />
+      <SupplyDocketLink countryId={countryId} enabled={appropriationsEnabled} />
       <WhiteHouseClient
         countryId={countryId}
         // The shell no longer imports the registry: the page already holds the

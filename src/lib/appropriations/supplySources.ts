@@ -20,7 +20,7 @@ import {
   externalSupplyProgram,
   type SupplyBudgetLine,
 } from "./rules/programFunding";
-import { appropriationsStartTurn } from "./config";
+import { resolveAppropriationsStartTurn } from "./runtimeFlag";
 
 type Owner = { programId: string; protected: boolean };
 export interface SupplySources {
@@ -35,7 +35,7 @@ export async function loadSupplySources(
   db: Db,
   scope: "national" | "regional"
 ): Promise<SupplySources | null> {
-  if (appropriationsStartTurn() === null) return null;
+  if ((await resolveAppropriationsStartTurn(db)) === null) return null;
   const [world, types] = await Promise.all([
     gameStateCollection(db).findOne(
       { _id: "current" },

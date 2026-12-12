@@ -2,7 +2,7 @@ import { z } from "zod";
 import { requireAuth } from "@/lib/api/requireAuth";
 import { errorResponse, handleRouteError } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
-import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import { resolveAppropriationsStartTurn } from "@/lib/appropriations/runtimeFlag";
 import {
   listNationalDelegateCandidates,
   setNationalOmnibusDelegate,
@@ -18,7 +18,8 @@ const delegateBodySchema = z.strictObject({
 
 export async function GET(request: Request, { params }: { params: Promise<{ code: string }> }) {
   try {
-    if (appropriationsStartTurn() === null) return errorResponse(404, "Docket unavailable");
+    if ((await resolveAppropriationsStartTurn()) === null)
+      return errorResponse(404, "Docket unavailable");
     const countryId = (await params).code.toUpperCase() as CountryId;
     if (!Object.hasOwn(COUNTRY_CONFIGS, countryId) || !usesNationalOmnibus({ countryId })) {
       return errorResponse(404, "Delegation unavailable");
@@ -46,7 +47,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
 
 export async function POST(request: Request, { params }: { params: Promise<{ code: string }> }) {
   try {
-    if (appropriationsStartTurn() === null) return errorResponse(404, "Docket unavailable");
+    if ((await resolveAppropriationsStartTurn()) === null)
+      return errorResponse(404, "Docket unavailable");
     const countryId = (await params).code.toUpperCase() as CountryId;
     if (!Object.hasOwn(COUNTRY_CONFIGS, countryId) || !usesNationalOmnibus({ countryId })) {
       return errorResponse(404, "Delegation unavailable");

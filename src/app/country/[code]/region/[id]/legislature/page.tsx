@@ -1,4 +1,5 @@
 import { SupplyDocketLink } from "@/components/budget/SupplyDocketLink";
+import { resolveAppropriationsFlagsFromGameState } from "@/lib/appropriations/runtimeScope";
 import { notFound } from "next/navigation";
 import { getDb } from "@/lib/mongodb";
 import { getAuthUserWithCharacter } from "@/lib/auth";
@@ -42,6 +43,9 @@ export default async function StateLegislaturePage({
             resetVersionSeeds: 1,
             metricsSystemVersion: 1,
             legislationSystemVersion: 1,
+            appropriationsEnabled: 1,
+            appropriationsStartTurn: 1,
+            currentTurn: 1,
           },
         }
       )
@@ -53,10 +57,12 @@ export default async function StateLegislaturePage({
   }
 
   const partyAccess = await resolvePartyNppProposalAccess(db, countryId, stateId, auth?.character);
+  const appropriationsEnabled =
+    resolveAppropriationsFlagsFromGameState(gameState).startTurn !== null;
 
   return (
     <>
-      <SupplyDocketLink countryId={countryId} stateId={stateId} />
+      <SupplyDocketLink countryId={countryId} stateId={stateId} enabled={appropriationsEnabled} />
       <StateLegislatureClient
         legislationVersion={
           resetSystemVersionsForCountry(gameState, RESET_V2_READY, countryId).legislation

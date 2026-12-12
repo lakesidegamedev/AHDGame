@@ -1,4 +1,4 @@
-import { runtimeConfig } from "@/lib/config/runtime";
+import { resolveAnnualAppropriationsEnforcement } from "@/lib/appropriations/runtimeFlag";
 import { MongoServerError, ObjectId, type Db } from "mongodb";
 import { withAtomicStatusResult } from "@/lib/api/withAtomicStatusResult";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
@@ -160,7 +160,7 @@ export async function readNationalAnnualBudget(
   const bill = await getBudgetVote(db, budget);
   return {
     fiscalYear: world.fiscalYear,
-    enforcement: runtimeConfig.annualAppropriationsEnforcement(),
+    enforcement: await resolveAnnualAppropriationsEnforcement(db),
     canTable: Boolean(
       characterId &&
       author?.characterId?.equals(characterId) &&
@@ -322,7 +322,7 @@ export async function resolveCanadianBudgetDefeat(db: Db, bill: Bill, now: Date)
     !countryId ||
     countryId !== COUNTRY_CONFIGS.CA.id ||
     !isAnnualAppropriationCountry(countryId) ||
-    !runtimeConfig.annualAppropriationsEnforcement()
+    !(await resolveAnnualAppropriationsEnforcement(db))
   )
     return;
   const budget = await annualBudgetsCollection(db).findOne({

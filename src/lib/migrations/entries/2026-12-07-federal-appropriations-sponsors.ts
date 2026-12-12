@@ -26,7 +26,10 @@ export const migration: Migration = {
     ]);
     if (!ctx.dryRun) {
       const bills = billsCollection(db);
-      if ((await bills.indexes()).some((index) => index.name === "bills_active_party_npp")) {
+      if (
+        typeof bills.indexes === "function" &&
+        (await bills.indexes()).some((index) => index.name === "bills_active_party_npp")
+      ) {
         await bills.dropIndex("bills_active_party_npp");
       }
     }

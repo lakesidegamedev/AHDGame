@@ -11,7 +11,7 @@ import {
   upkeepPerTurn,
 } from "@/lib/military/appropriation";
 import { resolveSeedRosterUpkeep } from "@/lib/military/seedRosterUpkeepPin";
-import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import { resolveAppropriationsStartTurn } from "@/lib/appropriations/runtimeFlag";
 import { fiscalSupply } from "@/lib/appropriations/rules/programFunding";
 import { fundedDefenseAccrualBase } from "@/lib/appropriations/rules/defenseAccrual";
 import { resolveDefenseLineFrom } from "@/lib/turn/defenseEnvelope";
@@ -79,7 +79,7 @@ export async function loadDefenseFunding(
     countryId,
     budget.legislativeSupply,
     turn,
-    appropriationsStartTurn(),
+    await resolveAppropriationsStartTurn(db),
     "national"
   );
   const accrual = accrualPerTurn(

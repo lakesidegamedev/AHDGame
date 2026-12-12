@@ -190,4 +190,75 @@ describe("admin feature gates foreign policy mode", () => {
     ).toBe(400);
     expect(db.collection("gameState").updateOne).not.toHaveBeenCalled();
   });
+
+  it("defaults appropriations switches off and toggles them with start-turn stamping and indexes", async () => {
+    vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "");
+    vi.stubEnv("AHD_ENFORCE_ANNUAL_APPROPRIATIONS", "");
+    db.collection("gameState").findOne.mockResolvedValue({ _id: "current", currentTurn: 52 });
+    const { GET, POST } = await import("./route");
+
+    const initial = await GET();
+    await expect(initial.json()).resolves.toMatchObject({
+      booleans: {
+        appropriationsEnabled: false,
+        annualAppropriationsEnforcementEnabled: false,
+      },
+    });
+
+    db.collection("gameState")
+      .findOne.mockResolvedValueOnce({ _id: "current", currentTurn: 52 })
+      .mockResolvedValueOnce({
+        _id: "current",
+        currentTurn: 52,
+        appropriationsEnabled: true,
+        appropriationsStartTurn: 52,
+      });
+    const enabled = await POST(
+      request({ kind: "boolean", key: "appropriationsEnabled", value: true })
+    );
+    expect(enabled.status).toBe(200);
+    const [, enableUpdate] = db.collection("gameState").updateOne.mock.calls[0];
+    expect(enableUpdate.$set).toMatchObject({
+      appropriationsEnabled: true,
+      appropriationsStartTurn: 52,
+      appropriationsEnabledBy: "tester",
+    });
+    expect(db.collection("bills").createIndex).toHaveBeenCalled();
+    expect(db.collection("stateBills").createIndex).toHaveBeenCalled();
+    await expect(enabled.json()).resolves.toMatchObject({
+      booleans: { appropriationsEnabled: true },
+    });
+
+    db.collection("gameState").findOne.mockResolvedValue({
+      _id: "current",
+      currentTurn: 52,
+      appropriationsEnabled: false,
+    });
+    const disabled = await POST(
+      request({ kind: "boolean", key: "appropriationsEnabled", value: false })
+    );
+    expect(disabled.status).toBe(200);
+    const [, disableUpdate] = db.collection("gameState").updateOne.mock.calls[1];
+    expect(disableUpdate.$set).toMatchObject({ appropriationsEnabled: false });
+    expect(disableUpdate.$unset).toMatchObject({
+      appropriationsStartTurn: "",
+      appropriationsEnabledBy: "",
+      appropriationsEnabledAt: "",
+    });
+
+    db.collection("gameState").findOne.mockResolvedValue({
+      _id: "current",
+      annualAppropriationsEnforcementEnabled: true,
+    });
+    const enforced = await POST(
+      request({ kind: "boolean", key: "annualAppropriationsEnforcementEnabled", value: true })
+    );
+    expect(enforced.status).toBe(200);
+    const [, enforceUpdate] = db.collection("gameState").updateOne.mock.calls[2];
+    expect(enforceUpdate.$set).toMatchObject({
+      annualAppropriationsEnforcementEnabled: true,
+      annualAppropriationsEnforcementEnabledBy: "tester",
+    });
+    vi.unstubAllEnvs();
+  });
 });

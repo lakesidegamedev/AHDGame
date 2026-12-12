@@ -61,7 +61,7 @@ import { migration as bucketApprovalsRename } from "./entries/2026-11-11-bucket-
 import { migration as regionGroupDriftToBuckets } from "./entries/2026-11-11-region-group-drift-to-buckets";
 import { migration as scotusCareerAchievements } from "./entries/2026-10-16-scotus-career-achievements";
 import type { Migration } from "./types";
-import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import { resolveAppropriationsStartTurn } from "@/lib/appropriations/runtimeFlag";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 
 /**
@@ -184,6 +184,16 @@ export const REQUIRED_STARTUP_INDEX_MIGRATIONS: readonly Migration[] = [
   financialTxLogTurnOrderIndex,
 ];
 
+export async function ensureAppropriationsIndexes(db: Db): Promise<RunSummary> {
+  const migrations: Migration[] = [appropriationsPeriodIndexes, federalAppropriationsSponsors];
+  return runMigrations(db, {
+    migrations,
+    only: migrations.map((migration) => migration.id),
+    force: true,
+    dryRun: false,
+  });
+}
+
 export async function runRequiredStartupMigrations(db: Db): Promise<RunSummary> {
   const unsafe = REQUIRED_STARTUP_MIGRATIONS.find((migration) => !migration.idempotent);
   if (unsafe) {
@@ -197,11 +207,10 @@ export async function runRequiredStartupMigrations(db: Db): Promise<RunSummary> 
 
   // Only metadata migrations run past their markers. Historical data repairs
   // remain marker-gated; no old-world data heal is implied by this pass.
+  const appropriationsActive = (await resolveAppropriationsStartTurn(db)) !== null;
   const indexMigrations: Migration[] = [
     ...REQUIRED_STARTUP_INDEX_MIGRATIONS,
-    ...(appropriationsStartTurn() !== null
-      ? [appropriationsPeriodIndexes, federalAppropriationsSponsors]
-      : []),
+    ...(appropriationsActive ? [appropriationsPeriodIndexes, federalAppropriationsSponsors] : []),
   ];
   const indexes = await runMigrations(db, {
     migrations: indexMigrations,

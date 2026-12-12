@@ -77,6 +77,16 @@ export const BOOLEAN_GATES: BooleanGate[] = [
     label: "Era system",
     desc: "Decade eras: era stamps + wire news at rollover, and approval/metric thresholds drift with the in-game decade. Review scripts/debug/era-approval-dryrun.ts before enabling.",
   },
+  {
+    key: "appropriationsEnabled",
+    label: "Omnibus appropriations & taxes",
+    desc: "Enable the omnibus appropriations workbench, chamber amendments, universal tax suite, and legislative supply tracking.",
+  },
+  {
+    key: "annualAppropriationsEnforcementEnabled",
+    label: "Annual budget spending enforcement",
+    desc: "Enforce enacted annual spending caps and unappropriated discretionary cuts for US and Canada. Off runs in preview mode.",
+  },
 ];
 
 /** Default when gameConfig omits the lever (matches commandEconomyTurn). */

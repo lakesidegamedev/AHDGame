@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import { resolveAppropriationsStartTurn } from "@/lib/appropriations/runtimeFlag";
 import { canonicalRegionId, COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { SupplyDocket } from "./SupplyDocket";
 
@@ -12,7 +12,7 @@ export default async function AppropriationsPage({
   params: Promise<{ code: string }>;
   searchParams: Promise<{ state?: string | string[] }>;
 }) {
-  if (appropriationsStartTurn() === null) notFound();
+  if ((await resolveAppropriationsStartTurn()) === null) notFound();
   const [{ code }, { state }] = await Promise.all([params, searchParams]);
   const countryId = code.toUpperCase() as CountryId;
   if (!Object.hasOwn(COUNTRY_CONFIGS, countryId) || Array.isArray(state) || state === "")

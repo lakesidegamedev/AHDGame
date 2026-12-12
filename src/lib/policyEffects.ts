@@ -56,7 +56,7 @@ import {
   loadDepartmentDeliveryMultipliersByCountry,
   loadRegionalDeliveryMultipliersByRegion,
 } from "@/lib/governmentFinance/deliveryMultipliers";
-import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import { resolveAppropriationsStartTurn } from "@/lib/appropriations/runtimeFlag";
 import { clampMetricEffectStrength } from "@/lib/appropriations/rules/effectStrength";
 import { RESET_V2_COUNTRIES } from "@/lib/resetVersions/rules";
 import { incomeTaxEffectOptionId } from "@/lib/budget/rules/incomeTaxPolicy";
@@ -577,7 +577,7 @@ async function applyStatePolicyEffects(
     legTypeMap.set(legType._id, legType);
   }
 
-  const start = appropriationsStartTurn();
+  const start = await resolveAppropriationsStartTurn(db);
   const supplyActive = start !== null && currentTurn >= start;
   const legacyFinanceStates = states.filter(
     (state) => supplyActive || (RESET_V2_COUNTRIES as readonly string[]).includes(state.countryId)

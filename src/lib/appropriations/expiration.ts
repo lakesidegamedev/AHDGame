@@ -13,7 +13,7 @@ import { getGameState } from "@/lib/gameState";
 import { isVotingDeadlinePassed } from "@/lib/legislature/billVotingWindow";
 import { getOfficeTypeForChamber } from "@/lib/legislature/chamberOfficeType";
 import { checkOmnibusFloorAmendmentAuthority } from "./amendments";
-import { appropriationsStartTurn } from "./config";
+import { resolveAppropriationsStartTurn } from "./runtimeFlag";
 import { resolveNationalElectionCycle } from "./delegation";
 import { supplyDocketUrl } from "./docketView";
 import { supplyStatus, type SupplyState } from "./rules";
@@ -33,7 +33,7 @@ export async function loadNationalSupplyExpirationSummary(
   currentTurnOverride?: number,
   presetOverride?: string
 ): Promise<SupplyExpirationSummary | null> {
-  const startTurn = appropriationsStartTurn();
+  const startTurn = await resolveAppropriationsStartTurn(db);
   if (startTurn === null || !usesNationalOmnibus({ countryId })) return null;
   const [world, budget, activeBill, cycle] = await Promise.all([
     currentTurnOverride === undefined || presetOverride === undefined ? getGameState(db) : null,

@@ -5,7 +5,7 @@ import type { RegionalBudget } from "@/lib/db/types/regionalBudget";
 import type { LegislationType } from "@/lib/db/types/legislation";
 import { resolvePolicyOptionJurisdiction } from "@/lib/legislature/jurisdiction";
 import { withLawAdministration } from "./lawAdministrationCatalog";
-import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import { resolveAppropriationsStartTurn } from "@/lib/appropriations/runtimeFlag";
 import {
   clampMetricEffectStrength,
   readMetricEffectMultiplier,
@@ -107,7 +107,7 @@ export async function loadDepartmentDeliveryMultipliersByCountry(
   >
 ): Promise<Map<string, Map<string, number>>> {
   if (!enabled) return new Map();
-  const start = appropriationsStartTurn();
+  const start = await resolveAppropriationsStartTurn(db);
   const supplyActive = start !== null && currentTurn >= start;
   const countryFilter = countryIds?.length ? nationalBudgetCountryFilter(countryIds) : {};
   const lawCountryFilter = countryIds?.length
@@ -240,7 +240,7 @@ export async function loadRegionalDeliveryMultipliersByRegion(
         .find(filter, { projection: { regionalProgramSettlements: 1 } })
         .toArray(),
   ]);
-  const start = appropriationsStartTurn();
+  const start = await resolveAppropriationsStartTurn(db);
   const supplyActive = start !== null && currentTurn >= start;
   const byRegion = new Map<string, Map<string, number>>();
   for (const budget of regionalBudgets) {

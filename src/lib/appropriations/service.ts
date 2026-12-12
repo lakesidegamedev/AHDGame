@@ -5,7 +5,7 @@ import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { regionalBudgetsCollection } from "@/lib/db/repositories/regionalBudgets";
 import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
-import { appropriationsStartTurn } from "./config";
+import { resolveAppropriationsStartTurn } from "./runtimeFlag";
 import { resolveNationalElectionCycle } from "./delegation";
 import { loadSupplyStatement } from "./statement";
 import { usesNationalOmnibus } from "./rules/countryBudgetProfile";
@@ -106,7 +106,7 @@ export async function loadSupplyDocket(
   turn: number,
   fallbackSupplyPrograms?: readonly SupplyBudgetLine[]
 ) {
-  const start = appropriationsStartTurn();
+  const start = await resolveAppropriationsStartTurn(db);
   if (start === null || turn < start)
     throw new SupplyDocketUnavailable("Appropriations have not opened in this world.");
   const nationalOmnibus = usesNationalOmnibus(scope);
@@ -218,7 +218,7 @@ export async function enactSupplyBill(
   billId: string,
   plan: SupplyPlan
 ): Promise<"enacted" | "alreadyEnacted" | "ineligible"> {
-  const start = appropriationsStartTurn();
+  const start = await resolveAppropriationsStartTurn(db);
   if (start === null || turn < start) return "ineligible";
   const nationalOmnibus = usesNationalOmnibus(scope);
   if (plan.packageId !== undefined) return "ineligible";
