@@ -1,5 +1,7 @@
 import { migration as primarySnapshotRetentionIndex } from "./entries/2026-12-10-primary-snapshot-retention-index";
 import { migration as removeTurnLogTtl } from "./entries/2026-12-08-remove-turn-log-ttl";
+import { migration as federalAppropriationsSponsors } from "./entries/2026-12-07-federal-appropriations-sponsors";
+import { migration as appropriationsPeriodIndexes } from "./entries/2026-12-07-appropriations-period-indexes";
 import { migration as cabinetDirectivesIndex } from "./entries/2026-12-01-cabinet-directives-index";
 import { migration as fundedPricePaceDecouple } from "./entries/2026-12-01-funded-price-pace-decouple";
 import { migration as nppPublicPositionsIndex } from "./entries/2026-12-01-npp-public-positions-index";
@@ -422,6 +424,8 @@ export const MIGRATIONS: Migration[] = [
   supplyAgreementPlanIndex,
   cnWikiPurgeAvailability,
   turnGrowthIndexes,
+  appropriationsPeriodIndexes,
+  federalAppropriationsSponsors,
   playerReadIndexes,
   dropLogTextIndexes,
   partyNppRegionalBills,

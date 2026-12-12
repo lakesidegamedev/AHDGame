@@ -17,6 +17,9 @@
  */
 
 import type { Db } from "mongodb";
+import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import { fiscalSupply } from "@/lib/appropriations/rules/programFunding";
+import { regionalPolicyReceipts } from "@/lib/appropriations/rules/regionalPolicies";
 import type { AnyBulkWriteOperation } from "mongodb";
 import type { StatePolicy } from "@/lib/db/types/statePolicy";
 import type { LegislationType } from "@/lib/db/types/legislation";
@@ -356,14 +359,27 @@ export async function processOnePartyRegionalBudgets(
       budgetConfig
     );
 
-    let enactedBillCosts = 0;
-    for (const policy of regionPolicies) {
-      enactedBillCosts += getOptionCostPerCapita(policy, legTypeMap) * region.population;
-    }
+    const policyCosts = regionPolicies.map((policy) => ({
+      policy,
+      cost: getOptionCostPerCapita(policy, legTypeMap) * region.population,
+    }));
+    let enactedBillCosts = policyCosts.reduce((sum, row) => sum + row.cost, 0);
     const subsidyCosts = stateCostByStateId.get(region._id) ?? 0;
     enactedBillCosts += subsidyCosts;
 
-    const surplus = budgetResult.totalBudget - enactedBillCosts;
+    const delivery = regionalPolicyReceipts(
+      enactedBillCosts,
+      policyCosts,
+      legTypeMap,
+      turnNumber,
+      fiscalSupply(
+        countryId,
+        existingBudget?.legislativeSupply,
+        turnNumber,
+        appropriationsStartTurn()
+      )
+    );
+    const surplus = budgetResult.totalBudget - (delivery.fundedBillCosts ?? enactedBillCosts);
     const isOverBudget = surplus < 0;
     const previousTurnsOver = existingBudget?.turnsOverBudget ?? 0;
     const turnsOverBudget = isOverBudget ? previousTurnsOver + 1 : 0;
@@ -381,6 +397,7 @@ export async function processOnePartyRegionalBudgets(
       businessTaxRevenue: budgetResult.businessTaxRevenue,
       totalBudget: budgetResult.totalBudget,
       enactedBillCosts,
+      ...delivery,
       subsidyCosts,
       surplus,
       isOverBudget,

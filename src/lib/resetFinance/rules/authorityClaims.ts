@@ -1,5 +1,6 @@
 /** One claim roster for the live host and cash simulation. No extra spending ledger. */
 import { includedAuthorityPerTurn } from "@/lib/governmentFinance/rules/appropriation";
+import { programFundingRequestPerTurn } from "./programRequest";
 import type { CashAuthorityClaim } from "./cashTurn";
 import type {
   ResetDepartmentAccountSnapshot,
@@ -10,7 +11,8 @@ export function buildResetAuthorityClaims(
   accounts: readonly ResetDepartmentAccountSnapshot[],
   reserve: ResetDepartmentContinuitySnapshot,
   turn: number,
-  appropriatedDemand?: ReadonlyMap<string, Readonly<Record<string, number>>>
+  appropriatedDemand?: ReadonlyMap<string, Readonly<Record<string, number>>>,
+  supplyByAccount: ReadonlyMap<string, Readonly<Record<string, number>>> = new Map()
 ): CashAuthorityClaim[] {
   const ids = new Set<string>();
   const scheduled = (annual: number) => includedAuthorityPerTurn(annual, turn);
@@ -27,12 +29,24 @@ export function buildResetAuthorityClaims(
     const annual = Object.values(account.familyAnnualDemand);
     if (annual.reduce((sum, value) => sum + value, 0) !== account.annualAuthority)
       throw new Error("Account authority does not reconcile to its programs");
+    const appropriated = appropriatedDemand?.get(account._id);
     return {
       id: account._id,
       category: account.externallySettled ? "mandatory" : "existing",
-      amount: Object.values(
-        appropriatedDemand?.get(account._id) ?? account.familyAnnualDemand
-      ).reduce((sum, value) => sum + scheduled(value), 0),
+      // An enacted annual appropriation ceiling is the single spending schedule
+      // for its account; never multiply it again by an omnibus percentage.
+      amount: appropriated
+        ? Object.values(appropriated).reduce((sum, value) => sum + scheduled(value), 0)
+        : Object.entries(account.familyAnnualDemand).reduce(
+            (sum, [id, annualDemand]) =>
+              sum +
+              programFundingRequestPerTurn(
+                annualDemand,
+                supplyByAccount.get(account._id)?.[id] ?? 100,
+                turn
+              ),
+            0
+          ),
     };
   });
   claims.push({

@@ -57,6 +57,73 @@ function fixture(overrides: Partial<DepartmentAccountSettlementInput> = {}) {
 }
 
 describe("department account settlement", () => {
+  it.each([
+    [0, 0],
+    [25, 5 / 16],
+    [50, 7 / 12],
+    [100, 1],
+    [150, 1.25],
+    [200, 4 / 3],
+  ])(
+    "uses the %i paid for this service to determine its metric strength",
+    (authority, strength) => {
+      const result = settleDepartmentAccount(
+        fixture({
+          authority,
+          programs: [program("clinic", 5, 200, { metricFundingBaseline: 100 })],
+        })
+      );
+      const delivery = result.programs[0]!.implementation;
+      expect(delivery.implementationFactor).toBe(authority / 200);
+      expect(delivery.metricEffectMultiplier ?? delivery.implementationFactor).toBeCloseTo(
+        strength,
+        12
+      );
+      expect(result.programOutlays + result.closingBalance).toBe(authority);
+    }
+  );
+
+  it("caps rounded cash at the voted ratio without penalizing the same paid work at a higher vote", () => {
+    const strength = (vote: number, paid: number) => {
+      const result = settleDepartmentAccount(
+        fixture({
+          authority: paid,
+          programs: [
+            program("clinic", 5, Math.round(6 * vote), {
+              metricFundingBaseline: 6,
+              metricFundingLimit: vote,
+            }),
+          ],
+        })
+      );
+      const delivery = result.programs[0]!.implementation;
+      return delivery.metricEffectMultiplier ?? delivery.implementationFactor;
+    };
+    expect(strength(1.08, 6)).toBe(1);
+    expect(strength(1.09, 6)).toBe(1);
+    expect(strength(1.09, 7)).toBeCloseTo((1.09 * (4 - 1.09)) / 3, 12);
+  });
+
+  it("constrains an expansion by rollout, service capacity, and actual current outlays", () => {
+    const claim = program("clinic", 5, 200, { metricFundingBaseline: 100, rampFactor: 0.5 });
+    const settle = (p: DepartmentProgramClaimInput) =>
+      settleDepartmentAccount(
+        fixture({
+          authority: 200,
+          programs: [p],
+        })
+      ).programs[0]!.implementation;
+    expect(settle(claim).metricEffectMultiplier).toBeCloseTo(2 / 3, 12);
+    expect(
+      settle({ ...claim, capacity: { ...claim.capacity, programDemand: 200 } })
+        .metricEffectMultiplier
+    ).toBeCloseTo(1 / 3, 12);
+    expect(
+      settle({ ...claim, requestedOutlay: 0, requestedEncumbrance: 200 }).metricEffectMultiplier
+    ).toBe(0);
+    expect(settle(program("clinic", 5, 200))).not.toHaveProperty("metricEffectMultiplier");
+  });
+
   it("pays protected obligations before current programs", () => {
     const result = settleDepartmentAccount(
       fixture({

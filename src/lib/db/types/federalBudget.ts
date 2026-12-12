@@ -76,6 +76,18 @@ export interface FederalRevenue {
    * IE Local Property Tax: Revenue Commissioners-administered annual charge, collected nationally. Computed against a band-averaged residential base (0.5x GDP) so the 0.18% mid-band rate yields ~EUR 500M/year. Other countries: undefined / 0. Distinct from StateRevenue.propertyTax used by US/UK/JP state budgets.
    */
   propertyTax?: number;
+  /** Production-method-aware carbon tax receipts (real emitting corps + netted background base). */
+  carbonTax?: number;
+  /** Resource extraction and energy windfall profits surcharge (real corps + netted background base). */
+  resourceWindfallTax?: number;
+  /** Digital services and platform turnover tax (real tech/telecom/media corps + netted background base). */
+  digitalServicesTax?: number;
+  /** Bank and financial sector balance-sheet levy (private banks + financial corps + netted background base). */
+  bankLevy?: number;
+  /** Inheritance and estate transfer tax on household wealth transfers. */
+  estateTax?: number;
+  /** Annual net wealth tax on top-tier household net worth above exemption thresholds. */
+  wealthTax?: number;
   healthcareIncome: number;
   /**
    * Political-legislation v2 law revenue (spec §5.1): Σ annualRevenueV2 over
@@ -167,6 +179,18 @@ export interface FederalTaxRates {
    * separate.
    */
   propertyTax?: number;
+  /** Universal Carbon Tax (0-35%, step 0.5%). Production-method-aware: zero-emission energy pays 0%. */
+  carbonTax?: number;
+  /** Universal Resource & Windfall Profits Tax (0-40%, step 1%) on extraction and energy profits. */
+  resourceWindfallTax?: number;
+  /** Universal Digital Services Tax (0-15%, step 0.5%) on digital and platform revenues. */
+  digitalServicesTax?: number;
+  /** Universal Bank & Financial Sector Levy (0-3%, step 0.1%) on banking liabilities. */
+  bankLevy?: number;
+  /** Universal Inheritance & Estate Tax (0-60%, step 1%) on intergenerational wealth transfers. */
+  estateTax?: number;
+  /** Universal Net Wealth Tax (0-5%, step 0.25%) on top-tier household net worth. */
+  wealthTax?: number;
 }
 
 /**
@@ -337,6 +361,7 @@ export interface EconomicGrowthFactors {
 }
 
 export interface FederalSpending {
+  supplyPrograms?: import("@/lib/appropriations/rules/programFunding").SupplyBudgetLine[];
   byCategory: Record<string, number>;
   stateGrants: number;
   debtInterest: number;
@@ -499,6 +524,7 @@ export interface DepartmentProgramState {
   coverageRatio: number;
   rampFactor: number;
   implementationFactor: number;
+  metricEffectMultiplier?: number;
   bindingConstraint: "funding" | "capacity" | "coverage" | "ramp" | "none";
   jurisdictionMode?: JurisdictionMode;
   implementationMode?: LawImplementationMode;
@@ -534,6 +560,8 @@ export interface DepartmentAccount {
 /** Durable witness stored atomically with signed cash, recoverable on the next invocation. */
 export interface TreasuryAccrualReceipt {
   turn: number;
+  /** Direct law effects for funded programs that differ from their normal spending. */
+  programMetricEffects?: { programId: string; multiplier: number }[];
   openingCash: number;
   cashDelta: number;
   currencyCode: import("@/lib/constants/currencyCodes").CurrencyCode;
@@ -588,6 +616,7 @@ export interface BankSovereignClaim {
 }
 
 export interface FederalBudget {
+  legislativeSupply?: import("@/lib/appropriations/rules").SupplyState;
   /** Receipts of court-ordered compensation recoveries already credited, so a resumed recovery never credits twice. */
   appliedRecoveryCredits?: Record<string, Date>;
   /** Optional all-household control with explicit settled/model basis; never relabel forecasts or player-only receipts. Wiped with the world budget. */
@@ -693,6 +722,16 @@ export interface FederalBudget {
   treasuryCashLocal?: number;
   /** Automation levies swept into Treasury cash on the latest funded turn (local currency). */
   automationLevyReceiptsLocal?: number;
+  /**
+   * Latest single-turn real-economy universal corporate tax collections (local currency),
+   * annualized and netted against GDP background proxies in `calculateFederalRevenue`.
+   */
+  universalTaxReceiptsLocal?: import("@/lib/budget/rules/universalTaxes").UniversalTaxReceiptsLocal;
+  /**
+   * Latest single-turn Bank Levy collections from active chartered private banks (local currency),
+   * merged with financial-sector receipts and netted against the banking liabilities proxy.
+   */
+  bankLevyCharterReceiptsLocal?: import("@/lib/budget/rules/universalTaxes").UniversalTaxReceiptBucket;
   /**
    * Real money per unit of book money for this country, measured each turn
    * while `gameConfig.fiscalScaleStage` is 1 or more. See

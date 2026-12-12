@@ -14,7 +14,10 @@ import {
   buildRegionalProgramClaims,
   latestRegionalPoliciesByType,
 } from "@/lib/governmentFinance/regionalProgramClaims";
-import { settleRegionalBudget } from "@/lib/governmentFinance/rules/regionalSettlement";
+import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import { fiscalSupply } from "@/lib/appropriations/rules/programFunding";
+import { regionalFundedCosts } from "@/lib/appropriations/rules/regionalPolicies";
+import { settleSuppliedRegionalBudget } from "@/lib/appropriations/rules/regionalSettlement";
 import { resolveAnnualRegionalGrantPool } from "@/lib/governmentFinance/grantTransfers";
 import type { ResetLawProgramDocument } from "@/lib/resetLegislation/program";
 import { buildResetRegionalProgramClaims } from "@/lib/resetLegislation/rules/regionalClaims";
@@ -307,32 +310,49 @@ export async function processJPRegionalBudgets(
     const subsidyCosts = stateCostByStateId.get(region._id) ?? 0;
     enactedBillCosts += subsidyCosts;
 
+    const supply = fiscalSupply(
+      "JP",
+      existingBudget?.legislativeSupply,
+      turnNumber,
+      appropriationsStartTurn()
+    );
     const regionalSettlement =
-      regionalFinanceEnabled || regionResetPrograms.length > 0
-        ? settleRegionalBudget({
-            allowBorrowing: true,
-            availableBudget: budgetResult.totalBudget,
-            reservedNonProgramSpending: subsidyCosts,
-            claims: [
-              ...buildRegionalProgramClaims({
-                policies: spendingPolicies,
-                legislationTypes: materializedLegTypes,
-                annualCostByLegislationTypeId,
-                previousProgramIds: new Set(Object.keys(existingBudget?.programSettlements ?? {})),
-              }),
-              ...buildResetRegionalProgramClaims({
-                programs: regionResetPrograms,
-                previousProgramIds: new Set(Object.keys(existingBudget?.programSettlements ?? {})),
-              }),
-            ],
-          })
+      supply || regionalFinanceEnabled || regionResetPrograms.length > 0
+        ? settleSuppliedRegionalBudget(
+            {
+              allowBorrowing: true,
+              availableBudget: budgetResult.totalBudget,
+              reservedNonProgramSpending: subsidyCosts,
+              claims: [
+                ...buildRegionalProgramClaims({
+                  policies: spendingPolicies,
+                  legislationTypes: materializedLegTypes,
+                  annualCostByLegislationTypeId,
+                  previousProgramIds: new Set(
+                    Object.keys(existingBudget?.programSettlements ?? {})
+                  ),
+                }),
+                ...buildResetRegionalProgramClaims({
+                  programs: regionResetPrograms,
+                  previousProgramIds: new Set(
+                    Object.keys(existingBudget?.programSettlements ?? {})
+                  ),
+                }),
+              ],
+            },
+            supply,
+            existingBudget?.programSettlements
+          )
         : null;
-    const fundedBillCosts = regionalSettlement?.totalFunded ?? enactedBillCosts;
+    const fundedBillCosts =
+      supply && regionalSettlement
+        ? regionalFundedCosts(enactedBillCosts, regionalSettlement.programs, supply)
+        : (regionalSettlement?.totalFunded ?? enactedBillCosts);
     const unfundedBillCosts = Math.max(0, enactedBillCosts - fundedBillCosts);
 
     // Determine surplus/deficit
     const surplus = budgetResult.totalBudget - fundedBillCosts;
-    const isOverBudget = enactedBillCosts > budgetResult.totalBudget;
+    const isOverBudget = (supply ? fundedBillCosts : enactedBillCosts) > budgetResult.totalBudget;
     const previousTurnsOver = existingBudget?.turnsOverBudget ?? 0;
     const turnsOverBudget = isOverBudget ? previousTurnsOver + 1 : 0;
 
@@ -351,7 +371,7 @@ export async function processJPRegionalBudgets(
       nationalGrant: budgetResult.nationalGrant,
       totalBudget: budgetResult.totalBudget,
       enactedBillCosts,
-      ...(regionalFinanceEnabled || regionResetPrograms.length > 0
+      ...(supply || regionalFinanceEnabled || regionResetPrograms.length > 0
         ? {
             fundedBillCosts,
             unfundedBillCosts,

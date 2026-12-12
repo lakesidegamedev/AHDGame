@@ -1,19 +1,30 @@
+import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import { fiscalSupply, suppliedCategories } from "@/lib/appropriations/rules/programFunding";
+import { isAnnualAppropriationCountry } from "@/lib/budget/rules/annualAppropriations";
 import type { Db } from "mongodb";
 import { bookPrimarySpendingPerTurn } from "@/lib/budget/rules/fiscalScale";
-import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import {
+  federalBudgetCollection,
+  withNationalBudgetCountry,
+} from "@/lib/db/repositories/federalBudget";
 
 /** Treasury cash, book primary spending and fiscal scale per country, for stage 2 public funding. */
 export async function loadTreasuryFundingBudgets(
-  db: Db
+  db: Db,
+  turn = 0
 ): Promise<
   Map<string, { budgetId: string; cashLocal: number; scale: number; bookPrimaryPerTurn: number }>
 > {
+  const supplyStart = appropriationsStartTurn();
   const rows = await federalBudgetCollection(db)
     .find(
       {},
       {
         projection: {
           countryId: 1,
+          ...(supplyStart !== null
+            ? { legislativeSupply: 1, "spending.byCategory": 1, "spending.supplyPrograms": 1 }
+            : {}),
           treasuryCashLocal: 1,
           "fiscalScale.scale": 1,
           "spending.total": 1,
@@ -26,14 +37,27 @@ export async function loadTreasuryFundingBudgets(
     string,
     { budgetId: string; cashLocal: number; scale: number; bookPrimaryPerTurn: number }
   >();
-  for (const b of rows) {
+  for (const stored of rows) {
+    const b = withNationalBudgetCountry(stored);
     const scale = b.fiscalScale?.scale;
     if (typeof scale !== "number" || !Number.isFinite(scale) || scale <= 0) continue;
+    const supply =
+      b.countryId && isAnnualAppropriationCountry(b.countryId)
+        ? undefined
+        : fiscalSupply(b.countryId, b.legislativeSupply, turn, supplyStart, "national");
+    const booked = b.spending?.byCategory ?? {};
+    const actual = suppliedCategories(booked, b.spending?.supplyPrograms, supply);
+    const delta = Object.entries(actual).reduce(
+      (sum, [key, amount]) => sum + amount - (booked[key] ?? 0),
+      0
+    );
     out.set(String(b.countryId ?? b._id), {
       budgetId: String(b._id),
       cashLocal: b.treasuryCashLocal ?? 0,
       scale,
-      bookPrimaryPerTurn: bookPrimarySpendingPerTurn(b.spending),
+      bookPrimaryPerTurn: bookPrimarySpendingPerTurn(
+        b.spending && { ...b.spending, total: b.spending.total + delta }
+      ),
     });
   }
   return out;

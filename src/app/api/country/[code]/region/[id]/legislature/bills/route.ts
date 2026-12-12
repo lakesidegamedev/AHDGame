@@ -13,6 +13,7 @@ import {
   moderatedBillTitle,
   moderatedBillText,
   stateBillProvisionSchema,
+  supplyPlanSchema,
 } from "@/lib/api/schemas/congress";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 
@@ -70,7 +71,8 @@ export async function POST(
     const billSchema = z.object({
       title: moderatedBillTitle(),
       summary: moderatedBillText(z.string().min(1, "Summary required")),
-      category: z.enum(STATE_BILL_CATEGORIES).optional(),
+      category: z.union([z.enum(STATE_BILL_CATEGORIES), z.literal("appropriations")]).optional(),
+      supplyPlan: supplyPlanSchema.optional(),
       legislationTypeId: z.string().optional(),
       effectDirection: z.number().optional(),
       provisions: z.array(stateBillProvisionSchema).max(MAX_PROVISIONS).optional(),

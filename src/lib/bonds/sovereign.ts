@@ -58,6 +58,8 @@ import { getRegisteredCountryIds } from "@/lib/country/registeredCountries";
 import { getBankId } from "@/lib/centralBank/helpers";
 
 export { sovereignMaturityCentralBankId } from "./sovereignMaturityPayoutTargets";
+import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import { fiscalSupply, suppliedSpendingTotal } from "@/lib/appropriations/rules/programFunding";
 import { federalSurplus } from "@/lib/budget/federalSurplus";
 import { currentSovereignCreditRating } from "@/lib/budget/rules/sovereignRate";
 import { isSovereignMarketLocked } from "@/lib/sovereignDefault/rules/marketAccess";
@@ -494,6 +496,26 @@ export async function issueDepositInsuranceBackstopBond(
   });
 }
 
+function quarterlyDeficitIssuance(budget: FederalBudget, countryId: CountryId, turn: number) {
+  const supply = fiscalSupply(
+    countryId,
+    budget.legislativeSupply,
+    turn,
+    appropriationsStartTurn(),
+    "national"
+  );
+  if (!supply) return calculateQuarterlyIssuanceAmount(-federalSurplus(budget));
+  const expires = budget.financialCrisisAusterityUntilTurn;
+  const spending =
+    expires !== undefined && turn >= expires
+      ? (budget.financialCrisisAusterityBaseSpending ?? budget.spending)
+      : budget.spending;
+  const total = suppliedSpendingTotal(spending, supply);
+  return calculateQuarterlyIssuanceAmount(
+    -federalSurplus({ revenue: budget.revenue, spending: { total } })
+  );
+}
+
 export async function issueAdminSovereignBondSeries(
   db: Db,
   params: {
@@ -512,11 +534,7 @@ export async function issueAdminSovereignBondSeries(
     const budgetId = getNationalBudgetId(countryId);
     const budget = await federalBudgetCollection(db).findOne({ _id: budgetId });
     if (!budget) return null;
-    // Derived, not read. `surplus` is a cache of `revenue.total - spending.total`
-    // that drifts intra-turn through every writer's read-modify-write, and this runs
-    // inside the turn, before the end-of-turn reconciliation lands. Reading the cache
-    // here sized a quarter's sovereign issuance off a stale deficit.
-    issueAmount = calculateQuarterlyIssuanceAmount(Math.max(0, -federalSurplus(budget)));
+    issueAmount = quarterlyDeficitIssuance(budget, countryId, turn);
   }
 
   return issueSovereignBondSeries(db, {
@@ -777,12 +795,7 @@ export async function issueScheduledSovereignBondSeries(
     if (!budget) return;
     if (isSovereignMarketLocked(budget.marketAccessLockedUntilTurn, turn)) return;
     const key = `sovereign-primary:scheduled:${countryId}:${turn}`;
-    // Derived, not read: `surplus` is a cache of `revenue.total - spending.total`
-    // that drifts intra-turn through every writer's read-modify-write (same
-    // reason the admin issuance path uses federalSurplus, above). Sizing a
-    // quarter's sovereign issuance off the stale cache issues the wrong face.
-    const annualDeficit = Math.max(0, -federalSurplus(budget));
-    const deficitAmount = calculateQuarterlyIssuanceAmount(annualDeficit);
+    const deficitAmount = quarterlyDeficitIssuance(budget, countryId, turn);
     // Always roll over bonds maturing in the next quarter on top of any deficit-
     // driven issuance. Mirrors real-world Treasury behavior: maturing principal
     // is refinanced by new issuance, so bond market supply stays stable even

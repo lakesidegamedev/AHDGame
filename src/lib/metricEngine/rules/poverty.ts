@@ -4,6 +4,11 @@
  * funded law relief replaces legacy booked social spending in v2 countries.
  */
 
+import {
+  deliveredMetricEffects,
+  type MetricLawSettlement,
+} from "@/lib/resetMetrics/rules/lawDelivery";
+
 /** Historical unattributed adjustments lose half their effect over 48 turns. */
 const POVERTY_OFFSET_RETENTION = Math.pow(0.5, 1 / 48);
 
@@ -38,12 +43,7 @@ export interface PovertyProgram {
   primaryMetricEffects: readonly { metricId: string; favorableNormalizedPoints: number }[];
 }
 
-export interface PovertyDelivery {
-  implementationFactor: number;
-  lastSettledTurn: number;
-  validThroughTurn?: number;
-  legislationTypeId?: string;
-}
+export type PovertyDelivery = MetricLawSettlement;
 
 /** Missing, expired or pre-enactment settlements never imply full funding. */
 export function povertyDeliveredPressure(
@@ -51,33 +51,7 @@ export function povertyDeliveredPressure(
   delivery: ReadonlyMap<string, PovertyDelivery>,
   turn: number
 ): number {
-  let pressure = 0;
-  if (!Number.isSafeInteger(turn) || turn < 1) return pressure;
-  for (const program of programs) {
-    const paid = delivery.get(program._id);
-    if (
-      !Number.isSafeInteger(program.effectiveTurn) ||
-      program.effectiveTurn < 1 ||
-      program.effectiveTurn > turn ||
-      program.choice === "leave_to_states" ||
-      !paid ||
-      !Number.isSafeInteger(paid.lastSettledTurn) ||
-      !Number.isSafeInteger(paid.validThroughTurn ?? paid.lastSettledTurn) ||
-      paid.lastSettledTurn < program.effectiveTurn ||
-      paid.lastSettledTurn > turn ||
-      (paid.validThroughTurn ?? paid.lastSettledTurn) < turn
-    )
-      continue;
-    const factor = Number.isFinite(paid.implementationFactor)
-      ? Math.max(0, Math.min(1, paid.implementationFactor))
-      : 0;
-    for (const effect of program.primaryMetricEffects) {
-      if (effect.metricId === "03" && Number.isFinite(effect.favorableNormalizedPoints)) {
-        pressure += effect.favorableNormalizedPoints * factor;
-      }
-    }
-  }
-  return pressure;
+  return deliveredMetricEffects(programs, delivery, turn)["03"] ?? 0;
 }
 
 /** Diminishing returns preserve funding sensitivity even with several enacted laws. */

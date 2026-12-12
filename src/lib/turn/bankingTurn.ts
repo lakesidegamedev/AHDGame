@@ -54,6 +54,8 @@ import { getCountryIdForCurrency } from "@/lib/constants/currencies";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { loadBankingPolicy } from "@/lib/banking/policy";
 import { processBankTreasuryTurn } from "@/lib/banking/bankTreasury";
+import { sweepCharteredBankLevy } from "./bankingLevySweep";
+import { universalTaxesEnabled } from "@/lib/appropriations/runtimeScope";
 
 import { recoverBankingSettlements } from "@/lib/banking/recovery";
 
@@ -697,6 +699,12 @@ async function runBankingTurn(
     if (policy.bankTreasury) {
       await timedBankingStage(db, turn, "bankTreasury", async () => {
         await processBankTreasuryTurn(db, turn, policy);
+      });
+    }
+
+    if (universalTaxesEnabled()) {
+      await timedBankingStage(db, turn, "bankLevy", async () => {
+        await sweepCharteredBankLevy(db, turn);
       });
     }
 

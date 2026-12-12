@@ -478,7 +478,7 @@ export async function executeStateEffectsAndNationalAggregation(
         return null;
       }
       return runtime.runPhase("politicalMetricsDynamics", () => {
-        macroSharedInputs = loadMacroSharedInputs(db, true);
+        macroSharedInputs = loadMacroSharedInputs(db, true, newTurn);
         return processPoliticalMetricsDynamics(db, newTurn, politicalCadence, {
           expectedWorldId,
           deferHistory: deferAfterTurn,

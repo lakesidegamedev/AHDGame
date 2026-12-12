@@ -169,6 +169,7 @@ async function settleCorporationTurnPayoutsWork(
     domesticIncomeByOperatingState,
     foreignIncomeByOperatingState,
     growthInvestmentByOperatingState,
+    universalTaxByCountry,
     ceoSalaryPayments,
     dividendPayments,
     capitalDividendPayments,
@@ -215,6 +216,7 @@ async function settleCorporationTurnPayoutsWork(
     domesticIncomeByOperatingState: Map<string, number>;
     foreignIncomeByOperatingState: Map<string, number>;
     growthInvestmentByOperatingState: Map<string, number>;
+    universalTaxByCountry?: import("./universalTaxTurn").UniversalTaxAccumulatorByCountry;
     ceoSalaryPayments: Map<string, Map<CurrencyCode, number>>;
     dividendPayments: Map<string, Map<CurrencyCode, number>>;
     capitalDividendPayments: Map<string, Map<CurrencyCode, number>>;
@@ -688,6 +690,7 @@ async function settleCorporationTurnPayoutsWork(
       foreignIncomeByCountry,
       domesticIncomeByOperatingState,
       foreignIncomeByOperatingState,
+      universalTaxByCountry,
     })
   );
 

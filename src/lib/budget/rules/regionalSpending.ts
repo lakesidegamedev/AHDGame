@@ -1,8 +1,7 @@
 import type { StateBudget } from "@/lib/db/types/budget";
-import {
-  settleRegionalBudget,
-  type RegionalProgramClaim,
-} from "@/lib/governmentFinance/rules/regionalSettlement";
+import type { RegionalProgramClaim } from "@/lib/governmentFinance/rules/regionalSettlement";
+import { settleSuppliedRegionalBudget } from "@/lib/appropriations/rules/regionalSettlement";
+import type { FiscalSupply, RegionalSupplyRow } from "@/lib/appropriations/rules/programFunding";
 
 export interface RegionalLawClaim {
   claim: RegionalProgramClaim;
@@ -19,6 +18,8 @@ export function resolveRegionalSpending(input: {
   revenue: number;
   cash: number;
   settle: boolean;
+  supply?: FiscalSupply;
+  previous?: Readonly<Record<string, RegionalSupplyRow>>;
 }) {
   const byCategory = { ...input.baseSpending.byCategory };
   for (const c of input.services)
@@ -36,13 +37,17 @@ export function resolveRegionalSpending(input: {
   if (!input.settle)
     return { spending: authorizedSpending, authorizedSpending, settlement: undefined };
   const negativeCredit = input.laws.reduce((sum, l) => sum + Math.max(0, -l.annualCost), 0);
-  const settlement = settleRegionalBudget({
-    allowBorrowing: true,
-    availableBudget: input.revenue + Math.max(0, input.cash) + negativeCredit,
-    reservedNonProgramSpending:
-      (input.baseSpending.resourceProspecting ?? 0) + (input.baseSpending.interestPayments ?? 0),
-    claims: [...input.services, ...input.laws.map((l) => l.claim), ...input.programs],
-  });
+  const settlement = settleSuppliedRegionalBudget(
+    {
+      allowBorrowing: true,
+      availableBudget: input.revenue + Math.max(0, input.cash) + negativeCredit,
+      reservedNonProgramSpending:
+        (input.baseSpending.resourceProspecting ?? 0) + (input.baseSpending.interestPayments ?? 0),
+      claims: [...input.services, ...input.laws.map((l) => l.claim), ...input.programs],
+    },
+    input.supply,
+    input.previous
+  );
   const fundedById = new Map(settlement.programs.map((p) => [p.programId, p.fundedAmount]));
   const actual: Record<string, number> = {};
   for (const c of input.services)

@@ -15,7 +15,9 @@ import {
 } from "./rules/annualAppropriations";
 import {
   readNationalAnnualBudget,
+  registerAnnualBudgetForOmnibusBill,
   resolveCanadianBudgetDefeat,
+  syncAnnualBudgetLimitsForAmendedOmnibusBill,
   tableNationalAnnualBudget,
 } from "./nationalAnnualBudget";
 
@@ -181,5 +183,111 @@ describe("annual Cabinet budget votes", () => {
     await resolveCanadianBudgetDefeat(db, bill, now);
     expect(collapseGovernment).toHaveBeenCalledOnce();
     expect(await findEnactedAnnualBudget(db, "world", "CA", 2027, 4)).toBeNull();
+  });
+
+  it("routes Canadian omnibus filings through annualBudgets so defeat triggers confidence once and amendments stay synced", async () => {
+    vi.stubEnv("AHD_ENFORCE_ANNUAL_APPROPRIATIONS", "true");
+    collapseGovernment.mockReset();
+    const { db, memory, author } = fixture("CA");
+    const gameState = memory.collection("gameState").docs[0] as unknown as Parameters<
+      typeof registerAnnualBudgetForOmnibusBill
+    >[1]["gameState"];
+    const billId = new ObjectId();
+
+    const registration = await registerAnnualBudgetForOmnibusBill(db, {
+      countryId: "CA",
+      gameState,
+      billId,
+      supplyPlan: {
+        kind: "omnibus",
+        lines: [{ programId: "L18", percent: 50 }],
+      },
+    });
+    expect(registration).toEqual({
+      ok: true,
+      fiscalYear: 2027,
+      limits: [{ departmentId: "health", discretionaryLimit: 240 }],
+    });
+
+    // Amending the omnibus updates the tabled annualBudgets record in lockstep
+    await syncAnnualBudgetLimitsForAmendedOmnibusBill(db, {
+      countryId: "CA",
+      billId,
+      fiscalYear: 2027,
+      supplyPlan: {
+        kind: "omnibus",
+        lines: [{ programId: "L18", percent: 25 }],
+      },
+    });
+    expect(memory.collection("annualBudgets").docs[0]).toMatchObject({
+      billId,
+      countryId: "CA",
+      fiscalYear: 2027,
+      status: "tabled",
+      limits: [{ departmentId: "health", discretionaryLimit: 120 }],
+    });
+
+    // Defeating the Canadian omnibus bill triggers the confidence consequence once
+    collapseGovernment.mockImplementation(async () => {
+      await memory
+        .collection("governmentFormations")
+        .updateOne({ _id: "CA" }, { $set: { status: "collapsed" } });
+    });
+    const omnibusBill = {
+      _id: billId,
+      countryId: "CA",
+      budgetFiscalYear: 2027,
+      sponsorId: author._id,
+    } as unknown as Bill;
+    const now = new Date();
+    await resolveCanadianBudgetDefeat(db, omnibusBill, now);
+    await resolveCanadianBudgetDefeat(db, omnibusBill, now);
+    expect(collapseGovernment).toHaveBeenCalledOnce();
+  });
+
+  it("caps US omnibus sliders at statutory annual ceilings and reconciles forecast to enacted limits", async () => {
+    vi.stubEnv("AHD_ENFORCE_ANNUAL_APPROPRIATIONS", "true");
+    const { db, memory } = fixture("US");
+    const gameState = memory.collection("gameState").docs[0] as unknown as Parameters<
+      typeof registerAnnualBudgetForOmnibusBill
+    >[1]["gameState"];
+    const billId = new ObjectId();
+
+    // Even if an omnibus line requests 200%, the annual ceiling stays bounded by discretionaryDemand (480)
+    const highRegistration = await registerAnnualBudgetForOmnibusBill(db, {
+      countryId: "US",
+      gameState,
+      billId,
+      supplyPlan: {
+        kind: "omnibus",
+        lines: [{ programId: "L18", percent: 200 }],
+      },
+    });
+    expect(highRegistration).toEqual({
+      ok: true,
+      fiscalYear: 2027,
+      limits: [{ departmentId: "health", discretionaryLimit: 480 }],
+    });
+
+    // Amending down to 50% (240 limit) and enacting drives the exact same 240 reduction in forecast
+    await syncAnnualBudgetLimitsForAmendedOmnibusBill(db, {
+      countryId: "US",
+      billId,
+      fiscalYear: 2027,
+      supplyPlan: {
+        kind: "omnibus",
+        lines: [{ programId: "L18", percent: 50 }],
+      },
+    });
+    await enactNationalAnnualBudget(
+      db,
+      { _id: billId, countryId: "US", budgetFiscalYear: 2027 },
+      2
+    );
+    await memory
+      .collection("gameState")
+      .updateOne({ _id: "current" }, { $set: { currentTurn: 3, processingTargetTurn: null } });
+    // Rollover into FY 2028 carries forward FY 2027's 240 limit (240 reduction off 480)
+    expect(await loadNationalAppropriationReduction(db, "US", 2028)).toBe(240);
   });
 });
