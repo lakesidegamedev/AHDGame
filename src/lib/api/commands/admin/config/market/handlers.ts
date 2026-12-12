@@ -485,7 +485,8 @@ export async function changeMarketSettings(request: Request, operator: string) {
         updateDoc.$unset = governorUnset;
       }
       if (corporateFocusRevenueEnabled === true) {
-        updateDoc.$min = { corporateFocusRevenueStartTurn: currentTurn + 1 };
+        // The worker can be processing currentTurn + 1 with its config already loaded.
+        updateDoc.$min = { corporateFocusRevenueStartTurn: currentTurn + 2 };
       }
       return gameConfig.updateOne(guard, updateDoc, {
         upsert: !effectiveMediaProductSlatesEnabled,
