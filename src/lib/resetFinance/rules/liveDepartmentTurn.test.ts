@@ -54,6 +54,44 @@ describe("v2 live Cabinet period settlement", () => {
     }
   });
 
+  it("uses the same 50 paid out of 100 across neighboring votes and respects the appropriation ceiling", () => {
+    const original = accounts.find((account) => !account.externallySettled)!;
+    const account = {
+      ...original,
+      annualAuthority: 4_800,
+      familyAnnualDemand: { L18: 4_800 },
+      programAllocationPercents: { L18: 150 },
+      balance: 0,
+      encumbered: 0,
+      arrears: 0,
+    };
+    const deliver = (voted: number | undefined, cash: number) =>
+      settleLiveDepartmentTurn({
+        account: { ...account, balance: cash },
+        authorityPaid: 0,
+        turn: 2,
+        fundingControls: { L18: "adjustable" },
+        ...(voted !== undefined && { supplyByFamily: { L18: voted } }),
+      }).next.lastProgramDelivery.L18!;
+    for (const voted of [99, 100, 101]) {
+      const service = deliver(voted, 50);
+      expect(service.outlaid).toBe(50);
+      expect(service.metricEffectMultiplier).toBeCloseTo(7 / 12);
+    }
+    expect(deliver(undefined, 50)).not.toHaveProperty("metricEffectMultiplier");
+    const ordinary = settleLiveDepartmentTurn({
+      account: { ...account, programAllocationPercents: { L18: 100 } },
+      authorityPaid: 100,
+      turn: 2,
+      fundingControls: { L18: "adjustable" },
+      supplyByFamily: { L18: 100 },
+    }).next.lastProgramDelivery.L18!;
+    expect(ordinary).toEqual({ requested: 100, outlaid: 100, implementationFactor: 1 });
+    const votedCeiling = deliver(100, 150);
+    expect(votedCeiling.outlaid).toBe(150);
+    expect(votedCeiling.metricEffectMultiplier ?? votedCeiling.implementationFactor).toBe(1);
+  });
+
   it("can reallocate through opening working capital without a second treasury debit", () => {
     const original = accounts.find(
       (entry) =>

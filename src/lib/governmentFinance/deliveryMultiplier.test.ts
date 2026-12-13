@@ -57,6 +57,18 @@ describe("resolvePublicHealthDeliveryMultiplier", () => {
     ).toMatchObject({ multiplier: 0.4, reason: "current_settlement" });
   });
 
+  it("uses a funded expansion only for the turn it was delivered", () => {
+    const input = {
+      enabled: true,
+      migratedOptionActive: true,
+      program: program({ implementationFactor: 1, metricEffectMultiplier: 1.25 }),
+    };
+    expect(resolvePublicHealthDeliveryMultiplier({ ...input, currentTurn: 18 }).multiplier).toBe(
+      1.25
+    );
+    expect(resolvePublicHealthDeliveryMultiplier({ ...input, currentTurn: 19 }).multiplier).toBe(0);
+  });
+
   it("fails closed for missing and stale settlements", () => {
     expect(
       resolvePublicHealthDeliveryMultiplier({

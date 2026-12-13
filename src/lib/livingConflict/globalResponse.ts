@@ -177,13 +177,14 @@ async function responderContext(
   db: Db,
   definition: NonNullable<Crisis["globalResponse"]>,
   countryId: string,
-  capability?: CampaignCapabilitySnapshot
+  capability?: CampaignCapabilitySnapshot,
+  conflictState?: LivingConflictState
 ): Promise<{
   stage: CampaignStage;
   capability: CampaignCapabilitySnapshot;
   state: LivingConflictState;
 }> {
-  const state = await loadConflictState(db, definition.conflictKey);
+  const state = conflictState ?? (await loadConflictState(db, definition.conflictKey));
   const stage = definition.campaign?.stage ?? normalizeCampaignState(state.campaign).stage;
   return { stage, capability: capability ?? (await loadCampaignCapability(db, countryId)), state };
 }
@@ -199,11 +200,12 @@ export async function optionAvailabilityForGlobalResponder(
   crisis: Pick<Crisis, "globalResponse">,
   countryId: string,
   options: CrisisDecisionOption[],
-  capability?: CampaignCapabilitySnapshot
+  capability?: CampaignCapabilitySnapshot,
+  conflictState?: LivingConflictState
 ): Promise<Record<string, CampaignRequirementResult> | null> {
   const definition = crisis.globalResponse;
   if (!definition || !globalResponseRoleFor(crisis, countryId)) return null;
-  const context = await responderContext(db, definition, countryId, capability);
+  const context = await responderContext(db, definition, countryId, capability, conflictState);
   return assessResponseOptions(
     definition.conflictKey,
     context.state,

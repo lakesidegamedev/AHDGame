@@ -163,7 +163,32 @@ describe("v2 metrics API", () => {
     expect(await read()).toBeNull();
     paid.regionalProgramSettlements.law.validThroughTurn = 10;
     expect(await read()).toMatchObject({ favorableNormalizedPoints: 0.8 });
+    const second = {
+      ...program,
+      _id: "other",
+      familyId: "L26",
+      primaryMetricEffects: [{ metricId: "26", favorableNormalizedPoints: -0.2 }],
+    };
+    db.collection("resetLawPrograms").find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([program, second]),
+    });
+    Object.assign(paid.regionalProgramSettlements, {
+      law: { ...paid.regionalProgramSettlements.law, metricEffectMultiplier: 1.25 },
+      other: { implementationFactor: 1, lastSettledTurn: 10 },
+    });
+    const effect = await read();
+    expect(new Set(effect.contributingPrograms).size).toBe(2);
+    second.effectiveTurn = 11;
+    const roads = await read();
+    expect(roads.favorableNormalizedPoints).toBe(1);
     program.effectiveTurn = 11;
+    second.effectiveTurn = 2;
+    const transit = await read();
+    expect(transit.favorableNormalizedPoints).toBe(-0.2);
+    expect(roads.favorableNormalizedPoints + transit.favorableNormalizedPoints).toBeCloseTo(
+      effect.favorableNormalizedPoints
+    );
+    second.effectiveTurn = 11;
     expect(await read()).toBeNull();
   });
   it("does not expose a staged or unavailable board as live data", async () => {

@@ -122,8 +122,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
       !parsed.data.proposeViaPartyNpp && character ? mayRuleByDecree(character, countryId) : false;
 
     if (
-      (parsed.data.proposeViaPartyNpp || !(auth.user.isAdmin === true && !official)) &&
-      !usingSovereignOverride
+      parsed.data.category === "appropriations" ||
+      ((parsed.data.proposeViaPartyNpp || !(auth.user.isAdmin === true && !official)) &&
+        !usingSovereignOverride)
     ) {
       const freezeCheck = await checkLegislationFreeze(countryId);
       if (!freezeCheck.ok) return freezeCheck.response;

@@ -25,7 +25,14 @@ import {
   type ResetSystem,
   type ResetSystemVersion,
 } from "@/lib/resetVersions/rules";
+import {
+  envAppropriationsStartTurn,
+  envUniversalTaxesEnabled,
+} from "@/lib/appropriations/runtimeScope";
+import { runtimeConfig } from "@/lib/config/runtime";
+import { ensureAppropriationsIndexes } from "@/lib/migrations/startupMigrations";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { resolvePartyPurgeEnabled } from "@/lib/parties/rules/memberExpulsion";
 
 /**
  * Unified admin control surface for the game's feature gates. Reads/writes the
@@ -45,6 +52,10 @@ export const FEATURE_GATE_BOOLEAN_KEYS = [
   "sectorTechTreesEnabled",
   "eraSystemEnabled",
   "nppCorpStrategyEnabled",
+  "appropriationsEnabled",
+  "universalTaxesEnabled",
+  "annualAppropriationsEnforcementEnabled",
+  "partyPurgeEnabled",
 ] as const;
 
 type FeatureGateBooleanKey = (typeof FEATURE_GATE_BOOLEAN_KEYS)[number];
@@ -118,6 +129,18 @@ async function readState(): Promise<FeatureGatesState> {
   const booleans = Object.fromEntries(
     FEATURE_GATE_BOOLEAN_KEYS.map((k) => {
       const raw = (doc as Record<string, unknown> | null)?.[k];
+      if (k === "appropriationsEnabled" && raw === undefined) {
+        return [k, envAppropriationsStartTurn() !== null];
+      }
+      if (k === "universalTaxesEnabled" && raw === undefined) {
+        return [k, envUniversalTaxesEnabled()];
+      }
+      if (k === "annualAppropriationsEnforcementEnabled" && raw === undefined) {
+        return [k, runtimeConfig.annualAppropriationsEnforcement()];
+      }
+      if (k === "partyPurgeEnabled") {
+        return [k, resolvePartyPurgeEnabled(doc)];
+      }
       return [k, FEATURE_GATE_DEFAULT_ON.has(k) ? raw !== false : raw === true];
     })
   ) as Record<FeatureGateBooleanKey, boolean>;
@@ -224,6 +247,7 @@ export async function changeFeatureGate(request: Request, operator: string) {
   const set: Record<string, unknown> = { updatedAt: new Date() };
   const unset: Record<string, ""> = {};
 
+  let shouldEnsureAppropriationsIndexes = false;
   if (parsed.data.kind === "boolean") {
     const { key, value } = parsed.data;
     set[key] = value;
@@ -231,9 +255,26 @@ export async function changeFeatureGate(request: Request, operator: string) {
     if (value) {
       set[`${key}By`] = operator;
       set[`${key}At`] = nowIso;
+      if (key === "appropriationsEnabled") {
+        const current = await gameStateCollection(db).findOne(
+          { _id: "current" },
+          { projection: { currentTurn: 1, appropriationsStartTurn: 1 } }
+        );
+        const startTurn =
+          typeof current?.appropriationsStartTurn === "number" &&
+          Number.isSafeInteger(current.appropriationsStartTurn) &&
+          current.appropriationsStartTurn >= 1
+            ? current.appropriationsStartTurn
+            : Math.max(1, typeof current?.currentTurn === "number" ? current.currentTurn : 1);
+        set.appropriationsStartTurn = startTurn;
+        shouldEnsureAppropriationsIndexes = true;
+      }
     } else {
       unset[`${key}By`] = "";
       unset[`${key}At`] = "";
+      if (key === "appropriationsEnabled") {
+        unset.appropriationsStartTurn = "";
+      }
     }
   } else if (parsed.data.kind === "level") {
     const level = parsed.data.value as NppAutonomyLevel;
@@ -279,6 +320,9 @@ export async function changeFeatureGate(request: Request, operator: string) {
       409,
       "The system versions changed during this request. Reload and try again."
     );
+  }
+  if (shouldEnsureAppropriationsIndexes) {
+    await ensureAppropriationsIndexes(db);
   }
 
   return NextResponse.json({ success: true, ...(await readState()) });

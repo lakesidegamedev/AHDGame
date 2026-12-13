@@ -1,4 +1,5 @@
 import type { SectorTaxAssessment } from "@/lib/corporations/rules/sectorTaxes";
+import type { UniversalTaxAccumulatorByCountry } from "./universalTaxTurn";
 import type { SettledProfitEntry } from "@/lib/market/producerMarket/rules/recentSettledProfit";
 import { settleCorporationAccounts } from "@/lib/turn/corporation/settleCorporationAccounts";
 import { presetUsesSocietyPressures } from "@/lib/societyPressures/preset";
@@ -299,6 +300,7 @@ function prepareProcessSectors(
   const foreignIncomeByOperatingState = new Map<string, number>();
   // O1c (design §5): paid growth cost per operating state → region capital stock.
   const growthInvestmentByOperatingState = new Map<string, number>();
+  const universalTaxByCountry: UniversalTaxAccumulatorByCountry = new Map();
   return {
     kind: "context" as const,
     context: {
@@ -360,6 +362,7 @@ function prepareProcessSectors(
       totalMarketingOrderWeight,
       totalRevenueGenerated,
       treasuryCashLedgerEnabled,
+      universalTaxByCountry,
       updatedEarningsHistoryByCorpId,
       wageIndexByState,
       labourDemandByState,

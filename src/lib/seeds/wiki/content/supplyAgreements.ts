@@ -14,7 +14,7 @@ So a contract is a *priority claim*, not magic supply. It moves the buyer to the
 
 ## Making a deal
 
-Open your [corporation](/wiki/corporations) page, go to the **Commodities** tab and use the **Supply agreements** section (shown to the CEO; national corporations do not get it). Pick a commodity, a counterparty, a volume cap, a price premium or discount, a term and whether it is exclusive. The other side must accept, and counter-offers are possible until both agree. Corporations can also post standing offers; accepting one forms the contract.
+Open your [corporation](/wiki/corporations) page and use the **Retail channel & direct supply contracts** desk inside the **CEO Office** (or the **Supply agreements** section on the **Commodities** tab; shown to the CEO, not available to national corporations). Pick a commodity, select an active counterparty directly, choose either an exact daily unit cap or a percentage of supplier output (such as 50% or 100%), set a price premium or discount relative to market, and send the proposal directly to the other CEO. The other side must accept, and counter-offers are possible until both agree. Consumer-good producers (Food, Consumer goods, Electronics) can also toggle **Auto-sell to retail pool** per site from the same CEO Office desk, while industrial and service producers sell direct without retail friction.
 
 ![Supply agreement lifecycle from offer and counter-offers to active, cancel notice and cancelled or expired.](/wiki-images/diagrams/supply-agreements-lifecycle.svg)
 

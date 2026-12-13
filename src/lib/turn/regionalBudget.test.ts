@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
+import { computeSpendingMultiplier } from "@/lib/countries/uk/rules/regionalSpendingMultiplier";
 import { SUBSIDY_COST_MULTIPLIER } from "@/lib/subsidies/subsidyBudgetCosts";
 import {
   BUSINESS_RATES_GDP_SHARE,
@@ -139,7 +140,16 @@ describe("driftValueBase", () => {
   });
 });
 
-// ── Integration-style tests with MockDb ──────────────────────────────────────
+it("weights the investment target by the current program's realized metric effect", () => {
+  const types = new Map([
+    ["transport", { policyOptions: [{ id: "high" }, { id: "neutral" }, { id: "low" }] }],
+  ]);
+  const policies = [{ legislationTypeId: "transport", policyOptionId: "high" }];
+  const target = (settled: { implementationFactor: number; metricEffectMultiplier?: number }) =>
+    computeSpendingMultiplier(policies, types, new Map([["transport", settled]]));
+  expect(target({ implementationFactor: 0.5 })).toBeCloseTo(1.05);
+  expect(target({ implementationFactor: 1, metricEffectMultiplier: 1.25 })).toBeCloseTo(1.125);
+});
 
 describe("processRegionalBudgets", () => {
   let db: MockDb;

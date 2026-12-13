@@ -139,6 +139,12 @@ export async function loadStateViewContext(
             "taxRates.foreignCorporateTax": 1,
             "taxRates.incomeTaxHigh": 1,
             "taxRates.incomeTax": 1,
+            "taxRates.exciseDuty": 1,
+            "taxRates.carbonTax": 1,
+            "taxRates.resourceWindfallTax": 1,
+            "taxRates.digitalServicesTax": 1,
+            "taxRates.stampDuty": 1,
+            "taxRates.bankLevy": 1,
             // Read by the expropriation-risk and SOE overreach margin terms.
             // Missing from this projection, both maps were always empty and
             // the corp page computed those terms as zero.

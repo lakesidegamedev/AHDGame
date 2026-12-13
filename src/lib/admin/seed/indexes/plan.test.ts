@@ -27,6 +27,18 @@ describe("collectSeedIndexPlan (#2699)", () => {
 
   it("includes the turn hot path indexes for new and existing worlds", async () => {
     const plan = await collectSeedIndexPlan();
+    for (const collection of ["bills", "stateBills"]) {
+      const index = plan.find(
+        (entry) =>
+          entry.collection === collection &&
+          entry.options.name === `${collection}_appropriations_period`
+      );
+      expect(index).toMatchObject({
+        key: { "supplyPlan.periodStart": 1 },
+        options: { partialFilterExpression: { category: "appropriations" } },
+      });
+      expect(isAutoReconciledSeedIndex(index!)).toBe(true);
+    }
     const expected = [
       ["sourcingNetworkLoad", { turn: -1 }],
       ["bills", { status: 1, "provisions.type": 1, enactedAt: 1, updatedAt: 1, _id: 1 }],

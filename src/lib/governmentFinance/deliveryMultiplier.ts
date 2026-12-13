@@ -1,7 +1,7 @@
 import type { Db } from "mongodb";
-import type { EnactedLaw, DepartmentProgramState } from "@/lib/db/types/budget";
+import type { DepartmentProgramState } from "@/lib/db/types/budget";
 import { nationalLawCountryQuery } from "@/lib/policy/nationalPolicyRecords";
-import { clampRatio } from "./rules/implementation";
+import { readMetricEffectMultiplier } from "@/lib/appropriations/rules/effectStrength";
 import { US_HEALTH_DEPARTMENT_ID, US_PUBLIC_HEALTH_PROGRAM_ID } from "./departments";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { enactedLawsCollection } from "@/lib/db/repositories/enactedLaws";
@@ -32,7 +32,7 @@ export interface DeliveryMultiplierInput {
 }
 
 /**
- * Resolve the public-health law's delivered share without ambient state.
+ * Resolve the public-health law's delivered effect from its current program settlement.
  *
  * A world that has not selected the migrated option remains on the legacy
  * behavior. Once the option is active, or once its durable program record
@@ -60,7 +60,10 @@ export function resolvePublicHealthDeliveryMultiplier(
     return { multiplier: 0, reason: "invalid_settlement", program: migratedProgram };
   }
   return {
-    multiplier: clampRatio(migratedProgram.implementationFactor),
+    multiplier: readMetricEffectMultiplier(
+      migratedProgram.implementationFactor,
+      migratedProgram.metricEffectMultiplier
+    ),
     reason: "current_settlement",
     program: migratedProgram,
   };

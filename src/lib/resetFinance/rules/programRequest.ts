@@ -11,6 +11,7 @@ export function annualProgramFundingRequest(baseAnnual: number, percent: number)
   if (!Number.isSafeInteger(percent) || percent < 0 || percent > 200) {
     throw new Error("Cabinet allocation must be an integer percent from 0 to 200");
   }
+  if (percent === 100) return baseAnnual;
   return nonNegativeSafeInteger(
     Number((BigInt(baseAnnual) * BigInt(percent) + BigInt(50)) / BigInt(100)),
     "authored annual request"

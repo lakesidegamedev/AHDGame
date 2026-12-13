@@ -25,6 +25,58 @@ vi.mock("@/lib/countryAccess", () => ({
 
 import { proposeNationalBill } from "./proposeNationalBill";
 
+vi.mock("@/lib/appropriations/config", () => ({ appropriationsStartTurn: vi.fn(() => 1) }));
+vi.mock("@/lib/appropriations/service", async () => {
+  const { buildSupplyStatement } = await import("@/lib/appropriations/rules/statement");
+  const programs = [
+    { programId: "us.health.outcomes.primary", title: "Benefit outreach", protected: false },
+  ];
+  const statement = buildSupplyStatement({
+    currencyCode: "USD",
+    fiscalYear: 2027,
+    turn: 5,
+    startTurn: 1,
+    fiscalStart: 1,
+    programs,
+    book: {
+      basis: "national-budget",
+      baselineTotal: 1200,
+      lines: [
+        {
+          id: "us.health.outcomes.primary",
+          programId: "us.health.outcomes.primary",
+          title: "Benefit outreach",
+          category: "welfare",
+          kind: "annual",
+          source: "program",
+          baselineAnnual: 1000,
+          fixed: false,
+        },
+        {
+          id: "benefits",
+          programId: null,
+          title: "Statutory benefits",
+          category: "welfare",
+          kind: "standing",
+          source: "obligation",
+          baselineAnnual: 200,
+          fixed: true,
+        },
+      ],
+    },
+  });
+  return {
+    SupplyDocketUnavailable: class extends Error {},
+    loadSupplyDocket: vi.fn().mockResolvedValue({
+      periodStart: 1,
+      nextPeriodStart: 49,
+      programs,
+      statement,
+    }),
+    enactSupplyBill: vi.fn(),
+  };
+});
+
 /**
  * Regression guard for Bug #0734: a seated CN delegate's bill was stored with
  * `currentChamber`/`originChamber` set to the *office type* ("npcDelegate")
@@ -193,6 +245,113 @@ describe("proposeNationalBill — origin/current chamber storage", () => {
     expect(bill.status).toBe("proposed");
     expect(bill.floorLeadershipGate).toBe(true);
     expect(bill.votingEndsOnTurn).toBeUndefined();
+  });
+
+  it("introduces the US federal omnibus in the House directly for the sitting President without issuing authority", async () => {
+    const service = await import("@/lib/appropriations/service");
+    const { authUser, charId } = seatDelegate({ countryId: "US", officeType: "president" });
+    db.collection("federalBudget").findOne.mockResolvedValue({ _id: "federal", countryId: "US" });
+    db.collection("electedOfficials").findOne.mockResolvedValue({
+      _id: new ObjectId(),
+      countryId: "US",
+      officeType: "president",
+      characterId: charId,
+    });
+    const result = await proposeNationalBill(db as unknown as Db, "US", authUser, {
+      title: "Four-year omnibus",
+      summary: "Fund the coming four fiscal years.",
+      chamber: "house",
+      category: "appropriations",
+      provisions: [],
+      supplyPlan: {
+        periodStart: 49,
+        kind: "omnibus",
+        durationYears: 4,
+        escalation: { mode: "none" },
+        lines: [{ programId: "us.health.outcomes.primary", percent: 75 }],
+      },
+    });
+    expect(result.status).toBe(201);
+    expect(insertedBill()).toMatchObject({
+      title: "Federal Four-Year Omnibus Appropriations Act (FY 2028-2031)",
+      status: "active",
+      originChamber: "house",
+      currentChamber: "house",
+      supplyStatement: {
+        asOfTurn: 5,
+        proposalPeriodStart: 49,
+        baselineTotal: 1200,
+        currentTotal: 1200,
+        proposedTotal: 950,
+        lines: expect.arrayContaining([
+          expect.objectContaining({ id: "us.health.outcomes.primary", proposedAnnual: 750 }),
+        ]),
+      },
+      supplyPlan: {
+        periodStart: 49,
+        kind: "omnibus",
+        durationYears: 4,
+        escalation: { mode: "none" },
+        lines: [
+          { programId: "us.health.outcomes.primary", percent: 75, title: "Benefit outreach" },
+        ],
+      },
+    });
+    expect(insertedBill().floorLeadershipGate).toBeUndefined();
+    expect(service.loadSupplyDocket).toHaveBeenCalledWith(
+      expect.anything(),
+      { countryId: "US" },
+      5
+    );
+    expect(service.enactSupplyBill).not.toHaveBeenCalled();
+  });
+
+  it("rejects federal appropriations with package IDs or non-omnibus annual kind", async () => {
+    const { authUser, charId } = seatDelegate({ countryId: "US", officeType: "president" });
+    db.collection("federalBudget").findOne.mockResolvedValue({ _id: "federal", countryId: "US" });
+    db.collection("electedOfficials").findOne.mockResolvedValue({
+      _id: new ObjectId(),
+      countryId: "US",
+      officeType: "president",
+      characterId: charId,
+    });
+    const common = {
+      title: "Funding",
+      summary: "Federal appropriations",
+      chamber: "house",
+      category: "appropriations",
+      provisions: [],
+    };
+    const annualPlan = {
+      kind: "annual" as const,
+      periodStart: 49,
+      lines: [{ programId: "us.health.outcomes.primary", percent: 75 }],
+    };
+    for (const supplyPlan of [annualPlan, { ...annualPlan, packageId: "defense" as const }]) {
+      const result = await proposeNationalBill(db as unknown as Db, "US", authUser, {
+        ...common,
+        supplyPlan,
+      });
+      expect(result.status).toBe(400);
+    }
+    expect(db.collectionMocks.bills!.insertOne).not.toHaveBeenCalled();
+  });
+
+  it("leaves appropriations closed in a disabled world without charging the sponsor", async () => {
+    const { appropriationsStartTurn } = await import("@/lib/appropriations/config");
+    vi.mocked(appropriationsStartTurn).mockReturnValueOnce(null);
+    const { authUser } = seatDelegate({ countryId: "US", officeType: "house" });
+    const result = await proposeNationalBill(db as unknown as Db, "US", authUser, {
+      title: "Supply",
+      summary: "Continue current programs.",
+      chamber: "house",
+      category: "appropriations",
+      provisions: [],
+      supplyPlan: { periodStart: 1, kind: "continuation", lines: [] },
+    });
+    expect(result.status).toBe(409);
+    expect(db.collection("bills").insertOne).not.toHaveBeenCalled();
+    expect(db.collection("characters").updateOne).not.toHaveBeenCalled();
   });
 
   it("rejects ordinary joint bills that would skip the Senate", async () => {

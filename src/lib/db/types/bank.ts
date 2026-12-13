@@ -161,6 +161,12 @@ export interface BankCharter {
   lastBankingIncome?: number;
   /** Turn represented by `lastBankingIncome`. */
   lastBankingIncomeTurn?: number;
+  /** Last turn on which the national Bank Levy was deducted from vault cash (replay guard). */
+  lastBankLevyTurn?: number;
+  /** Bank Levy amount deducted on `lastBankLevyTurn` (bank native currency). */
+  lastBankLevyPaid?: number;
+  /** Per-turn covered liabilities base settled on `lastBankLevyTurn` (bank native currency). */
+  lastBankLevyCoveredBase?: number;
   /** Funded sovereign coupon cash actually paid to this charter in the income turn. */
   lastBankingSovereignCouponIncome?: number;
   /** Realized gain or loss on paid sovereign sales/redemptions with known cost basis. */

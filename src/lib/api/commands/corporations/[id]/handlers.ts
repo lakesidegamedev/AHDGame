@@ -75,6 +75,7 @@ export const GET = withNoStore(async function GET(request: Request, { params }: 
             mediaEditorialEnabled: 1,
             marketSystemMode: 1,
             productLinesV2Enabled: 1,
+            retailV2Enabled: 1,
             mediaOperatingModelsEnabled: 1,
             mediaProductSlatesEnabled: 1,
             brandLoyaltyEnabled: 1,
@@ -211,6 +212,8 @@ export const GET = withNoStore(async function GET(request: Request, { params }: 
         corporation.editorialStance ?? { economic: 0, social: 0 };
     }
     (detail.corporation as Record<string, unknown>).productLinesV2Enabled = productLinesV2Enabled;
+    (detail.corporation as Record<string, unknown>).retailV2Enabled =
+      config?.retailV2Enabled === true;
 
     let redact = shouldRedactCorporation(
       corporation,

@@ -684,6 +684,8 @@
         "corp_hostile_takeover_available": "Corporation hostile takeover available",
         "party_whip_issued": "Party whips",
         "party_kicked": "Party kicked",
+        "party_unbanned": "Party ban lifted",
+        "party_expel_vote_opened": "Vote to expel you from a party",
         "party_join_request": "Party join request",
         "party_join_accepted": "Party join accepted",
         "party_join_declined": "Party join declined",

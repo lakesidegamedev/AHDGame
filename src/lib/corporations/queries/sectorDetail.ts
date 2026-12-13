@@ -59,6 +59,7 @@ export async function sectorDetailForViewer(
           strengthUpkeepStage: 1,
           mediaEditorialEnabled: 1,
           mediaOperatingModelsEnabled: 1,
+          retailV2Enabled: 1,
           commandEconomyEnabled: 1,
           privateBankingEnabled: 1,
           bankConstructionFinanceEnabled: 1,

@@ -4,6 +4,12 @@
  */
 import type { DepartmentAccount, EnactedLaw } from "@/lib/db/types/budget";
 import type { LegislationType } from "@/lib/db/types/legislation";
+import {
+  hasStandingProgramSupply,
+  legacyProgramProtected,
+  programPercent,
+  type FiscalSupply,
+} from "@/lib/appropriations/rules/programFunding";
 import { includedAuthorityPerTurn } from "./rules/appropriation";
 import { settleCapacity } from "./rules/capacity";
 import { settleDepartmentAccount } from "./rules/departmentSettlement";
@@ -28,6 +34,9 @@ export interface CountryDepartmentSettlementPlanInput {
   turn: number;
   year: number | null;
   enabledSeats?: ReadonlySet<string>;
+  supply?: FiscalSupply;
+  supplyOwners?: ReadonlyMap<string, { programId: string; protected: boolean }>;
+  supersededSources?: ReadonlySet<string>;
   accounts: Record<string, DepartmentAccount>;
   activeLawCosts: ActiveLawCostInput[];
   legislationTypes: LegislationType[];
@@ -47,6 +56,8 @@ interface ProgramDraft {
   option: NonNullable<LegislationType["policyOptions"]>[number];
   annualDemand: number;
   periodDemand: number;
+  supplyPercent: number;
+  metricFundingBaseline?: number;
   capacityType?: string;
   capacityDemand: number;
   jurisdictionMode: NonNullable<EnactedLaw["jurisdictionMode"]>;
@@ -72,6 +83,7 @@ export function buildCountryDepartmentSettlementPlan(
   const drafts: ProgramDraft[] = [];
 
   for (const { law, amount } of input.activeLawCosts) {
+    if (input.supersededSources?.has(law.legislationTypeId)) continue;
     const type = types.get(law.legislationTypeId);
     const option = type && optionFor(type, law);
     const implementation = option?.implementation;
@@ -123,8 +135,22 @@ export function buildCountryDepartmentSettlementPlan(
           : createEmptyDepartmentAccount(department);
       createdDepartmentIds.push(department.id);
     }
-    const annualDemand = Math.max(0, Math.round(amount));
+    const owner = input.supplyOwners?.get(type._id);
+    const standing =
+      amount <= 0 ||
+      (owner?.protected ??
+        legacyProgramProtected(type._id, law.budgetCategory, implementation.fundingSemantics));
+    const programId = owner?.programId ?? type._id;
+    const supplied = programPercent(input.supply, programId, standing);
+    const annualDemand = Math.max(0, Math.round((amount * supplied) / 100));
     const periodDemand = includedAuthorityPerTurn(annualDemand, input.turn);
+    const basePeriod =
+      input.supply &&
+      supplied > 0 &&
+      amount > 0 &&
+      !hasStandingProgramSupply(input.supply, programId, standing)
+        ? includedAuthorityPerTurn(Math.round(amount), input.turn)
+        : 0;
     const capacityEntries = Object.entries(
       implementation.capacityDemand ??
         (implementation.capacityType ? { [implementation.capacityType]: 100 } : {})
@@ -137,6 +163,8 @@ export function buildCountryDepartmentSettlementPlan(
       option,
       annualDemand,
       periodDemand,
+      supplyPercent: supplied,
+      ...(basePeriod > 0 && { metricFundingBaseline: basePeriod }),
       ...(capacityType ? { capacityType } : {}),
       capacityDemand: demand,
       jurisdictionMode,
@@ -209,12 +237,16 @@ export function buildCountryDepartmentSettlementPlan(
         priority: implementation.obligationPriority,
         annualDemand: draft.annualDemand,
         periodDemand: draft.periodDemand,
+        ...(draft.metricFundingBaseline !== undefined && {
+          metricFundingBaseline: draft.metricFundingBaseline,
+          metricFundingLimit: draft.supplyPercent / 100,
+        }),
         requestedOutlay,
         requestedEncumbrance,
         openingArrears: previous?.arrears ?? 0,
         openingEncumbered: previous?.encumbered ?? 0,
         capacity,
-        coverageRatio: 1,
+        coverageRatio: Math.min(1, draft.supplyPercent / 100),
         rampFactor: ramp,
         createsArrearsOnShortfall: implementation.fundingSemantics === "standing_mandatory",
         jurisdictionMode: draft.jurisdictionMode,

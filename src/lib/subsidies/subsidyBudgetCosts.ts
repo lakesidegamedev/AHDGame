@@ -153,7 +153,9 @@ async function computeAnnualSubsidyCostMaps(db: Db): Promise<AnnualSubsidyCostMa
 
     if (totalSubsidizedRevenue === 0) continue;
 
-    const annualCostAnchor = totalSubsidizedRevenue * TURNS_PER_YEAR * SUBSIDY_COST_MULTIPLIER;
+    const intensityMultiplier = Math.max(0, Math.min(200, subsidy.intensityPercent ?? 100)) / 100;
+    const annualCostAnchor =
+      totalSubsidizedRevenue * TURNS_PER_YEAR * SUBSIDY_COST_MULTIPLIER * intensityMultiplier;
     // Budget spending fields are country-currency; a raw ₳ write would land
     // 1/fxRate of the true cost in weak-currency countries. Missing currency
     // or rate (forex off / unseeded) passes through unchanged.

@@ -273,7 +273,7 @@ async function prepareRunMetricEngine(
     ...Object.fromEntries(FISCAL_MIRROR_METRICS.map((m) => [`${m.id}.value`, 1] as const)),
   } as Record<string, 1>;
 
-  const shared = macroSharedInputs ?? loadMacroSharedInputs(db);
+  const shared = macroSharedInputs ?? loadMacroSharedInputs(db, false, turn);
   const statesPromise = shared.then((inputs) => inputs.states);
   const federalBudgetsPromise = shared.then((inputs) => inputs.federalBudgets);
   const stateBudgetsPromise = shared.then((inputs) => inputs.stateBudgets);

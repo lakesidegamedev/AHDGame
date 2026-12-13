@@ -6,6 +6,7 @@
  */
 
 export interface SpendingShape {
+  supplyPrograms?: import("@/lib/appropriations/rules/programFunding").SupplyBudgetLine[];
   byCategory: Record<string, number>;
   stateGrants: number;
   debtInterest: number;

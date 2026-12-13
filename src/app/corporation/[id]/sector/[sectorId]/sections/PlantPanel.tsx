@@ -425,6 +425,11 @@ export default function PlantPanel({
                             : `ready on turn ${o.onlineTurn} (${o.turnsRemaining} to go) · only finished ${vocab.plural} run · paid ${moneyWithAnchor(orderMoney.paid)}`
                           : `arrives next turn · paid ${moneyWithAnchor(orderMoney.paid)}`}
                       </p>
+                      {o.accelerated && o.acceleratedFromTurn != null && (
+                        <p className="mt-1 text-body-sm text-warning">
+                          {`Brought forward to turn ${o.onlineTurn} (was turn ${o.acceleratedFromTurn}): this market is short of what these ${sites} make, so the remaining build time was halved.`}
+                        </p>
+                      )}
                     </div>
                     {isCeo && o.turnsRemaining > 0 && (
                       <button

@@ -73,6 +73,9 @@ export type { NationalizationProvisionDetail };
 export type BillDetailProvision = ProvisionDisplay;
 
 export interface EnrichedBillDetail {
+  supplyPlan?: Bill["supplyPlan"];
+  supplyStatement?: Bill["supplyStatement"];
+  supplyOutcome?: Bill["supplyOutcome"];
   id: string;
   /** Resolved country (persisted on bill or derived from state / pseudo-state). */
   countryId: CountryId;
@@ -741,6 +744,14 @@ export function billToDetail(
     ),
     title: bill.title,
     summary: bill.summary,
+    ...(bill.supplyPlan ? { supplyPlan: bill.supplyPlan, supplyOutcome: bill.supplyOutcome } : {}),
+    ...(bill.supplyStatement ? { supplyStatement: bill.supplyStatement } : {}),
+    ...(bill.amendmentRevision !== undefined ? { amendmentRevision: bill.amendmentRevision } : {}),
+    ...(bill.chamberApprovedRevision
+      ? { chamberApprovedRevision: bill.chamberApprovedRevision }
+      : {}),
+    ...(bill.pingPongRound !== undefined ? { pingPongRound: bill.pingPongRound } : {}),
+    ...(bill.supplyAmendments?.length ? { supplyAmendments: bill.supplyAmendments } : {}),
     ...(bill.adminProposed ? { adminProposed: true } : {}),
     fullText: bill.fullText ?? null,
     stateId: bill.stateId ?? null,
@@ -852,6 +863,7 @@ export function billToDetail(
       // the filibuster command for the same reason — see nationalBillActions.
       !!myCharacterId &&
       isSenateMember &&
+      bill.category !== "appropriations" &&
       bill.currentChamber === "senate" &&
       (bill.status === "active" || bill.status === "active_other") &&
       // Senator hasn't already filibustered this bill

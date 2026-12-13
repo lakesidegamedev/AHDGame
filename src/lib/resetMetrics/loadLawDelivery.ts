@@ -3,8 +3,6 @@ import type { Db } from "mongodb";
 import type { ResetLawProgramDocument } from "@/lib/resetLegislation/program";
 import type { ResetLawOpeningBoard } from "@/lib/resetLegislation/rules/openingBoard";
 import type { ResetDepartmentAccountSnapshot } from "@/lib/resetFinance/rules/liveDepartmentAccount";
-import type { RegionalBudget } from "@/lib/db/types/regionalBudget";
-import type { StateBudget } from "@/lib/db/types/budget";
 import { resetLawFamilies } from "@/lib/resetLegislation/catalog";
 import { isResetV2Country } from "@/lib/resetVersions/rules";
 import { openingMetricPrograms } from "@/lib/metricEngine/rules/povertyOpening";
@@ -163,6 +161,9 @@ export async function loadMetricLawDelivery(
           // Externally settled readiness is not evidence of a cash payment.
           ...(family && {
             outlaid: family.outlaid,
+            ...(family.metricEffectMultiplier !== undefined && {
+              metricEffectMultiplier: family.metricEffectMultiplier,
+            }),
             paymentKey: `national:${worldId}:${account._id}:${program.familyId}:${account.accruedThroughTurn}`,
           }),
         });

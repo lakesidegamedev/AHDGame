@@ -61,6 +61,7 @@ export interface ImplementationFactors {
 
 export interface ImplementationSettlement extends ImplementationFactors {
   implementationFactor: number;
+  metricEffectMultiplier?: number;
   bindingConstraint: DepartmentBindingConstraint;
 }
 
@@ -118,6 +119,10 @@ export interface DepartmentProgramClaimInput {
   priority: ObligationPriority;
   annualDemand: number;
   periodDemand: number;
+  /** Cost for this period under a fully funded adjustable appropriation. */
+  metricFundingBaseline?: number;
+  /** Maximum voted share of full funding before currency rounding. */
+  metricFundingLimit?: number;
   requestedOutlay: number;
   requestedEncumbrance: number;
   /** Outstanding protected arrears already attributed to this program. */

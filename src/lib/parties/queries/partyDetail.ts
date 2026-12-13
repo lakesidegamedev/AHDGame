@@ -47,7 +47,9 @@ import { usersCollection } from "@/lib/db/repositories/users";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 import { stateRolesByPerson } from "@/lib/parties/rules/stateRoles";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { stateDemographicTurnoutCollection } from "@/lib/db/repositories/stateDemographicTurnout";
+import { resolvePartyPurgeEnabled } from "@/lib/parties/rules/memberExpulsion";
 import type { Document } from "mongodb";
 
 const recordedAxis = (value: number | undefined): number | null =>
@@ -132,6 +134,7 @@ export async function getPartyDetail(db: Db, party: PoliticalParty): Promise<Par
     nationalBudget,
     nationalGdpPerCapita,
     { presence, frontier },
+    purgeGateState,
   ] = await Promise.all([
     loadPartyLeaders(db, [
       party.chairId,
@@ -210,6 +213,7 @@ export async function getPartyDetail(db: Db, party: PoliticalParty): Promise<Par
     ),
     loadNationalGdpPerCapita(db, partyCountry),
     getPartyFrontier(db, partyCountry, String(party.sequentialId)),
+    gameStateCollection(db).findOne({ _id: "current" }, { projection: { partyPurgeEnabled: 1 } }),
   ]);
 
   const leader = (id: ObjectId | null | undefined) =>
@@ -520,12 +524,22 @@ export async function getPartyDetail(db: Db, party: PoliticalParty): Promise<Par
     members: memberList,
     logoUrl: party.logoUrl,
     lastPurgeAtTurn: party.lastPurgeAtTurn,
+    purgeCount: party.purgeCount,
+    partyPurgeEnabled: resolvePartyPurgeEnabled(purgeGateState),
     currentTurn,
     membershipMode: party.membershipMode ?? "open",
     pendingJoinRequests: (party.pendingJoinRequests ?? []).map((r) => ({
       characterId: r.characterId.toString(),
       characterName: r.characterName,
       requestedAt: r.requestedAt.toISOString(),
+    })),
+    expelledMembers: (party.expelledMembers ?? []).map((e) => ({
+      characterId: e.characterId.toString(),
+      characterName: e.characterName,
+      expelledAtTurn: e.expelledAtTurn,
+      expelledAt: e.expelledAt instanceof Date ? e.expelledAt.toISOString() : String(e.expelledAt),
+      method: e.method,
+      ...(e.reason ? { reason: e.reason } : {}),
     })),
   };
 }

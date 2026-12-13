@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import { runtimeConfig } from "@/lib/config/runtime";
+import { resolveAnnualAppropriationsEnforcement } from "@/lib/appropriations/runtimeFlag";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { resetDepartmentAccountsCollection } from "@/lib/db/repositories/resetDepartmentAccounts";
 import { resetLawProgramsCollection } from "@/lib/db/repositories/resetLawPrograms";
@@ -19,7 +19,10 @@ export async function loadNationalAppropriationReduction(
   countryId: CountryId,
   fiscalYear: number
 ) {
-  if (!runtimeConfig.annualAppropriationsEnforcement() || !isAnnualAppropriationCountry(countryId))
+  if (
+    !(await resolveAnnualAppropriationsEnforcement(db)) ||
+    !isAnnualAppropriationCountry(countryId)
+  )
     return 0;
   const state = await gameStateCollection(db).findOne(
     { _id: "current" },

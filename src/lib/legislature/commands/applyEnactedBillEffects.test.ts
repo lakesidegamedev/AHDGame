@@ -3,6 +3,8 @@ import { ObjectId } from "mongodb";
 
 const applyLegislationEffect = vi.fn();
 const onBillEnacted = vi.fn().mockResolvedValue(undefined);
+const { enactSupplyBill } = vi.hoisted(() => ({ enactSupplyBill: vi.fn() }));
+vi.mock("@/lib/appropriations/service", () => ({ enactSupplyBill }));
 
 vi.mock("@/lib/legislationEffects", () => ({ applyLegislationEffect }));
 vi.mock("@/lib/billEnactment", () => ({ onBillEnacted }));
@@ -32,6 +34,37 @@ describe("applyEnactedBillEffects", () => {
 
     expect(onBillEnacted).toHaveBeenCalledWith(db, bill, 12, legislationTypes);
   });
+
+  it.each([
+    ["federal", "bills", { countryId: "US" }, "alreadyEnacted", "enacted"],
+    ["PA", "stateBills", { countryId: "US", stateId: "PA" }, "ineligible", "ineligible"],
+  ] as const)(
+    "records the supply outcome for %s in the enactment transaction",
+    async (stateId, table, scope, outcome, expected) => {
+      const updateOne = vi.fn().mockResolvedValue({ matchedCount: 1 });
+      const tx = { collection: vi.fn().mockReturnValue({ updateOne }) };
+      const plan = { periodStart: 1, kind: "annual" as const, lines: [] };
+      const id = new ObjectId();
+      enactSupplyBill.mockResolvedValue(outcome);
+      applyLegislationEffect.mockResolvedValue(new Map());
+      await applyEnactedBillEffects(
+        tx as never,
+        {
+          _id: id,
+          countryId: "US",
+          stateId,
+          title: "Supply",
+          category: "appropriations",
+          supplyPlan: plan,
+        },
+        15,
+        { effect: "effect", enactment: "enactment" }
+      );
+      expect(enactSupplyBill).toHaveBeenCalledWith(tx, scope, 15, id.toString(), plan);
+      expect(tx.collection).toHaveBeenCalledWith(table);
+      expect(updateOne).toHaveBeenCalledWith({ _id: id }, { $set: { supplyOutcome: expected } });
+    }
+  );
 
   it("rejects a failed first layer so enactment rolls back", async () => {
     applyLegislationEffect.mockRejectedValue(new Error("effect failed"));

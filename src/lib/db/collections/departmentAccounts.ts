@@ -75,6 +75,9 @@ function generalizedProgramStateFrom(
     coverageRatio: settlement.implementation.coverageRatio,
     rampFactor: settlement.implementation.rampFactor,
     implementationFactor: settlement.implementation.implementationFactor,
+    ...(settlement.implementation.metricEffectMultiplier !== undefined && {
+      metricEffectMultiplier: settlement.implementation.metricEffectMultiplier,
+    }),
     bindingConstraint: settlement.implementation.bindingConstraint,
     ...(settlement.jurisdictionMode ? { jurisdictionMode: settlement.jurisdictionMode } : {}),
     ...(settlement.implementationMode ? { implementationMode: settlement.implementationMode } : {}),
@@ -147,9 +150,12 @@ export async function applyCountryDepartmentSettlements(
   countryId: string,
   openings: Record<string, DepartmentAccount>,
   createdDepartmentIds: ReadonlySet<string>,
-  settlements: DepartmentAccountSettlement[]
+  settlements: DepartmentAccountSettlement[],
+  historicBudgetId?: string
 ): Promise<boolean> {
-  const filter: Record<string, unknown> = { countryId };
+  const filter: Record<string, unknown> = historicBudgetId
+    ? { _id: historicBudgetId, countryId: { $exists: false } }
+    : { countryId };
   const updates: Record<string, DepartmentAccount> = {};
   for (const settlement of settlements) {
     if (settlement.replayed) continue;

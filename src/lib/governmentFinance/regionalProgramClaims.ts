@@ -1,3 +1,5 @@
+import { getLaw } from "@/lib/politicalLegislation/catalog";
+import { budgetKeyForLaw } from "@/lib/politicalLegislation/budgetKeys";
 import type { LegislationType } from "@/lib/db/types/legislation";
 import type { StatePolicy } from "@/lib/db/types/statePolicy";
 import type { RegionalProgramClaim } from "./rules/regionalSettlement";
@@ -40,17 +42,22 @@ export function buildRegionalProgramClaims(input: {
       Math.round(input.annualCostByLegislationTypeId.get(policy.legislationTypeId) ?? 0)
     );
     const implementation = option?.implementation;
+    const politicalLaw = type?.budgetCategory ? undefined : getLaw(policy.legislationTypeId);
     const programId =
       implementation?.programId ??
       `${policy.legislationTypeId}:${option?.id ?? policy.policyOptionId ?? "current"}`;
     return [
       {
         programId,
+        category: type?.budgetCategory ?? (politicalLaw ? budgetKeyForLaw(politicalLaw) : "other"),
         legislationTypeId: policy.legislationTypeId,
         policyOptionId: option?.id ?? policy.policyOptionId ?? "current",
         authorizedCost,
         obligationPriority: implementation?.obligationPriority ?? 5,
-        fundingSemantics: implementation?.fundingSemantics ?? "appropriation_included",
+        fundingSemantics:
+          implementation?.fundingSemantics ??
+          type?.administration?.fundingSemantics ??
+          "appropriation_included",
         continuing: input.previousProgramIds?.has(programId) === true,
       },
     ];

@@ -293,6 +293,7 @@ export async function processMinisterialOrders(
               gdp: 1,
               militaryPriceBaselineGdp: 1,
               defenseAppropriation: 1,
+              legislativeSupply: 1,
               treasuryBalance: 1,
             },
           }

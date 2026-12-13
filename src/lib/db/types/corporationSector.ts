@@ -45,6 +45,13 @@ export interface SectorBuildOrder {
    */
   accelerated?: boolean;
   /**
+   * The `onlineTurn` this order carried before the shortage speed-up rewrote
+   * it, stamped once alongside `accelerated`. The sector page shows it so a
+   * player quoted a later completion can see why the order landed early
+   * rather than having appeared to vanish from the queue.
+   */
+  acceleratedFromTurn?: number;
+  /**
    * Marks orders placed under the per-turn delivery model. Every order with a
    * positive window delivers linearly across `[startTurn, onlineTurn]` whether
    * or not this is set. See `src/lib/corporations/buildDelivery.ts`.
@@ -141,6 +148,12 @@ export interface CorporateSector {
       import("@/lib/market/producerMarket/rules").ProducerQuotePolicy
     >
   >;
+  /** Stock-holding retail site configuration (range, pricing mode, cover, loss leader). */
+  retailConfig?: import("@/lib/stores/rules/stock/sectorConfig").RetailSectorConfig;
+  /** Persisted shelf inventory, shopper memory, and last reconciled store ledger. */
+  retailStockState?: import("@/lib/stores/rules/stock/sectorConfig").RetailSectorStockState;
+  /** Producer toggle: true (or absent) auto-sells output to the shared retail wholesale pool; false = DTC + contracts only. */
+  sellToRetailPool?: boolean;
   _id: ObjectId;
   /** Recoverable defence award or factory-allocation operation holding this plant. */
   contractMutationOwner?: string;

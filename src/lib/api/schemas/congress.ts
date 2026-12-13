@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { OMNIBUS_TAX_TYPES } from "@/lib/appropriations/rules/fiscalPackage";
+import { US_APPROPRIATIONS } from "@/lib/countries/us/appropriations";
 import { containsBlockedName, containsSlur } from "@/lib/moderation";
 import { ZOD_COUNTRY_ENUM } from "@/lib/constants/countries";
 import { OPERATING_SECTOR_TYPES } from "@/lib/constants/corporations";
@@ -292,6 +294,52 @@ const europeanTreatyProvisionSchema = z.object({
   action: z.enum(["ratify", "reject"]),
 });
 
+const supplyEscalationSchema = z.discriminatedUnion("mode", [
+  z.strictObject({ mode: z.literal("none") }),
+  z.strictObject({ mode: z.literal("economic") }),
+  z.strictObject({ mode: z.literal("preset"), annualPercent: z.number().int().min(1).max(25) }),
+]);
+
+const supplyLineSchema = z.strictObject({
+  programId: z.string().min(1),
+  percent: z.number().int().min(0).max(200),
+});
+
+const omnibusTaxChangeSchema = z.strictObject({
+  taxType: z.enum(OMNIBUS_TAX_TYPES),
+  rate: z.number().min(0).max(100),
+});
+
+const omnibusProgramStartSchema = z.strictObject({
+  programId: z.string().min(1),
+  level: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
+  percent: z.number().int().min(0).max(200).optional(),
+});
+
+const omnibusSubsidyChangeSchema = z
+  .strictObject({
+    scopeType: z.enum(["economy_wide", "sector"]),
+    targetSectorType: z.enum(OPERATING_SECTOR_TYPES).optional(),
+    domesticOnly: z.boolean(),
+    percent: z.number().int().min(0).max(200),
+  })
+  .refine((entry) => entry.scopeType === "economy_wide" || entry.targetSectorType !== undefined, {
+    message: "Sector subsidies require targetSectorType.",
+  });
+
+export const supplyPlanSchema = z.strictObject({
+  packageId: z.enum(US_APPROPRIATIONS.map((bill) => bill.id)).optional(),
+  periodStart: z.number().int().positive(),
+  kind: z.enum(["annual", "continuation", "omnibus"]),
+  durationYears: z.number().int().min(1).max(7).optional(),
+  escalation: supplyEscalationSchema.optional(),
+  lines: z.array(supplyLineSchema),
+  taxChanges: z.array(omnibusTaxChangeSchema).max(OMNIBUS_TAX_TYPES.length).optional(),
+  cancelledPrograms: z.array(z.string().min(1)).max(150).optional(),
+  startedPrograms: z.array(omnibusProgramStartSchema).max(60).optional(),
+  subsidyChanges: z.array(omnibusSubsidyChangeSchema).max(32).optional(),
+});
+
 export const proposeBillSchema = z
   .object({
     title: moderatedBillTitle(),
@@ -300,7 +348,8 @@ export const proposeBillSchema = z
     // shared body schema country-neutral; each route validates the key against
     // its configured legislature after parsing.
     chamber: z.string().min(1, "Chamber required"),
-    category: z.enum(BILL_CATEGORIES),
+    category: z.union([z.enum(BILL_CATEGORIES), z.literal("appropriations")]),
+    supplyPlan: supplyPlanSchema.optional(),
     fullText: moderatedBillText(z.string()).optional(),
     provisions: z
       .array(
@@ -327,12 +376,21 @@ export const proposeBillSchema = z
     confirmElectionRisk: z.boolean().optional(),
     proposeViaPartyNpp: z.boolean().optional(),
   })
-  // Custom (flavor/roleplay) bills carry no provisions; every other category
-  // still requires at least one.
-  .refine((data) => data.category === "custom" || data.provisions.length >= 1, {
-    message: "At least 1 provision required",
-    path: ["provisions"],
-  });
+  .refine((data) => (data.category === "appropriations") === (data.supplyPlan !== undefined), {
+    message: "Only an appropriations bill can carry a funding plan, and it must include one.",
+    path: ["supplyPlan"],
+  })
+  .refine(
+    (data) =>
+      data.category === "appropriations"
+        ? data.provisions.length === 0
+        : data.category === "custom" || data.provisions.length >= 1,
+    {
+      message:
+        "Appropriations use funding lines only. Other substantive bills require a provision.",
+      path: ["provisions"],
+    }
+  );
 
 export const billActionSchema = z.union([
   z.object({ action: z.literal("designate_confidence") }),
@@ -358,4 +416,14 @@ export const billActionSchema = z.union([
     ),
   z.object({ action: z.literal("veto_override_vote"), vote: z.enum(["for", "against"]) }),
   z.object({ action: z.literal("filibuster") }),
+  z.strictObject({
+    action: z.literal("amend_omnibus"),
+    lines: z.array(supplyLineSchema),
+    escalation: supplyEscalationSchema.optional(),
+    taxChanges: z.array(omnibusTaxChangeSchema).max(OMNIBUS_TAX_TYPES.length).optional(),
+    cancelledPrograms: z.array(z.string().min(1)).max(150).optional(),
+    startedPrograms: z.array(omnibusProgramStartSchema).max(60).optional(),
+    subsidyChanges: z.array(omnibusSubsidyChangeSchema).max(32).optional(),
+    note: moderatedBillText(z.string().max(280)).optional(),
+  }),
 ]);

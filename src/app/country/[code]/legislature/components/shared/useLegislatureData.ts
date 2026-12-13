@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import type { BillDisplay } from "@/lib/legislature/dto/billDisplay";
 import { legislatureApiUrl } from "@/lib/urls";
 import type { CountryId } from "@/lib/constants/countriesCore";
+import type { SupplyExpirationSummary } from "@/lib/appropriations/rules/amendments";
 import type { BillProposalAutoFailWarning } from "@/lib/legislature/billAutoFailWarning";
 
 /**
@@ -46,6 +47,7 @@ export interface BillsData {
   hasActiveBill?: boolean;
   blockedProvisions?: { legislationTypeId: string; policyOptionId: string }[];
   proposalWarnings?: Record<string, BillProposalAutoFailWarning | null>;
+  supplyExpiration?: SupplyExpirationSummary | null;
   total: number;
   page: number;
   limit: number;

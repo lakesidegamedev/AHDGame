@@ -560,6 +560,12 @@
       "selectedCount": "{count} / {max} ausgewählt",
       "saved": "Erfolgs-Highlights gespeichert.",
       "save": "Highlights speichern"
+    },
+    "notifications": {
+      "types": {
+        "party_unbanned": "Parteisperre aufgehoben",
+        "party_expel_vote_opened": "Abstimmung über deinen Parteiausschluss"
+      }
     }
   }
 }

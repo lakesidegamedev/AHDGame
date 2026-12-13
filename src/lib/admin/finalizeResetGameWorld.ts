@@ -216,6 +216,7 @@ export async function finalizeResetGameWorld(
           nppRecruitmentCooldownUntilTurn: "",
           lastPurgeAtTurn: "",
           purgeCount: "",
+          expelledMembers: "",
           positionShiftCooldowns: "",
           proposalCooldowns: "",
           priorityRegion: "",

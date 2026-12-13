@@ -2,6 +2,7 @@
  * Department settlement. Protected arrears and contracts are paid before
  * current programs, then same-tier shortfalls are distributed pro rata.
  */
+import { appropriationEffectStrength } from "@/lib/appropriations/rules/effectStrength";
 import { allocateByPriority } from "./allocation";
 import { settleCapacity } from "./capacity";
 import { clampRatio, settleImplementation } from "./implementation";
@@ -211,6 +212,25 @@ export function settleDepartmentAccount(
         input.policy.arrearsMode === "record" && program.createsArrearsOnShortfall ? unpaid : 0;
       const capacity = settleCapacity(program.capacity);
       const fundingRatio = requested === 0 ? 1 : clampRatio(allocated / requested);
+      const implementation = settleImplementation({
+        fundingRatio,
+        capacityRatio: capacity.ratio,
+        coverageRatio: program.coverageRatio,
+        rampFactor: program.rampFactor,
+      });
+      const baseline = program.metricFundingBaseline;
+      if (baseline !== undefined && baseline > 0) {
+        // The paid-to-baseline ratio already accounts for funding-driven coverage.
+        const deliveredCapacity = implementation.capacityRatio * implementation.rampFactor;
+        const limit = program.metricFundingLimit ?? Infinity;
+        const strength = Math.min(
+          appropriationEffectStrength(Math.min(limit, outlaid / baseline)),
+          appropriationEffectStrength(Math.min(limit, allocated / baseline)) * deliveredCapacity
+        );
+        if (Math.abs(strength - implementation.implementationFactor) > 1e-12) {
+          implementation.metricEffectMultiplier = strength;
+        }
+      }
       return {
         programId: program.programId,
         legislationTypeId: program.legislationTypeId,
@@ -227,12 +247,7 @@ export function settleDepartmentAccount(
         closingEncumbered: programOpeningEncumbered - programEncumbrancePaid + newEncumbrance,
         newArrears,
         closingArrears: programOpeningArrears - programArrearsPaid + newArrears,
-        implementation: settleImplementation({
-          fundingRatio,
-          capacityRatio: capacity.ratio,
-          coverageRatio: program.coverageRatio,
-          rampFactor: program.rampFactor,
-        }),
+        implementation,
         capacity,
         ...(program.jurisdictionMode ? { jurisdictionMode: program.jurisdictionMode } : {}),
         ...(program.implementationMode ? { implementationMode: program.implementationMode } : {}),

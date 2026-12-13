@@ -1,5 +1,15 @@
 import { initializeIncomeTaxRates, incomeTaxRevenue } from "./rules/incomeTaxTiers";
 import { DEFLATION_TAX_BASE_FLOOR_PCT, nominalTaxBaseGrowthPct } from "./rules/nominalGrowth";
+import {
+  nettedUniversalTaxRevenue,
+  ordinaryIncomeTaxRevenue,
+  tieredCapitalGainsTaxRevenue,
+  universalTaxProxyBase,
+} from "./rules/universalTaxes";
+import {
+  resolveUniversalTaxesEnabled,
+  withAppropriationsFlags,
+} from "@/lib/appropriations/runtimeFlag";
 /**
  * Federal / state revenue projections.
  *
@@ -30,6 +40,7 @@ import {
   loadPlantsBudgetContext,
   type PlantsBudgetContext,
 } from "./publicEnterpriseRevenue";
+import { loadSupplySources } from "@/lib/appropriations/supplySources";
 import { calculateFederalSpending } from "./spending";
 import { loadRefugeeServiceCosts } from "@/lib/livingConflict/refugeeReception";
 import { loadCapacityRepairSpending } from "@/lib/livingConflict/capacityDestruction";
@@ -52,64 +63,15 @@ import {
   seededSpendingEnvelope,
 } from "./rules/nonLawSpending";
 
-/**
- * Spec B revenue ceiling (flag-on only). A Laffer soft-cap: tax take above ~40%
- * of GDP is compressed (base erosion at punitive aggregate rates), so even maxing
- * every lever tops out near ~47% of GDP — below the max-everything spend, keeping
- * "max legislation" structurally unaffordable. Null year (flag off) ⇒ unchanged.
- */
-const REVENUE_CAP_KNEE = 0.4;
-const REVENUE_CAP_COMPRESS = 0.4;
+import { applyEraRevenueCap } from "./rules/revenueCap";
 
-/**
- * Per-country knee override for 1953 Stalinist command economies (BG/CS/HU/
- * PL/RO/YU, plus DD and the union republics; see `makeEasternBlocBudget1953`).
- * The 40%-of-GDP knee is calibrated for modern mixed economies; Soviet-type
- * budgets routinely ran 45-70% of national income. Their authored day-one
- * default computes to ~52% of GDP, above the generic knee, so without this
- * override the cap compresses authored defaults and turns a documented small
- * planned deficit into a large unintended one. 55% keeps every authored
- * default and reachable in-game lever uncompressed (raw revenue tops out around
- * 60% GDP) while still guarding against future levers pushing past the bloc's
- * historical range.
- */
-// Union republics belong here: republican budgets ran turnover tax and
-// enterprise profit deductions at all-Union rates with shares set by Moscow,
-// so revenue-to-GDP sat at the top of the bloc's range by construction.
-// Reunified Germany stays on the same knee: the surviving state is still
-// centrally planned.
-const COMMAND_ECONOMY_REVENUE_CAP_COUNTRIES = new Set([
-  "BG",
-  "CS",
-  "DD",
-  "HU",
-  "PL",
-  "RO",
-  "YU",
-  "UKR",
-  "BLR",
-  "BAL",
-]);
-const COMMAND_ECONOMY_REVENUE_CAP_KNEE = 0.55;
-
-export function applyEraRevenueCap(
-  rawTotal: number,
-  gdp: number | undefined,
-  eraYear: number | null,
-  countryId?: string
-): number {
-  if (eraYear == null || !gdp || gdp <= 0) return rawTotal;
-  const knee =
-    countryId && COMMAND_ECONOMY_REVENUE_CAP_COUNTRIES.has(countryId.toUpperCase())
-      ? COMMAND_ECONOMY_REVENUE_CAP_KNEE
-      : REVENUE_CAP_KNEE;
-  const share = rawTotal / gdp;
-  if (share <= knee) return rawTotal;
-  return (knee + (share - knee) * REVENUE_CAP_COMPRESS) * gdp;
-}
+export { applyEraRevenueCap };
 
 import { initializeCapitalGainsTaxRates } from "./rules/capitalGainsTax";
-import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import {
+  federalBudgetCollection,
+  withNationalBudgetCountry,
+} from "@/lib/db/repositories/federalBudget";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
@@ -172,6 +134,13 @@ export function normalizeFederalTaxRates(
     capitalGainsTax: coerceRate(taxRates.capitalGainsTax),
     exciseDuty: coerceRate(taxRates.exciseDuty),
     propertyTax: coerceRate(taxRates.propertyTax),
+    // Universal national revenue levers (default undefined -> 0 across all 35 countries)
+    carbonTax: coerceRate(taxRates.carbonTax),
+    resourceWindfallTax: coerceRate(taxRates.resourceWindfallTax),
+    digitalServicesTax: coerceRate(taxRates.digitalServicesTax),
+    bankLevy: coerceRate(taxRates.bankLevy),
+    estateTax: coerceRate(taxRates.estateTax),
+    wealthTax: coerceRate(taxRates.wealthTax),
   };
 }
 
@@ -347,12 +316,30 @@ export async function calculateFederalRevenue(
   const netTariffCountryId = (federalBudget?.countryId ??
     (budgetId in COUNTRY_CONFIGS ? (budgetId as CountryId) : COUNTRY_CONFIGS.US.id)) as CountryId;
 
-  // Calculate revenue from bases × rates
-  const incomeTax = incomeTaxRevenue(
-    bases.taxableIncome,
-    normalizedTaxRates,
-    federalBudget?.incomeTaxShares
-  );
+  // Calculate revenue from bases × rates.
+  // Capital Gains Tax: when flat legacy `taxRates.capitalGainsTax` is set (IE),
+  // preserve its calibrated 3%-of-GDP formula. Otherwise, when tiered
+  // `capitalGainsTaxLow/Middle/High` are present on the budget or input, split
+  // each personal-income bracket budget-neutrally into ordinary income +
+  // realized capital gains so day-1 totals match legacy calibration to the cent
+  // while moving any capital-gains slider changes real national receipts.
+  const universalTaxesEnabled = await resolveUniversalTaxesEnabled(db);
+  const sourceTaxRates = taxRates ?? federalBudget?.taxRates;
+  const hasFlatCapitalGains = normalizedTaxRates.capitalGainsTax !== undefined;
+  const hasExplicitTieredCapitalGains =
+    universalTaxesEnabled &&
+    !hasFlatCapitalGains &&
+    (sourceTaxRates?.capitalGainsTaxLow !== undefined ||
+      sourceTaxRates?.capitalGainsTaxMiddle !== undefined ||
+      sourceTaxRates?.capitalGainsTaxHigh !== undefined);
+
+  const incomeTax = hasExplicitTieredCapitalGains
+    ? ordinaryIncomeTaxRevenue(
+        bases.taxableIncome,
+        normalizedTaxRates,
+        federalBudget?.incomeTaxShares
+      )
+    : incomeTaxRevenue(bases.taxableIncome, normalizedTaxRates, federalBudget?.incomeTaxShares);
   const domesticCorporateTax =
     bases.domesticCorporateProfits * (normalizedTaxRates.domesticCorporateTax / 100);
   const foreignCorporateTax =
@@ -385,8 +372,59 @@ export async function calculateFederalRevenue(
     tariffs = bases.importValue * (normalizedTaxRates.tariffs / 100);
   }
   const salesTax = bases.taxableSales * (normalizedTaxRates.salesTax / 100);
-  // DE Solidaritätszuschlag — surcharge on income tax owed. Non-DE: rate undefined → 0.
-  const solidaritySurcharge = incomeTax * ((normalizedTaxRates.solidaritySurcharge ?? 0) / 100);
+  const budgetCountryId = netTariffCountryId;
+  const gdpLocal = federalBudget?.gdp ?? 0;
+
+  // Real-economy universal tax buckets from the latest corporation and banking passes.
+  // Annualized by TURNS_PER_YEAR and netted out of each GDP background proxy base
+  // using the same zero-double-counting invariant as tariffs above.
+  const universalBuckets = federalBudget?.universalTaxReceiptsLocal;
+  const bankCharterBucket = federalBudget?.bankLevyCharterReceiptsLocal;
+  const nettedUniversal = (
+    key:
+      | "exciseDuty"
+      | "carbonTax"
+      | "resourceWindfallTax"
+      | "digitalServicesTax"
+      | "stampDuty"
+      | "bankLevy"
+      | "estateTax"
+      | "wealthTax",
+    ratePct: number
+  ): number => {
+    if (!Number.isFinite(ratePct) || ratePct <= 0) return 0;
+    const corpBucket = universalBuckets?.[key];
+    const charterReceipts = key === "bankLevy" ? (bankCharterBucket?.receiptsLocal ?? 0) : 0;
+    const charterCovered = key === "bankLevy" ? (bankCharterBucket?.coveredBaseLocal ?? 0) : 0;
+    const annualizedRealReceiptsLocal =
+      ((corpBucket?.receiptsLocal ?? 0) + charterReceipts) * TURNS_PER_YEAR;
+    const annualizedCoveredBaseLocal =
+      ((corpBucket?.coveredBaseLocal ?? 0) + charterCovered) * TURNS_PER_YEAR;
+    return nettedUniversalTaxRevenue({
+      proxyBaseLocal: universalTaxProxyBase(key, gdpLocal, budgetCountryId, ratePct),
+      ratePct,
+      annualizedRealReceiptsLocal,
+      annualizedCoveredBaseLocal,
+    }).totalReceiptsLocal;
+  };
+
+  // Capital Gains Tax: IE flat rate uses 3%-of-GDP proxy; all other nations use
+  // the budget-neutral tiered realized-gains carve-out from personal taxable income.
+  const capitalGainsTax = hasFlatCapitalGains
+    ? gdpLocal * 0.03 * ((normalizedTaxRates.capitalGainsTax ?? 0) / 100)
+    : hasExplicitTieredCapitalGains
+      ? tieredCapitalGainsTaxRevenue(
+          bases.taxableIncome,
+          normalizedTaxRates,
+          federalBudget?.incomeTaxShares
+        )
+      : 0;
+  // DE Solidaritätszuschlag — surcharge on personal income + capital gains tax owed.
+  // When tiered CG rates equal income rates, (incomeTax + capitalGainsTax) equals
+  // legacy incomeTax identically. Non-DE: rate undefined -> 0.
+  const solidaritySurcharge =
+    (incomeTax + (hasExplicitTieredCapitalGains ? capitalGainsTax : 0)) *
+    ((normalizedTaxRates.solidaritySurcharge ?? 0) / 100);
   // CN LVAT (土地增值税) — applied to a real-estate-sector proxy
   // (5% of domestic corporate profits, as a v1 approximation for real-estate-firm profits).
   // Non-CN: rate undefined → 0.
@@ -394,31 +432,45 @@ export async function calculateFederalRevenue(
   const landValueAddedTax = lvatBase * ((normalizedTaxRates.landValueAddedTax ?? 0) / 100);
   // CN UMCT (城市维护建设税) — surcharge on VAT (salesTax) receipts. Non-CN: rate undefined → 0.
   const urbanMaintenanceTax = salesTax * ((normalizedTaxRates.urbanMaintenanceTax ?? 0) / 100);
-  // CN Stamp Duty (印花税) — applied to a GDP-derived documented-transactions proxy (2% of GDP).
-  // Non-CN: rate undefined → 0.
-  const stampDutyBase = (federalBudget?.gdp ?? 0) * 0.02;
-  const stampDuty = stampDutyBase * ((normalizedTaxRates.stampDuty ?? 0) / 100);
+  // Universal Stamp Duty / Financial Transaction Tax (CN keeps calibrated 2%-of-GDP base).
+  const stampDuty = universalTaxesEnabled
+    ? nettedUniversal("stampDuty", normalizedTaxRates.stampDuty ?? 0)
+    : gdpLocal * 0.02 * ((normalizedTaxRates.stampDuty ?? 0) / 100);
   // IE Universal Social Charge — separate levy on gross wages above thresholds.
   // Non-IE: rate undefined → 0.
   const universalSocialCharge =
     bases.wagesAndSalaries * ((normalizedTaxRates.universalSocialCharge ?? 0) / 100);
-  // IE Capital Gains Tax — applied to a realised-gains proxy (3% of GDP).
-  // Non-IE: rate undefined → 0.
-  const capitalGainsBaseValue = (federalBudget?.gdp ?? 0) * 0.03;
-  const capitalGainsTax = capitalGainsBaseValue * ((normalizedTaxRates.capitalGainsTax ?? 0) / 100);
-  // IE Excise Duty — multiplier framing where 100 = calibrated baseline (1.5% of GDP).
-  // Non-IE: rate undefined → 0.
-  const exciseableBaseValue = (federalBudget?.gdp ?? 0) * 0.015;
-  const exciseDuty = exciseableBaseValue * ((normalizedTaxRates.exciseDuty ?? 0) / 100);
+  // Universal Excise Tax (IE legacy multiplier > 30 keeps calibrated 1.5%-of-GDP base).
+  const exciseDuty = universalTaxesEnabled
+    ? nettedUniversal("exciseDuty", normalizedTaxRates.exciseDuty ?? 0)
+    : gdpLocal * 0.015 * ((normalizedTaxRates.exciseDuty ?? 0) / 100);
+  // Production-method-aware Carbon Tax, Resource Windfall, Digital Services, Bank Levy, Estate, Wealth.
+  const carbonTax = universalTaxesEnabled
+    ? nettedUniversal("carbonTax", normalizedTaxRates.carbonTax ?? 0)
+    : 0;
+  const resourceWindfallTax = universalTaxesEnabled
+    ? nettedUniversal("resourceWindfallTax", normalizedTaxRates.resourceWindfallTax ?? 0)
+    : 0;
+  const digitalServicesTax = universalTaxesEnabled
+    ? nettedUniversal("digitalServicesTax", normalizedTaxRates.digitalServicesTax ?? 0)
+    : 0;
+  const bankLevy = universalTaxesEnabled
+    ? nettedUniversal("bankLevy", normalizedTaxRates.bankLevy ?? 0)
+    : 0;
+  const estateTax = universalTaxesEnabled
+    ? nettedUniversal("estateTax", normalizedTaxRates.estateTax ?? 0)
+    : 0;
+  const wealthTax = universalTaxesEnabled
+    ? nettedUniversal("wealthTax", normalizedTaxRates.wealthTax ?? 0)
+    : 0;
   // IE Local Property Tax (LPT) — Revenue Commissioners-administered annual
   // charge. Computed against a band-averaged residential property base
   // calibrated at 0.5× GDP, so the 0.18% statutory mid-band rate yields
   // ~€500M/year (≈ real Ireland LPT receipts) on a ~€520B 2024 GDP.
   // Non-IE federal budgets: rate undefined → 0. State-level property tax is
   // handled separately in calculateStateRevenue against propertyValue.
-  const propertyValueBaseValue = (federalBudget?.gdp ?? 0) * 0.5;
+  const propertyValueBaseValue = gdpLocal * 0.5;
   const propertyTax = propertyValueBaseValue * ((normalizedTaxRates.propertyTax ?? 0) / 100);
-  const budgetCountryId = netTariffCountryId;
   const publicEnterpriseRevenue = await calculateCountryOwnedBudgetRevenue(
     db,
     budgetCountryId,
@@ -508,6 +560,12 @@ export async function calculateFederalRevenue(
     universalSocialCharge +
     capitalGainsTax +
     exciseDuty +
+    carbonTax +
+    resourceWindfallTax +
+    digitalServicesTax +
+    bankLevy +
+    estateTax +
+    wealthTax +
     propertyTax +
     lawRevenue;
   const taxLikeRevenueAfterCap = applyEraRevenueCap(
@@ -532,6 +590,12 @@ export async function calculateFederalRevenue(
     universalSocialCharge,
     capitalGainsTax,
     exciseDuty,
+    ...(carbonTax > 0 ? { carbonTax } : {}),
+    ...(resourceWindfallTax > 0 ? { resourceWindfallTax } : {}),
+    ...(digitalServicesTax > 0 ? { digitalServicesTax } : {}),
+    ...(bankLevy > 0 ? { bankLevy } : {}),
+    ...(estateTax > 0 ? { estateTax } : {}),
+    ...(wealthTax > 0 ? { wealthTax } : {}),
     propertyTax,
     healthcareIncome,
     lawRevenue,
@@ -545,6 +609,10 @@ export async function calculateFederalRevenue(
 }
 
 export async function refreshNationalBudgetRevenue(db: Db, budgetIds?: string[]): Promise<number> {
+  return withAppropriationsFlags(db, () => refreshNationalBudgetRevenueScoped(db, budgetIds));
+}
+
+async function refreshNationalBudgetRevenueScoped(db: Db, budgetIds?: string[]): Promise<number> {
   const budgets = await federalBudgetCollection(db)
     .find(budgetIds?.length ? { _id: { $in: budgetIds } } : {})
     .toArray();
@@ -575,6 +643,7 @@ export async function refreshNationalBudgetRevenue(db: Db, budgetIds?: string[])
     refugeeServiceCosts,
     capacityRepairSpending,
     couponBooks,
+    supplySources,
   ] = await Promise.all([
     loadPlantsBudgetContext(db),
     getEraContext(db).catch(() => null),
@@ -588,6 +657,7 @@ export async function refreshNationalBudgetRevenue(db: Db, budgetIds?: string[])
     loadCapacityRepairSpending(db),
     // Debt interest on the coupons the stock carries, one read per pass.
     loadSovereignCouponBooks(db),
+    loadSupplySources(db, "national"),
   ]);
   const moneyWiringEnabled = moneyWiringConfig?.interstateMoneyWiringEnabled === true;
   const sourcedImportsByCountry = moneyWiringEnabled
@@ -598,7 +668,8 @@ export async function refreshNationalBudgetRevenue(db: Db, budgetIds?: string[])
   const backgroundSources =
     eraContext?.preset === BACKGROUND_NATION_PRESET ? await loadBackgroundBudgetSources(db) : null;
   const results = await Promise.all(
-    budgets.map(async (budget) => {
+    budgets.map(async (stored) => {
+      const budget = withNationalBudgetCountry(stored);
       const background = backgroundSources?.get(String(budget.countryId ?? budget._id));
       if (background && budget.debt) {
         const refresh = backgroundBudgetRefresh(
@@ -648,7 +719,8 @@ export async function refreshNationalBudgetRevenue(db: Db, budgetIds?: string[])
         debtService,
         eraContext ?? undefined,
         refugeeServiceCosts,
-        capacityRepairSpending
+        capacityRepairSpending,
+        supplySources
       );
       // First exposure for a country whose seed law book prices only part of
       // its government: fix the missing envelope as a share of GDP, once.
@@ -672,7 +744,8 @@ export async function refreshNationalBudgetRevenue(db: Db, budgetIds?: string[])
           debtService,
           eraContext ?? undefined,
           refugeeServiceCosts,
-          capacityRepairSpending
+          capacityRepairSpending,
+          supplySources
         );
       }
       const surplus = revenue.total - spending.total;

@@ -1,4 +1,11 @@
 import { sectorIdHex } from "./sectorTurnSharedCache";
+import { operatingMethodId } from "@/lib/corporations/rules/methodAdoption";
+import type { OperatingSectorType } from "@/lib/constants/corporationsTables";
+import {
+  assessSectorUniversalTaxes,
+  type SectorUniversalTaxAssessment,
+} from "@/lib/budget/rules/corporateUniversalTaxes";
+import { accumulateSectorUniversalTaxes } from "./universalTaxTurn";
 import {
   consolidatedTaxScale,
   type SectorTaxAssessment,
@@ -113,6 +120,8 @@ function prepareProcessCorporationAccount(
   // state rate by sector state) and for tax-base blending (Tasks 3 and 4).
   const sectorResults: Array<{
     sectorId: typeof corp._id;
+    sectorType: OperatingSectorType;
+    operatingMethod: string | null | undefined;
     hourlyRevenue: number;
     effectiveMargin: number;
     stateId: string;
@@ -249,6 +258,8 @@ function prepareProcessCorporationAccount(
     // Record per-sector metrics for tax apportionment and base blending (Tasks 3/4).
     sectorResults.push({
       sectorId: sector._id,
+      sectorType: sector.sectorType,
+      operatingMethod: operatingMethodId(sector, context.currentTurn),
       hourlyRevenue: r.hourlyRevenue,
       effectiveMargin: r.effectiveMargin,
       stateId: r.stateId,
@@ -515,6 +526,8 @@ function prepareProcessCorporationAccount(
   }
   const lossOffsetScale = consolidatedTaxScale(taxableIncomeBySector);
   const sectorTaxAssessments = new Map<string, SectorTaxAssessment>();
+  const sectorUniversalAssessments = new Map<string, SectorUniversalTaxAssessment>();
+  const corpIsStateOwned = isStateOwned(corp);
 
   for (let index = 0; index < sectorResults.length; index++) {
     const s = sectorResults[index]!;
@@ -535,6 +548,21 @@ function prepareProcessCorporationAccount(
       (isDomestic
         ? (context.lookups.domesticStateCorpTaxRateByState.get(s.stateId) ?? 0)
         : (context.lookups.foreignStateCorpTaxRateByState.get(s.stateId) ?? 0));
+    const universalRates = context.lookups.universalTaxRatesByCountry?.get(s.countryId);
+    const universal = universalRates
+      ? assessSectorUniversalTaxes({
+          countryId: s.countryId,
+          sectorType: s.sectorType,
+          methodId: s.operatingMethod,
+          hourlyRevenueAnchor: s.hourlyRevenue,
+          sectorTaxableProfitAnchor: sectorTaxable,
+          isStateOwned: corpIsStateOwned,
+          rates: universalRates,
+        })
+      : null;
+    if (universal && universal.items.length > 0) {
+      sectorUniversalAssessments.set(sectorIdHex(s.sectorId), universal);
+    }
     sectorTaxAssessments.set(sectorIdHex(s.sectorId), {
       turn: context.currentTurn,
       national: (sectorTaxable * federalRate) / 100,
@@ -544,7 +572,8 @@ function prepareProcessCorporationAccount(
       nationalRate: federalRate,
       regionalRate: stateRate,
     });
-    const fedTax = sectorTaxable * (federalRate / 100);
+    const fedTax =
+      sectorTaxable * (federalRate / 100) + (universal?.resourceWindfallTaxAnchor ?? 0);
     const stTax = sectorTaxable * (stateRate / 100);
     totalFederalTax += fedTax;
     totalStateTax += stTax;
@@ -678,14 +707,60 @@ function prepareProcessCorporationAccount(
   }
 
   for (const s of sectorResults) {
-    const sectorId = sectorIdHex(s.sectorId);
-    const assessment = sectorTaxAssessments.get(sectorId);
+    const idHex = sectorIdHex(s.sectorId);
+    const assessment = sectorTaxAssessments.get(idHex);
+    const universal = sectorUniversalAssessments.get(idHex);
+    let indirectUniversalTax = 0;
+    if (universal && !corpIsStateOwned) {
+      accumulateSectorUniversalTaxes(
+        context.universalTaxByCountry,
+        s.countryId,
+        universal,
+        finalCarryScale
+      );
+      indirectUniversalTax =
+        universal.exciseTaxAnchor +
+        universal.carbonTaxAnchor +
+        universal.digitalServicesTaxAnchor +
+        universal.stampDutyTaxAnchor +
+        universal.bankLevyTaxAnchor;
+      if (indirectUniversalTax > 0) {
+        totalFederalTax += indirectUniversalTax;
+        taxPaidByCountry.set(
+          s.countryId,
+          (taxPaidByCountry.get(s.countryId) ?? 0) + indirectUniversalTax
+        );
+        const targetCountryMap =
+          corp.countryId === s.countryId ? taxPaidByCountryDomestic : taxPaidByCountryForeign;
+        targetCountryMap.set(
+          s.countryId,
+          (targetCountryMap.get(s.countryId) ?? 0) + indirectUniversalTax
+        );
+      }
+    }
     if (!assessment) continue;
-    context.sectorTaxAssessmentsById.set(sectorId, {
+    const windfallScaled = (universal?.resourceWindfallTaxAnchor ?? 0) * finalCarryScale;
+    const universalTotal = indirectUniversalTax + windfallScaled;
+    context.sectorTaxAssessmentsById.set(idHex, {
       ...assessment,
-      national: assessment.national * finalCarryScale,
+      national: assessment.national * finalCarryScale + universalTotal,
       regional: assessment.regional * finalCarryScale,
       taxableProfit: assessment.taxableProfit * finalCarryScale,
+      ...(universal && (universalTotal > 0 || universal.items.length > 0)
+        ? {
+            universalTaxes: {
+              total: universalTotal,
+              excise: universal.exciseTaxAnchor,
+              carbon: universal.carbonTaxAnchor,
+              resourceWindfall: windfallScaled,
+              digitalServices: universal.digitalServicesTaxAnchor,
+              stampDuty: universal.stampDutyTaxAnchor,
+              bankLevy: universal.bankLevyTaxAnchor,
+              carbonFactor: universal.carbonIntensity.factor,
+              carbonTier: universal.carbonIntensity.tier,
+            },
+          }
+        : {}),
     });
   }
 

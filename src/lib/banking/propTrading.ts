@@ -17,6 +17,7 @@ import { mayDistribute, type BalanceSheetOptions } from "./rules/balanceSheet";
 import { getCashReserves } from "./bankCash";
 import { charterMay } from "@/lib/banking/rules/capabilities";
 import { settlePropBookChange } from "./propSettlement";
+import { releasePropBondUnits, reservePropBondUnits } from "./propBondHolders";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { escapeRegex } from "@/lib/utils/escapeRegex";
 import {
@@ -549,6 +550,23 @@ export async function openPosition(
     }
   }
 
+  // A bond buy has to consume the issue's public float and register the bank as
+  // a holder on the bond, not only add a prop-book row: the float is the whole
+  // supply a player can buy from, and the coupon phase pays holder rows. Without
+  // this the same units could be bought over and over.
+  const bondNow = new Date();
+  const bondBuy = positionInput.asset === "bond";
+  if (bondBuy) {
+    const reserved = await reservePropBondUnits(
+      db,
+      new ObjectId(positionInput.ref),
+      corporationId,
+      positionInput.units,
+      bondNow
+    );
+    if (!reserved.ok) return { ok: false, error: reserved.error };
+  }
+
   const updated = await settlePropBookChange(db, {
     bankId: corporationId,
     bankName: corp.name,
@@ -574,7 +592,18 @@ export async function openPosition(
       : {}),
     meta: { asset: positionInput.asset, ref: positionInput.ref, units: positionInput.units },
   });
-  if (!updated.ok) return { ok: false, error: "Failed to settle purchase (capital moved)" };
+  if (!updated.ok) {
+    // The book write lost the race, so hand the reserved units back to the float.
+    if (bondBuy)
+      await releasePropBondUnits(
+        db,
+        new ObjectId(positionInput.ref),
+        corporationId,
+        positionInput.units,
+        bondNow
+      );
+    return { ok: false, error: "Failed to settle purchase (capital moved)" };
+  }
 
   const position = nextBook.find(
     (p) => p.asset === positionInput.asset && p.ref === positionInput.ref
@@ -678,6 +707,22 @@ export async function closePosition(
   const nextMark = sumPositionMarks(nextBook);
   const nextLiquid = Math.max(0, getCashReserves(corp.bankCharter) + proceeds);
 
+  // Selling prop-book bonds returns the units to the issuer's public float and
+  // shrinks the bank's holder row, so the sale cannot leave phantom supply off
+  // the float. A failed book write puts the reservation back below.
+  const bondNow = new Date();
+  const bondSell = input.asset === "bond";
+  if (bondSell) {
+    const released = await releasePropBondUnits(
+      db,
+      new ObjectId(book[idx]!.ref),
+      corporationId,
+      input.units,
+      bondNow
+    );
+    if (!released.ok) return { ok: false, error: released.error };
+  }
+
   const updated = await settlePropBookChange(db, {
     bankId: corporationId,
     bankName: corp.name,
@@ -700,7 +745,17 @@ export async function closePosition(
       : {}),
     meta: { asset: input.asset, ref: input.ref, units: input.units },
   });
-  if (!updated.ok) return { ok: false, error: "Failed to settle sale" };
+  if (!updated.ok) {
+    if (bondSell)
+      await reservePropBondUnits(
+        db,
+        new ObjectId(book[idx]!.ref),
+        corporationId,
+        input.units,
+        bondNow
+      );
+    return { ok: false, error: "Failed to settle sale" };
+  }
 
   return {
     ok: true,

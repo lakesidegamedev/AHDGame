@@ -4,10 +4,9 @@
  */
 
 /**
- * Master switch for the chair-initiated member purge mechanic.
- * Disabled for now: chairs cannot expel members while this is false. The route
- * rejects requests and the Chair Office UI hides the purge controls. Flip back
- * to `true` to re-enable without any further code changes.
+ * Default fallback for the chair-initiated instant member purge mechanic when
+ * `gameState.partyPurgeEnabled` is unset. Operators enable or disable Chair
+ * instant purge live in Admin -> Feature Gates (`partyPurgeEnabled`).
  */
 export const PARTY_PURGE_ENABLED = false;
 

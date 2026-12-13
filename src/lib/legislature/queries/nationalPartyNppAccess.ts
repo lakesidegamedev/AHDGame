@@ -3,11 +3,8 @@
  * checks country and membership, blocks any in-flight party NPP bill, and selects a sponsor.
  */
 import type { Db } from "mongodb";
+import type { SupplyPlan } from "@/lib/appropriations/rules";
 import type { Character } from "@/lib/db/types/character";
-import type { Bill } from "@/lib/db/types/legislation";
-import type { NPP } from "@/lib/db/types/npp";
-import type { ElectedOfficial } from "@/lib/db/types/officials";
-import type { PoliticalParty } from "@/lib/db/types/party";
 import type { CountryId } from "@/lib/constants/countries";
 import { isSameCountry } from "@/lib/api/sameCountry";
 import { officialsCountryScope } from "@/lib/db/electedOfficialScope";
@@ -25,7 +22,8 @@ export async function resolveNationalPartyNppAccess(
   countryId: CountryId,
   character: Pick<Character, "_id" | "party" | "countryId"> | null | undefined,
   chambers: readonly { officeType: string; chamber: string }[],
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  funding?: SupplyPlan | "federal-docket"
 ) {
   const denied = { authorized: false, blocked: false, sponsor: null };
   if (!character?.party || !isSameCountry(character, { countryId })) return denied;
@@ -46,14 +44,23 @@ export async function resolveNationalPartyNppAccess(
     })
   )
     return denied;
-  const active = await billsCollection(db).findOne(
-    {
-      ...buildActiveNationalBillFilter(countryId, NATIONAL_TERMINAL_STATUSES),
-      nppSponsored: true,
-      sponsorParty: character.party,
-    },
-    { projection: { _id: 1 } }
-  );
+  const active =
+    funding !== "federal-docket" &&
+    (await billsCollection(db).findOne(
+      {
+        ...buildActiveNationalBillFilter(countryId, NATIONAL_TERMINAL_STATUSES),
+        nppSponsored: true,
+        sponsorParty: character.party,
+        ...(funding?.packageId
+          ? {
+              "supplyPlan.packageId": funding.packageId,
+              "supplyPlan.periodStart": funding.periodStart,
+              "supplyPlan.kind": funding.kind,
+            }
+          : { "supplyPlan.packageId": null }),
+      },
+      { projection: { _id: 1 } }
+    ));
   if (active) return { authorized: true, blocked: true, sponsor: null };
   const seats = await electedOfficialsCollection(db)
     .find(

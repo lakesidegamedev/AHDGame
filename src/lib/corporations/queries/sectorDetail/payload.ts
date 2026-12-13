@@ -99,7 +99,13 @@ export async function buildSectorDetailPayload({
     pricing,
     capital,
     plantsEnabled,
-    plants,
+    plants: plants
+      ? {
+          ...plants,
+          retailV2Enabled: governorConfig?.retailV2Enabled === true,
+          ...(governorConfig?.retailV2Enabled !== true ? { stockStoreLedger: undefined } : {}),
+        }
+      : plants,
     commodities: {
       supplies,
       demands: demandsWithShortage.map((d) => {

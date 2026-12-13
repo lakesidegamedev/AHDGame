@@ -25,6 +25,11 @@ export interface Subsidy {
    * national scope → corps HQ'd in countryId; state scope → corps HQ'd in stateId.
    */
   domesticOnly: boolean;
+  /**
+   * Optional funding intensity percentage (0..200, default 100).
+   * Scales both the margin bonus (100% = +7.5pp) and annualized fiscal cost.
+   */
+  intensityPercent?: number;
   /** false = nullified by an end_subsidy bill; document kept for audit trail */
   active: boolean;
   /** Bill that last set this subsidy */

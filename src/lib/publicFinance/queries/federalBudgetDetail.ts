@@ -571,7 +571,7 @@ export async function loadFederalBudgetDetail(params: {
   ] = await Promise.all([
     estimateCountryOwnedBudgetNetLocal(db, budgetCountryId),
     readStateOwnershipConcentration(db, budgetCountryId),
-    loadDefenseFunding(db, budgetCountryId, storedNationalBudget, preset),
+    loadDefenseFunding(db, budgetCountryId, storedNationalBudget, preset, currentTurn),
     loadOrganizationContributions(db, budgetCountryId, preset),
   ]);
 

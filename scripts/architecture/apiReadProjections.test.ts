@@ -149,7 +149,7 @@ export function findUnprojectedApiFatReads(repoRoot: string): UnprojectedRead[] 
   const options = { noResolve: true, noLib: true, types: [] };
   const host = ts.createCompilerHost(options);
   host.resolveModuleNameLiterals = (imports) => imports.map(() => ({ resolvedModule: undefined }));
-  host.readFile = (file) => sources.get(file);
+  host.readFile = (file) => sources.get(resolve(file));
   const program = ts.createProgram([...sources.keys()], options, host);
   const checker = program.getTypeChecker();
   const violations: UnprojectedRead[] = [];

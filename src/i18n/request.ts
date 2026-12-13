@@ -48,6 +48,7 @@ const NAMESPACES = [
   "governmentConfidence",
   "legislation",
   "economyHistory",
+  "appropriations",
 ] as const;
 
 async function loadCatalog(locale: string): Promise<Messages> {

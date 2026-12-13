@@ -162,6 +162,9 @@ const sectorProjection = {
   nppPickup: 1,
   nppPickupReceipts: 1,
   forSale: 1,
+  retailConfig: 1,
+  retailStockState: 1,
+  sellToRetailPool: 1,
   createdAt: 1,
   updatedAt: 1,
 } satisfies Record<keyof CorporateSector, 1>;

@@ -85,6 +85,10 @@ import {
   independentCountryElectionPhases,
 } from "@/simulation/phases/turnPhaseRegistry";
 import { runWithLedgerTurn } from "@/lib/ledger/ledgerTurn";
+import {
+  resolveAppropriationsFlagsFromGameState,
+  runWithAppropriationsFlags,
+} from "@/lib/appropriations/runtimeScope";
 import { getSimTurnPhasePredicate } from "@/simulation/phases/simTurnProfiles";
 import { getEconomyPausePredicate } from "@/lib/turn/economyPause";
 import {
@@ -533,21 +537,24 @@ async function processTurnImpl(
       );
     }
 
+    const appropriationsFlags = resolveAppropriationsFlagsFromGameState(gameState);
     // Bracketed so its reads are attributable: turn setup runs before the
     // first phase, and was the largest single bucket in the round-trip profile
     // only because nothing named it.
-    const context = await withPhaseProfiling("turnSetup", () =>
-      buildTurnExecutionContext({
-        db,
-        gameState,
-        config,
-        engine,
-        warnings,
-        activeIteration,
-        phaseStatuses,
-        startTimeMs: startTime,
-        rerunSafe: rerunSafeAt(resilienceStage),
-      })
+    const context = await runWithAppropriationsFlags(appropriationsFlags, () =>
+      withPhaseProfiling("turnSetup", () =>
+        buildTurnExecutionContext({
+          db,
+          gameState,
+          config,
+          engine,
+          warnings,
+          activeIteration,
+          phaseStatuses,
+          startTimeMs: startTime,
+          rerunSafe: rerunSafeAt(resilienceStage),
+        })
+      )
     );
     // One eligibility predicate for the locked phases and the post-lock
     // reporting phases alike; see the comment on `shouldRunPhase` below.
@@ -606,16 +613,18 @@ async function processTurnImpl(
       timestamp: new Date().toISOString(),
     });
 
-    // Ledger entries emitted by the phases land in this turn without a clock read.
-    await runWithLedgerTurn(context.newTurn, async () => {
-      await executeTurnAdapters({
-        adapters: getTurnPhaseRegistry(),
-        context,
-        runtime,
-        createIndependentRuntime: () => createRuntime(true),
-        currentPhaseRef,
-      });
-    });
+    // Ledger entries and appropriations flags stay scoped for every phase without extra DB reads.
+    await runWithAppropriationsFlags(appropriationsFlags, () =>
+      runWithLedgerTurn(context.newTurn, async () => {
+        await executeTurnAdapters({
+          adapters: getTurnPhaseRegistry(),
+          context,
+          runtime,
+          createIndependentRuntime: () => createRuntime(true),
+          currentPhaseRef,
+        });
+      })
+    );
     // A timed-out phase can still be writing. Nothing after this line
     // may run, and the lock may not be released, until it has stopped.
     await runtime.drainTimedOutPhases?.();

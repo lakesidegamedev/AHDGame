@@ -2,6 +2,7 @@ import type { RegionalDebtLedger } from "@/lib/budget/rules/regionalDebt";
 import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
 export interface RegionalBudget {
+  legislativeSupply?: import("@/lib/appropriations/rules").SupplyState;
   financing?: RegionalDebtLedger;
   interestPayments?: number;
   _id: string; // regionId (e.g., "LON", "SCO", "HOK")
@@ -71,6 +72,9 @@ export interface RegionalBudget {
   programSettlements?: Record<
     string,
     {
+      budgetCategory?: string;
+      supplyProgramId?: string;
+      standingSupply?: boolean;
       programId: string;
       legislationTypeId: string;
       policyOptionId: string;
@@ -78,6 +82,7 @@ export interface RegionalBudget {
       fundedAmount: number;
       unfundedAmount: number;
       implementationFactor: number;
+      metricEffectMultiplier?: number;
       obligationPriority: number;
       lastSettledTurn: number;
       /** Inclusive turn through which this cadence-based settlement is current. */

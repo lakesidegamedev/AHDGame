@@ -708,6 +708,10 @@ export interface PlantBuildOrderView {
   startTurn: number;
   onlineTurn: number;
   turnsRemaining: number;
+  /** True when the shortage speed-up shortened this order's remaining window. */
+  accelerated?: boolean;
+  /** Completion turn this order carried before the speed-up, or null. */
+  acceleratedFromTurn?: number | null;
   /** 0 to 1 share of capacity delivered so far. */
   progress: number;
 }
@@ -733,6 +737,10 @@ export interface PlantsData {
 
   /** A store's settled turn: goods bought, sold to households, markup, running costs. */
   storeLedger?: import("@/lib/stores/rules/storeLedgerView").StoreLedgerView;
+  /** Reconciled stock-holding retail shelf P&L when Retail V2 is active. */
+  stockStoreLedger?: import("@/lib/stores/rules/stock/liveAdapter").StockStoreLedgerView;
+  /** World switch for Retail V2 (stock-holding stores and site playbooks). */
+  retailV2Enabled?: boolean;
   /** Units handed free to the company's own sites; not sales and not unsold. */
   ownSiteUnits?: number | null;
   unsoldUnits: number | null;

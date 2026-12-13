@@ -485,4 +485,13 @@ export interface ProducerGameConfig {
    * legacy. See src/lib/market/producerMarket/liveMode.ts.
    */
   producerMarketLiveFromTurn?: number;
+
+  /**
+   * Conglomerate scope surcharge override: >= 1 applies the distinct-sector-type
+   * running-cost credit/surcharge (-12% for 1 sector, 0% for 2, +4.5% per
+   * additional off-focus sector up to +45%) outside SIZE_COST_CAP_PP.
+   * Also activated automatically when gameConfig.retailV2Enabled is true.
+   * 0 or absent = off unless retailV2Enabled is true.
+   */
+  conglomerateScopeStage?: number;
 }

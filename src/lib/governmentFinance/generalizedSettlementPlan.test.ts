@@ -4,6 +4,8 @@ import type { DepartmentAccount, EnactedLaw } from "@/lib/db/types/budget";
 import { legislationTypes as referenceTypes } from "@/lib/seeds/reference/legislationTypes";
 import { getProjectedPoliticalLegislationTypes } from "@/lib/admin/seed/seedPoliticalLegislation";
 import { createEmptyDepartmentAccount } from "./departments";
+import { fiscalSupply } from "@/lib/appropriations/rules/programFunding";
+import { grantSupply } from "@/lib/appropriations/rules";
 import { DEPARTMENT_DEFINITIONS } from "./departmentCatalog";
 import { buildCountryDepartmentSettlementPlan } from "./generalizedSettlementPlan";
 
@@ -35,6 +37,71 @@ function department(id: string) {
 }
 
 describe("generalized country department settlement plan", () => {
+  it.each([
+    [50, 25, 7 / 24],
+    [100, 50, 0.5],
+    [150, 75, 0.625],
+    [200, 100, 2 / 3],
+  ])(
+    "settles a %i percent national health appropriation through its first rollout turn",
+    (percent, outlays, strength) => {
+      const lawId = "uk.health.prevention.primary";
+      const state = grantSupply(
+        undefined,
+        { periodStart: 40, kind: "annual", lines: [{ programId: lawId, percent }] },
+        40,
+        40,
+        "health-supply"
+      );
+      const result = buildCountryDepartmentSettlementPlan({
+        countryId: "UK",
+        turn: 40,
+        year: 2027,
+        accounts: {},
+        legislationTypes,
+        supply: fiscalSupply("UK", state, 40, 1, "national"),
+        activeLawCosts: [{ law: law(lawId, 2), amount: 4800 }],
+      });
+      const settled = result.settlements[0]!;
+      expect(settled.programOutlays).toBe(outlays);
+      const delivered = settled.programs[0]!.implementation;
+      expect(delivered.metricEffectMultiplier ?? delivered.implementationFactor).toBeCloseTo(
+        strength,
+        12
+      );
+      expect(delivered.rampFactor).toBe(0.5);
+    }
+  );
+
+  it.each([99, 100, 101])(
+    "preserves the national effect at %i percent when other obligations leave the same cash",
+    (percent) => {
+      const lawId = "uk.health.prevention.primary";
+      const state = grantSupply(
+        undefined,
+        { periodStart: 40, kind: "annual", lines: [{ programId: lawId, percent }] },
+        40,
+        40,
+        "health-supply"
+      );
+      const account = createEmptyDepartmentAccount(department("uk_health_department"));
+      account.arrears = percent - 50;
+      const plan = buildCountryDepartmentSettlementPlan({
+        countryId: "UK",
+        turn: 40,
+        year: 2027,
+        accounts: { [account.departmentId]: account },
+        activeLawCosts: [{ law: law(lawId, 2), amount: 4800 }],
+        legislationTypes,
+        supply: fiscalSupply("UK", state, 40, 1, "national"),
+      });
+      const result = plan.settlements[0]!;
+      expect(result.arrearsPaid + result.programOutlays).toBe(percent);
+      expect(result.programOutlays).toBe(50);
+      expect(result.programs[0]!.implementation.metricEffectMultiplier).toBeCloseTo(7 / 24, 12);
+    }
+  );
+
   it("shares typed capacity across programs in one department", () => {
     const plan = buildCountryDepartmentSettlementPlan({
       countryId: "UK",

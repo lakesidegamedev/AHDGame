@@ -5,57 +5,64 @@ import { DEPARTMENT_DEFINITIONS } from "./departmentCatalog";
 import { buildDepartmentFinanceReadModel } from "./readModel";
 
 describe("buildDepartmentFinanceReadModel", () => {
-  it("explains an institution-owned account and all settled programs", () => {
-    const account = createEmptyUsHealthDepartmentAccount();
-    account.balance = 120;
-    account.encumbered = 20;
-    account.arrears = 5;
-    account.programs.us_public_health_workforce = {
-      programId: "us_public_health_workforce",
-      legislationTypeId: "us.health.prevention.primary",
-      policyOptionId: "l4",
-      status: "operating",
-      annualDemand: 9_300,
-      periodDemand: 194,
-      authorityThisTurn: 146,
-      obligated: 100,
-      encumbered: 20,
-      outlaid: 80,
-      cumulativeOutlays: 800,
-      arrears: 0,
-      fundingRatio: 0.75,
-      capacityRatio: 0.8,
-      coverageRatio: 1,
-      rampFactor: 0.5,
-      implementationFactor: 0.3,
-      bindingConstraint: "ramp",
-      lastSettledTurn: 4,
-    };
-    const definition = DEPARTMENT_DEFINITIONS.find(
-      (candidate) => candidate.id === "us_health_department"
-    )!;
-    const model = buildDepartmentFinanceReadModel({
-      enabled: true,
-      definition,
-      departmentName: definition.canonicalName,
-      account,
-      legislationTypes: getProjectedPoliticalLegislationTypes(),
-    });
-    expect(model).toMatchObject({
-      departmentId: "us_health_department",
-      balance: 120,
-      availableBalance: 100,
-      encumbered: 20,
-      arrears: 5,
-      programs: [
-        {
-          programName: "Total Prevention System",
-          ratios: { funding: 0.75, capacity: 0.8, implementation: 0.3 },
-          outcome: { label: "Public Health Preparedness", deliveredShare: 0.3 },
-        },
-      ],
-    });
-  });
+  it.each([
+    [undefined, 0.3],
+    [0.375, 0.375],
+  ] as const)(
+    "shows program implementation separately from its settled outcome multiplier %s",
+    (metricEffectMultiplier, deliveredShare) => {
+      const account = createEmptyUsHealthDepartmentAccount();
+      account.balance = 120;
+      account.encumbered = 20;
+      account.arrears = 5;
+      account.programs.us_public_health_workforce = {
+        programId: "us_public_health_workforce",
+        legislationTypeId: "us.health.prevention.primary",
+        policyOptionId: "l4",
+        status: "operating",
+        annualDemand: 9_300,
+        periodDemand: 194,
+        authorityThisTurn: 146,
+        obligated: 100,
+        encumbered: 20,
+        outlaid: 80,
+        cumulativeOutlays: 800,
+        arrears: 0,
+        fundingRatio: 0.75,
+        capacityRatio: 0.8,
+        coverageRatio: 1,
+        rampFactor: 0.5,
+        implementationFactor: 0.3,
+        ...(metricEffectMultiplier !== undefined && { metricEffectMultiplier }),
+        bindingConstraint: "ramp",
+        lastSettledTurn: 4,
+      };
+      const definition = DEPARTMENT_DEFINITIONS.find(
+        (candidate) => candidate.id === "us_health_department"
+      )!;
+      const model = buildDepartmentFinanceReadModel({
+        enabled: true,
+        definition,
+        departmentName: definition.canonicalName,
+        account,
+        legislationTypes: getProjectedPoliticalLegislationTypes(),
+      });
+      expect(model).toMatchObject({
+        departmentId: "us_health_department",
+        balance: 120,
+        availableBalance: 100,
+        encumbered: 20,
+        arrears: 5,
+        programs: [
+          {
+            programName: "Total Prevention System",
+            ratios: { funding: 0.75, capacity: 0.8, implementation: 0.3 },
+            outcome: { label: "Public Health Preparedness", deliveredShare },
+          },
+        ],
+      });
+    }
+  );
 
   it("shows capacity authored through the generalized capacity-demand map", () => {
     const account = createEmptyUsHealthDepartmentAccount();

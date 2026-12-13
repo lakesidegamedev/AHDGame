@@ -503,7 +503,6 @@
   "src/components/corporation/SponsoredFundPanel.tsx",
   "src/components/corporation/StrategyChangeConfirm.tsx",
   "src/components/corporation/SubsidiaryManagementCard.tsx",
-  "src/components/corporation/SupplyOfferBoard.tsx",
   "src/components/corporation/TechTab.tsx",
   "src/components/corporation/bonds/BondHistoryPanel.tsx",
   "src/components/corporation/ceo/BulkBuildCapacityDialog.tsx",

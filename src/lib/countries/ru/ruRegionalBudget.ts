@@ -16,7 +16,11 @@ import type { AnyBulkWriteOperation, Db } from "mongodb";
 import type { State } from "@/lib/db/types/state";
 import type { RegionalBudget } from "@/lib/db/types/regionalBudget";
 import type { StatePolicy } from "@/lib/db/types/statePolicy";
+import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import { fiscalSupply } from "@/lib/appropriations/rules/programFunding";
+import { regionalPolicyReceipts } from "@/lib/appropriations/rules/regionalPolicies";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
+import { budgetKeyForLaw } from "@/lib/politicalLegislation/budgetKeys";
 import { getLaw } from "@/lib/politicalLegislation/catalog";
 import { computeLawCost } from "@/lib/politicalLegislation/costEngine";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
@@ -41,6 +45,7 @@ export function calculateRuRegionalGrant(input: RuGrantInput): number {
 interface RegionalLawCost {
   policy: StatePolicy;
   cost: number;
+  category: string;
   level: number;
   lawId: string;
 }
@@ -55,7 +60,13 @@ function enactedRegionalLawCosts(policies: StatePolicy[], region: State): Region
     // NET burden (spec §5.2 — a regional law's revenue accrues to the same
     // payer): revenue-bearing laws charge cost − revenue.
     const fiscal = computeLawCost(law.levels[level], base, "RU", null);
-    out.push({ policy, cost: fiscal.cost - fiscal.revenue, level, lawId: law.id });
+    out.push({
+      policy,
+      cost: fiscal.cost - fiscal.revenue,
+      category: budgetKeyForLaw(law),
+      level,
+      lawId: law.id,
+    });
   }
   return out;
 }
@@ -116,7 +127,14 @@ export async function processRURegionalBudgets(
     const lawCosts = enactedRegionalLawCosts(policiesByRegion.get(regionId) ?? [], region);
     const enactedBillCosts = lawCosts.reduce((sum, entry) => sum + entry.cost, 0);
 
-    const surplus = unionGrant - enactedBillCosts;
+    const delivery = regionalPolicyReceipts(
+      enactedBillCosts,
+      lawCosts,
+      new Map(),
+      turnNumber,
+      fiscalSupply("RU", existing?.legislativeSupply, turnNumber, appropriationsStartTurn())
+    );
+    const surplus = unionGrant - (delivery.fundedBillCosts ?? enactedBillCosts);
     const isOverBudget = surplus < 0;
     const turnsOverBudget = isOverBudget ? (existing?.turnsOverBudget ?? 0) + 1 : 0;
 
@@ -131,6 +149,7 @@ export async function processRURegionalBudgets(
       unionGrant,
       totalBudget: unionGrant,
       enactedBillCosts,
+      ...delivery,
       surplus,
       isOverBudget,
       turnsOverBudget,

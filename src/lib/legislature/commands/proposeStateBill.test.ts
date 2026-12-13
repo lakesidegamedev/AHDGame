@@ -21,6 +21,41 @@ vi.mock("@/lib/resetLegislation/loadReviewedCatalog", () => ({
   loadReviewedLawCatalog: vi.fn(),
 }));
 
+vi.mock("@/lib/appropriations/config", () => ({ appropriationsStartTurn: () => 1 }));
+vi.mock("@/lib/appropriations/service", async () => {
+  const { buildSupplyStatement } = await import("@/lib/appropriations/rules/statement");
+  const statement = buildSupplyStatement({
+    currencyCode: "CNY",
+    fiscalYear: 2027,
+    turn: 100,
+    startTurn: 1,
+    fiscalStart: 1,
+    book: {
+      basis: "state-budget",
+      baselineTotal: 300,
+      lines: [
+        {
+          id: "clinic",
+          programId: "clinic",
+          title: "Community clinic",
+          category: "healthcare",
+          kind: "annual",
+          source: "program",
+          baselineAnnual: 300,
+          fixed: false,
+        },
+      ],
+    },
+  });
+  return {
+    SupplyDocketUnavailable: class extends Error {},
+    loadSupplyDocket: vi
+      .fn()
+      .mockResolvedValue({ periodStart: 97, nextPeriodStart: 145, programs: [], statement }),
+    enactSupplyBill: vi.fn(),
+  };
+});
+
 const characterId = new ObjectId();
 
 function authUser(): AuthUserWithCharacter {
@@ -88,6 +123,59 @@ describe("proposeStateBill — industry subsidy bills", () => {
     expect(inserted.provisions).toEqual([
       expect.objectContaining({ type: "subsidy", scopeType: "economy_wide", domesticOnly: false }),
     ]);
+  });
+
+  it("files a continuation for the member's region and refuses unknown programs before charging", async () => {
+    const { proposeStateBill } = await import("./proposeStateBill");
+    const service = await import("@/lib/appropriations/service");
+    const supply = {
+      title: "Temporary supply",
+      summary: "Continue existing funding.",
+      category: "appropriations",
+      provisions: [],
+      supplyPlan: { periodStart: 97, kind: "continuation" as const, lines: [] },
+    };
+    const rejected = await proposeStateBill(db as unknown as Db, "CN", "xb", authUser(), {
+      ...supply,
+      supplyPlan: {
+        periodStart: 97,
+        kind: "annual",
+        lines: [{ programId: "foreign", percent: 100 }],
+      },
+    });
+    expect(rejected.status).toBe(400);
+    expect(db.collection("characters").updateOne).not.toHaveBeenCalled();
+    expect(db.collection("stateBills").insertOne).not.toHaveBeenCalled();
+    const rejectedPackage = await proposeStateBill(db as unknown as Db, "CN", "xb", authUser(), {
+      ...supply,
+      supplyPlan: { ...supply.supplyPlan, packageId: "agriculture" },
+    });
+    expect(rejectedPackage.status).toBe(400);
+    const result = await proposeStateBill(db as unknown as Db, "CN", "xb", authUser(), supply);
+    expect(result.status).toBe(200);
+    expect(db.collection("stateBills").insertOne).toHaveBeenCalledWith(
+      expect.objectContaining({
+        countryId: "CN",
+        stateId: "XB",
+        status: "active",
+        supplyPlan: supply.supplyPlan,
+        supplyStatement: expect.objectContaining({
+          asOfTurn: 100,
+          currencyCode: "CNY",
+          proposedTotal: 300,
+          proposalPeriodStart: 97,
+          lines: [
+            expect.objectContaining({ id: "clinic", proposedAnnual: 300, proposedPercent: 100 }),
+          ],
+        }),
+      })
+    );
+    expect(service.loadSupplyDocket).toHaveBeenCalledWith(
+      expect.anything(),
+      { countryId: "CN", stateId: "XB" },
+      100
+    );
+    expect(service.enactSupplyBill).not.toHaveBeenCalled();
   });
 
   it("rejects sector-scoped subsidies without a target sector", async () => {

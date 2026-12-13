@@ -13,6 +13,7 @@ import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { canActAsChair } from "@/lib/parties/actingChair";
 import { applyCharacterPartyJoin } from "@/lib/parties/applyCharacterPartyJoin";
 import { canCharacterJoinParty } from "@/lib/parties/partyFrontier";
+import { isPermanentlyBannedFromParty } from "@/lib/parties/rules/memberExpulsion";
 import { isSameCountry } from "@/lib/api/sameCountry";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { charactersCollection } from "@/lib/db/repositories/characters";
@@ -122,6 +123,15 @@ export async function POST(
     if (requester.party === String(party.sequentialId)) {
       await removeRequest();
       return NextResponse.json({ success: true, message: "That character is already a member." });
+    }
+
+    // Permanent expulsion ban: leadership must lift the ban explicitly before
+    // accepting a join request from an expelled member.
+    if (isPermanentlyBannedFromParty(party.expelledMembers, requesterId)) {
+      return errorResponse(
+        400,
+        "That character is banned from this party. Lift their ban before accepting a join request."
+      );
     }
 
     // Growth frontier: re-checked at ACCEPT time, not only when the request was

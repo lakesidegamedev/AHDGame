@@ -490,6 +490,7 @@ export function createTurnPhaseRuntime(input: {
       name !== "fiscalYear" &&
       name !== "playerIncomeTax" &&
       name !== "incomeTaxBases" &&
+      name !== "legislativeSupply" &&
       (alreadyApplied?.has(name) || resumed?.completed.has(name) || resumed?.interrupted.has(name))
     ) {
       const resumeCarried = resumed?.completed.has(name) ? "completed" : "interrupted";

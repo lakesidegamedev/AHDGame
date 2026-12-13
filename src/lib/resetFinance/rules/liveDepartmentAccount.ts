@@ -34,7 +34,12 @@ export interface ResetDepartmentAccountSnapshot {
   /** Last paid turn's per-family delivery, never a second spending ledger. */
   lastProgramDelivery: Record<
     string,
-    { requested: number; outlaid: number; implementationFactor: number }
+    {
+      requested: number;
+      outlaid: number;
+      implementationFactor: number;
+      metricEffectMultiplier?: number;
+    }
   >;
   lastAllocationChangedTurn?: number;
   lastAllocationChangedBy?: string;
