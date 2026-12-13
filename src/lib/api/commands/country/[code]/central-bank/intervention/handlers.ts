@@ -21,7 +21,13 @@ import {
   INTERVENTION_POLICY_COOLDOWN_TURNS,
 } from "@/lib/constants/currencies";
 import { getGameState } from "@/lib/gameState";
-import { getMonetaryPolicyScope } from "@/lib/centralBank/helpers";
+import {
+  getBankId,
+  getConfiguredSharedBankMemberCountries,
+  getMonetaryPolicyScope,
+} from "@/lib/centralBank/helpers";
+import { sendMultiCountryGameEvent } from "@/lib/discordWebhooks";
+import { buildInterventionPolicyChangeEmbed } from "@/lib/centralBankWebhook";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 
@@ -161,6 +167,12 @@ async function authorizeChair(countryId: CountryId): Promise<GuardSuccess | Guar
   return { ok: true, db, bank, rate, fxCountryId, character: myChar, isAdmin };
 }
 
+/** The band is public: the country's channel, or every member of a shared bank. */
+function interventionRecipients(countryId: CountryId): CountryId[] {
+  const shared = getConfiguredSharedBankMemberCountries(getBankId(countryId));
+  return shared.length > 0 ? shared : [countryId];
+}
+
 export async function POST(request: Request, context: RouteContext) {
   try {
     const { code } = await context.params;
@@ -203,6 +215,18 @@ export async function POST(request: Request, context: RouteContext) {
       { _id: guard.fxCountryId },
       { $set: { interventionPolicy: policy, updatedAt: new Date() } }
     );
+
+    sendMultiCountryGameEvent(
+      interventionRecipients(countryId),
+      buildInterventionPolicyChangeEmbed({
+        countryId,
+        action: "set",
+        floor: policy.floor,
+        ceiling: policy.ceiling,
+        maxSpendPerTurn: policy.maxSpendPerTurn ?? null,
+        changedByName: guard.character.name,
+      })
+    ).catch(() => {});
 
     return NextResponse.json({ success: true, interventionPolicy: policy });
   } catch (error) {
@@ -272,6 +296,18 @@ export async function PATCH(request: Request, context: RouteContext) {
       { $set: { interventionPolicy: next, updatedAt: new Date() } }
     );
 
+    sendMultiCountryGameEvent(
+      interventionRecipients(countryId),
+      buildInterventionPolicyChangeEmbed({
+        countryId,
+        action: "adjust",
+        floor: next.floor,
+        ceiling: next.ceiling,
+        maxSpendPerTurn: next.maxSpendPerTurn ?? null,
+        changedByName: guard.character.name,
+      })
+    ).catch(() => {});
+
     return NextResponse.json({
       success: true,
       interventionPolicy: next,
@@ -308,6 +344,15 @@ export async function DELETE(_request: Request, context: RouteContext) {
       { _id: guard.fxCountryId },
       { $set: { interventionPolicy: null, updatedAt: new Date() } }
     );
+
+    sendMultiCountryGameEvent(
+      interventionRecipients(countryId),
+      buildInterventionPolicyChangeEmbed({
+        countryId,
+        action: "cancel",
+        changedByName: guard.character.name,
+      })
+    ).catch(() => {});
 
     return NextResponse.json({ success: true });
   } catch (error) {

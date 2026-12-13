@@ -66,3 +66,84 @@ export function buildPrimeRateChangeEmbed(input: PrimeRateChangeInput): DiscordE
     timestamp: new Date().toISOString(),
   };
 }
+
+export type FxRegimeLabel = "float" | "band" | "peg";
+
+function regimeLabel(regime: FxRegimeLabel): string {
+  if (regime === "peg") return "Pegged";
+  if (regime === "band") return "Banded";
+  return "Floating";
+}
+
+export interface FxRegimeChangeInput {
+  countryId: CountryId;
+  previousRegime: FxRegimeLabel;
+  regime: FxRegimeLabel;
+  capitalControls: boolean;
+  pegTarget?: number | null;
+  changedByName: string;
+}
+
+/** Announce a declared exchange-rate regime: it changes the rules for every holder. */
+export function buildFxRegimeChangeEmbed(input: FxRegimeChangeInput): DiscordEmbed {
+  const { countryId, previousRegime, regime, capitalControls, pegTarget, changedByName } = input;
+  const bankName = COUNTRY_CONFIGS[countryId].centralBank.name;
+  const url = `${BASE_URL}${centralBankUrl(countryId)}`;
+  const fields: NonNullable<DiscordEmbed["fields"]> = [
+    { name: "Chair", value: changedByName, inline: true },
+    { name: "Was", value: regimeLabel(previousRegime), inline: true },
+    { name: "Now", value: regimeLabel(regime), inline: true },
+    { name: "Capital controls", value: capitalControls ? "On" : "Off", inline: true },
+  ];
+  if (regime === "peg" && pegTarget) {
+    fields.push({ name: "Peg", value: pegTarget.toFixed(4), inline: true });
+  }
+  fields.push({ name: "View", value: `[Open Central Bank](${url})`, inline: true });
+  return {
+    title: `${bankName} — Exchange Rate Regime`,
+    description: `${regimeLabel(previousRegime)} to ${regimeLabel(regime)}${capitalControls ? " with capital controls" : ""}.`,
+    color: DISCORD_COLORS.fxRegime,
+    fields,
+    footer: { text: "A House Divided" },
+  };
+}
+
+export interface InterventionPolicyChangeInput {
+  countryId: CountryId;
+  action: "set" | "adjust" | "cancel";
+  floor?: number | null;
+  ceiling?: number | null;
+  maxSpendPerTurn?: number | null;
+  changedByName: string;
+}
+
+/** Announce the defence band the desk will work, not the trades it makes inside it. */
+export function buildInterventionPolicyChangeEmbed(
+  input: InterventionPolicyChangeInput
+): DiscordEmbed {
+  const { countryId, action, floor, ceiling, maxSpendPerTurn, changedByName } = input;
+  const bankName = COUNTRY_CONFIGS[countryId].centralBank.name;
+  const url = `${BASE_URL}${centralBankUrl(countryId)}`;
+  const verb = action === "cancel" ? "Cancelled" : action === "set" ? "Band Set" : "Band Adjusted";
+  const fields: NonNullable<DiscordEmbed["fields"]> = [
+    { name: "Chair", value: changedByName, inline: true },
+  ];
+  if (action !== "cancel") {
+    if (floor != null) fields.push({ name: "Floor", value: floor.toFixed(4), inline: true });
+    if (ceiling != null) fields.push({ name: "Ceiling", value: ceiling.toFixed(4), inline: true });
+    if (maxSpendPerTurn != null) {
+      fields.push({ name: "Max spend / turn", value: maxSpendPerTurn.toLocaleString("en-US"), inline: true });
+    }
+  }
+  fields.push({ name: "View", value: `[Open Central Bank](${url})`, inline: true });
+  return {
+    title: `${bankName} — Intervention ${verb}`,
+    description:
+      action === "cancel"
+        ? "The desk will no longer defend a band."
+        : "The desk will defend this range. Individual trades stay unpublished.",
+    color: DISCORD_COLORS.intervention,
+    fields,
+    footer: { text: "A House Divided" },
+  };
+}
