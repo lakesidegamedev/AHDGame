@@ -147,6 +147,8 @@ export interface PartyData {
   lastPurgeAtTurn?: number;
   /** Consecutive chair purge count for escalating infamy calculation. */
   purgeCount?: number;
+  /** Whether Chair instant purge is currently enabled via gameState.partyPurgeEnabled. */
+  partyPurgeEnabled?: boolean;
   /** Current game turn — used by the chair UI to compute purge cooldown remaining */
   currentTurn?: number;
   /** True when this party has been dissolved via a merge */

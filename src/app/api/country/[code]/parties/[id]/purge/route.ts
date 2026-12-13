@@ -10,13 +10,14 @@ import { withPartyTerritoryMutation } from "@/lib/parties/territoryMutation";
 import { findPartyBySequentialId } from "@/lib/db/partyLookup";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { canActAsChair } from "@/lib/parties/actingChair";
-import { PARTY_PURGE_ENABLED } from "@/lib/constants/partyActions";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import {
   canExpelMember,
   computeChairPurgeCosts,
   EXPULSION_REASON_MAX_LENGTH,
+  resolvePartyPurgeEnabled,
 } from "@/lib/parties/rules/memberExpulsion";
 import { executePartyMemberExpulsion, revokePartyMemberBan } from "@/lib/parties/expelMember";
 
@@ -45,10 +46,6 @@ export async function POST(
       return errorResponse(400, "Invalid country code");
     }
 
-    if (!PARTY_PURGE_ENABLED) {
-      return errorResponse(403, "Party purges are currently disabled.");
-    }
-
     const authResult = await requireAuthWithCharacter();
     if (!authResult.ok) return authResult.response;
     if (authResult.user.isBanned) {
@@ -65,6 +62,14 @@ export async function POST(
     }
 
     const db = await getDb();
+    const purgeGateState = await gameStateCollection(db).findOne(
+      { _id: "current" },
+      { projection: { partyPurgeEnabled: 1 } }
+    );
+    if (!resolvePartyPurgeEnabled(purgeGateState)) {
+      return errorResponse(403, "Party purges are currently disabled.");
+    }
+
     return await withPartyTerritoryMutation(db, [{ countryId, partyId }], async () => {
       const party = await findPartyBySequentialId(db, partyId, countryId);
       if (!party) {
@@ -136,18 +141,8 @@ export async function POST(
 
       const now = new Date();
 
-      // Apply infamy and party-influence cost to the Chair.
-      await charactersCollection(db).updateOne(
-        { _id: chair._id },
-        {
-          $set: {
-            infamy: Math.min(100, (chair.infamy ?? 0) + costs.infamyCost),
-            partyInfluence: Math.max(0, (chair.partyInfluence ?? 0) - costs.influenceCost),
-            updatedAt: now,
-          },
-        }
-      );
-
+      // Run expulsion before charging the Chair so a failed eligibility check
+      // never leaves the Chair debited while the member remains in the party.
       const expulsion = await executePartyMemberExpulsion({
         db,
         party,
@@ -169,6 +164,18 @@ export async function POST(
       if (!expulsion.ok) {
         return errorResponse(400, expulsion.error);
       }
+
+      // Apply infamy and party-influence cost to the Chair after expulsion succeeds.
+      await charactersCollection(db).updateOne(
+        { _id: chair._id },
+        {
+          $set: {
+            infamy: Math.min(100, (chair.infamy ?? 0) + costs.infamyCost),
+            partyInfluence: Math.max(0, (chair.partyInfluence ?? 0) - costs.influenceCost),
+            updatedAt: now,
+          },
+        }
+      );
 
       return NextResponse.json({
         success: true,

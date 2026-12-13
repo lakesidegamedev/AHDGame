@@ -92,6 +92,11 @@ export const BOOLEAN_GATES: BooleanGate[] = [
     label: "Annual budget spending enforcement",
     desc: "Enforce enacted annual spending caps and unappropriated discretionary cuts for US and Canada. Off runs in preview mode.",
   },
+  {
+    key: "partyPurgeEnabled",
+    label: "Chair instant purge",
+    desc: "Allow party Chairs (or acting Vice-Chairs) to immediately expel regular members on a 48-turn cooldown with infamy and influence costs.",
+  },
 ];
 
 /** Default when gameConfig omits the lever (matches commandEconomyTurn). */

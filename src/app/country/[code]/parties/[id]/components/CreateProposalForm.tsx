@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useTranslations } from "next-intl";
 import { partyApiUrl } from "@/lib/urls";
 import { getPartyRoleLabel } from "@/lib/parties/partyRoleLabels";
 import type { PartyLeadershipTitles } from "@/lib/db/types/party";
@@ -92,6 +93,7 @@ export function CreateProposalForm({
   } | null;
   onCreated: () => void;
 }) {
+  const tExpel = useTranslations("parties.expulsion");
   const lockFor = (o: OfficerOption) =>
     removalLocks.find((l) => l.characterId === o.id && l.role === o.role);
   const [open, setOpen] = useState(false);
@@ -306,7 +308,7 @@ export function CreateProposalForm({
         body = { type, role: officer.role, targetCharacterId: officer.id };
       } else if (type === "expelMember") {
         if (!expelMemberId) {
-          setMsg("Select a member to expel");
+          setMsg(tExpel("proposalSelectExpelError"));
           setSubmitting(false);
           return;
         }
@@ -318,7 +320,7 @@ export function CreateProposalForm({
         };
       } else if (type === "unbanMember") {
         if (!unbanMemberId) {
-          setMsg("Select a banned member to unban");
+          setMsg(tExpel("proposalSelectUnbanError"));
           setSubmitting(false);
           return;
         }
@@ -437,9 +439,9 @@ export function CreateProposalForm({
                       : t === "removeOfficeHolder"
                         ? "Remove officer"
                         : t === "expelMember"
-                          ? "Expel member"
+                          ? tExpel("proposalTabExpel")
                           : t === "unbanMember"
-                            ? "Lift ban"
+                            ? tExpel("proposalTabUnban")
                             : t === "transactionApprovalMode"
                               ? "Approval mode"
                               : t === "fundsApprovalPolicy"
@@ -647,12 +649,12 @@ export function CreateProposalForm({
         <div className="space-y-3">
           <div>
             <label htmlFor="expel-member-select" className="block text-body-sm text-muted mb-1">
-              Member to expel
+              {tExpel("proposalExpelSelectLabel")}
             </label>
             {loadingOfficers ? (
-              <p className="text-body-sm text-muted">Loading members...</p>
+              <p className="text-body-sm text-muted">{tExpel("proposalLoadingMembers")}</p>
             ) : expellableMembers.length === 0 ? (
-              <p className="text-body-sm text-muted">No eligible regular members to expel.</p>
+              <p className="text-body-sm text-muted">{tExpel("proposalNoEligibleMembers")}</p>
             ) : (
               <select
                 id="expel-member-select"
@@ -660,7 +662,7 @@ export function CreateProposalForm({
                 value={expelMemberId}
                 onChange={(e) => setExpelMemberId(e.target.value)}
               >
-                <option value="">Select member...</option>
+                <option value="">{tExpel("selectMemberPlaceholder")}</option>
                 {expellableMembers.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.name}
@@ -671,7 +673,7 @@ export function CreateProposalForm({
           </div>
           <div>
             <label htmlFor="expel-member-reason" className="block text-body-sm text-muted mb-1">
-              Reason (optional)
+              {tExpel("reasonLabel")}
             </label>
             <input
               id="expel-member-reason"
@@ -680,28 +682,22 @@ export function CreateProposalForm({
               value={expelReason}
               onChange={(e) => setExpelReason(e.target.value)}
               maxLength={EXPULSION_REASON_MAX_LENGTH}
-              placeholder="Optional reason shown to the committee and member"
+              placeholder={tExpel("proposalExpelReasonPlaceholder")}
             />
           </div>
-          <p className="text-body-sm text-muted">
-            Expels a regular member and permanently bans them from rejoining until leadership or the
-            committee lifts the ban. Officers and committee members must be removed from office
-            first. Requires 60% committee approval after the 24 hour minimum open window.
-          </p>
+          <p className="text-body-sm text-muted">{tExpel("proposalExpelHelp")}</p>
         </div>
       )}
 
       {type === "unbanMember" && (
         <div className="space-y-2">
           <label htmlFor="unban-member-select" className="block text-body-sm text-muted mb-1">
-            Banned member
+            {tExpel("proposalUnbanSelectLabel")}
           </label>
           {loadingOfficers ? (
-            <p className="text-body-sm text-muted">Loading banned members...</p>
+            <p className="text-body-sm text-muted">{tExpel("proposalLoadingBanned")}</p>
           ) : bannedMembers.length === 0 ? (
-            <p className="text-body-sm text-muted">
-              No members are currently banned from this party.
-            </p>
+            <p className="text-body-sm text-muted">{tExpel("bannedEmpty")}</p>
           ) : (
             <select
               id="unban-member-select"
@@ -709,18 +705,18 @@ export function CreateProposalForm({
               value={unbanMemberId}
               onChange={(e) => setUnbanMemberId(e.target.value)}
             >
-              <option value="">Select banned member...</option>
+              <option value="">{tExpel("proposalSelectBannedPlaceholder")}</option>
               {bannedMembers.map((b) => (
                 <option key={b.characterId} value={b.characterId}>
-                  {b.characterName} (expelled turn {b.expelledAtTurn})
+                  {tExpel("proposalBannedOption", {
+                    name: b.characterName,
+                    turn: b.expelledAtTurn,
+                  })}
                 </option>
               ))}
             </select>
           )}
-          <p className="text-body-sm text-muted">
-            Lifts a permanent expulsion ban so the member may rejoin this party if eligible.
-            Requires 60% committee approval after the 24 hour minimum open window.
-          </p>
+          <p className="text-body-sm text-muted">{tExpel("proposalUnbanHelp")}</p>
         </div>
       )}
 

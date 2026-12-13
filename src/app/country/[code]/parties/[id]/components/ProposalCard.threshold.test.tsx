@@ -1,6 +1,9 @@
 /** @vitest-environment happy-dom */
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import enMessages from "@/../messages/en/parties.json";
+import deMessages from "@/../messages/de/parties.json";
 import { ProposalCard } from "./ProposalCard";
 import { requiredYesVotes } from "@/lib/parties/proposalConstants";
 import type { ProposalView } from "@/lib/parties/dto/partyView";
@@ -26,21 +29,23 @@ describe("committee proposal pass threshold", () => {
 
   it("tells voters how many yes votes are needed and that non-voters count as no", () => {
     render(
-      <ProposalCard
-        proposal={proposal}
-        country="UK"
-        partyId="1"
-        canVote={false}
-        votingSide={null}
-        onVoted={() => {}}
-      />
+      <NextIntlClientProvider locale="en" messages={enMessages}>
+        <ProposalCard
+          proposal={proposal}
+          country="UK"
+          partyId="1"
+          canVote={false}
+          votingSide={null}
+          onVoted={() => {}}
+        />
+      </NextIntlClientProvider>
     );
     const text = document.body.textContent ?? "";
     expect(text).toContain("3 yes votes needed to pass (60% of 5 seats).");
     expect(text).toContain("count as no");
   });
 
-  it("renders expelMember with optional reason and unbanMember titles", () => {
+  it("renders expelMember with optional reason and unbanMember titles in English and German", () => {
     const expelProposal: ProposalView = {
       ...proposal,
       id: "expel-1",
@@ -53,14 +58,16 @@ describe("committee proposal pass threshold", () => {
       },
     };
     const { rerender } = render(
-      <ProposalCard
-        proposal={expelProposal}
-        country="US"
-        partyId="1"
-        canVote={false}
-        votingSide={null}
-        onVoted={() => {}}
-      />
+      <NextIntlClientProvider locale="en" messages={enMessages}>
+        <ProposalCard
+          proposal={expelProposal}
+          country="US"
+          partyId="1"
+          canVote={false}
+          votingSide={null}
+          onVoted={() => {}}
+        />
+      </NextIntlClientProvider>
     );
     expect(document.body.textContent).toContain("Expel member Sam Saboteur");
     expect(document.body.textContent).toContain("Reason: Primary interference");
@@ -76,15 +83,17 @@ describe("committee proposal pass threshold", () => {
       },
     };
     rerender(
-      <ProposalCard
-        proposal={unbanProposal}
-        country="US"
-        partyId="1"
-        canVote={false}
-        votingSide={null}
-        onVoted={() => {}}
-      />
+      <NextIntlClientProvider locale="de" messages={deMessages}>
+        <ProposalCard
+          proposal={unbanProposal}
+          country="US"
+          partyId="1"
+          canVote={false}
+          votingSide={null}
+          onVoted={() => {}}
+        />
+      </NextIntlClientProvider>
     );
-    expect(document.body.textContent).toContain("Lift party ban for Sam Saboteur");
+    expect(document.body.textContent).toContain("Parteisperre aufheben für Sam Saboteur");
   });
 });

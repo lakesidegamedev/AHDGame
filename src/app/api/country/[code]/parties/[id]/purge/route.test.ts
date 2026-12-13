@@ -41,13 +41,16 @@ describe("POST /api/country/[code]/parties/[id]/purge", () => {
   const partyObjectId = new ObjectId();
 
   beforeEach(async () => {
-    vi.doUnmock("@/lib/constants/partyActions");
     vi.resetModules();
     vi.clearAllMocks();
     db = createMockDb();
     db.collection("characters");
     db.collection("electedOfficials");
     db.collection("politicalParties");
+    db.collection("gameState").findOne.mockResolvedValue({
+      _id: "current",
+      partyPurgeEnabled: true,
+    });
 
     const { getDb } = await import("@/lib/mongodb");
     vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
@@ -90,11 +93,8 @@ describe("POST /api/country/[code]/parties/[id]/purge", () => {
     });
   });
 
-  it("rejects purges when the feature flag is disabled", async () => {
-    vi.doMock("@/lib/constants/partyActions", async (importActual) => ({
-      ...(await importActual<typeof import("@/lib/constants/partyActions")>()),
-      PARTY_PURGE_ENABLED: false,
-    }));
+  it("rejects purges by default when gameState.partyPurgeEnabled is unset or false", async () => {
+    db.collectionMocks["gameState"]!.findOne.mockResolvedValue({ _id: "current" });
 
     const { POST } = await import("./route");
     const response = await POST(makeRequest(targetId), {
@@ -106,6 +106,15 @@ describe("POST /api/country/[code]/parties/[id]/purge", () => {
     expect(body.error).toMatch(/disabled/i);
     expect(db.collectionMocks["characters"]!.updateOne).not.toHaveBeenCalled();
     expect(db.collectionMocks["politicalParties"]!.updateOne).not.toHaveBeenCalled();
+
+    db.collectionMocks["gameState"]!.findOne.mockResolvedValue({
+      _id: "current",
+      partyPurgeEnabled: false,
+    });
+    const explicitOff = await POST(makeRequest(targetId), {
+      params: Promise.resolve({ code: "us", id: "1" }),
+    });
+    expect(explicitOff.status).toBe(403);
   });
 
   it("blocks purging a seated national committee member", async () => {
@@ -152,6 +161,11 @@ describe("POST /api/country/[code]/parties/[id]/purge", () => {
       (c) => (c[0] as { _id?: ObjectId })._id?.toString() === targetId.toString()
     )!;
     expect(charUpdate).toBeTruthy();
+    // Expulsion must write before the Chair debit so a rejected re-check can never charge the Chair.
+    const firstCharTarget = (
+      db.collectionMocks["characters"]!.updateOne.mock.calls[0][0] as { _id?: ObjectId }
+    )._id?.toString();
+    expect(firstCharTarget).toBe(targetId.toString());
     const update = charUpdate[1] as { $unset?: Record<string, unknown> };
     expect(update.$unset).toMatchObject({
       partyJoinedAt: "",
@@ -255,7 +269,12 @@ describe("POST /api/country/[code]/parties/[id]/purge", () => {
       });
     });
 
-    it("allows the Chair to lift a permanent ban and notifies the member", async () => {
+    it("allows the Chair to lift a permanent ban even while instant purge is disabled", async () => {
+      db.collectionMocks["gameState"]!.findOne.mockResolvedValue({
+        _id: "current",
+        partyPurgeEnabled: false,
+      });
+
       const { DELETE } = await import("./route");
       const res = await DELETE(makeDeleteRequest(bannedId), {
         params: Promise.resolve({ code: "us", id: "1" }),

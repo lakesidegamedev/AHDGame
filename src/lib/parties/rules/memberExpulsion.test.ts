@@ -7,8 +7,10 @@ import {
   findExpelledMemberEntry,
   isPermanentlyBannedFromParty,
   normalizeExpulsionReason,
+  resolvePartyPurgeEnabled,
 } from "./memberExpulsion";
 import {
+  PARTY_PURGE_ENABLED,
   PURGE_CHAIR_INFAMY_COST_BASE,
   PURGE_CHAIR_INFAMY_MAX,
   PURGE_COOLDOWN_TURNS,
@@ -130,5 +132,18 @@ describe("computeChairPurgeCosts", () => {
     expect(res.turnsRemaining).toBe(0);
     expect(res.infamyCost).toBe(PURGE_CHAIR_INFAMY_COST_BASE);
     expect(res.nextPurgeCount).toBe(1);
+  });
+});
+
+describe("resolvePartyPurgeEnabled", () => {
+  it("falls back to PARTY_PURGE_ENABLED when gameState omits the gate", () => {
+    expect(resolvePartyPurgeEnabled(null)).toBe(PARTY_PURGE_ENABLED);
+    expect(resolvePartyPurgeEnabled(undefined)).toBe(PARTY_PURGE_ENABLED);
+    expect(resolvePartyPurgeEnabled({})).toBe(PARTY_PURGE_ENABLED);
+  });
+
+  it("honors explicit true or false overrides on gameState", () => {
+    expect(resolvePartyPurgeEnabled({ partyPurgeEnabled: true })).toBe(true);
+    expect(resolvePartyPurgeEnabled({ partyPurgeEnabled: false })).toBe(false);
   });
 });

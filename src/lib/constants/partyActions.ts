@@ -4,11 +4,11 @@
  */
 
 /**
- * Master switch for the chair-initiated instant member purge mechanic.
- * When true, the party chair (or acting vice-chair) can immediately expel a
- * regular member at an infamy and party-influence cost on a party cooldown.
+ * Default fallback for the chair-initiated instant member purge mechanic when
+ * `gameState.partyPurgeEnabled` is unset. Operators enable or disable Chair
+ * instant purge live in Admin -> Feature Gates (`partyPurgeEnabled`).
  */
-export const PARTY_PURGE_ENABLED = true;
+export const PARTY_PURGE_ENABLED = false;
 
 /** Turns a party must wait between member purges */
 export const PURGE_COOLDOWN_TURNS = 48;

@@ -160,6 +160,8 @@ export const NON_GAMEPLAY_GAME_STATE_FIELDS: Readonly<Record<string, string>> = 
     "staged rollout switch: absent means off on fresh and live worlds until an admin enables universal taxes in Feature Gates",
   annualAppropriationsEnforcementEnabled:
     "staged rollout switch: absent means preview mode without spending cuts until an admin enables enforcement in Feature Gates",
+  partyPurgeEnabled:
+    "staged rollout switch: absent falls back to PARTY_PURGE_ENABLED (false) until an admin enables Chair instant purge in Feature Gates",
 };
 
 /** gameConfig fields shaped like flags that this policy deliberately does not set. */

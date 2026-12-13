@@ -1,9 +1,24 @@
 import {
+  PARTY_PURGE_ENABLED,
   PURGE_CHAIR_INFAMY_COST_BASE,
   PURGE_CHAIR_INFAMY_ESCALATION,
   PURGE_CHAIR_INFAMY_MAX,
   PURGE_COOLDOWN_TURNS,
 } from "@/lib/constants/partyActions";
+
+/**
+ * Resolves whether Chair instant purge is enabled for this world. An explicit
+ * boolean on `gameState.partyPurgeEnabled` wins; otherwise falls back to
+ * `PARTY_PURGE_ENABLED`.
+ */
+export function resolvePartyPurgeEnabled(
+  gameState: { partyPurgeEnabled?: boolean } | null | undefined
+): boolean {
+  if (typeof gameState?.partyPurgeEnabled === "boolean") {
+    return gameState.partyPurgeEnabled;
+  }
+  return PARTY_PURGE_ENABLED;
+}
 
 /** Maximum character length for an optional expulsion reason shown to members and the expelled player. */
 export const EXPULSION_REASON_MAX_LENGTH = 200;

@@ -41,6 +41,8 @@ const GAME_STATE_OPERATOR_FLAG_AUDIT_FIELDS = [
   "universalTaxesEnabledAt",
   "annualAppropriationsEnforcementEnabledBy",
   "annualAppropriationsEnforcementEnabledAt",
+  "partyPurgeEnabledBy",
+  "partyPurgeEnabledAt",
 ] as const;
 
 /** Retention reasons for fields on the persistent GameState singleton. */

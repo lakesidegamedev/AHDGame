@@ -687,23 +687,20 @@ function NationalPartyHub({ scope }: { scope: Extract<PartyHubScope, { kind: "na
                 disabled={joining || !canJoinFromHomeRegion || isViewerBannedFromParty}
                 title={
                   isViewerBannedFromParty
-                    ? `You were expelled from ${party.name} and cannot rejoin unless the ban is lifted.`
+                    ? tParties("expulsion.bannedTooltip", { party: party.name })
                     : canJoinFromHomeRegion
                       ? undefined
                       : `${party.name} is not established in or next to your home region.`
                 }
               >
                 {isViewerBannedFromParty
-                  ? "Banned from party"
+                  ? tParties("expulsion.bannedButton")
                   : joining
                     ? "Joining…"
                     : "Join party"}
               </Button>
               {isViewerBannedFromParty ? (
-                <p className="text-body-sm text-error">
-                  You were expelled from this party. Leadership or the committee must lift your ban
-                  before you can rejoin.
-                </p>
+                <p className="text-body-sm text-error">{tParties("expulsion.bannedNotice")}</p>
               ) : user.character?.party && user.character.party !== "independent" ? (
                 <PartySwitchElectionWarning />
               ) : null}

@@ -32,6 +32,7 @@ import {
 import { runtimeConfig } from "@/lib/config/runtime";
 import { ensureAppropriationsIndexes } from "@/lib/migrations/startupMigrations";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { resolvePartyPurgeEnabled } from "@/lib/parties/rules/memberExpulsion";
 
 /**
  * Unified admin control surface for the game's feature gates. Reads/writes the
@@ -54,6 +55,7 @@ export const FEATURE_GATE_BOOLEAN_KEYS = [
   "appropriationsEnabled",
   "universalTaxesEnabled",
   "annualAppropriationsEnforcementEnabled",
+  "partyPurgeEnabled",
 ] as const;
 
 type FeatureGateBooleanKey = (typeof FEATURE_GATE_BOOLEAN_KEYS)[number];
@@ -135,6 +137,9 @@ async function readState(): Promise<FeatureGatesState> {
       }
       if (k === "annualAppropriationsEnforcementEnabled" && raw === undefined) {
         return [k, runtimeConfig.annualAppropriationsEnforcement()];
+      }
+      if (k === "partyPurgeEnabled") {
+        return [k, resolvePartyPurgeEnabled(doc)];
       }
       return [k, FEATURE_GATE_DEFAULT_ON.has(k) ? raw !== false : raw === true];
     })
