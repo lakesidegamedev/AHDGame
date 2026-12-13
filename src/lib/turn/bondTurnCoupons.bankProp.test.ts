@@ -3,7 +3,8 @@ import { ObjectId, type WithId } from "mongodb";
 import type { Bond } from "@/lib/db/types/bond";
 import type { Corporation } from "@/lib/db/types/corporation";
 import { perTurnCouponPayment } from "@/lib/constants/bonds";
-import { accrueBondCoupons } from "./bondTurnCoupons";
+import { unbookedSovereignAssetIncome } from "@/lib/banking/rules/sovereignClaims";
+import { accrueBondCoupons, bankPropBookCouponCashOps } from "./bondTurnCoupons";
 
 const TURN = 10;
 
@@ -114,5 +115,71 @@ describe("accrueBondCoupons — bank prop-book holders", () => {
 
     expect(result.bankCouponPayments.size).toBe(0);
     expect(result.corpPayments.get(otherHolderId.toString())).toBeCloseTo(perUnit * 50);
+  });
+});
+
+describe("bankPropBookCouponCashOps — where the coupon cash lands", () => {
+  const bankId = new ObjectId();
+  const now = new Date("2026-01-01T00:00:00Z");
+
+  function bank(overrides: Record<string, unknown> = {}) {
+    return {
+      _id: bankId,
+      name: "IB",
+      liquidCurrencyCode: "CAD",
+      countryId: "CA",
+      bankCharter: { status: "active", currency: "CAD" },
+      ...overrides,
+    } as unknown as Corporation;
+  }
+
+  it("credits the charter reserves and publishes the coupon income in one leg", () => {
+    const { ops, uncredited } = bankPropBookCouponCashOps({
+      bankCouponPayments: new Map([[bankId.toString(), 1_000]]),
+      corpMap: new Map([[bankId.toString(), bank()]]),
+      fxByCurrency: new Map([["CAD", 1.35]]) as never,
+      now,
+    });
+
+    expect(uncredited.size).toBe(0);
+    expect(ops).toHaveLength(1);
+    const inc = ops[0]!.updateOne.update.$inc as Record<string, number>;
+    expect(inc["bankCharter.cashReserves"]).toBeCloseTo(1_350);
+    expect(inc["bankCharter.sovereignCouponIncomePaidLifetime"]).toBeCloseTo(1_350);
+    expect(String(ops[0]!.updateOne.filter._id)).toBe(bankId.toString());
+    expect(ops[0]!.updateOne.filter["bankCharter.status"]).toBe("active");
+
+    // The published income line reads the paid-minus-booked difference, so the
+    // counter has to move with the cash or "Last turn earnings" still reports 0.
+    const unbooked = unbookedSovereignAssetIncome({
+      sovereignCouponIncomePaidLifetime: inc["bankCharter.sovereignCouponIncomePaidLifetime"],
+      sovereignCouponIncomeBookedLifetime: 0,
+      treasuryRealizedGainPaidLifetime: 0,
+      treasuryRealizedGainBookedLifetime: 0,
+    });
+    expect(unbooked.couponIncome).toBeCloseTo(1_350);
+  });
+
+  it("returns a lapsed charter's coupon for company cash instead of dropping it", () => {
+    const lapsed = bank({ bankCharter: { status: "wound_down", currency: "CAD" } });
+    const { ops, uncredited } = bankPropBookCouponCashOps({
+      bankCouponPayments: new Map([[bankId.toString(), 500]]),
+      corpMap: new Map([[bankId.toString(), lapsed]]),
+      fxByCurrency: new Map([["CAD", 1]]) as never,
+      now,
+    });
+
+    expect(ops).toHaveLength(0);
+    expect(uncredited.get(bankId.toString())).toBe(500);
+  });
+
+  it("leaves an ordinary corporate bondholder out of the bank legs", () => {
+    const { ops } = bankPropBookCouponCashOps({
+      bankCouponPayments: new Map(),
+      corpMap: new Map(),
+      fxByCurrency: new Map() as never,
+      now,
+    });
+    expect(ops).toHaveLength(0);
   });
 });

@@ -167,11 +167,11 @@ function EarningsBreakdown({
             aboutLabel={t("about", { label: "Interest earned" })}
           />
           <EarningsRow
-            label="Sovereign bond coupons"
-            detail="Funded coupon payments on the bank's government bills"
+            label="Bond coupons"
+            detail="Coupon payments on bonds the bank holds in its own book"
             value={formatBankMoney(sovereignCouponIncome, currency)}
             tooltip={t("tooltips.interestEarned")}
-            aboutLabel="Sovereign bond coupons"
+            aboutLabel="Bond coupons"
           />
           {treasuryRealizedGain !== 0 && (
             <EarningsRow
