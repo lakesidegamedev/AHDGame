@@ -3,7 +3,7 @@ import { describe, it, expect } from "vitest";
 import { makeStrictInMemoryStore } from "@/lib/test-utils/inMemoryStore";
 import { adhocId, compileAdhocDefect, validateAdhocSpec } from "./adhoc";
 import { runApply, runPlan } from "./runner";
-import type { AdhocSpec } from "./types";
+import type { AdhocSpec, HealContext } from "./types";
 
 function makeSpec(overrides: Partial<AdhocSpec> = {}): AdhocSpec {
   return {
@@ -265,9 +265,11 @@ describe("ad-hoc through the runner", () => {
     expect((updated.holders[0].corporationId as ObjectId).toHexString()).toBe(targetHex);
     expect(updated.nestedIds[0].id).toBeInstanceOf(ObjectId);
 
+    const ctx: HealContext = { env: "sandbox", dryRun: true, now: new Date() };
+
     // Mutate stored value back to a plain string — verify() must reject the type mismatch.
     updated.holders[0].corporationId = targetHex;
-    const mismatchVerify = await defect.verify(store.db);
+    const mismatchVerify = await defect.verify(store.db, ctx);
     expect(mismatchVerify.ok).toBe(false);
     expect(mismatchVerify.remaining).toBe(1);
 
@@ -292,7 +294,7 @@ describe("ad-hoc through the runner", () => {
         },
       }),
     };
-    await filterDefect.detect(spyDb as never);
+    await filterDefect.detect(spyDb as never, ctx);
     expect(
       (seenFilters[0] as { "holders.corporationId": unknown })["holders.corporationId"]
     ).toBeInstanceOf(ObjectId);
