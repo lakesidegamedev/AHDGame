@@ -11,6 +11,10 @@ import navEn from "../../messages/en/nav.json";
 import navDe from "../../messages/de/nav.json";
 import appropriationsEn from "../../messages/en/appropriations.json";
 import appropriationsDe from "../../messages/de/appropriations.json";
+import partiesEn from "../../messages/en/parties.json";
+import partiesDe from "../../messages/de/parties.json";
+import settingsEn from "../../messages/en/settings.json";
+import settingsDe from "../../messages/de/settings.json";
 
 type Tree = { [key: string]: string | Tree };
 
@@ -171,6 +175,13 @@ function collectLeafKeys(tree: Tree, prefix = ""): string[] {
 }
 
 const APPROPRIATIONS = collectLeafKeys(appropriationsEn as unknown as Tree);
+const PARTIES_EXPULSION = Object.keys(partiesEn.parties.expulsion).map(
+  (k) => `parties.expulsion.${k}`
+);
+const SETTINGS_PARTY_NOTIFICATIONS = [
+  "settings.notifications.types.party_unbanned",
+  "settings.notifications.types.party_expel_vote_opened",
+];
 
 describe.each([
   ["corporations", CORPORATIONS, corporationsEn, corporationsDe],
@@ -179,6 +190,8 @@ describe.each([
   ["centralBank", CENTRAL_BANK, centralBankEn, centralBankDe],
   ["nav", NAV, navEn, navDe],
   ["appropriations", APPROPRIATIONS, appropriationsEn, appropriationsDe],
+  ["parties.expulsion", PARTIES_EXPULSION, partiesEn, partiesDe],
+  ["settings.notifications", SETTINGS_PARTY_NOTIFICATIONS, settingsEn, settingsDe],
 ] as Array<[string, string[], Tree, Tree]>)("German parity: %s", (_n, keys, en, de) => {
   it.each(keys)("%s is translated with the same placeholders", (key) => {
     const english = get(en, key);

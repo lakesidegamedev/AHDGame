@@ -13,6 +13,9 @@ vi.mock("@/lib/db/partyLookup", () => ({ findPartyBySequentialId: vi.fn() }));
 vi.mock("@/lib/parties/officeRemovalNotifications", () => ({
   notifyRemovalVoteOpened: vi.fn().mockResolvedValue(undefined),
 }));
+vi.mock("@/lib/parties/expelMember", () => ({
+  notifyExpelVoteOpened: vi.fn().mockResolvedValue(undefined),
+}));
 vi.mock("@/lib/api/rateLimit", () => ({ checkRateLimit: () => ({ ok: true }) }));
 vi.mock("@/lib/time/gameTime", () => ({ getGameTime: async () => ({ currentTurn: 10 }) }));
 
@@ -365,4 +368,114 @@ describe("interim chair proposal", () => {
       expect(db.collection("committeeProposals").insertOne).toHaveBeenCalledTimes(current ? 1 : 0);
     }
   );
+});
+
+describe("member expulsion and unban proposals", () => {
+  it("opens an expelMember proposal for a regular member and notifies the target", async () => {
+    const memberId = new ObjectId();
+    db.collection("characters").findOne.mockResolvedValue({
+      _id: memberId,
+      party: "1",
+      countryId: "US",
+    });
+
+    const response = await POST(
+      new Request("http://localhost/api/proposals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "expelMember",
+          targetCharacterId: memberId.toString(),
+          reason: "Repeated sabotage",
+        }),
+      }),
+      { params: Promise.resolve({ code: "us", id: "1" }) }
+    );
+
+    expect(response.status).toBe(200);
+    const inserted = db.collection("committeeProposals").insertOne.mock.calls[0][0];
+    expect(inserted.type).toBe("expelMember");
+    expect(inserted.expelMember).toEqual({
+      targetCharacterId: memberId,
+      reason: "Repeated sabotage",
+    });
+
+    const { notifyExpelVoteOpened } = await import("@/lib/parties/expelMember");
+    expect(notifyExpelVoteOpened).toHaveBeenCalledOnce();
+  });
+
+  it("rejects expelMember against a seated committee member", async () => {
+    const committeeMemberId = new ObjectId();
+    vi.mocked(findPartyBySequentialId).mockResolvedValue({
+      ...source,
+      committeeIds: [committeeMemberId],
+    } as never);
+    db.collection("characters").findOne.mockResolvedValue({
+      _id: committeeMemberId,
+      party: "1",
+      countryId: "US",
+    });
+
+    const response = await POST(
+      new Request("http://localhost/api/proposals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "expelMember",
+          targetCharacterId: committeeMemberId.toString(),
+        }),
+      }),
+      { params: Promise.resolve({ code: "us", id: "1" }) }
+    );
+
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toMatch(/committee members cannot be expelled/i);
+    expect(db.collection("committeeProposals").insertOne).not.toHaveBeenCalled();
+  });
+
+  it("opens an unbanMember proposal only for currently banned characters", async () => {
+    const bannedId = new ObjectId();
+    vi.mocked(findPartyBySequentialId).mockResolvedValue({
+      ...source,
+      expelledMembers: [
+        {
+          characterId: bannedId,
+          characterName: "Former Member",
+          expelledAtTurn: 5,
+          expelledAt: new Date("2026-12-01"),
+          method: "purge",
+        },
+      ],
+    } as never);
+
+    const okResponse = await POST(
+      new Request("http://localhost/api/proposals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "unbanMember",
+          targetCharacterId: bannedId.toString(),
+        }),
+      }),
+      { params: Promise.resolve({ code: "us", id: "1" }) }
+    );
+    expect(okResponse.status).toBe(200);
+    expect(db.collection("committeeProposals").insertOne.mock.calls[0][0].unbanMember).toEqual({
+      targetCharacterId: bannedId,
+    });
+
+    const badResponse = await POST(
+      new Request("http://localhost/api/proposals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "unbanMember",
+          targetCharacterId: new ObjectId().toString(),
+        }),
+      }),
+      { params: Promise.resolve({ code: "us", id: "1" }) }
+    );
+    expect(badResponse.status).toBe(400);
+    expect((await badResponse.json()).error).toMatch(/not currently banned/i);
+  });
 });

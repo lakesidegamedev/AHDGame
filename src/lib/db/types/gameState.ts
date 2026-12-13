@@ -600,6 +600,14 @@ export interface GameState {
   annualAppropriationsEnforcementEnabledBy?: string;
   annualAppropriationsEnforcementEnabledAt?: string;
   /**
+   * Admin-controlled switch for Chair-initiated instant party member purge.
+   * Absent falls back to `PARTY_PURGE_ENABLED` (false) until enabled in Admin
+   * Feature Gates; committee expulsion proposals remain available either way.
+   */
+  partyPurgeEnabled?: boolean;
+  partyPurgeEnabledBy?: string;
+  partyPurgeEnabledAt?: string;
+  /**
    * Per-country GDP-per-capita baseline for the era income band (metric era
    * catalog). Self-healed by computeNationalMetrics on the first flag-on turn
    * (back-solved from realized income vs the era income anchor — continuity:

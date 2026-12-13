@@ -18,6 +18,7 @@ import { canRenameParty } from "./rules/defaultIdentity";
 import { holdUntilMinimumOpen, PROPOSAL_MIN_OPEN_MS } from "./rules/proposalOpenWindow";
 import { countEligibleVotes } from "./rules/eligibleVoteCount";
 import { notifyRemovedByCommittee } from "./officeRemovalNotifications";
+import { executePartyMemberExpulsion, revokePartyMemberBan } from "./expelMember";
 import { MergeEligibilityError } from "./mergeEligibility";
 
 import { PartyTerritoryError } from "./relocationTerritory";
@@ -591,6 +592,97 @@ export async function applyInterimChairAppointmentEffect(
   return true;
 }
 
+/**
+ * Expels a regular member when a National Committee expulsion vote passes.
+ * Re-validates membership and non-officer/non-committee eligibility at
+ * resolution time so a member who left or won an office while the vote was
+ * open is not expelled; returns false so the proposal records as rejected.
+ */
+async function applyExpelMemberEffect(
+  db: Db,
+  proposal: CommitteeProposal,
+  currentTurn: number
+): Promise<boolean> {
+  if (!proposal.expelMember) throw new Error("Not an expelMember proposal");
+  const { targetCharacterId, reason } = proposal.expelMember;
+
+  const [party, target, proposer] = await Promise.all([
+    politicalPartiesCollection(db).findOne({
+      _id: proposal.partyId,
+      countryId: proposal.countryId,
+    }),
+    charactersCollection(db).findOne(
+      { _id: targetCharacterId },
+      {
+        projection: {
+          _id: 1,
+          userId: 1,
+          name: 1,
+          party: 1,
+          countryId: 1,
+          homeState: 1,
+          partyInfluence: 1,
+          purgeRejoinBlocks: 1,
+        },
+      }
+    ),
+    charactersCollection(db).findOne(
+      { _id: proposal.proposedBy },
+      { projection: { _id: 1, name: 1 } }
+    ),
+  ]);
+  if (!party || party.isDefunct || !target) return false;
+
+  const result = await executePartyMemberExpulsion({
+    db,
+    party,
+    target,
+    method: "committee",
+    actor: proposer,
+    currentTurn,
+    now: new Date(),
+    reason,
+    proposalId: proposal._id,
+  });
+  return result.ok;
+}
+
+/**
+ * Lifts a permanent party ban when a National Committee unban vote passes.
+ * Idempotent if leadership already lifted the ban while the vote was open.
+ */
+async function applyUnbanMemberEffect(
+  db: Db,
+  proposal: CommitteeProposal,
+  currentTurn: number
+): Promise<void> {
+  if (!proposal.unbanMember) throw new Error("Not an unbanMember proposal");
+  const { targetCharacterId } = proposal.unbanMember;
+
+  const [party, proposer] = await Promise.all([
+    politicalPartiesCollection(db).findOne({
+      _id: proposal.partyId,
+      countryId: proposal.countryId,
+    }),
+    charactersCollection(db).findOne(
+      { _id: proposal.proposedBy },
+      { projection: { _id: 1, name: 1 } }
+    ),
+  ]);
+  if (!party || party.isDefunct) return;
+
+  await revokePartyMemberBan({
+    db,
+    party,
+    targetCharacterId,
+    method: "committee",
+    actor: proposer,
+    currentTurn,
+    now: new Date(),
+    proposalId: proposal._id,
+  });
+}
+
 // ─── Cooldown read helpers (pure) ─────────────────────────────────────────────
 
 /**
@@ -676,12 +768,14 @@ export async function setProposalCooldown(
     );
     return;
   }
-  // campaignerAppointment carries no cooldown — the chair must be able to
-  // re-nominate the moment a slot opens (or a nomination is voted down).
+  // campaignerAppointment, expelMember, and unbanMember carry no party-wide
+  // cooldown so the committee can handle multiple members without waiting.
   if (
     proposal.type === "campaignerAppointment" ||
     proposal.type === "fundsTransactionVote" ||
-    proposal.type === "interimChairAppointment"
+    proposal.type === "interimChairAppointment" ||
+    proposal.type === "expelMember" ||
+    proposal.type === "unbanMember"
   )
     return;
   // rename / merge / electionMethod / electionDuration
@@ -774,7 +868,13 @@ export async function attemptResolution(
         });
       }
     });
-  if (proposal.type !== "interimChairAppointment") return resolve();
+  if (
+    proposal.type !== "interimChairAppointment" &&
+    proposal.type !== "expelMember" &&
+    proposal.type !== "unbanMember"
+  ) {
+    return resolve();
+  }
   const party = await politicalPartiesCollection(db).findOne(
     { _id: proposal.partyId },
     { projection: { sequentialId: 1, countryId: 1 } }
@@ -822,6 +922,9 @@ async function attemptResolutionInTransaction(
   const baseVoterSet = getEligibleVoterSet(proposingParty);
   if (proposal.type === "removeOfficeHolder" && proposal.removeOfficeHolder) {
     baseVoterSet.delete(proposal.removeOfficeHolder.targetCharacterId.toString());
+  }
+  if (proposal.type === "expelMember" && proposal.expelMember) {
+    baseVoterSet.delete(proposal.expelMember.targetCharacterId.toString());
   }
   // Same procedural fairness rule for a campaigner nomination — a nominee
   // who happens to sit on the committee doesn't get to confirm themselves.
@@ -1009,6 +1112,16 @@ async function attemptResolutionInTransaction(
         ) {
           await markResolved(db, proposal._id, "rejected", currentTurn);
           return;
+        }
+        if (
+          proposal.type === "expelMember" &&
+          !(await applyExpelMemberEffect(db, proposal, currentTurn))
+        ) {
+          await markResolved(db, proposal._id, "rejected", currentTurn);
+          return;
+        }
+        if (proposal.type === "unbanMember") {
+          await applyUnbanMemberEffect(db, proposal, currentTurn);
         }
       }
       await setProposalCooldown(db, proposal, currentTurn);

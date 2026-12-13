@@ -1,6 +1,8 @@
 /** @vitest-environment happy-dom */
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import messages from "@/../messages/en/parties.json";
 import { CreateProposalForm } from "./CreateProposalForm";
 
 afterEach(() => {
@@ -12,15 +14,17 @@ it("proposes an independently configured send limit in the party currency", asyn
   const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
   vi.stubGlobal("fetch", fetchMock);
   render(
-    <CreateProposalForm
-      country="RU"
-      countryCode="ru"
-      currencyCode="SUR"
-      partyId="1"
-      isChair
-      currentTransactionApprovalMode="double"
-      onCreated={vi.fn()}
-    />
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <CreateProposalForm
+        country="RU"
+        countryCode="ru"
+        currencyCode="SUR"
+        partyId="1"
+        isChair
+        currentTransactionApprovalMode="double"
+        onCreated={vi.fn()}
+      />
+    </NextIntlClientProvider>
   );
   fireEvent.click(screen.getByRole("button", { name: "+ New proposal" }));
   fireEvent.click(screen.getByRole("button", { name: "Funds limits" }));

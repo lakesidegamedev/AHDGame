@@ -4,6 +4,7 @@ import { formatMoney } from "@/lib/ui/numbers";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { useState } from "react";
+import { useTranslations } from "next-intl";
 import { partyApiUrl } from "@/lib/urls";
 import type { ProposalView } from "@/lib/parties/dto/partyView";
 import { MergerNppWarning } from "./MergerNppWarning";
@@ -75,6 +76,7 @@ function ProposalTitle({
   countryCode?: string;
   currencyCode?: string;
 }) {
+  const tExpel = useTranslations("parties.expulsion");
   const currency =
     currencyCode ??
     (countryCode ? COUNTRY_CURRENCY_MAP[countryCode.toUpperCase() as CountryId] : "");
@@ -183,6 +185,20 @@ function ProposalTitle({
       </span>
     );
   }
+  if (proposal.type === "expelMember" && proposal.expelMember) {
+    return (
+      <span>
+        {tExpel("proposalTitleExpel")} <strong>{proposal.expelMember.targetCharacterName}</strong>
+      </span>
+    );
+  }
+  if (proposal.type === "unbanMember" && proposal.unbanMember) {
+    return (
+      <span>
+        {tExpel("proposalTitleUnban")} <strong>{proposal.unbanMember.targetCharacterName}</strong>
+      </span>
+    );
+  }
   return <span>Proposal</span>;
 }
 
@@ -235,6 +251,7 @@ export function ProposalCard({
   votingSide: "proposing" | "target" | null;
   onVoted: () => void;
 }) {
+  const tExpel = useTranslations("parties.expulsion");
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState("");
 
@@ -295,6 +312,12 @@ export function ProposalCard({
         {isOpen && ` · expires turn ${proposal.expiresAtTurn}`}
         {!isOpen && proposal.resolvedAtTurn && ` · resolved turn ${proposal.resolvedAtTurn}`}
       </div>
+
+      {proposal.type === "expelMember" && proposal.expelMember?.reason && (
+        <div className="text-body-sm text-muted">
+          {tExpel("reasonPrefix", { reason: proposal.expelMember.reason })}
+        </div>
+      )}
 
       {isOpen && proposal.earliestPassAt && (
         <MinimumOpenNote

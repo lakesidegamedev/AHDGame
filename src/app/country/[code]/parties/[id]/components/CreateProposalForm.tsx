@@ -1,16 +1,18 @@
 "use client";
 
 import { useState } from "react";
+import { useTranslations } from "next-intl";
 import { partyApiUrl } from "@/lib/urls";
 import { getPartyRoleLabel } from "@/lib/parties/partyRoleLabels";
 import type { PartyLeadershipTitles } from "@/lib/db/types/party";
-import type { RemovalLockView } from "@/lib/parties/dto/partyView";
+import type { PartyExpelledMemberView, RemovalLockView } from "@/lib/parties/dto/partyView";
 import { MergerNppWarning } from "./MergerNppWarning";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { parseMoneyAmountInput } from "@/lib/utils/parseMoneyAmountInput";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { DEFAULT_PARTY_RENAME_ERROR } from "@/lib/parties/rules/defaultIdentity";
+import { EXPULSION_REASON_MAX_LENGTH } from "@/lib/parties/rules/memberExpulsion";
 
 type ProposalType =
   | "rename"
@@ -20,6 +22,8 @@ type ProposalType =
   | "electionDuration"
   | "interimChairAppointment"
   | "removeOfficeHolder"
+  | "expelMember"
+  | "unbanMember"
   | "transactionApprovalMode"
   | "fundsApprovalPolicy";
 
@@ -64,6 +68,7 @@ export function CreateProposalForm({
   country,
   partyId,
   countryCode,
+  characterId = null,
   isChair,
   isDefaultParty = false,
   currentTransactionApprovalMode,
@@ -75,6 +80,7 @@ export function CreateProposalForm({
   country: string;
   partyId: string;
   countryCode: string;
+  characterId?: string | null;
   isChair: boolean;
   isDefaultParty?: boolean;
   currentTransactionApprovalMode: TransactionApprovalMode;
@@ -87,6 +93,7 @@ export function CreateProposalForm({
   } | null;
   onCreated: () => void;
 }) {
+  const tExpel = useTranslations("parties.expulsion");
   const lockFor = (o: OfficerOption) =>
     removalLocks.find((l) => l.characterId === o.id && l.role === o.role);
   const [open, setOpen] = useState(false);
@@ -103,8 +110,14 @@ export function CreateProposalForm({
   );
   const [electionDurationTurns, setElectionDurationTurns] = useState(168);
   const [officers, setOfficers] = useState<OfficerOption[]>([]);
+  const [expellableMembers, setExpellableMembers] = useState<{ id: string; name: string }[]>([]);
+  const [bannedMembers, setBannedMembers] = useState<PartyExpelledMemberView[]>([]);
+  const [rosterLoaded, setRosterLoaded] = useState(false);
   const [loadingOfficers, setLoadingOfficers] = useState(false);
   const [removeOfficerId, setRemoveOfficerId] = useState<string>("");
+  const [expelMemberId, setExpelMemberId] = useState<string>("");
+  const [expelReason, setExpelReason] = useState<string>("");
+  const [unbanMemberId, setUnbanMemberId] = useState<string>("");
   // For transactionApprovalMode: default the selection to the OPPOSITE of
   // whatever the party is currently in (since no-op proposals are
   // server-side rejected).
@@ -138,14 +151,14 @@ export function CreateProposalForm({
     }
   };
 
-  const fetchOfficers = async () => {
-    if (officers.length > 0) return;
+  const fetchPartyRoster = async () => {
+    if (rosterLoaded) return;
     setLoadingOfficers(true);
     try {
       const res = await fetch(`${partyApiUrl(country, partyId)}`);
       if (res.ok) {
         type LeaderInfo = { id: string; name: string } | null;
-        type Member = { id: string; name: string };
+        type Member = { id: string; name: string; isNPP?: boolean };
         const data = (await res.json()) as {
           chair?: LeaderInfo;
           viceChair?: LeaderInfo;
@@ -154,6 +167,7 @@ export function CreateProposalForm({
           committeeIds?: string[];
           campaigners?: { id: string; name: string }[];
           leadershipTitles?: PartyLeadershipTitles;
+          expelledMembers?: PartyExpelledMemberView[];
         };
         const opts: OfficerOption[] = [];
         if (data.chair?.id) {
@@ -180,8 +194,9 @@ export function CreateProposalForm({
             label: `${getPartyRoleLabel(countryCode, "treasurer", data.leadershipTitles)}: ${data.treasurer.name}`,
           });
         }
+        const committeeIdSet = new Set(data.committeeIds ?? []);
         for (const m of data.members ?? []) {
-          if (data.committeeIds?.includes(m.id)) {
+          if (committeeIdSet.has(m.id)) {
             opts.push({
               id: m.id,
               name: m.name,
@@ -202,10 +217,25 @@ export function CreateProposalForm({
             });
           }
         }
+        const regularMembers = (data.members ?? [])
+          .filter(
+            (m) =>
+              !m.isNPP &&
+              m.id !== data.chair?.id &&
+              m.id !== data.viceChair?.id &&
+              m.id !== data.treasurer?.id &&
+              !committeeIdSet.has(m.id) &&
+              m.id !== characterId
+          )
+          .map((m) => ({ id: m.id, name: m.name }));
+
         setOfficers(opts);
+        setExpellableMembers(regularMembers);
+        setBannedMembers(data.expelledMembers ?? []);
+        setRosterLoaded(true);
       }
     } catch {
-      setMsg("Could not load party officers. Check your connection and try again.");
+      setMsg("Could not load party roster. Check your connection and try again.");
     } finally {
       setLoadingOfficers(false);
     }
@@ -214,7 +244,9 @@ export function CreateProposalForm({
   const handleTypeChange = (t: ProposalType) => {
     setType(t);
     if (t === "merge") fetchParties();
-    if (t === "removeOfficeHolder") fetchOfficers();
+    if (t === "removeOfficeHolder" || t === "expelMember" || t === "unbanMember") {
+      fetchPartyRoster();
+    }
   };
 
   const handleSubmit = async () => {
@@ -274,6 +306,25 @@ export function CreateProposalForm({
           return;
         }
         body = { type, role: officer.role, targetCharacterId: officer.id };
+      } else if (type === "expelMember") {
+        if (!expelMemberId) {
+          setMsg(tExpel("proposalSelectExpelError"));
+          setSubmitting(false);
+          return;
+        }
+        const trimmedReason = expelReason.trim();
+        body = {
+          type,
+          targetCharacterId: expelMemberId,
+          ...(trimmedReason ? { reason: trimmedReason } : {}),
+        };
+      } else if (type === "unbanMember") {
+        if (!unbanMemberId) {
+          setMsg(tExpel("proposalSelectUnbanError"));
+          setSubmitting(false);
+          return;
+        }
+        body = { type, targetCharacterId: unbanMemberId };
       } else if (type === "fundsApprovalPolicy") {
         const threshold = parseMoneyAmountInput(fundLimit);
         if (fundEnabled && (!Number.isSafeInteger(threshold) || threshold < 0)) {
@@ -308,6 +359,10 @@ export function CreateProposalForm({
         setNewName("");
         setNewAbbreviation("");
         setTargetPartyId("");
+        setExpelMemberId("");
+        setExpelReason("");
+        setUnbanMemberId("");
+        setRosterLoaded(false);
         setElectionDurationTurns(168);
         onCreated();
       }
@@ -321,7 +376,10 @@ export function CreateProposalForm({
   if (!open) {
     return (
       <button
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setRosterLoaded(false);
+          setOpen(true);
+        }}
         className="text-body-sm px-3 py-1.5 rounded-lg border border-card-border bg-card hover:bg-card-hover text-muted hover:text-foreground transition-colors"
       >
         + New proposal
@@ -351,6 +409,8 @@ export function CreateProposalForm({
             "electionMethod",
             "electionDuration",
             "removeOfficeHolder",
+            "expelMember",
+            "unbanMember",
             ...(interimChairOpportunity ? ["interimChairAppointment"] : []),
             "transactionApprovalMode",
             "fundsApprovalPolicy",
@@ -378,11 +438,15 @@ export function CreateProposalForm({
                       ? "Interim chair"
                       : t === "removeOfficeHolder"
                         ? "Remove officer"
-                        : t === "transactionApprovalMode"
-                          ? "Approval mode"
-                          : t === "fundsApprovalPolicy"
-                            ? "Funds limits"
-                            : "Merge"}
+                        : t === "expelMember"
+                          ? tExpel("proposalTabExpel")
+                          : t === "unbanMember"
+                            ? tExpel("proposalTabUnban")
+                            : t === "transactionApprovalMode"
+                              ? "Approval mode"
+                              : t === "fundsApprovalPolicy"
+                                ? "Funds limits"
+                                : "Merge"}
           </button>
         ))}
       </div>
@@ -578,6 +642,81 @@ export function CreateProposalForm({
             removal vote cannot be opened against someone for 24 turns after they took the seat, or
             for 24 turns after a vote to remove them failed or expired.
           </p>
+        </div>
+      )}
+
+      {type === "expelMember" && (
+        <div className="space-y-3">
+          <div>
+            <label htmlFor="expel-member-select" className="block text-body-sm text-muted mb-1">
+              {tExpel("proposalExpelSelectLabel")}
+            </label>
+            {loadingOfficers ? (
+              <p className="text-body-sm text-muted">{tExpel("proposalLoadingMembers")}</p>
+            ) : expellableMembers.length === 0 ? (
+              <p className="text-body-sm text-muted">{tExpel("proposalNoEligibleMembers")}</p>
+            ) : (
+              <select
+                id="expel-member-select"
+                className="w-full bg-background border border-card-border rounded px-3 py-1.5 text-body"
+                value={expelMemberId}
+                onChange={(e) => setExpelMemberId(e.target.value)}
+              >
+                <option value="">{tExpel("selectMemberPlaceholder")}</option>
+                {expellableMembers.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+          <div>
+            <label htmlFor="expel-member-reason" className="block text-body-sm text-muted mb-1">
+              {tExpel("reasonLabel")}
+            </label>
+            <input
+              id="expel-member-reason"
+              type="text"
+              className="w-full bg-background border border-card-border rounded px-3 py-1.5 text-body"
+              value={expelReason}
+              onChange={(e) => setExpelReason(e.target.value)}
+              maxLength={EXPULSION_REASON_MAX_LENGTH}
+              placeholder={tExpel("proposalExpelReasonPlaceholder")}
+            />
+          </div>
+          <p className="text-body-sm text-muted">{tExpel("proposalExpelHelp")}</p>
+        </div>
+      )}
+
+      {type === "unbanMember" && (
+        <div className="space-y-2">
+          <label htmlFor="unban-member-select" className="block text-body-sm text-muted mb-1">
+            {tExpel("proposalUnbanSelectLabel")}
+          </label>
+          {loadingOfficers ? (
+            <p className="text-body-sm text-muted">{tExpel("proposalLoadingBanned")}</p>
+          ) : bannedMembers.length === 0 ? (
+            <p className="text-body-sm text-muted">{tExpel("bannedEmpty")}</p>
+          ) : (
+            <select
+              id="unban-member-select"
+              className="w-full bg-background border border-card-border rounded px-3 py-1.5 text-body"
+              value={unbanMemberId}
+              onChange={(e) => setUnbanMemberId(e.target.value)}
+            >
+              <option value="">{tExpel("proposalSelectBannedPlaceholder")}</option>
+              {bannedMembers.map((b) => (
+                <option key={b.characterId} value={b.characterId}>
+                  {tExpel("proposalBannedOption", {
+                    name: b.characterName,
+                    turn: b.expelledAtTurn,
+                  })}
+                </option>
+              ))}
+            </select>
+          )}
+          <p className="text-body-sm text-muted">{tExpel("proposalUnbanHelp")}</p>
         </div>
       )}
 
