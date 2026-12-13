@@ -708,6 +708,10 @@ export interface PlantBuildOrderView {
   startTurn: number;
   onlineTurn: number;
   turnsRemaining: number;
+  /** True when the shortage speed-up shortened this order's remaining window. */
+  accelerated?: boolean;
+  /** Completion turn this order carried before the speed-up, or null. */
+  acceleratedFromTurn?: number | null;
   /** 0 to 1 share of capacity delivered so far. */
   progress: number;
 }

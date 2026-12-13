@@ -349,6 +349,8 @@ export function buildSectorPlantsSection(args: {
       costPaidAnchor: o.costPaidAnchor,
       startTurn: o.startTurn,
       onlineTurn: o.onlineTurn,
+      accelerated: o.accelerated === true,
+      acceleratedFromTurn: o.accelerated === true ? (num(o.acceleratedFromTurn) ?? null) : null,
       turnsRemaining: nonNeg(o.onlineTurn - currentTurn),
       progress: delivered,
     };

@@ -507,6 +507,72 @@ describe("PlantPanel workforce", () => {
   });
 });
 
+describe("PlantPanel shortage build speed-up", () => {
+  const queued = (extra: object = {}) =>
+    ({
+      ...plants,
+      buildQueue: [
+        {
+          orderIndex: 0,
+          startTurn: 100,
+          onlineTurn: 120,
+          turnsRemaining: 20,
+          smooth: true,
+          unitsPerTurn: 1,
+          unitsOrdered: 40,
+          unitsDelivered: 10,
+          costPaidAnchor: 1_000_000,
+          progress: 0.25,
+          accelerated: false,
+          acceleratedFromTurn: null,
+          ...extra,
+        },
+      ],
+    }) as unknown as PlantsData;
+
+  it("says why an order the speed-up touched finishes earlier than quoted", () => {
+    render(
+      <PlantPanel
+        plants={queued({ accelerated: true, acceleratedFromTurn: 140 })}
+        sectorType="manufacturing"
+        averageWageLevel={1}
+        isCeo={false}
+        busy={false}
+        message=""
+        onOpenBuild={noop}
+        onCancelOrder={noop}
+        onMothball={noop}
+        onReactivate={noop}
+      />
+    );
+
+    expect(
+      screen.getByText(
+        "Brought forward to turn 120 (was turn 140): this market is short of what these plants make, so the remaining build time was halved."
+      )
+    ).toBeTruthy();
+  });
+
+  it("stays quiet on an order the speed-up never touched", () => {
+    render(
+      <PlantPanel
+        plants={queued()}
+        sectorType="manufacturing"
+        averageWageLevel={1}
+        isCeo={false}
+        busy={false}
+        message=""
+        onOpenBuild={noop}
+        onCancelOrder={noop}
+        onMothball={noop}
+        onReactivate={noop}
+      />
+    );
+
+    expect(screen.queryByText(/Brought forward to turn/)).toBeNull();
+  });
+});
+
 function render(ui: ReactElement) {
   return renderView(
     <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
