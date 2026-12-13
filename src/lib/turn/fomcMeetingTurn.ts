@@ -22,6 +22,9 @@ import { NPP_CHAIR_TARGET_GROWTH, COC_SMOOTHING_TURNS } from "@/lib/db/types/cen
 import { boardCanCarryMotions, type FomcMacroContext } from "@/lib/centralBank/fomc";
 import { logger } from "../observability/logger";
 import { emitBankingAuditEvent } from "@/lib/banking/auditEvents";
+import { sendMultiCountryGameEvent } from "@/lib/discordWebhooks";
+import { buildPrimeRateChangeEmbed } from "@/lib/centralBankWebhook";
+import { getBankId, getConfiguredSharedBankMemberCountries } from "@/lib/centralBank/helpers";
 import { resolveJurisdiction } from "@/lib/monetaryGovernance/jurisdiction";
 import {
   bankToJurisdictionState,
@@ -178,6 +181,46 @@ export type CastBallotResult =
   | { ok: false; reason: "no-meeting" | "not-seated" | "already-voted" }
   | { ok: true; resolved: boolean; motion: string; moved: boolean };
 
+/** Shape of the governance events this shell inspects after a transition. */
+type RateChangeEventLike = {
+  kind: string;
+  outcome?: string;
+  meta?: { previousRate?: unknown; newRate?: unknown; motion?: unknown };
+};
+
+/**
+ * A rate change resolved inside a meeting is a public policy event. Post it with
+ * the same embed the chair's manual rate route uses, so the country channel (and
+ * every member of a shared central bank) reports it. Turn phases must never fail
+ * on a webhook, so transport errors are absorbed by the sender.
+ */
+async function notifyRateChangeCountryChannel(
+  bank: Pick<CentralBank, "_id" | "countryId">,
+  events: readonly RateChangeEventLike[]
+): Promise<void> {
+  const countryId = bank.countryId as CountryId;
+  for (const event of events) {
+    if (event.kind !== "policy.rate_changed" || event.outcome !== "ok") continue;
+    const previousRate = Number(event.meta?.previousRate);
+    const newRate = Number(event.meta?.newRate);
+    if (!Number.isFinite(previousRate) || !Number.isFinite(newRate)) continue;
+    if (previousRate === newRate) continue;
+    const motion = typeof event.meta?.motion === "string" ? event.meta.motion : "decision";
+    const shared = getConfiguredSharedBankMemberCountries(getBankId(countryId));
+    const recipients = shared.length > 0 ? shared : [countryId];
+    await sendMultiCountryGameEvent(
+      recipients,
+      buildPrimeRateChangeEmbed({
+        countryId,
+        previousRate,
+        newRate,
+        changedByName: "FOMC",
+        reason: `FOMC ${motion} carried`,
+      })
+    );
+  }
+}
+
 /**
  * Record a live player board member's ballot on the active meeting and, per the
  * "auto-pass before the timer" rule, resolve immediately once the outcome is
@@ -262,6 +305,7 @@ export async function castFomcBallot(
   set.updatedAt = now;
   await centralBanksCollection(db).updateOne({ _id: bankId }, { $set: set });
   for (const event of decision.transition.events) emitBankingAuditEvent(event, db);
+  await notifyRateChangeCountryChannel(bank, decision.transition.events);
   const resolved = decision.next.activeMeeting == null;
   const moved = decision.transition.events.some(
     (e) => e.kind === "policy.rate_changed" && e.outcome === "ok"
@@ -532,6 +576,7 @@ export async function processFomcMeetings(
     set.updatedAt = now;
 
     await centralBanksCollection(db).updateOne({ _id: bank._id }, { $set: set });
+    await notifyRateChangeCountryChannel(bank, decision.transition.events);
   }
 
   return result;
