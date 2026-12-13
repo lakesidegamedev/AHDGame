@@ -132,7 +132,11 @@ export function buildInterventionPolicyChangeEmbed(
     if (floor != null) fields.push({ name: "Floor", value: floor.toFixed(4), inline: true });
     if (ceiling != null) fields.push({ name: "Ceiling", value: ceiling.toFixed(4), inline: true });
     if (maxSpendPerTurn != null) {
-      fields.push({ name: "Max spend / turn", value: maxSpendPerTurn.toLocaleString("en-US"), inline: true });
+      fields.push({
+        name: "Max spend / turn",
+        value: maxSpendPerTurn.toLocaleString("en-US"),
+        inline: true,
+      });
     }
   }
   fields.push({ name: "View", value: `[Open Central Bank](${url})`, inline: true });
