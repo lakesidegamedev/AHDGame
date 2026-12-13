@@ -11,16 +11,8 @@ export interface IdempotentReply {
 
 /**
  * POST a recorded command with a uuid `requestId`, cached per request signature.
- *
- * The server records the command against that id, so retrying after a lost reply
- * replays the recorded result instead of running the command twice. The id is
- * dropped once the server has answered for it: any 2xx, or a 4xx other than 409,
- * where repeating the request could not succeed either. A 5xx or a network
- * failure keeps it, because the command may have committed before the reply was
- * lost.
- *
- * Every caller that posts a command with a requestId goes through here, so a
- * new screen cannot ship without the field its schema requires.
+ * A retry replays the recorded result instead of running twice. The id survives
+ * a 5xx or a network failure, and is dropped once the server has answered.
  */
 export function useIdempotentRequest() {
   const pending = useRef(new Map<string, string>());
