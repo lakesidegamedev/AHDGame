@@ -14,7 +14,7 @@ import {
 import { isCorporateBond, getBondCountryId } from "@/lib/bonds/sovereign";
 import { purchaseSpreadRate } from "@/lib/currency/rules/purchaseConversion";
 import { bondPoolCurrency } from "@/lib/bonds/marketPool";
-import type { WithId } from "mongodb";
+import { ObjectId, type WithId } from "mongodb";
 import type { GameState } from "@/lib/db/types";
 
 /** Accrues this turn's coupons into the payment maps and ledger entries; returns the updated coupon totals. */
@@ -351,4 +351,66 @@ export function accrueBondCoupons({
     }
   }
   return { totalCouponsPaid, couponsPaid };
+}
+
+/** Cash legs for coupons earned on a chartered bank's prop-book holdings. */
+export interface BankPropCouponCashPlan {
+  ops: { updateOne: { filter: Record<string, unknown>; update: Record<string, unknown> } }[];
+  /** Coupons with no active charter to receive them; settle as company cash instead. */
+  uncredited: Map<string, number>;
+}
+
+/**
+ * Cash legs for coupons earned on a chartered bank's prop-book holdings.
+ *
+ * The bank paid for those units out of `bankCharter.cashReserves`, so the coupon
+ * returns there, and it is published through the charter's paid-coupon lifetime
+ * counter. The next banking pass books the difference into `lastBankingIncome`
+ * and the console's bond-coupon line, so the income is reported and not merely
+ * added to cash. A holding whose charter is no longer active has no reserve
+ * account to receive the credit, so the amount comes back as `uncredited` for
+ * the caller to settle into `liquidCapital` rather than vanishing.
+ */
+export function bankPropBookCouponCashOps(input: {
+  bankCouponPayments: Map<string, number>;
+  corpMap: Map<string, Corporation>;
+  fxByCurrency: Map<CurrencyCode, number>;
+  now: Date;
+}): BankPropCouponCashPlan {
+  const ops: BankPropCouponCashPlan["ops"] = [];
+  const uncredited = new Map<string, number>();
+  for (const [bankIdStr, amountAnchor] of input.bankCouponPayments) {
+    if (!(amountAnchor > 0)) continue;
+    const bank = input.corpMap.get(bankIdStr);
+    const charter = bank?.bankCharter;
+    if (!charter || charter.status !== "active") {
+      uncredited.set(bankIdStr, amountAnchor);
+      continue;
+    }
+    const charterCurrency = (charter.currency ??
+      resolveCorpLiquidCurrencyCode(bank) ??
+      "USD") as CurrencyCode;
+    const localDelta = anchorToCorpCapital(
+      amountAnchor,
+      charterCurrency,
+      input.fxByCurrency.get(charterCurrency) ?? 1
+    );
+    if (!(localDelta > 0)) {
+      uncredited.set(bankIdStr, amountAnchor);
+      continue;
+    }
+    ops.push({
+      updateOne: {
+        filter: { _id: new ObjectId(bankIdStr), "bankCharter.status": "active" },
+        update: {
+          $inc: {
+            "bankCharter.cashReserves": localDelta,
+            "bankCharter.sovereignCouponIncomePaidLifetime": localDelta,
+          },
+          $set: { updatedAt: input.now },
+        },
+      },
+    });
+  }
+  return { ops, uncredited };
 }
