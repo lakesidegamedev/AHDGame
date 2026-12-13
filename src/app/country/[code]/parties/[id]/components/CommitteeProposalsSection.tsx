@@ -16,6 +16,7 @@ export function CommitteeProposalsSection({
   characterId,
   isChair: _isChair,
   isDefaultParty = false,
+  onPartyChanged,
 }: {
   country: string;
   countryCode: string;
@@ -23,6 +24,7 @@ export function CommitteeProposalsSection({
   characterId: string | null;
   isChair: boolean;
   isDefaultParty?: boolean;
+  onPartyChanged?: () => void;
 }) {
   const [data, setData] = useState<ProposalsResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -69,6 +71,7 @@ export function CommitteeProposalsSection({
             country={country}
             partyId={partyId}
             countryCode={countryCode}
+            characterId={characterId}
             isChair={canProposeMerge}
             isDefaultParty={isDefaultParty}
             currentTransactionApprovalMode={data?.currentTransactionApprovalMode ?? "double"}
@@ -129,7 +132,10 @@ export function CommitteeProposalsSection({
                   ? "proposing"
                   : null
               }
-              onVoted={fetchProposals}
+              onVoted={() => {
+                fetchProposals();
+                onPartyChanged?.();
+              }}
             />
           ))}
         </div>
@@ -153,7 +159,10 @@ export function CommitteeProposalsSection({
               partyId={partyId}
               canVote={canVote}
               votingSide={canVote ? "target" : null}
-              onVoted={fetchProposals}
+              onVoted={() => {
+                fetchProposals();
+                onPartyChanged?.();
+              }}
             />
           ))}
         </div>

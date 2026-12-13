@@ -60,6 +60,8 @@ export const CATEGORY_OF: Record<NotificationType, InboxCategory> = {
   caucus_chair_election_opened: "election",
   // party
   party_kicked: "party",
+  party_unbanned: "party",
+  party_expel_vote_opened: "party",
   party_join_request: "party",
   party_join_accepted: "party",
   party_join_declined: "party",

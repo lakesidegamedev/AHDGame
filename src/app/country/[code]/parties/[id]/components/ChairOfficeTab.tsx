@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { PartyLogo } from "@/components/PartyLogo";
 import { PartyRegimeBadge } from "@/components/parties/PartyRegimeBadge";
+import { GameMonthTime } from "@/components/time/GameMonthTime";
 import { getMessageStyle } from "@/lib/utils/formatters";
 import { partyApiUrl } from "@/lib/urls";
 import { getPartyRoleLabel } from "@/lib/parties/partyRoleLabels";
@@ -14,6 +17,10 @@ import type {
 import { UPLOAD_IMAGE_HINTS } from "@/lib/constants/uploadImageHints";
 import { normalizeDiscordInviteUrl } from "@/lib/discord/invite";
 import { PARTY_PURGE_ENABLED, PURGE_COOLDOWN_TURNS } from "@/lib/constants/partyActions";
+import {
+  computeChairPurgeCosts,
+  EXPULSION_REASON_MAX_LENGTH,
+} from "@/lib/parties/rules/memberExpulsion";
 import { PriorityRegionCard } from "./PriorityRegionCard";
 import { PartyCampaignersCard } from "./PartyCampaignersCard";
 import { MembershipModeCard } from "./MembershipModeCard";
@@ -39,6 +46,7 @@ export function ChairOfficeTab({
   committeeMembers,
   onUpdate,
 }: ChairOfficeTabProps) {
+  const tExpel = useTranslations("parties.expulsion");
   const [color, setColor] = useState(party.color);
   const [discordInviteUrl, setDiscordInviteUrl] = useState(party.discordInviteUrl ?? "");
   const [savingColor, setSavingColor] = useState(false);
@@ -49,8 +57,11 @@ export function ChairOfficeTab({
 
   const [showPurgeModal, setShowPurgeModal] = useState(false);
   const [selectedMemberId, setSelectedMemberId] = useState("");
+  const [purgeReason, setPurgeReason] = useState("");
   const [purging, setPurging] = useState(false);
   const [purgeMsg, setPurgeMsg] = useState("");
+  const [unbanningId, setUnbanningId] = useState<string | null>(null);
+  const [banMsg, setBanMsg] = useState("");
 
   useEffect(() => {
     setColor(party.color);
@@ -67,16 +78,6 @@ export function ChairOfficeTab({
   const hasDiscordInviteChanged = hasLegacyInvalidDiscordInvite
     ? trimmedDiscordInviteUrl !== currentDiscordInviteUrl
     : (normalizedDiscordInviteUrl ?? "") !== (normalizedCurrentDiscordInviteUrl ?? "");
-
-  const purgeCooldownActive =
-    party.lastPurgeAtTurn !== undefined &&
-    party.currentTurn !== undefined &&
-    party.currentTurn - party.lastPurgeAtTurn < PURGE_COOLDOWN_TURNS;
-
-  const purgeTurnsRemaining =
-    purgeCooldownActive && party.lastPurgeAtTurn !== undefined && party.currentTurn !== undefined
-      ? PURGE_COOLDOWN_TURNS - (party.currentTurn - party.lastPurgeAtTurn)
-      : 0;
 
   const purgeableMembers: PartyMember[] = useMemo(() => {
     const committeeIdSet = new Set(party.committeeIds);
@@ -99,7 +100,17 @@ export function ChairOfficeTab({
   ]);
 
   const selectedMember = purgeableMembers.find((m) => m.id === selectedMemberId);
-  const influenceCost = selectedMember ? Math.floor((selectedMember.partyInfluence ?? 0) / 2) : 0;
+  const purgeCosts = computeChairPurgeCosts({
+    currentTurn: party.currentTurn ?? 0,
+    lastPurgeAtTurn: party.lastPurgeAtTurn,
+    purgeCount: party.purgeCount,
+    targetPartyInfluence: selectedMember?.partyInfluence,
+  });
+  const purgeEnabled = party.partyPurgeEnabled ?? PARTY_PURGE_ENABLED;
+  const purgeCooldownActive = party.currentTurn !== undefined && purgeCosts.cooldownActive;
+  const purgeTurnsRemaining = purgeCooldownActive ? purgeCosts.turnsRemaining : 0;
+  const influenceCost = selectedMember ? purgeCosts.influenceCost : 0;
+  const expelledMembers = party.expelledMembers ?? [];
 
   const handleColorSave = async () => {
     if (color === party.color) return;
@@ -214,17 +225,22 @@ export function ChairOfficeTab({
     setPurging(true);
     setPurgeMsg("");
     try {
+      const trimmedReason = purgeReason.trim();
       const res = await fetch(`${partyApiUrl(countryId, party.id)}/purge`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ characterId: selectedMemberId }),
+        body: JSON.stringify({
+          characterId: selectedMemberId,
+          ...(trimmedReason ? { reason: trimmedReason } : {}),
+        }),
       });
       const data = await res.json();
       if (res.ok) {
         setShowPurgeModal(false);
         setSelectedMemberId("");
+        setPurgeReason("");
         setPurgeMsg("");
-        setMsg("✓ Member expelled successfully");
+        setMsg(`✓ ${tExpel("purgeSuccess")}`);
         onUpdate();
       } else {
         setPurgeMsg(`✗ ${apiErrorText(data, "Request failed")}`);
@@ -235,6 +251,30 @@ export function ChairOfficeTab({
       setPurgeMsg("✗ Network error");
     } finally {
       setPurging(false);
+    }
+  };
+
+  const handleUnban = async (targetCharacterId: string) => {
+    if (unbanningId) return;
+    setUnbanningId(targetCharacterId);
+    setBanMsg("");
+    try {
+      const res = await fetch(`${partyApiUrl(countryId, party.id)}/purge`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ characterId: targetCharacterId }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setBanMsg(`✓ ${data.message}`);
+        onUpdate();
+      } else {
+        setBanMsg(`✗ ${apiErrorText(data, "Request failed")}`);
+      }
+    } catch {
+      setBanMsg("✗ Network error");
+    } finally {
+      setUnbanningId(null);
     }
   };
 
@@ -413,16 +453,21 @@ export function ChairOfficeTab({
           </div>
 
           {/* Purge Member */}
-          {PARTY_PURGE_ENABLED && (
+          {purgeEnabled && (
             <div className="mt-8 pt-6 border-t border-card-border">
-              <h3 className="text-body-lg font-semibold text-muted mb-2">Purge member</h3>
+              <h3 className="text-body-lg font-semibold text-muted mb-2">
+                {tExpel("purgeHeading")}
+              </h3>
               <p className="text-body-sm text-muted mb-4">
-                Expel a member from the party. Costs you 25 infamy and half of their party
-                influence. 6-turn cooldown per expulsion.
+                {tExpel("purgeDescription", {
+                  infamy: purgeCosts.infamyCost,
+                  cooldown: PURGE_COOLDOWN_TURNS,
+                })}
               </p>
               <button
                 onClick={() => {
                   setSelectedMemberId("");
+                  setPurgeReason("");
                   setPurgeMsg("");
                   setShowPurgeModal(true);
                 }}
@@ -430,11 +475,11 @@ export function ChairOfficeTab({
                 className="rounded-lg border border-error/40 bg-error/10 px-4 py-2 text-body font-medium text-error hover:bg-error/20 disabled:opacity-50"
               >
                 {purgeCooldownActive
-                  ? `Purge Member (${purgeTurnsRemaining} turn${purgeTurnsRemaining === 1 ? "" : "s"})`
-                  : "Purge member"}
+                  ? tExpel("purgeCooldownButton", { turns: purgeTurnsRemaining })
+                  : tExpel("purgeButton")}
               </button>
               {purgeableMembers.length === 0 && !purgeCooldownActive && (
-                <p className="mt-2 text-body-sm text-muted">No purgeable members.</p>
+                <p className="mt-2 text-body-sm text-muted">{tExpel("noEligibleMembers")}</p>
               )}
             </div>
           )}
@@ -444,13 +489,76 @@ export function ChairOfficeTab({
 
         <MembershipModeCard party={party} countryCode={countryId} onUpdate={onUpdate} />
 
+        {/* Banned Members */}
+        <div className="rounded-xl border border-card-border bg-card p-6">
+          <div className="mb-4 flex items-baseline justify-between gap-3">
+            <h2 className="text-heading font-semibold">
+              {tExpel("bannedHeading")}{" "}
+              {expelledMembers.length > 0 && `(${expelledMembers.length})`}
+            </h2>
+            <span className="text-body-sm text-muted">{tExpel("bannedSubtitle")}</span>
+          </div>
+
+          {banMsg && (
+            <div className={`mb-4 rounded-lg p-3 text-body ${getMessageStyle(banMsg)}`}>
+              {banMsg}
+            </div>
+          )}
+
+          {expelledMembers.length === 0 ? (
+            <p className="text-body text-muted italic">{tExpel("bannedEmpty")}</p>
+          ) : (
+            <div className="space-y-2">
+              {expelledMembers.map((entry) => (
+                <div
+                  key={entry.characterId}
+                  className="flex flex-col gap-3 rounded-lg border border-card-border bg-background p-3 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link
+                        href={`/character/${entry.characterId}`}
+                        className="text-body font-medium text-foreground hover:text-primary hover:underline"
+                      >
+                        {entry.characterName}
+                      </Link>
+                      <span className="rounded-full border border-card-border px-2 py-0.5 text-body-sm text-muted">
+                        {entry.method === "committee"
+                          ? tExpel("methodCommittee")
+                          : tExpel("methodPurge")}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 text-body-sm text-muted">
+                      {tExpel("expelledTurn", { turn: entry.expelledAtTurn })} (
+                      <GameMonthTime value={entry.expelledAt} />)
+                    </div>
+                    {entry.reason && (
+                      <div className="mt-1 text-body-sm text-muted">
+                        {tExpel("reasonPrefix", { reason: entry.reason })}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleUnban(entry.characterId)}
+                    disabled={unbanningId !== null}
+                    className="w-fit shrink-0 rounded-lg border border-card-border px-3 py-1.5 text-body-sm font-medium text-foreground hover:bg-card-elevated transition-colors disabled:opacity-50"
+                  >
+                    {unbanningId === entry.characterId ? tExpel("liftingBan") : tExpel("liftBan")}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
         <BulkStateOrgControl countryCode={countryId} partyId={party.id} onApplied={onUpdate} />
 
         <PriorityRegionCard party={party} countryCode={countryId} />
       </div>
 
       {/* Purge Modal */}
-      {PARTY_PURGE_ENABLED && showPurgeModal && (
+      {purgeEnabled && showPurgeModal && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
           onClick={(e) => {
@@ -458,36 +566,51 @@ export function ChairOfficeTab({
           }}
         >
           <div className="w-full max-w-md rounded-xl border border-card-border bg-card p-6 shadow-xl">
-            <h2 className="text-heading font-bold mb-1">Purge party member</h2>
+            <h2 className="text-heading font-bold mb-1">{tExpel("purgeModalTitle")}</h2>
             <p className="text-body text-muted mb-5">
-              Choose a member to expel. This action cannot be undone and imposes a 6-turn cooldown.
+              {tExpel("purgeModalDescription", { cooldown: PURGE_COOLDOWN_TURNS })}
             </p>
 
             <label className="block text-body-sm font-semibold text-muted mb-1">
-              Select member
+              {tExpel("selectMemberLabel")}
             </label>
             <select
               value={selectedMemberId}
               onChange={(e) => setSelectedMemberId(e.target.value)}
               className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-body mb-4"
             >
-              <option value="">— Choose a member —</option>
+              <option value="">{tExpel("selectMemberPlaceholder")}</option>
               {purgeableMembers.map((m) => (
                 <option key={m.id} value={m.id}>
-                  {m.name} ({(m.partyInfluence ?? 0).toFixed(1)} influence)
+                  {tExpel("memberOptionInfluence", {
+                    name: m.name,
+                    influence: (m.partyInfluence ?? 0).toFixed(1),
+                  })}
                 </option>
               ))}
             </select>
 
+            <label className="block text-body-sm font-semibold text-muted mb-1">
+              {tExpel("reasonLabel")}
+            </label>
+            <input
+              type="text"
+              value={purgeReason}
+              onChange={(e) => setPurgeReason(e.target.value)}
+              maxLength={EXPULSION_REASON_MAX_LENGTH}
+              placeholder={tExpel("purgeReasonPlaceholder")}
+              className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-body mb-4"
+            />
+
             {selectedMember && (
               <div className="mb-4 rounded-lg border border-error/30 bg-error/5 p-3 text-body">
-                <p className="font-medium text-error mb-1">Cost to you</p>
+                <p className="font-medium text-error mb-1">{tExpel("costHeading")}</p>
                 <ul className="text-body-sm text-muted space-y-0.5">
-                  <li>+25 infamy</li>
+                  <li>{tExpel("costInfamy", { infamy: purgeCosts.infamyCost })}</li>
                   <li>
                     {influenceCost > 0
-                      ? `−${influenceCost} party influence`
-                      : "No influence cost (target has none)"}
+                      ? tExpel("costInfluence", { influence: influenceCost })
+                      : tExpel("costNoInfluence")}
                   </li>
                 </ul>
               </div>
@@ -505,7 +628,7 @@ export function ChairOfficeTab({
                 disabled={purging}
                 className="rounded-lg border border-card-border px-4 py-2 text-body hover:bg-card-elevated disabled:opacity-50"
               >
-                Cancel
+                {tExpel("cancel")}
               </button>
               <button
                 onClick={handlePurge}
@@ -513,10 +636,10 @@ export function ChairOfficeTab({
                 className="rounded-lg border border-error/40 bg-error/10 px-4 py-2 text-body font-medium text-error hover:bg-error/20 disabled:opacity-50"
               >
                 {purging
-                  ? "Expelling..."
+                  ? tExpel("expelling")
                   : selectedMember
-                    ? `Purge ${selectedMember.name}`
-                    : "Purge member"}
+                    ? tExpel("purgeNamed", { name: selectedMember.name })
+                    : tExpel("purgeButton")}
               </button>
             </div>
           </div>

@@ -76,6 +76,17 @@ export function resolveSourceLink(
     }
   }
 
+  if (type === "party_kicked" || type === "party_unbanned" || type === "party_expel_vote_opened") {
+    const country = asString(m.countryId);
+    const party = asString(m.partyId) ?? asNumber(m.partyId);
+    if (country && party !== undefined) {
+      const base = partyUrl(country, party);
+      return type === "party_expel_vote_opened"
+        ? { label: "View committee vote", href: `${base}?tab=committee` }
+        : { label: "Open party", href: base };
+    }
+  }
+
   // ── Election ──────────────────────────────────────────────────────────────
   const electionId = asString(m.electionId);
   if (type === "running_mate_invite" && electionId) {

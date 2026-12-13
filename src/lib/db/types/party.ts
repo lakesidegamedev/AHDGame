@@ -273,6 +273,12 @@ export interface PoliticalParty {
    */
   pendingJoinRequests?: PartyJoinRequest[];
   /**
+   * Characters permanently banned from rejoining this party after expulsion
+   * (either by Chair purge or National Committee vote). Remains in force
+   * until explicitly revoked by the Chair or a committee unban vote.
+   */
+  expelledMembers?: PartyExpelledMember[];
+  /**
    * Shadow Cabinet appointments. When this party's
    * chair is the resolved Leader of the Opposition, they may name characters to
    * shadow versions of the country's cabinet posts. Keyed by cabinet position
@@ -298,4 +304,20 @@ export interface PartyJoinRequest {
   /** Requesting character's display name at request time (survives rename). */
   characterName: string;
   requestedAt: Date;
+}
+
+/**
+ * A character permanently banned from rejoining a party after expulsion.
+ * Keyed on `characterId`; removed only when the Chair or National Committee
+ * explicitly lifts the ban.
+ */
+export interface PartyExpelledMember {
+  characterId: ObjectId;
+  /** Display name at expulsion time so the ban roster renders without extra joins. */
+  characterName: string;
+  expelledAtTurn: number;
+  expelledAt: Date;
+  method: "purge" | "committee";
+  expelledByCharacterId?: ObjectId | null;
+  reason?: string;
 }

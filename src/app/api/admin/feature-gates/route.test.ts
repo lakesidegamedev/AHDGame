@@ -263,4 +263,44 @@ describe("admin feature gates foreign policy mode", () => {
     });
     vi.unstubAllEnvs();
   });
+
+  it("defaults partyPurgeEnabled off and toggles it with admin audit stamps", async () => {
+    db.collection("gameState").findOne.mockResolvedValue({ _id: "current" });
+    const { GET, POST } = await import("./route");
+
+    const initial = await GET();
+    await expect(initial.json()).resolves.toMatchObject({
+      booleans: { partyPurgeEnabled: false },
+    });
+
+    db.collection("gameState").findOne.mockResolvedValue({
+      _id: "current",
+      partyPurgeEnabled: true,
+    });
+    const enabled = await POST(request({ kind: "boolean", key: "partyPurgeEnabled", value: true }));
+    expect(enabled.status).toBe(200);
+    const [, enableUpdate] = db.collection("gameState").updateOne.mock.calls[0];
+    expect(enableUpdate.$set).toMatchObject({
+      partyPurgeEnabled: true,
+      partyPurgeEnabledBy: "tester",
+    });
+    await expect(enabled.json()).resolves.toMatchObject({
+      booleans: { partyPurgeEnabled: true },
+    });
+
+    db.collection("gameState").findOne.mockResolvedValue({
+      _id: "current",
+      partyPurgeEnabled: false,
+    });
+    const disabled = await POST(
+      request({ kind: "boolean", key: "partyPurgeEnabled", value: false })
+    );
+    expect(disabled.status).toBe(200);
+    const [, disableUpdate] = db.collection("gameState").updateOne.mock.calls[1];
+    expect(disableUpdate.$set).toMatchObject({ partyPurgeEnabled: false });
+    expect(disableUpdate.$unset).toMatchObject({
+      partyPurgeEnabledBy: "",
+      partyPurgeEnabledAt: "",
+    });
+  });
 });

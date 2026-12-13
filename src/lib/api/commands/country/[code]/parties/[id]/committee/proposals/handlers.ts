@@ -37,6 +37,13 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { committeeProposalsCollection } from "@/lib/db/repositories/committeeProposals";
 import { notifyRemovalVoteOpened } from "@/lib/parties/officeRemovalNotifications";
+import { notifyExpelVoteOpened } from "@/lib/parties/expelMember";
+import {
+  canExpelMember,
+  findExpelledMemberEntry,
+  isPermanentlyBannedFromParty,
+  normalizeExpulsionReason,
+} from "@/lib/parties/rules/memberExpulsion";
 import {
   loadRemovalCooldowns,
   removalTargetKey,
@@ -84,7 +91,8 @@ async function toProposalView(
   proposingVoters: ReadonlySet<string> | number,
   targetVoters: ReadonlySet<string> | number | undefined,
   myCharacterId: ObjectId,
-  now: Date
+  now: Date,
+  expelledMembers?: PoliticalParty["expelledMembers"]
 ): Promise<ProposalView> {
   const proposer = await charactersCollection(db).findOne(
     { _id: proposal.proposedBy },
@@ -149,6 +157,39 @@ async function toProposalView(
     fundingRecipientName = recipient?.name ?? "Unavailable";
   }
 
+  let expelMemberField: ProposalView["expelMember"] | undefined;
+  if (proposal.type === "expelMember" && proposal.expelMember) {
+    const targetCharacter = await charactersCollection(db).findOne(
+      { _id: proposal.expelMember.targetCharacterId },
+      { projection: { name: 1 } }
+    );
+    const banEntry = findExpelledMemberEntry(
+      expelledMembers,
+      proposal.expelMember.targetCharacterId
+    );
+    expelMemberField = {
+      targetCharacterId: proposal.expelMember.targetCharacterId.toString(),
+      targetCharacterName: targetCharacter?.name ?? banEntry?.characterName ?? "Unknown",
+      ...(proposal.expelMember.reason ? { reason: proposal.expelMember.reason } : {}),
+    };
+  }
+
+  let unbanMemberField: ProposalView["unbanMember"] | undefined;
+  if (proposal.type === "unbanMember" && proposal.unbanMember) {
+    const targetCharacter = await charactersCollection(db).findOne(
+      { _id: proposal.unbanMember.targetCharacterId },
+      { projection: { name: 1 } }
+    );
+    const banEntry = findExpelledMemberEntry(
+      expelledMembers,
+      proposal.unbanMember.targetCharacterId
+    );
+    unbanMemberField = {
+      targetCharacterId: proposal.unbanMember.targetCharacterId.toString(),
+      targetCharacterName: targetCharacter?.name ?? banEntry?.characterName ?? "Unknown",
+    };
+  }
+
   const myStr = myCharacterId.toString();
   const myProposingVote = proposal.proposingVotes.find((v) => v.voterId.toString() === myStr)?.vote;
   const myTargetVote =
@@ -183,6 +224,8 @@ async function toProposalView(
           recipientName: fundingRecipientName,
         }
       : undefined,
+    expelMember: expelMemberField,
+    unbanMember: unbanMemberField,
     proposingVoteSummary: buildVoteSummary(proposal.proposingVotes, proposingVoters),
     targetVoteSummary:
       proposal.type === "merge" && targetVoters !== undefined
@@ -251,6 +294,9 @@ function proposingVoterSet(
   const voters = new Set(eligibleVoterSet);
   if (proposal.type === "removeOfficeHolder" && proposal.removeOfficeHolder) {
     voters.delete(proposal.removeOfficeHolder.targetCharacterId.toString());
+  }
+  if (proposal.type === "expelMember" && proposal.expelMember) {
+    voters.delete(proposal.expelMember.targetCharacterId.toString());
   }
   if (proposal.type === "campaignerAppointment" && proposal.campaignerAppointment) {
     voters.delete(proposal.campaignerAppointment.targetCharacterId.toString());
@@ -349,7 +395,8 @@ export async function GET(_request: Request, { params }: RouteParams) {
             proposingVoterSet(p, eligibleVoterSet),
             targetVoters,
             myCharacterId,
-            now
+            now,
+            party.expelledMembers
           );
         })
       ),
@@ -373,7 +420,8 @@ export async function GET(_request: Request, { params }: RouteParams) {
             proposingVoterSet(p, eligibleVoterSet).size,
             undefined,
             myCharacterId,
-            now
+            now,
+            party.expelledMembers
           )
         )
       ),
@@ -571,21 +619,32 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     // Duplicate-open guard: don't allow a second open proposal of the same
-    // type/axis on the same party while the first is still pending. Prevents
-    // racing the cooldown via two concurrent proposals.
+    // type/axis/target on the same party while the first is still pending.
+    // Expel and unban proposals are scoped per target so the committee can act
+    // on multiple members in parallel.
     const duplicateOpen = await committeeProposalsCollection(db).findOne({
       partyId: party._id,
       status: "open",
       type: body.type,
       ...(body.type === "positionShift" ? { "positionShift.axis": body.axis } : {}),
       ...(body.type === "fundsApprovalPolicy" ? { "fundsApprovalPolicy.scope": body.scope } : {}),
+      ...(body.type === "expelMember"
+        ? { "expelMember.targetCharacterId": new ObjectId(body.targetCharacterId) }
+        : {}),
+      ...(body.type === "unbanMember"
+        ? { "unbanMember.targetCharacterId": new ObjectId(body.targetCharacterId) }
+        : {}),
     });
     if (duplicateOpen) {
       return errorResponse(
         409,
         body.type === "positionShift"
           ? `An open positionShift proposal on '${body.axis}' already exists`
-          : `An open '${body.type}' proposal already exists`,
+          : body.type === "expelMember"
+            ? "An open expulsion proposal for this member already exists"
+            : body.type === "unbanMember"
+              ? "An open unban proposal for this member already exists"
+              : `An open '${body.type}' proposal already exists`,
         { extra: { existingProposalId: duplicateOpen._id.toString() } }
       );
     }
@@ -703,6 +762,38 @@ export async function POST(request: Request, { params }: RouteParams) {
       }
     }
 
+    if (body.type === "expelMember") {
+      const targetOid = new ObjectId(body.targetCharacterId);
+      const target = await charactersCollection(db).findOne(
+        { _id: targetOid },
+        { projection: { _id: 1, party: 1, countryId: 1 } }
+      );
+      if (!target) {
+        return errorResponse(404, "Character not found");
+      }
+      const eligibility = canExpelMember({
+        partyId: String(party.sequentialId),
+        partyCountryId: party.countryId,
+        chairId: party.chairId?.toString() ?? null,
+        viceChairId: party.viceChairId?.toString() ?? null,
+        treasurerId: party.treasurerId?.toString() ?? null,
+        committeeIds: (party.committeeIds ?? []).map((id) => id.toString()),
+        targetId: target._id.toString(),
+        targetPartyId: target.party,
+        targetCountryId: target.countryId,
+        actorId: characterIdStr,
+      });
+      if (!eligibility.ok) {
+        return errorResponse(400, eligibility.error);
+      }
+    }
+
+    if (body.type === "unbanMember") {
+      if (!isPermanentlyBannedFromParty(party.expelledMembers, body.targetCharacterId)) {
+        return errorResponse(400, "That character is not currently banned from this party.");
+      }
+    }
+
     const now = new Date();
 
     const proposalDoc: Omit<CommitteeProposal, "_id"> = {
@@ -749,6 +840,19 @@ export async function POST(request: Request, { params }: RouteParams) {
         body.type === "fundsApprovalPolicy"
           ? { scope: body.scope, policy: body.policy }
           : undefined,
+      expelMember:
+        body.type === "expelMember"
+          ? {
+              targetCharacterId: new ObjectId(body.targetCharacterId),
+              ...(normalizeExpulsionReason(body.reason)
+                ? { reason: normalizeExpulsionReason(body.reason) }
+                : {}),
+            }
+          : undefined,
+      unbanMember:
+        body.type === "unbanMember"
+          ? { targetCharacterId: new ObjectId(body.targetCharacterId) }
+          : undefined,
     };
 
     const result = await committeeProposalsCollection(db).insertOne(
@@ -767,6 +871,20 @@ export async function POST(request: Request, { params }: RouteParams) {
         yesNeeded: requiredYesVotes(voters.size),
         eligibleVoters: voters.size,
         expiresAtTurn: proposalDoc.expiresAtTurn,
+      });
+    }
+
+    if (proposalDoc.expelMember) {
+      const voters = getEligibleVoterSet(party);
+      await notifyExpelVoteOpened({
+        db,
+        party,
+        proposalId: result.insertedId,
+        targetCharacterId: proposalDoc.expelMember.targetCharacterId,
+        yesNeeded: requiredYesVotes(voters.size),
+        eligibleVoters: voters.size,
+        expiresAtTurn: proposalDoc.expiresAtTurn,
+        reason: proposalDoc.expelMember.reason,
       });
     }
 

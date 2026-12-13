@@ -2,7 +2,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import messages from "../../../../../../../messages/en/elections.json";
+import electionsMessages from "../../../../../../../messages/en/elections.json";
+import partiesMessages from "../../../../../../../messages/en/parties.json";
+const messages = { ...electionsMessages, ...partiesMessages };
 import { CreateProposalForm } from "./CreateProposalForm";
 import { ProposalCard } from "./ProposalCard";
 import type { ProposalView } from "@/lib/parties/dto/partyView";
