@@ -167,13 +167,13 @@ export interface BankCharter {
   lastBankLevyPaid?: number;
   /** Per-turn covered liabilities base settled on `lastBankLevyTurn` (bank native currency). */
   lastBankLevyCoveredBase?: number;
-  /** Funded sovereign coupon cash actually paid to this charter in the income turn. */
+  /** Coupon cash actually paid to this charter in the income turn: sovereign bills and prop-book corporate bonds alike. */
   lastBankingSovereignCouponIncome?: number;
   /** Realized gain or loss on paid sovereign sales/redemptions with known cost basis. */
   lastBankingTreasuryRealizedGain?: number;
-  /** Lifetime cash-paid sovereign coupons; incremented atomically with vault credit. */
+  /** Lifetime cash-paid bond coupons; incremented atomically with the reserve credit. */
   sovereignCouponIncomePaidLifetime?: number;
-  /** Lifetime coupons consumed into published banking income. */
+  /** Lifetime bond coupons consumed into published banking income. */
   sovereignCouponIncomeBookedLifetime?: number;
   /** Lifetime known-basis Treasury gain/loss; incremented atomically with vault credit. */
   treasuryRealizedGainPaidLifetime?: number;

@@ -101,7 +101,7 @@ import { readCapturedSovereignIssuance } from "./bondTurnIssuance";
 import { payNppBondReturns, type NppBondReturns } from "./nppBondCash";
 import { KeyedQueue, interleaveByKey, runInLanes } from "@/lib/turn/settlementLanes";
 import type { BondTurnResult, SovereignMaturityPlan } from "./bondTurnTypes";
-import { accrueBondCoupons } from "./bondTurnCoupons";
+import { accrueBondCoupons, bankPropBookCouponCashOps } from "./bondTurnCoupons";
 import { resolveBondMaturitiesAndDefaults, payMaturedBonds } from "./bondTurnMaturities";
 import { loadExpectedInflationByCountryForBonds } from "@/lib/bonds/expectedInflationSpread";
 import { createSovereignMaturityPlanner } from "./bondTurnSovereignPlan";
@@ -640,6 +640,21 @@ async function processBondTurnInScope(
     couponClaimsByBond,
   }));
 
+  // Bank prop-book coupons: the units were bought out of `bankCharter.cashReserves`,
+  // so the coupon returns to those reserves and is published through the charter's
+  // paid-coupon counter, not to `liquidCapital`. A bank whose charter is no longer
+  // active has no reserve account to receive it, so its coupon falls back to
+  // company cash instead of being dropped.
+  const { ops: bankCouponOps, uncredited: unbankedCouponIncome } = bankPropBookCouponCashOps({
+    bankCouponPayments,
+    corpMap,
+    fxByCurrency,
+    now,
+  });
+  for (const [bankIdStr, amountAnchor] of unbankedCouponIncome) {
+    corpPayments.set(bankIdStr, (corpPayments.get(bankIdStr) ?? 0) + amountAnchor);
+  }
+
   const couponPayees = bondIncomePayees(charPayments, imperialPayments);
   const couponIncomeReference =
     typeof db.client?.startSession === "function" && couponPayees.size
@@ -747,32 +762,8 @@ async function processBondTurnInScope(
       CORPORATE_SETTLEMENT_LANES
     );
   }
-  // Bank prop-book coupons: the bank bought these units out of its own
-  // reserves, so the coupon lands in `bankCharter.cashReserves`. It must not go
-  // through `liquidCapital`, which is the company's cash rather than the bank's.
-  const bankCouponOps = [];
-  for (const [bankIdStr, amountAnchor] of bankCouponPayments) {
-    if (!(amountAnchor > 0)) continue;
-    const bank = corpMap.get(bankIdStr);
-    const charterCurrency = (bank?.bankCharter?.currency ??
-      resolveCorpLiquidCurrencyCode(bank) ??
-      "USD") as CurrencyCode;
-    const localDelta = anchorToCorpCapital(
-      amountAnchor,
-      charterCurrency,
-      fxByCurrency.get(charterCurrency) ?? 1
-    );
-    if (!(localDelta > 0)) continue;
-    bankCouponOps.push({
-      updateOne: {
-        filter: { _id: new ObjectId(bankIdStr), "bankCharter.status": "active" },
-        update: {
-          $inc: { "bankCharter.cashReserves": localDelta },
-          $set: { updatedAt: now },
-        },
-      },
-    });
-  }
+  // Bank prop-book coupon legs were planned straight after accrual so a lapsed
+  // charter's coupon could be returned to company cash before this settlement.
   if (bankCouponOps.length > 0) {
     await settleBondTurnBatches(
       db,
