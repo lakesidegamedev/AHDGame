@@ -312,16 +312,17 @@ describe("consumer inflation expectations & two-sided V2 rules", () => {
     expect(passiveInfl.lastShift.durableMultiplier).toBeGreaterThanOrEqual(1.15);
 
     const volcker = runCoupledScenario(
-      36,
+      48,
       { infl: 14.0, expInfl: 13.0, streak: 14, scrutiny: 45 },
       (_t, s) => {
-        const primeRate = s.expInfl > 3.0 ? Math.min(20, Math.max(4.5, s.expInfl + 4.5)) : 3.2;
+        const tightening = s.expInfl > 3.0 && s.infl > 2.0;
+        const primeRate = tightening ? Math.min(20, Math.max(4.5, s.expInfl + 4.5)) : 3.2;
         return {
           inputs: {
             targetInflation: 2.0,
             neutralPrimeRate: 2.8,
-            unemployment: s.expInfl > 4.0 ? 6.5 : 5.0,
-            gdpGrowth: s.expInfl > 4.0 ? 0.2 : 2.0,
+            unemployment: s.expInfl > 4.0 && s.infl > 2.0 ? 6.5 : 5.0,
+            gdpGrowth: s.expInfl > 4.0 && s.infl > 2.0 ? 0.2 : 2.0,
             primeRate,
             surplusToGdp: -0.03,
             tariffRate: 3.0,
@@ -330,11 +331,11 @@ describe("consumer inflation expectations & two-sided V2 rules", () => {
             shortagePressure: 0.05,
             forexPressure: -0.05,
             savingsPressure: -0.15,
-            policyStancePressure: s.expInfl > 3.0 ? -1.1 : 0,
-            moneySupplyGrowthPct: s.expInfl > 3.0 ? -2.0 : 3.0,
+            policyStancePressure: tightening ? -1.1 : 0,
+            moneySupplyGrowthPct: tightening ? -2.0 : 3.0,
             moneyGrowthCoeff: 0.16,
           },
-          guidance: s.expInfl > 3.0 ? "hawkish" : "neutral",
+          guidance: tightening ? "hawkish" : "neutral",
           stanceIsCorrect: true,
         };
       }
@@ -346,7 +347,7 @@ describe("consumer inflation expectations & two-sided V2 rules", () => {
 
   it("deepens live US deflation under passive 4.25% policy despite +10% GDP, and recovers under active easing", () => {
     const usPassive = runCoupledScenario(
-      24,
+      36,
       { infl: -1.25, expInfl: -1.0, streak: -10, scrutiny: 8 },
       () => ({
         inputs: {
@@ -489,13 +490,13 @@ describe("consumer inflation expectations & two-sided V2 rules", () => {
       streak = next.offTargetInflationStreak;
     }
     expect(peak).toBeGreaterThan(6.0);
-    expect(peak).toBeLessThan(10.0);
-    expect(maxStep).toBeLessThanOrEqual(0.76);
-    expect(cpi).toBeLessThan(peak - 3.0);
+    expect(peak).toBeLessThan(8.5);
+    expect(maxStep).toBeLessThanOrEqual(0.36);
+    expect(cpi).toBeLessThan(peak - 1.5);
 
     // Genuine reckless fiscal monetization + money printing + FX crash still reaches hyperinflation (50%+).
     const hyper = runCoupledScenario(
-      36,
+      48,
       { infl: 4.0, expInfl: 3.5, streak: 0, scrutiny: 75 },
       () => ({
         inputs: {

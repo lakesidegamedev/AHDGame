@@ -71,8 +71,24 @@ const M2_CONVEX_KINK_PCT = 25.0;
 const M2_FLOOR_PP = -3.0;
 const M2_CEILING_PP = 25.0;
 
-const BASE_INERTIA = 0.68;
-const BASE_MEAN_REVERSION = 0.035;
+const BASE_INERTIA = 0.82;
+const BASE_MEAN_REVERSION = 0.02;
+
+function resolveRegimeDeltaCaps(
+  prevInfl: number,
+  hyperFuel: number,
+  realRate: number
+): { upCap: number; downCap: number } {
+  if (prevInfl >= 20) {
+    const genuineHyper = hyperFuel > 0.22 && realRate < -5.0;
+    return {
+      upCap: genuineHyper ? Math.min(8.0, 0.9 + (prevInfl - 20) * 0.14) : 0.9,
+      downCap: Math.min(6.0, 0.9 + (prevInfl - 20) * 0.06),
+    };
+  }
+  if (prevInfl >= 12) return { upCap: 0.7, downCap: 0.7 };
+  return { upCap: 0.35, downCap: 0.35 };
+}
 
 function finiteOr(value: unknown, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
@@ -351,8 +367,7 @@ export function calculateInflationV2WithBreakdown(inputs: InflationV2Inputs): {
   const meanReversion = effectiveMeanReversion * (target - smoothedRaw);
   const smoothed = smoothedRaw + meanReversion;
 
-  const regimeDeltaCap =
-    prevInfl >= 30 ? Math.min(12, 2.0 + prevInfl * 0.08) : prevInfl >= 12 ? 1.5 : 0.75;
+  const { upCap, downCap } = resolveRegimeDeltaCaps(prevInfl, hyperFuel, realRate);
 
   const delta = smoothed - prevInfl;
   const activeStimulus = realRate < 0 || policy > 0.3 || excessM2 > 4;
@@ -362,8 +377,8 @@ export function calculateInflationV2WithBreakdown(inputs: InflationV2Inputs): {
     delta > 0 &&
     (!expectationsMode || activeStimulus);
   const maxPositiveDelta = recoveringFromDeepDeflation
-    ? Math.max(regimeDeltaCap, Math.min(1.5, (target - prevInfl) * 0.25))
-    : regimeDeltaCap;
+    ? Math.max(upCap, Math.min(0.7, (target - prevInfl) * 0.15))
+    : upCap;
 
   const stepAlpha = 1 - (1 - effectiveMeanReversion) * BASE_INERTIA;
   const stepFraction = inputs.stepFraction;
@@ -377,8 +392,8 @@ export function calculateInflationV2WithBreakdown(inputs: InflationV2Inputs): {
     : delta;
   const stepScale = partial ? stepFraction : 1;
   const clampedDelta = partial
-    ? Math.max(-regimeDeltaCap * stepScale, Math.min(maxPositiveDelta * stepScale, stepDelta))
-    : Math.max(-regimeDeltaCap, Math.min(maxPositiveDelta, delta));
+    ? Math.max(-downCap * stepScale, Math.min(maxPositiveDelta * stepScale, stepDelta))
+    : Math.max(-downCap, Math.min(maxPositiveDelta, delta));
 
   const floorRate = expectationsMode ? MIN_INFLATION_V2_EXPECTATIONS : MIN_INFLATION_V2;
   const rate =

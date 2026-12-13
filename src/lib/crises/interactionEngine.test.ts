@@ -424,9 +424,10 @@ describe("submitCrisisDecision", () => {
 
     const call = db.collectionMocks["federalBudget"]!.updateMany.mock.calls.at(-1);
     expect(call?.[0]).toEqual({ countryId: { $in: ["US"] } });
+    // Authored 1.5 shock is capped at the one-shot +/-0.75 pp bound.
     expect(
       (call?.[1] as { $inc: Record<string, number> }).$inc["economicFactors.inflationRate"]
-    ).toBe(1.5);
+    ).toBe(0.75);
   });
 
   it("accumulates a collective contribution in place without resolving", async () => {
