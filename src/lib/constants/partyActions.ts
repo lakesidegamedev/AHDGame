@@ -4,12 +4,11 @@
  */
 
 /**
- * Master switch for the chair-initiated member purge mechanic.
- * Disabled for now: chairs cannot expel members while this is false. The route
- * rejects requests and the Chair Office UI hides the purge controls. Flip back
- * to `true` to re-enable without any further code changes.
+ * Master switch for the chair-initiated instant member purge mechanic.
+ * When true, the party chair (or acting vice-chair) can immediately expel a
+ * regular member at an infamy and party-influence cost on a party cooldown.
  */
-export const PARTY_PURGE_ENABLED = false;
+export const PARTY_PURGE_ENABLED = true;
 
 /** Turns a party must wait between member purges */
 export const PURGE_COOLDOWN_TURNS = 48;

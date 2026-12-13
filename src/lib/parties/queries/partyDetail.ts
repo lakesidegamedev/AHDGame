@@ -520,12 +520,21 @@ export async function getPartyDetail(db: Db, party: PoliticalParty): Promise<Par
     members: memberList,
     logoUrl: party.logoUrl,
     lastPurgeAtTurn: party.lastPurgeAtTurn,
+    purgeCount: party.purgeCount,
     currentTurn,
     membershipMode: party.membershipMode ?? "open",
     pendingJoinRequests: (party.pendingJoinRequests ?? []).map((r) => ({
       characterId: r.characterId.toString(),
       characterName: r.characterName,
       requestedAt: r.requestedAt.toISOString(),
+    })),
+    expelledMembers: (party.expelledMembers ?? []).map((e) => ({
+      characterId: e.characterId.toString(),
+      characterName: e.characterName,
+      expelledAtTurn: e.expelledAtTurn,
+      expelledAt: e.expelledAt instanceof Date ? e.expelledAt.toISOString() : String(e.expelledAt),
+      method: e.method,
+      ...(e.reason ? { reason: e.reason } : {}),
     })),
   };
 }

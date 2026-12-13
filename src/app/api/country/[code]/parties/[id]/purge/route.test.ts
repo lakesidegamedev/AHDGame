@@ -23,11 +23,14 @@ vi.mock("@/lib/caucus/cleanupCaucusParticipationForCharacters", () => ({
 vi.mock("@/lib/turn/partyOrg/presence", () => ({ updatePartyPresence: vi.fn() }));
 vi.mock("@/lib/notifications", () => ({ createNotification: vi.fn() }));
 
-function makeRequest(characterId: ObjectId) {
+function makeRequest(characterId: ObjectId, reason?: string) {
   return new Request("http://localhost/api/country/us/parties/1/purge", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ characterId: characterId.toString() }),
+    body: JSON.stringify({
+      characterId: characterId.toString(),
+      ...(reason !== undefined ? { reason } : {}),
+    }),
   });
 }
 
@@ -38,10 +41,12 @@ describe("POST /api/country/[code]/parties/[id]/purge", () => {
   const partyObjectId = new ObjectId();
 
   beforeEach(async () => {
+    vi.doUnmock("@/lib/constants/partyActions");
     vi.resetModules();
     vi.clearAllMocks();
     db = createMockDb();
     db.collection("characters");
+    db.collection("electedOfficials");
     db.collection("politicalParties");
 
     const { getDb } = await import("@/lib/mongodb");
@@ -85,8 +90,12 @@ describe("POST /api/country/[code]/parties/[id]/purge", () => {
     });
   });
 
-  it("rejects purges while the mechanic is disabled", async () => {
-    // Default flag state: PARTY_PURGE_ENABLED === false
+  it("rejects purges when the feature flag is disabled", async () => {
+    vi.doMock("@/lib/constants/partyActions", async (importActual) => ({
+      ...(await importActual<typeof import("@/lib/constants/partyActions")>()),
+      PARTY_PURGE_ENABLED: false,
+    }));
+
     const { POST } = await import("./route");
     const response = await POST(makeRequest(targetId), {
       params: Promise.resolve({ code: "us", id: "1" }),
@@ -99,12 +108,7 @@ describe("POST /api/country/[code]/parties/[id]/purge", () => {
     expect(db.collectionMocks["politicalParties"]!.updateOne).not.toHaveBeenCalled();
   });
 
-  it("blocks purging a seated national committee member when enabled", async () => {
-    vi.doMock("@/lib/constants/partyActions", async (importActual) => ({
-      ...(await importActual<typeof import("@/lib/constants/partyActions")>()),
-      PARTY_PURGE_ENABLED: true,
-    }));
-
+  it("blocks purging a seated national committee member", async () => {
     const { POST } = await import("./route");
     const response = await POST(makeRequest(targetId), {
       params: Promise.resolve({ code: "us", id: "1" }),
@@ -112,7 +116,7 @@ describe("POST /api/country/[code]/parties/[id]/purge", () => {
 
     expect(response.status).toBe(400);
     const body = await response.json();
-    expect(body.error).toMatch(/committee members cannot be purged/i);
+    expect(body.error).toMatch(/committee members cannot be expelled/i);
     expect(db.collectionMocks["characters"]!.updateOne).not.toHaveBeenCalled();
     expect(db.collectionMocks["politicalParties"]!.updateOne).not.toHaveBeenCalled();
 
@@ -120,13 +124,63 @@ describe("POST /api/country/[code]/parties/[id]/purge", () => {
     expect(getCurrentTurn).not.toHaveBeenCalled();
   });
 
-  it("clears the purged member's founder marker along with the tenure anchors", async () => {
-    vi.doMock("@/lib/constants/partyActions", async (importActual) => ({
-      ...(await importActual<typeof import("@/lib/constants/partyActions")>()),
-      PARTY_PURGE_ENABLED: true,
-    }));
+  it("expels a regular member, records a permanent ban with reason, clears campaigner slot and founder marker", async () => {
+    const { findPartyBySequentialId } = await import("@/lib/db/partyLookup");
+    vi.mocked(findPartyBySequentialId).mockResolvedValue({
+      _id: partyObjectId,
+      sequentialId: 1,
+      countryId: "US",
+      name: "Test Party",
+      chairId,
+      viceChairId: null,
+      treasurerId: null,
+      campaignerIds: [targetId],
+      committeeIds: [],
+      expelledMembers: [],
+    } as never);
 
-    // A rank-and-file member (not on the committee) so the purge goes through.
+    const { getCurrentTurn } = await import("@/lib/turn/currentTurn");
+    vi.mocked(getCurrentTurn).mockResolvedValue(500);
+
+    const { POST } = await import("./route");
+    const response = await POST(makeRequest(targetId, "Sabotaging primary slates"), {
+      params: Promise.resolve({ code: "us", id: "1" }),
+    });
+    expect(response.status).toBe(200);
+
+    const charUpdate = db.collectionMocks["characters"]!.updateOne.mock.calls.find(
+      (c) => (c[0] as { _id?: ObjectId })._id?.toString() === targetId.toString()
+    )!;
+    expect(charUpdate).toBeTruthy();
+    const update = charUpdate[1] as { $unset?: Record<string, unknown> };
+    expect(update.$unset).toMatchObject({
+      partyJoinedAt: "",
+      lastPartySwitchAt: "",
+      partyJoinedTurn: "",
+      foundedPartyId: "",
+    });
+
+    const partyUpdate = db.collectionMocks["politicalParties"]!.updateOne.mock.calls[0][1] as {
+      $set: {
+        lastPurgeAtTurn: number;
+        expelledMembers: Array<{ characterId: ObjectId; method: string; reason?: string }>;
+      };
+      $pull: Record<string, unknown>;
+    };
+    expect(partyUpdate.$set.lastPurgeAtTurn).toBe(500);
+    expect(partyUpdate.$set.expelledMembers).toHaveLength(1);
+    expect(partyUpdate.$set.expelledMembers[0]).toMatchObject({
+      characterId: targetId,
+      method: "purge",
+      reason: "Sabotaging primary slates",
+    });
+    expect(partyUpdate.$pull).toMatchObject({
+      campaignerIds: targetId,
+      pendingJoinRequests: { characterId: targetId },
+    });
+  });
+
+  it("enforces the 48-turn purge cooldown", async () => {
     const { findPartyBySequentialId } = await import("@/lib/db/partyLookup");
     vi.mocked(findPartyBySequentialId).mockResolvedValue({
       _id: partyObjectId,
@@ -137,6 +191,7 @@ describe("POST /api/country/[code]/parties/[id]/purge", () => {
       viceChairId: null,
       treasurerId: null,
       committeeIds: [],
+      lastPurgeAtTurn: 490,
     } as never);
 
     const { getCurrentTurn } = await import("@/lib/turn/currentTurn");
@@ -146,22 +201,146 @@ describe("POST /api/country/[code]/parties/[id]/purge", () => {
     const response = await POST(makeRequest(targetId), {
       params: Promise.resolve({ code: "us", id: "1" }),
     });
-    expect(response.status).toBe(200);
+    expect(response.status).toBe(429);
+    const body = await response.json();
+    expect(body.turnsRemaining).toBe(38);
+  });
 
-    // calls[0] is the chair's infamy/influence cost; the ejection targets the
-    // purged character, so select by filter rather than by index.
-    const charUpdate = db.collectionMocks["characters"]!.updateOne.mock.calls.find(
-      (c) => (c[0] as { _id?: ObjectId })._id?.toString() === targetId.toString()
-    )!;
-    expect(charUpdate).toBeTruthy();
-    const update = charUpdate[1] as { $unset?: Record<string, unknown> };
-    // A purged founder must lose the leadership tenure exemption; otherwise
-    // rejoining the party would revive it (leadershipTenure.ts).
-    expect(update.$unset).toMatchObject({
-      partyJoinedAt: "",
-      lastPartySwitchAt: "",
-      partyJoinedTurn: "",
-      foundedPartyId: "",
+  describe("DELETE /api/country/[code]/parties/[id]/purge (lift ban)", () => {
+    const viceChairId = new ObjectId();
+    const bannedId = new ObjectId();
+    const bannedUserId = new ObjectId();
+
+    function makeDeleteRequest(characterId: ObjectId) {
+      return new Request("http://localhost/api/country/us/parties/1/purge", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ characterId: characterId.toString() }),
+      });
+    }
+
+    beforeEach(async () => {
+      const { getCurrentTurn } = await import("@/lib/turn/currentTurn");
+      vi.mocked(getCurrentTurn).mockResolvedValue(600);
+
+      const { findPartyBySequentialId } = await import("@/lib/db/partyLookup");
+      vi.mocked(findPartyBySequentialId).mockResolvedValue({
+        _id: partyObjectId,
+        sequentialId: 1,
+        countryId: "US",
+        name: "Test Party",
+        chairId,
+        viceChairId,
+        treasurerId: null,
+        committeeIds: [],
+        expelledMembers: [
+          {
+            characterId: bannedId,
+            characterName: "Banned Member",
+            expelledAtTurn: 500,
+            expelledAt: new Date("2026-12-01"),
+            method: "purge",
+          },
+        ],
+      } as never);
+
+      db.collectionMocks["politicalParties"]!.updateOne.mockResolvedValue({
+        matchedCount: 1,
+        modifiedCount: 1,
+      });
+      db.collectionMocks["characters"]!.findOne.mockResolvedValue({
+        _id: bannedId,
+        userId: bannedUserId,
+        name: "Banned Member",
+      });
+    });
+
+    it("allows the Chair to lift a permanent ban and notifies the member", async () => {
+      const { DELETE } = await import("./route");
+      const res = await DELETE(makeDeleteRequest(bannedId), {
+        params: Promise.resolve({ code: "us", id: "1" }),
+      });
+
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.success).toBe(true);
+      expect(body.message).toContain("Banned Member");
+
+      const { createNotification } = await import("@/lib/notifications");
+      expect(createNotification).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: bannedUserId,
+          type: "party_unbanned",
+        })
+      );
+    });
+
+    it("allows the acting Vice-Chair to lift a ban when the Chair seat is vacant", async () => {
+      const { requireAuthWithCharacter } = await import("@/lib/api/requireAuth");
+      vi.mocked(requireAuthWithCharacter).mockResolvedValue({
+        ok: true,
+        user: {
+          userId: new ObjectId().toString(),
+          username: "vc",
+          isBanned: false,
+          character: { _id: viceChairId, name: "Acting VC", countryId: "US" },
+        },
+      } as never);
+
+      const { findPartyBySequentialId } = await import("@/lib/db/partyLookup");
+      vi.mocked(findPartyBySequentialId).mockResolvedValue({
+        _id: partyObjectId,
+        sequentialId: 1,
+        countryId: "US",
+        name: "Test Party",
+        chairId: null,
+        viceChairId,
+        treasurerId: null,
+        committeeIds: [],
+        expelledMembers: [
+          {
+            characterId: bannedId,
+            characterName: "Banned Member",
+            expelledAtTurn: 500,
+            expelledAt: new Date("2026-12-01"),
+            method: "committee",
+          },
+        ],
+      } as never);
+
+      const { DELETE } = await import("./route");
+      const res = await DELETE(makeDeleteRequest(bannedId), {
+        params: Promise.resolve({ code: "us", id: "1" }),
+      });
+      expect(res.status).toBe(200);
+    });
+
+    it("rejects non-chair callers with 403", async () => {
+      const { requireAuthWithCharacter } = await import("@/lib/api/requireAuth");
+      vi.mocked(requireAuthWithCharacter).mockResolvedValue({
+        ok: true,
+        user: {
+          userId: new ObjectId().toString(),
+          username: "member",
+          isBanned: false,
+          character: { _id: new ObjectId(), name: "Regular Member", countryId: "US" },
+        },
+      } as never);
+
+      const { DELETE } = await import("./route");
+      const res = await DELETE(makeDeleteRequest(bannedId), {
+        params: Promise.resolve({ code: "us", id: "1" }),
+      });
+      expect(res.status).toBe(403);
+      expect(db.collectionMocks["politicalParties"]!.updateOne).not.toHaveBeenCalled();
+    });
+
+    it("returns 404 when the character is not currently banned", async () => {
+      const { DELETE } = await import("./route");
+      const res = await DELETE(makeDeleteRequest(new ObjectId()), {
+        params: Promise.resolve({ code: "us", id: "1" }),
+      });
+      expect(res.status).toBe(404);
     });
   });
 });

@@ -39,4 +39,52 @@ describe("committee proposal pass threshold", () => {
     expect(text).toContain("3 yes votes needed to pass (60% of 5 seats).");
     expect(text).toContain("count as no");
   });
+
+  it("renders expelMember with optional reason and unbanMember titles", () => {
+    const expelProposal: ProposalView = {
+      ...proposal,
+      id: "expel-1",
+      type: "expelMember",
+      rename: undefined,
+      expelMember: {
+        targetCharacterId: "c1",
+        targetCharacterName: "Sam Saboteur",
+        reason: "Primary interference",
+      },
+    };
+    const { rerender } = render(
+      <ProposalCard
+        proposal={expelProposal}
+        country="US"
+        partyId="1"
+        canVote={false}
+        votingSide={null}
+        onVoted={() => {}}
+      />
+    );
+    expect(document.body.textContent).toContain("Expel member Sam Saboteur");
+    expect(document.body.textContent).toContain("Reason: Primary interference");
+
+    const unbanProposal: ProposalView = {
+      ...proposal,
+      id: "unban-1",
+      type: "unbanMember",
+      rename: undefined,
+      unbanMember: {
+        targetCharacterId: "c1",
+        targetCharacterName: "Sam Saboteur",
+      },
+    };
+    rerender(
+      <ProposalCard
+        proposal={unbanProposal}
+        country="US"
+        partyId="1"
+        canVote={false}
+        votingSide={null}
+        onVoted={() => {}}
+      />
+    );
+    expect(document.body.textContent).toContain("Lift party ban for Sam Saboteur");
+  });
 });

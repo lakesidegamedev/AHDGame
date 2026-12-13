@@ -33,6 +33,15 @@ export interface PartyJoinRequestView {
   requestedAt: string;
 }
 
+export interface PartyExpelledMemberView {
+  characterId: string;
+  characterName: string;
+  expelledAtTurn: number;
+  expelledAt: string;
+  method: "purge" | "committee";
+  reason?: string;
+}
+
 export interface PartyData {
   id: string;
   name: string;
@@ -136,6 +145,8 @@ export interface PartyData {
   logoUrl?: string;
   /** Turn on which the party's last member purge occurred (undefined = never purged) */
   lastPurgeAtTurn?: number;
+  /** Consecutive chair purge count for escalating infamy calculation. */
+  purgeCount?: number;
   /** Current game turn — used by the chair UI to compute purge cooldown remaining */
   currentTurn?: number;
   /** True when this party has been dissolved via a merge */
@@ -161,6 +172,11 @@ export interface PartyData {
    * leaders in the Chair Office; empty when the party is open or has none.
    */
   pendingJoinRequests?: PartyJoinRequestView[];
+  /**
+   * Characters permanently banned from rejoining this party after expulsion.
+   * Shown in the Chair Office and committee unban proposal picker.
+   */
+  expelledMembers?: PartyExpelledMemberView[];
 }
 
 export interface CommitteeMember {
@@ -359,7 +375,9 @@ export interface ProposalView {
     | "fundsApprovalPolicy"
     | "fundsTransactionVote"
     | "campaignerAppointment"
-    | "interimChairAppointment";
+    | "interimChairAppointment"
+    | "expelMember"
+    | "unbanMember";
   status: "open" | "passed" | "rejected" | "expired";
   proposedBy: string;
   proposedByName: string;
@@ -390,6 +408,8 @@ export interface ProposalView {
   transactionApprovalMode?: { mode: "single" | "double" };
   fundsApprovalPolicy?: import("@/lib/db/types/committeeProposal").CommitteeProposal["fundsApprovalPolicy"];
   fundsTransactionVote?: { transactionId: string; amount: number; recipientName: string };
+  expelMember?: { targetCharacterId: string; targetCharacterName: string; reason?: string };
+  unbanMember?: { targetCharacterId: string; targetCharacterName: string };
 
   proposingVoteSummary: ProposalVoteSummary;
   targetVoteSummary?: ProposalVoteSummary;

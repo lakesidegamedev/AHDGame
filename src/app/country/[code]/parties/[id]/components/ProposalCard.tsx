@@ -183,6 +183,20 @@ function ProposalTitle({
       </span>
     );
   }
+  if (proposal.type === "expelMember" && proposal.expelMember) {
+    return (
+      <span>
+        Expel member <strong>{proposal.expelMember.targetCharacterName}</strong>
+      </span>
+    );
+  }
+  if (proposal.type === "unbanMember" && proposal.unbanMember) {
+    return (
+      <span>
+        Lift party ban for <strong>{proposal.unbanMember.targetCharacterName}</strong>
+      </span>
+    );
+  }
   return <span>Proposal</span>;
 }
 
@@ -295,6 +309,10 @@ export function ProposalCard({
         {isOpen && ` · expires turn ${proposal.expiresAtTurn}`}
         {!isOpen && proposal.resolvedAtTurn && ` · resolved turn ${proposal.resolvedAtTurn}`}
       </div>
+
+      {proposal.type === "expelMember" && proposal.expelMember?.reason && (
+        <div className="text-body-sm text-muted">Reason: {proposal.expelMember.reason}</div>
+      )}
 
       {isOpen && proposal.earliestPassAt && (
         <MinimumOpenNote

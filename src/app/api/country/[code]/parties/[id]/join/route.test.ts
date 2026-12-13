@@ -32,7 +32,7 @@ function makeRequest() {
 
 const params = Promise.resolve({ code: "us", id: "7" });
 
-async function setParty(membershipMode: "open" | "approval") {
+async function setParty(membershipMode: "open" | "approval", extra: Record<string, unknown> = {}) {
   const { findPartyBySequentialId } = await import("@/lib/db/partyLookup");
   vi.mocked(findPartyBySequentialId).mockResolvedValue({
     _id: partyObjectId,
@@ -44,6 +44,7 @@ async function setParty(membershipMode: "open" | "approval") {
     chairId: new ObjectId(),
     membershipMode,
     pendingJoinRequests: [],
+    ...extra,
   } as never);
 }
 
@@ -134,4 +135,32 @@ describe("POST join — growth frontier gate", () => {
     expect((partyArg as { sequentialId: number }).sequentialId).toBe(7);
     expect(countryArg).toBe("US");
   });
+
+  it.each(["open", "approval"] as const)(
+    "blocks a permanently banned player on %s membership",
+    async (mode) => {
+      await setParty(mode, {
+        expelledMembers: [
+          {
+            characterId,
+            characterName: "Player",
+            expelledAtTurn: 800,
+            expelledAt: new Date("2026-12-01"),
+            method: "committee",
+          },
+        ],
+      });
+      const { canCharacterJoinParty } = await import("@/lib/parties/partyFrontier");
+      vi.mocked(canCharacterJoinParty).mockResolvedValue({ ok: true });
+
+      const { POST } = await import("./route");
+      const res = await POST(makeRequest(), { params });
+
+      expect(res.status).toBe(403);
+      expect((await res.json()).error).toMatch(/banned from rejoining/i);
+      const { applyCharacterPartyJoin } = await import("@/lib/parties/applyCharacterPartyJoin");
+      expect(vi.mocked(applyCharacterPartyJoin)).not.toHaveBeenCalled();
+      expect(db.collection("politicalParties").updateOne).not.toHaveBeenCalled();
+    }
+  );
 });

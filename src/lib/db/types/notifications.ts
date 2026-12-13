@@ -89,6 +89,8 @@ export const NOTIFICATION_TYPES = [
   "corp_hostile_takeover_available",
   "party_whip_issued",
   "party_kicked",
+  "party_unbanned",
+  "party_expel_vote_opened",
   "party_join_request",
   "party_join_accepted",
   "party_join_declined",
