@@ -428,7 +428,7 @@ export const LEGACY_DYNAMIC_COLLECTION_SITES: readonly LegacyDynamicCollectionSi
     file: "src/lib/remediation/adhoc.ts",
     owner: "apply",
     argument: "spec.collection",
-    scopeHash: "dd39137c32cf96c19561d8d4c2221c8c7ba8536d6166da9a0d18920abe850572",
+    scopeHash: "8280361d2f0318c5ac7bdee70f2371879ac2feae4e6d5665de201c01a58356da",
     count: 2,
     reason:
       "Authenticated operator remediation specs select the collection for a reviewed repair operation.",
@@ -437,7 +437,7 @@ export const LEGACY_DYNAMIC_COLLECTION_SITES: readonly LegacyDynamicCollectionSi
     file: "src/lib/remediation/adhoc.ts",
     owner: "detect",
     argument: "spec.collection",
-    scopeHash: "2b4524ac15edc35c20a9956da32becfa346f9bc17a9d8d14451f3a44abdeed19",
+    scopeHash: "52e7ff0cfaf50b0bccb7655298d99d6b9cdd1fbda49239b6bc59c769661fb2a2",
     count: 1,
     reason:
       "Authenticated operator remediation specs select the collection for a reviewed repair operation.",
@@ -445,8 +445,8 @@ export const LEGACY_DYNAMIC_COLLECTION_SITES: readonly LegacyDynamicCollectionSi
   {
     file: "src/lib/remediation/adhoc.ts",
     owner: "matchIds",
-    argument: "spec.collection",
-    scopeHash: "cec20162cb4689ebda1189ac9be39acf7fac460d9aed31e1285d8d26d236e8bc",
+    argument: "collection",
+    scopeHash: "8a4629b429dce80fd7d86a98847810af50f8f5e3547cd5ec9e462dbf250e7863",
     count: 1,
     reason:
       "Authenticated operator remediation specs select the collection for a reviewed repair operation.",
@@ -455,7 +455,7 @@ export const LEGACY_DYNAMIC_COLLECTION_SITES: readonly LegacyDynamicCollectionSi
     file: "src/lib/remediation/adhoc.ts",
     owner: "verify",
     argument: "spec.collection",
-    scopeHash: "5b9f123cc96862b2be86b817f8c83bd166269affa16c275524c58c10d3e2d319",
+    scopeHash: "3049321b12e920c384b2214264862b41ceea8fb67975f9540e945ed4ecadc06d",
     count: 2,
     reason:
       "Authenticated operator remediation specs select the collection for a reviewed repair operation.",
