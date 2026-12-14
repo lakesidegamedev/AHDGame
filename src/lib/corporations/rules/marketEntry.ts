@@ -133,6 +133,10 @@ export interface FoundingQuoteInputs {
   acumen: number;
   /** Host state's cost-of-living index, null when unknown. */
   hostCostOfLivingIndex: number | null;
+  /** Host-market live-to-base BOM price index for this sector (defaults to 1). */
+  liveBomPriceIndex?: number;
+  /** Active share in `[0, 1]` of the 24-turn live BOM pricing ramp (defaults to 0). */
+  liveBomShare?: number;
 }
 
 export interface FoundingQuote {
@@ -142,6 +146,8 @@ export interface FoundingQuote {
   starterUnits: number;
   /** Discounted price of the first plant. */
   starterBuildAnchor: number;
+  /** Physical material spend slice of `starterBuildAnchor` (excludes non-material tolls). */
+  starterMaterialBudgetAnchor: number;
   /** Turns until the first plant comes online. */
   buildTurns: number;
   /** Entry fee plus first plant, before any cross-currency spread. */
@@ -159,7 +165,7 @@ export function quoteFoundingEntry(inputs: FoundingQuoteInputs): FoundingQuote {
   const starterUnits = inputs.strategyId
     ? plantSizeForSector({ sectorType, strategyId: inputs.strategyId })
     : foundingStarterUnits(sectorType);
-  const starterBuildAnchor = computeBuildCost({
+  const starterBuildBreakdown = computeBuildCost({
     sectorType,
     units: starterUnits,
     strategyId: inputs.strategyId ?? null,
@@ -175,7 +181,11 @@ export function quoteFoundingEntry(inputs: FoundingQuoteInputs): FoundingQuote {
     techGrowthCostMultiplier: inputs.techGrowthCostMultiplier,
     techDominanceShield: inputs.techDominanceShield,
     founding: true,
-  }).totalAnchor;
+    liveBomPriceIndex: inputs.liveBomPriceIndex,
+    liveBomShare: inputs.liveBomShare,
+  });
+  const starterBuildAnchor = starterBuildBreakdown.totalAnchor;
+  const starterMaterialBudgetAnchor = starterBuildBreakdown.materialCostAnchor;
   const buildTurns = techBuildTurns(
     CAPACITY_BUILD_TURNS(sectorType, true),
     inputs.techGrowthCostMultiplier
@@ -184,6 +194,7 @@ export function quoteFoundingEntry(inputs: FoundingQuoteInputs): FoundingQuote {
     entryFeeAnchor,
     starterUnits,
     starterBuildAnchor,
+    starterMaterialBudgetAnchor,
     buildTurns,
     baseCostAnchor: entryFeeAnchor + starterBuildAnchor,
   };

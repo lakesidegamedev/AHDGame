@@ -30,6 +30,8 @@ import {
   CAPACITY_BUILD_TURNS,
   computeBuildCost,
 } from "@/lib/constants/capacityEconomy";
+import { plantSizeUnits } from "@/lib/constants/facilityQuantum";
+import { pacedBuildTurns } from "@/lib/corporations/rules/capexPacing";
 import { DOMINANCE_DENSITY_CROWDED_COMPETITORS } from "@/lib/constants/corporations";
 
 // Hoisted to collection: awaiting a dynamic import inside each test charged
@@ -438,7 +440,14 @@ describe("buildCapacity — build", () => {
     });
     const body = (await res.json()) as Record<string, number>;
     expect(body.costAnchor).toBe(Math.round(expected.totalAnchor));
-    expect(body.onlineTurn).toBe(CURRENT_TURN + CAPACITY_BUILD_TURNS("manufacturing"));
+    expect(body.onlineTurn).toBe(
+      CURRENT_TURN +
+        pacedBuildTurns({
+          baseTurns: CAPACITY_BUILD_TURNS("manufacturing"),
+          unitsOrdered: 1_000,
+          plantUnits: plantSizeUnits("manufacturing"),
+        })
+    );
 
     const set = sectorSet();
     const queue = set.buildQueue as Array<Record<string, number>>;
@@ -446,6 +455,7 @@ describe("buildCapacity — build", () => {
     expect(queue[0].unitsOrdered).toBe(1_000);
     expect(queue[0].deliveryBaseFraction).toBe(0);
     expect(queue[0].costPaidAnchor).toBeCloseTo(expected.totalAnchor, 6);
+    expect(queue[0].materialBudgetAnchor).toBeCloseTo(expected.materialCostAnchor, 6);
     expect(set).not.toHaveProperty("constructionInProgressAnchor");
 
     // Cash left the corp.

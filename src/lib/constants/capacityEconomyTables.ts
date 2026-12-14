@@ -62,19 +62,19 @@ export const CAPACITY_ERA_MODERN_PRICE_INDEX = 5.0;
  * FLAGGED PROVISIONAL: worldsim re-tunes this whole table.
  */
 export const CAPACITY_BUILD_TURNS_TABLE: Record<OperatingSectorType, number> = {
-  // Heavy / sited / permit-bound.
+  // Heavy / sited / permit-bound (halved by investmentBuildTurns for ordinary expansion).
   energy: 96,
   extraction: 96,
   chemical_industries: 84,
   manufacturing: 72,
   defense: 96,
-  telecommunications: 60,
-  real_estate: 60,
-  construction: 48,
-  healthcare: 48,
-  agriculture: 48,
-  // Trucks and depots, not a refinery. At 36 turns a freight shortage after a
-  // reset ran a game day and a half before any new fleet could help.
+  // Medium sited (below 72 so not halved; ordered strictly below heavy industry).
+  real_estate: 36,
+  construction: 36,
+  healthcare: 36,
+  telecommunications: 30,
+  agriculture: 30,
+  // Trucks and depots, not a refinery.
   logistics: 15,
   media: 24,
   financial: 24,

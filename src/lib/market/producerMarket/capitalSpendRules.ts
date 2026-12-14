@@ -12,6 +12,8 @@
  * Pure: build orders in, per-country purchase lines out.
  */
 import type { CommodityType } from "@/lib/constants/commodities";
+import type { OperatingSectorType } from "@/lib/constants/corporationsClient";
+import { sectorCapexBasket } from "@/lib/corporations/rules/capexBom";
 import { isStateScopedCommodity } from "@/lib/market/rules/commodityMarketScope";
 import type { SectorBuildOrder } from "@/lib/db/types";
 import { deliveredFraction } from "@/lib/corporations/buildDelivery";
@@ -40,19 +42,33 @@ export const CAPITAL_GOODS_BASKET: Readonly<Partial<Record<CommodityType, number
 
 export type BuildOrderWork = Pick<
   SectorBuildOrder,
-  "costPaidAnchor" | "startTurn" | "onlineTurn" | "smooth" | "deliveryBaseFraction"
+  | "costPaidAnchor"
+  | "materialBudgetAnchor"
+  | "startTurn"
+  | "onlineTurn"
+  | "smooth"
+  | "deliveryBaseFraction"
 >;
 
-/** Anchor value of the construction work done on an order during `turn`. */
+/** Anchor value of the physical construction work done on an order during `turn`. */
 export function buildWorkThisTurn(order: BuildOrderWork, turn: number): number {
-  const cost = order.costPaidAnchor;
+  const paid = order.costPaidAnchor;
   if (
-    !Number.isFinite(cost) ||
-    !(cost > 0) ||
+    !Number.isFinite(paid) ||
+    !(paid > 0) ||
     !Number.isFinite(order.startTurn) ||
     !Number.isFinite(order.onlineTurn)
   )
     return 0;
+  // Separate physical material spend from non-material dominance/financing fees
+  // while guaranteeing work minted never exceeds what the order actually paid.
+  const cost =
+    typeof order.materialBudgetAnchor === "number" &&
+    Number.isFinite(order.materialBudgetAnchor) &&
+    order.materialBudgetAnchor >= 0
+      ? Math.min(order.materialBudgetAnchor, paid)
+      : paid;
+  if (!(cost > 0)) return 0;
   const delivered = (t: number) => deliveredFraction(order as SectorBuildOrder, t);
   const work = cost * (delivered(turn) - delivered(turn - 1));
   return work > 0 ? Math.min(work, cost) : 0;
@@ -61,14 +77,16 @@ export function buildWorkThisTurn(order: BuildOrderWork, turn: number): number {
 export interface BuildingSector {
   countryId: string;
   stateId: string;
+  /** When present, selects that sector type's specific capital-goods BOM. */
+  sectorType?: OperatingSectorType;
   buildQueue: readonly BuildOrderWork[];
 }
 
-/** Construction buyers per country: this turn's build work across the capital-goods basket. */
+/** Construction buyers per country: this turn's build work across each sector's capital-goods BOM. */
 export function investmentBuyerFunding(
   sectors: readonly BuildingSector[],
   turn: number,
-  /** Goods building work buys and their weights (sum 1); absent = CAPITAL_GOODS_BASKET. */
+  /** Fallback basket for legacy callers that do not pass `sectorType`; absent = CAPITAL_GOODS_BASKET. */
   basket: Readonly<Partial<Record<CommodityType, number>>> = CAPITAL_GOODS_BASKET
 ): { countryId: string; fundingLocal: number; lines: PublicPurchaseLine[] }[] {
   const byCountry = new Map<string, Map<string, PublicPurchaseLine>>();
@@ -76,8 +94,9 @@ export function investmentBuyerFunding(
     if (!s.countryId) continue;
     const work = s.buildQueue.reduce((sum, o) => sum + buildWorkThisTurn(o, turn), 0);
     if (!(work > 0)) continue;
+    const sectorBasket = sectorCapexBasket(s.sectorType) ?? basket;
     const lines = byCountry.get(s.countryId) ?? new Map<string, PublicPurchaseLine>();
-    for (const [commodity, weight] of Object.entries(basket) as [CommodityType, number][]) {
+    for (const [commodity, weight] of Object.entries(sectorBasket) as [CommodityType, number][]) {
       if (!(weight > 0)) continue;
       const local = isStateScopedCommodity(commodity);
       if (local && !s.stateId) continue; // nowhere to deliver a local service

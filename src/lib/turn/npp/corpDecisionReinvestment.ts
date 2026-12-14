@@ -54,6 +54,7 @@ import {
 } from "@/lib/corporations/securedConstructionProperty";
 import { nppOperatingCapacityUnits } from "@/lib/turn/npp/rules/fundedSellThrough";
 import { CAPACITY_BUILD_TURNS, computeBuildCost } from "@/lib/constants/capacityEconomy";
+import { pacedBuildTurns, queuedUndeliveredUnitsTotal } from "@/lib/corporations/rules/capexPacing";
 import {
   fragileReinvestmentPriority,
   extractionGrowthHeadroom,
@@ -407,6 +408,8 @@ export function decideNppCapacityReinvestment({
               hostCostOfLivingIndex: plants.costOfLivingOf(sector.stateId),
               founding: false,
               buildPriceScale: plants.buildPriceScale,
+              liveBomPriceIndex: plants.liveBomPriceIndexOf?.(sector.sectorType, sectorCountryId),
+              liveBomShare: plants.capexLiveBomShare,
             }).totalAnchor
           )
         : 0;
@@ -615,6 +618,11 @@ export function decideNppCapacityReinvestment({
         // list price a player pays through `buildCapacity`.
         founding: false,
         buildPriceScale: plants.buildPriceScale,
+        liveBomPriceIndex: plants.liveBomPriceIndexOf?.(
+          sector.sectorType,
+          sector.countryId ?? corp.countryId
+        ),
+        liveBomShare: plants.capexLiveBomShare,
       });
       const costAnchor = reinvestPrice.totalAnchor;
       const costLocal = toCorpLocal(costAnchor);
@@ -658,6 +666,7 @@ export function decideNppCapacityReinvestment({
             cashLocal - costLocal > 0;
       let effectiveUnits = units;
       let effectiveCostAnchor = costAnchor;
+      let effectiveMaterialBudgetAnchor = reinvestPrice.materialCostAnchor;
       let effectiveCostLocal = costLocal;
       let effectiveAffordable = affordable;
       // When borrowing is unavailable (or not queued), shrink an oversized
@@ -693,27 +702,40 @@ export function decideNppCapacityReinvestment({
               hostCostOfLivingIndex: plants.costOfLivingOf(sector.stateId),
               founding: false,
               buildPriceScale: plants.buildPriceScale,
+              liveBomPriceIndex: plants.liveBomPriceIndexOf?.(
+                sector.sectorType,
+                sector.countryId ?? corp.countryId
+              ),
+              liveBomShare: plants.capexLiveBomShare,
             });
             const fitCostLocal = toCorpLocal(fitPrice.totalAnchor);
             if (fitCostLocal > 0 && cashLocal - fitCostLocal >= effectiveCashFloor) {
               effectiveUnits = fitUnits;
               effectiveCostAnchor = fitPrice.totalAnchor;
+              effectiveMaterialBudgetAnchor = fitPrice.materialCostAnchor;
               effectiveCostLocal = fitCostLocal;
               effectiveAffordable = true;
             }
           }
         }
       }
-      const buildTurns = Math.max(1, CAPACITY_BUILD_TURNS(sector.sectorType));
+      const plantUnits = plantSizeForSector(sector);
+      const buildTurns = pacedBuildTurns({
+        baseTurns: Math.max(1, CAPACITY_BUILD_TURNS(sector.sectorType)),
+        unitsOrdered: effectiveUnits,
+        plantUnits,
+        queuedUndeliveredUnits: queuedUndeliveredUnitsTotal(sector.buildQueue, ctx.turn),
+      });
       const order: SectorBuildOrder = {
         unitsOrdered: effectiveUnits,
         strategyId: sector.strategyId ?? null,
         costPaidAnchor: effectiveCostAnchor,
+        materialBudgetAnchor: effectiveMaterialBudgetAnchor,
         startTurn: ctx.turn,
         onlineTurn: ctx.turn + buildTurns,
         smooth: true,
         deliveryBaseFraction: 0,
-        ...(plants?.wholePlants ? { plantUnits: plantSizeForSector(sector) } : {}),
+        ...(plants?.wholePlants ? { plantUnits } : {}),
       };
       if (!effectiveAffordable) {
         const cashContributionLimitLocal =

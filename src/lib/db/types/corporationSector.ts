@@ -34,6 +34,13 @@ export interface SectorBuildOrder {
    * cancellation refund. 0 for the free growth-ramp flip-compensation order.
    */
   costPaidAnchor: number;
+  /**
+   * Physical capital-goods portion of `costPaidAnchor` (excludes non-material
+   * dominance and financing surcharges). Drives `investmentBuyerFunding` so
+   * antitrust tolls never conjure extra physical commodity demand. Absent on
+   * legacy orders, which fall back to `costPaidAnchor`.
+   */
+  materialBudgetAnchor?: number;
   /** Turn the order was placed. */
   startTurn: number;
   /** First turn on which the capacity converts into `capitalStock`. */

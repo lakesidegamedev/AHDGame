@@ -25,6 +25,8 @@ import {
   CAPACITY_BUILD_TURNS,
   computeBuildCost,
 } from "@/lib/constants/capacityEconomy";
+import { plantSizeUnits } from "@/lib/constants/facilityQuantum";
+import { pacedBuildTurns } from "@/lib/corporations/rules/capexPacing";
 import { foundingStarterUnits, sectorEntryFeeAnchor } from "@/lib/corporations/foundingPlant";
 import { getEraUnitScale } from "@/lib/constants/sectorSeedEra";
 
@@ -201,7 +203,14 @@ describe("NPP expansion under plants — price parity", () => {
     expect(order.unitsOrdered).toBeCloseTo(EXPECTED_UNITS, 6);
     expect(order.costPaidAnchor).toBeCloseTo(EXPECTED_BUILD, 2);
     expect(order.startTurn).toBe(TURN);
-    expect(order.onlineTurn).toBe(TURN + CAPACITY_BUILD_TURNS("manufacturing", true));
+    expect(order.onlineTurn).toBe(
+      TURN +
+        pacedBuildTurns({
+          baseTurns: CAPACITY_BUILD_TURNS("manufacturing", true),
+          unitsOrdered: order.unitsOrdered,
+          plantUnits: plantSizeUnits("manufacturing"),
+        })
+    );
   });
 
   it("claims the founded capacity against the bucket's unmet demand", () => {
