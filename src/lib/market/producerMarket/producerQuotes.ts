@@ -1302,6 +1302,8 @@ export function quoteProducer(input: {
   postureAnchorUnitPrice?: number;
   /** This output sold nothing last turn: an automatic ask drops its markup. */
   soldNothingLastTurn?: boolean;
+  /** Realized sell-through collapsed last turn: release costFloor so the seller can clear. */
+  lowSellThroughLastTurn?: boolean;
   variableUnitCost: number;
   fixedCost: number;
   offeredUnits: number;
@@ -1419,6 +1421,7 @@ export function quoteProducer(input: {
     markup >= 0 &&
     reference > 0 &&
     !input.soldNothingLastTurn &&
+    !input.lowSellThroughLastTurn &&
     Number.isFinite(variable) &&
     variable > 0
       ? Math.min(variable, reference * 3)

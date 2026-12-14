@@ -1,10 +1,10 @@
 /**
  * Sublinear site build pacing rules.
  *
- * A single facility builds in its sector's base duration; larger orders scale
- * duration logarithmically and obey a per-site physical throughput ceiling so
- * ordering hundreds of thousands of sites in one state cannot multiply build
- * speed linearly.
+ * A single facility builds in its sector's base duration; larger orders and
+ * stacked in-flight queues scale duration logarithmically so mega-builds take
+ * meaningfully longer than single plants without stretching late-game
+ * expansions into multi-week or multi-year linear queues.
  *
  * Pure: plain data in, plain data out. No DB, clock, env, or randomness.
  */
@@ -12,13 +12,14 @@ import type { SectorBuildOrder } from "@/lib/db/types/corporation";
 import { undeliveredUnits } from "@/lib/corporations/buildDelivery";
 
 /** Logarithmic duration slope as project size grows beyond one facility. */
-const CAPEX_PACING_LOG_SLOPE = 0.25;
+export const CAPEX_PACING_LOG_SLOPE = 0.12;
 
-/** Maximum whole facilities one sector site can deliver per turn under normal pacing. */
-const CAPEX_MAX_SITE_PLANTS_PER_TURN = 25;
-
-/** Maximum whole facilities per turn even after emergency shortage double-shift acceleration. */
-const CAPEX_SHORTAGE_SPEEDUP_MAX_SITE_PLANTS_PER_TURN = 37.5;
+/**
+ * Sublinear floor slope (turns per ln(remainingPlants)) for emergency shortage
+ * double-shift acceleration, preventing huge in-flight builds from collapsing
+ * to single-turn delivery while keeping real speedup viable.
+ */
+const CAPEX_SHORTAGE_SPEEDUP_LOG_FLOOR = 2;
 
 /**
  * Total undelivered capacity units currently in flight on a sector's build queue.
@@ -42,8 +43,8 @@ export function queuedUndeliveredUnitsTotal(
  * Effective build duration (in turns) for a new order on one sector site.
  *
  * - One facility (or less) with an empty queue returns `baseTurns` unchanged.
- * - Multi-facility orders scale duration by `1 + 0.25 * ln(totalPlants)` and
- *   cannot exceed `CAPEX_MAX_SITE_PLANTS_PER_TURN` facilities/turn on the site.
+ * - Multi-facility and stacked orders scale duration logarithmically by
+ *   `1 + CAPEX_PACING_LOG_SLOPE * ln(totalPlants)`.
  */
 export function pacedBuildTurns(input: {
   baseTurns: number;
@@ -69,13 +70,13 @@ export function pacedBuildTurns(input: {
   if (totalPlants <= 1) return safeBase;
 
   const logTurns = Math.ceil(safeBase * (1 + CAPEX_PACING_LOG_SLOPE * Math.log(totalPlants)));
-  const capTurns = Math.ceil(totalPlants / CAPEX_MAX_SITE_PLANTS_PER_TURN);
-  return Math.max(safeBase, logTurns, capTurns);
+  return Math.max(safeBase, logTurns);
 }
 
 /**
- * Shortest remaining window an accelerated order may drop to without breaching
- * the emergency per-site facility ceiling.
+ * Shortest remaining window an accelerated order may drop to so emergency
+ * shortage speedup still paces large in-flight orders sublinearly without
+ * locking them out of acceleration.
  */
 export function minAcceleratedRemainingTurns(order: {
   unitsOrdered: number;
@@ -94,6 +95,6 @@ export function minAcceleratedRemainingTurns(order: {
       ? Math.max(0, Math.min(1, order.undeliveredFraction))
       : 1;
   const remainingPlants = (Math.max(0, order.unitsOrdered) * share) / plantUnits;
-  if (!(remainingPlants > 0)) return 1;
-  return Math.max(1, Math.ceil(remainingPlants / CAPEX_SHORTAGE_SPEEDUP_MAX_SITE_PLANTS_PER_TURN));
+  if (!(remainingPlants > 1)) return 1;
+  return Math.max(1, Math.ceil(1 + CAPEX_SHORTAGE_SPEEDUP_LOG_FLOOR * Math.log(remainingPlants)));
 }

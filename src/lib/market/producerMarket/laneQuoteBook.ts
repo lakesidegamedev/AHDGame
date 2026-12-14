@@ -290,6 +290,7 @@ function prepareLaneQuote({
     markup >= 0 &&
     reference > 0 &&
     !input.soldNothingLastTurn &&
+    !input.lowSellThroughLastTurn &&
     Number.isFinite(variable) &&
     variable > 0
       ? Math.min(variable, reference * 3)
