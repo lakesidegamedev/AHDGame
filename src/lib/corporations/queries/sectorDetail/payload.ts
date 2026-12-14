@@ -184,7 +184,7 @@ export async function buildSectorDetailPayload({
     parentDirection,
     labourEnabled: true,
     labourFullEnabled: true,
-    prospectingEnabled: await isProspectingEnabled(),
+    prospectingEnabled: await isProspectingEnabled(governorConfig),
     stateResources: stateResources ?? null,
     extractionProspectingContext:
       sectorType === "extraction" && stateResources

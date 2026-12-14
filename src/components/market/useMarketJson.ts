@@ -17,7 +17,7 @@ interface Settled<T> {
  * nothing loads until its tab is shown. Results are kept for a minute so
  * moving between tabs does not refetch.
  */
-export function useMarketJson<T>(url: string | null) {
+export function useMarketJson<T>(url: string | null, options?: { keepPreviousData?: boolean }) {
   const [settled, setSettled] = useState<Settled<T> | null>(null);
   const [revision, setRevision] = useState(0);
   const reload = useCallback(() => {
@@ -58,8 +58,11 @@ export function useMarketJson<T>(url: string | null) {
   }, [url, revision]);
 
   const current = settled && settled.url === url ? settled : null;
+  const previous =
+    options?.keepPreviousData && url !== null && settled && !settled.error ? settled : null;
+  const active = current ?? previous;
   return {
-    data: current?.data ?? null,
+    data: active?.data ?? null,
     error: current?.error ?? "",
     signInRequired: current?.signInRequired ?? false,
     loading: url !== null && current === null,

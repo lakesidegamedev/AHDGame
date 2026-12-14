@@ -179,7 +179,7 @@ export function MarketHub({ previews }: { previews?: MarketOverviewPreviews | nu
       Object.entries(exchangeMeta).map(async ([key, meta]) => {
         try {
           const response = await fetch(
-            `/api/stock-exchange?exchange=${encodeURIComponent(meta.exchangeApi)}`,
+            `/api/stock-exchange?exchange=${encodeURIComponent(meta.exchangeApi)}&summary=1`,
             { cache: "no-store" }
           );
           if (!response.ok) return null;
@@ -187,7 +187,10 @@ export function MarketHub({ previews }: { previews?: MarketOverviewPreviews | nu
           const listings = json.listings ?? [];
           return [
             key,
-            { listings: listings.length, marketCap: aggregateExchangeTotals(listings).marketCap },
+            {
+              listings: json.totalCount ?? listings.length,
+              marketCap: json.totalMarketCap ?? aggregateExchangeTotals(listings).marketCap,
+            },
           ] as const;
         } catch {
           return null;
@@ -313,7 +316,7 @@ export function MarketHub({ previews }: { previews?: MarketOverviewPreviews | nu
               offersError={offers.error}
             />
           )}
-          {tab === "stocks" && <StocksPanel exchange={exchangeApi} />}
+          {tab === "stocks" && <StocksPanel key={exchangeApi} exchange={exchangeApi} />}
           {tab === "bonds" && <BondsPanel />}
           {tab === "funds" && <FundsPanel />}
           {tab === "sub-groups" && <SubsidiaryGroupsPanel country={exchangeFilter} />}
