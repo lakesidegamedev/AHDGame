@@ -170,17 +170,28 @@ export function createSovereignMaturityPlanner({
         });
       } else if (holder.corporationId) {
         const holderCorp = corpMap.get(holder.corporationId.toHexString());
-        const holderCurrency = (resolveCorpLiquidCurrencyCode(holderCorp) ?? "USD") as CurrencyCode;
-        const holderFxRate = fxRateForCorpFromMap(holderCorp, fxByCurrency);
+        const bankProp =
+          holder.bankPropBook === true && holderCorp?.bankCharter?.status === "active";
+        const charterCurrency = holderCorp?.bankCharter?.currency as CurrencyCode | undefined;
+        const holderCurrency = (
+          bankProp
+            ? (charterCurrency ?? resolveCorpLiquidCurrencyCode(holderCorp) ?? "USD")
+            : (resolveCorpLiquidCurrencyCode(holderCorp) ?? "USD")
+        ) as CurrencyCode;
+        const holderFxRate = bankProp
+          ? (fxByCurrency.get(holderCurrency) ?? 1)
+          : fxRateForCorpFromMap(holderCorp, fxByCurrency);
         const localAmount = anchorToCorpCapital(faceAnchor, holderCurrency, holderFxRate);
         addHolderLeg(
           "corporations",
           holder.corporationId,
-          "liquidCapital",
+          bankProp ? "bankCharter.cashReserves" : "liquidCapital",
           localAmount,
           holderCurrency,
           holderFxRate,
-          "Pay matured sovereign bond to corporation"
+          bankProp
+            ? "Pay matured sovereign bond to bank prop-book reserves"
+            : "Pay matured sovereign bond to corporation"
         );
         maturityEntries.push({
           type: "bond_maturity",
@@ -194,6 +205,7 @@ export function createSovereignMaturityPlanner({
             bondId: bond._id.toHexString(),
             units: holder.units,
             couponRate: bond.couponRate,
+            ...(bankProp ? { bankPropBook: true } : {}),
           },
         });
       } else if (holder.fundId) {

@@ -322,7 +322,15 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
       ? corporationsCollection(db)
           .find(
             { _id: { $in: corporationIds } },
-            { projection: { _id: 1, countryId: 1, liquidCurrencyCode: 1 } }
+            {
+              projection: {
+                _id: 1,
+                countryId: 1,
+                liquidCurrencyCode: 1,
+                "bankCharter.status": 1,
+                "bankCharter.currency": 1,
+              },
+            }
           )
           .toArray()
       : Promise.resolve([]);
@@ -426,10 +434,25 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     : Promise.resolve(undefined);
   void couponPrefetchPromise.catch(() => {});
   for (const corp of await corporationsPromise) {
-    const currencyCode = resolveCorpLiquidCurrencyCode(corp);
+    const charter = corp.bankCharter;
+    const bankPropCharterActive = charter?.status === "active";
+    const bankPropCurrencyCode = bankPropCharterActive
+      ? (charter.currency as CurrencyCode | undefined)
+      : undefined;
+    const bankPropLocalPerAnchor =
+      bankPropCurrencyCode !== undefined ? rateByCurrency.get(bankPropCurrencyCode) : undefined;
+    const liquidCurrency = resolveCorpLiquidCurrencyCode(corp);
+    const currencyCode = liquidCurrency ?? bankPropCurrencyCode;
     if (!currencyCode || !rateByCurrency.has(currencyCode)) continue;
-    const localPerAnchor = fxRateForCorpFromMap(corp, rateByCurrency as Map<CurrencyCode, number>);
-    if (!Number.isFinite(localPerAnchor) || localPerAnchor <= 0) continue;
+    const localPerAnchor = liquidCurrency
+      ? fxRateForCorpFromMap(corp, rateByCurrency as Map<CurrencyCode, number>)
+      : bankPropLocalPerAnchor;
+    if (
+      typeof localPerAnchor !== "number" ||
+      !Number.isFinite(localPerAnchor) ||
+      localPerAnchor <= 0
+    )
+      continue;
     corporationQuotes.set(corp._id.toHexString(), {
       id: corp._id.toHexString(),
       countryId: String(corp.countryId ?? ""),
@@ -439,6 +462,17 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
       currencyFieldValue: corp.liquidCurrencyCode ?? null,
       currencyUsesCountryFallback:
         corp.liquidCurrencyCode == null || String(corp.liquidCurrencyCode).trim() === "",
+      ...(bankPropCharterActive
+        ? {
+            bankPropCharterActive: true,
+            ...(bankPropCurrencyCode !== undefined ? { bankPropCurrencyCode } : {}),
+            ...(typeof bankPropLocalPerAnchor === "number" &&
+            Number.isFinite(bankPropLocalPerAnchor) &&
+            bankPropLocalPerAnchor > 0
+              ? { bankPropLocalPerAnchor }
+              : {}),
+          }
+        : {}),
     });
   }
   let countriesProcessed = 0;

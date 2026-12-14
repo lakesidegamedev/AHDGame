@@ -76,6 +76,7 @@ export function freezeDueSovereignCouponClaimSet(
             kind: "corporation",
             id: holder.corporationId.toHexString(),
             units: holder.units,
+            ...(holder.bankPropBook === true ? { bankPropBook: true } : {}),
           };
         if (holder.fundId)
           return { kind: "fund", id: holder.fundId.toHexString(), units: holder.units };
