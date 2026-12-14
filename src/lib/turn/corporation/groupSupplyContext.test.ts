@@ -91,4 +91,21 @@ describe("loaded group market context", () => {
     child.suspended = true;
     expect(groupOperator(child, root._id.toString()).vacant).toBe(true);
   });
+
+  it("opens cross-border lanes when tradeRoutes is null (modern open trade) and respects tradeRoutes embargoes", () => {
+    const { lookups } = fixture();
+    expect(buildGroupSupplyContext(lookups, 20).tradeOpen).toBeUndefined();
+
+    lookups.tradeRoutes = null;
+    const open = buildGroupSupplyContext(lookups, 20);
+    expect(open.tradeOpen?.("steel", "CA", "AT")).toBe(true);
+
+    lookups.tradeRoutes = {
+      affinityFor: (_c, from, to) => (from === "CA" && to === "AT" ? 1 : 0),
+      importCostMultiplierFor: () => 1,
+    };
+    const filtered = buildGroupSupplyContext(lookups, 20);
+    expect(filtered.tradeOpen?.("steel", "CA", "AT")).toBe(true);
+    expect(filtered.tradeOpen?.("steel", "CA", "ES")).toBe(false);
+  });
 });

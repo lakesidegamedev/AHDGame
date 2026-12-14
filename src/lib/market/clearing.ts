@@ -27,9 +27,12 @@ import type { GroupForecastBasis } from "@/lib/corporations/groups/rules/forecas
 import {
   coordinateGroupMarket,
   coordinationSlices,
+  groupSupplyLaneQuote,
   type CoordinationFreight,
   type CoordinationBuyer,
+  type CoordinationSeller,
   type GroupMarketReceipt,
+  type SerializedGroupLaneQuote,
 } from "@/lib/corporations/groups/rules/marketCoordination";
 import type { SupplyMember } from "@/lib/corporations/groups/rules/supply";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
@@ -619,6 +622,15 @@ export function computeClearingFactors(args: {
     // Each seller's slice of its book's demand, the audience an ownership law
     // measures against.
     const demandSliceBySector = new Map<string, number>();
+    const preparedBooks: Array<{
+      g: string;
+      groupSellers: ClearingSeller[];
+      bal: { supply: number; demand: number } | undefined;
+      laggedSupply: number;
+      offeredUnits: number;
+      demandForPass: number;
+      contractedUnitsById: Map<string, number> | undefined;
+    }> = [];
     for (const [g, groupSellers] of partitioned) {
       const bal = balanceForBook(g, commodity);
       const laggedSupply = bal?.supply ?? 0;
@@ -688,19 +700,30 @@ export function computeClearingFactors(args: {
           }
         }
       }
+      preparedBooks.push({
+        g,
+        groupSellers,
+        bal,
+        laggedSupply,
+        offeredUnits,
+        demandForPass,
+        contractedUnitsById,
+      });
+    }
 
-      // Existing agreements take precedence. Group allocations consume the same
-      // finite offers and anonymous demand, and carry no premium or damages.
-      const groupContext = args.groupSupply;
-      const groupReserved = new Map<string, number>();
-      let groupUnits = 0;
-      if (groupContext && args.sectorCorpId && commodity !== "advertising") {
-        const buyers = (groupContext.buyersByCommodity.get(commodity) ?? []).filter(
-          (b) => bookKeyOf(b.sectorId) === g
-        );
-        const price =
-          (basePrices[commodity] * realizedPriceOf(groupSellers[0]?.id ?? "")) / TURNS_PER_DAY;
-        const allSellers = groupSellers.map((s) => ({
+    // Existing agreements take precedence. Group allocations consume the same
+    // finite offers and anonymous demand, and carry no premium or damages.
+    const groupContext = args.groupSupply;
+    const groupReservedBySeller = new Map<string, number>();
+    if (groupContext && args.sectorCorpId && commodity !== "advertising") {
+      const sellerById = indexRowsById(sellers);
+      const allCommodityBuyers = groupContext.buyersByCommodity.get(commodity) ?? [];
+      const freight = groupFreightFor(commodity, groupContext);
+      const toCoordinationSellers = (
+        bookSellers: readonly ClearingSeller[],
+        contractedUnitsById: Map<string, number> | undefined
+      ): CoordinationSeller[] =>
+        bookSellers.map((s) => ({
           sectorId: s.id,
           memberId: args.sectorCorpId!.get(s.id) ?? "",
           countryId: groupContext.locationBySector.get(s.id)?.countryId ?? "",
@@ -709,28 +732,31 @@ export function computeClearingFactors(args: {
           committedUnits: contractedUnitsById?.get(s.id) ?? 0,
           physicalUnits: groupContext.physicalBySectorCommodity.get(s.id)?.get(commodity) ?? 0,
         }));
-        if (groupContext.committedOutputBySector)
-          for (const seller of allSellers) {
-            const row =
-              groupContext.committedOutputBySector?.get(seller.sectorId) ??
-              new Map<string, number>();
-            row.set(commodity, seller.committedUnits);
-            groupContext.committedOutputBySector?.set(seller.sectorId, row);
-          }
-        const baselineFill = groupContext.forecastByRoot
-          ? clearCommodityMarket(
-              demandForPass,
-              groupSellers,
-              loyaltyBySectorId,
-              contractedUnitsById
-            )
-          : new Map<string, number>();
+      const recordCommittedOutputs = (coordinationSellers: readonly CoordinationSeller[]) => {
+        if (!groupContext.committedOutputBySector) return;
+        for (const seller of coordinationSellers) {
+          const row =
+            groupContext.committedOutputBySector.get(seller.sectorId) ?? new Map<string, number>();
+          row.set(commodity, seller.committedUnits);
+          groupContext.committedOutputBySector.set(seller.sectorId, row);
+        }
+      };
+      const recordForecastBooks = (params: {
+        supply: number;
+        demand: number;
+        unitPriceAnchor: number;
+        benchmarkFactor: number;
+        freight: CoordinationFreight | undefined;
+        buyers: readonly CoordinationBuyer[];
+        coordinationSellers: readonly CoordinationSeller[];
+        baselineFill: ReadonlyMap<string, number>;
+      }) => {
         for (const [rootId, basis] of groupContext.forecastByRoot ?? []) {
           // Membership is a set test inside two filters; scanning the id list
           // for every seller and buyer made this O(rows x members) per root.
           const memberIds = new Set(basis.memberIds);
-          const ownSellers = allSellers.filter((s) => memberIds.has(s.memberId));
-          const ownBuyers = buyers.filter((b) => memberIds.has(b.memberId));
+          const ownSellers = params.coordinationSellers.filter((s) => memberIds.has(s.memberId));
+          const ownBuyers = params.buyers.filter((b) => memberIds.has(b.memberId));
           if (!ownSellers.length && !ownBuyers.length) continue;
           if (
             basis.books.length >= 128 ||
@@ -742,41 +768,46 @@ export function computeClearingFactors(args: {
             basis.complete = false;
             continue;
           }
+          const forecastSellers = ownSellers.map((s) => ({
+            ...s,
+            openFill:
+              s.units > s.committedUnits
+                ? Math.max(
+                    0,
+                    (s.units * (params.baselineFill.get(s.sectorId) ?? 0) - s.committedUnits) /
+                      (s.units - s.committedUnits)
+                  )
+                : 0,
+            quoteFactor:
+              offerPriceFactor({
+                posture: postureBySector.get(s.sectorId) ?? 0,
+                priceLeg: realizedPriceOf(s.sectorId),
+                qualityPremiumEnabled: args.qualityPremiumEnabled,
+                quality:
+                  sourceBySector.get(s.sectorId)?.productQualityByCommodity?.[commodity] ??
+                  sourceBySector.get(s.sectorId)?.outputQuality,
+                inputCostIndex: sourceBySector.get(s.sectorId)?.inputCostIndex,
+                inputCostShare: sourceBySector.get(s.sectorId)?.inputCostShare,
+                fixedCostShare: sourceBySector.get(s.sectorId)?.fixedCostShare,
+              }) / realizedPriceOf(s.sectorId),
+          }));
+          const forecastSellerById = new Map(forecastSellers.map((s) => [s.sectorId, s]));
           const preview = {
             commodity,
-            supply: bal?.supply ?? 0,
-            demand: bal?.demand ?? 0,
-            unitPriceAnchor: price,
-            benchmarkFactor: realizedPriceOf(groupSellers[0]?.id ?? ""),
+            supply: params.supply,
+            demand: params.demand,
+            unitPriceAnchor: params.unitPriceAnchor,
+            benchmarkFactor: params.benchmarkFactor,
             buyers: ownBuyers,
-            sellers: ownSellers.map((s) => {
-              return {
-                ...s,
-                openFill:
-                  s.units > s.committedUnits
-                    ? Math.max(
-                        0,
-                        (s.units * (baselineFill.get(s.sectorId) ?? 0) - s.committedUnits) /
-                          (s.units - s.committedUnits)
-                      )
-                    : 0,
-                quoteFactor:
-                  offerPriceFactor({
-                    posture: postureBySector.get(s.sectorId) ?? 0,
-                    priceLeg: realizedPriceOf(s.sectorId),
-                    qualityPremiumEnabled: args.qualityPremiumEnabled,
-                    quality:
-                      sourceBySector.get(s.sectorId)?.productQualityByCommodity?.[commodity] ??
-                      sourceBySector.get(s.sectorId)?.outputQuality,
-                    inputCostIndex: sourceBySector.get(s.sectorId)?.inputCostIndex,
-                    inputCostShare: sourceBySector.get(s.sectorId)?.inputCostShare,
-                    fixedCostShare: sourceBySector.get(s.sectorId)?.fixedCostShare,
-                  }) / realizedPriceOf(s.sectorId),
-              };
-            }),
+            sellers: forecastSellers,
           };
           for (const slice of coordinationSlices(
-            { ...preview, turn: groupContext.turn, members: groupContext.members },
+            {
+              ...preview,
+              turn: groupContext.turn,
+              members: groupContext.members,
+              ...(params.freight ? { freight: params.freight } : {}),
+            },
             groupContext.localInputAvailabilityByState,
             groupContext.localBalancesByState
           )) {
@@ -788,42 +819,52 @@ export function computeClearingFactors(args: {
               basis.complete = false;
               break;
             }
+            const sliceSellers = slice.sellers.flatMap((r) => {
+              const base = forecastSellerById.get(r.sectorId);
+              return base
+                ? [
+                    {
+                      ...base,
+                      units: r.units,
+                      physicalUnits: r.physicalUnits,
+                      committedUnits: r.committedUnits,
+                    },
+                  ]
+                : [];
+            });
+            const laneQuotes: SerializedGroupLaneQuote[] = [];
+            if (params.freight) {
+              for (const s of sliceSellers) {
+                for (const b of slice.buyers) {
+                  if (s.memberId === b.memberId) continue;
+                  const quote = groupSupplyLaneQuote(s, b, params.freight);
+                  if (quote && quote.hops > 0) {
+                    laneQuotes.push({
+                      supplierSectorId: s.sectorId,
+                      buyerSectorId: b.sectorId,
+                      hops: quote.hops,
+                      freightPerUnitAnchor: quote.freightPerUnitAnchor,
+                    });
+                  }
+                }
+              }
+            }
             basis.books.push({
               ...preview,
               supply: slice.supply,
               demand: slice.demand,
               buyers: slice.buyers,
-              sellers: preview.sellers.filter((s) =>
-                slice.sellers.some((r) => r.sectorId === s.sectorId)
-              ),
+              sellers: sliceSellers,
+              ...(laneQuotes.length > 0 ? { laneQuotes } : {}),
             });
           }
           if (rootId !== basis.rootId) basis.complete = false;
         }
-        const allocation = coordinateGroupMarket(
-          {
-            commodity,
-            turn: groupContext.turn,
-            supply: bal?.supply ?? 0,
-            demand: bal?.demand ?? 0,
-            unitPriceAnchor: price,
-            freight: groupFreightFor(commodity, groupContext),
-            members: groupContext.members
-              .filter((m) => !groupContext.activeRoots || groupContext.activeRoots.has(m.rootId))
-              .map((m) => ({
-                ...m,
-                cashAvailableAnchor: groupCash.get(m.id) ?? 0,
-              })),
-            buyers,
-            sellers: allSellers,
-          },
-          groupContext.localInputAvailabilityByState,
-          groupContext.localBalancesByState
-        );
+      };
+      const applyAllocation = (allocation: ReturnType<typeof coordinateGroupMarket>) => {
         for (const [id, units] of allocation.reservedBySeller) {
-          groupReserved.set(id, units);
-          groupUnits += units;
-          const seller = groupSellers.find((s) => s.id === id)!;
+          groupReservedBySeller.set(id, (groupReservedBySeller.get(id) ?? 0) + units);
+          const seller = sellerById.get(id)!;
           const fractions = groupFractionByCommodity.get(commodity) ?? new Map<string, number>();
           fractions.set(id, seller.units > 0 ? units / seller.units : 0);
           groupFractionByCommodity.set(commodity, fractions);
@@ -845,9 +886,14 @@ export function computeClearingFactors(args: {
             (receipt.units * basePrices[commodity]) /
             COMMODITY_BASE_PRICES[commodity] /
             TURNS_PER_DAY;
+          const totalUnits = (prev?.units ?? 0) + units;
+          const supplierFactor = realizedPriceOf(receipt.supplierSectorId);
           byCommodity.set(commodity, {
-            units: (prev?.units ?? 0) + units,
-            marketFactor: realizedPriceOf(receipt.supplierSectorId),
+            units: totalUnits,
+            marketFactor:
+              prev && totalUnits > 0
+                ? (prev.marketFactor * prev.units + supplierFactor * units) / totalUnits
+                : supplierFactor,
             // A cross-region group delivery pays freight on the same era basis
             // as the goods value it rides; co-located deliveries stay at zero.
             freightAnchor:
@@ -858,6 +904,142 @@ export function computeClearingFactors(args: {
           groupContext.inputAllocationsBySector.set(receipt.buyerSectorId, byCommodity);
         }
         groupContext.receipts.push(...allocation.receipts);
+      };
+      const eligibleMembers = () =>
+        groupContext.members
+          .filter((m) => !groupContext.activeRoots || groupContext.activeRoots.has(m.rootId))
+          .map((m) => ({
+            ...m,
+            cashAvailableAnchor: groupCash.get(m.id) ?? 0,
+          }));
+
+      if (freight) {
+        // Cross-region and cross-border lanes pair sellers and buyers across
+        // country books once per commodity so buyers in non-producing countries
+        // are reached and a seller is never double-allocated across books.
+        const allBookSellers = preparedBooks.flatMap((book) =>
+          toCoordinationSellers(book.groupSellers, book.contractedUnitsById)
+        );
+        recordCommittedOutputs(allBookSellers);
+        const aggregateBal = (() => {
+          if (preparedBooks.length <= 1) return preparedBooks[0]?.bal;
+          const globalBal = balances.get(commodity);
+          if (globalBal && (globalBal.supply > 0 || globalBal.demand > 0)) return globalBal;
+          let supply = 0;
+          let demand = 0;
+          for (const book of preparedBooks) {
+            if (!book.bal) continue;
+            supply += book.bal.supply;
+            demand += book.bal.demand;
+          }
+          return { supply, demand };
+        })();
+        const benchmarkFactor =
+          preparedBooks.length <= 1
+            ? realizedPriceOf(allBookSellers[0]?.sectorId ?? "")
+            : priceRealizationFactor(priceRatioByCommodity.get(commodity));
+        const price = (basePrices[commodity] * benchmarkFactor) / TURNS_PER_DAY;
+        if (groupContext.forecastByRoot) {
+          const baselineFill = new Map<string, number>();
+          for (const book of preparedBooks) {
+            for (const [id, fill] of clearCommodityMarket(
+              book.demandForPass,
+              book.groupSellers,
+              loyaltyBySectorId,
+              book.contractedUnitsById
+            )) {
+              baselineFill.set(id, fill);
+            }
+          }
+          recordForecastBooks({
+            supply: aggregateBal?.supply ?? 0,
+            demand: aggregateBal?.demand ?? 0,
+            unitPriceAnchor: price,
+            benchmarkFactor,
+            freight,
+            buyers: allCommodityBuyers,
+            coordinationSellers: allBookSellers,
+            baselineFill,
+          });
+        }
+        const allocation = coordinateGroupMarket(
+          {
+            commodity,
+            turn: groupContext.turn,
+            supply: aggregateBal?.supply ?? 0,
+            demand: aggregateBal?.demand ?? 0,
+            unitPriceAnchor: price,
+            freight,
+            members: eligibleMembers(),
+            buyers: allCommodityBuyers,
+            sellers: allBookSellers,
+          },
+          groupContext.localInputAvailabilityByState,
+          groupContext.localBalancesByState
+        );
+        applyAllocation(allocation);
+      } else {
+        for (const book of preparedBooks) {
+          const buyers = allCommodityBuyers.filter((b) => bookKeyOf(b.sectorId) === book.g);
+          const benchmarkFactor = realizedPriceOf(book.groupSellers[0]?.id ?? "");
+          const price = (basePrices[commodity] * benchmarkFactor) / TURNS_PER_DAY;
+          const allSellers = toCoordinationSellers(book.groupSellers, book.contractedUnitsById);
+          recordCommittedOutputs(allSellers);
+          if (groupContext.forecastByRoot) {
+            const baselineFill = clearCommodityMarket(
+              book.demandForPass,
+              book.groupSellers,
+              loyaltyBySectorId,
+              book.contractedUnitsById
+            );
+            recordForecastBooks({
+              supply: book.bal?.supply ?? 0,
+              demand: book.bal?.demand ?? 0,
+              unitPriceAnchor: price,
+              benchmarkFactor,
+              freight: undefined,
+              buyers,
+              coordinationSellers: allSellers,
+              baselineFill,
+            });
+          }
+          const allocation = coordinateGroupMarket(
+            {
+              commodity,
+              turn: groupContext.turn,
+              supply: book.bal?.supply ?? 0,
+              demand: book.bal?.demand ?? 0,
+              unitPriceAnchor: price,
+              members: eligibleMembers(),
+              buyers,
+              sellers: allSellers,
+            },
+            groupContext.localInputAvailabilityByState,
+            groupContext.localBalancesByState
+          );
+          applyAllocation(allocation);
+        }
+      }
+    }
+
+    for (const book of preparedBooks) {
+      const {
+        g,
+        groupSellers,
+        bal,
+        laggedSupply,
+        offeredUnits,
+        demandForPass,
+        contractedUnitsById,
+      } = book;
+      const groupReserved = new Map<string, number>();
+      let groupUnits = 0;
+      for (const s of groupSellers) {
+        const reserved = groupReservedBySeller.get(s.id) ?? 0;
+        if (reserved > 0) {
+          groupReserved.set(s.id, reserved);
+          groupUnits += reserved;
+        }
       }
       const internalReservations =
         args.internalSupply && !args.groupSupply && args.sectorCorpId

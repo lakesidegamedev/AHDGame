@@ -133,11 +133,15 @@ export function buildGroupSupplyContext(
       if (perHop > 0) freightUnitChargePerHopByCommodity.set(commodity, perHop);
     }
   }
+  // `null` means buildCorporationLookups skipped the trade graph because the
+  // world has open postwar trade (no block embargoes or funded tariffs).
   const tradeOpen = lookups.tradeRoutes
     ? (commodity: CommodityType, fromCountryId: string, toCountryId: string) =>
         lookups.tradeRoutes!.affinityFor(commodity, fromCountryId as never, toCountryId as never) >
         0
-    : undefined;
+    : lookups.tradeRoutes === null
+      ? () => true
+      : undefined;
   for (const [corpId, sectors] of lookups.sectorsByCorp) {
     const corp = lookups.corpById.get(corpId);
     if (!corp || corp.suspended) continue;
