@@ -71,7 +71,10 @@ import {
   commodityShortagePressureForCountry,
   loadCommodityPressureSnapshots,
 } from "@/lib/turn/commodityInflationPressure";
-import { savingsFlowPressureRatio } from "@/lib/budget/savingsFlowPressure";
+import {
+  buildSavingsFlowPipeline,
+  savingsFlowPressureRatio,
+} from "@/lib/budget/savingsFlowPressure";
 import { LOC_DEPOSIT_FRACTION } from "@/lib/lineOfCredit/locMath";
 import {
   isNominationWindowOpen,
@@ -402,16 +405,10 @@ export async function loadCountryCentralBankDetail(params: {
       : Promise.resolve(null),
     loadCommodityPressureSnapshots(db, currentTurn),
     savingsLedgerCollection(db)
-      .aggregate<{ _id: { type: string }; total: number }>([
-        {
-          $match: {
-            countryId: bankHomeCountryId,
-            type: { $in: ["deposit", "withdraw"] },
-            turn: { $gte: currentTurn - 12 },
-          },
-        },
-        { $group: { _id: { type: "$type" }, total: { $sum: "$amount" } } },
-      ])
+      .aggregate<{
+        _id: { type: string };
+        total: number;
+      }>(buildSavingsFlowPipeline(currentTurn, bankHomeCountryId))
       .toArray(),
     exchangeRatesCollection(db).findOne({ _id: countryId }),
     loadTurnTariffInflationExposure(db, currentTurn),

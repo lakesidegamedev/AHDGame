@@ -32,6 +32,7 @@ import {
 } from "@/lib/crises/vietnamEscalationInterface";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { resolveCrisisMetricPath } from "@/lib/crises/rules/metricPath";
+import { clampCrisisTurnInflationDelta } from "@/lib/crises/rules/inflationShock";
 import { resolveGlobalResponse } from "@/lib/livingConflict/globalResponse";
 import { isCampaignCrisis } from "@/lib/livingConflict/campaignCrisis";
 import {
@@ -349,7 +350,7 @@ function newCrisisEffectBatch() {
   return {
     board: new Map<string, BoardDelta[]>(),
     macro: [] as UpdateManyModel<StateMetrics>[],
-    budgets: [] as UpdateManyModel<Document>[],
+    inflationByCountry: new Map<string, number>(),
     approvals: [] as UpdateManyModel<ApprovalRow>[],
     approvalCountries: new Set<string>(),
     sectors: [] as UpdateManyModel<Document>[],
@@ -400,13 +401,12 @@ function collectCrisisTurnEffects(
     });
   }
   if (inflationDelta !== 0 && countries.length) {
-    batch.budgets.push({
-      filter: { countryId: { $in: countries } },
-      update: {
-        $inc: { "economicFactors.inflationRate": inflationDelta },
-        $set: { "economicFactors.lastUpdated": new Date() },
-      },
-    });
+    for (const country of countries) {
+      batch.inflationByCountry.set(
+        country,
+        (batch.inflationByCountry.get(country) ?? 0) + inflationDelta
+      );
+    }
   }
   const gdpLoss = gdpLossUpdate(
     targetStateIds,
@@ -445,6 +445,27 @@ async function writeOrderedUpdates<T extends Document>(
 }
 
 async function writeCrisisEffectBatch(db: Db, batch: CrisisEffectBatch): Promise<void> {
+  const budgetUpdates: UpdateManyModel<Document>[] = [];
+  if (batch.inflationByCountry.size > 0) {
+    const countriesByDelta = new Map<number, string[]>();
+    for (const [country, rawDelta] of batch.inflationByCountry) {
+      const clamped = clampCrisisTurnInflationDelta(rawDelta);
+      if (clamped === 0) continue;
+      const list = countriesByDelta.get(clamped);
+      if (list) list.push(country);
+      else countriesByDelta.set(clamped, [country]);
+    }
+    const now = new Date();
+    for (const [delta, countries] of countriesByDelta) {
+      budgetUpdates.push({
+        filter: { countryId: { $in: countries } },
+        update: {
+          $inc: { "economicFactors.inflationRate": delta },
+          $set: { "economicFactors.lastUpdated": now },
+        },
+      });
+    }
+  }
   const writeApprovals = async () => {
     if (!batch.approvals.length) return;
     await ensureGovernmentApproval(db, [...batch.approvalCountries]);
@@ -456,7 +477,7 @@ async function writeCrisisEffectBatch(db: Db, batch: CrisisEffectBatch): Promise
   await Promise.all([
     applyBoardValueDeltasByRegion(db, batch.board),
     writeOrderedUpdates(() => macroMetricsCollection(db), batch.macro),
-    writeOrderedUpdates(() => federalBudgetCollection<Document>(db), batch.budgets),
+    writeOrderedUpdates(() => federalBudgetCollection<Document>(db), budgetUpdates),
     writeApprovals(),
     writeOrderedUpdates(() => corporateSectorsCollection<Document>(db), batch.sectors),
     writeOrderedUpdates(() => statesCollection(db), batch.states),
