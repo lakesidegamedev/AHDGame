@@ -150,7 +150,9 @@ export function NationalBudgetClient({
   labels,
   treasuryIdentity,
   executiveLabel,
+  useVotingDocket = false,
 }: {
+  useVotingDocket?: boolean;
   countryId: CountryId;
   labels: (typeof COUNTRY_LABELS)[keyof typeof COUNTRY_LABELS];
   treasuryIdentity: TreasuryIdentity;
@@ -767,11 +769,12 @@ export function NationalBudgetClient({
           />
         ) : null}
 
-        {isLive && countryId === ("UK" as CountryId) ? (
+        {isLive && !useVotingDocket && countryId === ("UK" as CountryId) ? (
           <BudgetAuthoringPanel countryCode="uk" />
         ) : null}
         {isLive && isAnnualAppropriationCountry(countryId) ? (
           <AnnualAppropriationsPanel
+            readOnly={useVotingDocket}
             key={countryId}
             countryId={countryId}
             reloadNonce={reloadNonce}

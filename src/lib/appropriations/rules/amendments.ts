@@ -46,6 +46,7 @@ export interface ChamberApprovedRevision {
 export interface SupplyExpirationSummary {
   countryId?: string;
   docketUrl?: string;
+  carryForwardOnLapse?: boolean;
   scopeAdjective?: string;
   measureLabel?: string;
   legislatureName?: string;
@@ -243,6 +244,7 @@ export function resolveOmnibusChamberPass(input: {
 export function buildSupplyExpirationSummary(input: {
   countryId?: string;
   docketUrl?: string;
+  carryForwardOnLapse?: boolean;
   scopeAdjective?: string;
   measureLabel?: string;
   legislatureName?: string;
@@ -270,6 +272,7 @@ export function buildSupplyExpirationSummary(input: {
   return {
     ...(input.countryId ? { countryId: input.countryId } : {}),
     ...(input.docketUrl ? { docketUrl: input.docketUrl } : {}),
+    ...(input.carryForwardOnLapse ? { carryForwardOnLapse: true } : {}),
     ...(input.scopeAdjective ? { scopeAdjective: input.scopeAdjective } : {}),
     ...(input.measureLabel ? { measureLabel: input.measureLabel } : {}),
     ...(input.legislatureName ? { legislatureName: input.legislatureName } : {}),

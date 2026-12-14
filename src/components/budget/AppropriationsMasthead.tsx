@@ -45,7 +45,9 @@ function ExpirationClockChip({
   const liveTurn = Math.max(clock.currentTurn || 0, expiration.currentTurn);
   const expired =
     expiration.expired ||
-    (expiration.fundedThrough !== null && liveTurn > expiration.fundedThrough);
+    (!expiration.carryForwardOnLapse &&
+      expiration.fundedThrough !== null &&
+      liveTurn > expiration.fundedThrough);
   const turnsRemaining = expired
     ? 0
     : expiration.fundedThrough !== null
@@ -70,7 +72,7 @@ function ExpirationClockChip({
       {expired
         ? t("expiredShutdown")
         : turnsRemaining !== null && expiration.expiresOnTurn !== null
-          ? t("expiresTurn", {
+          ? t(expiration.carryForwardOnLapse ? "renewalTurn" : "expiresTurn", {
               turn: expiration.expiresOnTurn,
               remaining: formattedClock ?? t("turnsLeftShort", { turns: turnsRemaining }),
             })

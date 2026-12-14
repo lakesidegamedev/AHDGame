@@ -13,6 +13,7 @@
       "legislativeFundingDocket": "Legislative funding docket"
     },
     "docket": {
+      "standingOnly": "All listed spending is protected by standing law. You can renew funding at current levels. Changing protected spending requires a separate law.",
       "loadError": "Could not load the funding docket.",
       "signIn": "Sign in",
       "retry": "Retry",
@@ -41,6 +42,7 @@
       "defaultOmnibusTitle": "{scopeName} federal omnibus",
       "defaultDocketTitle": "{scopeName} funding docket",
       "expiredShutdown": "Expired · Shutdown",
+      "renewalTurn": "Renewal turn {turn} · {remaining}",
       "expiresTurn": "Expires turn {turn} · {remaining}",
       "turnsLeftShort": "{turns}t left",
       "active": "Active",
@@ -146,10 +148,12 @@
       "statusPartial": "Partial {scope} shutdown in effect",
       "statusShutdown": "{scope} budget expired, government shutdown in effect",
       "expiredBadge": "Expired (shutdown active)",
+      "renewalBadge": "Renewal turn {turn} · {remaining}",
       "expiresBadge": "Expires turn {turn} · {remaining}",
       "turnsLeft": "{count, plural, one {# turn} other {# turns}} left",
       "noExpiration": "No expiration scheduled",
       "expiredDetail": "Discretionary {scope} programs are halted until {legislature} enacts a {measure} or temporary continuation bill (drafted by the {executive} or a delegate).",
+      "protectedDetail": "The {executive} or a delegate drafts the budget. The {legislature} votes on it. If the vote runs late, current funding continues until a replacement takes effect.",
       "fundedDetail": "Previously approved spending levels remain in effect through turn {through}. If no replacement {measure} is enacted before turn {expiresOn}, a {scope} shutdown begins.",
       "activeDetail": "Current spending levels remain active.",
       "viewActiveOmnibus": "View active omnibus: {title}{meta}",
