@@ -535,9 +535,9 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
                     >
                       <p className="text-body-sm leading-relaxed text-muted">
                         Broad money supply (M1 spendable cash plus savings, deposits, and market
-                        liquidity). Policy growth excludes unspent treasury cash and adds back cash
-                        parked overnight. It compares 24 turns, or 12 during warmup, and averages up
-                        to four readings.
+                        liquidity). Policy growth excludes unspent treasury cash and international
+                        organization funds, then adds back cash parked overnight. It compares 24
+                        turns, or 12 during warmup, and averages up to four readings.
                       </p>
                     </InfoTooltip>
                   }

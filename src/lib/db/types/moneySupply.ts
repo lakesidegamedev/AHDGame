@@ -3,14 +3,14 @@ import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { MoneyAggregates } from "@/lib/moneySupply/rules/calculate";
 
 export interface MoneySupplySnapshot extends MoneyAggregates {
-  /** Version 4 derives policy growth from treasury-adjusted stocks available since version 3. */
+  /** Version 5 uses the treasury and international fund balances recorded since version 3. */
   accountingVersion?: number;
   _id: string;
   turn: number;
   countryId: CountryId;
   bankId: string;
   currencyCode: CurrencyCode;
-  /** Smoothed annualized growth of M2 plus repo cash less treasury cash, or null during warmup. */
+  /** Smoothed annualized growth of M2 plus repo cash less treasury and international fund cash, or null during warmup. */
   annualizedM2GrowthPct: number | null;
   netMoneyCreatedLifetime: number;
   /**

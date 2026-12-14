@@ -6,6 +6,7 @@
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { EuroMonetaryUnion } from "@/lib/currency/euro/rules";
 import {
+  hasComparablePublicBalances,
   policyMoneyGrowth,
   policyMoneyStock,
   POLICY_STOCK_VERSIONS,
@@ -40,7 +41,7 @@ export function euroMoneyGrowth(
     if (
       !currencies.has(observation.currencyCode) ||
       !POLICY_STOCK_VERSIONS.includes(observation.accountingVersion ?? -1) ||
-      (observation.accountingVersion === 3 && !Number.isFinite(observation.governmentLiquid)) ||
+      !hasComparablePublicBalances(observation) ||
       !Number.isSafeInteger(observation.turn) ||
       observation.turn < cohortStart ||
       observation.turn > currentTurn ||

@@ -6,7 +6,7 @@ import {
   unsterilizedBroadMoney,
 } from "./calculate";
 
-export const POLICY_STOCK_VERSIONS = [3, MONEY_ACCOUNTING_VERSION];
+export const POLICY_STOCK_VERSIONS = [3, 4, MONEY_ACCOUNTING_VERSION];
 export const SMOOTHING_TURNS = 4;
 export const POLICY_HISTORY_TURNS = M2_GROWTH_LOOKBACK_TURNS + SMOOTHING_TURNS - 1;
 
@@ -14,13 +14,26 @@ export interface PolicyMoneyObservation {
   turn: number;
   m2: number;
   governmentLiquid?: number;
+  organizationLiquid?: number;
   overnightRepoBalance?: number;
   accountingVersion?: number;
 }
 
-/** Treasury cash enters the policy signal when it reaches another holder. */
+/** Moving public cash between treasuries and international funds leaves the signal unchanged. */
 export function policyMoneyStock(row: Omit<PolicyMoneyObservation, "turn">): number {
-  return unsterilizedBroadMoney(row.m2, row.overnightRepoBalance) - (row.governmentLiquid ?? 0);
+  return (
+    unsterilizedBroadMoney(row.m2, row.overnightRepoBalance) -
+    (row.governmentLiquid ?? 0) -
+    (row.organizationLiquid ?? 0)
+  );
+}
+
+/** Older rates are unusable. Require both components to reconstruct the stock. */
+export function hasComparablePublicBalances(row: PolicyMoneyObservation): boolean {
+  return (
+    row.accountingVersion === MONEY_ACCOUNTING_VERSION ||
+    (Number.isFinite(row.governmentLiquid) && Number.isFinite(row.organizationLiquid))
+  );
 }
 
 /** Old growth rates are incompatible, but the component balances are comparable. */
@@ -28,7 +41,7 @@ export function policyStockHistory(rows: readonly PolicyMoneyObservation[]): Map
   const stocks = new Map<number, number>();
   for (const row of rows) {
     if (!POLICY_STOCK_VERSIONS.includes(row.accountingVersion ?? -1)) continue;
-    if (row.accountingVersion === 3 && !Number.isFinite(row.governmentLiquid)) continue;
+    if (!hasComparablePublicBalances(row)) continue;
     if (!Number.isFinite(row.m2) || row.m2 < 0) continue;
     const stock = policyMoneyStock(row);
     if (Number.isFinite(stock) && stock >= 0) stocks.set(row.turn, stock);
