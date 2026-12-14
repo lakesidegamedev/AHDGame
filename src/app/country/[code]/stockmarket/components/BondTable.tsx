@@ -15,6 +15,12 @@ import { getCountryFlagUrlForEra } from "@/lib/constants/flags";
 import { useActivePreset } from "@/contexts/RegisteredCountriesContext";
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
 import { apiErrorText } from "@/lib/errors/catalog";
+import type {
+  BondListingCounts,
+  BondSortDir,
+  BondSortField,
+  BondTypeFilter,
+} from "@/lib/market/bondListingQuery";
 import { formatCount, formatPercent } from "@/lib/ui/numbers";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 
@@ -23,9 +29,7 @@ const BondTradeModal = dynamic(
   { ssr: false }
 );
 
-type BondTypeFilter = "corporate" | "sovereign";
-type BondSortField = "yield" | "coupon" | "maturity" | "available" | "holders";
-type SortDir = "asc" | "desc";
+type SortDir = BondSortDir;
 
 interface ActiveTradeState {
   bond: BondDetail;
@@ -44,11 +48,33 @@ const BOND_SORT_OPTIONS: { field: BondSortField; label: string }[] = [
   { field: "holders", label: "Holders" },
 ];
 
+/** Server-driven paging: the caller owns the query and supplies one page. */
+export interface ServerBondListPagination {
+  page: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
+  counts: BondListingCounts;
+  typeFilter: BondTypeFilter;
+  includeDefaulted: boolean;
+  availableOnly: boolean;
+  search: string;
+  sortField: BondSortField;
+  sortDir: SortDir;
+  onPageChange: (page: number) => void;
+  onTypeChange: (type: BondTypeFilter) => void;
+  onToggleAvailableOnly: () => void;
+  onToggleDefaulted: () => void;
+  onSearchChange: (search: string) => void;
+  onSortChange: (field: BondSortField, dir: SortDir) => void;
+}
+
 export function BondTable({
   bonds,
   totalOutstanding,
   ownedUnits,
   onTradeSuccess,
+  serverPagination,
 }: {
   bonds: BondListing[];
   /** Board-wide outstanding notional in anchor units (from /api/bonds). */
@@ -57,16 +83,26 @@ export function BondTable({
   ownedUnits?: Map<string, number>;
   /** Called after an inline buy or sell succeeds so the listing refreshes in place. */
   onTradeSuccess?: () => void;
+  /** Present when the caller pages, filters and sorts through the API. */
+  serverPagination?: ServerBondListPagination;
 }) {
   const preset = useActivePreset();
   const { formatAmount, formatPrice, toInternalFrom } = useCurrency();
-  const [filter, setFilter] = useState("");
-  const [typeFilter, setTypeFilter] = useState<BondTypeFilter>("corporate");
-  const [availableOnly, setAvailableOnly] = useState(false);
-  const [showDefaulted, setShowDefaulted] = useState(false);
-  const [sortField, setSortField] = useState<BondSortField>("yield");
-  const [sortDir, setSortDir] = useState<SortDir>("desc");
-  const [page, setPage] = useState(1);
+  const [filterState, setFilterState] = useState("");
+  const [typeFilterState, setTypeFilterState] = useState<BondTypeFilter>("corporate");
+  const [availableOnlyState, setAvailableOnlyState] = useState(false);
+  const [showDefaultedState, setShowDefaultedState] = useState(false);
+  const [sortFieldState, setSortFieldState] = useState<BondSortField>("yield");
+  const [sortDirState, setSortDirState] = useState<SortDir>("desc");
+  const [pageState, setPageState] = useState(1);
+
+  const filter = serverPagination ? serverPagination.search : filterState;
+  const typeFilter = serverPagination ? serverPagination.typeFilter : typeFilterState;
+  const availableOnly = serverPagination ? serverPagination.availableOnly : availableOnlyState;
+  const showDefaulted = serverPagination ? serverPagination.includeDefaulted : showDefaultedState;
+  const sortField = serverPagination ? serverPagination.sortField : sortFieldState;
+  const sortDir = serverPagination ? serverPagination.sortDir : sortDirState;
+  const page = serverPagination ? serverPagination.page : pageState;
 
   const [loadingBondId, setLoadingBondId] = useState<string | null>(null);
   const [activeTrade, setActiveTrade] = useState<ActiveTradeState | null>(null);
@@ -76,7 +112,7 @@ export function BondTable({
     text: string;
   } | null>(null);
 
-  const counts = useMemo(() => {
+  const localCounts = useMemo(() => {
     let corpActive = 0;
     let corpDefaulted = 0;
     let sovActive = 0;
@@ -101,7 +137,14 @@ export function BondTable({
     };
   }, [bonds]);
 
+  const counts = serverPagination ? serverPagination.counts : localCounts;
+  const issueCount = serverPagination
+    ? counts.corpActive + counts.corpDefaulted + counts.sovActive + counts.sovDefaulted
+    : bonds.length;
+
   const filteredBonds = useMemo(() => {
+    // A server-managed caller already received exactly the page it asked for.
+    if (serverPagination) return [...bonds];
     let list = bonds.filter((b) =>
       typeFilter === "sovereign" ? b.issuerType === "sovereign" : b.issuerType !== "sovereign"
     );
@@ -141,21 +184,81 @@ export function BondTable({
       return sortDir === "desc" ? -cmp : cmp;
     });
     return list;
-  }, [bonds, filter, typeFilter, availableOnly, showDefaulted, sortField, sortDir]);
+  }, [
+    bonds,
+    serverPagination,
+    filter,
+    typeFilter,
+    availableOnly,
+    showDefaulted,
+    sortField,
+    sortDir,
+  ]);
 
-  const totalCount = filteredBonds.length;
-  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+  const activePageSize = serverPagination ? serverPagination.pageSize : PAGE_SIZE;
+  const totalCount = serverPagination ? serverPagination.totalCount : filteredBonds.length;
+  const totalPages = serverPagination
+    ? Math.max(1, serverPagination.totalPages)
+    : Math.max(1, Math.ceil(totalCount / activePageSize));
   const safePage = Math.min(page, totalPages);
-  const paginatedBonds = filteredBonds.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const paginatedBonds = serverPagination
+    ? filteredBonds
+    : filteredBonds.slice((safePage - 1) * activePageSize, safePage * activePageSize);
+
+  const changePage = (next: number) => {
+    const clamped = Math.max(1, Math.min(totalPages, next));
+    if (serverPagination) {
+      serverPagination.onPageChange(clamped);
+      return;
+    }
+    setPageState(clamped);
+  };
+
+  const changeType = (next: BondTypeFilter) => {
+    if (serverPagination) {
+      serverPagination.onTypeChange(next);
+      return;
+    }
+    setTypeFilterState(next);
+    setPageState(1);
+  };
+
+  const toggleAvailableOnly = () => {
+    if (serverPagination) {
+      serverPagination.onToggleAvailableOnly();
+      return;
+    }
+    setAvailableOnlyState((v) => !v);
+    setPageState(1);
+  };
+
+  const toggleDefaulted = () => {
+    if (serverPagination) {
+      serverPagination.onToggleDefaulted();
+      return;
+    }
+    setShowDefaultedState((v) => !v);
+    setPageState(1);
+  };
+
+  const changeSearch = (next: string) => {
+    if (serverPagination) {
+      serverPagination.onSearchChange(next);
+      return;
+    }
+    setFilterState(next);
+    setPageState(1);
+  };
 
   const handleSort = (field: BondSortField) => {
-    setPage(1);
-    if (field === sortField) {
-      setSortDir(sortDir === "desc" ? "asc" : "desc");
-    } else {
-      setSortField(field);
-      setSortDir("desc");
+    const nextDir: SortDir = field === sortField ? (sortDir === "desc" ? "asc" : "desc") : "desc";
+    if (serverPagination) {
+      serverPagination.onSortChange(field, nextDir);
+      return;
     }
+    setPageState(1);
+    setSortFieldState(field);
+    setSortDirState(nextDir);
   };
 
   const openInlineTrade = useCallback(async (bond: BondListing, side: "buy" | "sell") => {
@@ -215,20 +318,14 @@ export function BondTable({
         <div className={PILL_TRACK}>
           <button
             type="button"
-            onClick={() => {
-              setTypeFilter("corporate");
-              setPage(1);
-            }}
+            onClick={() => changeType("corporate")}
             className={`${pillClass(typeFilter === "corporate")} px-3 py-1.5 text-body-sm font-semibold`}
           >
             Corporate ({formatCount(corporateShownCount)})
           </button>
           <button
             type="button"
-            onClick={() => {
-              setTypeFilter("sovereign");
-              setPage(1);
-            }}
+            onClick={() => changeType("sovereign")}
             className={`${pillClass(typeFilter === "sovereign")} px-3 py-1.5 text-body-sm font-semibold`}
           >
             Sovereign ({formatCount(sovereignShownCount)})
@@ -237,10 +334,7 @@ export function BondTable({
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <button
             type="button"
-            onClick={() => {
-              setAvailableOnly((v) => !v);
-              setPage(1);
-            }}
+            onClick={toggleAvailableOnly}
             aria-pressed={availableOnly}
             title="Show only bonds with units currently available to buy"
             className={`shrink-0 px-3 py-1.5 text-body-sm font-semibold rounded-md border transition-colors ${
@@ -254,10 +348,7 @@ export function BondTable({
           {defaultedInTab > 0 && (
             <button
               type="button"
-              onClick={() => {
-                setShowDefaulted((v) => !v);
-                setPage(1);
-              }}
+              onClick={toggleDefaulted}
               aria-pressed={showDefaulted}
               title="Defaulted bonds are hidden by default. Toggle to include defaulted issues."
               className={`shrink-0 px-3 py-1.5 text-body-sm font-semibold rounded-md border transition-colors ${
@@ -274,10 +365,7 @@ export function BondTable({
               type="text"
               placeholder="Search bonds..."
               value={filter}
-              onChange={(e) => {
-                setFilter(e.target.value);
-                setPage(1);
-              }}
+              onChange={(e) => changeSearch(e.target.value)}
               className="w-full rounded-lg border border-card-border bg-card px-3 py-2 text-body pl-9 focus:border-primary/60 focus:outline-none focus:ring-1 focus:ring-primary/20 transition-all"
             />
             <svg
@@ -321,7 +409,7 @@ export function BondTable({
         <p className="text-body-sm text-muted tabular-nums">
           {!showDefaulted && counts.totalDefaulted > 0
             ? `${formatCount(counts.totalActive)} active ${counts.totalActive === 1 ? "issue" : "issues"} · ${formatCount(counts.totalDefaulted)} defaulted hidden`
-            : `${formatCount(bonds.length)} ${bonds.length === 1 ? "issue" : "issues"}${
+            : `${formatCount(issueCount)} ${issueCount === 1 ? "issue" : "issues"}${
                 counts.totalDefaulted > 0
                   ? ` (${formatCount(counts.totalActive)} active, ${formatCount(counts.totalDefaulted)} defaulted)`
                   : ""
@@ -541,13 +629,13 @@ export function BondTable({
         {totalPages > 1 && (
           <div className="flex flex-col gap-3 border-t border-card-border bg-card-elevated/40 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-body-sm text-muted tabular-nums">
-              Showing {(safePage - 1) * PAGE_SIZE + 1}-{Math.min(safePage * PAGE_SIZE, totalCount)}{" "}
-              of {formatCount(totalCount)}
+              Showing {(safePage - 1) * activePageSize + 1}-
+              {Math.min(safePage * activePageSize, totalCount)} of {formatCount(totalCount)}
             </p>
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                onClick={() => changePage(safePage - 1)}
                 disabled={safePage <= 1}
                 className="rounded-lg border border-card-border bg-card px-3 py-1.5 text-body-sm font-semibold text-foreground transition-colors hover:bg-card-elevated disabled:pointer-events-none disabled:opacity-40"
               >
@@ -558,7 +646,7 @@ export function BondTable({
               </span>
               <button
                 type="button"
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                onClick={() => changePage(safePage + 1)}
                 disabled={safePage >= totalPages}
                 className="rounded-lg border border-card-border bg-card px-3 py-1.5 text-body-sm font-semibold text-foreground transition-colors hover:bg-card-elevated disabled:pointer-events-none disabled:opacity-40"
               >

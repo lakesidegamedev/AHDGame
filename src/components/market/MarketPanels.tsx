@@ -16,9 +16,10 @@ import type {
 import { PanelState, pctText, toneClass } from "./marketUi";
 import { useMarketJson } from "./useMarketJson";
 import {
-  BONDS_URL,
+  BONDS_PAGE_SIZE,
   FUNDS_URL,
   STOCKS_PAGE_SIZE,
+  bondsUrl,
   sectorsUrl,
   stocksUrl,
   type BondsResponse,
@@ -26,7 +27,7 @@ import {
   type SectorsForSaleResponse,
 } from "./marketEndpoints";
 
-export { BONDS_URL, FUNDS_URL, STOCKS_URL, stocksUrl } from "./marketEndpoints";
+export { BONDS_URL, FUNDS_URL, STOCKS_URL, bondsUrl, stocksUrl } from "./marketEndpoints";
 export type {
   BondsResponse,
   FundsResponse,
@@ -34,6 +35,7 @@ export type {
   SectorsForSaleResponse,
 } from "./marketEndpoints";
 import { formatCount } from "@/lib/ui/numbers";
+import type { BondSortDir, BondSortField, BondTypeFilter } from "@/lib/market/bondListingQuery";
 
 export function StocksPanel({ exchange = "global" }: { exchange?: string }) {
   const [prevExchange, setPrevExchange] = useState(exchange);
@@ -157,13 +159,83 @@ export function WealthPanel({ exchange = "global" }: { exchange?: string }) {
 }
 
 export function BondsPanel() {
-  const { data, error, loading, reload } = useMarketJson<BondsResponse>(BONDS_URL);
+  const [page, setPage] = useState(1);
+  const [type, setType] = useState<BondTypeFilter>("corporate");
+  const [includeDefaulted, setIncludeDefaulted] = useState(false);
+  const [availableOnly, setAvailableOnly] = useState(false);
+  const [sortField, setSortField] = useState<BondSortField>("yield");
+  const [sortDir, setSortDir] = useState<BondSortDir>("desc");
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
+
+  useEffect(() => {
+    const handle = window.setTimeout(() => setSearch(searchInput.trim()), 200);
+    return () => window.clearTimeout(handle);
+  }, [searchInput]);
+
+  const { data, error, loading, reload } = useMarketJson<BondsResponse>(
+    bondsUrl({
+      page,
+      pageSize: BONDS_PAGE_SIZE,
+      type,
+      includeDefaulted,
+      availableOnly,
+      search,
+      sort: sortField,
+      sortDir,
+    }),
+    { keepPreviousData: true }
+  );
+  const counts = data?.counts;
+
   return (
-    <PanelState loading={loading} error={error}>
+    <PanelState loading={loading && !data} error={error}>
       <BondTable
         bonds={data?.bonds ?? []}
         totalOutstanding={data?.totalOutstanding}
         onTradeSuccess={reload}
+        serverPagination={{
+          page: data?.page ?? page,
+          pageSize: data?.pageSize ?? BONDS_PAGE_SIZE,
+          totalCount: data?.totalCount ?? 0,
+          totalPages: data?.totalPages ?? 1,
+          counts: counts ?? {
+            corpActive: 0,
+            corpDefaulted: 0,
+            sovActive: 0,
+            sovDefaulted: 0,
+            totalActive: 0,
+            totalDefaulted: 0,
+          },
+          typeFilter: type,
+          includeDefaulted,
+          availableOnly,
+          search: searchInput,
+          sortField,
+          sortDir,
+          onPageChange: setPage,
+          onTypeChange: (next) => {
+            setType(next);
+            setPage(1);
+          },
+          onToggleAvailableOnly: () => {
+            setAvailableOnly((v) => !v);
+            setPage(1);
+          },
+          onToggleDefaulted: () => {
+            setIncludeDefaulted((v) => !v);
+            setPage(1);
+          },
+          onSearchChange: (next) => {
+            setSearchInput(next);
+            setPage(1);
+          },
+          onSortChange: (field, dir) => {
+            setSortField(field);
+            setSortDir(dir);
+            setPage(1);
+          },
+        }}
       />
     </PanelState>
   );

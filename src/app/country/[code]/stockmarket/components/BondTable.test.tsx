@@ -75,6 +75,58 @@ function bondRow(
   };
 }
 
+describe("BondTable server paging", () => {
+  it("renders the supplied page and hands the controls to the panel", () => {
+    const onTypeChange = vi.fn();
+    const onPageChange = vi.fn();
+    const onSortChange = vi.fn();
+    render(
+      <BondTable
+        bonds={[bondRow({ _id: "page-row", corporationName: "Greece" })]}
+        serverPagination={{
+          page: 1,
+          pageSize: 10,
+          totalCount: 120,
+          totalPages: 12,
+          counts: {
+            corpActive: 90,
+            corpDefaulted: 0,
+            sovActive: 120,
+            sovDefaulted: 1,
+            totalActive: 210,
+            totalDefaulted: 1,
+          },
+          typeFilter: "sovereign",
+          includeDefaulted: false,
+          availableOnly: false,
+          search: "",
+          sortField: "yield",
+          sortDir: "desc",
+          onPageChange,
+          onTypeChange,
+          onToggleAvailableOnly: vi.fn(),
+          onToggleDefaulted: vi.fn(),
+          onSearchChange: vi.fn(),
+          onSortChange,
+        }}
+      />
+    );
+
+    expect(screen.getByText("Greece")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Sovereign (120)" })).toBeTruthy();
+    expect(screen.getByText(/Page 1 \/ 12/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Corporate (90)" }));
+    expect(onTypeChange).toHaveBeenCalledWith("corporate");
+
+    fireEvent.click(screen.getByRole("button", { name: /Next/ }));
+    expect(onPageChange).toHaveBeenCalledWith(2);
+
+    fireEvent.click(screen.getByRole("button", { name: /Holders/ }));
+    expect(onSortChange).toHaveBeenCalledWith("holders", "desc");
+  });
+});
+
 describe("BondTable", () => {
   it("hides defaulted bonds by default and reveals them when Show defaulted is toggled", () => {
     const bonds: BondListing[] = [

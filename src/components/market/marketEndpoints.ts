@@ -9,6 +9,13 @@
  * types and plain literals so it stays cheap for both sides.
  */
 import type { BondListing, SortDir, SortField } from "@/app/country/[code]/stockmarket/types";
+import {
+  BOND_LISTING_PAGE_SIZE,
+  type BondListingCounts,
+  type BondSortDir,
+  type BondSortField,
+  type BondTypeFilter,
+} from "@/lib/market/bondListingQuery";
 import type { FundListItem } from "@/components/indexFunds/types";
 import type { CorporationType } from "@/lib/constants/corporationsClient";
 import {
@@ -47,6 +54,35 @@ export const stocksUrl = (exchange: string, options?: StocksUrlOptions) => {
   return qs ? `${base}&${qs}` : base;
 };
 export const BONDS_URL = "/api/bonds";
+export const BONDS_PAGE_SIZE = BOND_LISTING_PAGE_SIZE;
+
+export interface BondsUrlOptions {
+  page?: number;
+  pageSize?: number;
+  type?: BondTypeFilter;
+  includeDefaulted?: boolean;
+  availableOnly?: boolean;
+  search?: string;
+  sort?: BondSortField;
+  sortDir?: BondSortDir;
+}
+
+/** Query string for the paged bond listing; anything left at its default is omitted. */
+export const bondsUrl = (options?: BondsUrlOptions) => {
+  if (!options) return BONDS_URL;
+  const params = new URLSearchParams();
+  if (options.page != null) params.set("page", String(options.page));
+  if (options.pageSize != null) params.set("pageSize", String(options.pageSize));
+  if (options.type) params.set("type", options.type);
+  if (options.includeDefaulted) params.set("includeDefaulted", "1");
+  if (options.availableOnly) params.set("availableOnly", "1");
+  const trimmed = options.search?.trim();
+  if (trimmed) params.set("search", trimmed);
+  if (options.sort) params.set("sort", options.sort);
+  if (options.sortDir) params.set("sortDir", options.sortDir);
+  const qs = params.toString();
+  return qs ? `${BONDS_URL}?${qs}` : BONDS_URL;
+};
 
 /** Overview cards show five rows, so they ask for only those. */
 export const STOCKS_PREVIEW_URL = `${STOCKS_URL}&preview=5`;
@@ -88,6 +124,11 @@ export function offersQuery(filters: OfferView, page?: number, pageSize?: number
 export interface BondsResponse {
   bonds?: BondListing[];
   totalOutstanding?: number;
+  page?: number;
+  pageSize?: number;
+  totalCount?: number;
+  totalPages?: number;
+  counts?: BondListingCounts;
 }
 
 export interface FundsResponse {

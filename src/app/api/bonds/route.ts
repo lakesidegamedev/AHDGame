@@ -1,5 +1,4 @@
 import { loadSovereignRiskDisclosures } from "@/lib/bonds/sovereignRiskDisclosure";
-import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { handleRouteError } from "@/lib/api/errors";
 import type { Corporation } from "@/lib/db/types/corporation";
@@ -23,6 +22,11 @@ import { corpCapitalToAnchor, loadFxRatesByCurrency } from "@/lib/currency/corpo
 import { calculateBondYieldToMaturityPercent } from "@/lib/constants/bonds";
 import { conditionalJson } from "@/lib/api/conditionalJson";
 import { parsePreviewRows, topBondsForPreview } from "@/lib/market/overviewPreview";
+import {
+  BOND_LISTING_PAGE_SIZE,
+  parseBondListingQuery,
+  queryBondListings,
+} from "@/lib/market/bondListingQuery";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 
@@ -31,6 +35,19 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
  * List all active (non-matured) bonds for the stock market bonds tab.
  * Optional query param: ?exchange=nyse|ftse|global (filters by corp HQ country)
  */
+/** An empty listing keeps the same shape the panel pages through. */
+function emptyBondListing(request: Request) {
+  return conditionalJson(request, {
+    bonds: [],
+    totalOutstanding: 0,
+    page: 1,
+    pageSize: BOND_LISTING_PAGE_SIZE,
+    totalCount: 0,
+    totalPages: 1,
+    counts: { corpActive: 0, corpDefaulted: 0, sovActive: 0, sovDefaulted: 0 },
+  });
+}
+
 export async function GET(request: Request) {
   try {
     const db = await getDb();
@@ -44,7 +61,7 @@ export async function GET(request: Request) {
       const enabledCountries = await getEnabledCountryIds();
       const requiredCountry = exchange ? getCountryForExchange(exchange) : undefined;
       if (requiredCountry && !enabledCountries.includes(requiredCountry as CountryId)) {
-        return NextResponse.json({ bonds: [], totalOutstanding: 0 });
+        return emptyBondListing(request);
       }
     }
 
@@ -85,7 +102,7 @@ export async function GET(request: Request) {
     ]);
 
     if (bonds.length === 0) {
-      return NextResponse.json({ bonds: [], totalOutstanding: 0 });
+      return emptyBondListing(request);
     }
 
     // Get all issuing corporations
@@ -201,9 +218,22 @@ export async function GET(request: Request) {
     // Per-user (enabled-country filtered) — ETag/304 saves egress on unchanged
     // polls; not shared-cached to avoid cross-country-access leakage.
     const previewRows = parsePreviewRows(url.searchParams.get("preview"));
+    if (previewRows) {
+      return conditionalJson(request, {
+        bonds: topBondsForPreview(bondListings, previewRows),
+        totalOutstanding: totalOutstandingAnchor,
+      });
+    }
+
+    const listing = queryBondListings(bondListings, parseBondListingQuery(url.searchParams));
     return conditionalJson(request, {
-      bonds: previewRows ? topBondsForPreview(bondListings, previewRows) : bondListings,
+      bonds: listing.bonds,
       totalOutstanding: totalOutstandingAnchor,
+      page: listing.page,
+      pageSize: listing.pageSize,
+      totalCount: listing.totalCount,
+      totalPages: listing.totalPages,
+      counts: listing.counts,
     });
   } catch (error) {
     return handleRouteError(error, { request, route: "/api/bonds" });

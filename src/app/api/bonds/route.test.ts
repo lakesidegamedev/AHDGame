@@ -14,6 +14,61 @@ vi.mock("@/lib/currency/corporationCapital", async (importOriginal) => ({
   loadFxRatesByCurrency: vi.fn().mockResolvedValue(new Map([["JPY", 100]])),
 }));
 
+describe("bond listing paging", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  function listing(index: number) {
+    return {
+      _id: new ObjectId(),
+      corporationId: new ObjectId(),
+      issuerType: "corporation",
+      issuerName: `Issuer ${index}`,
+      couponRate: 5,
+      maturityTurns: 48,
+      issuedAtTurn: 1,
+      maturityTurn: 49,
+      currencyCode: "USD",
+      marketPrice: 1,
+      totalIssued: 10_000,
+      publicFloat: 10,
+      holders: [{ units: 5 }],
+      defaulted: false,
+      createdAt: new Date(2026, 0, index + 1),
+    };
+  }
+
+  it("returns one page with the tab counts instead of every issue", async () => {
+    const db = createMockDb();
+    vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
+    db.collection("bonds")
+      .find()
+      .toArray.mockResolvedValue(Array.from({ length: 25 }, (_, index) => listing(index)));
+    const response = await GET(
+      new Request("http://localhost/api/bonds?type=corporate&pageSize=10&page=2")
+    );
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.bonds).toHaveLength(10);
+    expect(body.page).toBe(2);
+    expect(body.pageSize).toBe(10);
+    expect(body.totalCount).toBe(25);
+    expect(body.totalPages).toBe(3);
+    expect(body.counts).toMatchObject({ corpActive: 25, sovActive: 0 });
+  });
+
+  it("keeps the overview preview to the rows it asked for", async () => {
+    const db = createMockDb();
+    vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
+    db.collection("bonds")
+      .find()
+      .toArray.mockResolvedValue(Array.from({ length: 12 }, (_, index) => listing(index)));
+    const response = await GET(new Request("http://localhost/api/bonds?preview=5"));
+    const body = await response.json();
+    expect(body.bonds).toHaveLength(5);
+    expect(body.totalCount).toBeUndefined();
+  });
+});
+
 describe("sovereign bond listing risk", () => {
   beforeEach(() => vi.clearAllMocks());
   it("includes issuer rating and prior default even for a non-defaulted series", async () => {
