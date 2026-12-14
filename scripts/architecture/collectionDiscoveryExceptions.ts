@@ -167,14 +167,6 @@ export const LEGACY_DYNAMIC_COLLECTION_SITES: readonly LegacyDynamicCollectionSi
       "The persisted transaction or recovery record carries its destination collection. Typed db.collection<AtomicTarget>(projection.collection) replaces an untyped collection call with unchanged scope.",
   },
   {
-    file: "src/lib/banking/sovereignCouponBatchPayout.ts",
-    owner: "loadCouponTargetReadiness",
-    argument: "collection",
-    scopeHash: "9eb086542e872472efafef81247814572a5899098eaba64a0a9e58b1716eb11c",
-    count: 1,
-    reason: "The persisted transaction or recovery record carries its destination collection.",
-  },
-  {
     file: "src/lib/banking/recovery.ts",
     owner: "existingTargetIds",
     argument: "collection",

@@ -53,4 +53,39 @@ describe("funded coupon payee cash units", () => {
     ]);
     expect(legs.reduce((sum, leg) => sum + leg.anchorAmount, 0)).toBe(0);
   });
+
+  it("uses bank_vault account for bankPropBook corporate coupon legs", async () => {
+    const memory = createInMemoryDb();
+    const bank = new ObjectId();
+    memory.seed("exchangeRates", [{ currencyCode: "USD", rate: 1 }]);
+    const context = await loadCouponCashWitnessContext(memory as unknown as Db);
+    const claim: FundedSovereignCouponClaim = {
+      id: "claim-bank-prop",
+      bondId: "bond-1",
+      dueTurn: 1,
+      countryId: "US",
+      currencyCode: "USD",
+      amountLocal: 12,
+      anchorRate: 1,
+      holders: [
+        {
+          kind: "corporation",
+          id: bank.toHexString(),
+          amountLocal: 12,
+          amountAnchor: 12,
+          payeeCurrencyCode: "USD",
+          payeeLocalPerAnchor: 1,
+          bankPropBook: true,
+        },
+      ],
+    };
+    const projection = fundedCouponPayeeWitness("payment-bank-prop", 2, [claim], context);
+    const legs = projection.insert!.legs as LedgerLeg[];
+    expect(
+      legs
+        .filter((leg) => leg.role === "primary")
+        .map((leg) => [leg.account, leg.amount, leg.anchorAmount])
+    ).toEqual([[`bank_vault:${bank.toHexString()}:USD`, 12, 12]]);
+    expect(legs.reduce((sum, leg) => sum + leg.anchorAmount, 0)).toBe(0);
+  });
 });

@@ -996,5 +996,6 @@ export interface FundedSovereignCouponClaim {
     payeeCurrencyFieldValue?: string | null;
     payeeCurrencyUsesCountryFallback?: boolean;
     personalBalancePath?: string;
+    bankPropBook?: boolean;
   }>;
 }
