@@ -14,6 +14,7 @@ type Lender = { id: string; name: string; ratePercent: number; approvalRequired:
 export default function ConstructionFinanceControls({
   view,
   totalAnchor,
+  cashTotalAnchor,
   constructionAnchor,
   cashAnchor,
   onChange,
@@ -24,6 +25,7 @@ export default function ConstructionFinanceControls({
   busy?: boolean;
   view: ConstructionFinanceView;
   totalAnchor: number;
+  cashTotalAnchor?: number;
   constructionAnchor: number;
   cashAnchor: number;
   onChange: (choice: ConstructionFinanceChoice | null) => void;
@@ -176,7 +178,9 @@ export default function ConstructionFinanceControls({
       {!enabled ? (
         <div className="flex flex-wrap justify-between gap-2 text-body-sm">
           <span className="text-muted">{t("cashPayment")}</span>
-          <span className="font-semibold tabular-nums text-foreground">{native(costLocal)}</span>
+          <span className="font-semibold tabular-nums text-foreground">
+            {native((cashTotalAnchor ?? totalAnchor) * view.localPerAnchor)}
+          </span>
         </div>
       ) : (
         <>

@@ -6,6 +6,10 @@ import { requireSpendableCorporateCash } from "@/lib/api/corporations/requireSpe
 import { rejectWhileTurnProcessing } from "./turnGuard";
 import { loadWholePlantsOn } from "@/lib/corporations/wholePlants/stage";
 import { loadCapexLiveBomContext } from "@/lib/corporations/capexLiveBom";
+import {
+  toMaterialBuildOrderFields,
+  type MaterialBuildOrderInit,
+} from "@/lib/corporations/rules/materialCapex";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
@@ -282,6 +286,7 @@ export async function expandSector(request: Request, { params }: RouteParams) {
     let starterUnits = 0;
     let starterBuildAnchor = 0;
     let starterMaterialBudgetAnchor = 0;
+    let starterMaterialInit: MaterialBuildOrderInit | null = null;
     let starterOnlineTurn = 0;
     let starterFirstDeliveryTurn = 0;
     let currentTurn = 0;
@@ -334,10 +339,13 @@ export async function expandSector(request: Request, { params }: RouteParams) {
         hostCostOfLivingIndex: hostMetrics?.economic?.costOfLiving?.value ?? null,
         liveBomPriceIndex: capexLiveBom.liveBomPriceIndexOf(sectorType),
         liveBomShare: capexLiveBom.liveBomShare,
+        materialCapexEnabled: capexLiveBom.materialCapexEnabled,
+        livePrices: capexLiveBom.livePrices,
       });
       starterUnits = quote.starterUnits;
       starterBuildAnchor = quote.starterBuildAnchor;
       starterMaterialBudgetAnchor = quote.starterMaterialBudgetAnchor;
+      starterMaterialInit = quote.materialInit ?? null;
       starterOnlineTurn = currentTurn + quote.buildTurns;
     }
 
@@ -468,6 +476,7 @@ export async function expandSector(request: Request, { params }: RouteParams) {
         smooth: true,
         deliveryBaseFraction: 0,
         ...(wholePlants ? { plantUnits: starterUnits } : {}),
+        ...(starterMaterialInit ? toMaterialBuildOrderFields(starterMaterialInit) : {}),
       };
       // capitalStock 0 + a queued order: the sector exists, owns nothing yet, and
       // produces nothing until the starter build lands. `sectorTurn` derives
