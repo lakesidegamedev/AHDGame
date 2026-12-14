@@ -100,6 +100,16 @@ const CORPORATIONS = [
   ...Object.keys(corporationsEn.corporations.storeShelfLedger).map(
     (k) => `corporations.storeShelfLedger.${k}`
   ),
+  ...Object.entries(corporationsEn.corporations.group.mandate).flatMap(([k, v]) =>
+    typeof v === "string"
+      ? [`corporations.group.mandate.${k}`]
+      : Object.keys(v).map((sub) => `corporations.group.mandate.${k}.${sub}`)
+  ),
+  ...Object.entries(corporationsEn.corporations.group.fundedSupply).flatMap(([k, v]) =>
+    typeof v === "string"
+      ? [`corporations.group.fundedSupply.${k}`]
+      : Object.keys(v).map((sub) => `corporations.group.fundedSupply.${k}.${sub}`)
+  ),
 ];
 
 const ELECTIONS = [

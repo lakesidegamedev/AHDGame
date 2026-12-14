@@ -1,8 +1,27 @@
 /** Discounts transfer operating profit; never discount unconsumed reservations. */
 import { SUPPLY_AGREEMENT_PRICE_BAND } from "@/lib/db/types/supplyAgreement";
 import type { GroupMarketReceipt } from "./marketCoordination";
+
+/**
+ * Formalized NPP subsidiaries and the parent corporation may transfer inputs
+ * internally up to 100% discount (free transfer, $0 net). Independent
+ * human-managed subsidiaries remain capped at SUPPLY_AGREEMENT_PRICE_BAND (35%).
+ */
+export const GROUP_SUPPLY_MAX_DISCOUNT = 1;
+
 export function clampGroupDiscount(value: number | undefined): number {
-  return Number.isFinite(value) ? Math.max(0, Math.min(SUPPLY_AGREEMENT_PRICE_BAND, value!)) : 0;
+  return Number.isFinite(value) ? Math.max(0, Math.min(GROUP_SUPPLY_MAX_DISCOUNT, value!)) : 0;
+}
+
+export function effectiveMemberGroupDiscount(
+  value: number | undefined,
+  receiver: { id: string; rootId: string; operator: "npp" | "player" }
+): number {
+  const clamped = clampGroupDiscount(value);
+  if (receiver.operator === "npp" || receiver.id === receiver.rootId) {
+    return clamped;
+  }
+  return Math.min(SUPPLY_AGREEMENT_PRICE_BAND, clamped);
 }
 export function settleGroupDiscounts(
   receipts: readonly GroupMarketReceipt[],

@@ -568,7 +568,7 @@ export default function SupplyAgreementsSection({
         : status.code;
     const blocking = status.code === "buyerCannotReceive" || status.code === "supplierProducedNone";
     return (
-      <p className={`text-body-sm ${blocking ? "text-danger" : "text-warning"}`} role="status">
+      <p className={`text-body-sm ${blocking ? "text-error" : "text-warning"}`} role="status">
         {t(`delivery.${role}.${key}`, values)}
       </p>
     );
@@ -752,13 +752,13 @@ export default function SupplyAgreementsSection({
             <div
               className={`rounded-lg border p-2.5 text-body-sm ${
                 (a.lastShortfallUnits ?? 0) > 0
-                  ? "border-danger/40 bg-danger/10"
+                  ? "border-error/40 bg-error/10"
                   : "border-success/40 bg-success/10"
               }`}
             >
               <p
                 className={`font-semibold ${
-                  (a.lastShortfallUnits ?? 0) > 0 ? "text-danger" : "text-success"
+                  (a.lastShortfallUnits ?? 0) > 0 ? "text-error" : "text-success"
                 }`}
               >
                 {(a.lastShortfallUnits ?? 0) > 0

@@ -50,10 +50,15 @@ export function foundingRecipeAvailable(
 ): (recipe: SectorStrategy) => boolean {
   const year = world.currentYear ?? 0;
   const playerCompany = company && company.ceoType !== "npp" ? company : undefined;
-  const techCompany = playerCompany ?? {
-    type: lane as OperatingSectorType,
-    unlockedTechNodeIds: [],
-  };
+  const techCompany = company
+    ? {
+        type: company.type ?? (lane as OperatingSectorType),
+        unlockedTechNodeIds: company.unlockedTechNodeIds ?? [],
+      }
+    : {
+        type: lane as OperatingSectorType,
+        unlockedTechNodeIds: [],
+      };
   const sectorResearch = world.sectorResearchByLane?.get(lane);
   const diffusion =
     world.techDiffusion && countryId
@@ -63,12 +68,17 @@ export function foundingRecipeAvailable(
           adopter: playerCompany ? ("player" as const) : ("npp" as const),
         }
       : undefined;
+  const hasOwnUnlockedNodes = (company?.unlockedTechNodeIds?.length ?? 0) > 0;
   return (recipe) => {
     if (recipe.minDecade && !(year > 0 && isDecadeReached(recipe.minDecade, year))) return false;
+    const effectiveDiffusion =
+      diffusion && recipe.requiresTechUnlock && hasOwnUnlockedNodes
+        ? { ...diffusion, adopter: "player" as const }
+        : diffusion;
     return !getStrategyAvailability(techCompany, recipe, year, world.techTreesEnabled, {
       sectorResearch,
       laneResearch: world.sectorResearchByLane,
-      diffusion,
+      diffusion: effectiveDiffusion,
     }).locked;
   };
 }

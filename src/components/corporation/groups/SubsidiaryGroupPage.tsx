@@ -320,7 +320,9 @@ export function SubsidiaryGroupPage({ corpId }: { corpId: string }) {
         <div hidden={section !== "financials"}>
           <GroupFinancialComparison data={data} sheet={sheet} />
         </div>
-        {section === "directions" && <GroupDirections data={data} busy={busy} save={save} />}
+        {section === "directions" && (
+          <GroupDirections data={data} busy={busy} save={save} onRefresh={refresh} />
+        )}
         {section === "supply" && <GroupSupplyChain data={data} busy={busy} save={save} />}
 
         {data.canManage && (

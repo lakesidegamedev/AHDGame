@@ -36,7 +36,7 @@ export const inputOrderId = (producerId: string, commodity: string) =>
   `[${quoteIdPart(producerId)},"input",${quoteIdPart(commodity)}]`;
 export const inputReservationId = (orderId: string, reservationId: string) =>
   `[${JSON.stringify(orderId)},"reservation",${JSON.stringify(reservationId)}]`;
-const outputOfferId = (producerId: string, commodity: string) =>
+export const outputOfferId = (producerId: string, commodity: string) =>
   `[${quoteIdPart(producerId)},"output",${quoteIdPart(commodity)}]`;
 const segmentIdPrefix = (id: string) =>
   /^[a-zA-Z0-9_-]+$/.test(id) ? `["${id}",` : `[${JSON.stringify(id)},`;
@@ -103,10 +103,53 @@ export function buildProducerInputOrders({
     }
     return { plan, inputStockByCommodity, outputStockByLane };
   });
+  const reservations = new Map<string, ProducerInputReservation[]>();
+  const plansById = new Map(plans.map((plan) => [plan.id, plan]));
+  const reservationIds = new Set<string>();
+  const priorityReservedUnitsByPlanCommodity = new Map<string, number>();
+  for (const reservation of input.inputReservations ?? []) {
+    if (!reservation.id || reservationIds.has(reservation.id) || !reservation.supplierOfferId)
+      throw new Error("Invalid input reservation identity");
+    reservationIds.add(reservation.id);
+    finite(reservation.units, "reserved units");
+    finite(reservation.unitPrice, "reserved price");
+    const plan = plansById.get(reservation.producerId);
+    if (!plan?.inputs.some((recipe) => recipe.commodity === reservation.commodity))
+      throw new Error("Input reservation has no matching recipe");
+    const key = inputLookupKey(reservation.producerId, reservation.commodity);
+    const rows = reservations.get(key) ?? [];
+    rows.push(reservation);
+    reservations.set(key, rows);
+    if ((reservation.priority ?? 1) > 1 && reservation.units > 0) {
+      priorityReservedUnitsByPlanCommodity.set(
+        key,
+        (priorityReservedUnitsByPlanCommodity.get(key) ?? 0) + reservation.units
+      );
+    }
+  }
   const segments = indexedPlans.flatMap(({ plan: p, inputStockByCommodity: owned }) => {
     const maximum = plannedById.get(p.id)!;
     const idPrefix = segmentIdPrefix(p.id);
-    if (p.inputStock.length === 0)
+    let priorityCoveredFraction = 0;
+    if (priorityReservedUnitsByPlanCommodity.size > 0 && maximum > 0 && p.inputs.length > 0) {
+      let minCovered = Infinity;
+      let anyPriorityInput = false;
+      for (const r of p.inputs) {
+        const reserved = priorityReservedUnitsByPlanCommodity.get(
+          inputLookupKey(p.id, r.commodity)
+        );
+        if (!reserved) continue;
+        anyPriorityInput = true;
+        const required = maximum * r.unitsPerOutput;
+        const frac =
+          required > 0 ? Math.min(1, ((owned.get(r.commodity) ?? 0) + reserved) / required) : 0;
+        if (frac < minCovered) minCovered = frac;
+      }
+      if (anyPriorityInput && Number.isFinite(minCovered) && minCovered > 0) {
+        priorityCoveredFraction = minCovered;
+      }
+    }
+    if (p.inputStock.length === 0 && priorityCoveredFraction === 0)
       return [
         {
           id: `${idPrefix}0]`,
@@ -115,6 +158,7 @@ export function buildProducerInputOrders({
           from: 0,
           to: maximum,
           units: maximum,
+          priorityBacked: false,
         },
       ];
     const boundaries = new Set([0, 1]);
@@ -122,6 +166,9 @@ export function buildProducerInputOrders({
       const required = maximum * r.unitsPerOutput;
       const fraction = required > 0 ? (owned.get(r.commodity) ?? 0) / required : 0;
       if (fraction > 0 && fraction < 1) boundaries.add(fraction);
+    }
+    if (priorityCoveredFraction > 0 && priorityCoveredFraction < 1) {
+      boundaries.add(priorityCoveredFraction);
     }
     const points = [...boundaries].sort((a, b) => a - b);
     return points.slice(1).map((to, j) => ({
@@ -131,6 +178,7 @@ export function buildProducerInputOrders({
       from: points[j] * maximum,
       to: to * maximum,
       units: (to - points[j]) * maximum,
+      priorityBacked: priorityCoveredFraction > 0 && to <= priorityCoveredFraction + 1e-9,
     }));
   });
   const resources = new Map<string, { available: number; entries: Map<number, number> }>();
@@ -232,7 +280,8 @@ export function buildProducerInputOrders({
       id: s.id,
       value:
         s.units *
-        s.plan.outputs.reduce((sum, o) => sum + o.unitsPerOutput * o.referenceUnitPrice, 0),
+        s.plan.outputs.reduce((sum, o) => sum + o.unitsPerOutput * o.referenceUnitPrice, 0) *
+        (s.priorityBacked ? 1 + 1e-4 : 1),
     })),
     constraints: [...resources.values(), ...realOnly.values()],
   });
@@ -243,23 +292,6 @@ export function buildProducerInputOrders({
       plannedById.get(segment.plan.id)! + segment.units * feasible[j]
     );
   const proposedById = new Map(plannedById);
-  const reservations = new Map<string, ProducerInputReservation[]>();
-  const plansById = new Map(plans.map((plan) => [plan.id, plan]));
-  const reservationIds = new Set<string>();
-  for (const reservation of input.inputReservations ?? []) {
-    if (!reservation.id || reservationIds.has(reservation.id) || !reservation.supplierOfferId)
-      throw new Error("Invalid input reservation identity");
-    reservationIds.add(reservation.id);
-    finite(reservation.units, "reserved units");
-    finite(reservation.unitPrice, "reserved price");
-    const plan = plansById.get(reservation.producerId);
-    if (!plan?.inputs.some((recipe) => recipe.commodity === reservation.commodity))
-      throw new Error("Input reservation has no matching recipe");
-    const key = inputLookupKey(reservation.producerId, reservation.commodity);
-    const rows = reservations.get(key) ?? [];
-    rows.push(reservation);
-    reservations.set(key, rows);
-  }
   const inputIdsByRecipe = new Map<string, string[]>();
   const orderIdsForInput = (producerId: string, commodity: string) => {
     const key = inputLookupKey(producerId, commodity);
@@ -309,7 +341,10 @@ export function buildProducerInputOrders({
             id: reservedId,
             units: 0,
             maximumUnitPrice: reservation.unitPrice,
-            contractUnitPrice: reservation.unitPrice,
+            ...(reservation.useContractPrice !== false
+              ? { contractUnitPrice: reservation.unitPrice }
+              : {}),
+            ...(reservation.priority != null ? { priority: reservation.priority } : {}),
             supplierOfferId: reservation.supplierOfferId,
             eligibleOfferIds: input.eligibleOffersByOrder?.[reservedId] ?? publicEligible,
           };

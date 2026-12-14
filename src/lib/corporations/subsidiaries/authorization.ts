@@ -15,6 +15,49 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
  * sale does not silently drop parent powers before the trade fills. `userId`
  * is never used to carry parent authority.
  */
+async function checkParentChain(
+  db: Db,
+  caller: ObjectId | CeoActor,
+  current: Corporation,
+  visited: Set<string>,
+  depth: number
+): Promise<boolean> {
+  if (depth >= 8) return false;
+  const controllingParent = await resolveControllingCorporateParent(db, current);
+  if (!controllingParent) return false;
+  const parentIdStr = controllingParent.corporationId.toString();
+  if (visited.has(parentIdStr)) return false;
+  visited.add(parentIdStr);
+
+  const parent = await corporationsCollection(db).findOne(
+    { _id: controllingParent.corporationId },
+    {
+      projection: {
+        userId: 1,
+        ceoId: 1,
+        ceoType: 1,
+        caretakerCeo: 1,
+        ceoVacant: 1,
+        countryOwnerId: 1,
+        subsidiaryFormalizedAtTurn: 1,
+        shareholders: 1,
+        totalShares: 1,
+        superShareMultiplier: 1,
+      },
+    }
+  );
+  if (!parent) return false;
+  const callerRunsParent =
+    parent.ceoVacant !== true &&
+    parent.userId != null &&
+    ("userId" in caller && typeof caller.userId === "string"
+      ? isCeoActor(parent, caller)
+      : parent.userId.equals(caller as ObjectId));
+  if (callerRunsParent) return true;
+  if (parent.subsidiaryFormalizedAtTurn == null || parent.countryOwnerId) return false;
+  return checkParentChain(db, caller, parent, visited, depth + 1);
+}
+
 export async function canActOnCorporationAsParent(
   db: Db,
   caller: ObjectId | CeoActor,
@@ -22,20 +65,7 @@ export async function canActOnCorporationAsParent(
 ): Promise<boolean> {
   if (sub.subsidiaryFormalizedAtTurn == null) return false;
   if (sub.countryOwnerId) return false;
-
-  const controllingParent = await resolveControllingCorporateParent(db, sub);
-  if (!controllingParent) return false;
-
-  const parent = await corporationsCollection(db).findOne(
-    { _id: controllingParent.corporationId },
-    { projection: { userId: 1, ceoId: 1, ceoType: 1, caretakerCeo: 1, ceoVacant: 1 } }
-  );
-  if (!parent) return false;
-  if (parent.ceoVacant === true) return false;
-  if (!parent.userId) return false;
-  // A bare account id is account-level; an actor also pins the active character.
-  if ("userId" in caller && typeof caller.userId === "string") return isCeoActor(parent, caller);
-  return parent.userId.equals(caller as ObjectId);
+  return checkParentChain(db, caller, sub, new Set<string>([sub._id.toString()]), 0);
 }
 
 /** True when no player sits in the corporation's CEO chair, so an AI manager runs it. */

@@ -156,46 +156,52 @@ describe("appointSubsidiaryCeo NPP appointments", () => {
     });
   }
 
-  it("seats an eligible NPP in an ownerless vacant subsidiary and opens its tenure", async () => {
-    expect(await appoint()).toEqual({ ok: true, ceoType: "npp", nppName: "Eligible NPP" });
+  it("seats an eligible NPP executive in an ownerless vacant subsidiary and opens its tenure", async () => {
+    expect(await appoint()).toEqual({
+      ok: true,
+      ceoType: "npp",
+      nppId: nppId.toString(),
+      nppName: "Eligible NPP",
+      level: 1,
+    });
     const update = db.collectionMocks.corporations.updateOne;
-    expect(update).toHaveBeenCalledWith(
-      { _id: vacantSub._id },
-      {
-        $set: { ceoId: nppId, ceoType: "npp", ceoVacant: false, ceoSalary: 0, updatedAt: now },
-        $unset: { pendingCeoCharacterId: "", ceoVacantSinceTurn: "" },
-      }
-    );
     expect(update).toHaveBeenCalledWith(
       { _id: vacantSub._id },
       { $push: { ceoHistory: { holderId: nppId, ceoType: "npp", startTurn: turn } } }
     );
-    // No owner or human caretaker stash is fabricated by any write.
+    const finalWrite = update.mock.calls.at(-1)![1];
+    expect(finalWrite.$set).toMatchObject({
+      ceoId: nppId,
+      ceoType: "npp",
+      ceoVacant: false,
+      updatedAt: now,
+      ceoPay: { ceoId: nppId.toString(), appointedTurn: turn, level: 1 },
+    });
+    expect(finalWrite.$unset).toEqual({
+      caretakerCeo: "",
+      caretakerCooldownUntilTurn: "",
+      pendingCeoCharacterId: "",
+      ceoVacantSinceTurn: "",
+    });
     for (const [, write] of update.mock.calls) {
-      expect(write.$set ?? {}).not.toHaveProperty("userId");
       expect(write.$set ?? {}).not.toHaveProperty("caretakerCeo");
     }
   });
 
-  it("preserves a surviving owner without fabricating a departed human", async () => {
+  it("clears previous human userId to system placeholder without installing a caretaker stash", async () => {
     const userId = new ObjectId();
     expect(await appoint({ ...vacantSub, userId })).toMatchObject({ ok: true });
-    const write = db.collectionMocks.corporations.updateOne.mock.calls[0]![1];
-    expect(write.$set.caretakerCeo).toEqual({
-      underlyingUserId: userId,
-      appointedTurn: turn,
-      appointmentSource: "vacancy",
-      mandate: "active",
-    });
-    expect(write.$set ?? {}).not.toHaveProperty("userId");
-    expect(write.$unset).not.toHaveProperty("userId");
+    const finalWrite = db.collectionMocks.corporations.updateOne.mock.calls.at(-1)![1];
+    expect(finalWrite.$set.userId).toEqual(new ObjectId("000000000000000000000000"));
+    expect(finalWrite.$set).not.toHaveProperty("caretakerCeo");
+    expect(finalWrite.$unset).toHaveProperty("caretakerCeo", "");
   });
 
   it("returns a useful error without writes when no eligible NPP exists", async () => {
     db.collection("npps").find().toArray.mockResolvedValue([]);
     expect(await appoint()).toMatchObject({
       ok: false,
-      error: "No eligible NPP is available to caretake this subsidiary.",
+      error: "No eligible NPP executive is available in this country.",
     });
     expect(db.collectionMocks.corporations.updateOne).not.toHaveBeenCalled();
   });
@@ -203,14 +209,18 @@ describe("appointSubsidiaryCeo NPP appointments", () => {
   it("rejects a forced NPP outside the eligible pool without writes", async () => {
     expect(await appoint(vacantSub, new ObjectId().toString())).toMatchObject({
       ok: false,
-      error: "No eligible NPP is available to caretake this subsidiary.",
+      error: "Selected NPP executive is not available in this country.",
     });
     expect(db.collectionMocks.corporations.updateOne).not.toHaveBeenCalled();
   });
 
   it("honors a forced eligible NPP", async () => {
-    expect(await appoint(vacantSub, nppId.toString())).toMatchObject({ ok: true });
-    expect(db.collectionMocks.corporations.updateOne.mock.calls[0]![1].$set.ceoId).toEqual(nppId);
+    expect(await appoint(vacantSub, nppId.toString())).toMatchObject({
+      ok: true,
+      nppId: nppId.toString(),
+    });
+    const finalWrite = db.collectionMocks.corporations.updateOne.mock.calls.at(-1)![1];
+    expect(finalWrite.$set.ceoId).toEqual(nppId);
   });
 
   it("rejects an unauthorized caller without writes", async () => {
@@ -228,43 +238,34 @@ describe("appointSubsidiaryCeo NPP appointments", () => {
     expect(db.collectionMocks.corporations.updateOne).not.toHaveBeenCalled();
   });
 
-  it("keeps the sitting-human caretaker handoff and closes the human tenure", async () => {
+  it("closes sitting human CEO tenure and installs full NPP executive without caretaker trap", async () => {
     const ceoId = new ObjectId();
     const userId = new ObjectId();
     expect(await appoint({ ...vacantSub, ceoVacant: false, ceoId, userId })).toMatchObject({
       ok: true,
     });
     const update = db.collectionMocks.corporations.updateOne;
-    expect(update.mock.calls[0]![1].$set.caretakerCeo).toEqual({
-      underlyingCharacterId: ceoId,
-      underlyingUserId: userId,
-      appointedTurn: turn,
-      appointmentSource: "owner",
-      mandate: "active",
-    });
     expect(update).toHaveBeenCalledWith(
       { _id: vacantSub._id, ceoHistory: { $exists: true } },
       { $set: { "ceoHistory.$[t].endTurn": turn } },
       { arrayFilters: [{ "t.holderId": ceoId, "t.endTurn": { $exists: false } }] }
     );
+    const finalWrite = update.mock.calls.at(-1)![1];
+    expect(finalWrite.$set).not.toHaveProperty("caretakerCeo");
+    expect(finalWrite.$set.userId).toEqual(new ObjectId("000000000000000000000000"));
+    expect(finalWrite.$unset).toHaveProperty("caretakerCeo", "");
   });
 
-  it.each([true, false])(
-    "explains an active cooldown with ceoVacant=%s and does not write",
-    async (ceoVacant) => {
-      expect(
-        await appoint({ ...vacantSub, ceoVacant, caretakerCooldownUntilTurn: turn + 1 })
-      ).toMatchObject({
-        ok: false,
-        error: "This subsidiary must wait until its caretaker reappointment cooldown ends.",
-      });
-      expect(db.collectionMocks.corporations.updateOne).not.toHaveBeenCalled();
-    }
-  );
-
-  it("allows a vacant appointment at the cooldown boundary", async () => {
-    expect(await appoint({ ...vacantSub, caretakerCooldownUntilTurn: turn })).toMatchObject({
-      ok: true,
-    });
+  it("allows parent to swap NPP executives freely without caretaker cooldown lockouts", async () => {
+    const oldNppId = new ObjectId();
+    expect(
+      await appoint({
+        ...vacantSub,
+        ceoVacant: false,
+        ceoType: "npp",
+        ceoId: oldNppId,
+        caretakerCooldownUntilTurn: turn + 10,
+      })
+    ).toMatchObject({ ok: true, ceoType: "npp", nppId: nppId.toString() });
   });
 });

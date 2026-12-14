@@ -28,6 +28,8 @@ import { pushFundedZeroSalesMothballs } from "@/lib/turn/npp/fundedZeroSalesMoth
 import { glutStaggerEligible } from "@/lib/turn/npp/cohort";
 import { chooseNppStrategyRetool } from "@/lib/turn/npp/strategyRetooling";
 import { pushNppWageUpdates } from "@/lib/turn/npp/nppWagePolicy";
+import { ceoCompetenceProfile } from "@/lib/corporations/rules/ceoCompetence";
+import { decideNppSectorPricing } from "@/lib/turn/npp/rules/nppPricingPolicy";
 import { nppSoldShare } from "@/lib/turn/npp/rules/fundedSellThrough";
 import { soldShareWorldOfDecision } from "@/lib/turn/npp/corpDecisionTypes";
 import type { CeoArchetypeModifiers } from "@/lib/npp/ceoArchetype";
@@ -333,5 +335,57 @@ export function applyNppSectorPolicies({
     sectorUpdates,
     soldShareWorld,
   });
-  return { conversionApplied, conversionCharge };
+
+  // ── 2f. Smooth active pricing posture & cost-plus defense ─────────────────
+  let pricingAdjustments = 0;
+  if (
+    plants?.enabled === true &&
+    operatorMay(operator, "pricing") &&
+    glutStaggerEligible(corp._id.toString(), ctx.turn)
+  ) {
+    const competence = ceoCompetenceProfile(ctx.ceoLevel, ctx.ceoAlignment, ctx.compensationTier);
+    for (const sp of sectorProfits) {
+      if (divestedSectorIds.includes(sp.sector._id)) continue;
+      if (newlyMothballedIds.has(sp.sector._id.toString())) continue;
+      if (sp.sector.mothballed === true) continue;
+      const sectorCountryId = sp.sector.countryId ?? corp.countryId;
+      const soldShare = nppSoldShare(sp.sector, soldShareWorld);
+      const outputShortageScore = sectorShortageScore(
+        sp.sector.sectorType,
+        sectorCountryId,
+        (commodity, cid) =>
+          placementSignals?.statePriceRatioOf?.(commodity, sp.sector.stateId) ??
+          priceRatioOf(commodity, cid)
+      );
+      const inputPressure = sectorInputPressure(
+        sp.sector.sectorType,
+        sectorCountryId,
+        priceRatioOf
+      );
+      const pricing = decideNppSectorPricing({
+        sectorType: sp.sector.sectorType,
+        mothballed: false,
+        currentPosture: sp.sector.pricingPosture,
+        effectivePosture: sp.sector.effectivePosture,
+        currentMode: sp.sector.pricingMode,
+        soldShare,
+        outputShortageScore,
+        inputPressure,
+        marginPct: sp.margin,
+        pricingStepScale: competence.pricingStepScale,
+      });
+      if (pricing.changed) {
+        const $set: Record<string, unknown> = { updatedAt: now };
+        if (pricing.nextPosture !== undefined) $set.pricingPosture = pricing.nextPosture;
+        if (pricing.nextMode !== undefined) $set.pricingMode = pricing.nextMode;
+        sectorUpdates.push({
+          filter: { _id: sp.sector._id },
+          update: { $set },
+        });
+        pricingAdjustments += 1;
+      }
+    }
+  }
+
+  return { conversionApplied, conversionCharge, pricingAdjustments };
 }

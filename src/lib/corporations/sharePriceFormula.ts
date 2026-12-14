@@ -366,13 +366,12 @@ export function insiderConcentrationMultiplier(
 }
 
 /**
- * Conglomerate discount on a parent's valuation for subsidiary sprawl. Free up
- * to SUBSIDIARY_SPRAWL_FREE_COUNT subsidiaries, then linear to
- * -SUBSIDIARY_SPRAWL_MAX_PENALTY at SUBSIDIARY_SPRAWL_CAP_COUNT, flat beyond.
+ * Gentle conglomerate valuation discount only beyond large subsidiary groups:
+ * free up to 12 subsidiaries, then linear to -15% at 24 subsidiaries, flat beyond.
  */
-export const SUBSIDIARY_SPRAWL_FREE_COUNT = 3;
-export const SUBSIDIARY_SPRAWL_CAP_COUNT = 9;
-export const SUBSIDIARY_SPRAWL_MAX_PENALTY = 0.5;
+export const SUBSIDIARY_SPRAWL_FREE_COUNT = 12;
+export const SUBSIDIARY_SPRAWL_CAP_COUNT = 24;
+export const SUBSIDIARY_SPRAWL_MAX_PENALTY = 0.15;
 
 export function subsidiarySprawlMultiplier(subsidiaryCount: number): number {
   if (!(subsidiaryCount > SUBSIDIARY_SPRAWL_FREE_COUNT)) return 1;

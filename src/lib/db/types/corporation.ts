@@ -260,10 +260,23 @@ interface CorporationAutopilot {
 
 /** Moves an NPP operator can make for a corporation. */
 export type CorpOperatorAction =
-  "found" | "grow" | "divest" | "retool" | "borrow" | "budgets" | "dividends" | "research";
+  | "found"
+  | "grow"
+  | "divest"
+  | "retool"
+  | "borrow"
+  | "budgets"
+  | "dividends"
+  | "research"
+  | "pricing"
+  | "treasury"
+  | "equity";
 
 /** `ask` records an advisory for the owner instead of acting, where one exists. */
 export type CorpOperatorPermission = "allow" | "ask" | "never";
+
+/** Executive compensation tier for an NPP operator. */
+export type CeoCompensationTier = "austerity" | "market" | "incentive";
 
 /**
  * Owner-set limits on what an NPP operator (autopilot, caretaker or an NPP CEO
@@ -279,9 +292,11 @@ export interface CorporationOperatorPolicy {
   /**
    * Standing answer to an NPP CEO's pay demand when nobody responds in time:
    * accept a raise costing up to this share of trailing profit, else replace
-   * the CEO. Absent means the default (3%).
+   * the CEO. Absent means the default (8%).
    */
   ceoPayAutoAcceptShare?: number;
+  /** Compensation tier: austerity (0.85x), market (1.0x), or incentive (1.25x + KPI bonus). */
+  compensationTier?: CeoCompensationTier;
   setTurn: number;
 }
 
@@ -293,6 +308,16 @@ export interface CorporationCeoPay {
   nextReviewTurn: number;
   /** CEO level at the last review (1 to 10); drives the overhead discount. */
   level?: number;
+  /** Dynamic CEO alignment with parent/board (0 to 100, default 70). */
+  alignment?: number;
+  /** Last turn alignment was stepped, preventing replay double-steps. */
+  alignmentUpdatedTurn?: number;
+  /** Pay demands cannot exceed current salary until this turn (set on missed KPI). */
+  payDemandFrozenUntilTurn?: number;
+  /** Allows cause-based replacement without golden-parachute severance until this turn. */
+  forCauseRemovalUntilTurn?: number;
+  /** Most recent evaluated Mandate KPI outcome. */
+  lastGoalOutcome?: import("@/lib/corporations/groups/managementTypes").MandateKpiOutcome;
   /** Open pay demand awaiting the owner, in the company's currency per day. */
   demand?: {
     amount: number;
@@ -582,6 +607,14 @@ export interface Corporation {
    * behaviour. See `src/lib/turn/npp/corpStrategy.ts`.
    */
   nppStrategy?: NppStrategyState;
+  /** Compact summary of the NPP CEO's latest turn decision and binding constraint. */
+  nppLastDecision?: {
+    turn: number;
+    strategy: NppStrategyState["id"];
+    summary: string;
+    reason?: string;
+    constraint?: string;
+  };
   /** User who owns this corporation (for quick auth lookups) */
   userId: ObjectId;
   /** Country where corporation is headquartered */
@@ -1354,6 +1387,12 @@ export interface Corporation {
         failedAttempts?: number;
       }
   >;
+  /** Most recent settled funded-market Group Supply summary, persisted on the group root. */
+  groupFundedSupplySummary?: import("@/lib/corporations/groups/managementTypes").GroupFundedSupplySummary;
+  /** Idempotency stamp preventing double shell-cash extraction if a merge settlement retries. */
+  settledMergeCashTransitionId?: string;
+  /** Transition IDs whose survivor cash/cap-table merge step has already settled. */
+  settledMergeTransitionIds?: string[];
   /** Conserved financial-services advisory purchase schedules funded by upfront restructuring fees. */
   groupAdvisorySchedules?: Array<{
     id: string;

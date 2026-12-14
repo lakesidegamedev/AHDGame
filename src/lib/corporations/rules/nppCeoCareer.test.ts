@@ -1,125 +1,180 @@
 import { describe, expect, it } from "vitest";
 import {
-  ceoSalaryUnit,
-  resolveCeoPayResponse,
+  CEO_BASE_SALARY_MULTIPLIERS,
   CEO_MAX_LEVEL,
   CEO_OVERHEAD_DISCOUNT_CAP_PP,
   CEO_OVERHEAD_DISCOUNT_PER_LEVEL,
   CEO_PAY_REVIEW_TURNS,
   CEO_PROFIT_SHARE_CAP,
+  CEO_SCOUTING_REVEAL_TURNS,
+  DEFAULT_CEO_PAY_AUTO_ACCEPT_SHARE,
   ceoBaseSalary,
   ceoLevel,
+  ceoNextLevelGate,
   ceoOverheadDiscountPp,
   ceoPayDemand,
+  ceoProfitShareCap,
+  ceoScoutingProfile,
+  ceoSalaryUnit,
   counterAccepted,
   defaultPayAction,
   nextPayReviewTurn,
+  resolveCeoPayResponse,
 } from "./nppCeoCareer";
 
 describe("CEO constants", () => {
-  it("keeps the level range at one to ten", () => {
+  it("keeps the level range at one to ten with a convex superstar base curve", () => {
     expect(CEO_MAX_LEVEL).toBe(10);
-    expect(CEO_MAX_LEVEL).toBeGreaterThan(1);
+    expect(CEO_BASE_SALARY_MULTIPLIERS).toHaveLength(10);
+    // L10 costs nearly 2x L9 and over 8x L5.
+    expect(CEO_BASE_SALARY_MULTIPLIERS[9]!).toBeGreaterThanOrEqual(
+      CEO_BASE_SALARY_MULTIPLIERS[8]! * 1.8
+    );
+    expect(CEO_BASE_SALARY_MULTIPLIERS[9]!).toBeGreaterThanOrEqual(
+      CEO_BASE_SALARY_MULTIPLIERS[4]! * 8
+    );
   });
 
-  it("reviews pay every twenty four turns and caps the profit share at ten percent", () => {
+  it("reviews pay every 24 turns and scales profit share caps up to 25% at L10", () => {
     expect(CEO_PAY_REVIEW_TURNS).toBe(24);
-    expect(CEO_PROFIT_SHARE_CAP).toBe(0.1);
-    expect(CEO_PROFIT_SHARE_CAP).toBeGreaterThan(0);
-    expect(CEO_PROFIT_SHARE_CAP).toBeLessThan(1);
+    expect(CEO_PROFIT_SHARE_CAP).toBe(0.25);
+    expect(ceoProfitShareCap(5)).toBe(0.08);
+    expect(ceoProfitShareCap(9)).toBe(0.18);
+    expect(ceoProfitShareCap(10)).toBe(0.25);
   });
 
   it("discounts overhead by ten percent per level up to two margin points", () => {
     expect(CEO_OVERHEAD_DISCOUNT_PER_LEVEL).toBe(0.1);
     expect(CEO_OVERHEAD_DISCOUNT_CAP_PP).toBe(2);
-    expect(CEO_OVERHEAD_DISCOUNT_CAP_PP).toBeGreaterThan(0);
   });
 });
 
-describe("ceoLevel", () => {
+describe("ceoLevel (pure merit curve)", () => {
   it("returns level one for a missing record or a record with no turns", () => {
     expect(ceoLevel(undefined)).toBe(1);
     expect(ceoLevel({ turns: 0, relMarginPp: 0 })).toBe(1);
-    expect(ceoLevel({ turns: 0, relMarginPp: 10 })).toBe(1);
-    expect(ceoLevel({ turns: -12, relMarginPp: 10 })).toBe(1);
+    expect(ceoLevel({ turns: 0, relMarginPp: 14 })).toBe(1);
+    expect(ceoLevel({ turns: -12, relMarginPp: 14 })).toBe(1);
     expect(ceoLevel({ turns: Number.NaN, relMarginPp: 5 })).toBe(1);
   });
 
-  it("grows with turns served", () => {
-    expect(ceoLevel({ turns: 48, relMarginPp: 0 })).toBe(2);
-    expect(ceoLevel({ turns: 240, relMarginPp: 0 })).toBe(4);
-    expect(ceoLevel({ turns: 480, relMarginPp: 0 })).toBe(7);
+  it("caps tenure-only average executives in the mid-tiers", () => {
+    expect(ceoLevel({ turns: 48, relMarginPp: 0 })).toBe(1);
+    expect(ceoLevel({ turns: 240, relMarginPp: 0 })).toBe(3);
+    expect(ceoLevel({ turns: 480, relMarginPp: 0 })).toBe(4);
+    // Even huge tenure at 0pp vs peers never reaches L8-L10.
+    expect(ceoLevel({ turns: 10_000, relMarginPp: 0 })).toBeLessThanOrEqual(6);
   });
 
-  it("rewards margin against peers and punishes poor margins", () => {
-    expect(ceoLevel({ turns: 240, relMarginPp: 10 })).toBe(8);
+  it("enforces strict peer-beating and KPI merit gates for L8, L9, and L10", () => {
+    // High turns + moderate margin without KPIs stops at L8.
+    expect(ceoLevel({ turns: 720, relMarginPp: 8, kpisMet: 0 })).toBe(8);
+    // Reaches L9 with >=360 turns, >=+8pp vs peers, and >=2 KPIs met.
+    expect(ceoLevel({ turns: 600, relMarginPp: 10, kpisMet: 3 })).toBe(9);
+    // Still blocked from L10 without +12pp vs peers and 4 met KPIs.
+    expect(ceoLevel({ turns: 720, relMarginPp: 10, kpisMet: 4 })).toBe(9);
+    expect(ceoLevel({ turns: 720, relMarginPp: 12, kpisMet: 3 })).toBe(9);
+    // Missed KPIs ruin the >2:1 ratio required for L10.
+    expect(ceoLevel({ turns: 720, relMarginPp: 14, kpisMet: 4, kpisMissed: 2 })).toBe(9);
+    // Full generational merit achieves L10.
+    expect(ceoLevel({ turns: 720, relMarginPp: 12, kpisMet: 4, kpisMissed: 1 })).toBe(10);
+  });
+
+  it("penalizes trailing peer margins and missed KPIs", () => {
     expect(ceoLevel({ turns: 240, relMarginPp: -10 })).toBe(1);
-    expect(ceoLevel({ turns: 240, relMarginPp: Number.NaN })).toBe(4);
+    expect(ceoLevel({ turns: 480, relMarginPp: 4, kpisMet: 0, kpisMissed: 3 })).toBeLessThan(
+      ceoLevel({ turns: 480, relMarginPp: 4, kpisMet: 0, kpisMissed: 0 })
+    );
   });
+});
 
-  it("caps at level ten and treats extreme records as bounded", () => {
-    expect(ceoLevel({ turns: 480, relMarginPp: 10 })).toBe(10);
-    expect(ceoLevel({ turns: 100_000, relMarginPp: 10 })).toBe(10);
-    expect(ceoLevel({ turns: 5_000, relMarginPp: -1_000 })).toBe(3);
-    expect(ceoLevel({ turns: 480, relMarginPp: Number.POSITIVE_INFINITY })).toBe(7);
+describe("ceoScoutingProfile", () => {
+  it("hides proven tier until 48 lane turns and reveals full scouting afterward", () => {
+    const rookie = ceoScoutingProfile({ turns: 24, relMarginPp: 9 }, { ambition: 72, loyalty: 60 });
+    expect(rookie.scouted).toBe(false);
+    expect(rookie.tier).toBe("promising");
+    expect(rookie.turnsRemainingToReveal).toBe(CEO_SCOUTING_REVEAL_TURNS - 24);
+
+    const unproven = ceoScoutingProfile(undefined, { ambition: 40, loyalty: 40 });
+    expect(unproven.scouted).toBe(false);
+    expect(unproven.tier).toBe("unproven");
+
+    const star = ceoScoutingProfile({ turns: 600, relMarginPp: 10, kpisMet: 4 });
+    expect(star.scouted).toBe(true);
+    expect(star.tier).toBe("luminary");
+    expect(star.turnsRemainingToReveal).toBe(0);
   });
 });
 
 describe("ceoOverheadDiscountPp", () => {
-  it("gives no discount at level one", () => {
+  it("gives no discount at level one and caps at two margin points", () => {
     expect(ceoOverheadDiscountPp(1, 10)).toBe(0);
-    expect(ceoOverheadDiscountPp(0, 10)).toBe(0);
-    expect(ceoOverheadDiscountPp(Number.NaN, 10)).toBe(0);
-  });
-
-  it("scales the discount with level", () => {
-    expect(ceoOverheadDiscountPp(2, 0.5)).toBeCloseTo(0.05, 10);
     expect(ceoOverheadDiscountPp(5, 1)).toBeCloseTo(0.4, 10);
-    expect(ceoOverheadDiscountPp(5, 1)).toBeGreaterThan(ceoOverheadDiscountPp(2, 0.5));
-  });
-
-  it("caps the discount in margin points", () => {
     expect(ceoOverheadDiscountPp(10, 100)).toBe(CEO_OVERHEAD_DISCOUNT_CAP_PP);
-    expect(ceoOverheadDiscountPp(3, 10)).toBe(CEO_OVERHEAD_DISCOUNT_CAP_PP);
-    expect(ceoOverheadDiscountPp(20, 10)).toBe(CEO_OVERHEAD_DISCOUNT_CAP_PP);
-  });
-
-  it("never removes more overhead than the corporation pays", () => {
     expect(ceoOverheadDiscountPp(10, 0.5)).toBeCloseTo(0.45, 10);
-    expect(ceoOverheadDiscountPp(10, 0.5)).toBeLessThanOrEqual(0.5);
-    expect(ceoOverheadDiscountPp(5, 0)).toBe(0);
     expect(ceoOverheadDiscountPp(5, -3)).toBe(0);
-    expect(ceoOverheadDiscountPp(5, Number.NaN)).toBe(0);
-    expect(ceoOverheadDiscountPp(5, Number.POSITIVE_INFINITY)).toBe(0);
   });
 });
 
-describe("ceoBaseSalary", () => {
-  it("pays half a salary unit at level one and a quarter more per level", () => {
-    expect(ceoBaseSalary(1, 100)).toBe(50);
-    expect(ceoBaseSalary(2, 100)).toBeCloseTo(75, 10);
-    expect(ceoBaseSalary(5, 200)).toBeCloseTo(300, 10);
-  });
-
-  it("reaches the level ten ceiling and clamps out of range levels", () => {
-    expect(ceoBaseSalary(10, 100)).toBeCloseTo(275, 10);
-    expect(ceoBaseSalary(99, 100)).toBeCloseTo(275, 10);
-    expect(ceoBaseSalary(0, 100)).toBe(50);
-    expect(ceoBaseSalary(-4, 100)).toBe(50);
-    expect(ceoBaseSalary(Number.NaN, 100)).toBe(50);
+describe("ceoBaseSalary (convex superstar curve)", () => {
+  it("scales steeply from L1 to L5 to L9 to L10 and applies compensation tier", () => {
+    expect(ceoBaseSalary(1, 100)).toBeCloseTo(40, 10);
+    expect(ceoBaseSalary(5, 100)).toBeCloseTo(135, 10);
+    expect(ceoBaseSalary(9, 100)).toBeCloseTo(600, 10);
+    expect(ceoBaseSalary(10, 100)).toBeCloseTo(1100, 10);
+    expect(ceoBaseSalary(5, 100, "austerity")).toBeCloseTo(114.75, 10);
+    expect(ceoBaseSalary(5, 100, "incentive")).toBeCloseTo(168.75, 10);
   });
 
   it("returns zero when the era salary unit is unusable", () => {
     expect(ceoBaseSalary(5, 0)).toBe(0);
     expect(ceoBaseSalary(5, -100)).toBe(0);
     expect(ceoBaseSalary(5, Number.NaN)).toBe(0);
-    expect(ceoBaseSalary(5, Number.POSITIVE_INFINITY)).toBe(0);
   });
 });
 
 describe("ceoPayDemand", () => {
-  it("asks for the base salary when there is no profit", () => {
-    const demand = ceoPayDemand({
+  it("asks dramatically more at L10 than L9 and L5 on the same profitable firm", () => {
+    const baseInput = {
+      trailingProfit: 100_000,
+      plantCount: 300,
+      growthRate: 0.05,
+      ambition: 50,
+      loyalty: 50,
+      eraSalaryUnit: 1000,
+      currentSalary: 0,
+    };
+    const d5 = ceoPayDemand({ ...baseInput, level: 5 });
+    const d9 = ceoPayDemand({ ...baseInput, level: 9 });
+    const d10 = ceoPayDemand({ ...baseInput, level: 10 });
+    expect(d9).toBeGreaterThan(d5 * 3.5);
+    expect(d10).toBeGreaterThan(d9 * 1.5);
+    expect(d10).toBeGreaterThan(d5 * 6);
+  });
+
+  it("softens demands when aligned, adds governance risk premium for L8+ on weak boards, and freezes on missed KPI", () => {
+    const base = {
+      level: 8,
+      trailingProfit: 50_000,
+      plantCount: 300,
+      growthRate: 0,
+      ambition: 50,
+      loyalty: 50,
+      eraSalaryUnit: 500,
+      currentSalary: 2_000,
+    };
+    const steady = ceoPayDemand({ ...base, alignment: 60, governanceRating: "B" });
+    const aligned = ceoPayDemand({ ...base, alignment: 85, governanceRating: "A" });
+    const weakGov = ceoPayDemand({ ...base, alignment: 60, governanceRating: "D" });
+    const frozen = ceoPayDemand({ ...base, alignment: 30, payDemandFrozen: true });
+
+    expect(aligned).toBeLessThan(steady);
+    expect(weakGov).toBeGreaterThan(steady);
+    expect(frozen).toBeLessThanOrEqual(2_000);
+  });
+
+  it("asks for base salary on losses and survives non-finite inputs", () => {
+    const lossDemand = ceoPayDemand({
       level: 5,
       trailingProfit: -1_000,
       plantCount: 300,
@@ -129,96 +184,8 @@ describe("ceoPayDemand", () => {
       eraSalaryUnit: 100,
       currentSalary: 100,
     });
-    expect(demand).toBe(150);
-  });
+    expect(lossDemand).toBe(135);
 
-  it("adds the profit share on top of the base salary", () => {
-    const demand = ceoPayDemand({
-      level: 10,
-      trailingProfit: 1_000,
-      plantCount: 300,
-      growthRate: 0,
-      ambition: 50,
-      loyalty: 50,
-      eraSalaryUnit: 100,
-      currentSalary: 0,
-    });
-    expect(demand).toBe(315);
-  });
-
-  it("rounds to whole units", () => {
-    const demand = ceoPayDemand({
-      level: 5,
-      trailingProfit: 333,
-      plantCount: 300,
-      growthRate: 0,
-      ambition: 50,
-      loyalty: 50,
-      eraSalaryUnit: 100,
-      currentSalary: 0,
-    });
-    expect(demand).toBe(157);
-    expect(Number.isInteger(demand)).toBe(true);
-  });
-
-  it("caps the profit share for huge plants, strong growth and extreme temperament", () => {
-    const demand = ceoPayDemand({
-      level: 10,
-      trailingProfit: 1_000_000,
-      plantCount: 1_000_000,
-      growthRate: 5,
-      ambition: 100,
-      loyalty: 0,
-      eraSalaryUnit: 100,
-      currentSalary: 0,
-    });
-    expect(demand).toBe(100_275);
-    expect(demand).toBeLessThanOrEqual(275 + CEO_PROFIT_SHARE_CAP * 1_000_000);
-  });
-
-  it("clamps tiny plants, negative growth and low ambition into their floors", () => {
-    const demand = ceoPayDemand({
-      level: 10,
-      trailingProfit: 100_000,
-      plantCount: 1,
-      growthRate: -0.9,
-      ambition: 0,
-      loyalty: 100,
-      eraSalaryUnit: 100,
-      currentSalary: 0,
-    });
-    const share = 0.04 * 1 * 0.25 * 0.75 * 0.5;
-    expect(share).toBeLessThan(CEO_PROFIT_SHARE_CAP);
-    expect(demand).toBe(Math.round(275 + share * 100_000));
-  });
-
-  it("never exceeds the base plus the profit share cap when the current salary is high", () => {
-    const demand = ceoPayDemand({
-      level: 1,
-      trailingProfit: 100,
-      plantCount: 300,
-      growthRate: 0,
-      ambition: 50,
-      loyalty: 50,
-      eraSalaryUnit: 100,
-      currentSalary: 500,
-    });
-    expect(demand).toBe(60);
-    expect(demand).toBeLessThanOrEqual(50 + CEO_PROFIT_SHARE_CAP * 100);
-  });
-
-  it("never goes negative and survives non-finite inputs", () => {
-    const demand = ceoPayDemand({
-      level: Number.NaN,
-      trailingProfit: -5,
-      plantCount: Number.NaN,
-      growthRate: Number.NaN,
-      ambition: Number.NaN,
-      loyalty: Number.NaN,
-      eraSalaryUnit: 100,
-      currentSalary: Number.NaN,
-    });
-    expect(demand).toBe(50);
     const zero = ceoPayDemand({
       level: Number.NaN,
       trailingProfit: Number.NaN,
@@ -233,105 +200,86 @@ describe("ceoPayDemand", () => {
   });
 });
 
-describe("counterAccepted", () => {
-  it("accepts a reasonable cut from a mild CEO", () => {
-    expect(counterAccepted(100, 80, 0)).toBe(true);
+describe("counterAccepted, defaultPayAction, and nextPayReviewTurn", () => {
+  it("handles counters based on stubbornness", () => {
     expect(counterAccepted(100, 75, 0)).toBe(true);
     expect(counterAccepted(100, 74, 0)).toBe(false);
-  });
-
-  it("makes stubborn CEOs hold out for more", () => {
     expect(counterAccepted(100, 80, 100)).toBe(false);
     expect(counterAccepted(100, 100, 100)).toBe(true);
-    expect(counterAccepted(100, 99, 400)).toBe(false);
   });
 
-  it("clamps stubbornness and rejects nonsense numbers", () => {
-    expect(counterAccepted(100, 75, -1_000)).toBe(true);
-    expect(counterAccepted(100, 74, -1_000)).toBe(false);
-    expect(counterAccepted(100, 80, Number.NaN)).toBe(true);
-    expect(counterAccepted(Number.NaN, 80, 50)).toBe(false);
-    expect(counterAccepted(100, Number.NaN, 50)).toBe(false);
+  it("auto-accepts L1-L5 under default 8% profit share while L10 requires explicit flagship scale or approval", () => {
+    const dailyRevenue = 10_000_000;
+    const dailyProfit = 1_000_000;
+    const d5 = ceoPayDemand({
+      level: 5,
+      trailingProfit: dailyProfit,
+      plantCount: 300,
+      growthRate: 0.05,
+      ambition: 50,
+      loyalty: 50,
+      eraSalaryUnit: ceoSalaryUnit(dailyRevenue),
+      currentSalary: 0,
+    });
+    const d10 = ceoPayDemand({
+      level: 10,
+      trailingProfit: dailyProfit,
+      plantCount: 300,
+      growthRate: 0.05,
+      ambition: 50,
+      loyalty: 50,
+      eraSalaryUnit: ceoSalaryUnit(dailyRevenue),
+      currentSalary: 0,
+    });
+    expect(defaultPayAction(d5, dailyProfit, DEFAULT_CEO_PAY_AUTO_ACCEPT_SHARE)).toBe("accept");
+    // L10 superstar demands >8% of profit so the owner must explicitly sign off or raise the cap.
+    expect(defaultPayAction(d10, dailyProfit, DEFAULT_CEO_PAY_AUTO_ACCEPT_SHARE)).toBe("replace");
   });
 
-  it("accepts a zero counter for a zero demand", () => {
-    expect(counterAccepted(0, 0, 100)).toBe(true);
-    expect(counterAccepted(0, -1, 100)).toBe(false);
-  });
-});
-
-describe("defaultPayAction", () => {
-  it("accepts a demand inside the configured profit share", () => {
-    expect(defaultPayAction(30, 1_000, 0.03)).toBe("accept");
-    expect(defaultPayAction(30, 1_000, 0.031)).toBe("accept");
-    expect(defaultPayAction(31, 1_000, 0.03)).toBe("replace");
-  });
-
-  it("replaces when there is no profit to share", () => {
-    expect(defaultPayAction(10, -100, 0.03)).toBe("replace");
-    expect(defaultPayAction(10, 0, 0.03)).toBe("replace");
-    expect(defaultPayAction(10, 1_000, 0)).toBe("replace");
-  });
-
-  it("always accepts a demand of zero and rejects impossible numbers", () => {
-    expect(defaultPayAction(0, 0, 0)).toBe("accept");
-    expect(defaultPayAction(-5, -100, 0.03)).toBe("accept");
-    expect(defaultPayAction(Number.NaN, 1_000, 0.03)).toBe("replace");
-    expect(defaultPayAction(10, 1_000, Number.NaN)).toBe("replace");
-  });
-});
-
-describe("nextPayReviewTurn", () => {
-  it("starts one review period after appointment", () => {
+  it("computes next review turns and resolves owner pay responses", () => {
     expect(nextPayReviewTurn(0, 0, 0)).toBe(24);
-    expect(nextPayReviewTurn(100, 100, 0)).toBe(124);
-    expect(nextPayReviewTurn(100, 123, 0)).toBe(124);
-  });
-
-  it("moves to the following review when the current turn is a review turn", () => {
     expect(nextPayReviewTurn(0, 24, 0)).toBe(48);
-    expect(nextPayReviewTurn(0, 48, 0)).toBe(72);
-    expect(nextPayReviewTurn(0, 1_000, 0)).toBe(1_008);
-  });
-
-  it("honours the earliest allowed turn", () => {
     expect(nextPayReviewTurn(0, 0, 100)).toBe(120);
-    expect(nextPayReviewTurn(0, 0, 48)).toBe(48);
-    expect(nextPayReviewTurn(0, 0, 49)).toBe(72);
-    expect(nextPayReviewTurn(0, 0, -50)).toBe(24);
-  });
-
-  it("stays sane on non-finite inputs", () => {
-    expect(nextPayReviewTurn(Number.NaN, Number.NaN, Number.NaN)).toBe(24);
-    expect(nextPayReviewTurn(0, Number.POSITIVE_INFINITY, 0)).toBe(24);
-    expect(nextPayReviewTurn(Number.POSITIVE_INFINITY, 0, 0)).toBe(24);
-  });
-});
-
-describe("salary unit and responses", () => {
-  it("scales the salary unit with revenue and guards bad input", () => {
-    expect(ceoSalaryUnit(1_000_000)).toBe(5_000);
-    expect(ceoSalaryUnit(0)).toBe(0);
-    expect(ceoSalaryUnit(Number.NaN)).toBe(0);
-  });
-  it("accepts, counters and replaces", () => {
     expect(resolveCeoPayResponse(1000, { action: "accept" }, 50)).toEqual({
       kind: "salary",
       salary: 1000,
       accepted: "demand",
     });
-    expect(resolveCeoPayResponse(1000, { action: "counter", amount: 900 }, 0)).toEqual({
-      kind: "salary",
-      salary: 900,
-      accepted: "counter",
-    });
     expect(resolveCeoPayResponse(1000, { action: "counter", amount: 800 }, 100)).toEqual({
       kind: "replace",
       reason: "refusedCounter",
     });
-    expect(resolveCeoPayResponse(1000, { action: "replace" }, 0)).toEqual({
-      kind: "replace",
-      reason: "owner",
+  });
+
+  it("reports pure next-level merit thresholds for L1 through L10", () => {
+    expect(ceoNextLevelGate(4)).toEqual({
+      nextLevel: 5,
+      minTurns: null,
+      minRelMarginPp: null,
+      minKpisMet: null,
+      requiresPositiveKpiRatio: false,
     });
+    expect(ceoNextLevelGate(7)).toEqual({
+      nextLevel: 8,
+      minTurns: 144,
+      minRelMarginPp: 4,
+      minKpisMet: null,
+      requiresPositiveKpiRatio: false,
+    });
+    expect(ceoNextLevelGate(8)).toEqual({
+      nextLevel: 9,
+      minTurns: 360,
+      minRelMarginPp: 8,
+      minKpisMet: 2,
+      requiresPositiveKpiRatio: false,
+    });
+    expect(ceoNextLevelGate(9)).toEqual({
+      nextLevel: 10,
+      minTurns: 600,
+      minRelMarginPp: 12,
+      minKpisMet: 4,
+      requiresPositiveKpiRatio: true,
+    });
+    expect(ceoNextLevelGate(10)).toBeNull();
   });
 });

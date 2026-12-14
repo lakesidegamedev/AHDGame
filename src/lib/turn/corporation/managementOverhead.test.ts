@@ -34,4 +34,24 @@ describe("managementOverheadPpForCorp", () => {
       )
     ).toBe(4);
   });
+  it("adds real administrative friction overhead when an NPP CEO has low alignment", () => {
+    const aligned = managementOverheadPpForCorp(
+      {
+        _id: id,
+        ceoType: "npp",
+        ceoPay: { ceoId: "n", appointedTurn: 1, nextReviewTurn: 25, level: 8, alignment: 85 },
+      },
+      lookups
+    );
+    const friction = managementOverheadPpForCorp(
+      {
+        _id: id,
+        ceoType: "npp",
+        ceoPay: { ceoId: "n", appointedTurn: 1, nextReviewTurn: 25, level: 8, alignment: 20 },
+      },
+      lookups
+    );
+    expect(aligned).toBe(2);
+    expect(friction).toBe(3);
+  });
 });

@@ -35,6 +35,8 @@ interface WrittenOp {
     filter?: { _id?: ObjectId };
     update?: {
       $set?: Record<string, unknown>;
+      $unset?: Record<string, unknown>;
+      $inc?: Record<string, number>;
       $push?: Record<string, unknown>;
     };
   };
@@ -51,12 +53,15 @@ interface FakeDb {
   db: Db;
   /** Every corporation write the pass emitted, in order. */
   ops: WrittenOp[];
+  /** Every NPP write the pass emitted (KPI outcomes and bonus payouts). */
+  nppOps: WrittenOp[];
   reads: { npps: number; corporationHistory: number };
   writes: number;
 }
 
 function fakeDb(world: FakeWorld = {}): FakeDb {
   const ops: WrittenOp[] = [];
+  const nppOps: WrittenOp[] = [];
   const reads = { npps: 0, corporationHistory: 0 };
   let writes = 0;
 
@@ -74,6 +79,10 @@ function fakeDb(world: FakeWorld = {}): FakeDb {
         find: () => {
           reads.npps++;
           return { project: () => ({ toArray: async () => world.npps ?? [] }) };
+        },
+        bulkWrite: async (batch: WrittenOp[]) => {
+          nppOps.push(...batch);
+          return {};
         },
       };
     }
@@ -101,6 +110,7 @@ function fakeDb(world: FakeWorld = {}): FakeDb {
   return {
     db: { collection } as unknown as Db,
     ops,
+    nppOps,
     reads,
     get writes() {
       return writes;
@@ -288,5 +298,138 @@ describe("processNppCeoPay", () => {
     expect(result).toEqual({ initialised: 0, demands: 0, autoAccepted: 0, replaced: 0 });
     expect(world.ops).toHaveLength(0);
     expect(world.writes).toBe(0);
+  });
+
+  it("evaluates a met KPI goal, promotes CEO track record, pays profit-capped incentive bonus, and boosts alignment", async () => {
+    const ceoId = new ObjectId();
+    const target = corp({
+      ceoId,
+      liquidCapital: 1_000_000,
+      subsidiaryFormalizedAtTurn: 50,
+      operatorPolicy: { compensationTier: "incentive", setTurn: 76 },
+      groupDirection: {
+        revision: "rev-kpi",
+        rootId: new ObjectId().toString(),
+        objective: "profit",
+        regions: [],
+        allowInvestment: false,
+        setTurn: 76,
+        response: "pending",
+        ceoId: ceoId.toString(),
+        kpi: {
+          id: "kpi-met-1",
+          kind: "margin",
+          targetValue: 15,
+          baselineValue: 12,
+          startTurn: 76,
+          endTurn: START_TURN,
+          bonusSharePct: 3,
+        },
+      },
+      ceoPay: {
+        ceoId: ceoId.toString(),
+        appointedTurn: 50,
+        nextReviewTurn: START_TURN + 12,
+        level: 3,
+        alignment: 70,
+        alignmentUpdatedTurn: START_TURN,
+      },
+    });
+    const world = fakeDb({
+      trailing: new Map([
+        [target._id.toString(), { revenue: 1_000_000, profit: 200_000, priorProfit: 180_000 }],
+      ]),
+      npps: [npp(ceoId)],
+    });
+
+    await processNppCeoPay(world.db, lookups([target]), START_TURN, START_TURN);
+
+    // Corporation records met KPI, boosts alignment (+12 -> 82), deducts 3% bonus (6,000), clears active KPI.
+    const kpiOp = world.ops.find(
+      (op) => op.updateOne?.update?.$set?.["ceoPay.lastGoalOutcome"] != null
+    );
+    expect(kpiOp).toBeDefined();
+    expect(kpiOp!.updateOne!.update!.$set!["ceoPay.lastGoalOutcome"]).toMatchObject({
+      id: "kpi-met-1",
+      status: "met",
+      bonusPaidLocal: 6_000,
+    });
+    expect(kpiOp!.updateOne!.update!.$set!["ceoPay.alignment"]).toBe(82);
+    expect(kpiOp!.updateOne!.update!.$inc).toEqual({ liquidCapital: -6_000 });
+    expect(kpiOp!.updateOne!.update!.$unset).toEqual({ "groupDirection.kpi": "" });
+
+    // NPP receives track-record KPI credit and matching bonus funds (money conservation).
+    expect(world.nppOps).toHaveLength(1);
+    expect(world.nppOps[0]!.updateOne!.update!.$inc).toEqual({ funds: 6_000 });
+    const rec = world.nppOps[0]!.updateOne!.update!.$set!["ceoTrackRecord.technology"] as {
+      turns: number;
+      kpisMet: number;
+    };
+    expect(rec.turns).toBe(120);
+    expect(rec.kpisMet).toBe(1);
+  });
+
+  it("evaluates a missed KPI goal, freezes the next pay demand at current salary, and opens a for-cause removal window", async () => {
+    const ceoId = new ObjectId();
+    const target = corp({
+      ceoId,
+      ceoSalary: 1_500,
+      liquidCapital: 500_000,
+      subsidiaryFormalizedAtTurn: 50,
+      groupDirection: {
+        revision: "rev-miss",
+        rootId: new ObjectId().toString(),
+        objective: "expansion",
+        regions: [],
+        allowInvestment: true,
+        setTurn: 52,
+        response: "pending",
+        ceoId: ceoId.toString(),
+        kpi: {
+          id: "kpi-miss-1",
+          kind: "growth",
+          targetValue: 3,
+          baselineValue: 4,
+          startTurn: 52,
+          endTurn: START_TURN,
+        },
+      },
+      ceoPay: {
+        ceoId: ceoId.toString(),
+        appointedTurn: 50,
+        nextReviewTurn: START_TURN,
+        level: 4,
+        alignment: 70,
+        alignmentUpdatedTurn: START_TURN,
+      },
+    });
+    const world = fakeDb({
+      trailing: new Map([
+        [target._id.toString(), { revenue: 5_000_000, profit: 800_000, priorProfit: 700_000 }],
+      ]),
+      npps: [npp(ceoId)],
+    });
+
+    const result = await processNppCeoPay(world.db, lookups([target]), START_TURN, START_TURN);
+
+    expect(result.demands).toBe(1);
+    const kpiOp = world.ops.find(
+      (op) => op.updateOne?.update?.$set?.["ceoPay.lastGoalOutcome"] != null
+    );
+    expect(kpiOp!.updateOne!.update!.$set!["ceoPay.lastGoalOutcome"]).toMatchObject({
+      id: "kpi-miss-1",
+      status: "missed",
+    });
+    expect(kpiOp!.updateOne!.update!.$set!["ceoPay.payDemandFrozenUntilTurn"]).toBe(
+      START_TURN + 24
+    );
+    expect(kpiOp!.updateOne!.update!.$set!["ceoPay.forCauseRemovalUntilTurn"]).toBe(
+      START_TURN + 24
+    );
+
+    // Same-turn pay demand is frozen at or below current salary (1,500) despite high profit!
+    const demandOp = world.ops.find((op) => op.updateOne?.update?.$set?.["ceoPay.demand"] != null);
+    const demand = demandOp!.updateOne!.update!.$set!["ceoPay.demand"] as { amount: number };
+    expect(demand.amount).toBeLessThanOrEqual(1_500);
   });
 });

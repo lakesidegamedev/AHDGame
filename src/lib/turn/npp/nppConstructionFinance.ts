@@ -23,6 +23,7 @@ import {
   namedLoanPaymentDue,
   remainingLoanTurns,
 } from "@/lib/banking/rules/lendingMath";
+import { LOAN_ORIGINATION_FEE_FRACTION } from "@/lib/banking/rules/loanFees";
 import { quoteConstructionFinance } from "@/lib/banking/rules/constructionFinance";
 import { CAPACITY_BUILD_CANCEL_REFUND } from "@/lib/constants/capacityEconomy";
 import { resolveCorpLiquidCurrencyCode } from "@/lib/currency/corporationCapital";
@@ -481,6 +482,7 @@ export function boundNppShortageGrowthFinanceCandidates(
     const corporationId = candidate.corporation._id.toHexString();
     currencyByCorp.set(corporationId, candidate.currency);
     const principalLocal = candidate.costLocal * CAPACITY_BUILD_CANCEL_REFUND;
+    const netProceedsLocal = principalLocal * (1 - LOAN_ORIGINATION_FEE_FRACTION);
     return [
       {
         candidate,
@@ -489,7 +491,7 @@ export function boundNppShortageGrowthFinanceCandidates(
         pressure: candidate.shortageGrowth.pressure,
         paybackTurns: candidate.shortageGrowth.paybackTurns,
         principalLocal,
-        contributionLocal: candidate.costLocal - principalLocal,
+        contributionLocal: candidate.costLocal - netProceedsLocal,
         cashContributionLimitLocal: candidate.cashContributionLimitLocal,
         unitsOrdered: candidate.order.unitsOrdered,
       },
