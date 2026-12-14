@@ -713,4 +713,280 @@ describe("fundedGroupSupply rules and TS/Rust parity", () => {
     expect(rust.summary.totals).toEqual(ts.summary.totals);
     expect(rust.summary.flows).toEqual(ts.summary.flows);
   });
+
+  it("preserves own-site and group-priority supply under homeCountryFirst and unrelated sellOutsideFirst with exact TS/Rust parity", () => {
+    const parentId = "corp-parent";
+    const subId = "corp-sub";
+    const rivalId = "corp-rival";
+
+    const makeProducer = (
+      id: string,
+      accountId: string,
+      stateId: string,
+      opts: {
+        capacityUnits: number;
+        inputs?: ProductionPlan["inputs"];
+        outputs: ProductionPlan["outputs"];
+        sellOutsideFirst?: boolean;
+      }
+    ): ProductionPlan => ({
+      id,
+      accountId,
+      stateId,
+      capacityUnits: opts.capacityUnits,
+      activeFraction: 1,
+      outputMultiplier: 1,
+      ...(opts.sellOutsideFirst ? { sellOutsideFirst: true } : {}),
+      inputs: opts.inputs ?? [],
+      outputs: opts.outputs,
+      labourCost: 5,
+      otherOperatingCost: 5,
+      labourRecipientAccountId: "households",
+      operatingRecipientAccountId: "households",
+      inputStock: [],
+      outputStock: [],
+    });
+
+    const plans: ProductionPlan[] = [
+      // Parent produces 100 energy internally (own-site) and 50 advertising flagged sellOutsideFirst.
+      makeProducer("power-parent", parentId, "TX", {
+        capacityUnits: 100,
+        outputs: [
+          {
+            commodity: "energy",
+            unitsPerOutput: 1,
+            book: WORLD_BOOK,
+            policy: { kind: "manual", unitPrice: 10 },
+            referenceUnitPrice: 10,
+            storable: false,
+          },
+        ],
+      }),
+      makeProducer("media-parent", parentId, "CA", {
+        capacityUnits: 50,
+        sellOutsideFirst: true,
+        outputs: [
+          {
+            commodity: "advertising",
+            unitsPerOutput: 1,
+            book: WORLD_BOOK,
+            policy: { kind: "manual", unitPrice: 10 },
+            referenceUnitPrice: 10,
+            storable: false,
+          },
+        ],
+      }),
+      // Parent tech plant needs 80 energy (covered free by power-parent) + 40 software (30 from sub + 10 ext).
+      makeProducer("tech-parent", parentId, "OR", {
+        capacityUnits: 1,
+        inputs: [
+          { commodity: "energy", unitsPerOutput: 80, book: WORLD_BOOK, maximumUnitPrice: 20 },
+          { commodity: "software", unitsPerOutput: 40, book: WORLD_BOOK, maximumUnitPrice: 20 },
+        ],
+        outputs: [
+          {
+            commodity: "consumer_goods",
+            unitsPerOutput: 100,
+            book: WORLD_BOOK,
+            policy: { kind: "manual", unitPrice: 30 },
+            referenceUnitPrice: 30,
+            storable: true,
+          },
+        ],
+      }),
+      // NPP subsidiary produces 40 energy (triggers quantityGroup on parent's energy input!) and 30 software.
+      makeProducer("power-sub", subId, "NV", {
+        capacityUnits: 40,
+        outputs: [
+          {
+            commodity: "energy",
+            unitsPerOutput: 1,
+            book: WORLD_BOOK,
+            policy: { kind: "manual", unitPrice: 10 },
+            referenceUnitPrice: 10,
+            storable: false,
+          },
+        ],
+      }),
+      makeProducer("soft-sub", subId, "WA", {
+        capacityUnits: 30,
+        outputs: [
+          {
+            commodity: "software",
+            unitsPerOutput: 1,
+            book: WORLD_BOOK,
+            policy: { kind: "manual", unitPrice: 10 },
+            referenceUnitPrice: 10,
+            storable: false,
+          },
+        ],
+      }),
+      // Outside US sellers + outside US consumer whose order ID sorts ahead of tech-parent in Phase 1b!
+      makeProducer("power-ext", rivalId, "OH", {
+        capacityUnits: 100,
+        outputs: [
+          {
+            commodity: "energy",
+            unitsPerOutput: 1,
+            book: WORLD_BOOK,
+            policy: { kind: "manual", unitPrice: 10 },
+            referenceUnitPrice: 10,
+            storable: false,
+          },
+        ],
+      }),
+      makeProducer("soft-ext", rivalId, "NY", {
+        capacityUnits: 100,
+        outputs: [
+          {
+            commodity: "software",
+            unitsPerOutput: 1,
+            book: WORLD_BOOK,
+            policy: { kind: "manual", unitPrice: 10 },
+            referenceUnitPrice: 10,
+            storable: false,
+          },
+        ],
+      }),
+      makeProducer("aaa-rival-consumer", rivalId, "NY", {
+        capacityUnits: 1,
+        inputs: [
+          { commodity: "energy", unitsPerOutput: 100, book: WORLD_BOOK, maximumUnitPrice: 20 },
+          { commodity: "software", unitsPerOutput: 100, book: WORLD_BOOK, maximumUnitPrice: 20 },
+        ],
+        outputs: [
+          {
+            commodity: "consumer_goods",
+            unitsPerOutput: 100,
+            book: WORLD_BOOK,
+            policy: { kind: "manual", unitPrice: 30 },
+            referenceUnitPrice: 30,
+            storable: true,
+          },
+        ],
+      }),
+    ];
+
+    const membersByRootId = new Map<string, readonly string[]>([[parentId, [parentId, subId]]]);
+    const rootByCorpId = new Map<string, string>([
+      [parentId, parentId],
+      [subId, parentId],
+    ]);
+    const members = new Map<string, FundedGroupMember>([
+      [
+        parentId,
+        {
+          id: parentId,
+          rootId: parentId,
+          ceoId: "ceo-parent",
+          userId: "user-parent",
+          operator: "player",
+          vacant: false,
+          stateOwned: false,
+          policy: "members",
+          preference: {
+            rootId: parentId,
+            ceoId: "ceo-parent",
+            userId: "user-parent",
+            enabled: true,
+            effectiveTurn: 1,
+            previousEnabled: true,
+          },
+        },
+      ],
+      [
+        subId,
+        {
+          id: subId,
+          rootId: parentId,
+          ceoId: "npp-sub",
+          operator: "npp",
+          vacant: false,
+          stateOwned: false,
+          policy: "members",
+        },
+      ],
+    ]);
+    const countryByProducer = new Map<string, string>(plans.map((p) => [p.id, "US"]));
+    const groupPlan = buildFundedGroupSupplyReservations({
+      turn: 644,
+      ownSitesFirst: true,
+      membersByRootId,
+      rootByCorpId,
+      members,
+      plans,
+      countryByProducer,
+    });
+
+    const run = (rustMode: "off" | "on") => {
+      vi.stubEnv("AHD_RUST_PRODUCER_MARKET", rustMode);
+      const res = advanceProducerEconomy({
+        turn: 644,
+        accounts: [
+          { id: parentId, cash: 100_000 },
+          { id: subId, cash: 100_000 },
+          { id: rivalId, cash: 100_000 },
+          { id: "households", cash: 500_000 },
+        ],
+        producers: plans,
+        inputReservations: groupPlan.reservations,
+        ownSitesFirst: true,
+        countryOfProducer: (id) => countryByProducer.get(id),
+        externalOrders: [
+          {
+            id: "hh-goods",
+            accountId: "households",
+            commodity: "consumer_goods",
+            book: WORLD_BOOK,
+            units: 500,
+            maximumUnitPrice: 40,
+            countryId: "US",
+          },
+          {
+            id: "hh-ads",
+            accountId: "households",
+            commodity: "advertising",
+            book: WORLD_BOOK,
+            units: 50,
+            maximumUnitPrice: 20,
+            countryId: "US",
+          },
+        ],
+      });
+      const summary = summarizeFundedGroupSupply({
+        turn: 644,
+        tradeReceipt: res.tradeReceipt,
+        membersByRootId,
+        rootByCorpId,
+        policyByRootId: new Map([[parentId, "members"]]),
+        reservationMetaByOrderId: groupPlan.reservationMetaByOrderId,
+        blockedLanesByRoot: groupPlan.blockedLanesByRoot,
+      }).get(parentId)!;
+      return { res, summary };
+    };
+
+    const ts = run("off");
+    const rust = run("on");
+
+    // Parent must take all 80 energy FREE from its own power-parent (zero external energy bought,
+    // zero own energy wasted) and all 30 software from soft-sub ahead of aaa-rival-consumer's Phase 1b.
+    const parentRow = ts.summary.byMember.find((m) => m.memberId === parentId)!;
+    expect(parentRow.ownTransferUnits).toBeCloseTo(80, 6);
+    expect(parentRow.groupPriorityUnits).toBeCloseTo(30, 6);
+    expect(parentRow.externalMarketUnits).toBeCloseTo(10, 6);
+
+    const tsPowerParent = ts.res.producers.find((p) => p.id === "power-parent")!;
+    expect(tsPowerParent.products[0].internalDeliveredUnits).toBeCloseTo(80, 6);
+    const tsTechParent = ts.res.producers.find((p) => p.id === "tech-parent")!;
+    expect(tsTechParent.producedUnits).toBeCloseTo(1, 6);
+    // Tech parent pays only for 40 software (40 * 10 = 400), NOT 80 external energy (+800)!
+    expect(tsTechParent.purchases).toBeCloseTo(400, 6);
+    expect(tsTechParent.inputsConsumed).toBeCloseTo(400, 6);
+
+    // Exact TS vs Rust binary parity across summary, accounts, and producer receipts.
+    expect(rust.summary.totals).toEqual(ts.summary.totals);
+    expect(rust.summary.flows).toEqual(ts.summary.flows);
+    expect(rust.res.accounts).toEqual(ts.res.accounts);
+    expect(rust.res.producers).toEqual(ts.res.producers);
+  });
 });
