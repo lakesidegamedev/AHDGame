@@ -248,9 +248,11 @@ describe("compiled lane quotes in price-only mode", () => {
           clearingUnitPrice: pick(prices),
           postureAnchorUnitPrice: pick(prices),
           variableUnitCost: pick([0, 2, 5, 8]),
+          ...(pick([true, false]) ? { costFloorUnitCost: pick([0, 1, 4, 9]) } : {}),
           fixedCost: pick([0, 1e-14, 2, 100]),
           offeredUnits: own.units,
           soldNothingLastTurn: pick([true, false]),
+          lowSellThroughLastTurn: pick([true, false]),
         };
         for (const buyerTieBreak of [false, true]) {
           for (const competitorsMatch of [false, true]) {

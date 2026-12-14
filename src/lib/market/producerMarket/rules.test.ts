@@ -1031,6 +1031,18 @@ describe("quote policies", () => {
       policy: { kind: "automatic", targetMarkup: 0.2 },
     });
     expect(underwater.unitPrice).toBeCloseTo(30);
+
+    // Severe sell-through collapse releases costFloor so a tiny residual sale
+    // cannot pin an automatic seller above clearing forever, while preserving markup.
+    const released = quoteProducer({
+      ...basis,
+      demand: [{ units: 1000, maximumUnitPrice: 40 }],
+      competitors: [],
+      variableUnitCost: 30,
+      lowSellThroughLastTurn: true,
+      policy: { kind: "automatic", targetMarkup: 0.2 },
+    });
+    expect(released.unitPrice).toBeCloseTo(12);
   });
 
   describe("automatic asks follow last turn's clearing", () => {
