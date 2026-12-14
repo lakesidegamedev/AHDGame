@@ -44,6 +44,7 @@ export async function reservePropBondUnits(
   units: number,
   now: Date
 ): Promise<PropBondHolderResult> {
+  const normalizedBankId = new ObjectId(bankId);
   const bonds = bondsCollection(db);
   const bond = await bonds.findOne(
     { _id: bondId },
@@ -58,10 +59,11 @@ export async function reservePropBondUnits(
   }
 
   const holders: BondHolder[] = (bond.holders ?? []).map((holder) => ({ ...holder }));
-  const index = findBankRowIndex(holders, bankId);
+  const index = findBankRowIndex(holders, normalizedBankId);
   const price = unitPrice(bond);
   const previousUnits = index >= 0 ? holders[index]!.units : 0;
   const previousAvg = index >= 0 ? holders[index]!.avgCostPerUnit : undefined;
+  const storedCorpId = index >= 0 ? holders[index]!.corporationId : undefined;
   const avgCostPerUnit =
     typeof previousAvg === "number" && previousUnits > 0
       ? (previousAvg * previousUnits + price * units) / (previousUnits + units)
@@ -70,12 +72,13 @@ export async function reservePropBondUnits(
   if (index >= 0) {
     holders[index] = {
       ...holders[index]!,
+      corporationId: normalizedBankId,
       units: previousUnits + units,
       avgCostPerUnit,
       bankPropBook: true,
     };
   } else {
-    holders.push({ corporationId: bankId, units, avgCostPerUnit, bankPropBook: true });
+    holders.push({ corporationId: normalizedBankId, units, avgCostPerUnit, bankPropBook: true });
   }
 
   const guard =
@@ -83,12 +86,18 @@ export async function reservePropBondUnits(
       ? {
           _id: bondId,
           publicFloat: bond.publicFloat,
-          holders: { $elemMatch: { corporationId: bankId, units: previousUnits } },
+          holders: { $elemMatch: { corporationId: storedCorpId, units: previousUnits } },
         }
       : {
           _id: bondId,
           publicFloat: bond.publicFloat,
-          holders: { $not: { $elemMatch: { corporationId: bankId } } },
+          holders: {
+            $not: {
+              $elemMatch: {
+                corporationId: { $in: [normalizedBankId, normalizedBankId.toString()] },
+              },
+            },
+          },
         };
 
   const result = await bonds.updateOne(guard, {
@@ -109,34 +118,55 @@ export async function releasePropBondUnits(
   units: number,
   now: Date
 ): Promise<PropBondHolderResult> {
+  const normalizedBankId = new ObjectId(bankId);
   const bonds = bondsCollection(db);
-  const bond = await bonds.findOne({ _id: bondId }, { projection: { holders: 1, publicFloat: 1 } });
+  const bond = await bonds.findOne(
+    { _id: bondId },
+    { projection: { holders: 1, publicFloat: 1, matured: 1 } }
+  );
   if (!bond) return { ok: false, error: "Bond not found" };
+  if (bond.matured) return { ok: false, error: "Bond has already matured" };
 
   const holders: BondHolder[] = (bond.holders ?? []).map((holder) => ({ ...holder }));
-  const index = findBankRowIndex(holders, bankId);
+  const index = findBankRowIndex(holders, normalizedBankId);
   if (index < 0) {
     return { ok: false, error: "The bank holds no units of this bond" };
   }
+  const storedCorpId = holders[index]!.corporationId;
+  const wasPropMarked = holders[index]!.bankPropBook === true;
   const held = holders[index]!.units;
   if (units > held + 1e-9) {
     return { ok: false, error: "Cannot sell more bond units than the bank holds" };
   }
 
   const remaining = held - units;
+  const publicFloatInc = units > held ? held : units;
   if (remaining <= 1e-9) holders.splice(index, 1);
-  else holders[index] = { ...holders[index]!, units: remaining, bankPropBook: true };
+  else {
+    holders[index] = {
+      ...holders[index]!,
+      corporationId: normalizedBankId,
+      units: remaining,
+      bankPropBook: true,
+    };
+  }
 
   const result = await bonds.updateOne(
     {
       _id: bondId,
       publicFloat: bond.publicFloat,
-      holders: { $elemMatch: { corporationId: bankId, units: held } },
+      holders: {
+        $elemMatch: {
+          corporationId: storedCorpId,
+          units: held,
+          ...(wasPropMarked ? { bankPropBook: true } : {}),
+        },
+      },
     },
-    { $set: { holders, updatedAt: now }, $inc: { publicFloat: units } }
+    { $set: { holders, updatedAt: now }, $inc: { publicFloat: publicFloatInc } }
   );
   if (result.matchedCount === 0) {
     return { ok: false, error: "Bond float changed; request a new quote" };
   }
-  return { ok: true, publicFloat: (bond.publicFloat ?? 0) + units };
+  return { ok: true, publicFloat: (bond.publicFloat ?? 0) + publicFloatInc };
 }

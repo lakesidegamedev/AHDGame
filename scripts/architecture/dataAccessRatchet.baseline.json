@@ -77,8 +77,7 @@
       "untyped": 1
     },
     "src/lib/admin/seed/runCoreSeed.ts": {
-      "dynamic": 1,
-      "untyped": 1
+      "dynamic": 1
     },
     "src/lib/admin/seed/seedRegionMetrics.ts": {
       "dynamic": 1,
@@ -96,9 +95,25 @@
       "dynamic": 3,
       "untyped": 3
     },
+    "src/lib/api/commands/bonds/[bondId]/sell/handlers.ts": {
+      "dynamic": 2,
+      "untyped": 2
+    },
+    "src/lib/api/commands/corporations/[id]/bond-default/cash/handlers.ts": {
+      "dynamic": 2,
+      "untyped": 2
+    },
+    "src/lib/api/commands/corporations/[id]/shares/self-issue/handlers.ts": {
+      "dynamic": 2,
+      "untyped": 2
+    },
+    "src/lib/api/commands/country/[code]/parties/[id]/caucuses/[slug]/members/handlers.ts": {
+      "dynamic": 1,
+      "untyped": 1
+    },
     "src/lib/banking/atomicDocumentSettlement.ts": {
       "dynamic": 3,
-      "untyped": 3
+      "untyped": 1
     },
     "src/lib/banking/cancelConversionUnderwriting.ts": {
       "dynamic": 3
@@ -151,7 +166,7 @@
       "untyped": 1
     },
     "src/lib/congress/leadershipState.ts": {
-      "dynamic": 3
+      "dynamic": 2
     },
     "src/lib/congress/leadershipVoteBallots.ts": {
       "dynamic": 2,
@@ -162,8 +177,7 @@
       "untyped": 1
     },
     "src/lib/corporations/commands/acquisitions/acquisitionSettlement.ts": {
-      "dynamic": 2,
-      "untyped": 2
+      "dynamic": 1
     },
     "src/lib/corporations/commands/acquisitions/controllerTransferBarrier.ts": {
       "dynamic": 1
@@ -233,7 +247,7 @@
     },
     "src/lib/country/mergePartiesIntoCountry.ts": {
       "dynamic": 5,
-      "untyped": 5
+      "untyped": 3
     },
     "src/lib/country/mergeRegion.ts": {
       "dynamic": 6,
@@ -243,6 +257,9 @@
       "dynamic": 2,
       "untyped": 2
     },
+    "src/lib/db/collections/activityLog.ts": {
+      "untyped": 1
+    },
     "src/lib/db/sessionDb.ts": {
       "dynamic": 1,
       "untyped": 1
@@ -250,9 +267,6 @@
     "src/lib/debate/debateSessionLifecycle.ts": {
       "dynamic": 1,
       "untyped": 1
-    },
-    "src/lib/demographics/flowJournal.ts": {
-      "dynamic": 1
     },
     "src/lib/financialTxLog/suspectScan.ts": {
       "dynamic": 1
@@ -266,10 +280,6 @@
       "untyped": 1
     },
     "src/lib/indexFunds/playerCommandAudit.ts": {
-      "dynamic": 1,
-      "untyped": 1
-    },
-    "src/lib/indexFunds/processQueuedRedemptions.ts": {
       "dynamic": 1,
       "untyped": 1
     },
@@ -312,7 +322,7 @@
       "dynamic": 1
     },
     "src/lib/metricHistory.ts": {
-      "dynamic": 3
+      "dynamic": 1
     },
     "src/lib/migrations/entries/2026-06-01-index-fund-foundation.ts": {
       "dynamic": 1,
@@ -387,6 +397,9 @@
       "dynamic": 2,
       "untyped": 1
     },
+    "src/lib/politicalMedia/journal.ts": {
+      "dynamic": 4
+    },
     "src/lib/propagateNameChange.ts": {
       "dynamic": 2,
       "untyped": 2
@@ -447,7 +460,7 @@
     },
     "src/lib/sim/materializeSyntheticActors.ts": {
       "dynamic": 2,
-      "untyped": 2
+      "untyped": 1
     },
     "src/lib/singleplayer/saveArchive.ts": {
       "dynamic": 6,
@@ -470,10 +483,6 @@
       "dynamic": 2,
       "untyped": 2
     },
-    "src/lib/turn/npp/leadershipVoting.ts": {
-      "dynamic": 2,
-      "untyped": 2
-    },
     "src/lib/turn/subhour/rewindHalfTick.ts": {
       "dynamic": 2,
       "untyped": 2
@@ -484,31 +493,6 @@
     },
     "src/lib/world/succession/materializeTerritory.ts": {
       "dynamic": 1,
-      "untyped": 1
-    },
-    "src/lib/api/commands/bonds/[bondId]/sell/handlers.ts": {
-      "dynamic": 2,
-      "untyped": 2
-    },
-    "src/lib/api/commands/corporations/[id]/bond-default/cash/handlers.ts": {
-      "dynamic": 2,
-      "untyped": 2
-    },
-    "src/lib/api/commands/country/[code]/parties/[id]/caucuses/[slug]/members/handlers.ts": {
-      "dynamic": 1,
-      "untyped": 1
-    },
-    "src/lib/api/commands/corporations/[id]/shares/self-issue/handlers.ts": {
-      "dynamic": 2,
-      "untyped": 2
-    },
-    "src/lib/banking/sovereignCouponBatchPayout.ts": {
-      "dynamic": 2
-    },
-    "src/lib/politicalMedia/journal.ts": {
-      "dynamic": 4
-    },
-    "src/lib/db/collections/activityLog.ts": {
       "untyped": 1
     }
   }

@@ -92,21 +92,43 @@ export function payoutTransition(
       const payeeCurrency = holder.payeeCurrencyCode;
       if (!payeeRate || !payeeCurrency)
         throw new Error(`Missing frozen corporate FX quote for ${claim.id}`);
-      legs.push({
-        kind: "credit",
-        amount: holder.amountAnchor * payeeRate,
-        valuation: { currencyCode: payeeCurrency, localPerAnchor: payeeRate },
-        collection: "corporations",
-        filter: {
-          _id: new ObjectId(holder.id),
-          ...(holder.payeeCurrencyFieldPresent
-            ? { liquidCurrencyCode: holder.payeeCurrencyFieldValue ?? null }
-            : { liquidCurrencyCode: { $exists: false } }),
-          ...(holder.payeeCurrencyUsesCountryFallback ? { countryId: holder.payeeCountryId } : {}),
-        },
-        path: "liquidCapital",
-        note: "Pay frozen sovereign coupon to corporate cash",
-      });
+      const creditAmount = holder.amountAnchor * payeeRate;
+      if (holder.bankPropBook === true) {
+        legs.push({
+          kind: "credit",
+          amount: creditAmount,
+          valuation: { currencyCode: payeeCurrency, localPerAnchor: payeeRate },
+          collection: "corporations",
+          filter: {
+            _id: new ObjectId(holder.id),
+            "bankCharter.status": "active",
+            "bankCharter.currency": payeeCurrency,
+          },
+          path: "bankCharter.cashReserves",
+          ...(creditAmount > 0
+            ? { inc: { "bankCharter.sovereignCouponIncomePaidLifetime": creditAmount } }
+            : {}),
+          note: "Pay frozen sovereign coupon to bank prop-book reserves",
+        });
+      } else {
+        legs.push({
+          kind: "credit",
+          amount: creditAmount,
+          valuation: { currencyCode: payeeCurrency, localPerAnchor: payeeRate },
+          collection: "corporations",
+          filter: {
+            _id: new ObjectId(holder.id),
+            ...(holder.payeeCurrencyFieldPresent
+              ? { liquidCurrencyCode: holder.payeeCurrencyFieldValue ?? null }
+              : { liquidCurrencyCode: { $exists: false } }),
+            ...(holder.payeeCurrencyUsesCountryFallback
+              ? { countryId: holder.payeeCountryId }
+              : {}),
+          },
+          path: "liquidCapital",
+          note: "Pay frozen sovereign coupon to corporate cash",
+        });
+      }
     } else if (holder.kind === "fund") {
       if (!holder.id) throw new Error(`Missing index fund in sovereign coupon ${claim.id}`);
       legs.push({
