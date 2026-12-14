@@ -26,9 +26,11 @@ export function basePriceForEra(commodity: CommodityType, eraUnitScale: number):
 /** Turns over which live BOM build pricing blends in once activated. */
 const CAPEX_LIVE_BOM_RAMP_TURNS = 24;
 
-/** Safety clamp bounds on the sector live-to-base BOM price index. */
-const CAPEX_LIVE_BOM_INDEX_MIN = 0.5;
-const CAPEX_LIVE_BOM_INDEX_MAX = 12;
+/** Safety clamp bounds on the dampened sector live-to-base BOM price index. */
+const CAPEX_LIVE_BOM_INDEX_MIN = 0.7;
+const CAPEX_LIVE_BOM_INDEX_MAX = 2.5;
+/** Concave elasticity dampening live commodity price inflation on build costs. */
+const CAPEX_LIVE_BOM_ELASTICITY = 0.5;
 
 type CapexBomTier = "core" | "ancillary";
 
@@ -47,122 +49,140 @@ interface CapexBomEntry {
  */
 const SECTOR_CAPEX_BOMS: Readonly<Record<OperatingSectorType, readonly CapexBomEntry[]>> = {
   energy: [
-    { commodity: "construction_services", weight: 0.3, tier: "core" },
-    { commodity: "steel", weight: 0.26, tier: "core" },
-    { commodity: "building_materials", weight: 0.18, tier: "core" },
-    { commodity: "electronics", weight: 0.14, tier: "core" },
-    { commodity: "vehicles", weight: 0.06, tier: "ancillary" },
+    { commodity: "construction_services", weight: 0.28, tier: "core" },
+    { commodity: "steel", weight: 0.24, tier: "core" },
+    { commodity: "building_materials", weight: 0.16, tier: "core" },
+    { commodity: "electronics", weight: 0.12, tier: "core" },
+    { commodity: "vehicles", weight: 0.1, tier: "ancillary" },
     { commodity: "freight", weight: 0.06, tier: "ancillary" },
+    { commodity: "energy", weight: 0.04, tier: "ancillary" },
   ],
   extraction: [
     { commodity: "vehicles", weight: 0.28, tier: "core" },
-    { commodity: "steel", weight: 0.26, tier: "core" },
-    { commodity: "construction_services", weight: 0.22, tier: "core" },
+    { commodity: "steel", weight: 0.24, tier: "core" },
+    { commodity: "construction_services", weight: 0.2, tier: "core" },
     { commodity: "building_materials", weight: 0.12, tier: "core" },
     { commodity: "electronics", weight: 0.06, tier: "ancillary" },
     { commodity: "freight", weight: 0.06, tier: "ancillary" },
+    { commodity: "energy", weight: 0.04, tier: "ancillary" },
   ],
   chemical_industries: [
-    { commodity: "construction_services", weight: 0.28, tier: "core" },
-    { commodity: "steel", weight: 0.26, tier: "core" },
-    { commodity: "building_materials", weight: 0.18, tier: "core" },
-    { commodity: "electronics", weight: 0.12, tier: "core" },
-    { commodity: "plastics", weight: 0.1, tier: "ancillary" },
+    { commodity: "construction_services", weight: 0.26, tier: "core" },
+    { commodity: "steel", weight: 0.22, tier: "core" },
+    { commodity: "building_materials", weight: 0.16, tier: "core" },
+    { commodity: "electronics", weight: 0.1, tier: "core" },
+    { commodity: "vehicles", weight: 0.08, tier: "ancillary" },
+    { commodity: "plastics", weight: 0.08, tier: "ancillary" },
     { commodity: "freight", weight: 0.06, tier: "ancillary" },
+    { commodity: "energy", weight: 0.04, tier: "ancillary" },
   ],
   manufacturing: [
-    { commodity: "steel", weight: 0.26, tier: "core" },
-    { commodity: "construction_services", weight: 0.26, tier: "core" },
-    { commodity: "electronics", weight: 0.2, tier: "core" },
-    { commodity: "building_materials", weight: 0.14, tier: "core" },
-    { commodity: "vehicles", weight: 0.08, tier: "ancillary" },
+    { commodity: "steel", weight: 0.24, tier: "core" },
+    { commodity: "construction_services", weight: 0.24, tier: "core" },
+    { commodity: "electronics", weight: 0.18, tier: "core" },
+    { commodity: "building_materials", weight: 0.12, tier: "core" },
+    { commodity: "vehicles", weight: 0.1, tier: "ancillary" },
     { commodity: "software", weight: 0.06, tier: "ancillary" },
+    { commodity: "freight", weight: 0.04, tier: "ancillary" },
+    { commodity: "energy", weight: 0.02, tier: "ancillary" },
   ],
   defense: [
-    { commodity: "steel", weight: 0.28, tier: "core" },
-    { commodity: "electronics", weight: 0.24, tier: "core" },
-    { commodity: "construction_services", weight: 0.24, tier: "core" },
-    { commodity: "building_materials", weight: 0.12, tier: "core" },
-    { commodity: "vehicles", weight: 0.06, tier: "ancillary" },
+    { commodity: "steel", weight: 0.26, tier: "core" },
+    { commodity: "electronics", weight: 0.22, tier: "core" },
+    { commodity: "construction_services", weight: 0.22, tier: "core" },
+    { commodity: "building_materials", weight: 0.1, tier: "core" },
+    { commodity: "vehicles", weight: 0.1, tier: "ancillary" },
     { commodity: "software", weight: 0.06, tier: "ancillary" },
+    { commodity: "freight", weight: 0.04, tier: "ancillary" },
   ],
   telecommunications: [
-    { commodity: "electronics", weight: 0.32, tier: "core" },
-    { commodity: "construction_services", weight: 0.24, tier: "core" },
-    { commodity: "steel", weight: 0.16, tier: "core" },
+    { commodity: "electronics", weight: 0.3, tier: "core" },
+    { commodity: "construction_services", weight: 0.22, tier: "core" },
+    { commodity: "steel", weight: 0.14, tier: "core" },
     { commodity: "software", weight: 0.14, tier: "core" },
-    { commodity: "vehicles", weight: 0.08, tier: "ancillary" },
+    { commodity: "vehicles", weight: 0.1, tier: "ancillary" },
     { commodity: "consulting_services", weight: 0.06, tier: "ancillary" },
+    { commodity: "freight", weight: 0.04, tier: "ancillary" },
   ],
   real_estate: [
-    { commodity: "construction_services", weight: 0.38, tier: "core" },
-    { commodity: "building_materials", weight: 0.26, tier: "core" },
-    { commodity: "timber", weight: 0.16, tier: "core" },
-    { commodity: "steel", weight: 0.12, tier: "core" },
+    { commodity: "construction_services", weight: 0.36, tier: "core" },
+    { commodity: "building_materials", weight: 0.24, tier: "core" },
+    { commodity: "steel", weight: 0.14, tier: "core" },
+    { commodity: "vehicles", weight: 0.08, tier: "ancillary" },
+    { commodity: "timber", weight: 0.06, tier: "ancillary" },
     { commodity: "consulting_services", weight: 0.04, tier: "ancillary" },
     { commodity: "plastics", weight: 0.04, tier: "ancillary" },
+    { commodity: "freight", weight: 0.04, tier: "ancillary" },
   ],
   construction: [
-    { commodity: "vehicles", weight: 0.36, tier: "core" },
-    { commodity: "steel", weight: 0.26, tier: "core" },
+    { commodity: "vehicles", weight: 0.34, tier: "core" },
+    { commodity: "steel", weight: 0.24, tier: "core" },
     { commodity: "building_materials", weight: 0.22, tier: "core" },
     { commodity: "software", weight: 0.08, tier: "ancillary" },
     { commodity: "freight", weight: 0.08, tier: "ancillary" },
+    { commodity: "energy", weight: 0.04, tier: "ancillary" },
   ],
   healthcare: [
-    { commodity: "construction_services", weight: 0.28, tier: "core" },
-    { commodity: "electronics", weight: 0.24, tier: "core" },
-    { commodity: "building_materials", weight: 0.18, tier: "core" },
-    { commodity: "software", weight: 0.14, tier: "core" },
-    { commodity: "plastics", weight: 0.08, tier: "ancillary" },
-    { commodity: "consulting_services", weight: 0.08, tier: "ancillary" },
+    { commodity: "construction_services", weight: 0.26, tier: "core" },
+    { commodity: "electronics", weight: 0.22, tier: "core" },
+    { commodity: "building_materials", weight: 0.16, tier: "core" },
+    { commodity: "software", weight: 0.12, tier: "core" },
+    { commodity: "vehicles", weight: 0.08, tier: "ancillary" },
+    { commodity: "plastics", weight: 0.06, tier: "ancillary" },
+    { commodity: "consulting_services", weight: 0.06, tier: "ancillary" },
+    { commodity: "freight", weight: 0.04, tier: "ancillary" },
   ],
   agriculture: [
     { commodity: "vehicles", weight: 0.3, tier: "core" },
     { commodity: "building_materials", weight: 0.2, tier: "core" },
     { commodity: "construction_services", weight: 0.2, tier: "core" },
-    { commodity: "timber", weight: 0.16, tier: "core" },
-    { commodity: "steel", weight: 0.08, tier: "ancillary" },
+    { commodity: "steel", weight: 0.12, tier: "core" },
+    { commodity: "timber", weight: 0.06, tier: "ancillary" },
     { commodity: "plastics", weight: 0.06, tier: "ancillary" },
+    { commodity: "freight", weight: 0.06, tier: "ancillary" },
   ],
   logistics: [
-    { commodity: "vehicles", weight: 0.44, tier: "core" },
+    { commodity: "vehicles", weight: 0.4, tier: "core" },
     { commodity: "construction_services", weight: 0.18, tier: "core" },
     { commodity: "building_materials", weight: 0.14, tier: "core" },
     { commodity: "steel", weight: 0.12, tier: "core" },
     { commodity: "software", weight: 0.08, tier: "ancillary" },
     { commodity: "freight", weight: 0.04, tier: "ancillary" },
+    { commodity: "energy", weight: 0.04, tier: "ancillary" },
   ],
   media: [
-    { commodity: "electronics", weight: 0.34, tier: "core" },
-    { commodity: "software", weight: 0.28, tier: "core" },
+    { commodity: "electronics", weight: 0.32, tier: "core" },
+    { commodity: "software", weight: 0.26, tier: "core" },
     { commodity: "construction_services", weight: 0.16, tier: "core" },
-    { commodity: "consulting_services", weight: 0.12, tier: "ancillary" },
-    { commodity: "building_materials", weight: 0.06, tier: "ancillary" },
-    { commodity: "timber", weight: 0.04, tier: "ancillary" },
-  ],
-  financial: [
-    { commodity: "software", weight: 0.36, tier: "core" },
-    { commodity: "electronics", weight: 0.24, tier: "core" },
-    { commodity: "construction_services", weight: 0.16, tier: "core" },
-    { commodity: "consulting_services", weight: 0.16, tier: "ancillary" },
+    { commodity: "consulting_services", weight: 0.1, tier: "ancillary" },
+    { commodity: "vehicles", weight: 0.08, tier: "ancillary" },
     { commodity: "building_materials", weight: 0.08, tier: "ancillary" },
   ],
+  financial: [
+    { commodity: "software", weight: 0.34, tier: "core" },
+    { commodity: "electronics", weight: 0.22, tier: "core" },
+    { commodity: "construction_services", weight: 0.16, tier: "core" },
+    { commodity: "consulting_services", weight: 0.14, tier: "ancillary" },
+    { commodity: "building_materials", weight: 0.08, tier: "ancillary" },
+    { commodity: "vehicles", weight: 0.06, tier: "ancillary" },
+  ],
   technology: [
-    { commodity: "electronics", weight: 0.34, tier: "core" },
+    { commodity: "electronics", weight: 0.32, tier: "core" },
     { commodity: "software", weight: 0.22, tier: "core" },
-    { commodity: "construction_services", weight: 0.18, tier: "core" },
+    { commodity: "construction_services", weight: 0.16, tier: "core" },
     { commodity: "consulting_services", weight: 0.1, tier: "ancillary" },
-    { commodity: "building_materials", weight: 0.1, tier: "ancillary" },
+    { commodity: "building_materials", weight: 0.08, tier: "ancillary" },
+    { commodity: "vehicles", weight: 0.06, tier: "ancillary" },
     { commodity: "steel", weight: 0.06, tier: "ancillary" },
   ],
   retail: [
     { commodity: "construction_services", weight: 0.28, tier: "core" },
     { commodity: "building_materials", weight: 0.22, tier: "core" },
-    { commodity: "timber", weight: 0.16, tier: "core" },
     { commodity: "electronics", weight: 0.14, tier: "core" },
     { commodity: "software", weight: 0.12, tier: "ancillary" },
-    { commodity: "freight", weight: 0.08, tier: "ancillary" },
+    { commodity: "vehicles", weight: 0.1, tier: "ancillary" },
+    { commodity: "freight", weight: 0.1, tier: "ancillary" },
+    { commodity: "timber", weight: 0.04, tier: "ancillary" },
   ],
 };
 
@@ -328,7 +348,8 @@ export function sectorBomLivePriceIndex(
   }
   if (!(weightSum > 0)) return 1;
   const raw = weighted / weightSum;
-  return Math.min(CAPEX_LIVE_BOM_INDEX_MAX, Math.max(CAPEX_LIVE_BOM_INDEX_MIN, raw));
+  const dampened = raw > 0 ? Math.pow(raw, CAPEX_LIVE_BOM_ELASTICITY) : 1;
+  return Math.min(CAPEX_LIVE_BOM_INDEX_MAX, Math.max(CAPEX_LIVE_BOM_INDEX_MIN, dampened));
 }
 
 /** Blends from 1.0 (legacy base pricing) to `liveBomPriceIndex` over the ramp share. */

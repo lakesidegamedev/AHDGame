@@ -600,13 +600,14 @@ describe("materialCapex rules", () => {
     expect(advanced.state.ownedDailyUnits).toBeLessThanOrEqual(40);
   });
 
-  it("lifts effectiveMaxUnitsPerTurn by 1.5x when accelerated=true (capped at 37.5 plants/turn)", () => {
+  it("lifts effectiveMaxUnitsPerTurn by 1.5x when accelerated=true without a flat 25-plant linear wall", () => {
     const order = makeMaterialOrder({
-      unitsOrdered: 10_000,
+      unitsOrdered: 100_000,
       plantUnits: 100,
       buildTurns: 10,
       accelerated: true,
     });
+    expect(order.maxUnitsPerTurn).toBeCloseTo(10_000, 6);
     const plan = planMaterialCapexDemand({
       sectors: [
         {
@@ -622,7 +623,7 @@ describe("materialCapex rules", () => {
       bookFor: () => "world",
       refPrice: (c) => basePriceForEra(c, 1),
     });
-    expect(plan.orderPlans[0].effectiveMaxUnitsPerTurn).toBeCloseTo(1_500, 6);
+    expect(plan.orderPlans[0].effectiveMaxUnitsPerTurn).toBeCloseTo(15_000, 6);
     expect(materialCapexLaneKey("US", "steel", "world")).toBe("US|steel|world");
   });
 

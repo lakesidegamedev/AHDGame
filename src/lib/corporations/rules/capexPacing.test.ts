@@ -3,6 +3,7 @@ import { CAPACITY_BUILD_TURNS } from "@/lib/constants/capacityEconomy";
 import { acceleratedBuildWindow } from "@/lib/turn/corporation/sectorTurn/shortageBuildSpeedup";
 import {
   CAPEX_PACING_LOG_SLOPE,
+  CAPEX_PACING_MAX_MULTIPLIER,
   minAcceleratedRemainingTurns,
   pacedBuildTurns,
   queuedUndeliveredUnitsTotal,
@@ -28,15 +29,23 @@ describe("sublinear site build pacing", () => {
     const tMega = pacedBuildTurns({ baseTurns: 29, unitsOrdered: 32_605_200, plantUnits: 60 });
 
     expect(t1).toBe(48);
-    expect(t10).toBe(76);
-    expect(t100).toBe(104);
-    expect(t1000).toBe(131);
-    // Late-game multi-thousand-plant orders remain logarithmic (~3.5-5.2 real-life days)
-    // instead of blowing up to 1,200-21,737 turns under a flat plants/turn wall.
-    expect(tMedia30k).toBe(Math.ceil(24 * (1 + CAPEX_PACING_LOG_SLOPE * Math.log(29_903))));
-    expect(tMedia30k).toBe(86);
-    expect(tMega).toBe(Math.ceil(29 * (1 + CAPEX_PACING_LOG_SLOPE * Math.log(543_420))));
-    expect(tMega).toBe(125);
+    expect(t10).toBe(57);
+    expect(t100).toBe(66);
+    expect(t1000).toBe(75);
+    // Late-game multi-thousand-plant orders stay compact (capped at 2.0x base)
+    // so mega-builds remain slower than single plants without starving capex flow.
+    expect(tMedia30k).toBe(
+      Math.ceil(
+        24 * Math.min(CAPEX_PACING_MAX_MULTIPLIER, 1 + CAPEX_PACING_LOG_SLOPE * Math.log(29_903))
+      )
+    );
+    expect(tMedia30k).toBe(44);
+    expect(tMega).toBe(
+      Math.ceil(
+        29 * Math.min(CAPEX_PACING_MAX_MULTIPLIER, 1 + CAPEX_PACING_LOG_SLOPE * Math.log(543_420))
+      )
+    );
+    expect(tMega).toBe(58);
   });
 
   it("accounts for undelivered units already queued on the same site", () => {
@@ -48,7 +57,11 @@ describe("sublinear site build pacing", () => {
       queuedUndeliveredUnits: 125_000,
     });
     expect(stacked).toBeGreaterThan(alone);
-    expect(stacked).toBe(Math.ceil(36 * (1 + CAPEX_PACING_LOG_SLOPE * Math.log(6_000))));
+    expect(stacked).toBe(
+      Math.ceil(
+        36 * Math.min(CAPEX_PACING_MAX_MULTIPLIER, 1 + CAPEX_PACING_LOG_SLOPE * Math.log(6_000))
+      )
+    );
   });
 
   it("sums undelivered units across active queue orders", () => {
@@ -90,14 +103,14 @@ describe("sublinear site build pacing", () => {
     });
     const f30k = minAcceleratedRemainingTurns({ unitsOrdered: 29_903 * 80, plantUnits: 80 });
 
-    // Small and mid-size shortages stay at ceil(p / 37.5) with zero extra throttling.
+    // Small shortages stay at ceil(p / 37.5); larger orders follow ceil(1 + ln(p)).
     expect(f1).toBe(1);
     expect(f10).toBe(1);
     expect(f100).toBe(3);
-    expect(f500).toBe(14);
+    expect(f500).toBe(8);
     // Monotonic non-decreasing everywhere, bounded logarithmically for mega-orders.
-    expect(minTurns).toBe(20);
-    expect(f30k).toBe(22);
+    expect(minTurns).toBe(11);
+    expect(f30k).toBe(12);
 
     // When halving remaining time would drop below the sublinear floor, the floor holds.
     const floored = acceleratedBuildWindow(
@@ -106,7 +119,7 @@ describe("sublinear site build pacing", () => {
         plantUnits: 60,
         costPaidAnchor: 1_000_000,
         startTurn: 100,
-        onlineTurn: 130,
+        onlineTurn: 118,
         smooth: true,
         deliveryBaseFraction: 0,
       },
@@ -116,14 +129,14 @@ describe("sublinear site build pacing", () => {
     expect(floored).not.toBeNull();
     expect(floored!.onlineTurn - 100).toBe(minTurns);
 
-    // A normal paced 86-turn mega-order still accelerates cleanly by 50%.
+    // A normal paced 44-turn mega-order still accelerates cleanly by 50%.
     const halved = acceleratedBuildWindow(
       {
         unitsOrdered: 29_903 * 80,
         plantUnits: 80,
         costPaidAnchor: 1_000_000,
         startTurn: 100,
-        onlineTurn: 186,
+        onlineTurn: 144,
         smooth: true,
         deliveryBaseFraction: 0,
       },
@@ -131,7 +144,7 @@ describe("sublinear site build pacing", () => {
       0.5
     );
     expect(halved).not.toBeNull();
-    expect(halved!.onlineTurn - 100).toBe(43);
+    expect(halved!.onlineTurn - 100).toBe(22);
   });
 
   it("orders medium-sited sectors strictly below heavy industry (no Telecom/Real Estate inversion)", () => {

@@ -64,15 +64,11 @@ export function buildWorkThisTurn(order: BuildOrderWork, turn: number): number {
     !Number.isFinite(order.onlineTurn)
   )
     return 0;
-  // Separate physical material spend from non-material dominance/financing fees
-  // while guaranteeing work minted never exceeds what the order actually paid.
-  const cost =
-    typeof order.materialBudgetAnchor === "number" &&
-    Number.isFinite(order.materialBudgetAnchor) &&
-    order.materialBudgetAnchor >= 0
-      ? Math.min(order.materialBudgetAnchor, paid)
-      : paid;
-  if (!(cost > 0)) return 0;
+  // Explicit zero-budget conversion orders mint no construction demand.
+  // Regular calendar orders circulate their full paid capex back into capital-goods
+  // demand so dominance/financing surcharges do not vanish into a money sink.
+  if (order.materialBudgetAnchor === 0) return 0;
+  const cost = paid;
   const delivered = (t: number) => deliveredFraction(order as SectorBuildOrder, t);
   const work = cost * (delivered(turn) - delivered(turn - 1));
   return work > 0 ? Math.min(work, cost) : 0;
