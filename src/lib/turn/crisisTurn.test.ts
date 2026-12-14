@@ -813,4 +813,65 @@ describe("processCrisisTurn", () => {
     );
     expect(db.collectionMocks.governmentApprovals.updateMany).toHaveBeenCalledTimes(1);
   });
+
+  it("caps per-country direct crisis inflation shocks at +/-0.50 pp/turn even across stacked crises", async () => {
+    const inflationEffect = (value: number): CrisisEffect => ({
+      effectType: "flat",
+      targetType: "inflation",
+      metricCategory: null,
+      metricField: null,
+      sectorType: null,
+      strategyId: null,
+      value,
+      label: "Price shock",
+    });
+    const memory = createInMemoryDb();
+    memory.seed("crises", [
+      Object.fromEntries(
+        Object.entries(
+          makeCrisis({
+            scope: "country",
+            countryIds: ["US"],
+            startTurn: 10,
+            effects: [inflationEffect(0.4)],
+          })
+        )
+      ),
+      Object.fromEntries(
+        Object.entries(
+          makeCrisis({
+            scope: "country",
+            countryIds: ["US"],
+            startTurn: 10,
+            effects: [inflationEffect(0.4)],
+          })
+        )
+      ),
+      Object.fromEntries(
+        Object.entries(
+          makeCrisis({
+            scope: "country",
+            countryIds: ["UK"],
+            startTurn: 10,
+            effects: [inflationEffect(-2.5)],
+          })
+        )
+      ),
+    ]);
+    memory.seed("states", [
+      { _id: "CA", countryId: "US" },
+      { _id: "London", countryId: "UK" },
+    ]);
+    memory.seed("federalBudget", [
+      { _id: "federal", countryId: "US", economicFactors: { inflationRate: 3.0 } },
+      { _id: "UK", countryId: "UK", economicFactors: { inflationRate: 4.0 } },
+    ]);
+
+    await processCrisisTurn(memory as unknown as Db, 10, 2027);
+
+    const us = await memory.collection("federalBudget").findOne({ countryId: "US" });
+    const uk = await memory.collection("federalBudget").findOne({ countryId: "UK" });
+    expect((us?.economicFactors as { inflationRate: number }).inflationRate).toBeCloseTo(3.5, 4);
+    expect((uk?.economicFactors as { inflationRate: number }).inflationRate).toBeCloseTo(3.5, 4);
+  });
 });

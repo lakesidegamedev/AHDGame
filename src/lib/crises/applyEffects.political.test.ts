@@ -137,4 +137,29 @@ describe("applyCrisisEffects — political half", () => {
     );
     expect(db.collectionMocks.politicalMetrics!.bulkWrite).not.toHaveBeenCalled();
   });
+
+  it("caps one-shot direct inflation shocks at +/-0.75 pp", async () => {
+    db.collection("federalBudget");
+    await applyCrisisEffects(
+      db as unknown as Db,
+      [{ targetType: "inflation", value: 2.5 } as unknown as CrisisEffect],
+      ["CA"],
+      ["US"]
+    );
+    await applyCrisisEffects(
+      db as unknown as Db,
+      [{ targetType: "inflation", value: -1.8 } as unknown as CrisisEffect],
+      ["CA"],
+      ["UK"]
+    );
+
+    const calls = db.collectionMocks.federalBudget!.updateMany.mock.calls;
+    expect(calls).toHaveLength(2);
+    expect(
+      (calls[0][1] as { $inc: Record<string, number> }).$inc["economicFactors.inflationRate"]
+    ).toBe(0.75);
+    expect(
+      (calls[1][1] as { $inc: Record<string, number> }).$inc["economicFactors.inflationRate"]
+    ).toBe(-0.75);
+  });
 });
