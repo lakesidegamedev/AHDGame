@@ -363,7 +363,9 @@ export function ExecutivePickerPanel({
       const res = await fetch(`/api/corporations/${member.id}/subsidiary/appoint-ceo`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ candidateId, preserveDirection }),
+        // The appoint route takes the seat type plus the chosen executive; it has no
+        // candidateId field, so a bare id fails body validation before any write.
+        body: JSON.stringify({ ceoType: "npp", forcedNppId: candidateId, preserveDirection }),
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error || t("directionUI.failed"));
