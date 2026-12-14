@@ -4,7 +4,7 @@ title: Vote on budgets without an automatic funding lapse
 summary: >-
   The national budget page links to one voting docket with a renewal date, the active bill and an explanation of what happens if a vote runs late.
 tags: [economy, budget, legislation]
-badges: [feature]
+badges: [minor]
 areas: [engine, frontend]
 ---
 
