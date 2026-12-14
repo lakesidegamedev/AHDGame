@@ -514,13 +514,11 @@ export function buildProducerInputOrders({
       if (qPlanned > 0) {
         for (const inp of q.inputs) {
           if (enforcedElectricity && inp.commodity === "energy") continue;
-          const owned = inputStockByCommodity.get(inp.commodity) ?? 0;
-          let unreserved = Math.max(0, qPlanned * inp.unitsPerOutput - owned);
           const resList = reservations.get(inputLookupKey(q.id, inp.commodity));
-          if (resList && unreserved > 0) {
-            for (const res of resList)
-              unreserved = Math.max(0, unreserved - Math.max(0, res.units));
-          }
+          // Orders with reservations carry a quantityGroup, which Phase 0 ownSitesFirst skips.
+          if (resList && resList.length > 0) continue;
+          const owned = inputStockByCommodity.get(inp.commodity) ?? 0;
+          const unreserved = Math.max(0, qPlanned * inp.unitsPerOutput - owned);
           if (unreserved > 0) {
             const key = `${q.accountId}\0${laneKeyOf(inp.commodity, inp.book)}`;
             ownDemandByAccountLane.set(key, (ownDemandByAccountLane.get(key) ?? 0) + unreserved);
@@ -534,7 +532,12 @@ export function buildProducerInputOrders({
     const planned = plannedById.get(p.id)!;
     const useOwnSiteCoverage =
       input.ownSitesFirst === true && !marketFirstAccounts.has(p.accountId);
+    // Keep full clearing-priced opportunity cost in variablePerOutput so breakEven,
+    // below-market postureFloor and quote expectedProfit stay protected, while
+    // scoping the pro-rata external-cash discount strictly to costFloorUnitCost
+    // and costPassthroughAskFloor.
     let variablePerOutput = 0;
+    let costFloorVariablePerOutput = 0;
     let marketVariablePerOutput = 0;
     for (const r of p.inputs) {
       const inputLane = laneKeyOf(r.commodity, r.book);
@@ -544,6 +547,7 @@ export function buildProducerInputOrders({
         clearing != null && Number.isFinite(clearing) && clearing > 0
           ? Math.min(clearing, r.maximumUnitPrice)
           : r.maximumUnitPrice / 1.25;
+      variablePerOutput += r.unitsPerOutput * clearingPrice;
       if (!(planned > 0)) continue;
       const required = planned * r.unitsPerOutput;
       if (!(required > 0)) continue;
@@ -551,6 +555,7 @@ export function buildProducerInputOrders({
       let remainingNeed = Math.max(0, required - owned);
       let reservedCost = 0;
       const resList = reservations.get(inputLookupKey(p.id, r.commodity));
+      const hasReservations = Boolean(resList && resList.length > 0);
       if (resList && remainingNeed > 0) {
         for (const res of resList) {
           const take = Math.min(remainingNeed, Math.max(0, res.units));
@@ -564,6 +569,7 @@ export function buildProducerInputOrders({
       let externalNeed = remainingNeed;
       if (
         useOwnSiteCoverage &&
+        !hasReservations &&
         externalNeed > 0 &&
         !(enforcedElectricity && r.commodity === "energy")
       ) {
@@ -586,7 +592,7 @@ export function buildProducerInputOrders({
           externalNeed *= Math.max(0, 1 - Math.min(1, ownSupply / ownDemand));
         }
       }
-      variablePerOutput += (reservedCost + externalNeed * clearingPrice) / planned;
+      costFloorVariablePerOutput += (reservedCost + externalNeed * clearingPrice) / planned;
       marketVariablePerOutput += (reservedCost + externalNeed * marketPrice) / planned;
     }
     const outputValue = p.outputs.reduce((n, r) => n + r.unitsPerOutput * r.referenceUnitPrice, 0);
@@ -687,6 +693,10 @@ export function buildProducerInputOrders({
         variableUnitCost:
           output.unitsPerOutput > 0
             ? (variablePerOutput * weight) / output.unitsPerOutput
+            : (output.retainedUnitCost ?? 0),
+        costFloorUnitCost:
+          output.unitsPerOutput > 0
+            ? (costFloorVariablePerOutput * weight) / output.unitsPerOutput
             : (output.retainedUnitCost ?? 0),
         fixedCost: fixed * weight,
         offeredUnits: units,

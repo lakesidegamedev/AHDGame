@@ -286,14 +286,18 @@ function prepareLaneQuote({
     marketUnitPrice: anchor,
     unitCost: breakEven,
   });
+  const floorCost =
+    input.costFloorUnitCost != null
+      ? nonNegative(input.costFloorUnitCost, "cost floor unit cost")
+      : variable;
   const costFloor =
     markup >= 0 &&
     reference > 0 &&
     !input.soldNothingLastTurn &&
     !input.lowSellThroughLastTurn &&
-    Number.isFinite(variable) &&
-    variable > 0
-      ? Math.min(variable, reference * 3)
+    Number.isFinite(floorCost) &&
+    floorCost > 0
+      ? Math.min(floorCost, reference * 3)
       : 0;
   const minAskFloor = Math.max(postureFloor, costFloor);
   const ceiling = Math.max(undercut, minAskFloor);

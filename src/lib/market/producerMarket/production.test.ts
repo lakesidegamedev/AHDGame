@@ -2878,4 +2878,76 @@ describe("automatic costFloor external-cost and severe-shortfall guards", () => 
     expect(pharma.askingUnitPrice).toBeCloseTo(200, 4);
     expect(pharma.soldUnits).toBeCloseTo(100, 4);
   });
+
+  it("keeps below-market postureFloor protection on full clearing input cost even for integrated plants", () => {
+    const chemLane = "chemicals|world";
+    const pharmaLane = "pharmaceuticals|world";
+    const result = advanceProducerEconomy({
+      turn: 10,
+      accounts,
+      ownSitesFirst: true,
+      clearingPriceByLane: {
+        [chemLane]: 90,
+        [pharmaLane]: 200,
+      },
+      postureAnchorByLane: {
+        [chemLane]: 90,
+        [pharmaLane]: 200,
+      },
+      producers: [
+        plant({
+          id: "integrated-chem",
+          accountId: "integrated",
+          capacityUnits: 100,
+          inputs: [],
+          outputs: [
+            {
+              commodity: "chemicals",
+              book: "world",
+              unitsPerOutput: 2,
+              policy: { kind: "automatic", targetMarkup: 0 },
+              referenceUnitPrice: 90,
+              storable: true,
+            },
+          ],
+        }),
+        // Negative -20% posture would ask 160, but full clearing variable cost is 2 * 90 = 180
+        // (+ 0.3 fixed/unit = 180.3 break-even), so belowMarketAskFloor still protects at 180.3.
+        plant({
+          id: "integrated-pharma-discount",
+          accountId: "integrated",
+          capacityUnits: 100,
+          inputs: [
+            { commodity: "chemicals", book: "world", unitsPerOutput: 2, maximumUnitPrice: 120 },
+          ],
+          outputs: [
+            {
+              commodity: "pharmaceuticals",
+              book: "world",
+              unitsPerOutput: 1,
+              policy: { kind: "automatic", targetMarkup: -0.2 },
+              referenceUnitPrice: 200,
+              storable: true,
+            },
+          ],
+          recentSoldUnits: 80,
+          recentOfferedByOutput: { [pharmaLane]: 100 },
+          recentSoldByOutput: { [pharmaLane]: 80 },
+        }),
+      ],
+      externalOrders: [
+        {
+          id: "hh-pharma",
+          accountId: "households",
+          commodity: "pharmaceuticals",
+          book: "world",
+          units: 100,
+          maximumUnitPrice: 220,
+        },
+      ],
+    });
+    const pharma = result.producers.find((p) => p.id === "integrated-pharma-discount")!.products[0];
+    expect(pharma.askingUnitPrice).toBeCloseTo(180.3, 4);
+    expect(pharma.soldUnits).toBeCloseTo(100, 4);
+  });
 });

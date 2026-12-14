@@ -12,12 +12,15 @@ import type { SectorBuildOrder } from "@/lib/db/types/corporation";
 import { undeliveredUnits } from "@/lib/corporations/buildDelivery";
 
 /** Logarithmic duration slope as project size grows beyond one facility. */
-export const CAPEX_PACING_LOG_SLOPE = 0.12;
+export const CAPEX_PACING_LOG_SLOPE = 0.25;
+
+/** Legacy linear speedup ceiling preserved for small and mid-size orders (<= ~500 plants). */
+const CAPEX_SHORTAGE_SPEEDUP_LINEAR_PLANTS_PER_TURN = 37.5;
 
 /**
- * Sublinear floor slope (turns per ln(remainingPlants)) for emergency shortage
- * double-shift acceleration, preventing huge in-flight builds from collapsing
- * to single-turn delivery while keeping real speedup viable.
+ * Sublinear floor slope (turns per ln(remainingPlants)) capping the emergency
+ * speedup floor on mega-orders so huge in-flight builds still accelerate
+ * without collapsing to single-turn delivery or throttling mid-size orders.
  */
 const CAPEX_SHORTAGE_SPEEDUP_LOG_FLOOR = 2;
 
@@ -74,9 +77,10 @@ export function pacedBuildTurns(input: {
 }
 
 /**
- * Shortest remaining window an accelerated order may drop to so emergency
- * shortage speedup still paces large in-flight orders sublinearly without
- * locking them out of acceleration.
+ * Shortest remaining window an accelerated order may drop to: keeps the
+ * 37.5 plants/turn envelope for small and mid-size builds (no extra throttling
+ * on common shortages) and bounds mega-orders logarithmically so they can still
+ * accelerate.
  */
 export function minAcceleratedRemainingTurns(order: {
   unitsOrdered: number;
@@ -96,5 +100,7 @@ export function minAcceleratedRemainingTurns(order: {
       : 1;
   const remainingPlants = (Math.max(0, order.unitsOrdered) * share) / plantUnits;
   if (!(remainingPlants > 1)) return 1;
-  return Math.max(1, Math.ceil(1 + CAPEX_SHORTAGE_SPEEDUP_LOG_FLOOR * Math.log(remainingPlants)));
+  const linearFloor = Math.ceil(remainingPlants / CAPEX_SHORTAGE_SPEEDUP_LINEAR_PLANTS_PER_TURN);
+  const logFloor = Math.ceil(1 + CAPEX_SHORTAGE_SPEEDUP_LOG_FLOOR * Math.log(remainingPlants));
+  return Math.max(1, Math.min(linearFloor, logFloor));
 }
