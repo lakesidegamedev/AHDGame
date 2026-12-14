@@ -298,7 +298,7 @@ export default function RegionalBreakdown({
                 <th className="py-2 text-right font-semibold">Supply</th>
                 <th className="py-2 text-right font-semibold">Demand</th>
                 <th className="py-2 text-right font-semibold">Balance</th>
-                <th className="w-[18%] py-2 pl-4 font-semibold">
+                <th className="relative w-[18%] py-2 pl-4 font-semibold">
                   <span className="sr-only">Supply share</span>
                 </th>
               </tr>

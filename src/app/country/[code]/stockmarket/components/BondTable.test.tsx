@@ -147,4 +147,14 @@ describe("BondTable", () => {
     expect(screen.getByText("Page 2 / 2")).toBeTruthy();
     expect(screen.getByText("Order completed for Issuer 11 (Series 10 Year).")).toBeTruthy();
   });
+
+  it("positions the sr-only Action column header relatively so it stays clipped in the table scroller", () => {
+    render(
+      <BondTable
+        bonds={[bondRow({ _id: "b1", corporationName: "Acme Corp", issuerType: "corporate" })]}
+      />
+    );
+    const sr = screen.getByText("Action", { selector: "th .sr-only" });
+    expect(sr.closest("th")?.className.split(" ")).toContain("relative");
+  });
 });

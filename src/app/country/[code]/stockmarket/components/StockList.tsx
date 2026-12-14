@@ -792,7 +792,7 @@ export function StockList({
                   Float
                   <Tooltip content="Shares available for immediate purchase. Zero means no shares are on the open market." />
                 </th>
-                <th className="px-4 py-3 text-muted text-body-sm font-medium text-right">
+                <th className="relative px-4 py-3 text-muted text-body-sm font-medium text-right">
                   <span className="sr-only">Trade</span>
                 </th>
               </tr>
