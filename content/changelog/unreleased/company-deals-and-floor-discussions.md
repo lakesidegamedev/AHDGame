@@ -11,5 +11,5 @@ areas: [fullstack]
 
 - An exact ticker match appears above similar company names in acquisition searches.
 - Parent CEOs can cancel sector handoffs before settlement. The full fee stands and both companies enter a 24-turn transfer cooldown.
-- Buyers can convert a listed site to their existing strategy in the same market. The purchase screen shows the conversion fee and total before confirmation. The seller receives the agreed price under the usual loan rules.
+- Buyers can convert a listed site to their existing strategy in the same market. The purchase screen shows the conversion fee and total before confirmation. Purchased capacity comes online gradually over the normal conversion time. Your current site keeps its production settings, including any pause. The seller receives the agreed price under the usual loan rules.
 - Each national legislature has a public discussion. Sitting members can post, and anyone can read.
