@@ -55,6 +55,11 @@ export interface CoordinationBook {
    * crosses a state line: only co-located lanes are legal, as before.
    */
   freight?: CoordinationFreight;
+  /**
+   * Plain-JSON cross-region lane quotes for serialized forecast books where
+   * function-valued `freight` cannot be persisted.
+   */
+  laneQuotes?: readonly SerializedGroupLaneQuote[];
   sellers: readonly CoordinationSeller[];
   buyers: readonly CoordinationBuyer[];
 }
@@ -69,6 +74,10 @@ export interface CoordinationFreight {
 export interface GroupLaneQuote {
   hops: number;
   freightPerUnitAnchor: number;
+}
+export interface SerializedGroupLaneQuote extends GroupLaneQuote {
+  supplierSectorId: string;
+  buyerSectorId: string;
 }
 const finitePositive = (n: number) => (Number.isFinite(n) && n > 0 ? n : 0);
 /**
@@ -155,6 +164,7 @@ export function coordinateGroupBook(input: CoordinationBook) {
   const laneQuoteByPair = new Map<string, GroupLaneQuote>();
   const pairKey = (supplierSectorId: string, buyerSectorId: string) =>
     supplierSectorId + "\u0000" + buyerSectorId;
+  const serializedQuotes = indexSerializedLaneQuotes(input.laneQuotes, pairKey);
   const eligibleSellers = input.sellers.filter((s) => {
     const m = members.get(s.memberId);
     return m?.operator === "npp" && !m.vacant && !m.stateOwned;
@@ -169,7 +179,11 @@ export function coordinateGroupBook(input: CoordinationBook) {
       if (s.memberId === b.memberId) continue;
       // Never turn a group preference into a trade-policy or transport bypass:
       // only a co-located delivery skips the network, the rest pay its rate.
-      const quote = groupSupplyLaneQuote(s, b, input.freight);
+      const quote = input.freight
+        ? groupSupplyLaneQuote(s, b, input.freight)
+        : (groupSupplyLaneQuote(s, b) ??
+          serializedQuotes?.get(pairKey(s.sectorId, b.sectorId)) ??
+          null);
       if (!quote) continue;
       lanes.add(groupSupplyLane(s.sectorId, b.sectorId, input.commodity));
       laneQuoteByPair.set(pairKey(s.sectorId, b.sectorId), quote);
@@ -202,29 +216,52 @@ export function coordinateGroupBook(input: CoordinationBook) {
     marketPriceByScope: new Map([[input.commodity, input.unitPriceAnchor]]),
     legalLanes: lanes,
   });
-  for (const r of reservations) {
+  const rawReceipts = reservations.map((r) => {
     const seller = sellerBySector.get(r.supplierId)!;
     const buyer = buyerBySector.get(r.buyerId)!;
     const quote = laneQuoteByPair.get(pairKey(r.supplierId, r.buyerId));
     const freightPerUnitAnchor = quote?.freightPerUnitAnchor ?? 0;
-    const freightAnchor = r.units * freightPerUnitAnchor;
+    return { r, seller, buyer, quote, freightPerUnitAnchor };
+  });
+  // Freight adds to the buyer's out-of-pocket cost alongside the goods value;
+  // cap total goods + freight spend against the buyer corporation's available cash.
+  const rawSpendByBuyer = new Map<string, number>();
+  for (const item of rawReceipts) {
+    rawSpendByBuyer.set(
+      item.buyer.memberId,
+      (rawSpendByBuyer.get(item.buyer.memberId) ?? 0) +
+        item.r.amountAnchor +
+        item.r.units * item.freightPerUnitAnchor
+    );
+  }
+  const cashScaleByBuyer = new Map<string, number>();
+  for (const [buyerId, totalSpend] of rawSpendByBuyer) {
+    const cashCap = finitePositive(members.get(buyerId)?.cashAvailableAnchor ?? 0);
+    cashScaleByBuyer.set(buyerId, totalSpend > cashCap ? cashCap / totalSpend : 1);
+  }
+  for (const { r, seller, buyer, quote, freightPerUnitAnchor } of rawReceipts) {
+    const buyerScale = cashScaleByBuyer.get(buyer.memberId) ?? 1;
+    const units = r.units * buyerScale;
+    if (!(units > 0)) continue;
+    const amountAnchor = units * input.unitPriceAnchor;
+    const freightAnchor = units * freightPerUnitAnchor;
     receipts.push({
       supplierId: seller.memberId,
       supplierSectorId: seller.sectorId,
       buyerId: buyer.memberId,
       buyerSectorId: buyer.sectorId,
       commodity: input.commodity,
-      units: r.units,
-      amountAnchor: r.amountAnchor,
+      units,
+      amountAnchor,
       discount: clampGroupDiscount(members.get(seller.memberId)?.supplyDiscount),
       ...(freightPerUnitAnchor > 0
         ? { freightPerUnitAnchor, freightAnchor, freightHops: quote!.hops }
         : {}),
     });
-    reservedBySeller.set(seller.sectorId, (reservedBySeller.get(seller.sectorId) ?? 0) + r.units);
+    reservedBySeller.set(seller.sectorId, (reservedBySeller.get(seller.sectorId) ?? 0) + units);
     spendByBuyer.set(
       buyer.memberId,
-      (spendByBuyer.get(buyer.memberId) ?? 0) + r.amountAnchor + freightAnchor
+      (spendByBuyer.get(buyer.memberId) ?? 0) + amountAnchor + freightAnchor
     );
   }
   const reserved = receipts.reduce((sum, r) => sum + r.units, 0);
@@ -256,6 +293,50 @@ export function coordinateGroupBook(input: CoordinationBook) {
   return empty();
 }
 
+function indexSerializedLaneQuotes(
+  quotes: readonly SerializedGroupLaneQuote[] | undefined,
+  pairKey: (supplierSectorId: string, buyerSectorId: string) => string
+): Map<string, GroupLaneQuote> | undefined {
+  if (!quotes?.length) return undefined;
+  const map = new Map<string, GroupLaneQuote>();
+  for (const q of quotes) {
+    if (
+      !q.supplierSectorId ||
+      !q.buyerSectorId ||
+      !Number.isFinite(q.hops) ||
+      q.hops <= 0 ||
+      !Number.isFinite(q.freightPerUnitAnchor) ||
+      q.freightPerUnitAnchor <= 0
+    )
+      continue;
+    map.set(pairKey(q.supplierSectorId, q.buyerSectorId), {
+      hops: q.hops,
+      freightPerUnitAnchor: q.freightPerUnitAnchor,
+    });
+  }
+  return map.size > 0 ? map : undefined;
+}
+
+function adjustCrossStateSeller(
+  seller: CoordinationSeller,
+  buyers: readonly CoordinationBuyer[]
+): CoordinationSeller {
+  // Co-located sellers keep their committedUnits against this state's local pool;
+  // remote sellers already fulfilled their obligations in their own market, so fold
+  // their committedUnits into remaining capacity without draining this state's pool.
+  const coLocated = buyers.some(
+    (b) => b.countryId === seller.countryId && b.stateId === seller.stateId
+  );
+  if (coLocated) return seller;
+  if (!Number.isFinite(seller.committedUnits) || seller.committedUnits <= 0) return seller;
+  return {
+    ...seller,
+    units: Math.max(0, seller.units - seller.committedUnits),
+    physicalUnits: Math.max(0, seller.physicalUnits - seller.committedUnits),
+    committedUnits: 0,
+  };
+}
+
 /** Partition physical delivery by verified local supply, so priority cannot create a shipping lane. */
 export function coordinationSlices(
   input: CoordinationBook,
@@ -263,6 +344,10 @@ export function coordinationSlices(
   localDemand?: ReadonlyMap<string, ReadonlyMap<string, { demand: number }>>
 ): CoordinationBook[] {
   const states = [...new Set(input.buyers.map((b) => b.stateId))].sort();
+  const hasFreight = Boolean(input.freight || input.laneQuotes?.length);
+  const serializedQuotes = input.freight
+    ? undefined
+    : indexSerializedLaneQuotes(input.laneQuotes, (s, b) => s + "\u0000" + b);
   const slices = states.flatMap((state) => {
     const availability = localAvailability?.get(state)?.get(input.commodity);
     const demand = localDemand?.get(state)?.get(input.commodity)?.demand;
@@ -275,6 +360,19 @@ export function coordinationSlices(
       demand <= 0
     )
       return [];
+    const buyers = input.buyers.filter((b) => b.stateId === state);
+    const sellers = hasFreight
+      ? input.sellers
+          .filter((s) =>
+            buyers.some((b) =>
+              input.freight
+                ? groupSupplyLaneQuote(s, b, input.freight) != null
+                : (groupSupplyLaneQuote(s, b) ??
+                    serializedQuotes?.get(s.sectorId + "\u0000" + b.sectorId)) != null
+            )
+          )
+          .map((s) => adjustCrossStateSeller(s, buyers))
+      : input.sellers.filter((s) => s.stateId === state);
     return [
       {
         ...input,
@@ -283,8 +381,8 @@ export function coordinationSlices(
           Math.min(input.supply, demand * Math.min(1, Math.max(0, availability)))
         ),
         demand,
-        sellers: input.sellers.filter((s) => s.stateId === state),
-        buyers: input.buyers.filter((b) => b.stateId === state),
+        sellers,
+        buyers,
       },
     ];
   });
@@ -306,9 +404,19 @@ export function coordinateGroupMarket(
   const cash = new Map(input.members.map((m) => [m.id, m.cashAvailableAnchor]));
   let supplyLeft = finitePositive(input.supply);
   for (const slice of coordinationSlices(input, localAvailability, localDemand)) {
+    const remainingSellers = slice.sellers.map((s) => {
+      const prior = reservedBySeller.get(s.sectorId) ?? 0;
+      if (!(prior > 0)) return s;
+      return {
+        ...s,
+        units: Math.max(0, s.units - prior),
+        physicalUnits: Math.max(0, s.physicalUnits - prior),
+      };
+    });
     const result = coordinateGroupBook({
       ...slice,
       supply: Math.min(slice.supply, supplyLeft),
+      sellers: remainingSellers,
       members: input.members.map((m) => ({ ...m, cashAvailableAnchor: cash.get(m.id) ?? 0 })),
     });
     receipts.push(...result.receipts);
