@@ -1,7 +1,7 @@
 import { buildSectorForSaleInfo } from "@/lib/corporations/queries/sectorDetailSections";
 import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import { emitTxStrict } from "@/lib/financialTxLog/emit";
-import { queueUndeliveredCost } from "@/lib/corporations/buildDelivery";
+import { deliveredFraction, queueUndeliveredCost } from "@/lib/corporations/buildDelivery";
 import type { SectorBuildOrder } from "@/lib/db/types/corporation";
 import { ObjectId } from "mongodb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -140,66 +140,93 @@ function fixture(merge: boolean) {
 }
 describe("atomic acquisition of settled property", () => {
   beforeEach(() => vi.clearAllMocks());
-  it("requires a fresh quote and charges conversion only to the buyer", async () => {
-    const f = fixture(true);
-    const sites = f.memory.collection("corporateSectors");
-    const corps = f.memory.collection("corporations");
-    await sites.updateOne(
-      { _id: f.sourceId },
-      { $set: { sectorType: "manufacturing", strategyId: "standard" } }
-    );
-    await sites.updateOne(
-      { _id: f.survivorId },
-      { $set: { sectorType: "manufacturing", strategyId: "heavy_metals" } }
-    );
-    const sector = await f.db
-      .collection<CorporateSector>("corporateSectors")
-      .findOne({ _id: f.sourceId });
-    const buyer = await f.db.collection<Corporation>("corporations").findOne({ _id: f.buyerId });
-    const info = await buildSectorForSaleInfo(f.db, {
-      sector: sector!,
-      viewerCorporation: buyer,
-      isCeo: false,
-      viewerCorpFxRate: 1,
-      sellerCurrency: "USD",
-    });
-    expect(info?.eligible).toBe(true);
-    const conversion = info!.conversion!;
-    expect(conversion.terms.costLocal).toBeGreaterThan(0);
-    expect(info!.priceInViewerCapital).toBe(conversion.purchaseLocal + conversion.terms.costLocal);
-    const confirmation = { ...conversion.terms, totalLocal: info!.priceInViewerCapital };
-    expect((await f.buy(1000)).status).toBe(409);
-    expect((await f.buy(1000, { ...confirmation, costLocal: 1 })).status).toBe(409);
-    expect((await f.buy(1000, { ...confirmation, totalLocal: 1 })).status).toBe(409);
-    expect(corps.docs.map((c) => c.liquidCapital)).toEqual([5000, 1000]);
-    const response = await f.buy(1000, confirmation);
-    expect(await response.json()).toMatchObject({
-      success: true,
-      priceInBuyerCapital: confirmation.totalLocal,
-      conversionLocal: confirmation.costLocal,
-    });
-    expect(corps.docs.map((c) => c.liquidCapital)).toEqual([5000 - confirmation.totalLocal, 2000]);
-    expect(emitTxStrict).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ amount: -confirmation.costLocal, type: "corp_sector_retool" }),
-      expect.anything()
-    );
-    expect(sites.docs).toHaveLength(1);
-    expect(sites.docs[0].capitalStock).toBe(100);
-    const orders = sites.docs[0].buildQueue as SectorBuildOrder[];
-    expect(orders).toHaveLength(2);
-    expect(orders.find((order) => order.costPaidAnchor === 0)).toMatchObject({
-      startTurn: 10,
-      onlineTurn: 10 + confirmation.turns,
-      deliveryBaseFraction: 0,
-    });
-    expect(orders.find((order) => order.costPaidAnchor === 2000)).toBeDefined();
-    expect(sites.docs[0]).toMatchObject({
-      strategyId: "heavy_metals",
-      transitionCooldownUntilTurn: 34,
-      capacityBookAnchor: 6000,
-    });
-  });
+  it.each([false, true])(
+    "charges the quoted conversion only to the buyer and preserves output (paused=%s)",
+    async (mothballed) => {
+      const controls = {
+        productionPolicyLevel: -8,
+        negativeProductionSustainedTurns: 4,
+        mothballed,
+        activeCapacityPercent: mothballed ? 0 : 60,
+      };
+      const f = fixture(true);
+      const sites = f.memory.collection("corporateSectors");
+      const corps = f.memory.collection("corporations");
+      await sites.updateOne(
+        { _id: f.sourceId },
+        {
+          $set: {
+            sectorType: "manufacturing",
+            strategyId: "standard",
+            productionPolicyLevel: 12,
+            activeCapacityPercent: 100,
+          },
+        }
+      );
+      await sites.updateOne(
+        { _id: f.survivorId },
+        { $set: { sectorType: "manufacturing", strategyId: "heavy_metals", ...controls } }
+      );
+      const sector = await f.db
+        .collection<CorporateSector>("corporateSectors")
+        .findOne({ _id: f.sourceId });
+      const buyer = await f.db.collection<Corporation>("corporations").findOne({ _id: f.buyerId });
+      const info = await buildSectorForSaleInfo(f.db, {
+        sector: sector!,
+        viewerCorporation: buyer,
+        isCeo: false,
+        viewerCorpFxRate: 1,
+        sellerCurrency: "USD",
+      });
+      expect(info?.eligible).toBe(true);
+      const conversion = info!.conversion!;
+      expect(conversion.terms.costLocal).toBeGreaterThan(0);
+      expect(info!.priceInViewerCapital).toBe(
+        conversion.purchaseLocal + conversion.terms.costLocal
+      );
+      const confirmation = { ...conversion.terms, totalLocal: info!.priceInViewerCapital };
+      expect((await f.buy(1000)).status).toBe(409);
+      expect((await f.buy(1000, { ...confirmation, costLocal: 1 })).status).toBe(409);
+      expect((await f.buy(1000, { ...confirmation, totalLocal: 1 })).status).toBe(409);
+      expect(corps.docs.map((c) => c.liquidCapital)).toEqual([5000, 1000]);
+      const response = await f.buy(1000, confirmation);
+      expect(await response.json()).toMatchObject({
+        success: true,
+        priceInBuyerCapital: confirmation.totalLocal,
+        conversionLocal: confirmation.costLocal,
+      });
+      expect(corps.docs.map((c) => c.liquidCapital)).toEqual([
+        5000 - confirmation.totalLocal,
+        2000,
+      ]);
+      expect(emitTxStrict).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ amount: -confirmation.costLocal, type: "corp_sector_retool" }),
+        expect.anything()
+      );
+      expect(sites.docs).toHaveLength(1);
+      expect(sites.docs[0].capitalStock).toBe(100);
+      const orders = sites.docs[0].buildQueue as SectorBuildOrder[];
+      expect(orders).toHaveLength(2);
+      const incoming = orders.find((order) => order.costPaidAnchor === 0)!;
+      expect(incoming.unitsOrdered).toBeGreaterThan(0);
+      expect(deliveredFraction(incoming, 10)).toBe(0);
+      expect(deliveredFraction(incoming, 11)).toBeCloseTo(1 / confirmation.turns);
+      expect(deliveredFraction(incoming, 10 + confirmation.turns)).toBe(1);
+      expect(incoming).toMatchObject({
+        startTurn: 10,
+        onlineTurn: 10 + confirmation.turns,
+        deliveryBaseFraction: 0,
+      });
+      expect(orders.find((order) => order.costPaidAnchor === 2000)).toBeDefined();
+      expect(sites.docs[0]).toMatchObject({
+        strategyId: "heavy_metals",
+        ...controls,
+        transitionCooldownUntilTurn: 34,
+        capacityBookAnchor: 6000,
+      });
+    }
+  );
 
   it("refuses a sibling character on the buying CEO's account", async () => {
     const f = fixture(false);

@@ -72,6 +72,12 @@ export async function applyPurchaseConversion(
   const fields = {
     ...rescaled,
     strategyId: terms.to,
+    // Both sale paths blend the two sites. Converted capacity inherits the
+    // buyer's settings so the blend cannot change output or lift a pause.
+    productionPolicyLevel: existing.productionPolicyLevel ?? 0,
+    negativeProductionSustainedTurns: existing.negativeProductionSustainedTurns ?? 0,
+    mothballed: existing.mothballed === true,
+    activeCapacityPercent: existing.activeCapacityPercent ?? 100,
     ...(plantsEnabled && stock > 0 && terms.turns > 0
       ? {
           capitalStock: 0,
