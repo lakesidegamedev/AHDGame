@@ -385,7 +385,7 @@ export function buildProducerInputOrders({
     }
     return out;
   };
-  orders.push(...inputOrders());
+  for (const order of inputOrders()) orders.push(order);
   const pendingQuotes: Array<{
     offer: ProducerOffer;
     internalPricing?: ProductionPlan["internalTransferPricing"];
