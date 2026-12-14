@@ -1,4 +1,9 @@
 import { loadResetTreasuryCashTargets } from "@/lib/resetFinance/treasuryTarget";
+import {
+  attachMaterialCapexTailFields,
+  buildCapexEscrowRefundMoves,
+  buildCapexTreasuryEscrowRefundMoves,
+} from "./materialCapexTurn";
 import { setImmediate } from "node:timers/promises";
 import { regionalGovernmentPurchases } from "@/lib/market/producerMarket/regionalGovernmentPurchases";
 import { logger } from "@/lib/observability/logger";
@@ -322,7 +327,7 @@ export async function settleFundedProducerTurn(
         : {}),
     },
     close: context.closeAtSettlement,
-    sectorTailFields: (result, openingSectors, targets) => {
+    sectorTailFields: (result, openingSectors, targets, capacities) => {
       const byProducer = new Map(result.producers.map((producer) => [producer.id, producer]));
       const retired =
         (result.close?.meta?.retiredBookBySector as Record<string, number> | undefined) ?? {};
@@ -372,6 +377,15 @@ export async function settleFundedProducerTurn(
           ];
         })
       );
+      attachMaterialCapexTailFields({
+        fields,
+        materialCapexTurn: context.demand.materialCapexTurn,
+        result,
+        turn: context.turn,
+        investmentWallet: context.investmentWallet,
+        targets,
+        capacities,
+      });
       return {
         ...fields,
         idleSectorPublication: {
@@ -1088,6 +1102,24 @@ async function completeFundedPublication(
         ];
       })
     );
+    const capexEscrowRefunds = buildCapexEscrowRefundMoves({
+      worldEpoch: context.worldEpoch,
+      turn: context.turn,
+      refundsByCorp: settled.result.close?.meta?.capexEscrowRefundsByCorp as
+        Record<string, number> | undefined,
+      corpById: context.corpById,
+      rateOf: context.rateOf,
+    });
+    const capexTreasuryEscrowRefunds = buildCapexTreasuryEscrowRefundMoves({
+      worldEpoch: context.worldEpoch,
+      turn: context.turn,
+      refundsByCountry: settled.result.close?.meta?.capexEscrowRefundsByTreasuryCountry as
+        Record<string, number> | undefined,
+      budgetIdByCountry: context.budgetIdByCountry,
+      countryCurrency: context.countryCurrency,
+      rateOf: context.rateOf,
+      resetTargets,
+    });
     const walletReturns = [
       treasuryPublicReturnMoves(context.worldEpoch, context.turn, treasuryReturnRows),
       batchProducerMoves(
@@ -1096,6 +1128,8 @@ async function completeFundedPublication(
         publicReturnMoves(context.worldEpoch, context.turn, unfundedReturnRows)
       ),
       batchProducerMoves(context.worldEpoch, context.turn, investmentReturns),
+      batchProducerMoves(context.worldEpoch, context.turn, capexEscrowRefunds),
+      batchProducerMoves(context.worldEpoch, context.turn, capexTreasuryEscrowRefunds),
       batchProducerMoves(context.worldEpoch, context.turn, backgroundReturns),
     ];
     // Return unspent state/regional transport cash directly to the originating

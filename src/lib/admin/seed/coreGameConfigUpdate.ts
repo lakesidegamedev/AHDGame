@@ -66,6 +66,8 @@ export const STALE_PER_WORLD_GAME_CONFIG_UNSET: Readonly<Record<string, "">> = O
   producerExtractionRebalanceStartTurn: "",
   // Live BOM capex pricing phase-in start (operator-set turn on the old world).
   capexLiveBomStartTurn: "",
+  // Material-gated capex activation turn (operator-set turn on the old world).
+  materialCapexStartTurn: "",
   // Permanent extraction capacity rebase completion stamp (belongs to the old world's stock).
   producerExtractionCapacityRebasedTurn: "",
   // Retired store changeover schedule; clear any value left from it.

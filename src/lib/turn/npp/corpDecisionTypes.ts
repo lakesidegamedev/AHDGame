@@ -254,6 +254,10 @@ export interface NppPlantsContext {
   capexLiveBomShare?: number;
   /** Host-market live-to-base BOM price index for a sector type in a country. */
   liveBomPriceIndexOf?: (sectorType: CorporationType, countryId: string) => number;
+  /** Phase 2 material-gated capex active (`gameConfig.materialCapexStage >= 1`). */
+  materialCapexEnabled?: boolean;
+  /** Host-market live BOM price map for a country (used when `materialCapexEnabled` is true). */
+  livePricesOf?: (countryId: string) => Readonly<Partial<Record<CommodityType, number>>>;
   preset: string | undefined;
   primeRateOf: (countryId: string) => number;
   costOfLivingOf: (stateId: string) => number | null;

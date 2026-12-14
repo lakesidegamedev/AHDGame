@@ -12,6 +12,7 @@ import { resumeFundedProducerTurn, snapshotFundedHost } from "./fundedProducerRe
 import { reconcileExcludedEntrants } from "./reconcileExcludedEntrants";
 import { settleFundedProducerTurn } from "./settleFundedProducerTurn";
 import { applyFundedGroupSupplyRebatesAtClose } from "./fundedGroupSupplyHost";
+import { settleMaterialCapexAtClose } from "./materialCapexTurn";
 import { FISCAL_SCALE_STAGE, treasuryPublicFunding } from "@/lib/budget/rules/fiscalScale";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import { HOUSEHOLD_OPENING_TURNS } from "@/lib/market/producerMarket/householdOpeningRules";
@@ -1161,6 +1162,12 @@ async function prepareRunFundedProducerTurn(
             return false;
           })
         : transfers;
+    const materialCapexSettled = settleMaterialCapexAtClose({
+      materialCapexTurn: demand.materialCapexTurn,
+      turn,
+      market,
+      investmentWallet,
+    });
     return {
       transfers: closingTransfers,
       meta: {
@@ -1172,6 +1179,14 @@ async function prepareRunFundedProducerTurn(
         grantBySector,
         coverageByCountry: Object.fromEntries(support.coverageByCountry),
         publicCarryTarget: carryTargetByCountry,
+        ...(materialCapexSettled
+          ? {
+              capexEscrowRefundsByCorp: materialCapexSettled.escrowRefundsByCorp,
+              capexEscrowRefundsByTreasuryCountry:
+                materialCapexSettled.escrowRefundsByTreasuryCountry,
+              materialCapexSummary: materialCapexSettled.summary,
+            }
+          : {}),
         ...(spillShare > 0 ? { procurementSpillByCountry: spillByCountry } : {}),
         ...(tariffs
           ? {

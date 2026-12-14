@@ -32,14 +32,8 @@ import {
 } from "@/lib/market/producerMarket/publicCarryRules";
 import { releaseCarriedLines } from "@/lib/market/rules/publicCarryRelease";
 import { flooredPlantShare } from "@/lib/market/producerMarket/demandFloorRules";
-import {
-  groupAdvisoryBuyerFunding,
-  mergeCountryFundingRows,
-} from "@/lib/market/producerMarket/groupAdvisoryBuyerRules";
-import {
-  investmentBuyerFunding,
-  type BuildingSector,
-} from "@/lib/market/producerMarket/capitalSpendRules";
+import type { BuildingSector } from "@/lib/market/producerMarket/capitalSpendRules";
+import { buildTurnInvestmentFunding, toMaterialCapexSectorInput } from "./materialCapexTurn";
 import {
   CONSUMER_ECONOMY_BASKET,
   consumerEconomyShare,
@@ -347,19 +341,24 @@ export async function buildProducerTurnDemand(
   const skippedSectors: { sectorId: string; reason: string }[] = [];
   const hostRateByCurrency = legacyBySectorId.size ? new Map<CurrencyCode, number>() : null;
   const buildingSectors: BuildingSector[] = [];
+  const materialCapexSectors: ReturnType<typeof toMaterialCapexSectorInput>[] = [];
   for (const corp of lookups.corporations) {
     const corpId = sectorIdHex(corp._id);
     const internalSupplyPolicy = pricingPolicies?.get(corpId)?.policy;
     for (const sector of lookups.sectorsByCorp.get(corpId) ?? []) {
       const sectorCountry = String(sector.countryId ?? corp.countryId ?? "");
-      if (sector.buildQueue?.length)
+      const sectorId = sectorIdHex(sector._id);
+      if (sector.buildQueue?.length) {
         buildingSectors.push({
           countryId: sectorCountry,
           stateId: String(sector.stateId ?? ""),
           sectorType: sector.sectorType,
           buildQueue: sector.buildQueue,
         });
-      const sectorId = sectorIdHex(sector._id);
+        materialCapexSectors.push(
+          toMaterialCapexSectorInput({ sectorId, corpId, countryId: sectorCountry, sector })
+        );
+      }
       try {
         const openedSector = shadowOpeningSector(
           sector,
@@ -908,19 +907,18 @@ export async function buildProducerTurnDemand(
   );
   const { tieredHouseholdSpecs } = householdFlows;
   const budgetCountries = new Set(lookups.federalBudgets.map((b) => String(b.countryId)));
-  // Construction work on outstanding build orders, bought from producers. The
-  // builds were paid when placed; this gives that cash its destination.
-  const investmentFunding = mergeCountryFundingRows(
-    investmentBuyerFunding(buildingSectors, input.turn, extractionRebalance.capitalGoodsBasket),
-    groupAdvisoryBuyerFunding(lookups.corporations, input.turn)
-  )
-    // A construction buyer settles in its country's budget currency.
-    .filter((f) => budgetCountries.has(f.countryId))
-    .map((f) => ({
-      ...f,
-      lines: f.lines.map((l) => ({ ...l, book: shadowBook(l.book, l.commodity, f.countryId) })),
-    }));
-  const investmentFundingTotal = investmentFunding.reduce((s, f) => s + f.fundingLocal, 0);
+  // Construction work on outstanding build orders, bought from producers.
+  const { investmentFunding, investmentFundingTotal, materialCapexTurn } =
+    buildTurnInvestmentFunding({
+      buildingSectors,
+      materialCapexSectors,
+      corporations: lookups.corporations,
+      turn: input.turn,
+      fallbackBasket: extractionRebalance.capitalGoodsBasket,
+      budgetCountries,
+      shadowBook,
+      bookRefPrice,
+    });
 
   // The wider economy grows with real GDP from a fixed market baseline.
   const backgroundCountries = new Set((input.backgroundEconomies ?? []).map((e) => e.countryId));
@@ -1341,6 +1339,7 @@ export async function buildProducerTurnDemand(
     investmentBuyerOrders,
     investmentFunding,
     investmentFundingTotal,
+    materialCapexTurn,
     marketingOrders,
     wideEconomyOrders,
     wideEconomyOffers,

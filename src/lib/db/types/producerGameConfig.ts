@@ -103,6 +103,16 @@ export interface ProducerGameConfig {
   capexLiveBomStartTurn?: number;
 
   /**
+   * Opt-in physical material-gated construction & closed-loop BOM escrow
+   * (`>= 1` active for newly placed build orders; `0` or absent = off).
+   * In-flight legacy orders stay grandfathered on their calendar schedule.
+   */
+  materialCapexStage?: number;
+
+  /** First turn when `materialCapexStage` became active; stamped on activation. */
+  materialCapexStartTurn?: number;
+
+  /**
    * Turn on which pre-rebalance extraction sectors were permanently rebased
    * onto the proportional 100% capacity basis (ending the temporary
    * `operatingRecipeRatio` supply cap). Absent until the 24-turn ramp finishes

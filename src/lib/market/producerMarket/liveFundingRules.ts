@@ -750,6 +750,99 @@ export function investmentReturnMoves(
     }));
 }
 
+export interface CapexEscrowRefundRow {
+  corpId: string;
+  filter: Record<string, unknown>;
+  amountLocal: number;
+  currencyCode: string;
+  localPerAnchor: number;
+}
+
+/**
+ * Returns leftover `material_v1` contingency escrow back to each corporation
+ * upon order completion, drawing from the capex sink where placement stored it.
+ */
+export function capexEscrowRefundMoves(
+  worldEpoch: string,
+  turn: number,
+  rows: readonly CapexEscrowRefundRow[]
+): MoneyMove[] {
+  return rows
+    .filter((r) => positive(r.amountLocal) > 0)
+    .map((r) => {
+      const v = { currencyCode: r.currencyCode, localPerAnchor: r.localPerAnchor };
+      return {
+        key: `producer-capex-escrow-refund:${worldEpoch}:${turn}:${r.corpId}`,
+        kind: "producer_capex_escrow_refund",
+        turn,
+        legs: [
+          {
+            kind: "mint",
+            amount: r.amountLocal,
+            valuation: v,
+            note: "unused capex contingency buffer returned from capex sink",
+          },
+          {
+            kind: "credit",
+            amount: r.amountLocal,
+            valuation: v,
+            collection: "corporations",
+            filter: r.filter,
+            path: "liquidCapital",
+            note: "unused capex escrow refunded on build completion",
+          },
+        ],
+      };
+    });
+}
+
+export interface CapexTreasuryEscrowRefundRow {
+  countryId: string;
+  budgetId: string;
+  amountLocal: number;
+  currencyCode: string;
+  localPerAnchor: number;
+  resetTarget?: ResetTreasuryCashTarget;
+}
+
+/**
+ * Returns leftover `material_v1` contingency escrow from Treasury-funded SOE
+ * growth orders back to the owning country's National Treasury cash.
+ */
+export function capexTreasuryEscrowRefundMoves(
+  worldEpoch: string,
+  turn: number,
+  rows: readonly CapexTreasuryEscrowRefundRow[]
+): MoneyMove[] {
+  return rows
+    .filter((r) => positive(r.amountLocal) > 0)
+    .map((r) => {
+      const v = { currencyCode: r.currencyCode, localPerAnchor: r.localPerAnchor };
+      return {
+        key: `producer-capex-treasury-refund:${worldEpoch}:${turn}:${r.countryId}`,
+        kind: "producer_capex_treasury_refund",
+        turn,
+        legs: [
+          {
+            kind: "mint",
+            amount: r.amountLocal,
+            valuation: v,
+            note: "unused SOE capex contingency buffer returned from capex sink",
+          },
+          {
+            kind: "credit",
+            amount: r.amountLocal,
+            valuation: v,
+            collection: r.resetTarget ? r.resetTarget.collection : "federalBudget",
+            filter: r.resetTarget ? r.resetTarget.filter : { _id: r.budgetId },
+            path: r.resetTarget ? r.resetTarget.path : "treasuryCashLocal",
+            note: "unused SOE capex escrow refunded to Treasury on build completion",
+          },
+        ],
+      };
+    });
+}
+
 /**
  * Mints each background country's trading budget for this turn: what its macro
  * demand would spend at reference prices. Its money is not modelled in the
