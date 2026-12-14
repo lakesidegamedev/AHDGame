@@ -411,6 +411,8 @@ export interface Corporation {
   tickerSymbol?: string;
   description?: string;
   type: CorporationType;
+  /** Characters appointed by a media CEO to publish articles for this company. */
+  mediaWriterIds?: ObjectId[];
   /** Optional secondary sector focus, halves sector match bonus, doubles base sprawl threshold */
   secondaryType?: OperatingSectorType | null;
   /** Turn when primary/secondary type was last switched (for penalty duration) */

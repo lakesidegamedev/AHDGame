@@ -9,9 +9,11 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { createNewsPost } from "@/lib/news/commands/newsCommands";
 import { getNewsFeed } from "@/lib/news/queries/newsQueries";
+import { changeMediaWriter, listMediaBylines } from "@/lib/news/mediaBylines";
 import { isWireNewsCategory } from "@/lib/news/types";
 
 const createPostSchema = z.object({
+  publisherId: z.string().length(24).optional(),
   title: z.string().max(100).trim().optional(),
   content: z.string().min(1).max(1000).trim(),
   feedType: z.enum(["article", "advertisement"]).default("article"),
@@ -19,11 +21,18 @@ const createPostSchema = z.object({
 });
 
 // GET /api/news — List recent news posts (`feed=article|wire|advertisement|ticker`), optional category/author filter, pagination, reactions.
-// Auth: public
-// Errors: (none)
+// Auth: public feed, requireBasicAuth for private bylines
+// Errors: 401 for private bylines
 async function handleGET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
+    if (searchParams.get("view") === "bylines") {
+      const auth = await requireBasicAuth();
+      if (!auth.ok) return auth.response;
+      return NextResponse.json({
+        companies: await listMediaBylines(await getDb(), auth.user.userId),
+      });
+    }
     const limitRaw = Number.parseInt(searchParams.get("limit") ?? "20", 10);
     const offsetRaw = Number.parseInt(searchParams.get("offset") ?? "0", 10);
     const limit = Number.isFinite(limitRaw) ? Math.min(Math.max(limitRaw, 1), 50) : 20;
@@ -77,6 +86,31 @@ export async function POST(request: Request) {
         ...parsed.data,
       })
     );
+  } catch (error) {
+    return handleRouteError(error);
+  }
+}
+
+const changeSchema = z.object({
+  action: z.enum(["appoint", "remove"]),
+  publisherId: z.string().length(24),
+  characterId: z.string().length(24),
+});
+
+// PATCH /api/news changes a company's writer permissions.
+// Auth: requireBasicAuth
+// Errors: 400, 401, 403, 404, 429
+export async function PATCH(request: Request) {
+  try {
+    const auth = await requireBasicAuth();
+    if (!auth.ok) return auth.response;
+    const rate = checkRateLimit(`news:bylines:${auth.user.userId}`, 30, 60000);
+    if (!rate.ok) return rateLimitResponse(rate.retryAfter);
+    const parsed = await parseJsonBody(request, changeSchema);
+    if (!parsed.success) return errorResponse(parsed.status, parsed.error);
+    return NextResponse.json({
+      companies: await changeMediaWriter(await getDb(), auth.user.userId, parsed.data),
+    });
   } catch (error) {
     return handleRouteError(error);
   }
