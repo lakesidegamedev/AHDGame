@@ -61,8 +61,8 @@ export async function settleFundedTreasuryCompensation(
     const frozenDebit = prior.legs?.find(
       (leg) =>
         leg.kind === "debit" &&
-        leg.collection === "federalBudget" &&
-        leg.path === "treasuryCashLocal"
+        ((leg.collection === "federalBudget" && leg.path === "treasuryCashLocal") ||
+          (leg.collection === "resetNationalTreasuries" && leg.path === "cash"))
     );
     const frozenCredit = prior.legs?.find(
       (leg) =>
@@ -139,6 +139,7 @@ export async function settleFundedTreasuryCompensation(
       input.donor.countryId === undefined ? { $exists: false } : input.donor.countryId;
   }
 
+  const resetTarget = context.resetTreasuryTargets?.get(input.countryId);
   const transition: BankingTransition = {
     key: settlementKey,
     kind: "nationalization_compensation",
@@ -153,9 +154,11 @@ export async function settleFundedTreasuryCompensation(
           currencyCode: treasuryCurrency,
           localPerAnchor: treasuryAmountLocal / input.payoutAnchor,
         },
-        collection: "federalBudget",
-        filter: { ...budgetFilter, treasuryCashLocal: { $gte: treasuryAmountLocal } },
-        path: "treasuryCashLocal",
+        collection: resetTarget ? resetTarget.collection : "federalBudget",
+        filter: resetTarget
+          ? { ...resetTarget.filter, cash: { $gte: treasuryAmountLocal } }
+          : { ...budgetFilter, treasuryCashLocal: { $gte: treasuryAmountLocal } },
+        path: resetTarget ? resetTarget.path : "treasuryCashLocal",
         note: "Fund sector nationalization compensation from spendable Treasury cash",
       },
       {
@@ -220,8 +223,8 @@ export async function settleFundedTreasuryCompensation(
     const frozenDebit = original?.legs?.find(
       (leg) =>
         leg.kind === "debit" &&
-        leg.collection === "federalBudget" &&
-        leg.path === "treasuryCashLocal"
+        ((leg.collection === "federalBudget" && leg.path === "treasuryCashLocal") ||
+          (leg.collection === "resetNationalTreasuries" && leg.path === "cash"))
     );
     const frozenCredit = original?.legs?.find(
       (leg) =>

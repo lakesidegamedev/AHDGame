@@ -1,6 +1,7 @@
 import { oid, type BankingTransition } from "@/lib/banking/rules/boundary";
 import type { BankCharter } from "@/lib/db/types/bank";
 import { cashBackedDeposits, getCashReserves } from "@/lib/banking/rules/balanceSheet";
+import type { ResetTreasuryCashTarget } from "@/lib/resetFinance/treasuryTarget";
 
 export type FinancialRescueResponse = "recapitalize" | "guarantee" | "resolve";
 
@@ -38,6 +39,7 @@ export function financialRescueTransition(input: {
   treasuryCurrencyCodePresent: boolean;
   treasuryCurrencyCode?: string | null;
   treasuryCashLedgerEnabled?: boolean;
+  resetTarget?: ResetTreasuryCashTarget;
 }): BankingTransition {
   const { key, countryId, currency, turn, amount, response, banks } = input;
   const transition: BankingTransition = {
@@ -68,20 +70,27 @@ export function financialRescueTransition(input: {
   }
   if (!(amount > 0) || banks.length === 0)
     throw new Error("Rescue needs funding and eligible banks");
+  const debitReset = input.treasuryCashLedgerEnabled && input.resetTarget !== undefined;
   transition.legs.push({
     kind: "debit",
     amount,
-    collection: "federalBudget",
-    filter: {
-      _id: input.treasuryId,
-      countryId,
-      currencyCode: exactOptionalField(
-        input.treasuryCurrencyCodePresent,
-        input.treasuryCurrencyCode
-      ),
-      ...(input.treasuryCashLedgerEnabled ? { treasuryCashLocal: { $gte: amount } } : {}),
-    },
-    path: input.treasuryCashLedgerEnabled ? "treasuryCashLocal" : "treasuryBalance",
+    collection: debitReset ? input.resetTarget!.collection : "federalBudget",
+    filter: debitReset
+      ? { ...input.resetTarget!.filter, cash: { $gte: amount } }
+      : {
+          _id: input.treasuryId,
+          countryId,
+          currencyCode: exactOptionalField(
+            input.treasuryCurrencyCodePresent,
+            input.treasuryCurrencyCode
+          ),
+          ...(input.treasuryCashLedgerEnabled ? { treasuryCashLocal: { $gte: amount } } : {}),
+        },
+    path: debitReset
+      ? input.resetTarget!.path
+      : input.treasuryCashLedgerEnabled
+        ? "treasuryCashLocal"
+        : "treasuryBalance",
     note: "Fund the authorized crisis intervention",
   });
   if (input.treasuryCashLedgerEnabled) {

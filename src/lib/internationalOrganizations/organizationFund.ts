@@ -222,12 +222,11 @@ async function chargeOrganizationDuesWork(
       const members = memberGdpUsd.flatMap((member) => {
         const dueLocal = duesInTreasuryCurrency(member, duesRateAnnual, preset);
         const row = budgetByCountry.get(member.countryId);
-        if (
-          !(dueLocal > 0) ||
-          !row ||
-          priorKeys.has(member.countryId) ||
-          (row.treasuryCashLocal ?? 0) < dueLocal
-        )
+        const cashLocal =
+          batch.resetTreasuryTargets?.get(member.countryId)?.cashLocal ??
+          row?.treasuryCashLocal ??
+          0;
+        if (!(dueLocal > 0) || !row || priorKeys.has(member.countryId) || cashLocal < dueLocal)
           return [];
         const move = organizationContributionMove(
           batch,
@@ -256,7 +255,10 @@ async function chargeOrganizationDuesWork(
                 localPerAnchor: source.localPerAnchor,
               },
               collection: source.collection,
-              filter: { ...source.filter, _id: row._id },
+              filter:
+                source.collection === "resetNationalTreasuries"
+                  ? source.filter
+                  : { ...source.filter, _id: row._id },
               path: source.path,
               note: "Fund organization dues from treasury cash",
             })),
@@ -313,8 +315,9 @@ async function chargeOrganizationDuesWork(
       // simply does not contribute. Credit the fund in its (founding) currency.
       if (fundedCash && batch) {
         const row = budgetByCountry.get(m.countryId);
-        if (!priorKeys.has(m.countryId) && (!row || (row.treasuryCashLocal ?? 0) < dueLocal))
-          continue;
+        const cashLocal =
+          batch.resetTreasuryTargets?.get(m.countryId)?.cashLocal ?? row?.treasuryCashLocal ?? 0;
+        if (!priorKeys.has(m.countryId) && (!row || cashLocal < dueLocal)) continue;
         const move = organizationContributionMove(
           batch,
           "dues",

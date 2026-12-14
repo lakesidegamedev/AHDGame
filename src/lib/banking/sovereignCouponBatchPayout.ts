@@ -19,6 +19,9 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { resetNationalTreasuriesCollection } from "@/lib/db/repositories/resetNationalTreasuries";
+import type { ResetNationalTreasurySnapshot } from "@/lib/resetFinance/rules/treasurySnapshot";
+import type { ResetTreasuryCashTarget } from "@/lib/resetFinance/treasuryTarget";
 import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
 import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
 import { representedCashDelta } from "@/lib/banking/rules/representedCashDelta";
@@ -60,7 +63,8 @@ function batchPayoutTransition(
   turn: number,
   witnessRate: number,
   witnessContext?: CouponCashWitnessContext,
-  preparedSingles?: BankingTransition[]
+  preparedSingles?: BankingTransition[],
+  resetTarget?: ResetTreasuryCashTarget
 ): BankingTransition {
   const currencyCode = claims[0].currencyCode;
   const credits = new Map<
@@ -78,7 +82,15 @@ function batchPayoutTransition(
   for (const [index, claim] of claims.entries()) {
     amount += claim.amountLocal;
     const single =
-      preparedSingles?.[index] ?? payoutTransition(claim, budgetId, Math.max(turn, claim.dueTurn));
+      preparedSingles?.[index] ??
+      payoutTransition(
+        claim,
+        budgetId,
+        Math.max(turn, claim.dueTurn),
+        undefined,
+        undefined,
+        resetTarget
+      );
     for (const leg of single.legs) {
       if (leg.kind !== "credit" || !leg.valuation) continue;
       // A corporate credit's guard is part of its target: two claims frozen
@@ -128,9 +140,11 @@ function batchPayoutTransition(
         kind: "debit",
         amount,
         valuation: { currencyCode, localPerAnchor: amount / creditAnchor },
-        collection: "federalBudget",
-        filter: { _id: budgetId, treasuryCashLocal: { $gte: amount } },
-        path: "treasuryCashLocal",
+        collection: resetTarget ? resetTarget.collection : "federalBudget",
+        filter: resetTarget
+          ? { ...resetTarget.filter, cash: { $gte: amount } }
+          : { _id: budgetId, treasuryCashLocal: { $gte: amount } },
+        path: resetTarget ? resetTarget.path : "treasuryCashLocal",
         note: "Pay sovereign coupon claims from funded Treasury cash",
       },
       ...creditLegs,
@@ -304,6 +318,7 @@ export type CouponWaveBudget = {
   claims: FundedSovereignCouponClaim[];
   anchorRate: number;
   singles?: BankingTransition[];
+  resetTarget?: ResetTreasuryCashTarget;
 };
 
 export function planSovereignCouponWaveBudget(
@@ -313,7 +328,8 @@ export function planSovereignCouponWaveBudget(
   anchorRate: number,
   turn: number,
   fiscalScale?: number,
-  witness?: CouponCashWitnessContext
+  witness?: CouponCashWitnessContext,
+  resetTarget?: ResetTreasuryCashTarget
 ): (CouponWaveBudget & { poolCreditLocal: number }) | undefined {
   if (prepared.skipped || prepared.batches.length || prepared.priorMoves.length || !(cash > 0))
     return;
@@ -334,7 +350,14 @@ export function planSovereignCouponWaveBudget(
     if (grouped.length && claim.currencyCode !== grouped[0]!.currencyCode) return;
     if (grouped.length >= 2000) continue;
     try {
-      const single = payoutTransition(claim, budgetId, Math.max(turn, claim.dueTurn));
+      const single = payoutTransition(
+        claim,
+        budgetId,
+        Math.max(turn, claim.dueTurn),
+        undefined,
+        undefined,
+        resetTarget
+      );
       if (checkBalancedTransfer(single.legs).length) return;
       for (const leg of single.legs) {
         if (leg.kind === "credit" && leg.collection === "bondMarketPools") poolCredit += leg.amount;
@@ -353,7 +376,14 @@ export function planSovereignCouponWaveBudget(
     (opening?.cashRemainderLocal || (opening?.cashLocal ?? 0) + poolCredit >= 2 ** 45)
   )
     return;
-  return { budgetId, claims: grouped, anchorRate, singles, poolCreditLocal: poolCredit };
+  return {
+    budgetId,
+    claims: grouped,
+    anchorRate,
+    singles,
+    poolCreditLocal: poolCredit,
+    ...(resetTarget ? { resetTarget } : {}),
+  };
 }
 
 export async function settleSovereignCouponWave(
@@ -364,11 +394,12 @@ export async function settleSovereignCouponWave(
 ): Promise<boolean> {
   if (!budgets.length || boundSession(db) || typeof db.client?.startSession !== "function")
     return false;
-  const members = budgets.map(({ budgetId, claims, anchorRate, singles }) =>
-    batchPayoutTransition(claims, budgetId, turn, anchorRate, witness, singles)
+  const members = budgets.map(({ budgetId, claims, anchorRate, singles, resetTarget }) =>
+    batchPayoutTransition(claims, budgetId, turn, anchorRate, witness, singles, resetTarget)
   );
   if (members.some(({ legs }) => checkBalancedTransfer(legs).length > 0)) return false;
   const sources: AnyBulkWriteOperation<FederalBudget>[] = [];
+  const resetSources: AnyBulkWriteOperation<ResetNationalTreasurySnapshot>[] = [];
   const targets = new Map<
     string,
     {
@@ -382,19 +413,25 @@ export async function settleSovereignCouponWave(
   const entries: Array<Record<string, unknown>> = [];
   for (const member of members) {
     const [debit, ...credits] = member.legs;
-    sources.push({
+    const debitPath = debit!.path!;
+    const op = {
       updateOne: {
         filter: {
           ...debit!.filter,
-          ...representedCashDelta("treasuryCashLocal", -debit!.amount),
+          ...representedCashDelta(debitPath, -debit!.amount),
           pendingMoneyMoveReceipt: { $exists: false },
         },
         update: {
-          $inc: { treasuryCashLocal: -debit!.amount, moneyMoveRevision: 1 },
+          $inc: { [debitPath]: -debit!.amount, moneyMoveRevision: 1 },
           $set: { updatedAt: new Date() },
         },
       },
-    });
+    };
+    if (debit!.collection === "resetNationalTreasuries") {
+      resetSources.push(op as AnyBulkWriteOperation<ResetNationalTreasurySnapshot>);
+    } else {
+      sources.push(op as AnyBulkWriteOperation<FederalBudget>);
+    }
     for (const credit of credits) {
       const id = credit.filter?._id;
       if ((!id || typeof id !== "string") && !(id instanceof ObjectId)) return false;
@@ -466,8 +503,17 @@ export async function settleSovereignCouponWave(
         { $set: { settledTurn: turn } }
       );
       if (closed.matchedCount !== claimIds.length) throw new BankStageBatchGuardMiss();
-      const debited = await federalBudgetCollection(tx).bulkWrite(sources);
-      if (debited.matchedCount !== sources.length) throw new BankStageBatchGuardMiss();
+      if (sources.length) {
+        const debited = await federalBudgetCollection(tx).bulkWrite(sources);
+        if (debited.matchedCount !== sources.length) throw new BankStageBatchGuardMiss();
+      }
+      if (resetSources.length) {
+        const debited =
+          await resetNationalTreasuriesCollection<ResetNationalTreasurySnapshot>(tx).bulkWrite(
+            resetSources
+          );
+        if (debited.matchedCount !== resetSources.length) throw new BankStageBatchGuardMiss();
+      }
       const credit = async (
         rows: AnyBulkWriteOperation<Payee>[] | undefined,
         write: (ops: AnyBulkWriteOperation<Payee>[]) => Promise<{ matchedCount: number }>

@@ -6,11 +6,8 @@ import { type InMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { withInjectedCrash } from "@/lib/test-utils/faultyDb";
 import { resumeSettlement } from "@/lib/banking/settlementJournal";
-import {
-  issueAdminSovereignBondSeries,
-  issueScheduledSovereignBondSeries,
-  reconcileSovereignDebt,
-} from "./sovereign";
+import { issueAdminSovereignBondSeries, issueScheduledSovereignBondSeries } from "./sovereign";
+import { reconcileSovereignDebt } from "./sovereignDebtReconcile";
 import {
   placeUnsoldBondUnits,
   settlePlacementProceeds,
