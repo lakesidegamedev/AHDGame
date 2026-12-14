@@ -97,6 +97,22 @@ export function planResetCashTurn(input: {
       ...result.closing,
       cash: result.closing.cash + retainedFraction,
       settledThroughTurn: turn,
+      lastSettlement: {
+        turn,
+        ...(treasury.lastSettlement?.turn === turn - 1
+          ? { previousClosing: treasury.lastSettlement.closing }
+          : {}),
+        opening: treasury.cash,
+        revenue: flows.revenue,
+        authorityPaid:
+          result.paid.mandatory + result.paid.grants + result.paid.existing + result.paid.new,
+        bondNet: flows.bondProceeds - result.maturityOutlay - result.paid.interest,
+        financing:
+          result.appropriationFinancing +
+          result.emergencyAdvanceDrawn +
+          result.externallyFundedBondCash,
+        closing: result.closing.cash + retainedFraction,
+      },
       lastPaid: result.paid,
       lastEmergencyAdvanceDrawn: result.emergencyAdvanceDrawn,
       lastAppropriationFinancing: result.appropriationFinancing,

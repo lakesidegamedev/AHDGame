@@ -292,9 +292,24 @@ describe("loadFederalBudgetDetail — fiscal year is preset-aware", () => {
         },
       },
     });
+    const lastSettlement = {
+      turn: 606,
+      opening: 50,
+      revenue: 20,
+      authorityPaid: 10,
+      bondNet: 0,
+      financing: 0,
+      closing: 60,
+    };
     db.collection("resetNationalTreasuries").find.mockReturnValue({
       toArray: vi.fn(async () => [
-        { _id: "CA", countryId: "CA", worldId: "world-ca", cash: 6_523_000_000_000 },
+        {
+          _id: "CA",
+          countryId: "CA",
+          worldId: "world-ca",
+          lastSettlement,
+          cash: 6_523_000_000_000,
+        },
       ]),
     });
     const { loadFederalBudgetDetail } = await import("./federalBudgetDetail");
@@ -305,6 +320,11 @@ describe("loadFederalBudgetDetail — fiscal year is preset-aware", () => {
     });
     expect(result.ok).toBe(true);
     if (result.ok) {
+      expect(db.collectionMocks.gameState!.findOne).toHaveBeenCalledWith(
+        { _id: "current" },
+        expect.objectContaining({ projection: expect.objectContaining({ preset: 1 }) })
+      );
+      expect(result.body).toMatchObject({ lastSettlement });
       expect("treasuryCashLocal" in result.body.budget).toBe(true);
       if ("treasuryCashLocal" in result.body.budget) {
         expect(result.body.budget.treasuryCashLocal).toBe(6_523_000_000_000);

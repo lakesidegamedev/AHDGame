@@ -24,6 +24,7 @@ export interface ResetTreasuryCashTarget {
   path: "cash";
   cashLocal: number;
   isResetTreasury: true;
+  lastSettlement?: ResetNationalTreasurySnapshot["lastSettlement"];
 }
 
 export interface LegacyTreasuryCashTarget {
@@ -47,7 +48,8 @@ export interface ResetTreasuryCashDebitTarget {
 export async function loadResetTreasuryCashTargetsFromGameState(
   db: Db,
   gameState: ResetVersionState | null | undefined,
-  countryIds?: readonly string[]
+  countryIds?: readonly string[],
+  includeSettlement = false
 ): Promise<Map<string, ResetTreasuryCashTarget>> {
   const out = new Map<string, ResetTreasuryCashTarget>();
   const worldId = typeof gameState?.resetWorldId === "string" ? gameState.resetWorldId : "";
@@ -61,7 +63,15 @@ export async function loadResetTreasuryCashTargetsFromGameState(
   const rows = await resetNationalTreasuriesCollection<ResetNationalTreasurySnapshot>(db)
     .find(
       { worldId, _id: { $in: eligible } },
-      { projection: { _id: 1, worldId: 1, countryId: 1, cash: 1 } }
+      {
+        projection: {
+          _id: 1,
+          worldId: 1,
+          countryId: 1,
+          cash: 1,
+          ...(includeSettlement ? { lastSettlement: 1 } : {}),
+        },
+      }
     )
     .toArray();
   for (const row of rows) {
@@ -74,6 +84,7 @@ export async function loadResetTreasuryCashTargetsFromGameState(
       filter: { _id: row._id, worldId: row.worldId },
       path: "cash",
       cashLocal: row.cash,
+      ...(includeSettlement && row.lastSettlement ? { lastSettlement: row.lastSettlement } : {}),
       isResetTreasury: true,
     });
   }

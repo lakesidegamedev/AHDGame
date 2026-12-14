@@ -30,6 +30,7 @@ export async function loadNationalAppropriationReduction(
       projection: {
         currentTurn: 1,
         processingTargetTurn: 1,
+        preset: 1,
         resetWorldId: 1,
         resetVersionSeeds: 1,
         metricsSystemVersion: 1,

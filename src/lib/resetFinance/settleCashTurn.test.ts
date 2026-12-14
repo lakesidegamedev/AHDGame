@@ -193,6 +193,36 @@ function fixture() {
 
 describe("v2 treasury and paid Cabinet turn integration", () => {
   beforeEach(() => vi.clearAllMocks());
+  it("freezes the cash statement on replay and separates direct transfers between settlements", async () => {
+    const { treasuries, budgets, run } = fixture();
+    const book = treasuries[0]!;
+    book.cash = 50;
+    budgets[0]!.revenue.total = 960;
+    await run();
+    expect(book.lastSettlement).toEqual({
+      turn: 2,
+      opening: 50,
+      revenue: 20,
+      authorityPaid: 10,
+      bondNet: 0,
+      financing: 0,
+      closing: 60,
+    });
+    book.cash += 3;
+    budgets[0]!.revenue.total = 480;
+    await run();
+    expect(book.lastSettlement?.closing).toBe(60);
+    expect(book.cash).toBe(63);
+    await run({ gameState: { ...state, currentTurn: 2 }, turn: 3 });
+    expect(book.lastSettlement).toMatchObject({
+      turn: 3,
+      previousClosing: 60,
+      opening: 63,
+      revenue: 10,
+      authorityPaid: 10,
+      closing: 63,
+    });
+  });
   it("never lets an omnibus percentage override an enacted annual ceiling across claims, payments, or cash turns", async () => {
     vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "1");
     try {
