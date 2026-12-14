@@ -66,14 +66,19 @@ export async function loadSectorDetailContext({
     new URL(request.url).searchParams.get("modView") === "1";
   // The CEO of the controlling parent is an insider of its subsidiary, same
   // rule GET /api/corporations/[id] applies.
-  let isParentCeo = false;
-  let parentDirection: {
-    parentName: string;
-    parentPathId: string;
-    protectedUntilTurn: number | null;
-  } | null = null;
   const controllingParent = user && !isCeo ? getControllingCorporateParent(corporation) : null;
-  if (user && controllingParent) {
+
+  const parentDirectionPromise = (async () => {
+    if (!user || !controllingParent) {
+      return {
+        isParentCeo: false,
+        parentDirection: null as {
+          parentName: string;
+          parentPathId: string;
+          protectedUntilTurn: number | null;
+        } | null,
+      };
+    }
     const parentCorp = await corporationsCollection(db).findOne(
       { _id: controllingParent.corporationId },
       {
@@ -88,17 +93,199 @@ export async function loadSectorDetailContext({
         },
       }
     );
-    isParentCeo = !!parentCorp && isCeoActor(parentCorp, user);
+    const nextIsParentCeo = !!parentCorp && isCeoActor(parentCorp, user);
     // The parent CEO may retool an AI-run managed subsidiary's sectors; the
     // strategy command re-checks the same rule.
-    if (parentCorp && isParentCeo && (await canDirectSubsidiaryAsParent(db, user, corporation))) {
-      parentDirection = {
-        parentName: parentCorp.name,
-        parentPathId: corporationPathIdFromDoc(parentCorp),
-        protectedUntilTurn: sector.parentDirectedStrategy?.untilTurn ?? null,
+    if (
+      parentCorp &&
+      nextIsParentCeo &&
+      (await canDirectSubsidiaryAsParent(db, user, corporation))
+    ) {
+      return {
+        isParentCeo: true,
+        parentDirection: {
+          parentName: parentCorp.name,
+          parentPathId: corporationPathIdFromDoc(parentCorp),
+          protectedUntilTurn: sector.parentDirectedStrategy?.untilTurn ?? null,
+        },
       };
     }
-  }
+    return { isParentCeo: nextIsParentCeo, parentDirection: null };
+  })();
+
+  // Look up the viewer's corporation (for attack/split UI)
+  const viewerCorporationPromise = (async (): Promise<Corporation | null> => {
+    if (!user) return null;
+    const userDoc = await usersCollection(db).findOne(
+      { _id: new ObjectId(user.userId) },
+      { projection: { activeCharacterType: 1, activeImperialCharacterId: 1 } }
+    );
+    const imperialActive =
+      userDoc?.activeCharacterType === "imperial" && !!userDoc.activeImperialCharacterId;
+    const viewerChar = imperialActive
+      ? await imperialCharactersCollection(db).findOne(
+          {
+            _id: userDoc.activeImperialCharacterId,
+            userId: new ObjectId(user.userId),
+          },
+          { projection: { _id: 1 } }
+        )
+      : await getCharacterByUserId(db, user.userId);
+    if (!viewerChar) return null;
+    return corporationsCollection(db).findOne(
+      {
+        ceoId: viewerChar._id,
+        ...(imperialActive ? { ceoType: "imperial" } : {}),
+        ceoVacant: { $ne: true },
+      },
+      {
+        projection: {
+          _id: 1,
+          userId: 1,
+          ceoVacant: 1,
+          marketingStrength: 1,
+          liquidCapital: 1,
+          splitEscalation: 1,
+          headquartersState: 1,
+          countryId: 1,
+          liquidCurrencyCode: 1,
+        },
+      }
+    );
+  })();
+
+  // Wave 3A: all independent world, sibling, viewer, FX, and market reads in parallel.
+  // SP4 §4a: the region's political board rides along for the margin overlay.
+  const [
+    { isParentCeo, parentDirection },
+    viewerCorporation,
+    siblingFxByCurrency,
+    state,
+    allStates,
+    stateMetrics,
+    ceo,
+    commodityPrices,
+    allCorpSectors,
+    gameState,
+    politicalDoc,
+    ownedMetricInputs,
+    representingUnionDoc,
+    allTariffs,
+    activeSubsidies,
+    activeFtaPairs,
+    allSectorsRaw,
+    siblingsSectors,
+  ] = await Promise.all([
+    parentDirectionPromise,
+    viewerCorporationPromise,
+    loadValuationFxRates(db),
+    statesCollection(db).findOne({ _id: sector.stateId, countryId: sector.countryId }),
+    statesCollection(db)
+      .find({}, { projection: { _id: 1, countryId: 1, name: 1 } })
+      .toArray(),
+    findMergedRegionMetrics(db, { _id: sector.stateId, countryId: sector.countryId }),
+    corporation.ceoType === "imperial"
+      ? imperialCharactersCollection<Document>(db).findOne(
+          { _id: corporation.ceoId },
+          { projection: { name: 1, sequentialId: 1, avatarUrl: 1 } }
+        )
+      : corporation.ceoType === "npp"
+        ? nppsCollection<Document>(db).findOne(
+            { _id: corporation.ceoId },
+            { projection: { name: 1, sequentialId: 1, avatarUrl: 1 } }
+          )
+        : charactersCollection(db).findOne(
+            { _id: corporation.ceoId },
+            {
+              projection: {
+                name: 1,
+                sequentialId: 1,
+                avatarUrl: 1,
+                // Plants tier: the build-cost quote is acumen-sensitive, and
+                // this is the CEO document the quote is about. Projected here
+                // rather than re-read so the plants block costs no extra query.
+                "stats.businessAcumen": 1,
+              },
+            }
+          ),
+    commodityPricesCollection(db).find({}).toArray(),
+    corporateSectorsCollection(db)
+      .find(
+        { corporationId: corporation._id },
+        {
+          projection: {
+            _id: 1,
+            stateId: 1,
+            countryId: 1,
+            revenue: 1,
+            realizedRevenue: 1,
+            profitMargin: 1,
+            currentGrowthCost: 1,
+            "plantsPnl.totalCost": 1,
+            "plantsPnl.turn": 1,
+            "plantsPnl.policyCredit": 1,
+            operatingCapacityUnits: 1,
+            capitalStock: 1,
+            buildQueue: 1,
+            freightBillingCharge: 1,
+            // What each site made last turn, for the own-supply reason on inputs.
+            "producerSettlement.turn": 1,
+            "producerSettlement.products.commodity": 1,
+            "producerSettlement.products.producedUnits": 1,
+            "producerSettlement.products.soldUnits": 1,
+            "producerSettlement.products.internalDeliveredUnits": 1,
+          },
+        }
+      )
+      .toArray(),
+    gameStateCollection(db).findOne({ _id: "current" }),
+    isPoliticalApprovalCountry(sector.countryId)
+      ? politicalMetricsCollection(db).findOne({ _id: sector.stateId, countryId: sector.countryId })
+      : Promise.resolve(null),
+    loadOwnedMetricInputs(db),
+    // Union dues v1: the union that actually holds this sector, which may be a
+    // founded rival rather than the seeded industry union below, or nobody at
+    // all. The sector page needs it to say whether organizing here is a first
+    // claim or a raid.
+    sector.representingUnionId
+      ? unionsCollection(db).findOne(
+          { _id: sector.representingUnionId },
+          { projection: { name: 1, undergroundStrength: 1, approval: 1 } }
+        )
+      : Promise.resolve(null),
+    tariffsCollection(db).find({}).toArray(),
+    subsidiesCollection(db).find({ active: true }).toArray(),
+    loadActiveFtaPairs(db),
+    corporateSectorsCollection(db)
+      .find(
+        {},
+        {
+          projection: {
+            corporationId: 1,
+            stateId: 1,
+            countryId: 1,
+            sectorType: 1,
+            revenue: 1,
+            strategyId: 1,
+            transitionFromStrategyId: 1,
+            transitionStartTurn: 1,
+            operatingCapacityUnits: 1,
+            capitalStock: 1,
+            plantCount: 1,
+            producedUnits: 1,
+            buildQueue: 1,
+          },
+        }
+      )
+      .toArray(),
+    corporateSectorsCollection(db)
+      .find({
+        stateId: sector.stateId,
+        sectorType: sector.sectorType,
+      })
+      .toArray(),
+  ]);
+
   const shouldRedact =
     !isParentCeo &&
     shouldRedactCorporation(
@@ -119,52 +306,10 @@ export async function loadSectorDetailContext({
   const isInsider = isCeo || isParentCeo || viewerIsAdmin;
   const publicFinancialFog = isPublicCorp && !shouldRedact && !isInsider;
 
-  // Look up the viewer's corporation (for attack/split UI)
-  let viewerCorporation: Corporation | null = null;
-  if (user) {
-    const userDoc = await usersCollection(db).findOne(
-      { _id: new ObjectId(user.userId) },
-      { projection: { activeCharacterType: 1, activeImperialCharacterId: 1 } }
-    );
-    const imperialActive =
-      userDoc?.activeCharacterType === "imperial" && !!userDoc.activeImperialCharacterId;
-    const viewerChar = imperialActive
-      ? await imperialCharactersCollection(db).findOne(
-          {
-            _id: userDoc.activeImperialCharacterId,
-            userId: new ObjectId(user.userId),
-          },
-          { projection: { _id: 1 } }
-        )
-      : await getCharacterByUserId(db, user.userId);
-    if (viewerChar) {
-      viewerCorporation = await corporationsCollection(db).findOne(
-        {
-          ceoId: viewerChar._id,
-          ...(imperialActive ? { ceoType: "imperial" } : {}),
-          ceoVacant: { $ne: true },
-        },
-        {
-          projection: {
-            _id: 1,
-            userId: 1,
-            ceoVacant: 1,
-            marketingStrength: 1,
-            liquidCapital: 1,
-            splitEscalation: 1,
-            headquartersState: 1,
-            countryId: 1,
-            liquidCurrencyCode: 1,
-          },
-        }
-      );
-    }
-  }
   // Resolve viewer's home-currency FX rate so we can convert liquidCapital → ₳
   // before sending to the client (splitCost / attackCost are in ₳; mixing units
   // makes the Split panel warn "Need $X capital" against a raw local-currency
   // balance that the client's formatAmount helper then interprets as ₳).
-  const siblingFxByCurrency = await loadValuationFxRates(db);
   const viewerCorpFxRate = fxRateForCorpFromMap(viewerCorporation, siblingFxByCurrency);
   const sectorHostFxRate = fxRateForSectorHostFromMap(sector, corporation, siblingFxByCurrency);
   const corporationFxRate = fxRateForCorpFromMap(corporation, siblingFxByCurrency);
@@ -178,78 +323,9 @@ export async function loadSectorDetailContext({
   const sectorAmountInCorpCurrency = (amount: number) =>
     writeCorpEconomicLocal(sectorAmountAnchor(amount), corporationLiquidCode, corporationFxRate);
 
-  // Fetch state, all state ids, state metrics, CEO, commodity prices, corp siblings, and game state in parallel
-  // SP4 §4a: the region's political board rides along for the margin overlay.
-  const politicalDocPromise = isPoliticalApprovalCountry(sector.countryId)
-    ? politicalMetricsCollection(db).findOne({ _id: sector.stateId, countryId: sector.countryId })
-    : Promise.resolve(null);
-  const [state, allStates, stateMetrics, ceo, commodityPrices, allCorpSectors, gameState] =
-    await Promise.all([
-      statesCollection(db).findOne({ _id: sector.stateId, countryId: sector.countryId }),
-      statesCollection(db)
-        .find({}, { projection: { _id: 1, countryId: 1, name: 1 } })
-        .toArray(),
-      findMergedRegionMetrics(db, { _id: sector.stateId, countryId: sector.countryId }),
-      corporation.ceoType === "imperial"
-        ? imperialCharactersCollection<Document>(db).findOne(
-            { _id: corporation.ceoId },
-            { projection: { name: 1, sequentialId: 1, avatarUrl: 1 } }
-          )
-        : corporation.ceoType === "npp"
-          ? nppsCollection<Document>(db).findOne(
-              { _id: corporation.ceoId },
-              { projection: { name: 1, sequentialId: 1, avatarUrl: 1 } }
-            )
-          : charactersCollection(db).findOne(
-              { _id: corporation.ceoId },
-              {
-                projection: {
-                  name: 1,
-                  sequentialId: 1,
-                  avatarUrl: 1,
-                  // Plants tier: the build-cost quote is acumen-sensitive, and
-                  // this is the CEO document the quote is about. Projected here
-                  // rather than re-read so the plants block costs no extra query.
-                  "stats.businessAcumen": 1,
-                },
-              }
-            ),
-      commodityPricesCollection(db).find({}).toArray(),
-      corporateSectorsCollection(db)
-        .find(
-          { corporationId: corporation._id },
-          {
-            projection: {
-              _id: 1,
-              stateId: 1,
-              countryId: 1,
-              revenue: 1,
-              realizedRevenue: 1,
-              profitMargin: 1,
-              currentGrowthCost: 1,
-              "plantsPnl.totalCost": 1,
-              "plantsPnl.turn": 1,
-              "plantsPnl.policyCredit": 1,
-              operatingCapacityUnits: 1,
-              capitalStock: 1,
-              buildQueue: 1,
-              freightBillingCharge: 1,
-              // What each site made last turn, for the own-supply reason on inputs.
-              "producerSettlement.turn": 1,
-              "producerSettlement.products.commodity": 1,
-              "producerSettlement.products.producedUnits": 1,
-              "producerSettlement.products.soldUnits": 1,
-              "producerSettlement.products.internalDeliveredUnits": 1,
-            },
-          }
-        )
-        .toArray(),
-      gameStateCollection(db).findOne({ _id: "current" }),
-    ]);
   const totalCorpSectors = allCorpSectors.length;
   // SP4 §4a: political margin overlay for playable regions (null elsewhere).
-  const politicalDoc = await politicalDocPromise;
-  const ownedInputs = (await loadOwnedMetricInputs(db)).get(sector.stateId);
+  const ownedInputs = ownedMetricInputs.get(sector.stateId);
   const politicalBaseModifiers = politicalDoc
     ? ownedInputs?.countryId === sector.countryId
       ? ownedPoliticalModifiers(
@@ -276,132 +352,81 @@ export async function loadSectorDetailContext({
     );
     siblingStateIds.add(s.stateId);
   }
-  const [federalBudget, allFederalBudgets, allSiblingStateBudgets, coveringIndustryUnionDoc] =
-    await Promise.all([
-      federalBudgetCollection(db).findOne(
-        { countryId: sectorCountryId },
-        {
-          projection: {
-            "economicFactors.inflationRate": 1,
-            debtToGdpRatio: 1,
-            surplus: 1,
-            gdp: 1,
-            gdpSmoothed: 1,
-            unionsBanned: 1,
-            "taxRates.domesticCorporateTax": 1,
-            "taxRates.foreignCorporateTax": 1,
-            investorConfidence: 1,
-            stateOwnershipConcentration: 1,
-            minimumWageKaitzRatio: 1,
-            unionLawBias: 1,
-          },
-        }
-      ),
-      federalBudgetCollection(db)
-        .find(
-          { countryId: { $in: [...siblingCountryIds] } },
-          {
-            projection: {
-              countryId: 1,
-              "taxRates.domesticCorporateTax": 1,
-              "taxRates.foreignCorporateTax": 1,
-            },
-          }
-        )
-        .toArray(),
-      stateBudgetsCollection(db)
-        .find(
-          { _id: { $in: [...siblingStateIds] } },
-          {
-            projection: {
-              _id: 1,
-              "taxRates.domesticCorporateTax": 1,
-              "taxRates.foreignCorporateTax": 1,
-            },
-          }
-        )
-        .toArray(),
-      // One union covers every local in a country's industry. Return its
-      // identity even while the presidency is vacant so a sector's workforce
-      // can always link to the institution organizing it. Wage demands still
-      // only count once that union has a leader, preserving the existing
-      // player-run-union rule.
-      //
-      // Union dues v1 note: since players can found rivals, this find-one no
-      // longer identifies THE union of the industry, only one of them. It is
-      // kept for the existing wage-demand display, which predates rivals.
-      // Which union actually represents THIS sector is a separate lookup
-      // below, keyed on the sector's own `representingUnionId`.
-      unionsCollection(db).findOne(
-        {
-          countryId: sectorCountryId,
-          sectorType: sector.sectorType,
-        },
-        { projection: { name: 1, ownerId: 1, demandedWageLevel: 1, undergroundStrength: 1 } }
-      ),
-    ]);
-
-  // Union dues v1: the union that actually holds this sector, which may be a
-  // founded rival rather than the seeded industry union above, or nobody at
-  // all. The sector page needs it to say whether organizing here is a first
-  // claim or a raid.
-  const representingUnionDoc = sector.representingUnionId
-    ? await unionsCollection(db).findOne(
-        { _id: sector.representingUnionId },
-        { projection: { name: 1, undergroundStrength: 1, approval: 1 } }
-      )
-    : null;
-  const macroEcon: MacroEconomicValues = {
-    inflationRate: federalBudget?.economicFactors?.inflationRate ?? null,
-    debtToGdpRatio: federalBudget?.debtToGdpRatio ?? null,
-    surplusToGdpRatio: federalBudget ? flowToRatioGdp(federalBudget.surplus, federalBudget) : null,
-  };
-
-  // Load tariff policy and market context together; these reads are independent.
-  const [allTariffs, activeSubsidies, activeFtaPairs, allSectorsRaw, siblingsSectors] =
-    await Promise.all([
-      tariffsCollection(db).find({}).toArray(),
-      subsidiesCollection(db).find({ active: true }).toArray(),
-      loadActiveFtaPairs(db),
-      corporateSectorsCollection(db)
-        .find(
-          {},
-          {
-            projection: {
-              corporationId: 1,
-              stateId: 1,
-              countryId: 1,
-              sectorType: 1,
-              revenue: 1,
-              strategyId: 1,
-              transitionFromStrategyId: 1,
-              transitionStartTurn: 1,
-              operatingCapacityUnits: 1,
-              capitalStock: 1,
-              plantCount: 1,
-              producedUnits: 1,
-              buildQueue: 1,
-            },
-          }
-        )
-        .toArray(),
-      corporateSectorsCollection(db)
-        .find({
-          stateId: sector.stateId,
-          sectorType: sector.sectorType,
-        })
-        .toArray(),
-    ]);
-
-  // FTA coverage shares are unconditionally needed by getDomesticTariffMalus
-  // and getTariffBlendWeights to scale broad-tariff friction by partner
-  // exposure. blendPresenceKeys is additionally needed only when origin/corp
-  // tariffs exist. Both are computed from the same sectors+corps slice.
   const corpIds = [...new Set(allSectorsRaw.map((s) => s.corporationId.toString()))];
   const siblingCorpIds = [...new Set(siblingsSectors.map((s) => s.corporationId.toString()))].map(
     (id) => new ObjectId(id)
   );
-  const [corpsForLookup, siblingCorps] = await Promise.all([
+
+  // Wave 3B: budgets, industry union, and lookup corporations derived from Wave 3A results.
+  const [
+    federalBudget,
+    allFederalBudgets,
+    allSiblingStateBudgets,
+    coveringIndustryUnionDoc,
+    corpsForLookup,
+    siblingCorps,
+  ] = await Promise.all([
+    federalBudgetCollection(db).findOne(
+      { countryId: sectorCountryId },
+      {
+        projection: {
+          "economicFactors.inflationRate": 1,
+          debtToGdpRatio: 1,
+          surplus: 1,
+          gdp: 1,
+          gdpSmoothed: 1,
+          unionsBanned: 1,
+          "taxRates.domesticCorporateTax": 1,
+          "taxRates.foreignCorporateTax": 1,
+          investorConfidence: 1,
+          stateOwnershipConcentration: 1,
+          minimumWageKaitzRatio: 1,
+          unionLawBias: 1,
+        },
+      }
+    ),
+    federalBudgetCollection(db)
+      .find(
+        { countryId: { $in: [...siblingCountryIds] } },
+        {
+          projection: {
+            countryId: 1,
+            "taxRates.domesticCorporateTax": 1,
+            "taxRates.foreignCorporateTax": 1,
+          },
+        }
+      )
+      .toArray(),
+    stateBudgetsCollection(db)
+      .find(
+        { _id: { $in: [...siblingStateIds] } },
+        {
+          projection: {
+            _id: 1,
+            "taxRates.domesticCorporateTax": 1,
+            "taxRates.foreignCorporateTax": 1,
+          },
+        }
+      )
+      .toArray(),
+    // One union covers every local in a country's industry. Return its
+    // identity even while the presidency is vacant so a sector's workforce
+    // can always link to the institution organizing it. Wage demands still
+    // only count once that union has a leader, preserving the existing
+    // player-run-union rule.
+    //
+    // Union dues v1 note: since players can found rivals, this find-one no
+    // longer identifies THE union of the industry, only one of them. It is
+    // kept for the existing wage-demand display, which predates rivals.
+    // Which union actually represents THIS sector is a separate lookup
+    // above, keyed on the sector's own `representingUnionId`.
+    unionsCollection(db).findOne(
+      {
+        countryId: sectorCountryId,
+        sectorType: sector.sectorType,
+      },
+      { projection: { name: 1, ownerId: 1, demandedWageLevel: 1, undergroundStrength: 1 } }
+    ),
     corpIds.length > 0
       ? corporationsCollection(db)
           .find(
@@ -441,6 +466,11 @@ export async function loadSectorDetailContext({
           .toArray()
       : Promise.resolve([] as SiblingCorpProjection[]),
   ]);
+  const macroEcon: MacroEconomicValues = {
+    inflationRate: federalBudget?.economicFactors?.inflationRate ?? null,
+    debtToGdpRatio: federalBudget?.debtToGdpRatio ?? null,
+    surplusToGdpRatio: federalBudget ? flowToRatioGdp(federalBudget.surplus, federalBudget) : null,
+  };
   const corpByIdForLookup = new Map(corpsForLookup.map((c) => [c._id.toString(), c]));
   return {
     allTariffs,

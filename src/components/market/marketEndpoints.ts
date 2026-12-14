@@ -8,7 +8,7 @@
  * the commodity catalogue into the hub's first load. Keep this module to URLs,
  * types and plain literals so it stays cheap for both sides.
  */
-import type { BondListing } from "@/app/country/[code]/stockmarket/types";
+import type { BondListing, SortDir, SortField } from "@/app/country/[code]/stockmarket/types";
 import type { FundListItem } from "@/components/indexFunds/types";
 import type { CorporationType } from "@/lib/constants/corporationsClient";
 import {
@@ -19,8 +19,33 @@ import type { SupplyListingView } from "@/lib/db/types/supplyListing";
 import type { OfferCorporation } from "./SupplyOfferRow";
 
 export const STOCKS_URL = "/api/stock-exchange?exchange=global";
-export const stocksUrl = (exchange: string) =>
-  `/api/stock-exchange?exchange=${encodeURIComponent(exchange)}`;
+export const STOCKS_PAGE_SIZE = 50;
+
+export interface StocksUrlOptions {
+  page?: number;
+  pageSize?: number;
+  sort?: SortField;
+  sortDir?: SortDir;
+  timeframe?: "1h" | "24h" | "48h";
+  search?: string;
+  includeNpp?: boolean;
+}
+
+export const stocksUrl = (exchange: string, options?: StocksUrlOptions) => {
+  const base = `/api/stock-exchange?exchange=${encodeURIComponent(exchange)}`;
+  if (!options) return base;
+  const params = new URLSearchParams();
+  if (options.page != null) params.set("page", String(options.page));
+  if (options.pageSize != null) params.set("pageSize", String(options.pageSize));
+  if (options.sort) params.set("sort", options.sort);
+  if (options.sortDir) params.set("sortDir", options.sortDir);
+  if (options.timeframe) params.set("timeframe", options.timeframe);
+  if (options.includeNpp !== undefined) params.set("includeNpp", options.includeNpp ? "1" : "0");
+  const trimmed = options.search?.trim();
+  if (trimmed) params.set("search", trimmed);
+  const qs = params.toString();
+  return qs ? `${base}&${qs}` : base;
+};
 export const BONDS_URL = "/api/bonds";
 
 /** Overview cards show five rows, so they ask for only those. */

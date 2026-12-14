@@ -40,11 +40,20 @@ import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { stateResourceCapacityCollection } from "@/lib/db/repositories/stateResourceCapacity";
 import { extractionContractsCollection } from "@/lib/db/repositories/extractionContracts";
 
+export type PreloadedExtractionConfig = Pick<
+  GameConfig,
+  | "extractionOutputScaleEnabled"
+  | "producerExtractionRebalanceStage"
+  | "producerExtractionRebalanceStartTurn"
+  | "producerExtractionCapacityRebasedTurn"
+>;
+
 export async function computeSectorExtractionCapacityContext(
   db: Db,
   sector: CorporateSector,
   sectorType: OperatingSectorType,
-  currentTurn?: number
+  currentTurn?: number,
+  preloadedGameConfig?: PreloadedExtractionConfig | null
 ) {
   // ── Extraction-only: resource capacity and per-resource multipliers ──
   // Must be computed before supply flows so stateResources is available
@@ -54,17 +63,19 @@ export async function computeSectorExtractionCapacityContext(
   // rations the same sector 70-174x harder on era worlds.
   const [eraUnitScale, gameConfigDoc] = await Promise.all([
     loadWorldEraUnitScale(db),
-    gameConfigCollection(db).findOne(
-      { _id: "default" },
-      {
-        projection: {
-          extractionOutputScaleEnabled: 1,
-          producerExtractionRebalanceStage: 1,
-          producerExtractionRebalanceStartTurn: 1,
-          producerExtractionCapacityRebasedTurn: 1,
-        },
-      }
-    ),
+    preloadedGameConfig !== undefined
+      ? Promise.resolve(preloadedGameConfig)
+      : gameConfigCollection(db).findOne(
+          { _id: "default" },
+          {
+            projection: {
+              extractionOutputScaleEnabled: 1,
+              producerExtractionRebalanceStage: 1,
+              producerExtractionRebalanceStartTurn: 1,
+              producerExtractionCapacityRebasedTurn: 1,
+            },
+          }
+        ),
   ]);
   const extractionOutputScaleEnabled = await getExtractionOutputScaleEnabled(gameConfigDoc);
   const rebalanceShare =
@@ -99,11 +110,13 @@ export async function computeSectorExtractionCapacityContext(
   const extractionDesiredByResource: Partial<Record<ExtractableResource, number>> = {};
 
   if (sectorType === "extraction") {
-    const capDoc = await stateResourceCapacityCollection(db).findOne(
-      { stateId: sector.stateId },
-      { projection: { stateId: 1, countryId: 1, resources: 1 } }
-    );
-    const preset = await loadWorldPreset(db).catch(() => "");
+    const [capDoc, preset] = await Promise.all([
+      stateResourceCapacityCollection(db).findOne(
+        { stateId: sector.stateId },
+        { projection: { stateId: 1, countryId: 1, resources: 1 } }
+      ),
+      loadWorldPreset(db).catch(() => ""),
+    ]);
     const slidingRuntime =
       rebalanceShare > 0
         ? await loadSlidingDepositRuntimeInputs(db, preset).catch(() => null)
@@ -140,7 +153,7 @@ export async function computeSectorExtractionCapacityContext(
     }
 
     if (effectiveCapDoc) {
-      const [extractionContracts, allStateSectors] = await Promise.all([
+      const [extractionContracts, allStateSectors, hostRate] = await Promise.all([
         extractionContractsCollection(db)
           .find({ stateId: sector.stateId, ...activeExtractionContractFilter() })
           .toArray(),
@@ -155,13 +168,13 @@ export async function computeSectorExtractionCapacityContext(
             extractionRebalanceBasisAppliedTurn: 1,
           })
           .toArray(),
+        getSectorHostFxRate(db, sector, null),
       ]);
 
       // Sectors share the host state's currency; revenue is stored in that
       // currency. Normalize to the anchor unit (used by COMMODITY_BASE_PRICES
       // and the capacity allocator) at the host rate before per-resource output math.
       const hostCode = resolveSectorHostCurrencyCode(sector, null);
-      const hostRate = await getSectorHostFxRate(db, sector, null);
       const revenueAnchorOf = (rev: number): number =>
         readCorpEconomicAnchor(rev, hostCode, hostRate);
 

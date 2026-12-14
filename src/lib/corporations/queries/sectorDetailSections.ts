@@ -237,25 +237,32 @@ export async function buildSectorForSaleInfo(
   const { sector, viewerCorporation, isCeo, viewerCorpFxRate, sellerCurrency } = args;
   const listing = sector.forSale;
   if (!listing || !viewerCorporation || isCeo) return null;
+  const priceValid = Number.isFinite(listing.priceAnchor) && listing.priceAnchor > 0;
   // Detect buyers who already operate this sector type in this state; the
   // purchase is still allowed — it becomes a merge rather than a transfer.
-  const conflict = await corporateSectorsCollection(db).findOne(
-    {
-      corporationId: viewerCorporation._id,
-      stateId: sector.stateId,
-      sectorType: sector.sectorType,
-    },
-    {
-      projection: {
-        _id: 1,
-        constructionFinancing: 1,
-        constructionPropertyTransition: 1,
-        corporationId: 1,
-        sectorType: 1,
-        strategyId: 1,
+  const [conflict, relatedPriceError, securedLoan] = await Promise.all([
+    corporateSectorsCollection(db).findOne(
+      {
+        corporationId: viewerCorporation._id,
+        stateId: sector.stateId,
+        sectorType: sector.sectorType,
       },
-    }
-  );
+      {
+        projection: {
+          _id: 1,
+          constructionFinancing: 1,
+          constructionPropertyTransition: 1,
+          corporationId: 1,
+          sectorType: 1,
+          strategyId: 1,
+        },
+      }
+    ),
+    priceValid && args.seller
+      ? sectorSalePriceRefusal(db, args.seller, viewerCorporation, listing)
+      : Promise.resolve(null),
+    buildSecuredLoanInfo(db, sector, listing, args.sellerFxRate),
+  ]);
   const buyerCurrency = resolveCorpLiquidCurrencyCode(viewerCorporation);
   const feeLocal =
     listing.pledged && sector.constructionFinancing
@@ -282,11 +289,6 @@ export async function buildSectorForSaleInfo(
     )
   );
   const hasFunds = (viewerCorporation.liquidCapital ?? 0) >= priceInViewerCapital;
-  const priceValid = Number.isFinite(listing.priceAnchor) && listing.priceAnchor > 0;
-  const relatedPriceError =
-    priceValid && args.seller
-      ? await sectorSalePriceRefusal(db, args.seller, viewerCorporation, listing)
-      : null;
   // A pledged site folds into the buyer's existing site once the price has paid
   // off the lender; any other listing needs the buyer's site free of secured debt.
   const mergeBlocked =
@@ -294,7 +296,6 @@ export async function buildSectorForSaleInfo(
     (listing.pledged
       ? securedSaleMergeRefusal(conflict) !== null
       : hasProtectedConstructionProperty(conflict));
-  const securedLoan = await buildSecuredLoanInfo(db, sector, listing, args.sellerFxRate);
   // A merge keeps the buyer's strategy, so a different one is refused up front.
   const strategyMismatch = conflict ? sectorMergeStrategyRefusal(sector, conflict) : null;
   const constructionBlocked =

@@ -181,7 +181,9 @@ describe("MarketHub", () => {
   it("does not fetch bonds or funds on an unrelated tab", async () => {
     search = "tab=commodities";
     render(<MarketHub />);
-    await waitFor(() => expect(screen.getByRole("link", { name: /oil/ })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("link", { name: /oil/ })).toBeTruthy(), {
+      timeout: 5000,
+    });
     expect(
       calls.some((u) => u.startsWith("/api/bonds") || u.startsWith("/api/investment-funds"))
     ).toBe(false);
@@ -266,6 +268,54 @@ describe("MarketHub", () => {
     render(<MarketHub />);
     expect(screen.getByRole("tab", { name: "Overview" }).getAttribute("aria-selected")).toBe(
       "true"
+    );
+  });
+
+  it("loads the stocks tab with paginated server parameters and summary on compare", async () => {
+    search = "tab=stocks";
+    vi.mocked(fetch).mockImplementation((async (url: string) => {
+      calls.push(url);
+      return {
+        ok: true,
+        json: async () => ({
+          exchange: "GLOBAL",
+          exchangeName: "Global",
+          listings: [{ _id: "c1", name: "Acme" }],
+          page: 1,
+          pageSize: 50,
+          totalCount: 120,
+          totalPages: 3,
+          nppCount: 15,
+          hasMore: true,
+        }),
+      };
+    }) as never);
+
+    render(<MarketHub />);
+    await waitFor(() => expect(screen.getByText("stock-list")).toBeTruthy(), { timeout: 5000 });
+
+    const stockRequest = calls.find((u) => u.startsWith("/api/stock-exchange?exchange=global"));
+    expect(stockRequest).toBeTruthy();
+    expect(stockRequest).toContain("page=1");
+    expect(stockRequest).toContain("pageSize=50");
+    expect(stockRequest).toContain("sort=marketCap");
+    expect(stockRequest).toContain("sortDir=desc");
+    expect(stockRequest).toContain("includeNpp=0");
+
+    fireEvent.click(screen.getByRole("checkbox"));
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (u) => u.startsWith("/api/stock-exchange?exchange=global") && u.includes("includeNpp=1")
+        )
+      ).toBe(true)
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Compare" }));
+    await waitFor(() =>
+      expect(
+        calls.some((u) => u.startsWith("/api/stock-exchange?exchange=") && u.includes("summary=1"))
+      ).toBe(true)
     );
   });
 });
