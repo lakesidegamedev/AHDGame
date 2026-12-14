@@ -1,3 +1,4 @@
+import { migration as recoverTreasuryReceipts } from "./entries/2026-12-14-recover-treasury-receipts";
 import { migration as unifyResetTreasuryCash } from "./entries/2026-12-14-unify-reset-treasury-cash";
 import { migration as federalAppropriationsSponsors } from "./entries/2026-12-07-federal-appropriations-sponsors";
 import { migration as appropriationsPeriodIndexes } from "./entries/2026-12-07-appropriations-period-indexes";
@@ -152,6 +153,7 @@ export const REQUIRED_STARTUP_MIGRATIONS: readonly Migration[] = [
   crisisFadeDescriptions,
   fundedPricePaceDecouple,
   unifyResetTreasuryCash,
+  recoverTreasuryReceipts,
 ];
 
 /** Index metadata can disappear on reset even when migration markers survive. */

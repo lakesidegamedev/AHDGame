@@ -1,3 +1,9 @@
+import {
+  loadResetTreasuryCashTargets,
+  readLiveTreasuryCashLocal,
+  debitWithBudgetRecord,
+  type ResetTreasuryCashTarget,
+} from "@/lib/resetFinance/treasuryTarget";
 /**
  * The one way a bank's deposit book ever goes away.
  *
@@ -173,6 +179,7 @@ async function ensureTreasuryInsuranceCash(
     now: Date;
     amount: number;
     treasuryCashLedgerEnabled?: boolean;
+    resetTarget?: ResetTreasuryCashTarget;
   }
 ): Promise<string | null> {
   if (!(args.amount > 0)) return null;
@@ -188,17 +195,11 @@ async function ensureTreasuryInsuranceCash(
   );
   if (!budget) return `No federal budget is available for ${countryId}.`;
 
+  const available = args.treasuryCashLedgerEnabled
+    ? (args.resetTarget?.cashLocal ?? budget.treasuryCashLocal)
+    : budget.treasuryBalance;
   const treasuryCash =
-    typeof (args.treasuryCashLedgerEnabled ? budget.treasuryCashLocal : budget.treasuryBalance) ===
-      "number" &&
-    Number.isFinite(
-      args.treasuryCashLedgerEnabled ? budget.treasuryCashLocal : budget.treasuryBalance
-    )
-      ? Math.max(
-          0,
-          (args.treasuryCashLedgerEnabled ? budget.treasuryCashLocal : budget.treasuryBalance)!
-        )
-      : 0;
+    typeof available === "number" && Number.isFinite(available) ? Math.max(0, available) : 0;
   if (treasuryCash >= args.amount) return null;
 
   const amountToFinance = args.amount - treasuryCash;
@@ -211,17 +212,19 @@ async function ensureTreasuryInsuranceCash(
   });
   if (!issuance) return `Could not issue a funded insurance bond for ${countryId}.`;
 
-  const fundedBudget = await federalBudgetCollection(db).findOne(
-    { _id: budgetId },
-    {
-      projection: args.treasuryCashLedgerEnabled
-        ? { treasuryCashLocal: 1 }
-        : { treasuryBalance: 1 },
-    }
-  );
   const fundedBalance = args.treasuryCashLedgerEnabled
-    ? fundedBudget?.treasuryCashLocal
-    : fundedBudget?.treasuryBalance;
+    ? await readLiveTreasuryCashLocal(
+        db,
+        args.resetTarget ? new Map([[countryId, args.resetTarget]]) : undefined,
+        countryId,
+        budgetId
+      )
+    : (
+        await federalBudgetCollection(db).findOne(
+          { _id: budgetId },
+          { projection: { treasuryBalance: 1 } }
+        )
+      )?.treasuryBalance;
   const fundedCash =
     typeof fundedBalance === "number" && Number.isFinite(fundedBalance)
       ? Math.max(0, fundedBalance)
@@ -455,6 +458,11 @@ async function returnDepositBookInner(
     options.turn >= fund.pricingEvidenceStartTurn &&
     fromInsuranceFund + fromTreasury > 0;
 
+  const insuranceCountry = getCountryIdForCurrency(currency);
+  const resetTarget =
+    fromTreasury > 0 && policy.treasuryCashLedger
+      ? (await loadResetTreasuryCashTargets(db, [insuranceCountry])).get(insuranceCountry)
+      : undefined;
   if (fromTreasury > 0) {
     const fundingError = await ensureTreasuryInsuranceCash(db, {
       corporationId,
@@ -464,6 +472,7 @@ async function returnDepositBookInner(
       now,
       amount: toCents(fromTreasury),
       treasuryCashLedgerEnabled: policy.treasuryCashLedger,
+      resetTarget,
     });
     if (fundingError) return { ...EMPTY, depositorsFlipped, error: fundingError };
   }
@@ -574,14 +583,20 @@ async function returnDepositBookInner(
       legs.push({
         kind: "debit",
         amount: fromTreasury,
-        collection: "federalBudget",
-        filter: policy.treasuryCashLedger
-          ? {
-              _id: getNationalBudgetId(getCountryIdForCurrency(currency)),
-              treasuryCashLocal: { $gte: fromTreasury },
-            }
-          : { _id: getNationalBudgetId(getCountryIdForCurrency(currency)) },
-        path: policy.treasuryCashLedger ? "treasuryCashLocal" : "treasuryBalance",
+        collection: resetTarget?.collection ?? "federalBudget",
+        filter: resetTarget
+          ? { ...resetTarget.filter, cash: { $gte: fromTreasury } }
+          : policy.treasuryCashLedger
+            ? {
+                _id: getNationalBudgetId(getCountryIdForCurrency(currency)),
+                treasuryCashLocal: { $gte: fromTreasury },
+              }
+            : { _id: getNationalBudgetId(getCountryIdForCurrency(currency)) },
+        path: resetTarget
+          ? resetTarget.path
+          : policy.treasuryCashLedger
+            ? "treasuryCashLocal"
+            : "treasuryBalance",
         note: "funded treasury deposit insurance backstop",
       });
     }
@@ -1032,22 +1047,28 @@ export async function debitTreasuryDepositInsurance(
   const countryId = getCountryIdForCurrency(currency);
   const budgetId = getNationalBudgetId(countryId);
   const now = new Date();
-  const result = await federalBudgetCollection(db).updateOne(
-    treasuryCashLedgerEnabled
-      ? { _id: budgetId, treasuryCashLocal: { $gte: amount } }
-      : { _id: budgetId, treasuryBalance: { $gte: amount } },
-    {
-      $inc: {
-        ...(treasuryCashLedgerEnabled
-          ? { treasuryCashLocal: -amount }
-          : { treasuryBalance: -amount }),
-        ...(treasuryCashLedgerEnabled ? { treasuryBalance: -amount } : {}),
-        [`spending.byCategory.${DEPOSIT_INSURANCE_SPENDING_KEY}`]: amount,
-        "spending.total": amount,
-        surplus: -amount,
+  const target = treasuryCashLedgerEnabled
+    ? (await loadResetTreasuryCashTargets(db, [countryId])).get(countryId)
+    : undefined;
+  const result = await debitWithBudgetRecord(db, target?.filter, amount, (session) =>
+    federalBudgetCollection(db).updateOne(
+      target
+        ? { _id: budgetId }
+        : treasuryCashLedgerEnabled
+          ? { _id: budgetId, treasuryCashLocal: { $gte: amount } }
+          : { _id: budgetId, treasuryBalance: { $gte: amount } },
+      {
+        $inc: {
+          ...(treasuryCashLedgerEnabled && !target ? { treasuryCashLocal: -amount } : {}),
+          treasuryBalance: -amount,
+          [`spending.byCategory.${DEPOSIT_INSURANCE_SPENDING_KEY}`]: amount,
+          "spending.total": amount,
+          surplus: -amount,
+        },
+        $set: { updatedAt: now },
       },
-      $set: { updatedAt: now },
-    }
+      { session }
+    )
   );
   if (!result.matchedCount)
     throw new Error("Treasury cash cannot cover the deposit insurance debit.");

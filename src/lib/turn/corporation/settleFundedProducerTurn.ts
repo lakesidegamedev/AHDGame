@@ -1,3 +1,4 @@
+import { loadResetTreasuryCashTargets } from "@/lib/resetFinance/treasuryTarget";
 import { setImmediate } from "node:timers/promises";
 import { regionalGovernmentPurchases } from "@/lib/market/producerMarket/regionalGovernmentPurchases";
 import { logger } from "@/lib/observability/logger";
@@ -1040,11 +1041,17 @@ async function completeFundedPublication(
       ];
     };
     const publicReturnRows = publicReturnWallets.flatMap((w) => returnRow(w.countryId, w.id));
+    const resetTargets = await loadResetTreasuryCashTargets(context.db);
     const treasuryReturnRows = [];
     const unfundedReturnRows = [];
     for (const row of publicReturnRows) {
       const budget = treasuryFunded?.get(row.countryId);
-      if (budget) treasuryReturnRows.push({ ...row, budgetId: budget.budgetId });
+      if (budget)
+        treasuryReturnRows.push({
+          ...row,
+          budgetId: budget.budgetId,
+          resetTarget: resetTargets.get(row.countryId),
+        });
       else unfundedReturnRows.push(row);
     }
     const investmentReturns = investmentReturnMoves(
@@ -1128,6 +1135,7 @@ async function completeFundedPublication(
     markTail("walletReturns");
     // Collected import tariffs go to each importer's Treasury cash.
     const tariffSweep = tariffSweepMoves({
+      resetTargets,
       worldEpoch: context.worldEpoch,
       turn: context.turn,
       collectors: context.tariffScopes.map((s) => ({
@@ -1144,7 +1152,7 @@ async function completeFundedPublication(
       ...sweepBatches(context.worldEpoch, context.turn, tariffSweep).map((batch) =>
         (0, context.apply)(batch)
       ),
-      recordLevyReceipts(context.db, tariffSweep),
+      recordLevyReceipts(context.db, tariffSweep, context.budgetIdByCountry),
     ]);
     markTail("sweepBatchesAndLevyReceipts");
     const writes = await Promise.allSettled([

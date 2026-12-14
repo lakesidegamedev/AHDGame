@@ -1,3 +1,4 @@
+import { migration as recover } from "./2026-12-14-recover-treasury-receipts";
 import { describe, expect, it } from "vitest";
 import type { Db } from "mongodb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
@@ -148,4 +149,23 @@ describe("2026-12-14-unify-reset-treasury-cash", () => {
     const second = await migration.execute(db, { dryRun: false });
     expect(second.documentsUpdated).toBe(0);
   });
+});
+
+it("recovers only newly stranded receipts after an earlier consolidation in the same turn", async () => {
+  const { memory, db } = createTransactionalMemoryDb();
+  seedV2State(memory);
+  const budgets = memory.seed("federalBudget", [
+    { _id: "CA", countryId: "CA", currencyCode: "CAD", treasuryCashLocal: 100 },
+  ]);
+  const treasuries = memory.seed("resetNationalTreasuries", [
+    { _id: "CA", countryId: "CA", worldId: "world-1", cash: 1000 },
+  ]);
+  await migration.execute(db, { dryRun: false });
+  budgets.docs[0].treasuryCashLocal = 20;
+  await recover.execute(db, { dryRun: true });
+  expect(treasuries.docs[0].cash).toBe(1100);
+  await recover.execute(db, { dryRun: false });
+  await recover.execute(db, { dryRun: false });
+  expect(treasuries.docs[0].cash).toBe(1120);
+  expect(budgets.docs[0].treasuryCashLocal).toBe(0);
 });

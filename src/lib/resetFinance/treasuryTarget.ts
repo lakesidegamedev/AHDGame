@@ -1,3 +1,5 @@
+import type { ClientSession, UpdateResult } from "mongodb";
+import { runRequiredTransaction } from "@/lib/db/runRequiredTransaction";
 /**
  * Canonical cash-target resolution for countries with an active v2 Cabinet
  * `resetNationalTreasuries` ledger vs legacy `federalBudget.treasuryCashLocal`.
@@ -165,4 +167,29 @@ export async function readLiveTreasuryCashLocal(
   );
   const value = (budget as { treasuryCashLocal?: unknown } | null)?.treasuryCashLocal;
   return typeof value === "number" && Number.isFinite(value) ? Math.max(0, value) : 0;
+}
+
+/** A reserve or insurance debit and its fiscal record must commit together.
+ * The budget owns the command revision, so a replay cannot debit cash twice.
+ */
+export async function debitWithBudgetRecord(
+  db: Db,
+  target: ResetTreasuryCashTarget["filter"] | undefined,
+  amount: number,
+  record: (session?: ClientSession) => Promise<UpdateResult>
+) {
+  if (!target) return record();
+  return runRequiredTransaction(
+    async (session) => {
+      const recorded = await record(session);
+      if (!recorded.matchedCount) return recorded;
+      const debited = await resetNationalTreasuriesCollection<ResetNationalTreasurySnapshot>(
+        db
+      ).updateOne({ ...target, cash: { $gte: amount } }, { $inc: { cash: -amount } }, { session });
+      if (!debited.matchedCount)
+        throw new Error("Treasury cash cannot cover this debit in the active world.");
+      return recorded;
+    },
+    { client: db.client }
+  );
 }
