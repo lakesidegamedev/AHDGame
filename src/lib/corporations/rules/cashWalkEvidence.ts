@@ -8,6 +8,16 @@ function validDate(value: Date | undefined): value is Date {
   return value instanceof Date && Number.isFinite(value.getTime());
 }
 
+/**
+ * Turns the snapshot window can span: the previous turn through one turn past
+ * the latest. The window's own dates stay authoritative; the band only lets the
+ * index skip the turns the ledger cannot contain.
+ */
+function turnBand(latestTurn: number, previousTurn?: number) {
+  if (typeof previousTurn !== "number" || !Number.isFinite(previousTurn)) return {};
+  return { turn: { $gte: Math.min(previousTurn, latestTurn), $lte: latestTurn + 1 } };
+}
+
 export function cashWalkEvidence(
   latest: CashSnapshotTime & { turn: number },
   previous: CashSnapshotTime | null
@@ -18,7 +28,7 @@ export function cashWalkEvidence(
   if (validDate(start) && validDate(end) && start < end) {
     return {
       boundary: recorded ? ("recorded" as const) : ("estimated" as const),
-      filter: { createdAt: { $gt: start, $lte: end } },
+      filter: { ...turnBand(latest.turn, previous?.turn), createdAt: { $gt: start, $lte: end } },
     };
   }
   return { boundary: "turn" as const, filter: { turn: latest.turn } };
