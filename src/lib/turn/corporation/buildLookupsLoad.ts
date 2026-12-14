@@ -45,6 +45,7 @@ type CorporationTurnOmittedField =
   | "description"
   | "bankUnderwritingReceipts"
   | "editorialStance"
+  | "mediaWriterIds"
   | "bankTreasuryEscrows"
   | "bankSovereignEscrows"
   | "bankPropForexVolume"
