@@ -16,6 +16,12 @@ import {
   type OfferView,
 } from "@/lib/corporations/supplyExchange/offerOrdering";
 import type { SupplyListingView } from "@/lib/db/types/supplyListing";
+import type {
+  BondCounts,
+  BondListingTypeFilter,
+  BondSortDir,
+  BondSortField,
+} from "@/lib/bonds/listing";
 import type { OfferCorporation } from "./SupplyOfferRow";
 
 export const STOCKS_URL = "/api/stock-exchange?exchange=global";
@@ -47,6 +53,37 @@ export const stocksUrl = (exchange: string, options?: StocksUrlOptions) => {
   return qs ? `${base}&${qs}` : base;
 };
 export const BONDS_URL = "/api/bonds";
+
+export interface BondsUrlOptions {
+  exchange?: string;
+  type?: BondListingTypeFilter;
+  showDefaulted?: boolean;
+  availableOnly?: boolean;
+  search?: string;
+  sort?: BondSortField;
+  sortDir?: BondSortDir;
+  page?: number;
+  pageSize?: number;
+}
+
+/** One page of the bonds listing: the route pages, sorts and filters in full. */
+export const bondsUrl = (options: BondsUrlOptions = {}) => {
+  const params = new URLSearchParams();
+  if (options.exchange && options.exchange !== "global") {
+    params.set("exchange", options.exchange);
+  }
+  if (options.type && options.type !== "all") params.set("type", options.type);
+  if (options.showDefaulted) params.set("defaulted", "1");
+  if (options.availableOnly) params.set("available", "1");
+  if (options.sort) params.set("sort", options.sort);
+  if (options.sortDir) params.set("sortDir", options.sortDir);
+  if (options.page != null) params.set("page", String(options.page));
+  if (options.pageSize != null) params.set("pageSize", String(options.pageSize));
+  const trimmed = options.search?.trim();
+  if (trimmed) params.set("search", trimmed);
+  const qs = params.toString();
+  return qs ? `${BONDS_URL}?${qs}` : BONDS_URL;
+};
 
 /** Overview cards show five rows, so they ask for only those. */
 export const STOCKS_PREVIEW_URL = `${STOCKS_URL}&preview=5`;
@@ -88,6 +125,11 @@ export function offersQuery(filters: OfferView, page?: number, pageSize?: number
 export interface BondsResponse {
   bonds?: BondListing[];
   totalOutstanding?: number;
+  totalCount?: number;
+  page?: number;
+  pageSize?: number;
+  totalPages?: number;
+  counts?: BondCounts;
 }
 
 export interface FundsResponse {
