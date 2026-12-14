@@ -320,6 +320,10 @@ describe("loadFederalBudgetDetail — fiscal year is preset-aware", () => {
     });
     expect(result.ok).toBe(true);
     if (result.ok) {
+      expect(db.collectionMocks.gameState!.findOne).toHaveBeenCalledWith(
+        { _id: "current" },
+        expect.objectContaining({ projection: expect.objectContaining({ preset: 1 }) })
+      );
       expect(result.body).toMatchObject({ lastSettlement });
       expect("treasuryCashLocal" in result.body.budget).toBe(true);
       if ("treasuryCashLocal" in result.body.budget) {

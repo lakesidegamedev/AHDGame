@@ -365,6 +365,7 @@ export async function loadFederalBudgetDetail(params: {
           currentTurn: 1,
           currentYear: 1,
           startingYear: 1,
+          preset: 1,
           resetWorldId: 1,
           metricsSystemVersion: 1,
           cabinetSystemVersion: 1,
