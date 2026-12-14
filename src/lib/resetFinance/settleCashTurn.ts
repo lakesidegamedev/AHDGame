@@ -340,9 +340,29 @@ export async function settleResetTreasuryCashTurn(input: {
     const write = await treasuryCollection.bulkWrite(
       advancing.map(({ opening, next }) => ({
         updateOne: {
-          filter: { _id: opening._id, worldId, settledThroughTurn: turn - 1 },
+          // Do not overwrite a transfer or its retry metadata after planning.
+          filter: { _id: opening._id, worldId, settledThroughTurn: turn - 1, cash: opening.cash },
           update: {
-            $set: next,
+            $set: {
+              settledThroughTurn: next.settledThroughTurn,
+              cash: next.cash,
+              debt: next.debt,
+              debtCeiling: next.debtCeiling,
+              emergencyAdvance: next.emergencyAdvance,
+              arrears: next.arrears,
+              lastPaid: next.lastPaid,
+              lastPaidByClaim: next.lastPaidByClaim,
+              claimArrears: next.claimArrears,
+              lastEmergencyAdvanceDrawn: next.lastEmergencyAdvanceDrawn,
+              lastAppropriationFinancing: next.lastAppropriationFinancing,
+              ...(next.lastSupplyByAccount
+                ? { lastSupplyByAccount: next.lastSupplyByAccount }
+                : {}),
+              ...(next.lastAppropriatedDemandByAccount
+                ? { lastAppropriatedDemandByAccount: next.lastAppropriatedDemandByAccount }
+                : {}),
+              ...(next.fiscalCrisis ? { fiscalCrisis: next.fiscalCrisis } : {}),
+            },
             ...(next.fiscalCrisis ? {} : { $unset: { fiscalCrisis: "" } }),
           },
         },

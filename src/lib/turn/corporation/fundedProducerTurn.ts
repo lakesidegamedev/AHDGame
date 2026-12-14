@@ -576,6 +576,7 @@ async function prepareRunFundedProducerTurn(
                 {
                   ...row,
                   budgetId: budget.budgetId,
+                  resetTarget: budget.resetTarget,
                   amountLocal: treasuryPublicFunding({
                     requestedLocal: row.amountLocal,
                     bookPrimarySpendingPerTurn: budget.bookPrimaryPerTurn,

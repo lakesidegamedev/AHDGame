@@ -701,3 +701,15 @@ describe("v2 treasury and paid Cabinet turn integration", () => {
     expect(usWrite?.updateOne.update.$unset).toEqual({ fiscalCrisis: "" });
   });
 });
+
+it("guards the opening balance and leaves transfer receipts with the payment writer", async () => {
+  const { mock, treasuries, run } = fixture();
+  treasuries[0]!.cash = 125;
+  Object.assign(treasuries[0]!, { settledKeys: ["payment"] });
+  await run();
+  const writes = mock.collectionMocks.resetNationalTreasuries!.bulkWrite.mock
+    .calls[0]![0] as CashWrite<ResetNationalTreasurySnapshot>[];
+  const us = writes.find((op) => op.updateOne.filter._id === "US")!.updateOne;
+  expect(us.filter).toMatchObject({ cash: 125 });
+  expect(us.update.$set).not.toHaveProperty("settledKeys");
+});

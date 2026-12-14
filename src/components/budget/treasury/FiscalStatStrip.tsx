@@ -111,7 +111,7 @@ export function FiscalStatStrip({
   return (
     <div className="grid grid-cols-2 gap-px overflow-hidden bg-card-border sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-7">
       <StatTile
-        label="Revenue"
+        label={treasuryCashLedgerEnabled ? "Annual revenue" : "Revenue"}
         value={money(revenue)}
         sub={usdNote(revenue)}
         delta={
@@ -119,7 +119,7 @@ export function FiscalStatStrip({
         }
       />
       <StatTile
-        label="Spending"
+        label={treasuryCashLedgerEnabled ? "Annual spending" : "Spending"}
         value={money(spending)}
         sub={usdNote(spending)}
         delta={
@@ -129,7 +129,15 @@ export function FiscalStatStrip({
         }
       />
       <StatTile
-        label={surplus >= 0 ? "Surplus" : "Deficit"}
+        label={
+          treasuryCashLedgerEnabled
+            ? surplus >= 0
+              ? "Annual surplus"
+              : "Annual deficit"
+            : surplus >= 0
+              ? "Surplus"
+              : "Deficit"
+        }
         value={money(Math.abs(surplus))}
         tone={surplus >= 0 ? "up" : "down"}
         sub={usdNote(
@@ -193,26 +201,21 @@ export function FiscalStatStrip({
         }
         delta={compare ? <Delta now={gdp} prev={prev?.gdp} kind="money" sym={sym} /> : undefined}
       />
-      <StatTile
-        label={treasuryCashLedgerEnabled ? "Signed fiscal position" : "Treasury balance"}
-        value={money(Math.abs(treasuryReserve))}
-        tone={treasuryReserve < 0 ? "down" : "foreground"}
-        sub={usdNote(
-          treasuryReserve,
-          treasuryCashLedgerEnabled
-            ? "legacy signed position"
-            : treasuryReserve < 0
-              ? "national debt"
-              : "in surplus"
-        )}
-      />
+      {!treasuryCashLedgerEnabled && (
+        <StatTile
+          label="Treasury balance"
+          value={money(Math.abs(treasuryReserve))}
+          tone={treasuryReserve < 0 ? "down" : "foreground"}
+          sub={usdNote(treasuryReserve, treasuryReserve < 0 ? "national debt" : "in surplus")}
+        />
+      )}
       {treasuryCashLedgerEnabled && (
         <>
           <StatTile
-            label="Funded treasury cash"
+            label="Spendable treasury cash"
             value={money(treasuryCashLocal)}
             tone="up"
-            sub="spendable cash balance, a separate ledger from the yearly budget figures"
+            sub={usdNote(treasuryCashLocal, "Available now. Annual figures are projections.")}
           />
           <StatTile
             label="Bank claims due"

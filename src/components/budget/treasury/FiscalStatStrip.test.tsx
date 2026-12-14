@@ -89,3 +89,18 @@ describe("FiscalStatStrip GDP compare", () => {
     expect(screen.getByText("Credit rating").getAttribute("title")).toContain("bond pages");
   });
 });
+
+it("distinguishes annual flows from spendable funds without showing a second cash balance", () => {
+  render(
+    <FiscalStatStrip
+      {...base}
+      gdpGrowth={1}
+      treasuryCashLedgerEnabled
+      treasuryCashLocal={3400000}
+    />
+  );
+  expect(screen.getByText("Spendable treasury cash")).toBeTruthy();
+  expect(screen.getByText("₽3.4M")).toBeTruthy();
+  expect(screen.getByText("Annual surplus")).toBeTruthy();
+  expect(screen.queryByText("Signed fiscal position")).toBeNull();
+});

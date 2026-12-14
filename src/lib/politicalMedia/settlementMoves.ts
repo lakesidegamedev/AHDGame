@@ -70,7 +70,8 @@ export interface PoliticalMediaSettlementPlan {
     rawCurrencyCode?: string | null;
     localPerAnchor: number;
     amountLocal: number;
-    balancePath: "treasuryCashLocal" | "treasuryBalance";
+    balancePath: "treasuryCashLocal" | "treasuryBalance" | "cash";
+    resetWorldId?: string;
   };
 }
 
@@ -229,11 +230,15 @@ function settlementMove(
     sellerIntent.push(index);
   }
   if (fallback && fallbackAnchor > 0) {
+    const reset = fallback.balancePath === "cash";
+    if (reset && !fallback.resetWorldId)
+      throw new Error("Missing treasury world for political advertising");
+    const collection = reset ? "resetNationalTreasuries" : "federalBudget";
     const rawCurrencyGuard = fallback.currencyCodePresent
       ? [{ currencyCode: { $exists: true } }, { currencyCode: fallback.rawCurrencyCode }]
       : [{ currencyCode: { $exists: false } }];
     intents.push({
-      target: creditTargetKey("federalBudget", fallback.budgetId),
+      target: creditTargetKey(collection, reset ? fallback.countryId : fallback.budgetId),
       leg: {
         kind: "credit",
         amount: fallback.amountLocal,
@@ -241,12 +246,14 @@ function settlementMove(
           currencyCode: fallback.currencyCode,
           localPerAnchor: fallback.localPerAnchor,
         },
-        collection: "federalBudget",
-        filter: {
-          _id: fallback.budgetId,
-          countryId: fallback.countryId,
-          $and: rawCurrencyGuard,
-        },
+        collection,
+        filter: reset
+          ? { _id: fallback.countryId, worldId: fallback.resetWorldId }
+          : {
+              _id: fallback.budgetId,
+              countryId: fallback.countryId,
+              $and: rawCurrencyGuard,
+            },
         path: fallback.balancePath,
         note: `credit local no-outlet broadcaster fund for political advertising order ${orderId}`,
       },

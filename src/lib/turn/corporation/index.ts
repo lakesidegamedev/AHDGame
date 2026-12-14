@@ -1,3 +1,4 @@
+import { loadResetTreasuryCashTargetsFromGameState } from "@/lib/resetFinance/treasuryTarget";
 import { fundedSupplySettlementSummary } from "./rules/contractFundedDeliveries";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import type { CorporationProductReads } from "./buildLookupsLoad";
@@ -662,6 +663,10 @@ async function processCorporationTurnWithProducts(
     politicalMediaSettlementPlans: legacyAdPlans,
     settleFundedAds,
   } = runClearingPrePass({
+    resetTargets:
+      treasuryCashLedgerEnabled && politicalMediaOrders?.length
+        ? await loadResetTreasuryCashTargetsFromGameState(db, gameState)
+        : undefined,
     groupMembership,
     lookups,
     market,
