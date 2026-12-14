@@ -22,7 +22,7 @@ const CAPEX_SHORTAGE_SPEEDUP_MAX_SITE_PLANTS_PER_TURN = 37.5;
 
 /**
  * Total undelivered capacity units currently in flight on a sector's build queue.
- * Used to keep stacked orders on the same site within the site pacing envelope.
+ * Keeps stacked orders on the same site within the site pacing envelope.
  */
 export function queuedUndeliveredUnitsTotal(
   queue: readonly SectorBuildOrder[] | null | undefined,
