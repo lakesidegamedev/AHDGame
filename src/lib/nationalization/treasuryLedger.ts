@@ -24,6 +24,10 @@ import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import {
+  loadResetTreasuryCashTargetsFromGameState,
+  type ResetTreasuryCashTarget,
+} from "@/lib/resetFinance/treasuryTarget";
 
 /**
  * Each flow's transaction type and settlement reason. Event-driven flows reuse
@@ -101,6 +105,7 @@ export interface TreasuryCashContext {
   treasuryCashLedgerEnabled?: boolean;
   rates: ReadonlyMap<string, number>;
   treasuryCurrencies: ReadonlyMap<string, CurrencyCode>;
+  resetTreasuryTargets?: ReadonlyMap<string, ResetTreasuryCashTarget>;
   /** A phase-owned batch; direct callers publish immediately. */
   pending?: LedgerEntryInput[];
 }
@@ -133,9 +138,26 @@ export async function loadTreasuryCashContext(
     const treasuryCashLedgerEnabled = config?.treasuryCashLedgerEnabled === true;
     if (!ledgerShadowEnabled && !treasuryCashLedgerEnabled) return null;
     const [state, rates, budgets] = await Promise.all([
-      gameStateCollection<{ _id: string; currentTurn: number; preset?: string }>(db).findOne(
+      gameStateCollection<{
+        _id: string;
+        currentTurn: number;
+        preset?: string;
+        resetWorldId?: string;
+        metricsSystemVersion?: string;
+        cabinetSystemVersion?: string;
+        resetVersionSeeds?: Record<string, Record<string, string>>;
+      }>(db).findOne(
         { _id: "current" },
-        { projection: { currentTurn: 1, preset: 1 } }
+        {
+          projection: {
+            currentTurn: 1,
+            preset: 1,
+            resetWorldId: 1,
+            metricsSystemVersion: 1,
+            cabinetSystemVersion: 1,
+            resetVersionSeeds: 1,
+          },
+        }
       ),
       exchangeRatesCollection<{ currencyCode: string; rate: number }>(db)
         .find({}, { projection: { currencyCode: 1, rate: 1 } })
@@ -144,6 +166,9 @@ export async function loadTreasuryCashContext(
         .find({}, { projection: { countryId: 1, currencyCode: 1 } })
         .toArray(),
     ]);
+    const resetTreasuryTargets = treasuryCashLedgerEnabled
+      ? await loadResetTreasuryCashTargetsFromGameState(db, state)
+      : undefined;
     const resolvedTurn =
       turn ??
       (state?.currentTurn === undefined ? undefined : ledgerTurnFromClock(state.currentTurn));
@@ -159,6 +184,7 @@ export async function loadTreasuryCashContext(
       treasuryCurrencies: new Map(
         budgets.map((row) => [row.countryId, snapshotTreasuryCurrency(row)])
       ),
+      ...(resetTreasuryTargets && resetTreasuryTargets.size > 0 ? { resetTreasuryTargets } : {}),
     };
   } catch (error) {
     Sentry.captureException(error, { extra: { phase: "loadTreasuryCashContext" } });

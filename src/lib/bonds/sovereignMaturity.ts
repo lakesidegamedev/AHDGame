@@ -44,6 +44,9 @@ import {
   getSovereignCouponRate,
 } from "./sovereign";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { resetNationalTreasuriesCollection } from "@/lib/db/repositories/resetNationalTreasuries";
+import type { ResetNationalTreasurySnapshot } from "@/lib/resetFinance/rules/treasurySnapshot";
+import { loadResetTreasuryCashTargets } from "@/lib/resetFinance/treasuryTarget";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
@@ -530,12 +533,32 @@ export async function settleFundedSovereignBondMaturity(
     return { ...recovered, cashPaidLocal: cashAmountLocal };
   }
 
+  const resetTarget =
+    input.maturityWave?.resetTreasuryTargets?.get(sourceCountryId) ??
+    (input.maturityWave
+      ? undefined
+      : (await loadResetTreasuryCashTargets(db, [sourceCountryId])).get(sourceCountryId));
   if (quote.escrowLocal < cashAmountLocal) {
-    const currentBudget = await federalBudgetCollection(db).findOne(
-      { _id: budgetId, ...frozenBudgetIdentity },
-      { projection: { treasuryCashLocal: 1 } }
-    );
-    const cashOnHand = Math.max(0, currentBudget?.treasuryCashLocal ?? 0);
+    let cashOnHand = 0;
+    if (resetTarget) {
+      if (Object.keys(frozenBudgetIdentity).length > 0) {
+        const matched = await federalBudgetCollection(db).findOne(
+          { _id: budgetId, ...frozenBudgetIdentity },
+          { projection: { _id: 1 } }
+        );
+        if (!matched) return null;
+      }
+      const resetRow = await resetNationalTreasuriesCollection<ResetNationalTreasurySnapshot>(
+        db
+      ).findOne(resetTarget.filter, { projection: { cash: 1 } });
+      cashOnHand = Math.max(0, resetRow?.cash ?? 0);
+    } else {
+      const currentBudget = await federalBudgetCollection(db).findOne(
+        { _id: budgetId, ...frozenBudgetIdentity },
+        { projection: { treasuryCashLocal: 1 } }
+      );
+      cashOnHand = Math.max(0, currentBudget?.treasuryCashLocal ?? 0);
+    }
     if (cashOnHand < cashAmountLocal - quote.escrowLocal) {
       // Roll unfunded pool units into a par replacement before trying another market sale.
       if (
@@ -656,13 +679,18 @@ export async function settleFundedSovereignBondMaturity(
             currencyCode: quote.currencyCode,
             localPerAnchor: quote.treasuryLocalPerAnchor,
           },
-          collection: "federalBudget",
-          filter: {
-            _id: budgetId,
-            ...frozenBudgetIdentity,
-            treasuryCashLocal: { $gte: treasuryDebitLocal },
-          },
-          path: "treasuryCashLocal",
+          collection: resetTarget ? resetTarget.collection : "federalBudget",
+          filter: resetTarget
+            ? {
+                ...resetTarget.filter,
+                cash: { $gte: treasuryDebitLocal },
+              }
+            : {
+                _id: budgetId,
+                ...frozenBudgetIdentity,
+                treasuryCashLocal: { $gte: treasuryDebitLocal },
+              },
+          path: resetTarget ? resetTarget.path : "treasuryCashLocal",
           note: "Fund frozen sovereign maturity claim from Treasury cash",
         },
         {

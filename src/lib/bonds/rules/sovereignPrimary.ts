@@ -5,6 +5,7 @@
  * owns both the cash legs and the accompanying debt projections.
  */
 import type { BankingTransition } from "@/lib/banking/rules/boundary";
+import type { ResetTreasuryCashTarget } from "@/lib/resetFinance/treasuryTarget";
 
 export interface SovereignPrimaryFunding {
   key: string;
@@ -18,6 +19,8 @@ export interface SovereignPrimaryFunding {
   annualCoupon: number;
   /** Route funded pool proceeds to the separately tracked spendable cash stock. */
   treasuryCashLedgerEnabled?: boolean;
+  /** Active v2 Cabinet treasury target when funded cash proceeds credit `resetNationalTreasuries`. */
+  resetTarget?: ResetTreasuryCashTarget;
 }
 
 export function sovereignPrimaryTransition(input: SovereignPrimaryFunding): BankingTransition {
@@ -76,12 +79,18 @@ export function sovereignPrimaryTransition(input: SovereignPrimaryFunding): Bank
   }
   const cash = input.poolCash + input.monetaryCash;
   if (cash > 0) {
+    const useResetCash =
+      input.treasuryCashLedgerEnabled === true && input.resetTarget !== undefined;
     transition.legs.push({
       kind: "credit",
       amount: input.treasuryCashLedgerEnabled ? input.poolCash : cash,
-      collection: "federalBudget",
-      filter: { _id: input.budgetId },
-      path: input.treasuryCashLedgerEnabled ? "treasuryCashLocal" : "treasuryBalance",
+      collection: useResetCash ? input.resetTarget!.collection : "federalBudget",
+      filter: useResetCash ? input.resetTarget!.filter : { _id: input.budgetId },
+      path: useResetCash
+        ? input.resetTarget!.path
+        : input.treasuryCashLedgerEnabled
+          ? "treasuryCashLocal"
+          : "treasuryBalance",
       note: "Issuer receives funded proceeds",
     });
     transition.projections.push({

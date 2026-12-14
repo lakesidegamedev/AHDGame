@@ -1,6 +1,7 @@
 import { type Db } from "mongodb";
 
 import type { FederalBudget, FundedSovereignCouponClaim } from "@/lib/db/types/budget";
+import type { ResetTreasuryCashTarget } from "@/lib/resetFinance/treasuryTarget";
 
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 
@@ -112,10 +113,12 @@ export async function loadSovereignCouponSettlementPrefetch(
   db: Db,
   input: {
     budgets: ReadonlyArray<
-      Pick<FederalBudget, "_id" | "treasuryCashLocal" | "sovereignCouponClaims">
+      Pick<FederalBudget, "_id" | "treasuryCashLocal" | "sovereignCouponClaims"> &
+        Partial<Pick<FederalBudget, "countryId">>
     >;
     turn: number;
     receiptClaimIds: readonly string[];
+    resetTreasuryTargets?: ReadonlyMap<string, ResetTreasuryCashTarget>;
   }
 ): Promise<SovereignCouponSettlementPrefetch> {
   const budgetIds = input.budgets.map((budget) => String(budget._id));
@@ -139,7 +142,8 @@ export async function loadSovereignCouponSettlementPrefetch(
   const firstOpenDueTurnByBudget = new Map<string, number>();
   const smallestOpenClaimAmountByBudget = new Map<string, number>();
   for (const budget of input.budgets) {
-    const cash = budget.treasuryCashLocal;
+    const resetTarget = input.resetTreasuryTargets?.get(String(budget.countryId ?? budget._id));
+    const cash = resetTarget ? resetTarget.cashLocal : budget.treasuryCashLocal;
     cashLocalByBudget.set(String(budget._id), finiteNumber(cash) ? Math.max(0, cash) : 0);
   }
   for (const row of summaryRows) {

@@ -95,6 +95,9 @@ export {
 import { fundSovereignSeries, handleSovereignShortfall } from "./sovereignFunding";
 import { democraticSpreadSnapshot } from "./sovereignPricingSnapshot";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { resetNationalTreasuriesCollection } from "@/lib/db/repositories/resetNationalTreasuries";
+import type { ResetNationalTreasurySnapshot } from "@/lib/resetFinance/rules/treasurySnapshot";
+import type { ResetTreasuryCashTarget } from "@/lib/resetFinance/treasuryTarget";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
@@ -971,6 +974,8 @@ function buildScheduledCurrencyWavePlan(
   let closing = cash;
   let total = 0;
   const budgets: AnyBulkWriteOperation<FederalBudget>[] = [];
+  const resetCredits: AnyBulkWriteOperation<ResetNationalTreasurySnapshot>[] = [];
+  const resetTargetsUsed = new Map<string, ResetTreasuryCashTarget>();
   const issues: Bond[] = [];
   const members: ReturnType<typeof poolPrimaryBatchMember>[] = [];
   const shortfalls: Parameters<typeof handleSovereignShortfall>[1][] = [];
@@ -1039,9 +1044,29 @@ function buildScheduledCurrencyWavePlan(
       updatedAt: now,
     };
     const liability = member.projections.find(({ collection }) => collection === "federalBudget");
+    const resetTarget = accounting.treasuryCashLedgerEnabled
+      ? accounting.resetTreasuryTargets?.get(countryId)
+      : undefined;
+    if (resetTarget && poolCash > 0) {
+      resetTargetsUsed.set(countryId, resetTarget);
+      resetCredits.push({
+        updateOne: {
+          filter: {
+            ...resetTarget.filter,
+            pendingMoneyMoveReceipt: { $exists: false },
+            pendingSettlementProjection: { $exists: false },
+            ...representedCashDelta(resetTarget.path, poolCash),
+          },
+          update: {
+            $inc: { [resetTarget.path]: poolCash, moneyMoveRevision: 1 },
+            $set: { updatedAt: now },
+          },
+        },
+      });
+    }
     const inc = {
       ...(liability?.update?.$inc as Record<string, number> | undefined),
-      ...(poolCash > 0 ? { [cashPath]: poolCash, moneyMoveRevision: 1 } : {}),
+      ...(poolCash > 0 && !resetTarget ? { [cashPath]: poolCash, moneyMoveRevision: 1 } : {}),
     };
     budgets.push({
       updateOne: {
@@ -1057,7 +1082,7 @@ function buildScheduledCurrencyWavePlan(
           investorConfidence: budget.investorConfidence ?? { $exists: false },
           pendingMoneyMoveReceipt: { $exists: false },
           pendingSettlementProjection: { $exists: false },
-          ...representedCashDelta(cashPath, poolCash),
+          ...(resetTarget ? {} : representedCashDelta(cashPath, poolCash)),
         },
         update: {
           $inc: inc,
@@ -1109,6 +1134,8 @@ function buildScheduledCurrencyWavePlan(
     closing,
     total,
     budgets,
+    resetCredits,
+    resetTargetsUsed,
     issues,
     members,
     shortfalls,
@@ -1129,6 +1156,7 @@ async function commitScheduledWaves(
   if (!nonEmpty.length) return 0;
   const members = nonEmpty.flatMap((wave) => wave.members);
   const budgets = nonEmpty.flatMap((wave) => wave.budgets);
+  const resetCredits = nonEmpty.flatMap((wave) => wave.resetCredits);
   const issues = nonEmpty.flatMap((wave) => wave.issues);
   const receipts = nonEmpty.flatMap((wave) => wave.receipts);
   const ledger = nonEmpty.flatMap((wave) => wave.ledger);
@@ -1167,6 +1195,13 @@ async function commitScheduledWaves(
       }
       const updated = await federalBudgetCollection(tx).bulkWrite(budgets);
       if (updated.matchedCount !== budgets.length) throw new BankStageBatchGuardMiss();
+      if (resetCredits.length) {
+        const resetUpdated =
+          await resetNationalTreasuriesCollection<ResetNationalTreasurySnapshot>(tx).bulkWrite(
+            resetCredits
+          );
+        if (resetUpdated.matchedCount !== resetCredits.length) throw new BankStageBatchGuardMiss();
+      }
       await bondsCollection(tx).insertMany(issues);
       if (receipts.length)
         await financialTxLogCollection<Record<string, unknown>>(tx).insertMany(receipts);
@@ -1184,8 +1219,13 @@ async function commitScheduledWaves(
   }
   for (const wave of nonEmpty) {
     forgetSettlementTarget(db, "cash", "bondMarketPools", wave.currency);
-    for (const { budget } of wave.plans) {
-      forgetSettlementTarget(db, "cash", "federalBudget", budget._id);
+    for (const { countryId, budget } of wave.plans) {
+      const resetTarget = wave.resetTargetsUsed.get(countryId);
+      if (resetTarget) {
+        forgetSettlementTarget(db, "cash", "resetNationalTreasuries", resetTarget.filter._id);
+      } else {
+        forgetSettlementTarget(db, "cash", "federalBudget", budget._id);
+      }
       forgetSettlementTarget(db, "projection", "federalBudget", budget._id);
     }
   }

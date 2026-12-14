@@ -16,6 +16,10 @@ import { loadFxRatesByCurrency } from "@/lib/currency/corporationCapital";
 import { spendFromTreasury } from "@/lib/budget/treasurySpend";
 import { emitTx } from "@/lib/financialTxLog/emit";
 import { loadTreasuryCashContext } from "@/lib/nationalization/treasuryLedger";
+import {
+  cashDebitLegTarget,
+  loadResetTreasuryCashTargets,
+} from "@/lib/resetFinance/treasuryTarget";
 import { settleTransition, resumeSettlement } from "@/lib/banking/settlementJournal";
 import type { BankingTransition } from "@/lib/banking/rules/boundary";
 import { treasuryAnchorValuation } from "@/lib/budget/rules/treasuryAccrual";
@@ -298,6 +302,10 @@ export async function launchGovernmentProspect(
         updatedAt: now,
       };
       const valuation = { currencyCode: cashCurrency, localPerAnchor: fxRate };
+      const resetTargets =
+        treasuryCashContext?.resetTreasuryTargets ??
+        (await loadResetTreasuryCashTargets(db, [countryId]));
+      const treasuryTarget = cashDebitLegTarget(resetTargets, countryId, { countryId }, costLocal);
       const transition: BankingTransition = {
         key: fundedPaymentKey,
         kind: "government_prospect_funding",
@@ -308,9 +316,9 @@ export async function launchGovernmentProspect(
             kind: "debit",
             amount: costLocal,
             valuation,
-            collection: "federalBudget",
-            filter: { countryId, treasuryCashLocal: { $gte: costLocal } },
-            path: "treasuryCashLocal",
+            collection: treasuryTarget.collection,
+            filter: treasuryTarget.filter,
+            path: treasuryTarget.path,
             note: "Pay the national prospecting cost from spendable Treasury cash",
           },
           {

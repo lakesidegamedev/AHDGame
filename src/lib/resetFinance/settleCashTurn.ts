@@ -51,6 +51,7 @@ export async function settleResetTreasuryCashTurn(input: {
   bondFlows: BondTurnResult;
   ready?: ResetV2Readiness;
   enforceAnnualAppropriations?: boolean;
+  treasuryCashLedgerEnabled?: boolean;
 }) {
   const { db, gameState, turn, bondFlows } = input;
   const countries = RESET_V2_COUNTRIES.filter(
@@ -232,6 +233,15 @@ export async function settleResetTreasuryCashTurn(input: {
       if (!values) throw new Error("V2 cash needs actual bond flow capture");
       return values[country] ?? 0;
     };
+    const bondCashProceeds = flow(bondFlows.sovereignCashProceedsByCountry);
+    const bondMaturityCash = flow(bondFlows.sovereignMaturityCashPaidByCountry);
+    const bondCouponCash = flow(bondFlows.sovereignCouponPaidByCountry);
+    // When treasury/bond turns already settled cash onto resetNationalTreasuries,
+    // replaying those cash flows here would double-count them onto cash.
+    const bondCashAlreadySettled =
+      (bondFlows.sovereignResetTreasuryCashSettledByCountry?.[country] ?? 0) > 0 ||
+      (input.treasuryCashLedgerEnabled === true &&
+        bondFlows.sovereignServiceAlreadyFunded === true);
     const faceFlows = reconcileSovereignDebtFaceFlows({
       openingDebt: opening.debt,
       closingDebt: budget.debt.principal,
@@ -248,12 +258,13 @@ export async function settleResetTreasuryCashTurn(input: {
               revenue: includedAuthorityPerTurn(Math.round(budget.revenue.total), turn),
               annualInterestRate: 0,
               periodsPerYear: 48,
-              bondProceeds: flow(bondFlows.sovereignCashProceedsByCountry),
+              bondProceeds: bondCashAlreadySettled ? 0 : bondCashProceeds,
               bondFaceIssued: faceFlows.issuedFace,
-              bondMaturityCashPaid: flow(bondFlows.sovereignMaturityCashPaidByCountry),
+              bondMaturityCashPaid: bondCashAlreadySettled ? 0 : bondMaturityCash,
               bondFaceRetired: faceFlows.retiredFace,
-              bondCouponCashPaid: flow(bondFlows.sovereignCouponPaidByCountry),
-              bondServiceAlreadyFunded: bondFlows.sovereignServiceAlreadyFunded === true,
+              bondCouponCashPaid: bondCashAlreadySettled ? 0 : bondCouponCash,
+              bondServiceAlreadyFunded:
+                !bondCashAlreadySettled && bondFlows.sovereignServiceAlreadyFunded === true,
             },
           });
     const { next, externallyFundedBondCash } = plan;
@@ -330,7 +341,10 @@ export async function settleResetTreasuryCashTurn(input: {
       advancing.map(({ opening, next }) => ({
         updateOne: {
           filter: { _id: opening._id, worldId, settledThroughTurn: turn - 1 },
-          update: { $set: next },
+          update: {
+            $set: next,
+            ...(next.fiscalCrisis ? {} : { $unset: { fiscalCrisis: "" } }),
+          },
         },
       })),
       { ordered: true }

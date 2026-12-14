@@ -1005,11 +1005,14 @@ async function applyStateCapexGrowth(
     ledger.context?.treasuryCurrencies.get(countryId) ??
     (await loadTreasuryCurrency(db, countryId));
   const rate = input.fxByCurrency.get(currency) ?? 1;
+  const resetCash = ledger.context?.treasuryCashLedgerEnabled
+    ? ledger.context.resetTreasuryTargets?.get(countryId)?.cashLocal
+    : undefined;
   const budgetAnchor = soeGrowthBudgetAnchor({
     debtPrincipal: budgetDoc.debt?.principal ?? Number.NaN,
     debtCeiling: budgetDoc.debt?.ceiling ?? 0,
     crisisState: budgetDoc.sovereignCrisisState,
-    cashAnchor: readGovBudgetAnchor(budgetDoc.treasuryCashLocal ?? 0, currency, rate),
+    cashAnchor: readGovBudgetAnchor(resetCash ?? budgetDoc.treasuryCashLocal ?? 0, currency, rate),
   });
   if (!(budgetAnchor > 0)) return;
 

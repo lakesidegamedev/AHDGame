@@ -1,3 +1,4 @@
+import { migration as unifyResetTreasuryCash } from "./entries/2026-12-14-unify-reset-treasury-cash";
 import { migration as primarySnapshotRetentionIndex } from "./entries/2026-12-10-primary-snapshot-retention-index";
 import { migration as removeTurnLogTtl } from "./entries/2026-12-08-remove-turn-log-ttl";
 import { migration as federalAppropriationsSponsors } from "./entries/2026-12-07-federal-appropriations-sponsors";
@@ -451,6 +452,7 @@ export const MIGRATIONS: Migration[] = [
   crisisFadeDescriptions,
   fundedPricePaceDecouple,
   primarySnapshotRetentionIndex,
+  unifyResetTreasuryCash,
 ];
 
 // D13 rollback drill - registered but deliberately OUTSIDE the normal chain.
