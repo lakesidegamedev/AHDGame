@@ -480,4 +480,237 @@ describe("fundedGroupSupply rules and TS/Rust parity", () => {
     expect(summary.totals.groupPriorityNetValueAnchor).toBeCloseTo(450, 6);
     expect(reconcileGroupFundedSupplyValue(summary.totals)).toBeCloseTo(450, 9);
   });
+
+  it("pairs cross-border world-book inputs ahead of cheaper open-market asks across TS and Rust", () => {
+    const parentId = "corp-parent";
+    const subId = "corp-sub";
+    const rivalId = "corp-rival";
+    const rootByCorpId = new Map([
+      [parentId, parentId],
+      [subId, parentId],
+    ]);
+    const membersByRootId = new Map<string, readonly string[]>([[parentId, [parentId, subId]]]);
+    const members = new Map<string, FundedGroupMember>([
+      [
+        parentId,
+        {
+          id: parentId,
+          rootId: parentId,
+          ceoId: "ceo-parent",
+          userId: "user-parent",
+          operator: "player",
+          vacant: false,
+          stateOwned: false,
+          policy: "members",
+          preference: {
+            rootId: parentId,
+            ceoId: "ceo-parent",
+            userId: "user-parent",
+            enabled: true,
+            effectiveTurn: 605,
+            previousEnabled: false,
+          },
+        },
+      ],
+      [
+        subId,
+        {
+          id: subId,
+          rootId: parentId,
+          ceoId: "npp-sub",
+          operator: "npp",
+          vacant: false,
+          stateOwned: false,
+          policy: "members",
+        },
+      ],
+    ]);
+
+    const plans: ProductionPlan[] = [
+      {
+        id: "oil-ca-ab",
+        accountId: subId,
+        stateId: "CA_AB",
+        capacityUnits: 60,
+        activeFraction: 1,
+        outputMultiplier: 1,
+        inputs: [],
+        outputs: [
+          {
+            commodity: "oil",
+            unitsPerOutput: 1,
+            book: WORLD_BOOK,
+            policy: { kind: "manual", unitPrice: 455.36 },
+            referenceUnitPrice: 455.36,
+            storable: true,
+          },
+        ],
+        labourCost: 10,
+        otherOperatingCost: 5,
+        labourRecipientAccountId: "households",
+        operatingRecipientAccountId: "households",
+        inputStock: [],
+        outputStock: [],
+      },
+      {
+        id: "oil-ext",
+        accountId: rivalId,
+        stateId: "US_TX",
+        capacityUnits: 500,
+        activeFraction: 1,
+        outputMultiplier: 1,
+        inputs: [],
+        outputs: [
+          {
+            commodity: "oil",
+            unitsPerOutput: 1,
+            book: WORLD_BOOK,
+            policy: { kind: "manual", unitPrice: 442.49 },
+            referenceUnitPrice: 442.49,
+            storable: true,
+          },
+        ],
+        labourCost: 10,
+        otherOperatingCost: 5,
+        labourRecipientAccountId: "households",
+        operatingRecipientAccountId: "households",
+        inputStock: [],
+        outputStock: [],
+      },
+      {
+        id: "log-at-vie",
+        accountId: parentId,
+        stateId: "AT_VIE",
+        capacityUnits: 2,
+        activeFraction: 1,
+        outputMultiplier: 1,
+        inputs: [{ commodity: "oil", unitsPerOutput: 1, book: WORLD_BOOK, maximumUnitPrice: 553 }],
+        outputs: [
+          {
+            commodity: "freight",
+            unitsPerOutput: 1,
+            book: "country:AT",
+            policy: { kind: "manual", unitPrice: 900 },
+            referenceUnitPrice: 900,
+            storable: false,
+          },
+        ],
+        labourCost: 5,
+        otherOperatingCost: 5,
+        labourRecipientAccountId: "households",
+        operatingRecipientAccountId: "households",
+        inputStock: [],
+        outputStock: [],
+      },
+      {
+        id: "log-es-mad",
+        accountId: parentId,
+        stateId: "ES_MAD",
+        capacityUnits: 12,
+        activeFraction: 1,
+        outputMultiplier: 1,
+        inputs: [{ commodity: "oil", unitsPerOutput: 1, book: WORLD_BOOK, maximumUnitPrice: 553 }],
+        outputs: [
+          {
+            commodity: "freight",
+            unitsPerOutput: 1,
+            book: "country:ES",
+            policy: { kind: "manual", unitPrice: 900 },
+            referenceUnitPrice: 900,
+            storable: false,
+          },
+        ],
+        labourCost: 5,
+        otherOperatingCost: 5,
+        labourRecipientAccountId: "households",
+        operatingRecipientAccountId: "households",
+        inputStock: [],
+        outputStock: [],
+      },
+    ];
+    const countryByProducer = new Map([
+      ["oil-ca-ab", "CA"],
+      ["oil-ext", "US"],
+      ["log-at-vie", "AT"],
+      ["log-es-mad", "ES"],
+    ]);
+
+    const groupPlan = buildFundedGroupSupplyReservations({
+      turn: 635,
+      ownSitesFirst: true,
+      membersByRootId,
+      rootByCorpId,
+      members,
+      plans,
+      countryByProducer,
+    });
+    expect(groupPlan.reservations).toHaveLength(2);
+    expect(
+      groupPlan.reservations.every((r) => r.priority === 1.5 && r.useContractPrice === false)
+    ).toBe(true);
+
+    const run = (rustMode: "off" | "on") => {
+      vi.stubEnv("AHD_RUST_PRODUCER_MARKET", rustMode);
+      const res = advanceProducerEconomy({
+        turn: 635,
+        accounts: [
+          { id: parentId, cash: 100_000 },
+          { id: subId, cash: 100_000 },
+          { id: rivalId, cash: 100_000 },
+          { id: "households", cash: 500_000 },
+        ],
+        producers: plans,
+        inputReservations: groupPlan.reservations,
+        ownSitesFirst: true,
+        externalOrders: [
+          {
+            id: "hh-freight-at",
+            accountId: "households",
+            commodity: "freight",
+            book: "country:AT",
+            units: 10,
+            maximumUnitPrice: 1200,
+          },
+          {
+            id: "hh-freight-es",
+            accountId: "households",
+            commodity: "freight",
+            book: "country:ES",
+            units: 20,
+            maximumUnitPrice: 1200,
+          },
+        ],
+      });
+      const closingCash = new Map(res.accounts.map((a) => [a.id, a.cash]));
+      const discountByRootId = new Map([[parentId, 0.1]]);
+      const rebates = planFundedGroupSupplyRebates({
+        tradeReceipt: res.tradeReceipt,
+        rootByCorpId,
+        members,
+        discountByRootId,
+        reservationMetaByOrderId: groupPlan.reservationMetaByOrderId,
+        closingCash,
+      });
+      const summary = summarizeFundedGroupSupply({
+        turn: 635,
+        tradeReceipt: res.tradeReceipt,
+        membersByRootId,
+        rootByCorpId,
+        policyByRootId: new Map([[parentId, "members"]]),
+        discountByRootId,
+        settledRebateByFlowKey: rebates.settledRebateByFlowKey,
+        reservationMetaByOrderId: groupPlan.reservationMetaByOrderId,
+        blockedLanesByRoot: groupPlan.blockedLanesByRoot,
+      }).get(parentId)!;
+      return { res, rebates, summary };
+    };
+
+    const ts = run("off");
+    const rust = run("on");
+    expect(ts.summary.totals.groupPriorityUnits).toBeCloseTo(14, 6);
+    expect(ts.summary.totals.groupPriorityValueAnchor).toBeCloseTo(14 * 455.36, 6);
+    expect(ts.summary.totals.groupPriorityRebateAnchor).toBeCloseTo(14 * 455.36 * 0.1, 6);
+    expect(rust.summary.totals).toEqual(ts.summary.totals);
+    expect(rust.summary.flows).toEqual(ts.summary.flows);
+  });
 });
