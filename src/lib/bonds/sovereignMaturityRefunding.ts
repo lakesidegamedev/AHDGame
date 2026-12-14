@@ -12,6 +12,9 @@ import {
 } from "@/lib/banking/rules/representedCashDelta";
 import { forgetSettlementTarget } from "@/lib/banking/settlementReadSnapshot";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { resetNationalTreasuriesCollection } from "@/lib/db/repositories/resetNationalTreasuries";
+import type { ResetNationalTreasurySnapshot } from "@/lib/resetFinance/rules/treasurySnapshot";
+import type { ResetTreasuryCashTarget } from "@/lib/resetFinance/treasuryTarget";
 import { bondMarketPoolsCollection } from "@/lib/db/repositories/bondMarketPools";
 import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
 import { getNationalBudgetId } from "./sovereign";
@@ -262,6 +265,9 @@ export async function refundSovereignMaturityShortfall(
         insert: { ...refunding },
         note: "Refunding issue for an unfunded sovereign maturity",
       };
+  const resetTarget = accounting.treasuryCashLedgerEnabled
+    ? accounting.resetTreasuryTargets?.get(input.countryId)
+    : undefined;
   const holderFunding = input.holderEscrow;
   const holderProjections: TransitionProjection[] = [];
   let route: Parameters<typeof commitSovereignPrimary>[4];
@@ -311,7 +317,10 @@ export async function refundSovereignMaturityShortfall(
       );
     }
   } else if (input.followOn) {
-    route = { kind: "bank", ...routeProceeds(input.followOn.legs, cashLocal, input.budgetId) };
+    route = {
+      kind: "bank",
+      ...routeProceeds(input.followOn.legs, cashLocal, input.budgetId, resetTarget),
+    };
   }
   try {
     await commitSovereignPrimary(
@@ -367,7 +376,8 @@ export async function refundSovereignMaturityShortfall(
 function routeProceeds(
   followOnLegs: readonly TransitionLeg[],
   faceLocal: number,
-  budgetId: string
+  budgetId: string,
+  resetTarget?: ResetTreasuryCashTarget
 ): { routedLocal: number; legs: TransitionLeg[] } {
   const credits = followOnLegs.filter((leg) => leg.kind === "credit");
   const owed = credits.reduce((sum, leg) => sum + leg.amount, 0);
@@ -381,9 +391,9 @@ function routeProceeds(
             {
               kind: "debit" as const,
               amount: fromTreasury,
-              collection: "federalBudget",
-              filter: { _id: budgetId },
-              path: "treasuryCashLocal",
+              collection: resetTarget ? resetTarget.collection : "federalBudget",
+              filter: resetTarget ? resetTarget.filter : { _id: budgetId },
+              path: resetTarget ? resetTarget.path : "treasuryCashLocal",
               note: "Treasury cash share of a refinanced bank claim escrow",
             },
           ]
@@ -399,16 +409,22 @@ export function poolPrimaryBatchMember(
   accounting: PrimaryAccountingContext,
   routedToHolders = 0
 ): BankingTransition {
+  const resetTarget = accounting.treasuryCashLedgerEnabled
+    ? accounting.resetTreasuryTargets?.get(input.countryId)
+    : undefined;
   const transition = sovereignPrimaryTransition({
     ...input,
     treasuryCashLedgerEnabled: accounting.treasuryCashLedgerEnabled === true,
+    ...(resetTarget ? { resetTarget } : {}),
   });
   const { key, countryId, currency, face, now, poolCash, turn } = input;
   if (!(poolCash > 0)) return transition;
   const rate = primaryFinancingRate(accounting, countryId, currency);
   if (!(rate && rate > 0 && Number.isFinite(rate)))
     throw new Error(`Missing valid primary-financing exchange rate for ${currency}`);
-  const issuer = transition.legs.findIndex((leg) => leg.collection === "federalBudget");
+  const issuer = transition.legs.findIndex(
+    (leg) => leg.collection === "federalBudget" || leg.collection === "resetNationalTreasuries"
+  );
   if (routedToHolders === poolCash) transition.legs.splice(issuer, 1);
   else if (routedToHolders > 0) transition.legs[issuer]!.amount -= routedToHolders;
   transition.projections.push({
@@ -523,6 +539,19 @@ export async function batchSovereignMaturityRefunding(
       .toArray(),
   ]);
   if (!accounting.treasuryCashLedgerEnabled) return;
+  const resetTargetsList = [...(accounting.resetTreasuryTargets?.values() ?? [])];
+  const resetRows = resetTargetsList.length
+    ? await resetNationalTreasuriesCollection<ResetNationalTreasurySnapshot>(db)
+        .find(
+          {
+            _id: { $in: resetTargetsList.map((target) => target.filter._id) },
+            worldId: { $in: [...new Set(resetTargetsList.map((target) => target.worldId))] },
+          },
+          { projection: { _id: 1, worldId: 1, cash: 1 } }
+        )
+        .toArray()
+    : [];
+  const resetCashByKey = new Map(resetRows.map((row) => [`${row._id}:${row.worldId}`, row.cash]));
   const budgetById = new Map(budgets.map((budget) => [budget._id, budget]));
   const poolByCurrency = new Map(pools.map((pool) => [pool._id, pool]));
   const byCurrency = new Map<CurrencyCode, typeof countries>();
@@ -536,14 +565,19 @@ export async function batchSovereignMaturityRefunding(
     if (!pool) return;
     for (const { countryId, budgetId, bonds } of group) {
       const budget = budgetById.get(budgetId);
+      const resetTarget = accounting.resetTreasuryTargets?.get(countryId);
+      const openingRaw = resetTarget
+        ? resetCashByKey.get(`${resetTarget.filter._id}:${resetTarget.worldId}`)
+        : budget?.treasuryCashLocal;
       if (
         budget?.countryId !== countryId ||
         budget.bankSovereignClaims?.length ||
         !(pool.cashLocal > 0) ||
-        !Number.isFinite(budget.treasuryCashLocal)
+        typeof openingRaw !== "number" ||
+        !Number.isFinite(openingRaw)
       )
         continue;
-      const openingTreasury = budget.treasuryCashLocal!;
+      const openingTreasury = openingRaw;
       const openingPool = pool.cashLocal;
       const cashPerUnitLocal = BOND_UNIT_FACE_VALUE * poolCashPerFace(accounting, countryId);
       let treasuryCash = Math.max(0, openingTreasury);
@@ -761,12 +795,25 @@ export async function batchSovereignMaturityRefunding(
             }
           );
           if (debited.matchedCount !== 1) throw new BankStageBatchGuardMiss();
+          if (resetTarget) {
+            const resetGuard =
+              await resetNationalTreasuriesCollection<ResetNationalTreasurySnapshot>(tx).updateOne(
+                {
+                  ...resetTarget.filter,
+                  cash: openingTreasury,
+                  pendingMoneyMoveReceipt: { $exists: false },
+                  pendingSettlementProjection: { $exists: false },
+                },
+                { $set: { updatedAt: now } }
+              );
+            if (resetGuard.matchedCount !== 1) throw new BankStageBatchGuardMiss();
+          }
           const current = await federalBudgetCollection(tx).updateOne(
             {
               _id: budgetId,
               countryId,
               currencyCode: budget.currencyCode ?? { $exists: false },
-              treasuryCashLocal: openingTreasury,
+              ...(resetTarget ? {} : { treasuryCashLocal: openingTreasury }),
               bankSovereignClaims: budget.bankSovereignClaims ?? { $exists: false },
               pendingMoneyMoveReceipt: { $exists: false },
               pendingSettlementProjection: { $exists: false },

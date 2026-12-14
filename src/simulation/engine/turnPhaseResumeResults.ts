@@ -65,6 +65,14 @@ function encodeBondTurnResult(result: unknown): Record<string, unknown> | null {
     const flow = decoded[key];
     if (flow) out[key] = { ...flow };
   }
+  if (decoded.sovereignServiceAlreadyFunded !== undefined) {
+    out.sovereignServiceAlreadyFunded = decoded.sovereignServiceAlreadyFunded;
+  }
+  if (decoded.sovereignResetTreasuryCashSettledByCountry) {
+    out.sovereignResetTreasuryCashSettledByCountry = {
+      ...decoded.sovereignResetTreasuryCashSettledByCountry,
+    };
+  }
   return out;
 }
 
@@ -91,6 +99,15 @@ function decodeBondTurnResult(raw: unknown): BondTurnResult | null {
     const flow = boundedFlow(raw[key]);
     if (!flow) return null;
     out[key] = flow;
+  }
+  if (raw.sovereignServiceAlreadyFunded !== undefined) {
+    if (typeof raw.sovereignServiceAlreadyFunded !== "boolean") return null;
+    out.sovereignServiceAlreadyFunded = raw.sovereignServiceAlreadyFunded;
+  }
+  if (raw.sovereignResetTreasuryCashSettledByCountry !== undefined) {
+    const flow = boundedFlow(raw.sovereignResetTreasuryCashSettledByCountry);
+    if (!flow) return null;
+    out.sovereignResetTreasuryCashSettledByCountry = flow;
   }
   return out as BondTurnResult;
 }

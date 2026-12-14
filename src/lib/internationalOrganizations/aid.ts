@@ -19,6 +19,7 @@ import { getOrganizationFund, disburseFromOrganizationFund, localToUsd } from ".
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
+import { cashCreditLegTarget } from "@/lib/resetFinance/treasuryTarget";
 
 /**
  * Aid packages disburse from the organization's pooled fund (capitalized by
@@ -122,6 +123,12 @@ async function payOrganizationAidWork(
       const fundRate = organizationLocalPerAnchor(batch, fundCountry);
       const treasuryRate = organizationTreasuryLocalPerAnchor(batch, recipient);
       const fundedRecipientLocal = (amountFund / fundRate) * treasuryRate;
+      const destinationTarget = cashCreditLegTarget(
+        batch.resetTreasuryTargets,
+        recipient,
+        { countryId: recipient },
+        true
+      );
       const result = await settleOrganizationFundedCashMove(db, batch, {
         key: options?.settlementKey
           ? `organization-aid:${options.settlementKey}`
@@ -136,9 +143,9 @@ async function payOrganizationAidWork(
           localPerAnchor: fundRate,
         },
         destination: {
-          collection: "federalBudget",
-          filter: { countryId: recipient, treasuryCashLocal: { $exists: true } },
-          path: "treasuryCashLocal",
+          collection: destinationTarget.collection,
+          filter: destinationTarget.filter,
+          path: destinationTarget.path,
           amount: fundedRecipientLocal,
           currencyCode:
             batch.budgetCurrencies.get(recipient) ?? COUNTRY_CURRENCY_MAP[recipient] ?? "USD",

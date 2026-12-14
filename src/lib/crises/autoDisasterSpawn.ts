@@ -40,6 +40,10 @@ import { createCrisisInstance } from "./v2/instance";
 import { SPAWN_PRIORITY } from "./v2/spawnBudget";
 import { legacyDefinitionFor } from "@/lib/turn/crisisV2/legacyContent";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import {
+  cashDebitLegTarget,
+  loadResetTreasuryCashTargets,
+} from "@/lib/resetFinance/treasuryTarget";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameStates";
@@ -121,9 +125,12 @@ export async function chargeDisasterFiscalLoss(
     const currency = rawCurrency as CurrencyCode;
     if (!currency) throw new Error("Disaster treasury currency is unavailable");
     const accrualRecorded = budget.disasterFiscalReceipts?.includes(String(fresh._id)) === true;
+    const resetTargets = await loadResetTreasuryCashTargets(tx, [fresh.countryIds[0]]);
+    const resetTarget = resetTargets.get(String(fresh.countryIds[0]));
+    const rawCash = resetTarget ? resetTarget.cashLocal : budget.treasuryCashLocal;
     const available = Math.max(
       0,
-      Number.isFinite(budget.treasuryCashLocal) ? (budget.treasuryCashLocal ?? 0) : 0
+      typeof rawCash === "number" && Number.isFinite(rawCash) ? rawCash : 0
     );
     const sourceCurrency = fresh.autoDisasterFiscalCurrency ?? currency;
     let scale = 1;
@@ -151,6 +158,12 @@ export async function chargeDisasterFiscalLoss(
         { _id: "current" },
         { projection: { currentTurn: 1 } }
       );
+      const debitTarget = cashDebitLegTarget(
+        resetTargets,
+        String(fresh.countryIds[0]),
+        { _id: budget._id },
+        payment
+      );
       const settled = await settleTransition(tx, {
         key: `disaster-fiscal:${fresh._id}:${paid}:${payment}`,
         kind: "treasury_funded_expense",
@@ -160,9 +173,9 @@ export async function chargeDisasterFiscalLoss(
           {
             kind: "debit",
             amount: payment,
-            collection: "federalBudget",
-            filter: { _id: budget._id, treasuryCashLocal: { $gte: payment } },
-            path: "treasuryCashLocal",
+            collection: debitTarget.collection,
+            filter: debitTarget.filter,
+            path: debitTarget.path,
             note: "Fund the accrued disaster expense from available Treasury cash",
           },
           {
@@ -225,7 +238,7 @@ export async function settlePendingDisasterFiscalLosses(
     .toArray();
   if (pending.length === 0) return;
   const countryIds = [...new Set(pending.flatMap((crisis) => crisis.countryIds))];
-  const [config, budgets] = await Promise.all([
+  const [config, budgets, resetTargets] = await Promise.all([
     treasuryCashLedgerEnabled === undefined
       ? gameConfigCollection(db).findOne(
           { _id: "default" },
@@ -238,8 +251,21 @@ export async function settlePendingDisasterFiscalLosses(
         { projection: { countryId: 1, treasuryCashLocal: 1, disasterFiscalReceipts: 1 } }
       )
       .toArray(),
+    treasuryCashLedgerEnabled !== false
+      ? loadResetTreasuryCashTargets(db, countryIds)
+      : Promise.resolve(new Map()),
   ]);
-  const budgetByCountry = new Map(budgets.map((budget) => [String(budget.countryId), budget]));
+  const budgetByCountry = new Map(
+    budgets.map((budget) => {
+      const countryId = String(budget.countryId);
+      const resetTarget =
+        config?.treasuryCashLedgerEnabled === true ? resetTargets.get(countryId) : undefined;
+      return [
+        countryId,
+        resetTarget ? { ...budget, treasuryCashLocal: resetTarget.cashLocal } : budget,
+      ];
+    })
+  );
   const pendingByCountry = new Map<string, typeof pending>();
   for (const crisis of pending) {
     const countryId = String(crisis.countryIds[0]);

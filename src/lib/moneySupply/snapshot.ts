@@ -50,6 +50,7 @@ import { organizationFundsCollection } from "@/lib/db/repositories/organizationF
 import { equityMarketPoolsCollection } from "@/lib/db/repositories/equityMarketPools";
 import { productAdvertisingClearingCollection } from "@/lib/db/repositories/productAdvertisingClearing";
 import { moneySupplySnapshotsCollection } from "@/lib/db/repositories/moneySupplySnapshots";
+import { loadResetTreasuryCashTargetsFromGameState } from "@/lib/resetFinance/treasuryTarget";
 import { householdSpendingPowerMinted, newHouseholdIncomeMinted } from "./newHouseholdIncomeMinted";
 
 export { PERSONS_PER_HOUSEHOLD, HOUSEHOLD_LIQUID_RATIO, HOUSEHOLD_SAVINGS_RATIO };
@@ -78,10 +79,29 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
       _id: string;
       preset?: string;
       worldEpochId?: string;
-    }>(db).findOne({ _id: "current" }, { projection: { preset: 1, worldEpochId: 1 } }),
+      resetWorldId?: string;
+      metricsSystemVersion?: string;
+      cabinetSystemVersion?: string;
+      resetVersionSeeds?: Record<string, Record<string, string>>;
+    }>(db).findOne(
+      { _id: "current" },
+      {
+        projection: {
+          preset: 1,
+          worldEpochId: 1,
+          resetWorldId: 1,
+          metricsSystemVersion: 1,
+          cabinetSystemVersion: 1,
+          resetVersionSeeds: 1,
+        },
+      }
+    ),
   ]);
   if (!isMoneySupplyEnabledFromConfig(config)) return 0;
   const treasuryCashLedgerEnabled = config?.treasuryCashLedgerEnabled === true;
+  const resetTreasuryTargets = treasuryCashLedgerEnabled
+    ? await loadResetTreasuryCashTargetsFromGameState(db, gameState)
+    : new Map();
   const constructionCashEnabled =
     treasuryCashLedgerEnabled &&
     config?.privateBankingEnabled === true &&
@@ -315,15 +335,20 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
       "partyLiquid",
       party.treasury
     );
-  for (const budget of budgets)
+  for (const budget of budgets) {
+    const country = budget.countryId as CountryId;
+    const resetTarget = treasuryCashLedgerEnabled ? resetTreasuryTargets.get(country) : undefined;
     addComponent(
       byCurrency,
-      (budget.currencyCode ?? currencyFor(budget.countryId as CountryId)) as CurrencyCode,
+      (budget.currencyCode ?? currencyFor(country)) as CurrencyCode,
       "governmentLiquid",
       treasuryCashLedgerEnabled
-        ? governmentLiquidFromSpendableCash(budget.treasuryCashLocal)
+        ? governmentLiquidFromSpendableCash(
+            resetTarget ? resetTarget.cashLocal : budget.treasuryCashLocal
+          )
         : governmentLiquidFromTreasury(budget.treasuryBalance)
     );
+  }
   // Fund cash is ₳ and the rate table is local-per-₳, so cashAnchor × rate is
   // the native figure.
   const rateByCurrency = new Map<string, number>(

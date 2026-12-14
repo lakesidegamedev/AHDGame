@@ -26,6 +26,7 @@ import {
   witnessTreasuryCash,
   type TreasuryCashOptions,
 } from "@/lib/nationalization/treasuryLedger";
+import { cashCreditLegTarget, cashDebitLegTarget } from "@/lib/resetFinance/treasuryTarget";
 import { settleTransition } from "@/lib/banking/settlementJournal";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 
@@ -221,6 +222,18 @@ async function moveIndemnity(
       observedRate: treasuryCash.rates.get(recipientCurrency),
     }).anchorRate;
     const fundedCredit = (amount / payerRate) * recipientRate;
+    const payerTarget = cashDebitLegTarget(
+      treasuryCash.resetTreasuryTargets,
+      payer,
+      { _id: payerBudget._id },
+      amount
+    );
+    const recipientTarget = cashCreditLegTarget(
+      treasuryCash.resetTreasuryTargets,
+      recipient,
+      { _id: recipientBudget._id },
+      true
+    );
     const transition = await settleTransition(db, {
       key: `peace-indemnity:${ctx.peaceOfferId?.toHexString() ?? ctx.conflictId}:${payer}:${recipient}`,
       kind: "peace_indemnity",
@@ -231,18 +244,18 @@ async function moveIndemnity(
           kind: "debit",
           amount,
           valuation: { currencyCode: payerCurrency, localPerAnchor: payerRate },
-          collection: "federalBudget",
-          filter: { _id: payerBudget._id, treasuryCashLocal: { $gte: amount } },
-          path: "treasuryCashLocal",
+          collection: payerTarget.collection,
+          filter: payerTarget.filter,
+          path: payerTarget.path,
           note: "Fund the indemnity from payer Treasury cash",
         },
         {
           kind: "credit",
           amount: fundedCredit,
           valuation: { currencyCode: recipientCurrency, localPerAnchor: recipientRate },
-          collection: "federalBudget",
-          filter: { _id: recipientBudget._id, treasuryCashLocal: { $exists: true } },
-          path: "treasuryCashLocal",
+          collection: recipientTarget.collection,
+          filter: recipientTarget.filter,
+          path: recipientTarget.path,
           note: "Deliver the indemnity to recipient Treasury cash",
         },
       ],

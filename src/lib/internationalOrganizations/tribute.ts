@@ -234,11 +234,9 @@ async function chargeOrganizationTributeWork(
           gdpUsdMillions,
           rateAnnual
         );
-        if (
-          !move ||
-          (!priorKeys.has(payer) && (treasury.treasuryCashLocal ?? 0) < move.source.amount)
-        )
-          continue;
+        const cashLocal =
+          batch.resetTreasuryTargets?.get(payer)?.cashLocal ?? treasury.treasuryCashLocal ?? 0;
+        if (!move || (!priorKeys.has(payer) && cashLocal < move.source.amount)) continue;
         if (priorKeys.has(payer)) {
           const result = await settleOrganizationFundedCashMove(db, batch, move);
           if (result.status === "applied") {
@@ -298,7 +296,10 @@ async function chargeOrganizationTributeWork(
           amount: source.amount,
           valuation: { currencyCode: source.currencyCode, localPerAnchor: source.localPerAnchor },
           collection: source.collection,
-          filter: { ...source.filter, _id: budgetId },
+          filter:
+            source.collection === "resetNationalTreasuries"
+              ? source.filter
+              : { ...source.filter, _id: budgetId },
           path: source.path,
           note: "Fund tribute from treasury cash",
         });

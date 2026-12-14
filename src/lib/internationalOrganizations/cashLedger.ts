@@ -28,6 +28,11 @@ import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { organizationFundsCollection } from "@/lib/db/repositories/organizationFunds";
 import { customInternationalOrganizationsCollection } from "@/lib/db/repositories/customInternationalOrganizations";
+import {
+  loadResetTreasuryCashTargetsFromGameState,
+  type ResetTreasuryCashTarget,
+} from "@/lib/resetFinance/treasuryTarget";
+import type { ResetVersionState } from "@/lib/resetVersions/rules";
 
 export interface OrganizationCashContext {
   turn: number;
@@ -38,6 +43,7 @@ export interface OrganizationCashContext {
   rates: ReadonlyMap<string, number>;
   budgetCurrencies: ReadonlyMap<string, CurrencyCode>;
   fundCountries: ReadonlyMap<string, CountryId>;
+  resetTreasuryTargets?: ReadonlyMap<string, ResetTreasuryCashTarget>;
   pending?: LedgerEntryInput[];
 }
 
@@ -233,9 +239,20 @@ export async function loadOrganizationCashContext(
     const treasuryCashLedgerEnabled = config?.treasuryCashLedgerEnabled === true;
     if (!ledgerShadowEnabled && !treasuryCashLedgerEnabled) return null;
     const [state, rates, budgets, funds, custom] = await Promise.all([
-      gameStateCollection<{ _id: string; currentTurn: number; preset?: string }>(db).findOne(
+      gameStateCollection<
+        ResetVersionState & { _id: string; currentTurn: number; preset?: string }
+      >(db).findOne(
         { _id: "current" },
-        { projection: { currentTurn: 1, preset: 1 } }
+        {
+          projection: {
+            currentTurn: 1,
+            preset: 1,
+            resetWorldId: 1,
+            metricsSystemVersion: 1,
+            cabinetSystemVersion: 1,
+            resetVersionSeeds: 1,
+          },
+        }
       ),
       exchangeRatesCollection<{ currencyCode: string; rate: number }>(db)
         .find({}, { projection: { currencyCode: 1, rate: 1 } })
@@ -255,6 +272,9 @@ export async function loadOrganizationCashContext(
       throw new Error("Organization cash witness requires a turn");
     }
     const founders = new Map(custom.map((row) => [row.id, row.foundingMembers?.[0] ?? "US"]));
+    const resetTreasuryTargets = treasuryCashLedgerEnabled
+      ? await loadResetTreasuryCashTargetsFromGameState(db, state)
+      : undefined;
     return {
       turn: resolvedTurn,
       ledgerTurn:
@@ -275,6 +295,7 @@ export async function loadOrganizationCashContext(
           organizationFundCountry(row.organizationId, row.currencyCountryId, founders),
         ])
       ),
+      ...(resetTreasuryTargets?.size ? { resetTreasuryTargets } : {}),
     };
   } catch (error) {
     Sentry.captureException(error, { extra: { phase: "loadOrganizationCashContext" } });

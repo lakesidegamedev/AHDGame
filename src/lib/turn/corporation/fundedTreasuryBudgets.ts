@@ -7,6 +7,7 @@ import {
   federalBudgetCollection,
   withNationalBudgetCountry,
 } from "@/lib/db/repositories/federalBudget";
+import { loadResetTreasuryCashTargets } from "@/lib/resetFinance/treasuryTarget";
 
 /** Treasury cash, book primary spending and fiscal scale per country, for stage 2 public funding. */
 export async function loadTreasuryFundingBudgets(
@@ -33,6 +34,10 @@ export async function loadTreasuryFundingBudgets(
       }
     )
     .toArray();
+  const countryIds = rows.map((stored) =>
+    String(withNationalBudgetCountry(stored).countryId ?? stored._id)
+  );
+  const resetTargets = await loadResetTreasuryCashTargets(db, countryIds);
   const out = new Map<
     string,
     { budgetId: string; cashLocal: number; scale: number; bookPrimaryPerTurn: number }
@@ -51,9 +56,11 @@ export async function loadTreasuryFundingBudgets(
       (sum, [key, amount]) => sum + amount - (booked[key] ?? 0),
       0
     );
-    out.set(String(b.countryId ?? b._id), {
+    const countryId = String(b.countryId ?? b._id);
+    const resetTarget = resetTargets.get(countryId);
+    out.set(countryId, {
       budgetId: String(b._id),
-      cashLocal: b.treasuryCashLocal ?? 0,
+      cashLocal: resetTarget ? resetTarget.cashLocal : (b.treasuryCashLocal ?? 0),
       scale,
       bookPrimaryPerTurn: bookPrimarySpendingPerTurn(
         b.spending && { ...b.spending, total: b.spending.total + delta }

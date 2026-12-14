@@ -81,6 +81,9 @@ import {
   federalBudgetCollection,
   withNationalBudgetCountry,
 } from "@/lib/db/repositories/federalBudget";
+import { resetNationalTreasuriesCollection } from "@/lib/db/repositories/resetNationalTreasuries";
+import type { ResetNationalTreasurySnapshot } from "@/lib/resetFinance/rules/treasurySnapshot";
+import { loadResetTreasuryCashTargetsFromGameState } from "@/lib/resetFinance/treasuryTarget";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
@@ -294,6 +297,17 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     demandScaleRampStage: config?.producerDemandScaleRampStage,
   });
   const groupedCouponAccrual = config?.sovereignCouponGroupedAccrualEnabled === true;
+  const resetTreasuryTargets = await loadResetTreasuryCashTargetsFromGameState(
+    db,
+    gameStateDoc,
+    allBudgets.map((b) => String(b.countryId ?? b._id))
+  );
+  const resetTargetForBudget = (b: Pick<FederalBudget, "_id" | "countryId">) =>
+    resetTreasuryTargets.get(String(b.countryId ?? b._id));
+  const liveCashForBudget = (b: Pick<FederalBudget, "_id" | "countryId" | "treasuryCashLocal">) => {
+    const resetTarget = resetTargetForBudget(b);
+    return resetTarget ? resetTarget.cashLocal : b.treasuryCashLocal;
+  };
 
   const priorPayouts = couponInputs?.priorPayouts;
   const unfinishedBatchClaimIds = couponInputs?.unfinishedBatchClaimIds ?? [];
@@ -393,29 +407,58 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
       budgets: taxBudgets,
       scaleByBudget: fiscalScaleByBudget,
       rateByCurrency,
+      resetTreasuryTargets,
     });
     const replayed = new Set(priorTaxKeys.map(({ _id }) => _id));
     const refresh = taxBudgets.filter((b) => replayed.has(taxKey(b)));
-    const refreshedCash = refresh.length
-      ? await federalBudgetCollection(db)
-          .find(
-            { _id: { $in: refresh.map(({ _id }) => _id) } },
-            { projection: { treasuryCashLocal: 1 } }
-          )
-          .toArray()
-      : [];
+    const refreshResetTargets = refresh
+      .map((b) => ({ budget: b, target: resetTargetForBudget(b) }))
+      .filter((entry) => entry.target !== undefined);
+    const refreshBudgets = refresh.filter((b) => !resetTargetForBudget(b));
+    const [refreshedBudgetCash, refreshedResetRows] = await Promise.all([
+      refreshBudgets.length
+        ? federalBudgetCollection(db)
+            .find(
+              { _id: { $in: refreshBudgets.map(({ _id }) => _id) } },
+              { projection: { treasuryCashLocal: 1 } }
+            )
+            .toArray()
+        : Promise.resolve([]),
+      refreshResetTargets.length
+        ? resetNationalTreasuriesCollection<ResetNationalTreasurySnapshot>(db)
+            .find(
+              {
+                _id: { $in: refreshResetTargets.map(({ target }) => target!.filter._id) },
+                worldId: {
+                  $in: [...new Set(refreshResetTargets.map(({ target }) => target!.worldId))],
+                },
+              },
+              { projection: { _id: 1, worldId: 1, cash: 1 } }
+            )
+            .toArray()
+        : Promise.resolve([]),
+    ]);
     const cashByBudget = new Map(
-      refreshedCash.map((row) => [String(row._id), row.treasuryCashLocal])
+      refreshedBudgetCash.map((row) => [String(row._id), row.treasuryCashLocal])
+    );
+    const resetCashByKey = new Map(
+      refreshedResetRows.map((row) => [`${row._id}:${row.worldId}`, row.cash])
     );
     for (const budget of taxBudgets) {
       const id = String(budget._id);
+      const resetTarget = resetTargetForBudget(budget);
       const delta = collected.get(id);
       const cash = replayed.has(taxKey(budget))
-        ? cashByBudget.get(id)
+        ? resetTarget
+          ? resetCashByKey.get(`${resetTarget.filter._id}:${resetTarget.worldId}`)
+          : cashByBudget.get(id)
         : delta === undefined
           ? undefined
-          : (budget.treasuryCashLocal ?? 0) + delta;
-      if (typeof cash === "number" && Number.isFinite(cash)) budget.treasuryCashLocal = cash;
+          : (liveCashForBudget(budget) ?? 0) + delta;
+      if (typeof cash === "number" && Number.isFinite(cash)) {
+        if (resetTarget) resetTarget.cashLocal = cash;
+        else budget.treasuryCashLocal = cash;
+      }
     }
     steps.mark("fiscalTaxes");
   }
@@ -430,6 +473,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
         budgets: allBudgets,
         turn: _turn,
         receiptClaimIds,
+        resetTreasuryTargets,
       })
     : Promise.resolve(undefined);
   void couponPrefetchPromise.catch(() => {});
@@ -510,7 +554,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
   if (treasuryCashLedgerEnabled) {
     for (const b of allBudgets) {
       if (!budgetsOwingCoupons.has(String(b._id))) continue;
-      const cash = b.treasuryCashLocal;
+      const cash = liveCashForBudget(b);
       couponCashBounds.set(
         String(b._id),
         fiscalScaleClaimLoadBound(
@@ -894,7 +938,8 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
   const bankClaimPass = await prepareBankSovereignClaimPass(
     db,
     bankClaimBudgets.map(({ budget }) => budget),
-    _turn
+    _turn,
+    resetTreasuryTargets
   );
   await runInLanes(bankClaimBudgets, TREASURY_LANES, async ({ budget, accrued }) => {
     const keys = [
@@ -913,7 +958,8 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
           : budget,
         _turn,
         (currency, settle) => lock.run([bankInsuranceKey(currency)], settle),
-        bankClaimPass
+        bankClaimPass,
+        resetTargetForBudget(budget)
       )
     );
   });
@@ -927,17 +973,50 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
       : undefined;
   const waveSettled = new Set<string>();
   if (couponCashWitness && couponPass && typeof db.client?.startSession === "function") {
-    const budgetCash = bankClaimBudgets.length
-      ? await federalBudgetCollection(db)
-          .find(
-            { _id: { $in: bankClaimBudgets.map(({ budget }) => budget._id) } },
-            { projection: { treasuryCashLocal: 1 } }
-          )
-          .toArray()
-      : [];
-    const cashAfterBankClaims = new Map(
+    const resetClaimBudgets = bankClaimBudgets
+      .map(({ budget }) => ({ budget, target: resetTargetForBudget(budget) }))
+      .filter((entry) => entry.target !== undefined);
+    const nonResetClaimBudgets = bankClaimBudgets.filter(
+      ({ budget }) => !resetTargetForBudget(budget)
+    );
+    const [budgetCash, resetCashRows] = bankClaimBudgets.length
+      ? await Promise.all([
+          nonResetClaimBudgets.length
+            ? federalBudgetCollection(db)
+                .find(
+                  { _id: { $in: nonResetClaimBudgets.map(({ budget }) => budget._id) } },
+                  { projection: { treasuryCashLocal: 1 } }
+                )
+                .toArray()
+            : Promise.resolve([]),
+          resetClaimBudgets.length
+            ? resetNationalTreasuriesCollection<ResetNationalTreasurySnapshot>(db)
+                .find(
+                  {
+                    _id: { $in: resetClaimBudgets.map(({ target }) => target!.filter._id) },
+                    worldId: {
+                      $in: [...new Set(resetClaimBudgets.map(({ target }) => target!.worldId))],
+                    },
+                  },
+                  { projection: { _id: 1, worldId: 1, cash: 1 } }
+                )
+                .toArray()
+            : Promise.resolve([]),
+        ])
+      : [[], []];
+    const cashAfterBankClaims = new Map<string, number>(
       budgetCash.map(({ _id, treasuryCashLocal }) => [String(_id), treasuryCashLocal ?? 0] as const)
     );
+    const resetAfterBankByKey = new Map(
+      resetCashRows.map((row) => [`${row._id}:${row.worldId}`, row.cash])
+    );
+    for (const { budget, target } of resetClaimBudgets) {
+      const cash = resetAfterBankByKey.get(`${target!.filter._id}:${target!.worldId}`);
+      if (typeof cash === "number" && Number.isFinite(cash)) {
+        target!.cashLocal = cash;
+        cashAfterBankClaims.set(String(budget._id), cash);
+      }
+    }
     const projectedPoolBalances = new Map(couponCashWitness.bondPoolBalances);
     const planningWitness = { ...couponCashWitness, bondPoolBalances: projectedPoolBalances };
     const waveBudgets = orderedBudgets.flatMap(({ _id }) => {
@@ -947,14 +1026,16 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
       if (!live || !prepared || budget.sovereignCouponClaims?.length) return [];
       const { anchorRate } = valuationFor(budget);
       if (!anchorRate || !Number.isFinite(anchorRate) || anchorRate <= 0) return [];
+      const resetTarget = resetTargetForBudget(budget);
       const planned = planSovereignCouponWaveBudget(
         id,
         prepared,
-        cashAfterBankClaims.get(id) ?? budget.treasuryCashLocal ?? 0,
+        cashAfterBankClaims.get(id) ?? liveCashForBudget(budget) ?? 0,
         anchorRate,
         _turn,
         debtSplitScale(id),
-        planningWitness
+        planningWitness,
+        resetTarget
       );
       if (!planned) return [];
       if (planned.poolCreditLocal > 0) {
@@ -1056,7 +1137,8 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
           prefetch: couponPrefetch,
           prepared,
           knownTreasuryCashLocal:
-            accrued && !b.bankSovereignClaims?.length ? b.treasuryCashLocal : undefined,
+            accrued && !b.bankSovereignClaims?.length ? liveCashForBudget(b) : undefined,
+          resetTreasuryTarget: resetTargetForBudget(b),
           fiscalScale: debtSplitScale(id),
           ...(debtSplitScale(id) !== undefined
             ? { claimLoadLimit: FISCAL_SCALE_CLAIM_LOAD_LIMIT }

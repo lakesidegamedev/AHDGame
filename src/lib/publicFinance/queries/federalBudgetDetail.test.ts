@@ -252,4 +252,63 @@ describe("loadFederalBudgetDetail — fiscal year is preset-aware", () => {
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.body.budget.fiscalYear).toBe(2021);
   });
+
+  it("exposes live resetNationalTreasuries cash on budget.treasuryCashLocal for active v2 Cabinet countries", async () => {
+    const { RESET_V2_SEED_REVISION } = await import("@/lib/resetVersions/rules");
+    db.collectionMocks.federalBudget!.findOne.mockResolvedValue({
+      _id: "CA",
+      countryId: "CA",
+      taxRates: {},
+      revenue: { total: 1_000_000 },
+      spending: { byCategory: {}, stateGrants: 0, debtInterest: 0, total: 0 },
+      debt: { principal: 3_280_000_000_000, interestRate: 0.03, ceiling: 3_167_000_000_000 },
+      treasuryCashLocal: 0,
+      gdp: 3_000_000_000_000,
+      currencyCode: "CAD",
+    });
+    db.collectionMocks.gameState!.findOne.mockResolvedValue({
+      _id: "current",
+      currentTurn: 606,
+      preset: "2027-default",
+      resetWorldId: "world-ca",
+      metricsSystemVersion: "v2",
+      cabinetSystemVersion: "v2",
+      resetVersionSeeds: {
+        metrics: {
+          worldId: "world-ca",
+          revision: RESET_V2_SEED_REVISION.metrics,
+          sourceTurn: 1,
+          completedAt: "done",
+          verificationHash: "verified",
+          countries: ["US", "UK", "JP", "CA"],
+        },
+        cabinet: {
+          worldId: "world-ca",
+          revision: RESET_V2_SEED_REVISION.cabinet,
+          sourceTurn: 1,
+          completedAt: "done",
+          verificationHash: "verified",
+          countries: ["US", "UK", "JP", "CA"],
+        },
+      },
+    });
+    db.collection("resetNationalTreasuries").find.mockReturnValue({
+      toArray: vi.fn(async () => [
+        { _id: "CA", countryId: "CA", worldId: "world-ca", cash: 6_523_000_000_000 },
+      ]),
+    });
+    const { loadFederalBudgetDetail } = await import("./federalBudgetDetail");
+    const result = await loadFederalBudgetDetail({
+      db: db as unknown as Db,
+      countryId: "CA" as CountryId,
+      requestUrl: "http://localhost/api/country/ca/budget/federal",
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect("treasuryCashLocal" in result.body.budget).toBe(true);
+      if ("treasuryCashLocal" in result.body.budget) {
+        expect(result.body.budget.treasuryCashLocal).toBe(6_523_000_000_000);
+      }
+    }
+  });
 });

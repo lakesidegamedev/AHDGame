@@ -609,6 +609,7 @@ export function getResourceAndFinanceStartPhases(
                   gameState: context.gameState,
                   turn: newTurn,
                   bondFlows,
+                  treasuryCashLedgerEnabled: context.config?.treasuryCashLedgerEnabled,
                 })
             );
           }

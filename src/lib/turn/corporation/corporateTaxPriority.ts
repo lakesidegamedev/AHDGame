@@ -15,6 +15,8 @@ import { treasuryAnchorValuation } from "@/lib/budget/rules/treasuryAccrual";
 import { TurnMustStopError } from "@/lib/turn/turnMustStop";
 import { planCorporateTaxPriority } from "./rules/corporateTaxPriority";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { resetNationalTreasuriesCollection } from "@/lib/db/repositories/resetNationalTreasuries";
+import type { ResetNationalTreasurySnapshot } from "@/lib/resetFinance/rules/treasurySnapshot";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
@@ -429,15 +431,41 @@ async function settleCorporateTaxPriorityBatch(
         if (updated.matchedCount !== corpOps.length)
           throw new Error("Corporate tax payer disappeared");
       }
-      const treasuryOps = [...treasury].map(([countryId, amount]) => ({
-        updateOne: {
-          filter: { countryId },
-          update: {
-            $inc: { treasuryCashLocal: amount, treasuryBalance: amount },
-            $set: { updatedAt: now },
-          },
-        },
-      }));
+      const treasuryOps: AnyBulkWriteOperation<Document>[] = [];
+      const resetTreasuryOps: AnyBulkWriteOperation<ResetNationalTreasurySnapshot>[] = [];
+      for (const [countryId, amount] of treasury) {
+        const resetTarget = context.resetTreasuryTargets?.get(countryId);
+        if (resetTarget) {
+          treasuryOps.push({
+            updateOne: {
+              filter: { countryId },
+              update: {
+                $inc: { treasuryBalance: amount },
+                $set: { updatedAt: now },
+              },
+            },
+          });
+          resetTreasuryOps.push({
+            updateOne: {
+              filter: resetTarget.filter,
+              update: {
+                $inc: { cash: amount },
+                $set: { updatedAt: now },
+              },
+            },
+          });
+        } else {
+          treasuryOps.push({
+            updateOne: {
+              filter: { countryId },
+              update: {
+                $inc: { treasuryCashLocal: amount, treasuryBalance: amount },
+                $set: { updatedAt: now },
+              },
+            },
+          });
+        }
+      }
       if (household.size) {
         const operations = [...household].map(([id, target]) => ({
           updateOne: {
@@ -464,12 +492,22 @@ async function settleCorporateTaxPriorityBatch(
           { session, ordered: false }
         );
       if (treasuryOps.length) {
-        const updated = await federalBudgetCollection(db).bulkWrite(treasuryOps, {
+        const updated = await federalBudgetCollection<Document>(db).bulkWrite(treasuryOps, {
           session,
           ordered: false,
         });
         if (updated.matchedCount !== treasuryOps.length)
           throw new Error("Corporate tax Treasury unavailable");
+      }
+      if (resetTreasuryOps.length) {
+        const updated = await resetNationalTreasuriesCollection<ResetNationalTreasurySnapshot>(
+          db
+        ).bulkWrite(resetTreasuryOps, {
+          session,
+          ordered: false,
+        });
+        if (updated.matchedCount !== resetTreasuryOps.length)
+          throw new Error("Corporate tax reset Treasury unavailable");
       }
       return closing;
     },

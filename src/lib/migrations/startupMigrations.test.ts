@@ -83,6 +83,7 @@ describe("runRequiredStartupMigrations", () => {
       "wartime-crisis-description",
       "crisis-fade-descriptions",
       "2026-12-01-funded-price-pace-decouple",
+      "2026-12-14-unify-reset-treasury-cash",
     ]);
     expect(REQUIRED_STARTUP_MIGRATIONS.every((migration) => migration.idempotent)).toBe(true);
     expect(runMigrationsMock).toHaveBeenNthCalledWith(1, db, {

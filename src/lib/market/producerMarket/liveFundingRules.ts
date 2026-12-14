@@ -626,6 +626,8 @@ export function statePublicReturnMoves(
  * Fiscal scale stage 2: one country's tax collected from its household
  * wallets into Treasury cash. Each wallet debit is guarded by its own cash.
  */
+import type { ResetTreasuryCashTarget } from "@/lib/resetFinance/treasuryTarget";
+
 export function fiscalTaxMove(input: {
   worldEpoch: string;
   turn: number;
@@ -634,6 +636,7 @@ export function fiscalTaxMove(input: {
   currencyCode: string;
   localPerAnchor: number;
   byPayer: readonly { id: string; amount: number }[];
+  resetTarget?: ResetTreasuryCashTarget;
 }): MoneyMove | null {
   const rows = input.byPayer.filter((row) => positive(row.amount) > 0);
   const total = rows.reduce((sum, row) => sum + row.amount, 0);
@@ -657,9 +660,9 @@ export function fiscalTaxMove(input: {
         kind: "credit" as const,
         amount: total,
         valuation: v,
-        collection: "federalBudget",
-        filter: { _id: input.budgetId },
-        path: "treasuryCashLocal",
+        collection: input.resetTarget ? input.resetTarget.collection : "federalBudget",
+        filter: input.resetTarget ? input.resetTarget.filter : { _id: input.budgetId },
+        path: input.resetTarget ? input.resetTarget.path : "treasuryCashLocal",
         note: "household taxes into Treasury cash",
       },
     ],

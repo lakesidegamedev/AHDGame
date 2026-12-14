@@ -278,11 +278,13 @@ export async function applyGroupLossRelief(
               { _id: budget._id },
               { projection: { treasuryBalance: 1, treasuryCashLocal: 1 } }
             );
-            if (
-              !current ||
-              (funded ? (current.treasuryCashLocal ?? 0) : current.treasuryBalance) < totalLocal
-            )
-              return null;
+            const resetCash = funded
+              ? ledger.context?.resetTreasuryTargets?.get(countryId)?.cashLocal
+              : undefined;
+            const availableCash = funded
+              ? (resetCash ?? current?.treasuryCashLocal ?? 0)
+              : current?.treasuryBalance;
+            if (!current || availableCash === undefined || availableCash < totalLocal) return null;
 
             if (funded) {
               const legKeys = localCredits.map(

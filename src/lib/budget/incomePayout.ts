@@ -23,6 +23,9 @@ import {
 } from "./rules/capitalGainsTax";
 import { incomeTaxPaymentLegs, planIncomePayout } from "./rules/incomePayout";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { resetNationalTreasuriesCollection } from "@/lib/db/repositories/resetNationalTreasuries";
+import type { ResetNationalTreasurySnapshot } from "@/lib/resetFinance/rules/treasurySnapshot";
+import { loadResetTreasuryCashTargets } from "@/lib/resetFinance/treasuryTarget";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { financialTxLogCollection } from "@/lib/db/repositories/financialTxLog";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
@@ -748,19 +751,41 @@ export async function creditIncomeAfterTaxSources(
               )
             ).size !== assessments.length,
         });
-      const nationalOps = [...national]
-        .filter(([, row]) => row.amount > 0)
-        .map(([id, row]) => ({
+      const positiveNational = [...national].filter(([, row]) => row.amount > 0);
+      const resetTargets =
+        config?.treasuryCashLedgerEnabled && positiveNational.length > 0
+          ? await loadResetTreasuryCashTargets(
+              db,
+              positiveNational.map(([, row]) => String(row.countryId))
+            )
+          : new Map();
+      const resetOps: AnyBulkWriteOperation<ResetNationalTreasurySnapshot>[] = [];
+      const nationalOps = positiveNational.map(([id, row]) => {
+        const resetTarget = config?.treasuryCashLedgerEnabled
+          ? resetTargets.get(String(row.countryId))
+          : undefined;
+        if (resetTarget) {
+          resetOps.push({
+            updateOne: {
+              filter: resetTarget.filter,
+              update: { $inc: { cash: row.amount } },
+            },
+          });
+        }
+        return {
           updateOne: {
             filter: { _id: id as never, countryId: row.countryId },
             update: {
               $inc: {
                 treasuryBalance: row.amount,
-                ...(config?.treasuryCashLedgerEnabled ? { treasuryCashLocal: row.amount } : {}),
+                ...(config?.treasuryCashLedgerEnabled && !resetTarget
+                  ? { treasuryCashLocal: row.amount }
+                  : {}),
               },
             },
           },
-        }));
+        };
+      });
       if (nationalOps.length) {
         const saved = await federalBudgetCollection(db).bulkWrite(nationalOps, {
           session,
@@ -768,6 +793,16 @@ export async function creditIncomeAfterTaxSources(
         });
         if (saved.matchedCount !== nationalOps.length)
           throw new Error("Income tax national treasury unavailable");
+      }
+      if (resetOps.length) {
+        const savedReset = await resetNationalTreasuriesCollection<ResetNationalTreasurySnapshot>(
+          db
+        ).bulkWrite(resetOps, {
+          session,
+          ordered: false,
+        });
+        if (savedReset.matchedCount !== resetOps.length)
+          throw new Error("Income tax reset national treasury unavailable");
       }
       await creditRegionalCash(
         db,

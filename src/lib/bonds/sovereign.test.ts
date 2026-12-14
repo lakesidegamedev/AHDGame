@@ -18,11 +18,11 @@ import {
   issueScheduledSovereignBondSeries,
   issueAdminSovereignBondSeries,
   issueDepositInsuranceBackstopBond,
-  reconcileSovereignDebt,
   SOVEREIGN_BOND_TERM_PREMIUMS,
   shouldIssueQuarterlySovereignBondSeries,
   SOVEREIGN_ISSUANCE_INTERVAL_TURNS,
 } from "./sovereign";
+import { reconcileSovereignDebt } from "./sovereignDebtReconcile";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import { getBankId } from "@/lib/centralBank/helpers";
 

@@ -37,6 +37,12 @@ import type {
   SovereignMaturityWave,
 } from "@/lib/bonds/sovereignMaturityWave";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { resetNationalTreasuriesCollection } from "@/lib/db/repositories/resetNationalTreasuries";
+import type { ResetNationalTreasurySnapshot } from "@/lib/resetFinance/rules/treasurySnapshot";
+import {
+  loadResetTreasuryCashTargets,
+  type ResetTreasuryCashTarget,
+} from "@/lib/resetFinance/treasuryTarget";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
@@ -103,6 +109,11 @@ export async function settleSovereignBondMaturityBond(
     ledgerShadow: true,
   });
   const bondIdHex = bond._id.toHexString();
+  const resetTarget =
+    input.maturityWave?.resetTreasuryTargets?.get(countryId) ??
+    (input.maturityWave
+      ? undefined
+      : (await loadResetTreasuryCashTargets(db, [countryId])).get(countryId));
   if (newClaims.length > 0 || bankUnits > 0 || budgetsWithBankClaims.has(budgetId)) {
     const claimId = `sovereign-maturity:${bondIdHex}:${bond.maturityTurn}`;
     if (!(await recoverBankSovereignRefundingReceipts(db, claimId))) return null;
@@ -134,8 +145,16 @@ export async function settleSovereignBondMaturityBond(
         now,
         consolidateRollover: input.consolidateRollover,
         maturityWave: input.maturityWave,
+        resetTarget,
       });
-      const paid = await settleBankSovereignClaims(db, refinanced ?? budgetWithClaims!, turn);
+      const paid = await settleBankSovereignClaims(
+        db,
+        refinanced ?? budgetWithClaims!,
+        turn,
+        undefined,
+        undefined,
+        resetTarget
+      );
       const paidIds = new Set(paid?.paidClaimIds ?? []);
       // A claim is only pulled once its payout landed, so the paid ids are
       // the same answer the old per-bond re-read of the whole book gave.
@@ -236,6 +255,7 @@ async function fundBankMaturityClaims(
     now: Date;
     consolidateRollover?: boolean;
     maturityWave?: SovereignMaturityWave;
+    resetTarget?: ResetTreasuryCashTarget;
   }
 ): Promise<ClaimBudget | null> {
   const { bond, dueClaims, budget, countryId, budgetId, bondCcy, turn, now, consolidateRollover } =
@@ -285,16 +305,24 @@ async function fundBankMaturityClaims(
   for (const claim of unfunded) await ensureClaimEscrowSlot(db, claim);
 
   const needLocal = unfunded.reduce((sum, claim) => sum + claim.amountLocal, 0);
-  const cash = budget.treasuryCashLocal ?? 0;
+  const resetRow = input.resetTarget
+    ? await resetNationalTreasuriesCollection<ResetNationalTreasurySnapshot>(db).findOne(
+        input.resetTarget.filter,
+        { projection: { cash: 1 } }
+      )
+    : null;
+  const cash = input.resetTarget ? (resetRow?.cash ?? 0) : (budget.treasuryCashLocal ?? 0);
   if (cash >= needLocal) {
     for (const claim of unfunded) {
-      const transition = maturityPassEscrowFunding(claim, budgetId, turn);
+      const transition = maturityPassEscrowFunding(claim, budgetId, turn, input.resetTarget);
       const settled = await settleTransition(db, transition);
       if (settled.status === "partial" || (settled.status === "replayed" && settled.error))
         await resumeSettlement(db, transition.key);
     }
   } else {
-    const funding = unfunded.map((claim) => maturityPassEscrowFunding(claim, budgetId, turn));
+    const funding = unfunded.map((claim) =>
+      maturityPassEscrowFunding(claim, budgetId, turn, input.resetTarget)
+    );
     // The bank lots' face is what the bank side of this claim can ever owe.
     const bankFaceLocal = (quote.sourceHolders ?? []).reduce(
       (sum, holder) =>

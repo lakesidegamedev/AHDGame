@@ -37,6 +37,9 @@ import {
   type FiscalScaleState,
 } from "@/lib/budget/rules/fiscalScale";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { resetNationalTreasuriesCollection } from "@/lib/db/repositories/resetNationalTreasuries";
+import type { ResetNationalTreasurySnapshot } from "@/lib/resetFinance/rules/treasurySnapshot";
+import type { ResetTreasuryCashTarget } from "@/lib/resetFinance/treasuryTarget";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import type { Document } from "mongodb";
 import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
@@ -224,6 +227,7 @@ export async function collectFiscalTaxes(
     budgets: readonly TaxBudget[];
     scaleByBudget: ReadonlyMap<string, number>;
     rateByCurrency: ReadonlyMap<string, number>;
+    resetTreasuryTargets?: ReadonlyMap<string, ResetTreasuryCashTarget>;
   }
 ): Promise<Map<string, number>> {
   const collected = new Map<string, number>();
@@ -285,6 +289,7 @@ export async function collectFiscalTaxes(
         .filter((w) => w.currency === currency)
         .map((w) => ({ id: w._id, cash: w.cash })),
     });
+    const resetTarget = input.resetTreasuryTargets?.get(countryId);
     const move: MoneyMove | null = prior
       ? { key, kind: prior.kind, turn: prior.turn, legs: prior.legs }
       : fiscalTaxMove({
@@ -295,14 +300,15 @@ export async function collectFiscalTaxes(
           currencyCode: currency,
           localPerAnchor: rate!,
           byPayer: tax.byPayer,
+          resetTarget,
         });
-    return move ? [{ budgetId, countryId, currency, prior, tax, move }] : [];
+    return move ? [{ budgetId, countryId, currency, prior, tax, move, resetTarget }] : [];
   });
   const fresh = plans.filter(({ prior }) => !prior);
   const batchApplied = await settleFiscalTaxBatch(db, input.turn, fresh);
   const batched = new Set(batchApplied ? fresh.map(({ move }) => move.key) : []);
   await Promise.all(
-    plans.map(async ({ budgetId, countryId, prior, tax, move }) => {
+    plans.map(async ({ budgetId, countryId, prior, tax, move, resetTarget }) => {
       if (!batched.has(move.key)) {
         let result = prior ? await resumeMoneyMove(db, move.key) : await applyMoneyMove(db, move);
         if (!prior && result.status === "replayed") result = await resumeMoneyMove(db, move.key);
@@ -319,9 +325,13 @@ export async function collectFiscalTaxes(
         .filter(
           (leg) =>
             leg.kind === "credit" &&
-            leg.collection === "federalBudget" &&
-            String(leg.filter?._id) === budgetId &&
-            leg.path === "treasuryCashLocal"
+            ((leg.collection === "federalBudget" &&
+              String(leg.filter?._id) === budgetId &&
+              leg.path === "treasuryCashLocal") ||
+              (resetTarget !== undefined &&
+                leg.collection === resetTarget.collection &&
+                String(leg.filter?._id) === resetTarget.filter._id &&
+                leg.path === resetTarget.path))
         )
         .reduce((sum, leg) => sum + leg.amount, 0);
       if (!Number.isFinite(settledLocal) || settledLocal < 0)
@@ -407,8 +417,11 @@ async function settleFiscalTaxBatch(
   const wallets = writes
     .filter(({ leg }) => leg.kind === "debit")
     .map(({ operation }) => operation);
-  const budgets = writes
-    .filter(({ leg }) => leg.kind === "credit")
+  const budgetCredits = writes
+    .filter(({ leg }) => leg.kind === "credit" && leg.collection === "federalBudget")
+    .map(({ operation }) => operation);
+  const resetCredits = writes
+    .filter(({ leg }) => leg.kind === "credit" && leg.collection === "resetNationalTreasuries")
     .map(({ operation }) => operation);
   try {
     await withSessionDb(db, async (tx) => {
@@ -418,8 +431,16 @@ async function settleFiscalTaxBatch(
       );
       const debited = await producerEconomyAccountsCollection(tx).bulkWrite(wallets);
       if (debited.matchedCount !== wallets.length) throw new BankStageBatchGuardMiss();
-      const credited = await federalBudgetCollection(tx).bulkWrite(budgets);
-      if (credited.matchedCount !== budgets.length) throw new BankStageBatchGuardMiss();
+      if (budgetCredits.length) {
+        const credited = await federalBudgetCollection(tx).bulkWrite(budgetCredits);
+        if (credited.matchedCount !== budgetCredits.length) throw new BankStageBatchGuardMiss();
+      }
+      if (resetCredits.length) {
+        const credited = await resetNationalTreasuriesCollection<ResetNationalTreasurySnapshot>(
+          tx
+        ).bulkWrite(resetCredits as AnyBulkWriteOperation<ResetNationalTreasurySnapshot>[]);
+        if (credited.matchedCount !== resetCredits.length) throw new BankStageBatchGuardMiss();
+      }
       await insertBankStageAliases(tx, `fiscal-scale-tax-wave:${turn}`, members);
       await ledgerEntriesCollection(tx).insertMany(entries.filter((entry) => entry !== undefined));
     });

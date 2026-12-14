@@ -15,6 +15,11 @@ import { loadBankingPolicy } from "@/lib/banking/policy";
 import { buildInitialLegislativePhases } from "@/lib/sovereignDefault/legislative/buildPhases";
 import type { CrisisActionContext } from "./optionActions";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import {
+  cashCreditLegTarget,
+  cashDebitLegTarget,
+  loadResetTreasuryCashTargets,
+} from "@/lib/resetFinance/treasuryTarget";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
@@ -66,8 +71,13 @@ export async function prepareFinancialFiscalResponse(
     const centralBank = await centralBanksCollection(db).findOne({
       _id: getBankId(countryId as CountryId) as never,
     });
+    const resetTarget = treasuryCashLedgerEnabled
+      ? (await loadResetTreasuryCashTargets(db, [countryId])).get(countryId)
+      : undefined;
     const availableCash = treasuryCashLedgerEnabled
-      ? (budget.treasuryCashLocal ?? 0)
+      ? resetTarget
+        ? resetTarget.cashLocal
+        : (budget.treasuryCashLocal ?? 0)
       : budget.treasuryBalance;
     if (!(amount > 0) || availableCash < amount || !centralBank || !currency)
       throw badRequest(
@@ -187,6 +197,21 @@ export async function applyFinancialFiscalResponse(
         ),
       }
     : undefined;
+  const resetTreasuryTargets =
+    treasuryCashLedgerEnabled && (response === "stimulus" || response === "sovereign_support")
+      ? await loadResetTreasuryCashTargets(ctx.db, [
+          ctx.countryId,
+          ...(supportRecipient?.countryId ? [supportRecipient.countryId] : []),
+        ])
+      : undefined;
+  const debitTarget = treasuryCashLedgerEnabled
+    ? cashDebitLegTarget(
+        resetTreasuryTargets,
+        ctx.countryId,
+        { _id: budget._id, countryId: ctx.countryId, currencyCode: treasuryCurrencyFilter },
+        amount
+      )
+    : null;
   const transition: BankingTransition = {
     key,
     kind: `financial_crisis_${response}`,
@@ -201,16 +226,11 @@ export async function applyFinancialFiscalResponse(
       {
         kind: "debit",
         amount,
-        collection: "federalBudget",
-        filter: treasuryCashLedgerEnabled
-          ? {
-              _id: budget._id,
-              countryId: ctx.countryId,
-              currencyCode: treasuryCurrencyFilter,
-              treasuryCashLocal: { $gte: amount },
-            }
+        collection: debitTarget ? debitTarget.collection : "federalBudget",
+        filter: debitTarget
+          ? debitTarget.filter
           : { _id: budget._id, countryId: ctx.countryId, currencyCode: treasuryCurrencyFilter },
-        path: treasuryCashLedgerEnabled ? "treasuryCashLocal" : "treasuryBalance",
+        path: debitTarget ? debitTarget.path : "treasuryBalance",
         note: "Fund the household fiscal transfer",
       },
       {
@@ -241,16 +261,25 @@ export async function applyFinancialFiscalResponse(
   }
   if (response === "sovereign_support") {
     const recipient = supportRecipient!;
+    const creditTarget = treasuryCashLedgerEnabled
+      ? cashCreditLegTarget(resetTreasuryTargets, recipient.countryId, {
+          _id: recipient._id,
+          countryId: recipient.countryId,
+          currencyCode: supportCurrencyFilter,
+        })
+      : null;
     transition.legs[1] = {
       kind: "credit",
       amount,
-      collection: "federalBudget",
-      filter: {
-        _id: recipient._id,
-        countryId: recipient.countryId,
-        currencyCode: supportCurrencyFilter,
-      },
-      path: treasuryCashLedgerEnabled ? "treasuryCashLocal" : "treasuryBalance",
+      collection: creditTarget ? creditTarget.collection : "federalBudget",
+      filter: creditTarget
+        ? creditTarget.filter
+        : {
+            _id: recipient._id,
+            countryId: recipient.countryId,
+            currencyCode: supportCurrencyFilter,
+          },
+      path: creditTarget ? creditTarget.path : "treasuryBalance",
       note: "Deliver the same-currency sovereign rescue grant",
     };
     transition.projections.push({

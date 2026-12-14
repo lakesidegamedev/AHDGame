@@ -68,6 +68,8 @@ import {
 } from "@/lib/internationalOrganizations/contributionHelpers";
 import { loadGdpUsdMillionsByEntity } from "@/lib/internationalOrganizations/entityGdp";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { resetNationalTreasuriesCollection } from "@/lib/db/repositories/resetNationalTreasuries";
+import type { ResetNationalTreasurySnapshot } from "@/lib/resetFinance/rules/treasurySnapshot";
 import { organizationFundsCollection } from "@/lib/db/repositories/organizationFunds";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
@@ -429,6 +431,36 @@ async function settleFundedContributionBatch(
           }
         )
         .toArray();
+      const resetTargets = context.resetTreasuryTargets;
+      const resetTreasuryIds = resetTargets
+        ? payerIds.filter((countryId) => resetTargets.has(countryId))
+        : [];
+      const resetTreasuries =
+        resetTreasuryIds.length > 0 && resetTargets
+          ? await resetNationalTreasuriesCollection<
+              ResetNationalTreasurySnapshot & ContributionTarget
+            >(db)
+              .find(
+                {
+                  worldId: resetTargets.get(resetTreasuryIds[0]!)!.worldId,
+                  _id: { $in: resetTreasuryIds as ResetNationalTreasurySnapshot["_id"][] },
+                },
+                {
+                  projection: {
+                    _id: 1,
+                    worldId: 1,
+                    countryId: 1,
+                    cash: 1,
+                    pendingMoneyMoveReceipt: 1,
+                    pendingSettlementProjection: 1,
+                  },
+                }
+              )
+              .toArray()
+          : [];
+      const resetTreasuryByCountry = new Map(
+        resetTreasuries.map((row) => [row.countryId ?? row._id, row])
+      );
       const funds = await organizationFundsCollection<OrganizationFund & ContributionTarget>(db)
         .find(
           { organizationId: { $in: orgIds } },
@@ -535,11 +567,12 @@ async function settleFundedContributionBatch(
       const affordable = new Set(
         [...debitByCountry].flatMap(([countryId, amount]) => {
           const row = budgetByCountry.get(countryId)!;
-          const cash = row.treasuryCashLocal ?? 0;
-          return cash >= amount &&
-            cashDeltaIsRepresented(cash, -amount) &&
-            !row.pendingMoneyMoveReceipt &&
-            !row.pendingSettlementProjection
+          const resetRow = resetTreasuryByCountry.get(countryId as never);
+          const cash = resetRow ? resetRow.cash : (row.treasuryCashLocal ?? 0);
+          const cashPending = resetRow
+            ? resetRow.pendingMoneyMoveReceipt || resetRow.pendingSettlementProjection
+            : row.pendingMoneyMoveReceipt || row.pendingSettlementProjection;
+          return cash >= amount && cashDeltaIsRepresented(cash, -amount) && !cashPending
             ? [countryId]
             : [];
         })
@@ -577,10 +610,36 @@ async function settleFundedContributionBatch(
         pendingMoneyMoveReceipt: { $exists: false },
         pendingSettlementProjection: { $exists: false },
       } as const;
-      const debits = await federalBudgetCollection(db).bulkWrite(
-        [...affordable].map((countryId) => {
-          const amount = debitByCountry.get(countryId)!;
-          return {
+      const resetDebitOps: AnyBulkWriteOperation<ResetNationalTreasurySnapshot>[] = [];
+      const budgetDebitOps: AnyBulkWriteOperation<FederalBudget>[] = [];
+      for (const countryId of affordable) {
+        const amount = debitByCountry.get(countryId)!;
+        const resetTarget = resetTargets?.get(countryId);
+        if (resetTarget) {
+          resetDebitOps.push({
+            updateOne: {
+              filter: {
+                _id: resetTarget.filter._id as ResetNationalTreasurySnapshot["_id"],
+                worldId: resetTarget.worldId,
+                cash: { $gte: amount },
+                ...pendingGuards,
+              },
+              update: {
+                $inc: { cash: -amount, moneyMoveRevision: 1 },
+              },
+            },
+          });
+          budgetDebitOps.push({
+            updateOne: {
+              filter: { _id: budgetByCountry.get(countryId)!._id },
+              update: {
+                $inc: { treasuryBalance: -amount },
+                $set: { updatedAt: now },
+              },
+            },
+          });
+        } else {
+          budgetDebitOps.push({
             updateOne: {
               filter: {
                 _id: budgetByCountry.get(countryId)!._id,
@@ -596,11 +655,20 @@ async function settleFundedContributionBatch(
                 $set: { updatedAt: now },
               },
             },
-          };
-        }),
-        { ordered: false }
-      );
-      if (debits.matchedCount !== affordable.size)
+          });
+        }
+      }
+      if (resetDebitOps.length) {
+        const resetDebits = await resetNationalTreasuriesCollection<ResetNationalTreasurySnapshot>(
+          db
+        ).bulkWrite(resetDebitOps, { ordered: false });
+        if (resetDebits.matchedCount !== resetDebitOps.length)
+          throw new ContributionBatchConflict("Organization reset treasuries changed");
+      }
+      const debits = await federalBudgetCollection(db).bulkWrite(budgetDebitOps, {
+        ordered: false,
+      });
+      if (debits.matchedCount !== budgetDebitOps.length)
         throw new ContributionBatchConflict("Organization treasuries changed");
       const credits = await organizationFundsCollection(db).bulkWrite(
         [...creditByOrg].map(([organizationId, amount]) => {

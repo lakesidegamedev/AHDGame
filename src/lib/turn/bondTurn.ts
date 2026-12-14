@@ -62,6 +62,7 @@ import {
 } from "@/lib/bonds/sovereignMaturityBatch";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { getGameState } from "@/lib/gameState";
+import { loadResetTreasuryCashTargetsFromGameState } from "@/lib/resetFinance/treasuryTarget";
 import { distributeConversionSpreadsBatch } from "@/lib/currency/marketMaker";
 import { creditIncomeAfterTax } from "@/lib/budget/incomePayout";
 import {
@@ -245,6 +246,10 @@ async function processBondTurnInScope(
   const steps = substepMarker();
   const now = new Date();
   const [forexEnabled, gameState] = await Promise.all([isForexEnabled(), getGameState(db)]);
+  const resetTreasuryTargets =
+    config?.treasuryCashLedgerEnabled === true
+      ? await loadResetTreasuryCashTargetsFromGameState(db, gameState)
+      : new Map();
   const corporationActionsPaused = gameState?.corporationActionsPaused === true;
   const captureSovereignCashProceeds = config?.captureSovereignCashProceeds === true;
 
@@ -420,7 +425,7 @@ async function processBondTurnInScope(
   // Placements can add Treasury cash before maturity settlement.
   const placementWork = placeUnsoldBondUnits(db, turn, now);
   const maturityInputs = Promise.all([
-    loadSovereignMaturityWave(db, dueSovereignBonds, placementWork),
+    loadSovereignMaturityWave(db, dueSovereignBonds, placementWork, resetTreasuryTargets),
     dueSovereignBonds.length > 0
       ? loadPoolCashPerFaceByCountry(db, config?.fiscalScaleStage)
       : new Map<string, number>(),
@@ -1346,6 +1351,13 @@ async function processBondTurnInScope(
             [...govCouponByCountry].map(([countryId, row]) => [countryId, row.total])
           ),
           sovereignServiceAlreadyFunded: config?.treasuryCashLedgerEnabled === true,
+          ...(config?.treasuryCashLedgerEnabled === true && resetTreasuryTargets.size > 0
+            ? {
+                sovereignResetTreasuryCashSettledByCountry: Object.fromEntries(
+                  [...resetTreasuryTargets.keys()].map((countryId) => [countryId, 1])
+                ),
+              }
+            : {}),
           sovereignMaturityCashPaidByCountry: Object.fromEntries(
             sovereignMaturityCashPaidByCountry
           ),
