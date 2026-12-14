@@ -51,21 +51,8 @@ export interface SovereignReconcileResult {
 }
 
 /**
- * Converts unrepresented sovereign debt principal into tradeable bond series,
- * spread across staggered maturities with term-premium yields.
- *
- * The gap = budget.debt.principal minus the haircut-adjusted outstanding
- * sovereign stock (see sovereignPrincipal.ts). Each tranche in `distribution`
- * receives its share of the gap at getSovereignCouponRate(primeRate, maturity).
- *
- * Budget impact: new tranches add annual coupon service, so spending.debtInterest
- * rises by the new coupons. debt.principal is RE-POINTED at the canonical
- * post-write ledger (existing outstanding plus face just issued), never
- * incremented by the gap, since the gap was already inside stored principal.
- * debtToGdpRatio / creditRating are refreshed off the re-pointed stock.
- *
- * Issuance, coupon expense and receipts commit together. Concurrent attempts
- * conflict on the budget so a retry observes the winning bond ledger.
+ * Converts unrepresented sovereign debt principal into staggered tradeable
+ * bond series and updates budget debt interest, ratio, and rating atomically.
  */
 export async function reconcileSovereignDebt(
   db: Db,
