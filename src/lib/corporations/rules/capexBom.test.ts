@@ -17,13 +17,17 @@ describe("sector capital-goods BOMs", () => {
     for (const sectorType of OPERATING_SECTOR_TYPES) {
       const entries = buildCapexBomPreview({ sectorType, materialBudgetAnchor: 1000 });
       expect(entries.length, `${sectorType} BOM size`).toBeGreaterThanOrEqual(5);
-      expect(entries.length, `${sectorType} BOM size`).toBeLessThanOrEqual(6);
+      expect(entries.length, `${sectorType} BOM size`).toBeLessThanOrEqual(8);
       const sum = entries.reduce((acc, entry) => acc + entry.weight, 0);
       expect(sum, `${sectorType} weight sum`).toBeCloseTo(1, 10);
       expect(
         entries.some((e) => e.commodity === "iron"),
         `${sectorType} raw iron`
       ).toBe(false);
+      expect(
+        entries.some((e) => e.commodity === "vehicles" && e.weight >= 0.06),
+        `${sectorType} includes vehicles`
+      ).toBe(true);
       expect(
         entries.some((e) => e.tier === "core"),
         `${sectorType} has core tier`
@@ -50,8 +54,9 @@ describe("sector capital-goods BOMs", () => {
 
     expect(fin.software!).toBeGreaterThan(realEstate.software ?? 0);
     expect(realEstate.construction_services!).toBeGreaterThan(fin.construction_services!);
-    expect(realEstate.timber!).toBeGreaterThan(0.1);
-    expect(logistics.vehicles!).toBeGreaterThan(0.4);
+    expect(realEstate.timber!).toBeGreaterThan(0.05);
+    expect(realEstate.timber!).toBeLessThanOrEqual(0.08);
+    expect(logistics.vehicles!).toBeGreaterThanOrEqual(0.4);
     expect(tech.electronics!).toBeGreaterThan(0.3);
   });
 });
@@ -108,24 +113,24 @@ describe("24-turn live BOM pricing ramp", () => {
     expect(prices.steel).toBe(2400);
   });
 
-  it("computes era-scaled live BOM indices and clamps extremes cleanly", () => {
-    // At 4x base prices on every BOM commodity, the index is 4.0 regardless of era scale.
+  it("computes era-scaled dampened live BOM indices and clamps extremes cleanly", () => {
+    // At 4x base prices on every BOM commodity, sqrt damping yields 2.0 regardless of era scale.
     const modernLive = Object.fromEntries(
       CAPEX_BOM_COMMODITIES.map((c) => [c, COMMODITY_BASE_PRICES[c] * 4])
     );
-    expect(sectorBomLivePriceIndex("energy", modernLive, 1)).toBeCloseTo(4, 6);
+    expect(sectorBomLivePriceIndex("energy", modernLive, 1)).toBeCloseTo(2, 6);
 
     const era1953Scale = 70;
     const era1953Live = Object.fromEntries(
       CAPEX_BOM_COMMODITIES.map((c) => [c, (COMMODITY_BASE_PRICES[c] / era1953Scale) * 4])
     );
-    expect(sectorBomLivePriceIndex("energy", era1953Live, era1953Scale)).toBeCloseTo(4, 3);
+    expect(sectorBomLivePriceIndex("energy", era1953Live, era1953Scale)).toBeCloseTo(2, 3);
 
-    expect(blendedLiveBomMultiplier(5, 0)).toBe(1);
-    expect(blendedLiveBomMultiplier(5, 0.5)).toBe(3);
-    expect(blendedLiveBomMultiplier(5, 1)).toBe(5);
-    expect(blendedLiveBomMultiplier(99, 1)).toBe(12);
-    expect(blendedLiveBomMultiplier(0.01, 1)).toBe(0.5);
+    expect(blendedLiveBomMultiplier(2, 0)).toBe(1);
+    expect(blendedLiveBomMultiplier(2, 0.5)).toBe(1.5);
+    expect(blendedLiveBomMultiplier(2, 1)).toBe(2);
+    expect(blendedLiveBomMultiplier(99, 1)).toBe(2.5);
+    expect(blendedLiveBomMultiplier(0.01, 1)).toBe(0.7);
   });
 });
 
@@ -211,10 +216,10 @@ describe("build cost fee separation and BOM reconciliation", () => {
       preset: "2027-default",
       eraUnitScale: 1,
       hostCostOfLivingIndex: 150,
-      liveBomPriceIndex: 4,
+      liveBomPriceIndex: 2,
       liveBomShare: 1,
     });
     expect(fullLive.hostPriceMultiplier).toBe(1);
-    expect(fullLive.liveBomMultiplier).toBe(4);
+    expect(fullLive.liveBomMultiplier).toBe(2);
   });
 });

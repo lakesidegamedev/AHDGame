@@ -16,7 +16,6 @@ import { basePriceForEra, sectorCapexBomEntries } from "./capexBom";
 /** Contingency buffer escrowed above live BOM cost (surplus refunded on completion). */
 export const CAPEX_ESCROW_BUFFER_RATE = 0.15;
 
-const EMERGENCY_MAX_SITE_PLANTS_PER_TURN = 37.5;
 const COMPLETION_CORE_EPS = 1e-6;
 const COMPLETION_UNITS_EPS = 1e-4;
 const ZERO_EPS = 1e-9;
@@ -145,8 +144,7 @@ export function buildMaterialOrderInit(input: {
   const initialEscrowAnchor = quotedLiveBomCostAnchor + escrowBufferAnchor;
   const ordered = nonNeg(input.unitsOrdered);
   const turns = Math.max(1, Math.round(input.buildTurns));
-  const safePlantUnits = nonNeg(input.plantUnits) || 1;
-  const maxUnitsPerTurn = Math.min(ordered / turns, 25 * safePlantUnits);
+  const maxUnitsPerTurn = ordered / turns;
 
   return {
     capexMode: "material_v1",
@@ -337,9 +335,7 @@ export function planMaterialCapexDemand(input: {
         nonNeg(order.maxUnitsPerTurn) ||
         ordered / Math.max(1, order.onlineTurn - order.startTurn || 1);
       const effectiveMaxUnitsPerTurn =
-        order.accelerated === true
-          ? Math.min(baseMaxPerTurn * 1.5, EMERGENCY_MAX_SITE_PLANTS_PER_TURN * plantUnits)
-          : baseMaxPerTurn;
+        order.accelerated === true ? baseMaxPerTurn * 1.5 : baseMaxPerTurn;
       const targetFraction =
         ordered > 0 ? clamp01((delivered + effectiveMaxUnitsPerTurn) / ordered) : 1;
       const escrow = nonNeg(order.escrowAnchor);

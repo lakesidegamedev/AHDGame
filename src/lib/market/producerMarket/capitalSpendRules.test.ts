@@ -66,7 +66,7 @@ describe("construction work as demand", () => {
     expect(total).toBeCloseTo(1);
   });
 
-  it("uses materialBudgetAnchor when present and never exceeds costPaidAnchor", () => {
+  it("circulates full costPaidAnchor for regular calendar orders and respects explicit zero-budget conversions", () => {
     const dominantOrder = {
       costPaidAnchor: 1_000,
       materialBudgetAnchor: 200,
@@ -75,17 +75,17 @@ describe("construction work as demand", () => {
       smooth: true,
     };
     const slices = [11, 12, 13, 14].map((t) => buildWorkThisTurn(dominantOrder, t));
-    expect(slices).toEqual([50, 50, 50, 50]);
-    expect(slices.reduce((a, b) => a + b, 0)).toBeCloseTo(200);
+    expect(slices).toEqual([250, 250, 250, 250]);
+    expect(slices.reduce((a, b) => a + b, 0)).toBeCloseTo(1_000);
 
-    const cappedOrder = {
-      costPaidAnchor: 80,
-      materialBudgetAnchor: 200,
+    const zeroBudgetConversion = {
+      costPaidAnchor: 500,
+      materialBudgetAnchor: 0,
       startTurn: 10,
       onlineTurn: 12,
       smooth: true,
     };
-    expect(buildWorkThisTurn(cappedOrder, 11)).toBeCloseTo(40);
+    expect(buildWorkThisTurn(zeroBudgetConversion, 11)).toBe(0);
   });
 
   it("routes capex demand through each sector's specific BOM and reconciles totals", () => {
@@ -123,7 +123,7 @@ describe("construction work as demand", () => {
       1
     );
 
-    expect(us.fundingLocal).toBeCloseTo(200, 6);
+    expect(us.fundingLocal).toBeCloseTo(600, 6);
     const lineSum = us.lines.reduce((sum, l) => sum + l.amountLocal, 0);
     expect(lineSum).toBeCloseTo(us.fundingLocal, 6);
     // Construction order requests zero construction_services; only the NY financial order requests it.
@@ -134,7 +134,9 @@ describe("construction work as demand", () => {
       us.lines.find((l) => l.commodity === "construction_services" && l.book === "state:NY")
         ?.amountLocal
     ).toBeCloseTo(16, 6);
-    expect(us.lines.find((l) => l.commodity === "vehicles")?.amountLocal).toBeCloseTo(36, 6);
-    expect(us.lines.find((l) => l.commodity === "software")?.amountLocal).toBeCloseTo(44, 6);
+    // 500 * 0.34 (construction) + 100 * 0.06 (financial) = 176.
+    expect(us.lines.find((l) => l.commodity === "vehicles")?.amountLocal).toBeCloseTo(176, 6);
+    // 500 * 0.08 (construction) + 100 * 0.34 (financial) = 74.
+    expect(us.lines.find((l) => l.commodity === "software")?.amountLocal).toBeCloseTo(74, 6);
   });
 });

@@ -240,6 +240,7 @@ function sameBuildQueue(
       a.startTurn === b.startTurn &&
       a.onlineTurn === b.onlineTurn &&
       a.accelerated === b.accelerated &&
+      a.acceleratedFromTurn === b.acceleratedFromTurn &&
       a.smooth === b.smooth &&
       a.plantUnits === b.plantUnits &&
       a.deliveryBaseFraction === b.deliveryBaseFraction &&
@@ -400,6 +401,7 @@ function coalesceFundedBuilds(
           startTurn: Number(set["buildQueue.$[o].startTurn"]),
           onlineTurn: Number(set["buildQueue.$[o].onlineTurn"]),
           accelerated: true,
+          acceleratedFromTurn: Number(set["buildQueue.$[o].acceleratedFromTurn"]),
         };
       }),
       buildAcceleratedAt: now.toISOString(),
