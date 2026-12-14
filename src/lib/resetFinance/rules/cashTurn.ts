@@ -83,6 +83,7 @@ export function planResetCashTurn(input: {
       claimArrears[claim.id] = claim.due - shares[claim.id]!;
     }
   }
+  const { fiscalCrisis: _previousCrisis, ...treasuryFields } = treasury;
   const crisis =
     result.emergencyAdvanceDrawn > 0
       ? "emergency_advance"
@@ -92,7 +93,7 @@ export function planResetCashTurn(input: {
   return {
     externallyFundedBondCash: result.externallyFundedBondCash,
     next: {
-      ...treasury,
+      ...treasuryFields,
       ...result.closing,
       cash: result.closing.cash + retainedFraction,
       settledThroughTurn: turn,

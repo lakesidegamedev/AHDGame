@@ -59,6 +59,7 @@ import { crisesCollection } from "@/lib/db/repositories/crises";
 import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
 import { crisisInteractionsCollection } from "@/lib/db/repositories/crisisInteractions";
 import { governmentApprovalsCollection } from "@/lib/db/repositories/governmentApprovals";
+import { loadResetTreasuryCashTargets } from "@/lib/resetFinance/treasuryTarget";
 
 /** Read a country's national treasury balance (the unified fiscal cash position). */
 /**
@@ -68,14 +69,22 @@ import { governmentApprovalsCollection } from "@/lib/db/repositories/governmentA
  * with a server error.
  */
 async function getTreasuryBalance(db: Db, countryId: string): Promise<number> {
-  const budget = await federalBudgetCollection(db).findOne({
-    countryId: countryId as FederalBudget["countryId"],
-  });
-  const { context } = await resolveTreasuryCashOptions(db);
+  const [{ context }, resetTargets] = await Promise.all([
+    resolveTreasuryCashOptions(db),
+    loadResetTreasuryCashTargets(db, [countryId]),
+  ]);
   if (context?.treasuryCashLedgerEnabled === true) {
+    const resetTarget = resetTargets.get(countryId);
+    if (resetTarget) return resetTarget.cashLocal;
+    const budget = await federalBudgetCollection(db).findOne({
+      countryId: countryId as FederalBudget["countryId"],
+    });
     const cash = budget?.treasuryCashLocal;
     return typeof cash === "number" && Number.isFinite(cash) ? cash : 0;
   }
+  const budget = await federalBudgetCollection(db).findOne({
+    countryId: countryId as FederalBudget["countryId"],
+  });
   return budget?.treasuryBalance ?? 0;
 }
 

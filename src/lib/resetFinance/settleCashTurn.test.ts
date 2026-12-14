@@ -22,7 +22,7 @@ type CashWrite<T> = {
       settledThroughTurn?: number;
       accruedThroughTurn?: number;
     };
-    update: { $set: Partial<T> };
+    update: { $set: Partial<T>; $unset?: Record<string, unknown> };
   };
 };
 const ready = { metrics: true, legislation: true, cabinet: true };
@@ -149,6 +149,9 @@ function fixture() {
         );
         if (row) {
           Object.assign(row, update.$set);
+          for (const key of Object.keys(update.$unset ?? {})) {
+            Reflect.deleteProperty(row, key);
+          }
           matchedCount++;
         }
       }
@@ -168,6 +171,9 @@ function fixture() {
         );
         if (row) {
           Object.assign(row, update.$set);
+          for (const key of Object.keys(update.$unset ?? {})) {
+            Reflect.deleteProperty(row, key);
+          }
           matchedCount++;
         }
       }
@@ -654,5 +660,44 @@ describe("v2 treasury and paid Cabinet turn integration", () => {
     expect(accounts[0]!.lastAuthorityPaid).toBe(10);
     expect(accounts[0]!.unpaidAuthority).toBe(0);
     expect(accounts[1]!.lastAuthorityPaid).toBe(10);
+  });
+  it("does not double-count bond cash flows when bondTurn settled on resetNationalTreasuries", async () => {
+    const { treasuries, budgets, run } = fixture();
+    // Bond proceeds (+50) and coupon (-10) already landed directly on opening.cash before resetTreasuryCash.
+    treasuries[0]!.cash = 40;
+    budgets[0]!.debt.principal = 150;
+    await run({
+      treasuryCashLedgerEnabled: true,
+      bondFlows: {
+        ...flow,
+        sovereignCashProceedsByCountry: { US: 50 },
+        sovereignDebtFaceIssuedByCountry: { US: 50 },
+        sovereignCouponPaidByCountry: { US: 10 },
+        sovereignServiceAlreadyFunded: true,
+        sovereignResetTreasuryCashSettledByCountry: { US: 1 },
+      },
+    });
+    // Revenue is 480/48 = +10 and department authority is 10, so closing cash stays 40
+    // (NOT 40 + 50 - 10 = 80 from double-counting bond proceeds and coupon).
+    expect(treasuries[0]!.cash).toBe(40);
+    expect(treasuries[0]!.debt).toBe(150);
+    expect(treasuries[0]!.emergencyAdvance).toBe(0);
+  });
+  it("clears fiscalCrisis from resetNationalTreasuries once debt and advances return below ceiling", async () => {
+    const { mock, treasuries, budgets, run } = fixture();
+    treasuries[0]!.cash = 100;
+    treasuries[0]!.debt = 120;
+    treasuries[0]!.fiscalCrisis = { sinceTurn: 1, reason: "debt_ceiling" };
+    budgets[0]!.debt.principal = 120;
+    budgets[0]!.debt.ceiling = 200;
+    await run({ bondFlows: flow });
+    expect(treasuries[0]!.fiscalCrisis).toBeUndefined();
+    const writes = mock.collectionMocks.resetNationalTreasuries!.bulkWrite.mock.calls;
+    const usWrite = (
+      writes[0]![0] as Array<{
+        updateOne: { filter: { _id: string }; update: { $unset?: Record<string, unknown> } };
+      }>
+    ).find((op) => op.updateOne.filter._id === "US");
+    expect(usWrite?.updateOne.update.$unset).toEqual({ fiscalCrisis: "" });
   });
 });

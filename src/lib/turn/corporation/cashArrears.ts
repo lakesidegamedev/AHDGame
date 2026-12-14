@@ -2,6 +2,7 @@ import { ObjectId, type Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencies";
 import type { TreasuryCashContext } from "@/lib/nationalization/treasuryLedger";
+import { cashCreditLegTarget } from "@/lib/resetFinance/treasuryTarget";
 import { treasuryAnchorValuation } from "@/lib/budget/rules/treasuryAccrual";
 import { settleTransition, resumeSettlement } from "@/lib/banking/settlementJournal";
 import { oid, type BankingTransition } from "@/lib/banking/rules/boundary";
@@ -186,13 +187,16 @@ export async function settlePriorCorporateCashArrears(input: CashArrearsInput): 
       observedRate: context.rates.get(treasuryCurrency),
     }).anchorRate;
     const treasuryLocal = amountAnchor * treasuryRate;
+    const creditTarget = cashCreditLegTarget(context.resetTreasuryTargets, country, {
+      countryId: country,
+    });
     legs.push({
       kind: "credit",
       amount: treasuryLocal,
       valuation: { currencyCode: treasuryCurrency, localPerAnchor: treasuryRate },
-      collection: "federalBudget",
-      filter: { countryId: country },
-      path: "treasuryCashLocal",
+      collection: creditTarget.collection,
+      filter: creditTarget.filter,
+      path: creditTarget.path,
       note: "Deliver prior tax arrears into spendable Treasury cash",
     });
     projections.push(

@@ -21,6 +21,7 @@ import { creditTreasury } from "@/lib/budget/treasurySpend";
 import { emitTx } from "@/lib/financialTxLog/emit";
 import { CONTRACT_TERM_TURNS_MIN } from "@/lib/constants/prospecting";
 import { loadTreasuryCashContext } from "@/lib/nationalization/treasuryLedger";
+import { cashCreditLegTarget } from "@/lib/resetFinance/treasuryTarget";
 import { settleTransition, resumeSettlement } from "@/lib/banking/settlementJournal";
 import { oid, type BankingTransition } from "@/lib/banking/rules/boundary";
 import { treasuryAnchorValuation } from "@/lib/budget/rules/treasuryAccrual";
@@ -211,6 +212,9 @@ async function acceptInTransaction(
         }).anchorRate;
         const sourceAnchor = signingFeeLocal / corpFx;
         const treasuryLocal = sourceAnchor * treasuryRate;
+        const treasuryTarget = cashCreditLegTarget(cash.resetTreasuryTargets, countryId, {
+          countryId,
+        });
         const transition: BankingTransition = {
           key: `extraction-signing-fee:${signingFeeAttemptKey}`,
           kind: "extraction_contract_signing_fee",
@@ -233,9 +237,9 @@ async function acceptInTransaction(
               kind: "credit",
               amount: treasuryLocal,
               valuation: { currencyCode: treasuryCurrency, localPerAnchor: treasuryRate },
-              collection: "federalBudget",
-              filter: { countryId },
-              path: "treasuryCashLocal",
+              collection: treasuryTarget.collection,
+              filter: treasuryTarget.filter,
+              path: treasuryTarget.path,
               note: "Deliver the corporate signing fee into spendable national Treasury cash",
             },
           ],

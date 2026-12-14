@@ -22,4 +22,6 @@ export interface BondTurnResult {
   sovereignDebtFaceRetiredByCountry?: Record<string, number>;
   /** Cash payouts were completed against the canonical funded Treasury ledger. */
   sovereignServiceAlreadyFunded?: boolean;
+  /** Countries whose bond/coupon cash flows settled directly on `resetNationalTreasuries`. */
+  sovereignResetTreasuryCashSettledByCountry?: Record<string, number>;
 }

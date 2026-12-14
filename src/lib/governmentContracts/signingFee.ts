@@ -76,8 +76,9 @@ export async function settleTenderSigningFee(
       let destinationCurrency = (nationalBudget?.currencyCode ??
         COUNTRY_CURRENCY_MAP[contract.countryId]) as CurrencyCode;
       let destinationRate = await getCurrencyFxRate(db, destinationCurrency);
+      let cash: Awaited<ReturnType<typeof loadTreasuryCashContext>> = null;
       if (national && funded) {
-        const cash = await loadTreasuryCashContext(db, turn);
+        cash = await loadTreasuryCashContext(db, turn);
         if (!cash?.treasuryCashLedgerEnabled)
           throw new ContractError(
             "The Treasury cash context is unavailable. Resume this award after it is restored."
@@ -154,6 +155,8 @@ export async function settleTenderSigningFee(
         update: { $set: { signingFeeSettled: true } },
         note: "Mark the signing fee complete before activating capacity",
       });
+      const resetTarget =
+        national && funded ? cash?.resetTreasuryTargets?.get(contract.countryId) : undefined;
       const transition: BankingTransition = {
         key,
         kind: "extraction_contract_signing_fee",
@@ -173,15 +176,23 @@ export async function settleTenderSigningFee(
             kind: "credit",
             amount: credit.destinationLocal,
             valuation: { currencyCode: destinationCurrency, localPerAnchor: destinationRate },
-            collection: national ? "federalBudget" : "stateBudgets",
-            filter: national
-              ? { countryId: contract.countryId }
-              : { _id: contract.stateId, countryId: contract.countryId },
-            path: national
-              ? funded
-                ? "treasuryCashLocal"
-                : "treasuryBalance"
-              : "revenue.resourceRoyalties",
+            collection: resetTarget
+              ? resetTarget.collection
+              : national
+                ? "federalBudget"
+                : "stateBudgets",
+            filter: resetTarget
+              ? resetTarget.filter
+              : national
+                ? { countryId: contract.countryId }
+                : { _id: contract.stateId, countryId: contract.countryId },
+            path: resetTarget
+              ? resetTarget.path
+              : national
+                ? funded
+                  ? "treasuryCashLocal"
+                  : "treasuryBalance"
+                : "revenue.resourceRoyalties",
             ...(national ? {} : { inc: { "revenue.total": credit.destinationLocal } }),
             note: "Deliver the signing fee to the issuing government",
           },

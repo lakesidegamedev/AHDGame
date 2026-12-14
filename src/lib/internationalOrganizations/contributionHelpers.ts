@@ -9,6 +9,7 @@ import {
   type OrganizationCashContext,
   type OrganizationFundedCashMove,
 } from "./cashLedger";
+import { cashDebitLegTarget } from "@/lib/resetFinance/treasuryTarget";
 
 /** Deterministic per-organization turn-value settlement phase id for dues or tribute. */
 export function organizationContributionPhase(kind: "dues" | "tribute", organizationId: string) {
@@ -26,13 +27,19 @@ export function organizationContributionMove(
 ): OrganizationFundedCashMove {
   const payerRate = organizationTreasuryLocalPerAnchor(context, countryId);
   const fundRate = organizationLocalPerAnchor(context, currencyCountryId);
+  const sourceTarget = cashDebitLegTarget(
+    context.resetTreasuryTargets,
+    countryId,
+    { countryId },
+    amount
+  );
   return {
     key: `organization-${kind}:${context.turn}:${organizationId}:${countryId}`,
     kind: `organization_${kind}`,
     source: {
-      collection: "federalBudget",
-      filter: { countryId, treasuryCashLocal: { $gte: amount } },
-      path: "treasuryCashLocal",
+      collection: sourceTarget.collection,
+      filter: sourceTarget.filter,
+      path: sourceTarget.path,
       amount,
       currencyCode:
         context.budgetCurrencies.get(countryId) ?? COUNTRY_CURRENCY_MAP[countryId] ?? "USD",
