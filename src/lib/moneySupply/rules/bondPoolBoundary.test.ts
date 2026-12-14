@@ -58,8 +58,8 @@ const PLANNED: Array<{ country: "HU" | "PL" | "RO" | "YU" | "BG" | "CS"; code: C
 const MARKET: CurrencyCode[] = ["USD", "GBP", "JPY"];
 
 describe("bond-pool settlement boundary in observed M2", () => {
-  it("marks the v3 observation contract", () => {
-    expect(MONEY_ACCOUNTING_VERSION).toBe(3);
+  it("marks the treasury-adjusted v4 observation contract", () => {
+    expect(MONEY_ACCOUNTING_VERSION).toBe(4);
   });
 
   it("leaves observed M2 unchanged through the HU raw-96 pulse shape", () => {
@@ -261,7 +261,8 @@ describe("bond-pool settlement boundary in observed M2", () => {
     expect(seen.size).toBe(MARKET.length);
   });
 
-  it("gates growth on the current contract across the v2 to v3 transition", () => {
+  it("rejects stored growth from older accounting methods", () => {
+    expect(currentMoneyGrowth({ accountingVersion: 3, annualizedM2GrowthPct: 178 })).toBeNull();
     expect(
       currentMoneyGrowth({ accountingVersion: 2, annualizedM2GrowthPct: 6_360_000 })
     ).toBeNull();

@@ -3,6 +3,7 @@
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import { InlineError } from "@/components/ui/InlineError";
 import { useTranslations } from "next-intl";
+import { policyMoneyStock } from "@/lib/moneySupply/rules/policyGrowth";
 import { currentMoneyGrowth } from "@/lib/moneySupply/rules/growthSignal";
 import { MONEY_ACCOUNTING_VERSION } from "@/lib/moneySupply/rules/calculate";
 import { useRef, useState, type FormEvent } from "react";
@@ -306,11 +307,7 @@ export function CentralBankMoneySupplyTab({
         <CentralBankFigure
           label="M2 · spendable money plus savings"
           value={fmt(data.m2)}
-          hint={
-            growth != null
-              ? `${formatPercentDelta(growth, 2)} YoY`
-              : `M1 ${sharePct(data.m1, data.m2)} of M2`
-          }
+          hint={`M1 ${sharePct(data.m1, data.m2)} of M2`}
         />
         <CentralBankFigure label="M1 · spendable money" value={fmt(data.m1)} />
         <CentralBankFigure
@@ -334,6 +331,20 @@ export function CentralBankMoneySupplyTab({
         />
       </div>
 
+      <div className="my-4 space-y-1 text-body-sm">
+        <strong>Policy money growth</strong>{" "}
+        {growth == null ? t("money.unavailable") : formatPercentDelta(growth, 2) + " annualized"}
+        <p className="text-muted">
+          For inflation, the game takes M2, subtracts unspent treasury cash and adds back overnight
+          reverse repos. That leaves {fmt(policyMoneyStock(data))} on turn {data.turn}. Growth
+          compares 24 turns (12 during warmup) and averages up to four readings. The next turn uses
+          this growth rate against GDP growth.
+        </p>
+        <p className="text-muted">
+          Bond sales can drain money. Bond purchases can add it. Overnight repos cool demand while
+          active. A treasury advance affects this measure as the government spends it.
+        </p>
+      </div>
       {/* Focused 3-view switcher: one clear workflow at a time */}
       {!showAllSubViews && (
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -788,7 +799,7 @@ export function CentralBankMoneySupplyTab({
                     value={formatPercent(data.lastPolicyEvaluation.gdpGrowth, 2)}
                   />
                   <MiniStat
-                    label="M2 YoY"
+                    label="Annualized policy growth"
                     value={
                       policyGrowth == null || !data.lastPolicyEvaluation.moneyGrowthReliable
                         ? t("money.unavailable")
@@ -912,7 +923,7 @@ export function CentralBankMoneySupplyTab({
                       value={formatPercent(data.lastPolicyEvaluation.gdpGrowth, 2)}
                     />
                     <MiniStat
-                      label="M2 YoY"
+                      label="Annualized policy growth"
                       value={
                         policyGrowth == null || !data.lastPolicyEvaluation.moneyGrowthReliable
                           ? t("money.unavailable")

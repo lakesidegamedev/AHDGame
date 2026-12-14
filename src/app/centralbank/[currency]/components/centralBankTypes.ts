@@ -52,6 +52,7 @@ export interface InflationBreakdown {
   moneySupply?: number;
   expectations?: number;
   inertia: number;
+  reconciliation?: number;
 }
 
 export interface BalanceSheet {

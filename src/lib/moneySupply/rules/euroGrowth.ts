@@ -6,16 +6,14 @@
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { EuroMonetaryUnion } from "@/lib/currency/euro/rules";
 import {
-  annualizedMoneyGrowthPct,
-  MONEY_ACCOUNTING_VERSION,
-  MIN_MONEY_GROWTH_BASE_TURNS,
-} from "./calculate";
+  policyMoneyGrowth,
+  policyMoneyStock,
+  POLICY_STOCK_VERSIONS,
+  type PolicyMoneyObservation,
+} from "./policyGrowth";
 
-export interface EuroMoneyObservation {
+export interface EuroMoneyObservation extends PolicyMoneyObservation {
   currencyCode: CurrencyCode;
-  turn: number;
-  accountingVersion?: number;
-  m2: number;
 }
 
 export function euroMoneyGrowth(
@@ -41,7 +39,8 @@ export function euroMoneyGrowth(
   for (const observation of observations) {
     if (
       !currencies.has(observation.currencyCode) ||
-      observation.accountingVersion !== MONEY_ACCOUNTING_VERSION ||
+      !POLICY_STOCK_VERSIONS.includes(observation.accountingVersion ?? -1) ||
+      (observation.accountingVersion === 3 && !Number.isFinite(observation.governmentLiquid)) ||
       !Number.isSafeInteger(observation.turn) ||
       observation.turn < cohortStart ||
       observation.turn > currentTurn ||
@@ -52,7 +51,7 @@ export function euroMoneyGrowth(
     const row = byTurn.get(observation.turn) ?? new Map<CurrencyCode, number>();
     // Conflicting observations cannot establish a comparable total.
     if (row.has(observation.currencyCode)) return null;
-    row.set(observation.currencyCode, observation.m2);
+    row.set(observation.currencyCode, policyMoneyStock(observation));
     byTurn.set(observation.turn, row);
   }
   const completeTurns = [...byTurn.keys()]
@@ -61,15 +60,10 @@ export function euroMoneyGrowth(
   const latest = completeTurns[0];
   // A stale complete cohort must not hide an incomplete current observation.
   if (latest == null || latest < currentTurn - 1) return null;
-  const prior = completeTurns.find((turn) => turn <= latest - MIN_MONEY_GROWTH_BASE_TURNS);
-  if (prior == null) return null;
   const totalAt = (turn: number) =>
     [...currencies].reduce(
       (total, [currency, ratio]) => total + byTurn.get(turn)!.get(currency)! / ratio,
       0
     );
-  const priorTotal = totalAt(prior);
-  const latestTotal = totalAt(latest);
-  if (!Number.isFinite(priorTotal) || !Number.isFinite(latestTotal)) return null;
-  return annualizedMoneyGrowthPct(priorTotal, latestTotal, latest - prior);
+  return policyMoneyGrowth(new Map(completeTurns.map((t) => [t, totalAt(t)])), latest);
 }

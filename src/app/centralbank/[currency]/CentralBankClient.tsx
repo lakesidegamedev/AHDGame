@@ -396,16 +396,16 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
   const inflationRegimeHint = (() => {
     const targetText = `Target ${formatPercent(data.targetInflation ?? 2, 2)}`;
     if (!regimeV2Enabled) return targetText;
-    const regimeTag =
-      data.inflationRegime === "hyperinflation"
-        ? "Hyperinflation"
-        : data.inflationRegime === "high"
-          ? "High CPI"
-          : data.inflationRegime === "elevated"
-            ? "Elevated"
-            : data.inflationRegime === "deflation"
-              ? "Deflation"
-              : "Anchored";
+    if (!data.inflationRegime) return targetText;
+    const labels: Record<NonNullable<BankData["inflationRegime"]>, string> = {
+      deflation: "Deflation",
+      anchored: "Anchored",
+      elevated: "Elevated",
+      high: "High CPI",
+      runaway: "Runaway",
+      hyperinflation: "Hyperinflation",
+    };
+    const regimeTag = labels[data.inflationRegime];
     return `${targetText} · V2 ${regimeTag}`;
   })();
 
@@ -535,8 +535,9 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
                     >
                       <p className="text-body-sm leading-relaxed text-muted">
                         Broad money supply (M1 spendable cash plus savings, deposits, and market
-                        liquidity). Annualized YoY M2 growth displays once 12 comparable turns have
-                        settled.
+                        liquidity). Policy growth excludes unspent treasury cash and adds back cash
+                        parked overnight. It compares 24 turns, or 12 during warmup, and averages up
+                        to four readings.
                       </p>
                     </InfoTooltip>
                   }
@@ -549,7 +550,7 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
                     !data.moneySupply
                       ? undefined
                       : m2Growth != null
-                        ? `${m2Growth >= 0 ? "+" : ""}${m2Growth.toFixed(2)}% YoY`
+                        ? `${m2Growth >= 0 ? "+" : ""}${m2Growth.toFixed(2)}% annualized policy growth`
                         : `M1 ${formatNativeCurrency(data.moneySupply.m1, data.moneySupply.currencyCode)}`
                   }
                   valueClassName={
@@ -1052,11 +1053,7 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
 
               <CentralBankSection
                 title="Inflation drivers"
-                meta={
-                  regimeV2Enabled
-                    ? "Inflation V2 regime active: physical shortages, unanchoring expectations, and convex monetary/FX pass-through reconciled to current CPI."
-                    : "Signed contribution of every tracked inflation channel, reconciled to the current CPI."
-                }
+                meta="Estimated pressures in percentage points. Positive values push inflation up. Smoothing and limits spread their effect over time."
               >
                 <InflationBreakdownPanel
                   breakdown={data.inflationBreakdown}
