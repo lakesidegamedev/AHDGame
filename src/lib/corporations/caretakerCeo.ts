@@ -297,13 +297,9 @@ export async function dismissCaretakerCeo(
  * `appointCaretakerCeo` (player-initiated on a still-seated CEO), this is used
  * by the turn-loop auto-installer.
  *
- * The `caretakerCeo` stash — which is what gives the owner the dismiss/reclaim
- * affordance — is written only when an owning `userId` survived the departure
- * (e.g. resignation, retirement). When the departure also cleared ownership
- * (relocation, residency loss), the corp becomes a plain NPP-operated corp with
- * no stash. An ownerless corp stores the sentinel `SYSTEM_USER_ID` rather than a
- * null `userId`, so the guard goes through `hasHumanOwner`. `underlyingCharacterId`
- * is stashed only when a character id survived.
+ * The `caretakerCeo` stash is written only when a human `userId` (`hasHumanOwner`,
+ * excluding `SYSTEM_USER_ID`) survived the departure; ownerless corps get a
+ * plain NPP seat and no stash. `underlyingCharacterId` is stashed if present.
  */
 export function buildVacantCaretakerCeoUpdate(
   corp: Pick<Corporation, "ceoId" | "userId">,

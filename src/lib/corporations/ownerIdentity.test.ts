@@ -32,7 +32,7 @@ describe("caretakerStashHasOwner", () => {
   });
 
   it("treats a stash naming the system sentinel as no owner", () => {
-    // #1995: the auto-installer once wrote this stash for an ownerless corp.
+    // Sentinel user ids represent ownerless corps rather than human owners.
     expect(
       caretakerStashHasOwner({
         underlyingUserId: new ObjectId(SYSTEM_USER_ID),

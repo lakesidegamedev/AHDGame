@@ -53,11 +53,7 @@ describe("isNppOwned", () => {
   });
 
   it("ignores a caretaker stash left behind on an ownerless corp", () => {
-    // #1995: an ownerless corp stores the SYSTEM_USER_ID sentinel and the vacancy
-    // installer once read that as an owner, leaving a bogus stash. There is no
-    // player behind it to reclaim the seat, so it belongs in the NPP field — and
-    // every consumer of this predicate (defence contracts, tech baselines,
-    // government bids, off-type handover, succession) must agree with the label.
+    // Sentinel `underlyingUserId` names no human owner, so it stays NPP-owned.
     expect(
       isNppOwned({
         ceoType: "npp",
