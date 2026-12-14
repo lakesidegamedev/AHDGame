@@ -3,10 +3,8 @@ import { badRequest, forbidden, notFound } from "@/lib/api/errors";
 import { containsSlur } from "@/lib/moderation";
 import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 import { getCountryConfig } from "@/lib/constants/countries";
-import type { BillDiscussion, BillDiscussionReaction } from "@/lib/db/types/billDiscussion";
+import type { BillDiscussion } from "@/lib/db/types/billDiscussion";
 import type { Character } from "@/lib/db/types/character";
-import type { PoliticalParty } from "@/lib/db/types/party";
-import type { State } from "@/lib/db/types/state";
 import { canPostBillDiscussion } from "./discussionEligibility";
 import { serializeBillDiscussion } from "./dto/discussionView";
 import type { BillDiscussionScope, BillDiscussionView } from "./types";
@@ -24,6 +22,7 @@ interface CreateInput {
 /** Human-readable 403 message for a non-legislator attempting to post. */
 function eligibilityDeniedMessage(scope: BillDiscussionScope): string {
   const config = getCountryConfig(scope.countryId);
+  if (scope.kind === "floor") return "Only sitting members of this legislature may post.";
   if (scope.kind === "national") {
     return `Only ${config.legislature.name} members can post a discussion on this bill.`;
   }
@@ -62,7 +61,7 @@ export async function createBillDiscussion(
   const doc: BillDiscussion = {
     _id: new ObjectId(),
     billScope: scope.kind,
-    billId: new ObjectId(scope.billId),
+    billId: scope.kind === "floor" ? null : new ObjectId(scope.billId),
     countryId: scope.countryId,
     ...(scope.kind === "state" ? { stateId: scope.stateId.toUpperCase() } : {}),
     authorId: character._id,

@@ -1,3 +1,4 @@
+import { BillDiscussionPanel } from "@/components/bills/BillDiscussionPanel";
 import { SupplyDocketLink } from "@/components/budget/SupplyDocketLink";
 import { SupplyExpirationBanner } from "@/components/budget/SupplyExpirationBanner";
 import { NationalImpeachmentAction } from "@/components/legislation/NationalImpeachmentAction";
@@ -136,6 +137,16 @@ export default async function LegislaturePage({ params, searchParams }: PageProp
       )}
       <NationalPartyBillAction countryId={id} />
       <NationalImpeachmentAction countryId={id} />
+      <details className="mx-auto max-w-7xl px-4 pb-3 sm:px-6 lg:px-8" key={id}>
+        <summary className="cursor-pointer rounded-lg border border-card-border bg-card px-4 py-3 font-semibold hover:text-primary">
+          Public floor discussion
+        </summary>
+        <BillDiscussionPanel
+          general
+          apiBase={`/api/congress/bills/floor-${id}`}
+          chamberLabel={ru?.name ?? bgName ?? COUNTRY_CONFIGS[id].legislature.name}
+        />
+      </details>
       {showUsCongress ? (
         <USLegislatureClient />
       ) : (
