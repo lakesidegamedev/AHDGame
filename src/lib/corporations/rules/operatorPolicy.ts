@@ -20,6 +20,9 @@ export const OPERATOR_ACTIONS: readonly CorpOperatorAction[] = [
   "budgets",
   "dividends",
   "research",
+  "pricing",
+  "treasury",
+  "equity",
 ];
 
 /** Actions that can end as an owner advisory; `ask` on any other action means `never`. */
@@ -66,15 +69,23 @@ function defaultActions(
     budgets: "allow",
     dividends: "allow",
     research: "allow",
+    pricing: "allow",
+    treasury: "allow",
+    equity: "allow",
   };
   if (input.autopilot) {
     base.divest = "ask";
     base.retool = "never";
     base.borrow = "never";
     base.research = "ask";
+    base.treasury = "never";
+    base.equity = "never";
+  } else if (input.caretaker) {
+    base.equity = "never";
   } else if (input.ownedByParent) {
     base.divest = "never";
     base.retool = "never";
+    base.equity = "never";
   }
   return base;
 }

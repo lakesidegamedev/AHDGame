@@ -30,9 +30,20 @@ it("does no group reads for an empty cohort, no directions, player autopilot or 
   }
   expect(resolveFormalizedGroups).not.toHaveBeenCalled();
 });
-it("reuses one preloaded ownership snapshot for any number of NPP directions", async () => {
+it("reuses one preloaded ownership snapshot with eligible roots for any number of NPP directions", async () => {
   vi.clearAllMocks();
-  const preloaded = { rootByCorpId: new Map(), membersByRootId: new Map() } as GroupMembership;
+  const preloaded = {
+    rootByCorpId: new Map(),
+    membersByRootId: new Map(),
+    eligibleManagementRoots: new Set<string>(),
+  } as GroupMembership;
   expect(await loadGroupDirectionMembership(db, Array(100).fill(npp), preloaded)).toBe(preloaded);
   expect(resolveFormalizedGroups).not.toHaveBeenCalled();
+});
+
+it("resolves management roots when preloaded membership omits eligibleManagementRoots", async () => {
+  vi.clearAllMocks();
+  const incomplete = { rootByCorpId: new Map(), membersByRootId: new Map() } as GroupMembership;
+  await loadGroupDirectionMembership(db, [npp], incomplete);
+  expect(resolveFormalizedGroups).toHaveBeenCalledExactlyOnceWith(db, { includeReserved: true });
 });

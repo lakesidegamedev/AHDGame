@@ -8,6 +8,7 @@
  * never business goods.
  */
 import type { CommodityType } from "@/lib/constants/commodities";
+import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 
 /** Share of each household good's spending that goes through stores. */
 export const STORE_ROUTED_SHARE: Readonly<Partial<Record<CommodityType, number>>> = {
@@ -163,6 +164,23 @@ export function storeUnmetRunUnits(
     perUnit = units > 0 ? value / units : 0;
   }
   return perUnit > 0 ? gap / perUnit : null;
+}
+
+/**
+ * Unmet store demand expressed in daily capacity units (`capitalStock` / build
+ * order units) rather than single-turn run units (`capitalStock / turnsPerDay`).
+ */
+export function storeUnmetDailyUnits(
+  coverageByState: Readonly<
+    Record<string, { capacityValue: number; runUnits: number; routedDemandValue: number }>
+  >,
+  stateId: string,
+  turnsPerDay: number = TURNS_PER_DAY
+): number | null {
+  const runUnits = storeUnmetRunUnits(coverageByState, stateId);
+  if (runUnits == null) return null;
+  const scale = Number.isFinite(turnsPerDay) && turnsPerDay > 0 ? turnsPerDay : TURNS_PER_DAY;
+  return runUnits * scale;
 }
 
 /** What households bought of one good, through stores and direct, per turn. */

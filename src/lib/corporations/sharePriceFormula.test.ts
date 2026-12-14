@@ -164,22 +164,21 @@ describe("annualizedTrailingGrowthRate — plants growth-premium input", () => {
   });
 });
 
-describe("subsidiary sprawl discount (suggestion #363)", () => {
-  it("is free up to 3 subsidiaries, ramps linearly, caps at -50% from 9", () => {
+describe("subsidiary sprawl discount", () => {
+  it("is free up to 12 subsidiaries, ramps linearly, caps at -15% from 24", () => {
     expect(subsidiarySprawlMultiplier(0)).toBe(1);
-    expect(subsidiarySprawlMultiplier(3)).toBe(1);
-    expect(subsidiarySprawlMultiplier(4)).toBeCloseTo(1 - 0.5 / 6);
-    expect(subsidiarySprawlMultiplier(6)).toBeCloseTo(0.75);
-    expect(subsidiarySprawlMultiplier(9)).toBeCloseTo(0.5);
-    expect(subsidiarySprawlMultiplier(20)).toBeCloseTo(0.5);
+    expect(subsidiarySprawlMultiplier(12)).toBe(1);
+    expect(subsidiarySprawlMultiplier(18)).toBeCloseTo(1 - 0.15 * 0.5);
+    expect(subsidiarySprawlMultiplier(24)).toBeCloseTo(0.85);
+    expect(subsidiarySprawlMultiplier(30)).toBeCloseTo(0.85);
   });
 
   it("discounts the fundamental, not the smoothed price, so it does not compound", () => {
     const undiscounted = price({});
-    expect(price({ subsidiaryCount: 9 })).toBeCloseTo(undiscounted * 0.5, 1);
+    expect(price({ subsidiaryCount: 24 })).toBeCloseTo(undiscounted * 0.85, 1);
     // Rate-limited path seeded at the discounted price stays put turn over turn.
-    const settled = price({ subsidiaryCount: 9, previousSharePrice: undiscounted * 0.5 });
-    expect(settled).toBeCloseTo(undiscounted * 0.5, 1);
+    const settled = price({ subsidiaryCount: 24, previousSharePrice: undiscounted * 0.85 });
+    expect(settled).toBeCloseTo(undiscounted * 0.85, 1);
   });
 });
 

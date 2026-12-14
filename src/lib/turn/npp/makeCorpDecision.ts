@@ -90,6 +90,13 @@ import {
 import { nppSectorProfitability, type SectorProfitInfo } from "@/lib/turn/npp/sectorProfitability";
 import { CHRONIC_LOW_FILL_THRESHOLD } from "@/lib/turn/npp/strategyExpectedRevenue";
 import type { ObjectId } from "mongodb";
+import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
+import { ceoCompetenceProfile } from "@/lib/turn/npp/rules/ceoCompetence";
+import {
+  buildNppLastDecision,
+  computeNppLogisticsBudget,
+  decideNppSectorExit,
+} from "@/lib/turn/npp/rules/nppOperationalDecisions";
 import { applyNppSectorPolicies } from "./corpDecisionSectorPolicy";
 import { decideNppFounding } from "./corpDecisionFounding";
 import { decideNppCapacityReinvestment } from "./corpDecisionReinvestment";
@@ -194,7 +201,7 @@ export function makeNppCorpDecision(
 
   // Count consecutive loss turns for active NPP sectors. Restart resets the count.
   if (plants?.enabled === true) {
-    sectorUpdates.push(...lossChronicityUpdates(sectorProfits, now));
+    sectorUpdates.push(...lossChronicityUpdates(sectorProfits, now, ctx.cohortStepTurns ?? 1));
   }
 
   // `totalIncome`/`totalRevenue`/`corpMargin`/`isProfitable` below feed ONLY
@@ -206,12 +213,13 @@ export function makeNppCorpDecision(
   //  (2) Use `realizedRevenue`, not nominal `sector.revenue`; the corp pays
   //      overhead out of realized, so sizing off nominal multiplies the burden
   //      by 1/realizationRatio.
-  //  (3) Include bond interest (contracted, not discretionary); see
-  //      NppCorpDecisionContext.debtServiceAnchor. Charged in corp currency.
+  //  (3) Include daily bond interest (contracted, not discretionary);
+  //      `ctx.debtServiceAnchor` is per-turn while revenue and overhead are daily.
+  const settled = ctx.settledBudgetBasis;
   const realizedOrNominal = (sp: SectorProfitInfo) =>
     sectorEconomicToCorpLocal(sp.sector.realizedRevenue ?? sp.sector.revenue ?? 0, sp.sector);
-  const totalRevenue = sectorProfits.reduce((sum, sp) => sum + realizedOrNominal(sp), 0);
-  const grossRealizedIncome = sectorProfits.reduce(
+  const sectorTotalRevenue = sectorProfits.reduce((sum, sp) => sum + realizedOrNominal(sp), 0);
+  const sectorGrossRealizedIncome = sectorProfits.reduce(
     (sum, sp) => sum + realizedOrNominal(sp) * (sp.margin / 100),
     0
   );
@@ -220,8 +228,14 @@ export function makeNppCorpDecision(
     (corp.logisticsBudget ?? 0) +
     (corp.rdBudget ?? 0) +
     (corp.ceoSalary ?? 0);
-  const debtServiceLocal = toCorpLocal(ctx.debtServiceAnchor ?? 0);
-  const totalIncome = grossRealizedIncome - priorOverhead - debtServiceLocal;
+  const debtServiceLocal = toCorpLocal((ctx.debtServiceAnchor ?? 0) * TURNS_PER_DAY);
+  const totalRevenue = settled ? toCorpLocal(settled.revenue * TURNS_PER_DAY) : sectorTotalRevenue;
+  const totalIncome = settled
+    ? toCorpLocal((settled.incomePreDividends - (ctx.debtServiceAnchor ?? 0)) * TURNS_PER_DAY)
+    : sectorGrossRealizedIncome - priorOverhead - debtServiceLocal;
+  const grossRealizedIncome = settled
+    ? totalIncome + priorOverhead + debtServiceLocal
+    : sectorGrossRealizedIncome;
   const corpMargin = totalRevenue > 0 ? (totalIncome / totalRevenue) * 100 : 0;
   const isProfitable = totalIncome > 0 && profitableSectors > 0;
 
@@ -270,6 +284,7 @@ export function makeNppCorpDecision(
   // the `expand` levers and no strategy state is written, so an operator can
   // kill the loop mid-world without a revert and without leaving stale memory
   // that would resume the moment it is re-enabled.
+  const competence = ceoCompetenceProfile(ctx.ceoLevel, ctx.ceoAlignment, ctx.compensationTier);
   const strategyLoopOn = ctx.strategyLoopEnabled !== false;
   const strategyDecision = strategyLoopOn
     ? advanceStrategy({
@@ -278,6 +293,7 @@ export function makeNppCorpDecision(
         situation,
         eligible: ctx.strategyEligible === true,
         engineSix: ctx.engineSix === true,
+        cadenceDelta: competence.strategyCadenceDelta,
       })
     : null;
   const directionContext = {
@@ -300,6 +316,66 @@ export function makeNppCorpDecision(
 
   const primaryIndustryOnly = groupDirection?.primaryIndustryOnly === true;
 
+  // Passive caretakers hold the corporation in stasis without shedding,
+  // mothballing, or retooling sectors; zero discretionary budgets and dividends only.
+  if (passive) {
+    const isCashCrisis = liquidCapital <= effectiveCashFloor;
+    if (budgetsAllowed) {
+      updates.marketingBudget = 0;
+      updates.logisticsBudget = 0;
+      updates.rdBudget = 0;
+    }
+    if (dividendsAllowed) updates.dividendRate = 0;
+    const lastDecision = buildNppLastDecision({
+      turn: ctx.turn,
+      strategy: strategyDecision?.state.id ?? "expand",
+      passive: true,
+      foundedCount: 0,
+      reinvestedCount: 0,
+      listedCount: 0,
+      divestedCount: 0,
+      pricingAdjustments: 0,
+      entryReason: undefined,
+      isCashCrisis,
+      debtDominant,
+      corpMargin,
+      groupMandateActive: groupDirection != null,
+      allowInvestment: groupDirection?.allowInvestment !== false,
+    });
+    const priorDecision = corp.nppLastDecision;
+    if (
+      !priorDecision ||
+      priorDecision.strategy !== lastDecision.strategy ||
+      priorDecision.summary !== lastDecision.summary ||
+      priorDecision.constraint !== lastDecision.constraint
+    ) {
+      updates.nppLastDecision = lastDecision;
+    }
+
+    return {
+      corpId: corp._id,
+      updates,
+      liquidCapitalDelta: 0,
+      cashFloorLocal: effectiveCashFloor,
+      sectorUpdates,
+      strategy: strategyDecision?.state,
+      operatorObservation: buildNppOperatorObservation({
+        sectorType: operatingCorpType,
+        cashNegative: cashLocal < 0,
+        passive: true,
+        profitable: isProfitable,
+        marginPct: corpMargin,
+        cashCrisis: isCashCrisis,
+        entryReason: entryDiagnostic?.reason,
+        dividendRate: 0,
+        divestedSectors: 0,
+        reinvestments: 0,
+        cashHeadroomAnchor: cashToAnchor(cashLocal - effectiveCashFloor),
+        constraintFlags,
+      }),
+    };
+  }
+
   // ── 1. Divest losing sectors ──────────────────────────────────────────────
   // Divest a losing sector once its margin falls to/below the archetype's
   // tolerance (impatient archetypes shed at the first loss; patient ones tolerate
@@ -310,7 +386,7 @@ export function makeNppCorpDecision(
       if (
         !hasProtectedConstructionProperty(sp.sector) &&
         !isNppDivestmentProtected(sp.sector, ctx.turn) &&
-        sp.income < 0 &&
+        (sp.income < 0 || levers.divestMarginFloorDelta > 0) &&
         sp.margin <= modifiers.divestMarginFloor + levers.divestMarginFloorDelta
       ) {
         // Protect the corp's primary sector type — that's its core business
@@ -373,13 +449,55 @@ export function makeNppCorpDecision(
     }
   }
 
-  // A divest deletes the sector with no proceeds, so a player's plant is shed
-  // only when the owner's policy allows it. Autopilot reports losers to the
-  // owner instead. Parent-owned AI corps keep the parent's property unless
-  // policy says otherwise.
   const autopilot = isAutopilotRun(corp);
-  const blockedDivests = operatorMay(operator, "divest") ? 0 : divestedSectorIds.splice(0).length;
+  const divestAllowed = operatorMay(operator, "divest");
+  const blockedDivests = divestAllowed ? 0 : divestedSectorIds.splice(0).length;
   const autopilotLosers = autopilot && operator.actions.divest === "ask" ? blockedDivests : 0;
+
+  // Prefer listing losing/stranded private plant-bearing sectors for sale so
+  // another buyer can acquire them instead of deleting assets for $0. Only
+  // delete once unsold past the abandonment timeout (or with no capacity).
+  const listedForSaleIds = new Set<string>();
+  if (divestAllowed && divestedSectorIds.length > 0 && plants?.enabled === true) {
+    const sectorById = new Map(sectors.map((s) => [s._id.toString(), s]));
+    const stateOwned = isStateOwned(corp);
+    const keepForDelete: ObjectId[] = [];
+    for (const sectorId of divestedSectorIds) {
+      const sector = sectorById.get(sectorId.toString());
+      if (!sector) continue;
+      const exit = decideNppSectorExit({
+        plantsEnabled: true,
+        isStateOwned: stateOwned,
+        capitalStock: sector.capitalStock ?? 0,
+        capacityBookAnchor: sector.capacityBookAnchor ?? 0,
+        alreadyListed: sector.forSale != null,
+        listedTurn: sector.forSale?.listedTurn,
+        currentTurn: ctx.turn,
+      });
+      if (exit.action === "list") {
+        listedForSaleIds.add(sectorId.toString());
+        sectorUpdates.push({
+          filter: { _id: sector._id, forSale: null },
+          update: {
+            $set: {
+              forSale: {
+                listedAt: now,
+                listedTurn: ctx.turn,
+                priceAnchor: exit.priceAnchor,
+                suggestedPriceAnchor: exit.priceAnchor,
+                npvAnchor: exit.npvAnchor,
+              },
+              updatedAt: now,
+            },
+          },
+        });
+      } else if (exit.action === "delete") {
+        keepForDelete.push(sectorId);
+      }
+      // exit.action === "wait": keep existing market listing active until timeout.
+    }
+    divestedSectorIds.splice(0, divestedSectorIds.length, ...keepForDelete);
+  }
 
   // Divest-leg flag (section 1): a completed shed; blocked-shed flags are set
   // inside the margin-divest loop above.
@@ -396,7 +514,7 @@ export function makeNppCorpDecision(
   // starves shortages (a thin sector selling a scarce commodity never grew).
   // Shortage outputs get +1 growth, deep-glut outputs −1, so NPP capacity
   // chases unmet demand instead of pure own-margin momentum.
-  const { conversionApplied, conversionCharge } = applyNppSectorPolicies({
+  const { conversionApplied, conversionCharge, pricingAdjustments } = applyNppSectorPolicies({
     sectorProfits,
     divestedSectorIds,
     operatingCorpType,
@@ -422,13 +540,8 @@ export function makeNppCorpDecision(
   // Base budget shares by margin band, then scaled by archetype (marketing/R&D).
   // Logistics is an operational lever, not a personality one, so it's unscaled.
   const isCashCrisis = liquidCapital <= effectiveCashFloor;
-  // The funded accounts are already computed here, while the sector
-  // documents still hold the previous turn's values.
-  const settled = ctx.settledBudgetBasis;
-  const budgetRevenue = settled ? toCorpLocal(settled.revenue * TURNS_PER_DAY) : totalRevenue;
-  const budgetIncome = settled
-    ? toCorpLocal((settled.incomePreDividends - (ctx.debtServiceAnchor ?? 0)) * TURNS_PER_DAY)
-    : totalIncome;
+  const budgetRevenue = totalRevenue;
+  const budgetIncome = totalIncome;
   const budgetProfitable = settled ? budgetIncome > 0 : isProfitable;
   const budgetMargin = budgetRevenue > 0 ? (budgetIncome / budgetRevenue) * 100 : 0;
   // Cash distress overrides accounting profit for discretionary budgets.
@@ -452,7 +565,18 @@ export function makeNppCorpDecision(
   const marketingBudget = Math.round(
     budgetRevenue * marketingPct * modifiers.marketingMult * levers.marketingMult
   );
-  const logisticsBudget = Math.round(budgetRevenue * logisticsPct);
+  const logisticsBudget = computeNppLogisticsBudget({
+    budgetRevenue,
+    baseLogisticsPct: logisticsPct,
+    isProfitable: budgetProfitable,
+    isCashCrisis,
+    allowExpansion:
+      levers.allowExpansion && foundAllowed && groupDirection?.allowInvestment !== false,
+    effectiveSectors,
+    logisticsSupportedSectors,
+    headroomTarget: competence.logisticsHeadroomTarget,
+    marginPct: budgetMargin,
+  });
   let rdBudget = Math.round(budgetRevenue * rdPct * modifiers.rdMult * levers.rdMult);
   // Engine 6: R&D never drops to zero. Any R&D budget earns the flat per-turn
   // base gain, which holds rdScore (the quality tech pillar) near par for a
@@ -498,6 +622,17 @@ export function makeNppCorpDecision(
       Math.round(targetDividendRate * modifiers.dividendMult * levers.dividendMult)
     );
   }
+  const parentDividendFloor =
+    ctx.groupRootId &&
+    corp.subsidiaryFormalizedAtTurn != null &&
+    typeof corp.parentDividendFloorPct === "number" &&
+    Number.isFinite(corp.parentDividendFloorPct) &&
+    corp.parentDividendFloorPct > 0
+      ? Math.min(MAX_DIVIDEND_RATE, Math.round(corp.parentDividendFloorPct))
+      : 0;
+  if (parentDividendFloor > 0 && isProfitable && liquidCapital > effectiveCashFloor) {
+    targetDividendRate = Math.max(targetDividendRate, parentDividendFloor);
+  }
   // Dividend-leg flag (section 4): why the payout was withheld.
   if (targetDividendRate === 0) {
     if (!isProfitable) constraintFlags.dividend_unprofitable = true;
@@ -506,37 +641,6 @@ export function makeNppCorpDecision(
   }
   if (dividendsAllowed && targetDividendRate !== (corp.dividendRate ?? 0)) {
     updates.dividendRate = targetDividendRate;
-  }
-
-  if (passive) {
-    if (budgetsAllowed) {
-      updates.marketingBudget = 0;
-      updates.logisticsBudget = 0;
-      updates.rdBudget = 0;
-    }
-    if (dividendsAllowed) updates.dividendRate = 0;
-    return {
-      corpId: corp._id,
-      updates,
-      liquidCapitalDelta: 0,
-      cashFloorLocal: effectiveCashFloor,
-      sectorUpdates,
-      strategy: strategyDecision?.state,
-      operatorObservation: buildNppOperatorObservation({
-        sectorType: operatingCorpType,
-        cashNegative: cashLocal < 0,
-        passive: true,
-        profitable: isProfitable,
-        marginPct: corpMargin,
-        cashCrisis: isCashCrisis,
-        entryReason: entryDiagnostic?.reason,
-        dividendRate: 0,
-        divestedSectors: divestedSectorIds.length,
-        reinvestments: 0,
-        cashHeadroomAnchor: cashToAnchor(cashLocal - effectiveCashFloor),
-        constraintFlags,
-      }),
-    };
   }
 
   // ── 5. Sector expansion ───────────────────────────────────────────────────
@@ -568,6 +672,8 @@ export function makeNppCorpDecision(
           );
     entryPools = new Map([[homeCountry, homeCandidates]]);
   }
+  const groupAllowsInvestment = groupDirection?.allowInvestment !== false;
+  const policyAllowsFounding = foundAllowed && groupAllowsInvestment;
   const entry = evaluateNppEntry({
     corp,
     sectors: sectorsAfterConversion(sectors, conversionApplied),
@@ -584,7 +690,8 @@ export function makeNppCorpDecision(
     minCash: effectiveExpansionMinCash,
     sectorCount: effectiveSectors,
     logisticsSupportedSectors,
-    allowExpansion: levers.allowExpansion && foundAllowed,
+    allowExpansion: levers.allowExpansion && policyAllowsFounding,
+    policyAllowsFounding,
     ordinaryEntryEligible: ctx.ordinaryEntryEligible,
     shortageEntryEligible: ctx.shortageEntryEligible,
     criticalLogisticsEntryEligible: ctx.criticalLogisticsEntryEligible,
@@ -634,7 +741,7 @@ export function makeNppCorpDecision(
   // it is non-null, so the block below prices the same slot either way.
   const foundingTarget = expansion ?? frontier?.target ?? null;
   const foundingBlockEntered =
-    foundAllowed &&
+    policyAllowsFounding &&
     !cashCutHold &&
     foundingTarget !== null &&
     newSectors.length < NPP_SHORTAGE_ENTRIES_PER_TURN &&
@@ -780,6 +887,32 @@ export function makeNppCorpDecision(
   // retain every future profitable turn as well. The margin-based rate from
   // section 4 applies only to positive after-tax income at settlement time, so
   // it cannot spend the operating reserve or distribute a loss.
+
+  const lastDecision = buildNppLastDecision({
+    turn: ctx.turn,
+    strategy: strategyDecision?.state.id ?? "expand",
+    passive: false,
+    foundedCount: newSectors.length,
+    reinvestedCount: reinvestments.length,
+    listedCount: listedForSaleIds.size,
+    divestedCount: divestedSectorIds.length,
+    pricingAdjustments,
+    entryReason: entryDiagnostic?.reason,
+    isCashCrisis,
+    debtDominant,
+    corpMargin,
+    groupMandateActive: groupDirection != null,
+    allowInvestment: groupDirection?.allowInvestment !== false,
+  });
+  const priorDecision = corp.nppLastDecision;
+  if (
+    !priorDecision ||
+    priorDecision.strategy !== lastDecision.strategy ||
+    priorDecision.summary !== lastDecision.summary ||
+    priorDecision.constraint !== lastDecision.constraint
+  ) {
+    updates.nppLastDecision = lastDecision;
+  }
 
   return {
     corpId: corp._id,

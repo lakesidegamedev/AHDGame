@@ -12,5 +12,6 @@ export async function loadGroupDirectionMembership(
 ) {
   if (!corps.some((c) => c.ceoType === "npp" && !c.caretakerCeo && !!c.groupDirection))
     return undefined;
-  return preloaded ?? resolveFormalizedGroups(db, { includeReserved: true });
+  if (preloaded?.eligibleManagementRoots) return preloaded;
+  return resolveFormalizedGroups(db, { includeReserved: true });
 }

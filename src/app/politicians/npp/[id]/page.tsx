@@ -12,6 +12,20 @@ import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
 import type { NPP } from "@/lib/db/types/npp";
 import type { PoliticalParty } from "@/lib/db/types/party";
 import { deriveCeoArchetype } from "@/lib/npp/ceoArchetype";
+import {
+  ceoLevel,
+  ceoNextLevelGate,
+  ceoOverheadDiscountPp,
+  ceoProfitShareCap,
+} from "@/lib/corporations/rules/nppCeoCareer";
+import {
+  DEFAULT_CEO_ALIGNMENT,
+  ceoAlignmentEffects,
+  effectiveSubsidiaryGovernanceGrade,
+  type CeoCompensationTier,
+} from "@/lib/corporations/rules/subsidiaryGovernance";
+import { ceoCompetenceProfile } from "@/lib/corporations/rules/ceoCompetence";
+import { corporationLane } from "@/lib/corporations/caretakerCeo";
 import { getPartyColor, getPartyHex, ensureReadableOnDark } from "@/lib/utils/politics";
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
 import { CaucusAffiliationBadge } from "@/components/party/CaucusAffiliationBadge";
@@ -138,24 +152,64 @@ async function getNPPData(id: string) {
   // profiles that surface office). ceoId holds the NPP _id when ceoType === "npp".
   const ledCorp = await corporationsCollection(db).findOne(
     { ceoType: "npp", ceoId: npp._id, ceoVacant: { $ne: true } },
-    { projection: { name: 1, sequentialId: 1, type: 1, ceoHistory: 1 } }
+    {
+      projection: {
+        name: 1,
+        sequentialId: 1,
+        type: 1,
+        ceoHistory: 1,
+        ceoPay: 1,
+        ceoSalary: 1,
+        operatorPolicy: 1,
+        governanceRating: 1,
+        managementOverheadPp: 1,
+        boardOfDirectors: 1,
+        boardReputation: 1,
+        boardScandals: 1,
+      },
+    }
   );
   let ledCorporation: {
     name: string;
     sequentialId?: number;
     type?: string;
+    lane?: string;
     tenureStartTurn?: number;
+    ceoSalary?: number;
+    ceoLevel?: number;
+    alignment?: number;
+    compensationTier?: CeoCompensationTier;
+    governanceGrade?: string;
+    managementOverheadPp?: number;
   } | null = null;
   if (ledCorp) {
     const openTenure = (ledCorp.ceoHistory ?? []).find(
       (t) =>
         t.ceoType === "npp" && t.holderId?.toString() === npp._id.toString() && t.endTurn == null
     );
+    const lane = corporationLane(ledCorp);
+    const laneRec = lane ? npp.ceoTrackRecord?.[lane] : undefined;
+    const boardSeats = ledCorp.boardOfDirectors ?? [];
     ledCorporation = {
       name: ledCorp.name,
       sequentialId: ledCorp.sequentialId,
       type: ledCorp.type,
+      lane: lane ?? undefined,
       tenureStartTurn: openTenure?.startTurn,
+      ceoSalary: ledCorp.ceoSalary,
+      ceoLevel: ledCorp.ceoPay?.level ?? ceoLevel(laneRec),
+      alignment: ledCorp.ceoPay?.alignment ?? DEFAULT_CEO_ALIGNMENT,
+      compensationTier: ledCorp.operatorPolicy?.compensationTier ?? "market",
+      governanceGrade: effectiveSubsidiaryGovernanceGrade({
+        storedRating: ledCorp.governanceRating,
+        boardSeatsFilled: boardSeats.filter((s) => s.directorCharacterId != null).length,
+        boardSeatTotal: boardSeats.length,
+        boardReputation: ledCorp.boardReputation,
+        boardScandals: ledCorp.boardScandals,
+        kpisMet: laneRec?.kpisMet,
+        kpisMissed: laneRec?.kpisMissed,
+      }),
+      managementOverheadPp: ledCorp.managementOverheadPp ?? 0,
     };
   }
 
@@ -181,7 +235,7 @@ export default async function NppProfilePage({ params }: PageProps) {
       )
     : null;
   const ceoArchetype = npp.personality ? deriveCeoArchetype(npp.personality) : null;
-  const ceoArchetypeLabel = ceoArchetype
+  const ceoStyleLabel = ceoArchetype
     ? {
         aggressive: "Aggressive",
         cautious: "Cautious",
@@ -206,6 +260,33 @@ export default async function NppProfilePage({ params }: PageProps) {
   const loyalty = npp.personality?.loyalty ?? 0;
   const ambition = npp.personality?.ambition ?? 0;
   const stubbornness = npp.personality?.stubbornness ?? 0;
+
+  const trackRows = Object.entries(npp.ceoTrackRecord ?? {})
+    .filter(([, rec]) => rec && (rec.turns ?? 0) > 0)
+    .map(([lane, rec]) => ({
+      lane,
+      level: ceoLevel(rec),
+      turns: rec.turns ?? 0,
+      relMarginPp: Math.round((rec.relMarginPp ?? 0) * 10) / 10,
+      kpisMet: rec.kpisMet ?? 0,
+      kpisMissed: rec.kpisMissed ?? 0,
+    }))
+    .sort((a, b) => b.level - a.level || b.turns - a.turns || a.lane.localeCompare(b.lane));
+
+  const primaryCeoLevel = ledCorporation?.ceoLevel ?? trackRows[0]?.level ?? 1;
+  const activeTier: CeoCompensationTier = ledCorporation?.compensationTier ?? "market";
+  const activeAlignment = ledCorporation?.alignment ?? DEFAULT_CEO_ALIGNMENT;
+  const activeComp = ceoCompetenceProfile(primaryCeoLevel, activeAlignment, activeTier);
+  const activeAlignEffects = ceoAlignmentEffects(activeAlignment, activeTier);
+  const activeOverheadDiscountPp =
+    ledCorporation != null
+      ? Math.round(
+          ceoOverheadDiscountPp(primaryCeoLevel, ledCorporation.managementOverheadPp ?? 0) * 100
+        ) / 100
+      : 0;
+  const nextGate = ceoNextLevelGate(primaryCeoLevel);
+  const profitShareCapPct = Math.round(ceoProfitShareCap(primaryCeoLevel) * 100);
+  const showExecutiveCard = ledCorporation != null || trackRows.length > 0;
 
   const bio = npp.retiredAt
     ? `${npp.name} is a retired Non-Player Politician (NPP) who previously ${officeLabel === "Private Citizen" ? "served in various capacities" : `held the office of ${officeLabel}`}. NPPs are AI-controlled figures that populate the political landscape.`
@@ -384,16 +465,157 @@ export default async function NppProfilePage({ params }: PageProps) {
                     </td>
                   </tr>
                 )}
-                {ledCorporation && ceoArchetypeLabel && (
+                {ledCorporation && ceoStyleLabel && (
                   <tr>
                     <td className="py-1.5 pr-2 align-top text-zinc-500 font-medium">CEO style</td>
-                    <td className="py-1.5 text-foreground">{ceoArchetypeLabel}</td>
+                    <td className="py-1.5 text-foreground">{ceoStyleLabel}</td>
                   </tr>
                 )}
               </tbody>
             </table>
           </div>
         </div>
+
+        {/* Executive Track Record & CEO Stats */}
+        {showExecutiveCard && (
+          <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-6 space-y-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-body font-semibold text-zinc-500">
+                Executive track record &amp; CEO stats
+              </h2>
+              {ceoStyleLabel && (
+                <span className="text-body-sm text-zinc-400">
+                  Style: <strong className="text-foreground">{ceoStyleLabel}</strong>
+                </span>
+              )}
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div className="rounded-lg bg-zinc-950/40 border border-zinc-800 p-4 space-y-1">
+                <p className="text-body-sm font-semibold text-zinc-500 uppercase tracking-wider">
+                  Executive tier
+                </p>
+                <p className="text-heading font-bold tabular-nums text-amber-400">
+                  L{primaryCeoLevel}
+                  <span className="ml-2 text-body-sm font-normal text-zinc-400">
+                    cap {profitShareCapPct}% profit share
+                  </span>
+                </p>
+                <p className="text-body-sm text-zinc-500">
+                  {nextGate == null
+                    ? "Maximum executive tier reached."
+                    : nextGate.minTurns != null && nextGate.minRelMarginPp != null
+                      ? `Next (L${nextGate.nextLevel}): ${nextGate.minTurns}t, +${nextGate.minRelMarginPp}pp vs peers${nextGate.minKpisMet ? `, ${nextGate.minKpisMet}+ KPIs` : ""}`
+                      : `Next (L${nextGate.nextLevel}): grows with turns, peer margin, and KPIs.`}
+                </p>
+              </div>
+
+              <div className="rounded-lg bg-zinc-950/40 border border-zinc-800 p-4 space-y-1.5">
+                <p className="text-body-sm font-semibold text-zinc-500 uppercase tracking-wider">
+                  Operating effects
+                </p>
+                <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-body-sm">
+                  <dt className="text-zinc-500">Overhead</dt>
+                  <dd className="text-right font-mono tabular-nums text-foreground">
+                    {activeOverheadDiscountPp > 0
+                      ? `-${activeOverheadDiscountPp}pp`
+                      : `Up to -${Math.min(100, (primaryCeoLevel - 1) * 10)}%`}
+                  </dd>
+                  <dt className="text-zinc-500">Pricing speed</dt>
+                  <dd className="text-right font-mono tabular-nums text-foreground">
+                    {Math.round(activeComp.pricingStepScale * 100)}%
+                  </dd>
+                  <dt className="text-zinc-500">Logistics</dt>
+                  <dd className="text-right font-mono tabular-nums text-foreground">
+                    {activeComp.logisticsHeadroomTarget > 0 ? "+1 slot ahead" : "Standard"}
+                  </dd>
+                  <dt className="text-zinc-500">Cadence</dt>
+                  <dd className="text-right font-mono tabular-nums text-foreground">
+                    {activeComp.strategyCadenceDelta < 0
+                      ? `${Math.abs(activeComp.strategyCadenceDelta)}t faster`
+                      : activeComp.strategyCadenceDelta > 0
+                        ? `+${activeComp.strategyCadenceDelta}t slower`
+                        : "Standard"}
+                  </dd>
+                </dl>
+              </div>
+
+              <div className="rounded-lg bg-zinc-950/40 border border-zinc-800 p-4 space-y-1.5">
+                <p className="text-body-sm font-semibold text-zinc-500 uppercase tracking-wider">
+                  Current mandate
+                </p>
+                {ledCorporation ? (
+                  <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-body-sm">
+                    <dt className="text-zinc-500">Alignment</dt>
+                    <dd className="whitespace-nowrap text-right font-mono tabular-nums text-foreground">
+                      {activeAlignment}/100 · {activeAlignEffects.band}
+                    </dd>
+                    <dt className="text-zinc-500">Pay tier</dt>
+                    <dd className="text-right capitalize text-foreground">{activeTier}</dd>
+                    <dt className="text-zinc-500">Daily pay</dt>
+                    <dd className="text-right font-mono tabular-nums text-foreground">
+                      {ledCorporation.ceoSalary != null
+                        ? `${ledCorporation.ceoSalary.toLocaleString("en-US")}/d`
+                        : "Unset"}
+                    </dd>
+                    <dt className="text-zinc-500">Governance</dt>
+                    <dd className="text-right font-mono text-foreground">
+                      Grade {ledCorporation.governanceGrade ?? "C"}
+                    </dd>
+                  </dl>
+                ) : (
+                  <p className="text-body-sm text-zinc-400">
+                    Currently available for appointment as an NPP subsidiary CEO.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {trackRows.length > 0 && (
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-body-sm">
+                  <thead>
+                    <tr className="border-b border-zinc-800 text-left text-zinc-500">
+                      <th className="py-2 pr-3 font-medium">Industry lane</th>
+                      <th className="py-2 px-3 text-right font-medium">Level</th>
+                      <th className="py-2 px-3 text-right font-medium">Turns</th>
+                      <th className="py-2 px-3 text-right font-medium">Vs peers</th>
+                      <th className="py-2 pl-3 text-right font-medium">Mandate KPIs</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-800/70">
+                    {trackRows.map((row) => (
+                      <tr key={row.lane}>
+                        <td className="py-2 pr-3 capitalize text-foreground">
+                          {row.lane.replace(/_/g, " ")}
+                          {ledCorporation?.lane === row.lane && (
+                            <span className="ml-2 text-zinc-500">(active)</span>
+                          )}
+                        </td>
+                        <td className="py-2 px-3 text-right font-mono tabular-nums text-amber-400">
+                          L{row.level}
+                        </td>
+                        <td className="py-2 px-3 text-right font-mono tabular-nums text-zinc-300">
+                          {row.turns.toLocaleString("en-US")}
+                        </td>
+                        <td
+                          className={`py-2 px-3 text-right font-mono tabular-nums ${
+                            row.relMarginPp >= 0 ? "text-emerald-400" : "text-rose-400"
+                          }`}
+                        >
+                          {row.relMarginPp >= 0 ? `+${row.relMarginPp}` : row.relMarginPp}pp
+                        </td>
+                        <td className="py-2 pl-3 text-right font-mono tabular-nums text-zinc-300">
+                          {row.kpisMet} met · {row.kpisMissed} missed
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Economic Data */}
         <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-6">

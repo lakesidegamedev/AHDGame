@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { clampGroupDiscount, settleGroupDiscounts } from "./discounts";
+import {
+  GROUP_SUPPLY_MAX_DISCOUNT,
+  clampGroupDiscount,
+  effectiveMemberGroupDiscount,
+  settleGroupDiscounts,
+} from "./discounts";
 import { SUPPLY_AGREEMENT_PRICE_BAND } from "@/lib/db/types/supplyAgreement";
 import type { GroupMarketReceipt } from "./marketCoordination";
 const receipt: GroupMarketReceipt = {
@@ -14,9 +19,33 @@ const receipt: GroupMarketReceipt = {
 };
 const quantity = (id: string, n: number) => new Map([[id, new Map([["iron", n]])]]);
 describe("Group Chain matched consumption discounts", () => {
-  it("uses the agreement band and fails closed on non-finite settings", () => {
-    expect(clampGroupDiscount(1)).toBe(SUPPLY_AGREEMENT_PRICE_BAND);
+  it("allows up to 100% free transfers and fails closed on non-finite settings", () => {
+    expect(clampGroupDiscount(1)).toBe(GROUP_SUPPLY_MAX_DISCOUNT);
+    expect(clampGroupDiscount(1.5)).toBe(GROUP_SUPPLY_MAX_DISCOUNT);
     for (const v of [undefined, NaN, Infinity, -1]) expect(clampGroupDiscount(v)).toBe(0);
+  });
+  it("gives formalized NPP subs and the parent up to 100% free transfers while capping non-root player subs at 35%", () => {
+    expect(
+      effectiveMemberGroupDiscount(1, { id: "sub-npp", rootId: "parent", operator: "npp" })
+    ).toBe(1);
+    expect(
+      effectiveMemberGroupDiscount(1, { id: "parent", rootId: "parent", operator: "player" })
+    ).toBe(1);
+    expect(
+      effectiveMemberGroupDiscount(1, { id: "sub-player", rootId: "parent", operator: "player" })
+    ).toBe(SUPPLY_AGREEMENT_PRICE_BAND);
+  });
+  it("settles 100% free transfer rebates with exact zero-sum opposing legs", () => {
+    const freeReceipt: GroupMarketReceipt = { ...receipt, discount: 1 };
+    const costs = settleGroupDiscounts(
+      [freeReceipt],
+      quantity("bb", 100),
+      undefined,
+      quantity("ss", 100)
+    );
+    expect(costs.get("ss")).toBe(200);
+    expect(costs.get("bb")).toBe(-200);
+    expect([...costs.values()].reduce((a, b) => a + b, 0)).toBe(0);
   });
   it("subtracts contracted consumption and matches both legs exactly", () => {
     const costs = settleGroupDiscounts(

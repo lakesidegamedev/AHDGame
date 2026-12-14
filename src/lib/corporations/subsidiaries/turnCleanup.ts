@@ -42,6 +42,8 @@ export async function cleanupZombieSubsidiaries(
               subsidiaryFormalizedAtTurn: "",
               parentDividendFloorPct: "",
               parentDividendFloorSetByCorpId: "",
+              groupDirection: "",
+              groupReceiving: "",
             },
             $set: { updatedAt: now },
           },

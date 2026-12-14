@@ -220,7 +220,8 @@ export function GroupFinancialComparison({
       </div>
 
       {/* Left-aligned company + right-aligned numeric DenseSection table */}
-      <DenseSection title={t("comparisonTable")} meta={t("comparisonBasisNote")}>
+      <DenseSection title={t("comparisonTable")}>
+        <p className="mb-2 pt-1 text-body-sm text-muted">{t("comparisonBasisNote")}</p>
         <TableScroll>
           <table className="w-full border-collapse text-body-sm">
             <caption className="sr-only">{t("comparisonTable")}</caption>

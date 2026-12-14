@@ -1,0 +1,100 @@
+/**
+ * Smooth active pricing posture and cost-plus defense for NPP sectors.
+ *
+ * Steps are deliberately small and bounded so autonomous price adjustments
+ * defend margins in shortages and clear inventory in gluts without inducing
+ * limit-cycle oscillation in the funded producer market.
+ */
+
+export const NPP_PRICING_POSTURE_MIN = -0.15;
+export const NPP_PRICING_POSTURE_MAX = 0.15;
+export const NPP_PRICING_BASE_STEP = 0.02;
+
+export interface NppSectorPricingInput {
+  sectorType: string;
+  mothballed: boolean;
+  currentPosture: number | null | undefined;
+  /** Latest clearing effective posture (used as baseline when pricingPosture is unset). */
+  effectivePosture?: number | null;
+  currentMode: "market" | "costPlus" | undefined;
+  /** Fraction of offered output sold in the latest settlement (0..1), or null when unread. */
+  soldShare: number | null;
+  /** Peak/weighted output price ratio (>1.15 indicates shortage; <0.88 indicates glut). */
+  outputShortageScore: number;
+  /** Input cost pressure ratio (>1.15 indicates expensive inputs squeezing margin). */
+  inputPressure: number;
+  /** Sector operating profit margin (%). */
+  marginPct: number;
+  /** CEO competence step scale in [0.5, 1.0]. */
+  pricingStepScale: number;
+}
+
+export interface NppSectorPricingDecision {
+  nextPosture: number | undefined;
+  nextMode: "market" | "costPlus" | undefined;
+  changed: boolean;
+}
+
+function roundPosture(value: number): number {
+  const clamped = Math.min(NPP_PRICING_POSTURE_MAX, Math.max(NPP_PRICING_POSTURE_MIN, value));
+  return Math.round(clamped * 100) / 100;
+}
+
+export function decideNppSectorPricing(input: NppSectorPricingInput): NppSectorPricingDecision {
+  // Start from the sector's explicit posture when set, otherwise inherit the
+  // clearing engine's latest effective posture so switching to active pricing
+  // never slashes an earned autoPosture shortage premium down to zero.
+  const hasExplicitPosture =
+    typeof input.currentPosture === "number" && Number.isFinite(input.currentPosture);
+  const currentPosture = hasExplicitPosture
+    ? roundPosture(input.currentPosture!)
+    : typeof input.effectivePosture === "number" && Number.isFinite(input.effectivePosture)
+      ? roundPosture(input.effectivePosture)
+      : 0;
+  const currentMode: "market" | "costPlus" =
+    input.currentMode === "costPlus" ? "costPlus" : "market";
+
+  if (input.mothballed || input.sectorType === "retail" || input.soldShare == null) {
+    return { nextPosture: undefined, nextMode: undefined, changed: false };
+  }
+
+  const scale = Number.isFinite(input.pricingStepScale)
+    ? Math.min(1, Math.max(0.5, input.pricingStepScale))
+    : 0.5;
+  const step = Math.max(0.01, Math.round(NPP_PRICING_BASE_STEP * scale * 100) / 100);
+
+  let nextPosture = currentPosture;
+  let nextMode: "market" | "costPlus" = currentMode;
+
+  if (input.soldShare < 0.7) {
+    // Unsold output: leave cost-plus if stuck above clearing and step posture down smoothly.
+    nextMode = "market";
+    nextPosture = roundPosture(currentPosture - step);
+  } else if (input.marginPct < 3 && input.inputPressure >= 1.15 && input.soldShare >= 0.8) {
+    // Demand holds while input costs squeeze margin: defend unit cost recovery with cost-plus.
+    nextMode = "costPlus";
+    if (currentPosture < 0) nextPosture = roundPosture(currentPosture + step);
+  } else if (input.soldShare >= 0.95 && input.outputShortageScore >= 1.15 && input.marginPct >= 0) {
+    // Sold out into a genuine shortage: capture margin smoothly up to posture cap.
+    nextMode = "market";
+    nextPosture = roundPosture(currentPosture + step);
+  } else if (input.soldShare < 0.82 && currentPosture > 0.01) {
+    // Fill rate softening while priced above market: trim premium gently before glut builds.
+    nextPosture = roundPosture(currentPosture - 0.01);
+  } else if (input.soldShare >= 0.85 && input.marginPct >= 5) {
+    // Healthy clearing: keep earned positive premiums, but recover from prior discounts
+    // and step back from cost-plus once input pressure subsides.
+    if (currentMode === "costPlus" && input.inputPressure < 1.05) {
+      nextMode = "market";
+    }
+    if (currentPosture < -0.01) nextPosture = roundPosture(currentPosture + 0.01);
+  }
+
+  const postureChanged = nextPosture !== currentPosture;
+  const modeChanged = nextMode !== currentMode;
+  return {
+    nextPosture: postureChanged ? nextPosture : undefined,
+    nextMode: modeChanged ? nextMode : undefined,
+    changed: postureChanged || modeChanged,
+  };
+}

@@ -6,10 +6,12 @@ import { estimateGroupSupply } from "./rules/forecast";
 import { groupOperator } from "./operator";
 export { groupOperator } from "./operator";
 import { randomUUID } from "node:crypto";
-import { ObjectId, type Db } from "mongodb";
+import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
 import { groupHistoryInAnchor } from "./rules/financialHistory";
-import type { Corporation } from "@/lib/db/types/corporation";
+import type { Corporation, CorporationOperatorPolicy } from "@/lib/db/types/corporation";
 import type { CorporateSector } from "@/lib/db/types/corporationSector";
+import { respondToCeoPayDemand } from "../commands/ceoPay";
+import { appointSubsidiaryCeo } from "../subsidiaries/commands/appointSubsidiaryCeo";
 import { requireCeo, type CeoActor } from "@/lib/api/corporations/resolveQuery";
 import { resolveFormalizedGroups } from "./groupMembership";
 import { canActOnCorporationAsParent } from "../subsidiaries/authorization";
@@ -20,7 +22,9 @@ import type { GroupManagement } from "./managementTypes";
 import {
   corpLiquidCapitalToAnchor,
   fxRateForCorpFromMap,
+  fxRateForSectorHostFromMap,
   loadValuationFxRates,
+  resolveSectorHostCurrencyCode,
 } from "@/lib/currency/corporationCapital";
 import { readCorpEconomicAnchor } from "@/lib/currency/corpEconomyFields";
 import { spinOffCooldownTurnsRemaining } from "../subsidiaries/constants";
@@ -39,6 +43,24 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { corporationHistoryCollection } from "@/lib/db/repositories/corporationHistory";
+import { nppsCollection } from "@/lib/db/repositories/npps";
+import { corporationLane } from "@/lib/corporations/caretakerCeo";
+import {
+  ceoLevel,
+  ceoNextLevelGate,
+  ceoOverheadDiscountPp,
+  ceoProfitShareCap,
+} from "@/lib/corporations/rules/nppCeoCareer";
+import { ceoCompetenceProfile } from "@/lib/corporations/rules/ceoCompetence";
+import {
+  DEFAULT_CEO_ALIGNMENT,
+  archetypeMandateFit,
+  ceoAlignmentEffects,
+  derivedDebtRatioPct,
+  effectiveSubsidiaryGovernanceGrade,
+  type MandateKpiTarget,
+} from "@/lib/corporations/rules/subsidiaryGovernance";
+import { deriveCeoArchetype } from "@/lib/npp/ceoArchetype";
 
 export const defaultGroupManagement = (root: Corporation): GroupManagement => ({
   name: root.name,
@@ -76,8 +98,16 @@ export async function loadGroupManagement(
   }
   const memberIdSet = new Set<string>(formalizedIds ?? (rootId ? [rootId] : []));
   if (rootId) {
-    for (const [childId, ctrl] of membership.parentControlByCorpId) {
-      if (ctrl.corporationId === rootId) memberIdSet.add(childId);
+    // Include multi-tier majority-controlled descendants even if not yet formalized.
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const [childId, ctrl] of membership.parentControlByCorpId) {
+        if (memberIdSet.has(ctrl.corporationId) && !memberIdSet.has(childId)) {
+          memberIdSet.add(childId);
+          grew = true;
+        }
+      }
     }
   }
   const ids = [...memberIdSet];
@@ -103,6 +133,11 @@ export async function loadGroupManagement(
             ceoId: 1,
             ceoHistory: 1,
             ceoType: 1,
+            ceoSalary: 1,
+            ceoPay: 1,
+            operatorPolicy: 1,
+            nppStrategy: 1,
+            nppLastDecision: 1,
             userId: 1,
             ceoVacant: 1,
             suspended: 1,
@@ -123,6 +158,7 @@ export async function loadGroupManagement(
             groupReceiving: 1,
             groupDirection: 1,
             groupSupplyBasis: 1,
+            groupFundedSupplySummary: 1,
             logoUrl: 1,
             shareholders: 1,
             totalShares: 1,
@@ -130,6 +166,12 @@ export async function loadGroupManagement(
             subsidiaryFormalizedAtTurn: 1,
             imfFacilityPrincipalOutstanding: 1,
             imfBailoutActive: 1,
+            boardOfDirectors: 1,
+            boardReputation: 1,
+            boardScandals: 1,
+            governanceRating: 1,
+            dividendRate: 1,
+            creditRatingComponents: 1,
           },
         }
       )
@@ -142,6 +184,7 @@ export async function loadGroupManagement(
           groupSupplyCoordinationEnabled: 1,
           marketSystemMode: 1,
           supplyAgreementsEnabled: 1,
+          producerMarketLiveFromTurn: 1,
         },
       }
     ),
@@ -159,6 +202,8 @@ export async function loadGroupManagement(
     !root.countryOwnerId &&
     root.subsidiaryFormalizedAtTurn == null;
   const turn = world?.currentTurn ?? 0;
+  const fundedMarketActive =
+    config?.producerMarketLiveFromTurn != null && turn >= config.producerMarketLiveFromTurn;
   return {
     root,
     parentControlByCorpId: membership.parentControlByCorpId,
@@ -169,6 +214,7 @@ export async function loadGroupManagement(
     ...groupCapabilities({
       marketSystemMode: config?.marketSystemMode,
       groupSupplyCoordinationEnabled: config?.groupSupplyCoordinationEnabled,
+      fundedMarketActive,
     }),
     supplyAgreementsEnabled: config?.supplyAgreementsEnabled === true,
   };
@@ -187,7 +233,8 @@ export async function groupManagementView(
       (c) => ctx.parent || (!requireCeo(c, actor) && c.ceoType !== "npp" && !c.countryOwnerId)
     )
     .map((c) => c._id);
-  const [history, bondSummariesByCorp, memberSectors, fxRates, pendingSubsidiarySales] =
+  const nppCeoIds = ctx.corps.filter((c) => c.ceoType === "npp" && c.ceoId).map((c) => c.ceoId!);
+  const [history, bondSummariesByCorp, memberSectors, fxRates, pendingSubsidiarySales, nppCeos] =
     await Promise.all([
       privateIds.length
         ? corporationHistoryCollection(db)
@@ -226,7 +273,9 @@ export async function groupManagementView(
               countryId: 1,
               displayName: 1,
               revenue: 1,
+              realizedRevenue: 1,
               capacity: 1,
+              plantCount: 1,
               mothballed: 1,
             },
           }
@@ -234,7 +283,16 @@ export async function groupManagementView(
         .toArray(),
       loadValuationFxRates(db),
       ctx.parent ? listPendingSubsidiarySalesForParent(db, ctx.root._id, ctx.turn) : [],
+      nppCeoIds.length
+        ? nppsCollection(db)
+            .find(
+              { _id: { $in: nppCeoIds } },
+              { projection: { sequentialId: 1, name: 1, personality: 1, ceoTrackRecord: 1 } }
+            )
+            .toArray()
+        : [],
     ]);
+  const nppCeoById = new Map(nppCeos.map((n) => [n._id.toString(), n]));
   const sectorsByCorpId = new Map<string, CorporateSector[]>();
   for (const s of memberSectors) {
     const key = s.corporationId.toString();
@@ -271,6 +329,9 @@ export async function groupManagementView(
     historyByCorp.set(key, rows);
   }
   const basis = ctx.root.groupSupplyBasis;
+  const formalizedForForecast = ctx.corps.filter(
+    (c) => c._id.equals(ctx.root._id) || c.subsidiaryFormalizedAtTurn != null
+  );
   const forecast =
     ctx.supplyEngineEnabled &&
     basis?.rootId === rootId &&
@@ -278,7 +339,7 @@ export async function groupManagementView(
     ctx.turn - basis.turn <= 1
       ? estimateGroupSupply(
           basis,
-          ctx.corps.map((c) => ({
+          formalizedForForecast.map((c) => ({
             ...groupOperator(c, rootId),
             preference: c.groupReceiving,
             supplyDiscount: ctx.root.groupManagement?.supplyDiscount,
@@ -288,6 +349,29 @@ export async function groupManagementView(
         )
       : null;
   const visibleIds = new Set(privateIds.map((id) => id.toString()));
+  const rawFundedSummary = ctx.root.groupFundedSupplySummary;
+  const fundedSupplySummary =
+    ctx.fundedGroupSupplyEnabled && rawFundedSummary?.rootId === rootId
+      ? {
+          ...rawFundedSummary,
+          totals: ctx.parent ? rawFundedSummary.totals : null,
+          flows: ctx.parent
+            ? rawFundedSummary.flows.map((f) => ({
+                ...f,
+                commodityLabel: COMMODITY_LABELS[f.commodity as CommodityType] ?? f.commodity,
+                unit: COMMODITY_UNITS[f.commodity as CommodityType] ?? "",
+              }))
+            : [],
+          flowCount: ctx.parent ? rawFundedSummary.flowCount : null,
+          blockedLanes: ctx.parent
+            ? rawFundedSummary.blockedLanes.map((b) => ({
+                ...b,
+                commodityLabel: COMMODITY_LABELS[b.commodity as CommodityType] ?? b.commodity,
+              }))
+            : [],
+          byMember: rawFundedSummary.byMember.filter((m) => visibleIds.has(m.memberId)),
+        }
+      : null;
   return {
     forecast: forecast
       ? {
@@ -304,6 +388,7 @@ export async function groupManagementView(
           corporations: forecast.corporations.filter((c) => visibleIds.has(c.id)),
         }
       : null,
+    fundedSupplySummary,
     rootId,
     settings: defaultGroupManagement(ctx.root),
     currentTurn: ctx.turn,
@@ -323,6 +408,7 @@ export async function groupManagementView(
     activeAdvisoryPerTurnAnchor: ctx.parent ? Math.round(activeAdvisoryPerTurnAnchor) : 0,
     /** No economic activation is implied by saving a direction or participation preference. */
     supplyEngineEnabled: ctx.supplyEngineEnabled,
+    fundedGroupSupplyEnabled: ctx.fundedGroupSupplyEnabled,
     directionsEnabled: ctx.directionsEnabled,
     internalSupplyEnabled: ctx.internalSupplyEnabled,
     supplyAgreementsEnabled: ctx.supplyAgreementsEnabled,
@@ -368,6 +454,67 @@ export async function groupManagementView(
       const imfDebtLocal = Math.max(0, c.imfFacilityPrincipalOutstanding ?? 0);
       const imfDebtAnchor =
         imfDebtLocal > 0 ? Math.round(corpLiquidCapitalToAnchor(imfDebtLocal, c, cFx)) : 0;
+      const nppCeo =
+        c.ceoType === "npp" && c.ceoId ? nppCeoById.get(c.ceoId.toString()) : undefined;
+      const lane = corporationLane(c);
+      const laneRec = lane ? nppCeo?.ceoTrackRecord?.[lane] : undefined;
+      const resolvedCeoLevel = c.ceoType === "npp" ? (c.ceoPay?.level ?? ceoLevel(laneRec)) : null;
+      const ceoArchetype = nppCeo ? deriveCeoArchetype(nppCeo.personality) : null;
+      const ceoCompTier = c.operatorPolicy?.compensationTier ?? "market";
+      const ceoAlignment =
+        c.ceoType === "npp" ? (c.ceoPay?.alignment ?? DEFAULT_CEO_ALIGNMENT) : null;
+      const alignEffects =
+        ceoAlignment != null ? ceoAlignmentEffects(ceoAlignment, ceoCompTier) : null;
+      const ceoCompProfile =
+        resolvedCeoLevel != null
+          ? ceoCompetenceProfile(resolvedCeoLevel, ceoAlignment ?? undefined, ceoCompTier)
+          : null;
+      const ceoTrackLanes = nppCeo?.ceoTrackRecord
+        ? Object.entries(nppCeo.ceoTrackRecord)
+            .filter(([, rec]) => rec && (rec.turns ?? 0) > 0)
+            .map(([laneKey, rec]) => ({
+              lane: laneKey,
+              level: ceoLevel(rec),
+              turns: rec.turns ?? 0,
+              relMarginPp: Math.round((rec.relMarginPp ?? 0) * 10) / 10,
+              kpisMet: rec.kpisMet ?? 0,
+              kpisMissed: rec.kpisMissed ?? 0,
+            }))
+            .sort((a, b) => b.level - a.level || b.turns - a.turns || a.lane.localeCompare(b.lane))
+        : [];
+      const ceoStats =
+        privateAccess && resolvedCeoLevel != null && ceoCompProfile && alignEffects
+          ? {
+              overheadDiscountPp:
+                Math.round(
+                  ceoOverheadDiscountPp(resolvedCeoLevel, c.managementOverheadPp ?? 0) * 100
+                ) / 100,
+              maxOverheadDiscountPct: Math.min(100, (resolvedCeoLevel - 1) * 10),
+              frictionOverheadPp: alignEffects.frictionOverheadPp,
+              pricingSpeedPct: Math.round(ceoCompProfile.pricingStepScale * 100),
+              logisticsHeadroom: ceoCompProfile.logisticsHeadroomTarget,
+              reinvestMult: Math.round(ceoCompProfile.reinvestDisciplineMult * 100) / 100,
+              strategyCadenceDelta: ceoCompProfile.strategyCadenceDelta,
+              trackRecordSpeedMult: alignEffects.trackRecordMult,
+              profitShareCapPct: Math.round(ceoProfitShareCap(resolvedCeoLevel) * 100),
+              payDemandMultPct: Math.round((alignEffects.payDemandMult - 1) * 100),
+              nextGate: ceoNextLevelGate(resolvedCeoLevel),
+            }
+          : null;
+      const boardSeats = c.boardOfDirectors ?? [];
+      const governanceGrade = effectiveSubsidiaryGovernanceGrade({
+        storedRating: c.governanceRating,
+        boardSeatsFilled: boardSeats.filter((s) => s.directorCharacterId != null).length,
+        boardSeatTotal: boardSeats.length,
+        boardReputation: c.boardReputation,
+        boardScandals: c.boardScandals,
+        kpisMet: laneRec?.kpisMet,
+        kpisMissed: laneRec?.kpisMissed,
+      });
+      const archetypeFit =
+        c.ceoType === "npp"
+          ? archetypeMandateFit(ceoArchetype, direction?.objective, direction?.allowInvestment)
+          : null;
       return {
         id: c._id.toString(),
         pathId: String(c.sequentialId ?? c._id),
@@ -413,17 +560,21 @@ export async function groupManagementView(
           c.groupRestructuringPenalty,
           ctx.turn
         ),
-        sectors: cSectors.map((s) => ({
-          id: s._id.toString(),
-          name: s.displayName?.trim() || `${s.stateId} ${s.sectorType}`,
-          sectorType: s.sectorType,
-          stateId: s.stateId,
-          countryId: s.countryId,
-          revenueAnchor: Math.round(
-            readCorpEconomicAnchor(s.revenue ?? 0, c.liquidCurrencyCode, cFx)
-          ),
-          mothballed: s.mothballed === true,
-        })),
+        sectors: cSectors.map((s) => {
+          const hostCurrency = resolveSectorHostCurrencyCode(s, c);
+          const hostFx = fxRateForSectorHostFromMap(s, c, fxRates);
+          return {
+            id: s._id.toString(),
+            name: s.displayName?.trim() || `${s.stateId} ${s.sectorType}`,
+            sectorType: s.sectorType,
+            stateId: s.stateId,
+            countryId: s.countryId,
+            revenueAnchor: Math.round(
+              readCorpEconomicAnchor(s.realizedRevenue ?? s.revenue ?? 0, hostCurrency, hostFx)
+            ),
+            mothballed: s.mothballed === true,
+          };
+        }),
         currentDebtAnchor: privateAccess ? (bondSummary?.debtAnchor ?? null) : null,
         outstandingBondCount: privateAccess ? (bondSummary?.bondCount ?? 0) : null,
         bondPayoffAnchor: privateAccess
@@ -435,6 +586,43 @@ export async function groupManagementView(
         imfBailoutActive: c.imfBailoutActive === true,
         history: privateAccess ? (historyByCorp.get(c._id.toString()) ?? []) : null,
         operator: operator.operator,
+        ceoId: c.ceoId ? c.ceoId.toString() : null,
+        ceoSequentialId: nppCeo?.sequentialId ?? null,
+        ceoName: nppCeo?.name ?? null,
+        ceoStyle: ceoArchetype,
+        ceoLevel: resolvedCeoLevel,
+        ceoLane: lane ?? null,
+        ceoLaneTurns: laneRec?.turns ?? 0,
+        ceoLaneRelMarginPp: laneRec ? Math.round((laneRec.relMarginPp ?? 0) * 10) / 10 : null,
+        ceoPersonality:
+          privateAccess && nppCeo?.personality
+            ? {
+                loyalty: Math.round(nppCeo.personality.loyalty ?? 50),
+                ambition: Math.round(nppCeo.personality.ambition ?? 50),
+                stubbornness: Math.round(nppCeo.personality.stubbornness ?? 50),
+              }
+            : null,
+        ceoTrackRecord: privateAccess ? ceoTrackLanes : [],
+        ceoStats,
+        ceoAlignment: privateAccess ? ceoAlignment : null,
+        ceoAlignmentBand: privateAccess ? (alignEffects?.band ?? null) : null,
+        ceoFrictionOverheadPp: privateAccess ? (alignEffects?.frictionOverheadPp ?? 0) : 0,
+        ceoCompensationTier: privateAccess && c.ceoType === "npp" ? ceoCompTier : null,
+        governanceGrade,
+        mandateFit: privateAccess ? archetypeFit : null,
+        ceoKpisMet: laneRec?.kpisMet ?? 0,
+        ceoKpisMissed: laneRec?.kpisMissed ?? 0,
+        payDemandFrozen: privateAccess
+          ? (c.ceoPay?.payDemandFrozenUntilTurn ?? 0) >= ctx.turn
+          : false,
+        forCauseWindowActive: privateAccess
+          ? (c.ceoPay?.forCauseRemovalUntilTurn ?? 0) >= ctx.turn
+          : false,
+        ceoSalary: privateAccess ? (c.ceoSalary ?? null) : null,
+        ceoPay: privateAccess && c.ceoPay ? c.ceoPay : null,
+        operatorPolicy: privateAccess ? (c.operatorPolicy ?? null) : null,
+        nppStrategy: privateAccess ? (c.nppStrategy ?? null) : null,
+        nppLastDecision: privateAccess ? (c.nppLastDecision ?? null) : null,
         isRoot: c._id.equals(ctx.root._id),
         canEdit: own && !operator.vacant,
         receiving: privateAccess ? effectiveGroupReceiving(operator, preference, ctx.turn) : null,
@@ -519,6 +707,52 @@ export async function updateGroupManagement(
       : deny("The suggestion changed. Refresh and try again.", 409);
   }
   if (!ctx.parent) return deny("Only the parent corporation's player CEO can manage the group.");
+  const buildKpiTarget = async (
+    target: Corporation,
+    kpiInput:
+      | {
+          kind: "margin" | "growth" | "dividends" | "stability";
+          targetValue: number;
+          durationTurns?: 24 | 48;
+          bonusSharePct?: number;
+        }
+      | null
+      | undefined,
+    existingKpi: MandateKpiTarget | undefined,
+    plantCountByCorpId?: ReadonlyMap<string, number>
+  ): Promise<MandateKpiTarget | undefined> => {
+    if (kpiInput === null) return undefined;
+    if (kpiInput === undefined) return existingKpi;
+    let baselineValue = 0;
+    if (kpiInput.kind === "growth") {
+      if (plantCountByCorpId) {
+        baselineValue = plantCountByCorpId.get(target._id.toString()) ?? 0;
+      } else {
+        const secs = await corporateSectorsCollection(db)
+          .find({ corporationId: target._id }, { projection: { plantCount: 1 } })
+          .toArray();
+        baselineValue = secs.reduce(
+          (sum, s) => sum + (Number.isFinite(s.plantCount) ? (s.plantCount as number) : 0),
+          0
+        );
+      }
+    } else if (kpiInput.kind === "dividends") {
+      baselineValue = Math.round(target.dividendRate ?? 0);
+    } else if (kpiInput.kind === "stability") {
+      baselineValue = Math.round(derivedDebtRatioPct(target));
+    }
+    const duration = kpiInput.durationTurns ?? (kpiInput.kind === "growth" ? 48 : 24);
+    return {
+      id: randomUUID(),
+      kind: kpiInput.kind,
+      targetValue: kpiInput.targetValue,
+      baselineValue,
+      startTurn: ctx.turn,
+      endTurn: ctx.turn + duration,
+      ...(kpiInput.bonusSharePct != null ? { bonusSharePct: kpiInput.bonusSharePct } : {}),
+    };
+  };
+
   if (command.action === "direction") {
     if (command.regions.some((id) => !ctx.regions.some((r) => String(r._id) === id)))
       return deny("Choose a valid region.", 400);
@@ -527,6 +761,18 @@ export async function updateGroupManagement(
       return deny("Choose a current subsidiary.", 400);
     if (!(await canActOnCorporationAsParent(db, actor, target)))
       return deny("You no longer control this subsidiary.");
+    const sameTenure =
+      target.groupDirection?.rootId === rootId &&
+      target.groupDirection.ceoId === target.ceoId?.toString() &&
+      target.groupDirection.ceoTenureKey === groupOperator(target, rootId).ceoTenureKey;
+    const nextKpi =
+      target.ceoType === "npp"
+        ? await buildKpiTarget(
+            target,
+            command.kpi,
+            sameTenure ? target.groupDirection?.kpi : undefined
+          )
+        : undefined;
     const result = await corporationsCollection(db).updateOne(
       {
         _id: target._id,
@@ -545,11 +791,8 @@ export async function updateGroupManagement(
             allowInvestment: command.allowInvestment,
             primaryIndustryOnly:
               command.primaryIndustryOnly ??
-              (target.groupDirection?.rootId === rootId &&
-              target.groupDirection.ceoId === target.ceoId?.toString() &&
-              target.groupDirection.ceoTenureKey === groupOperator(target, rootId).ceoTenureKey
-                ? (target.groupDirection.primaryIndustryOnly ?? false)
-                : false),
+              (sameTenure ? (target.groupDirection?.primaryIndustryOnly ?? false) : false),
+            ...(nextKpi ? { kpi: nextKpi } : {}),
             setTurn: ctx.turn,
             response: "pending",
             ceoId: target.ceoId?.toString() ?? "",
@@ -561,6 +804,179 @@ export async function updateGroupManagement(
     return result.matchedCount
       ? { ok: true }
       : deny("The subsidiary changed. Refresh and try again.", 409);
+  }
+  if (command.action === "mandate" || command.action === "bulkMandate") {
+    if (
+      command.direction &&
+      command.direction.regions.some((id) => !ctx.regions.some((r) => String(r._id) === id))
+    ) {
+      return deny("Choose a valid region.", 400);
+    }
+    const targetIds =
+      command.action === "mandate" ? [command.memberId] : [...new Set(command.memberIds)];
+    const targets: Corporation[] = [];
+    for (const id of targetIds) {
+      const target = ctx.corps.find((c) => c._id.toString() === id);
+      if (!target || target._id.equals(ctx.root._id)) {
+        return deny("Choose a current subsidiary.", 400);
+      }
+      if (target.subsidiaryFormalizedAtTurn == null) {
+        return deny("Formalize this subsidiary before setting a group mandate.", 409);
+      }
+      if (!(await canActOnCorporationAsParent(db, actor, target))) {
+        return deny("You no longer control this subsidiary.");
+      }
+      targets.push(target);
+    }
+
+    const buildOperatorPolicyDoc = (
+      existing: CorporationOperatorPolicy | undefined,
+      patch: NonNullable<typeof command.operatorPolicy>
+    ): CorporationOperatorPolicy => {
+      const nextActions = patch.actions
+        ? { ...(existing?.actions ?? {}), ...patch.actions }
+        : existing?.actions;
+      const doc: CorporationOperatorPolicy = {
+        ...(nextActions && Object.keys(nextActions).length > 0 ? { actions: nextActions } : {}),
+        setTurn: ctx.turn,
+      };
+      const sectorTypes =
+        patch.sectorTypes === undefined
+          ? existing?.sectorTypes
+          : patch.sectorTypes && patch.sectorTypes.length > 0
+            ? [...new Set(patch.sectorTypes)]
+            : undefined;
+      if (sectorTypes?.length) doc.sectorTypes = sectorTypes;
+      const countryIds =
+        patch.countryIds === undefined
+          ? existing?.countryIds
+          : patch.countryIds && patch.countryIds.length > 0
+            ? [...new Set(patch.countryIds)]
+            : undefined;
+      if (countryIds?.length) doc.countryIds = countryIds;
+      const autoAccept =
+        patch.ceoPayAutoAcceptShare === undefined
+          ? existing?.ceoPayAutoAcceptShare
+          : (patch.ceoPayAutoAcceptShare ?? undefined);
+      if (autoAccept != null) doc.ceoPayAutoAcceptShare = autoAccept;
+      const compTier =
+        patch.compensationTier === undefined ? existing?.compensationTier : patch.compensationTier;
+      if (compTier != null) doc.compensationTier = compTier;
+      return doc;
+    };
+
+    const growthKpiTargets =
+      command.direction?.kpi?.kind === "growth" ? targets.map((t) => t._id) : [];
+    const plantCountByCorpId = new Map<string, number>();
+    if (growthKpiTargets.length > 0) {
+      const secs = await corporateSectorsCollection(db)
+        .find(
+          { corporationId: { $in: growthKpiTargets } },
+          { projection: { corporationId: 1, plantCount: 1 } }
+        )
+        .toArray();
+      for (const s of secs) {
+        const key = s.corporationId.toString();
+        plantCountByCorpId.set(
+          key,
+          (plantCountByCorpId.get(key) ?? 0) +
+            (Number.isFinite(s.plantCount) ? (s.plantCount as number) : 0)
+        );
+      }
+    }
+
+    const ops: AnyBulkWriteOperation<Corporation>[] = [];
+    for (const target of targets) {
+      const setFields: Record<string, unknown> = { updatedAt: now };
+      const unsetFields: Record<string, ""> = {};
+      if (command.clearDirection) {
+        unsetFields.groupDirection = "";
+      } else if (command.direction) {
+        const tenureKey = groupOperator(target, rootId).ceoTenureKey;
+        const nextKpi =
+          target.ceoType === "npp"
+            ? await buildKpiTarget(
+                target,
+                command.direction.kpi,
+                target.groupDirection?.ceoId === target.ceoId?.toString()
+                  ? target.groupDirection?.kpi
+                  : undefined,
+                plantCountByCorpId
+              )
+            : undefined;
+        setFields.groupDirection = {
+          revision: randomUUID(),
+          ceoTenureKey: tenureKey,
+          rootId,
+          objective: command.direction.objective,
+          regions: [...new Set(command.direction.regions)],
+          allowInvestment: command.direction.allowInvestment,
+          primaryIndustryOnly: command.direction.primaryIndustryOnly ?? false,
+          ...(nextKpi ? { kpi: nextKpi } : {}),
+          setTurn: ctx.turn,
+          response: "pending",
+          ceoId: target.ceoId?.toString() ?? "",
+        };
+      }
+      if (command.operatorPolicy === null) {
+        unsetFields.operatorPolicy = "";
+      } else if (command.operatorPolicy !== undefined && target.ceoType === "npp") {
+        setFields.operatorPolicy = buildOperatorPolicyDoc(
+          target.operatorPolicy,
+          command.operatorPolicy
+        );
+      }
+      if (command.dividendFloorPct !== undefined) {
+        setFields.parentDividendFloorPct = Math.round(command.dividendFloorPct);
+        setFields.parentDividendFloorSetByCorpId = ctx.root._id;
+      }
+      const updateDoc: Record<string, unknown> = { $set: setFields };
+      if (Object.keys(unsetFields).length > 0) updateDoc.$unset = unsetFields;
+      ops.push({
+        updateOne: {
+          filter: {
+            _id: target._id,
+            suspended: { $ne: true },
+            subsidiaryFormalizedAtTurn: { $exists: true },
+          },
+          update: updateDoc,
+        },
+      });
+    }
+    const res = await corporationsCollection(db).bulkWrite(ops, { ordered: false });
+    return res.matchedCount > 0
+      ? { ok: true }
+      : deny("The subsidiary changed. Refresh and try again.", 409);
+  }
+  if (command.action === "ceoPayRespond") {
+    const target = ctx.corps.find((c) => c._id.toString() === command.memberId);
+    if (!target || target._id.equals(ctx.root._id)) {
+      return deny("Choose a current subsidiary.", 400);
+    }
+    if (!(await canActOnCorporationAsParent(db, actor, target))) {
+      return deny("You no longer control this subsidiary.");
+    }
+    if (command.decision === "replace" && command.forcedNppId) {
+      const replaced = await appointSubsidiaryCeo(db, {
+        sub: target,
+        callerUserId: new ObjectId(userId),
+        callerCharacterId: actor.activeCharacterId,
+        ceoType: "npp",
+        forcedNppId: command.forcedNppId,
+        preserveDirection: command.preserveDirection ?? true,
+        turn: ctx.turn,
+        now,
+      });
+      return replaced.ok ? { ok: true } : deny(replaced.error, replaced.status);
+    }
+    const response =
+      command.decision === "accept"
+        ? ({ action: "accept" } as const)
+        : command.decision === "counter"
+          ? ({ action: "counter", amount: command.counterSalary ?? 0 } as const)
+          : ({ action: "replace" } as const);
+    const result = await respondToCeoPayDemand(db, target, response, ctx.turn, now);
+    return result.ok ? { ok: true } : deny(result.error, result.status);
   }
   const update =
     command.action === "identity"
