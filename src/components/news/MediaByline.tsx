@@ -27,7 +27,7 @@ export function MediaByline({
 
   useEffect(() => {
     let current = true;
-    fetchJson<BylineList>("/api/news/bylines", { feature: "news-bylines" })
+    fetchJson<BylineList>("/api/news?view=bylines", { feature: "news-bylines" })
       .then((data) => {
         if (current) setCompanies(data.companies);
       })
@@ -43,8 +43,8 @@ export function MediaByline({
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch("/api/news/bylines", {
-        method: "POST",
+      const res = await fetch("/api/news", {
+        method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action, characterId, publisherId: value }),
       });

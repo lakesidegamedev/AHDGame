@@ -313,3 +313,32 @@ describe("GET /api/news", () => {
     });
   });
 });
+
+describe("company byline access", () => {
+  it("keeps the private list and roster changes behind sign-in", async () => {
+    const { requireBasicAuth } = await import("@/lib/api/requireAuth");
+    vi.mocked(requireBasicAuth).mockResolvedValue({
+      ok: false,
+      response: Response.json({ error: "Sign in" }, { status: 401 }),
+    } as never);
+    const { GET, PATCH } = await import("./route");
+    const result = await GET(new Request("http://localhost/api/news?view=bylines"));
+    expect(result.status).toBe(401);
+    expect(result.headers.get("Cache-Control")).toContain("no-store");
+    expect(
+      (await PATCH(new Request("http://localhost/api/news", { method: "PATCH" }))).status
+    ).toBe(401);
+  });
+
+  it("rejects malformed roster changes before reaching the company", async () => {
+    const { PATCH } = await import("./route");
+    const result = await PATCH(
+      new Request("http://localhost/api/news", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "appoint", characterId: "unknown" }),
+      })
+    );
+    expect(result.status).toBe(400);
+  });
+});
