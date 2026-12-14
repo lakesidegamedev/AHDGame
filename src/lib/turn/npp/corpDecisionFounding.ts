@@ -98,8 +98,7 @@ export function decideNppFounding({
           ? computeBuildCost({
               sectorType: foundingTarget.sectorType as CorporationType,
               units: 1,
-              // Greenfield entry uses the sector-type default strategy.
-              strategyId: null,
+              strategyId: foundingStrategyId ?? null,
               year: plants.year,
               preset: plants.preset,
               eraUnitScale: plants.eraUnitScale,
@@ -242,8 +241,7 @@ export function decideNppFounding({
           profitMargin: 35,
           starterOrder: {
             unitsOrdered: buildUnits,
-            // Greenfield: priced at the sector-type default, same as the quote.
-            strategyId: null,
+            strategyId: foundingStrategyId ?? null,
             costPaidAnchor: buildAnchor,
             startTurn: ctx.turn,
             onlineTurn: ctx.turn + buildTurns,

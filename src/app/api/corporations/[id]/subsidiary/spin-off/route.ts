@@ -24,6 +24,7 @@ const bodySchema = z.object({
   appointedCeoType: z.enum(["character", "npp"]),
   appointedCeoCharacterId: schemas.objectId.optional(),
   forcedNppId: schemas.objectId.optional(),
+  startingCashLocal: z.number().finite().min(0).optional(),
 });
 
 interface RouteParams {
@@ -99,6 +100,7 @@ export async function POST(request: Request, { params }: RouteParams) {
           ? new ObjectId(parsed.data.appointedCeoCharacterId)
           : undefined,
         forcedNppId: parsed.data.forcedNppId,
+        startingCashLocal: parsed.data.startingCashLocal,
         turn,
         now: new Date(),
       });

@@ -124,6 +124,14 @@ export interface NppCorpDecisionContext {
   captiveDeliveryStage?: number;
   /** Player-appointed caretaker mandate. NPP-owned corporations are always active. */
   caretakerMandate?: "active" | "passive";
+  /** Turn step represented by this cohort wakeup (1 on full runs, modulus on staggered runs). */
+  cohortStepTurns?: number;
+  /** Current NPP CEO level in the company's operating lane (1-10). */
+  ceoLevel?: number;
+  /** Current dynamic CEO alignment (0-100). */
+  ceoAlignment?: number;
+  /** Current executive compensation tier. */
+  compensationTier?: import("@/lib/db/types/corporation").CeoCompensationTier;
   /**
    * Local revenue share lookup shared across the whole cohort, built once per
    * turn from the sector snapshot. Absent reads as no local share.

@@ -21,6 +21,9 @@ import { launchCorpProspect } from "@/lib/extraction/commands/launchCorpProspect
 import { getStateResourceCapacityCollection } from "@/lib/db/collections/stateResourceCapacity";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 import { glutStaggerEligible } from "@/lib/turn/npp/cohort";
+import { operatorPermissionsFor } from "@/lib/turn/npp/operatorPermissions";
+import { operatorMay } from "@/lib/corporations/rules/operatorPolicy";
+import { getNppCashFloorAnchor } from "@/lib/turn/npp/nppCashReserve";
 import { prospectCostAnchor } from "@/lib/constants/prospecting";
 import {
   anchorToCorpCapital,
@@ -47,6 +50,7 @@ export type NppProspectPick = {
 export function pickNppProspect(args: {
   corpId: string;
   cashLocal: number;
+  cashFloorLocal?: number;
   fxRate: number;
   currencyCode: string | undefined;
   sectors: Array<{
@@ -88,8 +92,12 @@ export function pickNppProspect(args: {
       const costLocal = args.currencyCode
         ? anchorToCorpCapital(costAnchor, args.currencyCode, args.fxRate)
         : costAnchor;
+      const floorLocal =
+        typeof args.cashFloorLocal === "number" && Number.isFinite(args.cashFloorLocal)
+          ? Math.max(0, args.cashFloorLocal)
+          : 0;
       if (costLocal > args.cashLocal * NPP_PROSPECT_CASH_SHARE) continue;
-      if (args.cashLocal - costLocal <= 0) continue;
+      if (args.cashLocal - costLocal < floorLocal || args.cashLocal - costLocal <= 0) continue;
       const score = ratio;
       if (!best || score > best.score) {
         best = { stateId: s.stateId, resource, score, costLocal };
@@ -122,6 +130,11 @@ export async function processNppProspecting(
           countryId: 1,
           countryOwnerId: 1,
           ownershipState: 1,
+          ceoType: 1,
+          caretakerCeo: 1,
+          operatorPolicy: 1,
+          groupDirection: 1,
+          subsidiaryFormalizedAtTurn: 1,
           liquidCapital: 1,
           liquidCurrencyCode: 1,
           type: 1,
@@ -221,13 +234,21 @@ export async function processNppProspecting(
   let launched = 0;
   await runInLanes(nppCorps, boundSession(db) ? 1 : 8, async (corp) => {
     if (isStateOwned(corp)) return;
+    if (corp.caretakerCeo?.mandate === "passive") return;
+    if (corp.groupDirection?.allowInvestment === false) return;
+    if (!operatorMay(operatorPermissionsFor(corp), "grow")) return;
     if (!glutStaggerEligible(corp._id.toString(), turn)) return;
     const corpSectors = sectorsByCorp.get(corp._id.toString()) ?? [];
     const currencyCode = resolveCorpLiquidCurrencyCode(corp);
     const fxRate = (currencyCode && fxByCurrency.get(currencyCode)) || 1;
+    const floorAnchor = getNppCashFloorAnchor(undefined, 1);
+    const cashFloorLocal = currencyCode
+      ? anchorToCorpCapital(floorAnchor, currencyCode, fxRate)
+      : floorAnchor;
     const pick = pickNppProspect({
       corpId: corp._id.toString(),
       cashLocal: corp.liquidCapital ?? 0,
+      cashFloorLocal,
       fxRate,
       currencyCode,
       sectors: corpSectors,

@@ -59,6 +59,10 @@ export const EXEMPT: Record<string, string> = {
   "components/askDrawer/AskDrawerPanel.tsx": "icon toggles, not tabs or pills",
   "components/character/WealthTierRepickGate.tsx": "choice cards in a dialog",
   "components/corporation/ExpandMarketModal.view.tsx": "selectable list rows in a dialog",
+  "components/corporation/groups/GroupMandateDrawer.tsx":
+    "objective choice cards and region picker rows in the mandate modal",
+  "components/corporation/groups/GroupMandateDrawerPanels.tsx":
+    "compensation tier choice cards in the mandate modal",
   "components/corporation/groups/GroupSupplyChain.tsx": "policy choice cards",
   "components/corporation/shares/HoldingTermSelector.tsx": "choice cards in a trade form",
   "components/crises/CrisisV2Strip.tsx": "stage progress track, not a control",

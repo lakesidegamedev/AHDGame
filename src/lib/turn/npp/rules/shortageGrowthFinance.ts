@@ -41,8 +41,8 @@ export const SHORTAGE_GROWTH_FINANCE_DEFAULTS = Object.freeze({
    * each request's bank transaction stays inside the corporation turn budget.
    */
   candidateLimit: 128,
-  /** Turns of current sector profit a new unit must earn back within. */
-  maxPaybackTurns: 100,
+  /** Turns of current per-turn sector profit a new unit must earn back within (15 game days). */
+  maxPaybackTurns: 360,
   /** Outstanding construction finance may not exceed this many turns of average profit. */
   maxExposureProfitTurns: 24,
 });
@@ -200,6 +200,7 @@ export function sizeShortageGrowthFinance<S>(
     stepCapUnits: number;
     cashLocal: number;
     cashFloorLocal: number;
+    floorHeld?: boolean;
   }
 ): { growthUnits: number; shortageGrowth: { pressure: number; paybackTurns: number } } | null {
   if (!(facts.stepCapUnits > 0)) return null;
@@ -216,7 +217,8 @@ export function sizeShortageGrowthFinance<S>(
       perUnitCostLocal: facts.perUnitBuildCostLocal,
       contributionLimitLocal: shortageGrowthCashContributionLimit(
         facts.cashLocal,
-        facts.cashFloorLocal
+        facts.cashFloorLocal,
+        facts.floorHeld === true
       ),
     }),
     shortageGrowth: { pressure: verdict.pressure, paybackTurns: verdict.paybackTurns },

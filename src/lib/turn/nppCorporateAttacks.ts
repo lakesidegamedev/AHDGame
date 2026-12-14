@@ -49,6 +49,10 @@ import { readCorpEconomicAnchor, writeCorpEconomicLocal } from "@/lib/currency/c
 import { isCorporateSectorDuplicateKey } from "@/lib/corporations/sectorLocation";
 import { getMarketSystemModeForDb, marketAtLeast } from "@/lib/market/featureFlag";
 import { deriveCeoArchetype } from "../npp/ceoArchetype";
+import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
+import { operatorPermissionsFor } from "@/lib/turn/npp/operatorPermissions";
+import { operatorMay } from "@/lib/corporations/rules/operatorPolicy";
+import { getNppCashFloorAnchor } from "@/lib/turn/npp/nppCashReserve";
 import { logWireEvent, wireHeadlineSectorAttack } from "@/lib/wireEvent";
 import { createNotification } from "@/lib/notifications";
 import { getNppAutonomyLevel, nppAutonomyLevelAtLeast } from "@/lib/nppAutonomy/featureFlag";
@@ -522,6 +526,7 @@ export function canAttack(args: {
   currentTurn: number;
   capitalAnchor: number;
   attackCostAnchor: number;
+  cashFloorAnchor?: number;
   marketingStrength: number;
   msCost: number;
 }): boolean {
@@ -531,7 +536,11 @@ export function canAttack(args: {
   if (lastAutoAttackTurn != null && currentTurn - lastAutoAttackTurn < ATTACK_COOLDOWN_TURNS) {
     return false;
   }
-  if (capitalAnchor < attackCostAnchor) return false;
+  const floor =
+    typeof args.cashFloorAnchor === "number" && Number.isFinite(args.cashFloorAnchor)
+      ? Math.max(0, args.cashFloorAnchor)
+      : 0;
+  if (capitalAnchor - attackCostAnchor < floor) return false;
   if (args.marketingStrength < args.msCost + ATTACK_MS_RESERVE) return false;
   return true;
 }
@@ -563,7 +572,14 @@ export async function runNppCorporateAttacks(
           _id: 1,
           name: 1,
           countryId: 1,
+          countryOwnerId: 1,
+          ownershipState: 1,
           ceoId: 1,
+          ceoType: 1,
+          caretakerCeo: 1,
+          operatorPolicy: 1,
+          groupDirection: 1,
+          subsidiaryFormalizedAtTurn: 1,
           lastAutoAttackTurn: 1,
           liquidCapital: 1,
           liquidCurrencyCode: 1,
@@ -591,6 +607,10 @@ export async function runNppCorporateAttacks(
   // Cheap in-memory filters first — only corps that pass ALL of them need
   // the expensive sector/defender lookups below.
   const eligibleAttackers = nppCorps.filter((attacker) => {
+    if (isStateOwned(attacker)) return false;
+    if (attacker.caretakerCeo?.mandate === "passive") return false;
+    if (attacker.groupDirection?.allowInvestment === false) return false;
+    if (!operatorMay(operatorPermissionsFor(attacker), "found")) return false;
     const personality = personalityByNpp.get(attacker.ceoId?.toString() ?? "");
     if (!personality || deriveCeoArchetype(personality) !== "aggressive") return false;
     if (
@@ -750,6 +770,7 @@ export async function runNppCorporateAttacks(
       splitQuote?.cashCostAnchor ?? calculateAttackCostAnchor(target.revenueAnchor);
     const msCost =
       splitQuote?.marketingStrengthCost ?? calculateSplitMsCost(attacker.splitEscalation ?? 0);
+    const attackCashFloorAnchor = getNppCashFloorAnchor(undefined, 1);
     if (
       !canAttack({
         personality,
@@ -757,6 +778,7 @@ export async function runNppCorporateAttacks(
         currentTurn,
         capitalAnchor,
         attackCostAnchor,
+        cashFloorAnchor: attackCashFloorAnchor,
         marketingStrength: attacker.marketingStrength ?? 0,
         msCost,
       })

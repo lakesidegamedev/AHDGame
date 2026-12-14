@@ -138,4 +138,16 @@ describe("unknown physical obligations", () => {
     input.needs = [{ ...input.needs[0], contractedUnits: NaN }];
     expect(allocateGroupSupply(input)).toEqual([]);
   });
+  it("allows 100% free transfers for NPP subsidiaries even with zero cash headroom", () => {
+    const input = fixture();
+    input.members = [
+      { ...seller, supplyDiscount: 1 },
+      player,
+      { ...peer, cashAvailableAnchor: 0, supplyDiscount: 1 },
+    ];
+    const result = allocateGroupSupply(input);
+    expect(result).toHaveLength(1);
+    expect(result[0]?.buyerId).toBe("peer");
+    expect(result[0]?.units).toBeCloseTo(60, 6);
+  });
 });
