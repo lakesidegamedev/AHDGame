@@ -13,6 +13,7 @@ import {
   runAfterBuildMessage,
 } from "@/lib/corporations/rules/operatingReserve";
 import { plannedArrivalTurns } from "@/lib/corporations/buildDelivery";
+import { pacedBuildTurns } from "@/lib/corporations/rules/capexPacing";
 import { recommendSectorExpansion } from "@/lib/corporations/investment/expansion/rules";
 import ConstructionFinanceControls from "./ConstructionFinanceControls";
 import BuildMarketReadout from "@/components/corporation/BuildMarketReadout";
@@ -213,13 +214,27 @@ export default function BuildCapacityDialog({
       : null;
     const transferFee = construction * (q.fxSpreadRate ?? 0);
     const total = construction + transferFee;
+    const materialCost =
+      q.materialPerUnitAnchor != null
+        ? Math.min(construction, q.materialPerUnitAnchor * safeUnits)
+        : construction;
+    const policyFees = Math.max(0, construction - materialCost);
     const workersNeeded = plants.laborIntensity * safeUnits;
+    const orderBuildTurns = pacedBuildTurns({
+      baseTurns: plants.buildTurns,
+      unitsOrdered: safeUnits,
+      plantUnits: unitsPerFacility,
+      queuedUndeliveredUnits: q.queuedUndeliveredUnits ?? 0,
+    });
     return {
       safeCount,
       safeUnits,
       construction,
+      materialCost,
+      policyFees,
       transferFee,
       total,
+      orderBuildTurns,
       orderDominance,
       // What this order pays only because of the group's market share and
       // share of world demand: the build with both multipliers set to 1.
@@ -231,7 +246,11 @@ export default function BuildCapacityDialog({
     };
   }, [count, unitsPerFacility, q, plants]);
 
-  const arrivals = plannedArrivalTurns(preview.safeUnits, unitsPerFacility, plants.buildTurns);
+  const arrivals = plannedArrivalTurns(
+    preview.safeUnits,
+    unitsPerFacility,
+    preview.orderBuildTurns
+  );
   const foundingMultiplier = q.foundingMultiplier ?? 1;
   const foundingDiscountPercent =
     foundingMultiplier > 0 && foundingMultiplier < 1
@@ -303,8 +322,8 @@ export default function BuildCapacityDialog({
     affordable &&
     (!financingChoice || !!financingChoice.request);
 
-  const returns = buildReturnSummary(plants, preview.safeUnits);
-  const firstOpeningTurns = arrivals?.firstInTurns ?? plants.buildTurns;
+  const returns = buildReturnSummary(plants, preview.safeUnits, preview.orderBuildTurns);
+  const firstOpeningTurns = arrivals?.firstInTurns ?? preview.orderBuildTurns;
   const marketRoomKnown = sectorType !== "logistics" && plants.measuredDemandGapUnits != null;
   const recommendation = Math.floor((plants.measuredDemandGapUnits ?? 0) / unitsPerFacility);
   const strategyRoom = plants.strategyBuildRoom;
@@ -723,6 +742,19 @@ export default function BuildCapacityDialog({
                   help={t("expansionDiscountHelp")}
                 />
               )}
+              {q.liveBomMultiplier != null && q.liveBomMultiplier !== 1 && (
+                <CostLeg
+                  label={t("liveBomAdjustment")}
+                  value={fmtMult(q.liveBomMultiplier)}
+                  help={
+                    (q.liveBomShare ?? 0) > 0 && (q.liveBomShare ?? 0) < 1
+                      ? t("liveBomAdjustmentRampHelp", {
+                          percent: Math.round((q.liveBomShare ?? 0) * 100),
+                        })
+                      : t("liveBomAdjustmentHelp")
+                  }
+                />
+              )}
               {q.buildPriceScaleMultiplier != null && q.buildPriceScaleMultiplier !== 1 && (
                 <CostLeg
                   label={t("buildPriceScale")}
@@ -733,6 +765,22 @@ export default function BuildCapacityDialog({
                   }
                   help={t("buildPriceScaleHelp")}
                 />
+              )}
+              {q.materialPerUnitAnchor != null && preview.safeUnits > 0 && (
+                <>
+                  <CostLeg
+                    label={t("materialSpendLabel")}
+                    value={formatFull(preview.materialCost)}
+                    help={t("materialSpendHelp")}
+                  />
+                  {preview.policyFees > 0 && (
+                    <CostLeg
+                      label={t("policyFeesLabel")}
+                      value={formatFull(preview.policyFees)}
+                      help={t("policyFeesHelp")}
+                    />
+                  )}
+                </>
               )}
               <div className="flex items-center justify-between border-t border-card-border pt-2">
                 <dt className="text-body-sm text-muted">{t("constructionSubtotal")}</dt>
@@ -781,6 +829,25 @@ export default function BuildCapacityDialog({
             {(sectorType === "logistics" || !matchDemandOff) && (
               <p className="text-body-sm text-muted">{sizingNote}</p>
             )}
+            {q.bomLines && q.bomLines.length > 0 && preview.safeCount > 0 && (
+              <div className="rounded-md border border-card-border/70 bg-background/40 p-2.5">
+                <p className="text-body-sm font-medium text-foreground">{t("bomHeading")}</p>
+                <p className="mt-0.5 text-body-sm text-muted">{t("bomHelp")}</p>
+                <dl className="mt-2 space-y-1 text-body-sm">
+                  {q.bomLines.map((line) => (
+                    <div key={line.commodity} className="flex items-center justify-between gap-2">
+                      <dt className="truncate text-muted">
+                        {COMMODITY_LABELS[line.commodity] ?? line.commodity}{" "}
+                        <span className="text-muted">({Math.round(line.weight * 100)}%)</span>
+                      </dt>
+                      <dd className="shrink-0 tabular-nums text-foreground">
+                        {formatFull(preview.materialCost * line.weight)}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            )}
             {arrivals && (
               <p className="text-body-sm text-muted" data-testid="build-arrival">
                 {t("arrivalLinear", { turns: arrivals.lastInTurns })}
@@ -797,7 +864,11 @@ export default function BuildCapacityDialog({
                 onWithdraw={onWithdrawFinancing}
               />
             )}
-            <InvestmentForecast plants={plants} units={preview.safeUnits} />
+            <InvestmentForecast
+              plants={plants}
+              units={preview.safeUnits}
+              buildTurns={preview.orderBuildTurns}
+            />
           </div>
         </details>
       </div>

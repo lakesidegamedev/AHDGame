@@ -250,6 +250,10 @@ export interface NppPlantsContext {
   eraUnitScale: number;
   /** Resolved `gameConfig.plantBuildPriceScale`; absent = shipped default. */
   buildPriceScale?: number;
+  /** Active share in `[0, 1]` of the 24-turn live BOM build pricing ramp. */
+  capexLiveBomShare?: number;
+  /** Host-market live-to-base BOM price index for a sector type in a country. */
+  liveBomPriceIndexOf?: (sectorType: CorporationType, countryId: string) => number;
   preset: string | undefined;
   primeRateOf: (countryId: string) => number;
   costOfLivingOf: (stateId: string) => number | null;

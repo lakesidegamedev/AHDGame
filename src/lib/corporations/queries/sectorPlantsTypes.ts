@@ -245,6 +245,18 @@ export interface SectorPlantsSection {
     acumenMultiplier: number;
     techMultiplier: number;
     hostPriceMultiplier: number;
+    /** Blended live BOM multiplier (1 when the 24-turn live BOM ramp is off). */
+    liveBomMultiplier?: number;
+    /** Active 24-turn live BOM ramp share in `[0, 1]`. */
+    liveBomShare?: number;
+    /** Full host-market live-to-base BOM price index for this sector. */
+    liveBomPriceIndex?: number;
+    /** Physical capital-goods cost per unit (excludes dominance and financing surcharges). */
+    materialPerUnitAnchor?: number;
+    /** Undelivered capacity units currently queued on this sector (feeds sublinear site pacing). */
+    queuedUndeliveredUnits?: number;
+    /** Per-facility itemized BOM preview rows; row spend sums to 1 facility's material budget. */
+    bomLines?: import("@/lib/corporations/rules/capexBom").CapexBomLine[];
     /** unitPriceAnchor × every multiplier - the ₳ of CONSTRUCTION per unit. */
     perUnitAnchor: number;
     /**
