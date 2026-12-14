@@ -65,7 +65,13 @@ function batchPayoutTransition(
   const currencyCode = claims[0].currencyCode;
   const credits = new Map<
     string,
-    { leg: TransitionLeg; currencyCode: string; amount: number; anchor: number }
+    {
+      leg: TransitionLeg;
+      currencyCode: string;
+      amount: number;
+      anchor: number;
+      inc: Record<string, number>;
+    }
   >();
   const couponsIn = new Map<string, number>();
   let amount = 0;
@@ -84,9 +90,13 @@ function batchPayoutTransition(
         currencyCode: leg.valuation.currencyCode,
         amount: 0,
         anchor: 0,
+        inc: {},
       };
       row.amount += leg.amount;
       row.anchor += leg.amount / leg.valuation.localPerAnchor;
+      for (const [incPath, incAmount] of Object.entries(leg.inc ?? {})) {
+        row.inc[incPath] = (row.inc[incPath] ?? 0) + incAmount;
+      }
       credits.set(target, row);
     }
     for (const holder of claim.holders) {
@@ -100,9 +110,11 @@ function batchPayoutTransition(
   let creditAnchor = 0;
   const creditLegs: TransitionLeg[] = [...credits.values()].map((row) => {
     creditAnchor += row.anchor;
+    const hasInc = Object.keys(row.inc).length > 0;
     return {
       ...row.leg,
       amount: row.amount,
+      ...(hasInc ? { inc: row.inc } : {}),
       valuation: { currencyCode: row.currencyCode, localPerAnchor: row.amount / row.anchor },
     };
   });
@@ -205,7 +217,15 @@ export async function loadCouponTargetReadiness(
             .collection<Corporation>(collection)
             .find(
               { _id: { $in: [...ids].map((id) => new ObjectId(id)) } },
-              { projection: { _id: 1, countryId: 1, liquidCurrencyCode: 1 } }
+              {
+                projection: {
+                  _id: 1,
+                  countryId: 1,
+                  liquidCurrencyCode: 1,
+                  "bankCharter.status": 1,
+                  "bankCharter.currency": 1,
+                },
+              }
             )
             .toArray()
         : await db
@@ -229,8 +249,14 @@ export async function loadCouponTargetReadiness(
       if (!collection || !foundIds.get(collection)?.has(holder.id)) return false;
       if (holder.kind !== "corporation") return true;
       const corp = corporationsById.get(holder.id);
+      if (!corp) return false;
+      if (holder.bankPropBook === true) {
+        return (
+          corp.bankCharter?.status === "active" &&
+          corp.bankCharter?.currency === holder.payeeCurrencyCode
+        );
+      }
       return (
-        !!corp &&
         resolveCorpLiquidCurrencyCode(corp) === holder.payeeCurrencyCode &&
         (holder.payeeCurrencyFieldPresent
           ? corp.liquidCurrencyCode === holder.payeeCurrencyFieldValue
@@ -364,6 +390,9 @@ export async function settleSovereignCouponWave(
       };
       const path = credit.path!;
       target.inc[path] = (target.inc[path] ?? 0) + credit.amount;
+      for (const [incPath, incAmount] of Object.entries(credit.inc ?? {})) {
+        target.inc[incPath] = (target.inc[incPath] ?? 0) + incAmount;
+      }
       target.cashPaths.add(path);
       target.guards.push(credit.filter!);
       targets.set(key, target);
