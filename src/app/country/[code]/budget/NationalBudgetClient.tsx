@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useGameEvents } from "@/hooks/useGameEvents";
 import { TreasuryMasthead, type BudgetLens } from "@/components/budget/treasury/TreasuryMasthead";
+import { TreasurySettlement } from "@/components/budget/treasury/TreasurySettlement";
 import { FiscalStatStrip } from "@/components/budget/treasury/FiscalStatStrip";
 import { displayRevenueEntries } from "@/components/budget/treasury/displayRevenue";
 import { explainSovereignRate } from "@/lib/budget/rules/sovereignRate";
@@ -737,6 +738,14 @@ export function NationalBudgetClient({
           </Link>
           : fund a 2040s programme for the nation from the treasury.
         </p>
+
+        {isLive && data.lastSettlement && budget.treasuryCashLocal != null && (
+          <TreasurySettlement
+            receipt={data.lastSettlement}
+            cash={budget.treasuryCashLocal}
+            sym={moneyPrefix}
+          />
+        )}
 
         <FiscalMechanicsNote
           sym={moneyPrefix}

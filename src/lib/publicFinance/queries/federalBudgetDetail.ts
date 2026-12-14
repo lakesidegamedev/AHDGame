@@ -365,6 +365,7 @@ export async function loadFederalBudgetDetail(params: {
           currentTurn: 1,
           currentYear: 1,
           startingYear: 1,
+          preset: 1,
           resetWorldId: 1,
           metricsSystemVersion: 1,
           cabinetSystemVersion: 1,
@@ -390,7 +391,7 @@ export async function loadFederalBudgetDetail(params: {
     ),
   ]);
   const resetTreasuryTarget = (
-    await loadResetTreasuryCashTargetsFromGameState(db, gameState, [budgetCountryId])
+    await loadResetTreasuryCashTargetsFromGameState(db, gameState, [budgetCountryId], true)
   ).get(budgetCountryId);
 
   let storedNationalBudget = storedNationalBudgetDoc;
@@ -642,6 +643,7 @@ export async function loadFederalBudgetDetail(params: {
     ok: true as const,
     body: {
       budget: resolvedNationalBudget,
+      lastSettlement: resetTreasuryTarget?.lastSettlement,
       stateEnterpriseNet,
       stateOwnershipConcentration,
       defenseFunding,
