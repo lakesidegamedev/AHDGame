@@ -2,7 +2,7 @@ export type { PlantIdleCause, PlantBuildOrderView, SectorPlantsSection } from ".
 import { hasProtectedConstructionProperty } from "@/lib/corporations/securedConstructionProperty";
 import { sectorSalePriceRefusal } from "@/lib/corporations/sectorSaleRelatedParty";
 import { buildSecuredLoanInfo } from "./securedSaleLoanInfo";
-import { sectorMergeStrategyRefusal } from "@/lib/corporations/sectorMergeStrategy";
+import { quotePurchaseConversion } from "@/lib/corporations/commands/sectorOperations/purchaseConversion";
 import { securedSaleMergeRefusal } from "@/lib/banking/constructionSaleMerge";
 /**
  * Payload-section builders for the sector detail query: apportioned taxes,
@@ -255,6 +255,8 @@ export async function buildSectorForSaleInfo(
           corporationId: 1,
           sectorType: 1,
           strategyId: 1,
+          transitionFromStrategyId: 1,
+          transitionCooldownUntilTurn: 1,
         },
       }
     ),
@@ -264,23 +266,28 @@ export async function buildSectorForSaleInfo(
     buildSecuredLoanInfo(db, sector, listing, args.sellerFxRate),
   ]);
   const buyerCurrency = resolveCorpLiquidCurrencyCode(viewerCorporation);
-  const feeLocal =
-    listing.pledged && sector.constructionFinancing
-      ? Math.round(
-          sectorFxSpreadBetween(
-            buyerCurrency,
-            sector.constructionFinancing.currency as CurrencyCode,
-            listing.priceAnchor
-          ).spreadAnchor * viewerCorpFxRate
-        )
-      : Math.round(
-          sectorFxSpreadBetween(buyerCurrency, sellerCurrency ?? buyerCurrency, listing.priceAnchor)
-            .spreadAnchor * viewerCorpFxRate
-        );
-  const priceInViewerCapital =
-    Math.round(
-      anchorToCorpLiquidCapital(listing.priceAnchor, viewerCorporation, viewerCorpFxRate)
-    ) + feeLocal;
+  const pledged = listing.pledged && sector.constructionFinancing;
+  const spread = sectorFxSpreadBetween(
+    buyerCurrency,
+    pledged ? (pledged.currency as CurrencyCode) : (sellerCurrency ?? buyerCurrency),
+    listing.priceAnchor
+  ).spreadAnchor;
+  const baseLocal = anchorToCorpLiquidCapital(
+    listing.priceAnchor,
+    viewerCorporation,
+    viewerCorpFxRate
+  );
+  const purchaseLocal = pledged
+    ? baseLocal + Math.round(spread * viewerCorpFxRate)
+    : Math.round(
+        anchorToCorpLiquidCapital(listing.priceAnchor + spread, viewerCorporation, viewerCorpFxRate)
+      );
+  const conversion =
+    priceValid && !relatedPriceError
+      ? await quotePurchaseConversion(db, viewerCorporation, sector, conflict)
+      : null;
+  const strategyMismatch = conversion?.error ?? null;
+  const priceInViewerCapital = purchaseLocal + (conversion?.terms?.costLocal ?? 0);
   const viewerCapitalAnchor = Math.round(
     corpLiquidCapitalToAnchor(
       viewerCorporation.liquidCapital ?? 0,
@@ -296,8 +303,6 @@ export async function buildSectorForSaleInfo(
     (listing.pledged
       ? securedSaleMergeRefusal(conflict) !== null
       : hasProtectedConstructionProperty(conflict));
-  // A merge keeps the buyer's strategy, so a different one is refused up front.
-  const strategyMismatch = conflict ? sectorMergeStrategyRefusal(sector, conflict) : null;
   const constructionBlocked =
     !!sector.constructionPropertyTransition ||
     (hasProtectedConstructionProperty(sector) &&
@@ -324,6 +329,9 @@ export async function buildSectorForSaleInfo(
     viewerCorporationId: viewerCorporation._id.toString(),
     viewerLiquidCurrencyCode: resolveCorpLiquidCurrencyCode(viewerCorporation),
     priceInViewerCapital,
+    ...(conversion?.terms
+      ? { conversion: { terms: conversion.terms, name: conversion.name, purchaseLocal } }
+      : {}),
     viewerCapitalAnchor,
     eligible: blockReason === null,
     blockReason: blockReason as SectorPurchaseBlockReason | null,
