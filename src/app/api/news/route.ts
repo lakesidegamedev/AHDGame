@@ -12,6 +12,7 @@ import { getNewsFeed } from "@/lib/news/queries/newsQueries";
 import { isWireNewsCategory } from "@/lib/news/types";
 
 const createPostSchema = z.object({
+  publisherId: z.string().length(24).optional(),
   title: z.string().max(100).trim().optional(),
   content: z.string().min(1).max(1000).trim(),
   feedType: z.enum(["article", "advertisement"]).default("article"),

@@ -17,6 +17,7 @@ export interface SerializedPost {
   authorId: string;
   authorSequentialId: number | null;
   authorName: string;
+  publisher?: { id: string; name: string };
   authorAvatarUrl: string | null;
   authorParty: string | null;
   authorBorderKey?: ProfileBorderKey | null;
@@ -318,6 +319,17 @@ export function NewsPost({
         )}
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
+            {post.publisher && (
+              <>
+                <Link
+                  href={`/corporation/${post.publisher.id}`}
+                  className="font-semibold text-primary break-words hover:underline"
+                >
+                  {post.publisher.name}
+                </Link>
+                <span className="text-muted">by</span>
+              </>
+            )}
             {post.isSystem ? (
               <span className="font-medium text-primary">{post.authorName}</span>
             ) : (
