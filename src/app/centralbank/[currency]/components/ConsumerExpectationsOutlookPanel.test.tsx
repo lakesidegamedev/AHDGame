@@ -41,7 +41,8 @@ describe("ConsumerExpectationsOutlookPanel", () => {
     expect(html).toContain("-15% deferred");
     expect(html).toContain("+5.00");
     expect(html).toContain("12-turn CPI projection");
-    expect(html).toContain("12-turn policy-hold projection");
+    expect(html).toContain("Next turn");
+    expect(html).toContain("up to 12 turns");
     expect(html).toContain("-45%");
     expect(html).toContain("+30%");
     expect(html).not.toContain("PREVIEW");

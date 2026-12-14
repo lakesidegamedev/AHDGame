@@ -14,6 +14,8 @@ import { getEraUnitScale } from "@/lib/constants/sectorSeedEra";
 import { summarizeSovereignCurve } from "@/lib/moneySupply/rules/openMarketRouter";
 import { effectiveInterventionPolicy } from "@/lib/currency/intervention/rules";
 import { buildDefencePreviewContext } from "@/lib/currency/intervention/previewContext";
+import { activeSubhourBase, restoreAdditive } from "@/lib/turn/subhour/stepBase";
+import { policyStockHistory, POLICY_HISTORY_TURNS } from "@/lib/moneySupply/rules/policyGrowth";
 import { currentMoneyGrowth } from "@/lib/moneySupply/rules/growthSignal";
 import { ObjectId, type Db } from "mongodb";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
@@ -132,8 +134,7 @@ export function alignInflationBreakdownToDisplayRate(params: {
     inflationBreakdownTotal: displayRate,
     inflationBreakdown: {
       ...params.breakdown,
-      // Keep the displayed total and the breakdown explanation on the same canonical rate.
-      inertia: params.breakdown.inertia + delta,
+      reconciliation: delta,
     },
   };
 }
@@ -456,15 +457,29 @@ export async function loadCountryCentralBankDetail(params: {
   const breakdownMoneyCurrency = fxCurrencyCode ?? nationalCurrency;
   // Turn inflation reads the last settled snapshot strictly before the turn
   // (`turn < currentTurn`); the money-supply card itself shows the latest row.
-  const [latestMoneySupply, moneyForBreakdown, gapStates] = await Promise.all([
+  const [latestMoneySupply, moneySeries, gapStates] = await Promise.all([
     moneySupplySnapshotsCollection(db).findOne(
       { currencyCode: nationalCurrency },
       { sort: { turn: -1 } }
     ),
-    moneySupplySnapshotsCollection(db).findOne(
-      { currencyCode: breakdownMoneyCurrency, turn: { $lt: currentTurn } },
-      { sort: { turn: -1 } }
-    ),
+    moneySupplySnapshotsCollection(db)
+      .find(
+        {
+          currencyCode: breakdownMoneyCurrency,
+          turn: { $gte: currentTurn - POLICY_HISTORY_TURNS, $lte: currentTurn },
+        },
+        {
+          projection: {
+            turn: 1,
+            m2: 1,
+            governmentLiquid: 1,
+            overnightRepoBalance: 1,
+            accountingVersion: 1,
+            annualizedM2GrowthPct: 1,
+          },
+        }
+      )
+      .toArray(),
     statesCollection(db)
       .find(
         { countryId },
@@ -472,6 +487,8 @@ export async function loadCountryCentralBankDetail(params: {
       )
       .toArray(),
   ]);
+  moneySeries.sort((a, b) => b.turn - a.turn);
+  const moneyForBreakdown = moneySeries.find((row) => row.turn < currentTurn);
   const measuredGap = nationalOutputGap(gapStates ?? [], currentTurn);
   const eraTargetInflation = getInflationTarget(countryId, gameState?.currentYear);
   const breakdownTargetInflation = resolveEffectiveInflationTarget(
@@ -565,7 +582,18 @@ export async function loadCountryCentralBankDetail(params: {
     computedRate: computedInflationRate,
     breakdown: computedInflationBreakdown,
   });
+  const halfStep = activeSubhourBase(
+    budgetDoc?.subhourStep,
+    budgetDoc?.subhourBase?.inflation,
+    currentTurn + 1
+  );
   const consumerExpectationsOutlook = simulateBaselineInflationOutlook({
+    primeRateHistory,
+    startOfTurnInflation: halfStep
+      ? restoreAdditive(displayInflation, halfStep.inflationRate)
+      : displayInflation,
+    latestMoneyGrowth: gameConfig?.moneySupplyEnabled ? currentMoneyGrowth(moneySeries[0]) : null,
+    moneyHistory: gameConfig?.moneySupplyEnabled ? policyStockHistory(moneySeries) : undefined,
     v2Inputs: {
       targetInflation: breakdownTargetInflation,
       neutralPrimeRate: breakdownNeutralPrimeRate,

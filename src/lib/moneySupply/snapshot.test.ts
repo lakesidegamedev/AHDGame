@@ -272,7 +272,9 @@ describe("snapshotMoneySupply", () => {
     );
     db.collectionMocks[MONEY_SUPPLY_SNAPSHOTS_COLLECTION].bulkWrite.mockClear();
     db.collectionMocks[MONEY_SUPPLY_SNAPSHOTS_COLLECTION].aggregate.mockReturnValue(
-      cursorWith([{ _id: "USD", m2: first.m2, turn: 0 }])
+      cursorWith([
+        { currencyCode: "USD", m2: first.m2, turn: 0, accountingVersion: MONEY_ACCOUNTING_VERSION },
+      ])
     );
 
     await snapshotMoneySupply(db as unknown as Db, 12);
@@ -616,12 +618,49 @@ describe("snapshotMoneySupply", () => {
     );
     // Prior at turn 0 with only 3 turns elapsed — the CNY/NGN preflight failure mode.
     db.collectionMocks[MONEY_SUPPLY_SNAPSHOTS_COLLECTION].aggregate.mockReturnValue(
-      cursorWith([{ _id: "USD", m2: 58_855_462_500, turn: 0 }])
+      cursorWith([
+        {
+          currencyCode: "USD",
+          m2: 58_855_462_500,
+          turn: 0,
+          accountingVersion: MONEY_ACCOUNTING_VERSION,
+        },
+      ])
     );
 
     await snapshotMoneySupply(db as unknown as Db, 3);
     const doc = snapshotWrites()[0][1];
     expect(doc.annualizedM2GrowthPct).toBeNull();
+  });
+
+  it("compares spendable private balances across a treasury consolidation without rewriting M2", async () => {
+    const memory = createInMemoryDb();
+    memory.seed("gameConfig", [{ _id: "default", moneySupplyEnabled: true }]);
+    memory.seed("gameState", [{ _id: "current", preset: "2027-default" }]);
+    memory.seed("centralBanks", [
+      { _id: "US", countryId: "US", externalBroadMoney: 1000, netMoneyCreatedLifetime: 0 },
+    ]);
+    memory.seed("federalBudget", [{ _id: "federal", countryId: "US", treasuryBalance: 2000 }]);
+    memory.seed("moneySupplySnapshots", [
+      {
+        _id: "1:USD",
+        currencyCode: "USD",
+        turn: 1,
+        m2: 1050,
+        governmentLiquid: 50,
+        accountingVersion: 3,
+        annualizedM2GrowthPct: 700,
+      },
+    ]);
+    await snapshotMoneySupply(memory as unknown as Db, 25);
+    expect(memory.collection("moneySupplySnapshots").docs.find((r) => r.turn === 25)).toMatchObject(
+      {
+        m2: 3000,
+        governmentLiquid: 2000,
+        annualizedM2GrowthPct: 0,
+        accountingVersion: 4,
+      }
+    );
   });
 
   it("keeps annualizedM2GrowthPct invariant across ON RRP drain and unwind while keeping M2 reconciled", async () => {
