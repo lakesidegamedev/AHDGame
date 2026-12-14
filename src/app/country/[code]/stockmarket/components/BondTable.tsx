@@ -379,7 +379,7 @@ export function BondTable({
                   Holders
                   <Tooltip content="Players and corporations currently holding this bond" />
                 </th>
-                <th className="px-4 py-3 text-muted text-body-sm font-medium text-right">
+                <th className="relative px-4 py-3 text-muted text-body-sm font-medium text-right">
                   <span className="sr-only">Action</span>
                 </th>
               </tr>

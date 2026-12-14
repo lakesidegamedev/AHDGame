@@ -233,4 +233,10 @@ describe("StockList serverPagination mode", () => {
     });
     expect(onSearchChange).toHaveBeenCalledWith("pub");
   });
+
+  it("positions the sr-only Trade column header relatively so it stays clipped in the table scroller", () => {
+    render(<StockList listings={[tradable]} />);
+    const sr = screen.getByText("Trade", { selector: "th .sr-only" });
+    expect(sr.closest("th")?.className.split(" ")).toContain("relative");
+  });
 });

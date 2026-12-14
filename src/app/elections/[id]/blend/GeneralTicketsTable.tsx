@@ -268,7 +268,7 @@ export function TicketsTable({
               >
                 Levels
               </th>
-              <th scope="col" style={TH}>
+              <th scope="col" className="relative" style={TH}>
                 <span className="sr-only">Endorse and campaign</span>
               </th>
             </tr>
