@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 import { types } from "node:util";
 import { feasibleProduction } from "./productionFeasibilityRules";
 import { settleProducerMarket } from "./rules";
-import { forEachProducerTradeFlowIndexed } from "./producerQuotes";
+import { forEachProducerTradeFlowIndexed, rustBinaryFillViews } from "./producerQuotes";
+import { rustBinaryReceiptOrderIndices } from "./wideEconomyRules";
+import { prepareRustSettleProducerMarket } from "./rustPreparedMarket";
+import {
+  planFundedGroupSupplyRebates,
+  type FundedGroupMember,
+  type FundedGroupReservationMeta,
+} from "@/lib/corporations/groups/rules/fundedGroupSupply";
 import {
   diffProducerMarketResults,
   runRustFeasibleProduction,
@@ -239,5 +246,169 @@ describe("rustBridge (AHD_RUST_PRODUCER_MARKET)", () => {
     const cashOnly = runRustSettleProducerMarket(input);
     expect(credited?.orders[0].deliveredUnits).toBe(1);
     expect(cashOnly?.orders[0].deliveredUnits).toBe(0);
+  });
+
+  it("remaps binary fill order slots through rustBinaryReceiptOrderIndices when template orders are omitted", () => {
+    const offers = [
+      {
+        id: "seller:offer",
+        accountId: "seller",
+        commodity: "steel",
+        book: "global",
+        units: 5,
+        unitPrice: 10,
+      },
+    ];
+    const activeOrder = {
+      id: "buyer:active",
+      accountId: "buyer",
+      commodity: "steel",
+      book: "global",
+      units: 2,
+      maximumUnitPrice: 10,
+      supplierOfferId: "seller:offer",
+    };
+    const templateOrder = {
+      id: "buyer:template-omitted",
+      accountId: "buyer2",
+      commodity: "steel",
+      book: "global",
+      units: 1,
+      maximumUnitPrice: 10,
+    };
+
+    const prepared = prepareRustSettleProducerMarket(
+      {
+        turn: 11,
+        accounts: [
+          { id: "seller", cash: 0 },
+          { id: "buyer", cash: 100 },
+          { id: "buyer2", cash: 100 },
+        ],
+        offers,
+        orders: [templateOrder, activeOrder],
+      },
+      [activeOrder.id],
+      [templateOrder.id]
+    );
+    expect(prepared).not.toBeNull();
+    expect(prepared!.patchBuyerOrdersIfCompatible([activeOrder])).toBe(true);
+    const settled = prepared!.settleFullPass();
+    expect(settled.tradeReceipt.orders).toHaveLength(1);
+    expect(settled.tradeReceipt.orders[0]!.id).toBe(activeOrder.id);
+
+    const settledSeen: Array<{ offerIdx: number; orderIdx: number; units: number }> = [];
+    forEachProducerTradeFlowIndexed(settled.tradeReceipt, (_isSale, offerIdx, orderIdx, units) => {
+      settledSeen.push({ offerIdx, orderIdx, units });
+    });
+    expect(settledSeen).toEqual([{ offerIdx: 0, orderIdx: 0, units: 2 }]);
+
+    const groupMembers = new Map<string, FundedGroupMember>([
+      [
+        "seller",
+        {
+          id: "seller",
+          rootId: "root",
+          ceoId: "npp:seller",
+          operator: "npp",
+          vacant: false,
+          stateOwned: false,
+          policy: "members",
+        },
+      ],
+      [
+        "buyer",
+        {
+          id: "buyer",
+          rootId: "root",
+          ceoId: "npp:buyer",
+          operator: "npp",
+          vacant: false,
+          stateOwned: false,
+          policy: "members",
+        },
+      ],
+    ]);
+    const reservationMeta = new Map<string, FundedGroupReservationMeta>([
+      [
+        activeOrder.id,
+        {
+          channel: "group",
+          rootId: "root",
+          supplierCorpId: "seller",
+          buyerCorpId: "buyer",
+          commodity: "steel",
+        },
+      ],
+    ]);
+    const buildRebateInput = (tradeReceipt: typeof settled.tradeReceipt) => ({
+      tradeReceipt,
+      rootByCorpId: new Map([
+        ["seller", "root"],
+        ["buyer", "root"],
+      ]),
+      members: groupMembers,
+      discountByRootId: new Map([["root", 1]]),
+      reservationMetaByOrderId: reservationMeta,
+      closingCash: new Map([
+        ["seller", 100],
+        ["buyer", 80],
+      ]),
+    });
+
+    const settledRebates = planFundedGroupSupplyRebates(buildRebateInput(settled.tradeReceipt));
+    expect(settledRebates.transfers).toEqual([
+      {
+        reason: "group_supply_rebate",
+        fromAccountId: "seller",
+        toAccountId: "buyer",
+        amountAnchor: 20,
+      },
+    ]);
+
+    const binaryFills = new Array(1) as typeof settled.tradeReceipt.fills;
+    rustBinaryFillViews.set(binaryFills, {
+      fillsU32: Uint32Array.of(1, 0, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0),
+      fillsF64: Float64Array.of(10, 2, 2),
+      supSetTable: [],
+      books: [],
+      states: [],
+    });
+    rustBinaryReceiptOrderIndices.set(binaryFills, Uint32Array.of(0xffffffff, 0));
+    const receipt = {
+      turn: 11,
+      offers,
+      orders: settled.tradeReceipt.orders,
+      fills: binaryFills,
+      tradeCount: 1,
+    };
+
+    const seen: Array<{ offerIdx: number; orderIdx: number; units: number }> = [];
+    forEachProducerTradeFlowIndexed(receipt, (_isSale, offerIdx, orderIdx, units) => {
+      seen.push({ offerIdx, orderIdx, units });
+    });
+    expect(seen).toEqual([{ offerIdx: 0, orderIdx: 0, units: 2 }]);
+
+    const contractSeen: number[] = [];
+    forEachProducerTradeFlowIndexed(
+      receipt,
+      (_isSale, _offerIdx, orderIdx) => {
+        contractSeen.push(orderIdx);
+      },
+      undefined,
+      new Set(["buyer"]),
+      new Map([["buyer", new Map([["steel", new Set(["seller"])]])]])
+    );
+    expect(contractSeen).toEqual([0]);
+
+    const rebates = planFundedGroupSupplyRebates(buildRebateInput(receipt));
+    expect(rebates.transfers).toEqual([
+      {
+        reason: "group_supply_rebate",
+        fromAccountId: "seller",
+        toAccountId: "buyer",
+        amountAnchor: 20,
+      },
+    ]);
   });
 });
