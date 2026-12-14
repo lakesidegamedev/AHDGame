@@ -843,6 +843,7 @@ export interface PlantsData {
     liveBomMultiplier?: number;
     liveBomShare?: number;
     liveBomPriceIndex?: number;
+    financedPerUnitAnchor?: number;
     materialPerUnitAnchor?: number;
     queuedUndeliveredUnits?: number;
     bomLines?: import("@/lib/corporations/rules/capexBom").CapexBomLine[];

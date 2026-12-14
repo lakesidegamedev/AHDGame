@@ -17,7 +17,10 @@ import {
   sectorBomLivePriceIndex,
 } from "@/lib/corporations/rules/capexBom";
 
-export type CapexLiveBomConfig = Pick<GameConfig, "capexLiveBomStage" | "capexLiveBomStartTurn">;
+export type CapexLiveBomConfig = Pick<
+  GameConfig,
+  "capexLiveBomStage" | "capexLiveBomStartTurn" | "materialCapexStage"
+>;
 
 export type CapexLivePriceDoc = {
   commodity: CommodityType;
@@ -28,6 +31,7 @@ export type CapexLivePriceDoc = {
 
 export interface CapexLiveBomContext {
   liveBomShare: number;
+  materialCapexEnabled: boolean;
   livePrices: Partial<Record<CommodityType, number>>;
   liveBomPriceIndexOf: (sectorType: OperatingSectorType) => number;
 }
@@ -48,7 +52,13 @@ export async function loadCapexLiveBomContext(
       ? Promise.resolve(input.gameConfig)
       : gameConfigCollection<CapexLiveBomConfig & { _id: string }>(db).findOne(
           { _id: "default" },
-          { projection: { capexLiveBomStage: 1, capexLiveBomStartTurn: 1 } }
+          {
+            projection: {
+              capexLiveBomStage: 1,
+              capexLiveBomStartTurn: 1,
+              materialCapexStage: 1,
+            },
+          }
         ),
     input.commodityPrices !== undefined
       ? Promise.resolve(input.commodityPrices ?? [])
@@ -60,10 +70,15 @@ export async function loadCapexLiveBomContext(
           .toArray(),
   ]);
 
+  const materialCapexEnabled =
+    typeof config?.materialCapexStage === "number" &&
+    Number.isFinite(config.materialCapexStage) &&
+    config.materialCapexStage >= 1;
   const liveBomShare = resolveLiveCapexBomShare(config, input.currentTurn);
   const livePrices = resolveCapexLivePriceMap(priceDocs, input.countryId, input.eraUnitScale);
   return {
     liveBomShare,
+    materialCapexEnabled,
     livePrices,
     liveBomPriceIndexOf: (sectorType) =>
       sectorBomLivePriceIndex(sectorType, livePrices, input.eraUnitScale),

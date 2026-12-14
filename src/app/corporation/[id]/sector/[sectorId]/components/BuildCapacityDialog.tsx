@@ -193,10 +193,10 @@ export default function BuildCapacityDialog({
           units: safeUnits,
         })
       : q.dominanceMultiplier;
-    const construction =
-      q.perUnitAnchor *
-      safeUnits *
-      (q.dominanceMultiplier > 0 ? orderDominance / q.dominanceMultiplier : 1);
+    const dominanceScale = q.dominanceMultiplier > 0 ? orderDominance / q.dominanceMultiplier : 1;
+    const construction = q.perUnitAnchor * safeUnits * dominanceScale;
+    const financedConstruction =
+      (q.financedPerUnitAnchor ?? q.perUnitAnchor) * safeUnits * dominanceScale;
     const tollRatio = q.commodityToll
       ? worstTollRatioForOrder(q.commodityToll.models, safeUnits)
       : 0;
@@ -214,6 +214,8 @@ export default function BuildCapacityDialog({
       : null;
     const transferFee = construction * (q.fxSpreadRate ?? 0);
     const total = construction + transferFee;
+    const financedTransferFee = financedConstruction * (q.fxSpreadRate ?? 0);
+    const financedTotal = financedConstruction + financedTransferFee;
     const materialCost =
       q.materialPerUnitAnchor != null
         ? Math.min(construction, q.materialPerUnitAnchor * safeUnits)
@@ -230,10 +232,12 @@ export default function BuildCapacityDialog({
       safeCount,
       safeUnits,
       construction,
+      financedConstruction,
       materialCost,
       policyFees,
       transferFee,
       total,
+      financedTotal,
       orderBuildTurns,
       orderDominance,
       // What this order pays only because of the group's market share and
@@ -295,12 +299,13 @@ export default function BuildCapacityDialog({
     financingChoice?.request && q.financing
       ? financingChoice.request.principal / (q.financing.localPerAnchor || 1)
       : 0;
-  const cashAfter = q.corpCapitalAnchor - Math.max(0, preview.total - financedAnchor);
+  const activeTotal = financingChoice ? preview.financedTotal : preview.total;
+  const cashAfter = q.corpCapitalAnchor - Math.max(0, activeTotal - financedAnchor);
   const afterBuild =
     affordable && preview.safeCount > 0 && (q.runningBillsAnchor ?? 0) > 0
       ? runAfterBuild({
           cash: q.corpCapitalAnchor,
-          cost: Math.max(0, preview.total - financedAnchor),
+          cost: Math.max(0, activeTotal - financedAnchor),
           billsPerTurn: q.runningBillsAnchor ?? 0,
           revenuePerTurn: q.runRevenueAnchor ?? 0,
         })
@@ -508,7 +513,7 @@ export default function BuildCapacityDialog({
         <dl className="grid grid-cols-2 gap-2 min-[480px]:grid-cols-4">
           <Stat
             label={t("buildTotal")}
-            value={preview.safeCount > 0 ? money(preview.total) : t("notAvailable")}
+            value={preview.safeCount > 0 ? money(activeTotal) : t("notAvailable")}
             tone={affordable ? "default" : "error"}
           />
           <Stat
@@ -856,8 +861,9 @@ export default function BuildCapacityDialog({
             {open && q.financing && (
               <ConstructionFinanceControls
                 view={q.financing}
-                totalAnchor={preview.total}
-                constructionAnchor={preview.construction}
+                totalAnchor={preview.financedTotal}
+                cashTotalAnchor={preview.total}
+                constructionAnchor={preview.financedConstruction}
                 cashAnchor={q.corpCapitalAnchor}
                 onChange={setFinancingChoice}
                 busy={submitting}

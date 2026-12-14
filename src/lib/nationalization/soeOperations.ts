@@ -61,6 +61,11 @@ import {
   CAPACITY_BUILD_TURNS,
 } from "@/lib/constants/capacityEconomy";
 import { pacedBuildTurns } from "@/lib/corporations/rules/capexPacing";
+import { resolveCapexLivePriceMap } from "@/lib/corporations/rules/capexBom";
+import {
+  buildMaterialOrderInit,
+  toMaterialBuildOrderFields,
+} from "@/lib/corporations/rules/materialCapex";
 import { buildNppPriceSignals } from "@/lib/turn/npp/priceSignals";
 import { sectorShortageScore } from "@/lib/turn/npp/marketSignals";
 import { readGovBudgetAnchor } from "@/lib/currency/govBudgetFields";
@@ -83,6 +88,7 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices";
+import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 
 interface MetricOpInput {
   countryId: CountryId;
@@ -874,7 +880,14 @@ async function applyStateCapexGrants(
   if (grantByCountry.size === 0) return;
   const cashLedger = await treasuryLedger();
   const turn = cashLedger.context?.turn ?? 0;
-  const wholePlants = await loadWholePlantsOn(db);
+  const [wholePlants, materialCapexConfig] = await Promise.all([
+    loadWholePlantsOn(db),
+    gameConfigCollection<{ _id: string; materialCapexStage?: number }>(db).findOne(
+      { _id: "default" },
+      { projection: { materialCapexStage: 1 } }
+    ),
+  ]);
+  const materialCapexEnabled = (materialCapexConfig?.materialCapexStage ?? 0) >= 1;
   const capacityUpdate = (buy: SoeCapexSectorBuy) =>
     plantChangePipeline(
       buy,
@@ -921,6 +934,7 @@ async function applyStateCapexGrants(
         now,
         ledger: cashLedger,
         turn,
+        materialCapexEnabled,
       });
     }
     return;
@@ -966,6 +980,7 @@ async function applyStateCapexGrowth(
     now: Date;
     ledger: TreasuryCashOptions;
     turn: number;
+    materialCapexEnabled?: boolean;
   }
 ): Promise<void> {
   const { countryId, sectors, ledger, turn, now } = input;
@@ -1024,20 +1039,40 @@ async function applyStateCapexGrowth(
       ? input.year
       : CAPACITY_ANCHOR_YEAR;
   const byId = new Map(candidates.map((s) => [String(s._id), s]));
+  const materialCapexEnabled = input.materialCapexEnabled === true;
+  const livePrices = materialCapexEnabled
+    ? resolveCapexLivePriceMap(priceDocs, countryId, input.unitScale)
+    : null;
+  const baseUnitPriceById = new Map(
+    candidates.map((s) => [
+      String(s._id),
+      capacityPricePerUnit(s.sectorType, priceYear, input.unitScale, s.strategyId ?? null),
+    ])
+  );
   const { growthAnchor, orders } = planSoeCapexGrowth(
-    candidates.map((s) => ({
-      id: String(s._id),
-      sectorType: s.sectorType,
-      capitalStock: s.capitalStock ?? 0,
-      pendingOrders: pendingById.get(String(s._id)) ?? 0,
-      unitPriceAnchor: capacityPricePerUnit(
-        s.sectorType,
-        priceYear,
-        input.unitScale,
-        s.strategyId ?? null
-      ),
-      shortage: sectorShortageScore(s.sectorType, s.countryId ?? countryId, priceRatioOf),
-    })),
+    candidates.map((s) => {
+      const baseUnitAnchor = baseUnitPriceById.get(String(s._id)) ?? 0;
+      const unitPriceAnchor = materialCapexEnabled
+        ? buildMaterialOrderInit({
+            sectorType: s.sectorType,
+            unitsOrdered: 1,
+            plantUnits: plantSizeForSector(s),
+            buildTurns: 1,
+            baseMaterialCostAnchor: baseUnitAnchor,
+            nonMaterialFeesAnchor: 0,
+            livePrices,
+            eraUnitScale: input.unitScale,
+          }).costPaidAnchor
+        : baseUnitAnchor;
+      return {
+        id: String(s._id),
+        sectorType: s.sectorType,
+        capitalStock: s.capitalStock ?? 0,
+        pendingOrders: pendingById.get(String(s._id)) ?? 0,
+        unitPriceAnchor,
+        shortage: sectorShortageScore(s.sectorType, s.countryId ?? countryId, priceRatioOf),
+      };
+    }),
     budgetAnchor
   );
   if (orders.length === 0) return;
@@ -1064,6 +1099,18 @@ async function applyStateCapexGrowth(
         unitsOrdered,
         plantUnits,
       });
+      const materialInit = materialCapexEnabled
+        ? buildMaterialOrderInit({
+            sectorType: sector.sectorType,
+            unitsOrdered,
+            plantUnits,
+            buildTurns,
+            baseMaterialCostAnchor: (baseUnitPriceById.get(o.sectorId) ?? 0) * unitsOrdered,
+            nonMaterialFeesAnchor: 0,
+            livePrices,
+            eraUnitScale: input.unitScale,
+          })
+        : null;
       const buildOrder: SectorBuildOrder = {
         unitsOrdered,
         strategyId: sector.strategyId ?? null,
@@ -1074,6 +1121,18 @@ async function applyStateCapexGrowth(
         smooth: true,
         deliveryBaseFraction: 0,
         ...(wholePlantsGrowth ? { plantUnits } : {}),
+        ...(materialInit
+          ? {
+              ...toMaterialBuildOrderFields(materialInit),
+              // Reconcile escrow exactly to the Treasury grant debited for this order
+              // and route any unused completion buffer back to the owning Treasury.
+              escrowAnchor: o.costAnchor,
+              initialEscrowAnchor: o.costAnchor,
+              costPaidAnchor: o.costAnchor,
+              materialBudgetAnchor: o.costAnchor,
+              escrowRefundTreasuryCountryId: countryId,
+            }
+          : {}),
       };
       return {
         collection: "corporateSectors",

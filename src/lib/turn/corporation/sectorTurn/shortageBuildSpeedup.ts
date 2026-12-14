@@ -15,6 +15,7 @@ import type { CommodityType } from "@/lib/constants/commodities";
 import type { SectorBuildOrder } from "@/lib/db/types";
 import { deliveredFraction } from "@/lib/corporations/buildDelivery";
 import { minAcceleratedRemainingTurns } from "@/lib/corporations/rules/capexPacing";
+import { isMaterialBuildOrder } from "@/lib/corporations/rules/materialCapex";
 
 export const SHORTAGE_BUILD_UNMET_THRESHOLD = 0.1;
 export const SHORTAGE_BUILD_TIME_FACTOR = 0.5;
@@ -49,6 +50,13 @@ export function acceleratedBuildWindow(
   factor: number = SHORTAGE_BUILD_TIME_FACTOR
 ): { startTurn: number; onlineTurn: number } | null {
   if (order.accelerated === true) return null;
+  // Material-gated orders enable double-shift material procurement (`accelerated: true`)
+  // without rewriting calendar dates or conjuring undelivered materials.
+  if (isMaterialBuildOrder(order)) {
+    const deliveredNow = deliveredFraction(order, currentTurn);
+    if (!(deliveredNow < 1)) return null;
+    return { startTurn: order.startTurn, onlineTurn: order.onlineTurn };
+  }
   const remaining = order.onlineTurn - currentTurn;
   if (!(remaining > 1)) return null;
   const deliveredNow = deliveredFraction(order, currentTurn);
@@ -154,7 +162,9 @@ export function fundedShortageBuildOps(args: {
   return args.sectors.flatMap((s) => {
     const pressure = s.pressure;
     if (s.mothballed === true || !(typeof pressure === "number" && pressure > 1)) return [];
-    const outstanding = (s.buildQueue ?? []).filter((o) => o.onlineTurn > args.currentTurn);
+    const outstanding = (s.buildQueue ?? []).filter(
+      (o) => isMaterialBuildOrder(o) || o.onlineTurn > args.currentTurn
+    );
     if (outstanding.length === 0) return [];
     return shortageBuildSpeedupOps({
       sectorId: s._id,
