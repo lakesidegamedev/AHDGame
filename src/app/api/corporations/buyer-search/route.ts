@@ -1,5 +1,5 @@
 // GET /api/corporations/buyer-search?q=...&exclude=<corpId[,corpId2,...]>[&playerOnly=true][&excludeSubsidiaries=true]
-// Name search for supply-agreement counterparties, acquisition targets, and
+// Name and exact ticker search for supply-agreement counterparties, acquisition targets, and
 // subsidiary sale buyers.
 // Default mode: player-run corporations across ALL countries, plus AI-run (NPP)
 // private corps whose acquisition offers auto-resolve at the asking price.
@@ -53,38 +53,42 @@ export async function GET(request: Request) {
           },
         ];
 
-    const rows = await corporationsCollection(db)
-      .find(
-        {
-          // Not state-owned; player-run (or genuinely AI-run when playerOnly is false).
-          countryOwnerId: { $exists: false },
-          $or: ceoClauses,
-          ...(playerOnly ? { suspended: { $ne: true }, ceoVacant: { $ne: true } } : {}),
-          ...(excludeSubsidiaries ? { subsidiaryFormalizedAtTurn: { $exists: false } } : {}),
-          ...(excludeIds.length === 1
-            ? { _id: { $ne: excludeIds[0] } }
-            : excludeIds.length > 1
-              ? { _id: { $nin: excludeIds } }
-              : {}),
-          name: { $regex: escapeRegex(q), $options: "i" },
-        },
-        {
-          projection: {
-            _id: 1,
-            name: 1,
-            tickerSymbol: 1,
-            countryId: 1,
-            ceoType: 1,
-            caretakerCeo: 1,
-            countryOwnerId: 1,
-            ownershipState: 1,
-            ...(playerOnly ? { ceoVacant: 1, suspended: 1, userId: 1 } : {}),
-            ...(excludeSubsidiaries ? { subsidiaryFormalizedAtTurn: 1 } : {}),
-          },
-        }
-      )
-      .limit(10)
-      .toArray();
+    const collection = corporationsCollection(db);
+    const eligible = {
+      // Not state-owned; player-run (or genuinely AI-run when playerOnly is false).
+      countryOwnerId: { $exists: false },
+      $or: ceoClauses,
+      ...(playerOnly ? { suspended: { $ne: true }, ceoVacant: { $ne: true } } : {}),
+      ...(excludeSubsidiaries ? { subsidiaryFormalizedAtTurn: { $exists: false } } : {}),
+      ...(excludeIds.length === 1
+        ? { _id: { $ne: excludeIds[0] } }
+        : excludeIds.length > 1
+          ? { _id: { $nin: excludeIds } }
+          : {}),
+    };
+    const options = {
+      projection: {
+        _id: 1,
+        name: 1,
+        tickerSymbol: 1,
+        countryId: 1,
+        ceoType: 1,
+        caretakerCeo: 1,
+        countryOwnerId: 1,
+        ownershipState: 1,
+        ...(playerOnly ? { ceoVacant: 1, suspended: 1, userId: 1 } : {}),
+        ...(excludeSubsidiaries ? { subsidiaryFormalizedAtTurn: 1 } : {}),
+      },
+    };
+    // Look up the unique symbol separately so ten common names cannot hide it.
+    const [exact, names] = await Promise.all([
+      collection.findOne({ ...eligible, tickerSymbol: q.toUpperCase() }, options),
+      collection
+        .find({ ...eligible, name: { $regex: escapeRegex(q), $options: "i" } }, options)
+        .limit(10)
+        .toArray(),
+    ]);
+    const rows = exact ? [exact, ...names.filter((c) => !exact._id.equals(c._id))] : names;
 
     const results = rows
       .filter(
@@ -93,6 +97,7 @@ export async function GET(request: Request) {
           (!playerOnly || isEligiblePlayerBuyerCorp(c)) &&
           (!excludeSubsidiaries || c.subsidiaryFormalizedAtTurn == null)
       )
+      .slice(0, 10)
       .map((c) => ({
         id: String(c._id),
         name: c.name,
