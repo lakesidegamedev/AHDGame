@@ -21,6 +21,14 @@ Treat every change as production-bound.
   repository layer.
 - No em dashes or en dashes in player-facing copy, in any language.
 
+## Producer market vs. legacy clearing
+
+Whenever `gameConfig.marketSystemMode === "plants"` and `turn >= gameConfig.producerMarketLiveFromTurn` (`fundedProducerTurn === true` in `src/lib/turn/corporation/index.ts`), all non-media production and goods allocation run exclusively on the **funded producer market**:
+
+- **Default to the funded market engine** for investigations and fixes: `src/lib/market/producerMarket/` (including `productionInputOrders.ts`, `rules.ts`, and `rust/producer-market-core/`), `src/lib/turn/corporation/fundedProducerTurn.ts`, `src/lib/turn/corporation/settleFundedProducerTurn.ts`, and `src/lib/corporations/groups/rules/fundedGroupSupply.ts` + `fundedGroupSupplyHost.ts`.
+- **Legacy `clearing.ts` / `clearingPrePass.ts` is retired for physical goods.** In `clearingPrePass.ts`, `const clears = !fundedProducerTurn || sector.sectorType === "media"`, so `src/lib/corporations/clearing.ts`, `groupSupplyContext.ts`, and `marketCoordination.ts` only clear `media` (`advertising`) or turns before `producerMarketLiveFromTurn`.
+- `index.ts` still calls `runClearingPrePass` on every turn (so `media` still clears and `groupForecastWriteOps` still stamps a legacy `groupSupplyBasis` header with `books: []`). Never mistake those legacy files or passing unit tests under `clearing.ts` / `marketCoordination.ts` for the live physical goods pipeline.
+
 ## Every number must still line up
 
 Any change that creates, moves or removes a quantity players can see (supply,
