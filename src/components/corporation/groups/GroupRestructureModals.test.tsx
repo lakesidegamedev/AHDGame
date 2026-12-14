@@ -175,6 +175,47 @@ describe("GroupRestructureModal merge cooldown, speedup, and cancel flows", () =
     );
   });
 
+  it("warns about the full fee and cooldown before cancelling a handoff", () => {
+    const data = baseView();
+    data.pendingTransitions = [
+      {
+        id: "handoff",
+        kind: "transfer",
+        sectorIds: ["one"],
+        fromName: "Parent",
+        toName: "Sub",
+        fromCorpId: "parent-1",
+        toCorpId: "sub-1",
+        startedTurn: 498,
+        endsTurn: 510,
+        totalTurns: 12,
+        marginPenaltyPts: -6,
+        upfrontFeeAnchor: 650000,
+        advisoryPerTurnAnchor: 40000,
+        advisorySchedules: [],
+      },
+    ];
+    const onSubmit = vi.fn(async () => ({ ok: true as const, payload: {} }));
+    render(
+      <GroupRestructureModal
+        modal={{ kind: "cancel_transfer", transitionId: "handoff" }}
+        data={data}
+        busy={false}
+        onClose={vi.fn()}
+        onSubmit={onSubmit}
+      />
+    );
+    expect(
+      screen.getByText((t) => t.includes("non-refundable") && t.includes("24 turns"))
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Speed up" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel handoff" }));
+    expect(onSubmit).toHaveBeenCalledWith(
+      { action: "cancel_transfer", transitionId: "handoff" },
+      "parent-1"
+    );
+  });
+
   it("shows exact unspent advisory refund in CancelMergeModal and submits cancel_merge", () => {
     const view = baseView();
     const onSubmit = vi.fn(async () => ({ ok: true as const, payload: {} }));

@@ -29,6 +29,37 @@ describe("GET /api/corporations/buyer-search", () => {
     expect(db.collectionMocks.corporations!.find).not.toHaveBeenCalled();
   });
 
+  it("pins a case-insensitive exact ticker ahead of a full page of names without duplicates", async () => {
+    const { GET } = await import("./route");
+    const target = { _id: new ObjectId(), name: "Atlantic Energy", tickerSymbol: "ATL" };
+    const names = Array.from({ length: 10 }, (_, i) => ({
+      _id: new ObjectId(),
+      name: "Atlas " + i,
+    }));
+    const corps = db.collectionMocks.corporations!;
+    corps.findOne.mockResolvedValue(target);
+    corps.find.mockReturnValue({
+      limit: vi.fn().mockReturnThis(),
+      toArray: vi.fn().mockResolvedValueOnce(names).mockResolvedValueOnce([names[0], target]),
+    });
+    const excluded = new ObjectId();
+    const res = await GET(req("q=atl&exclude=" + excluded));
+    expect(corps.findOne).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tickerSymbol: "ATL",
+        _id: { $ne: excluded },
+        countryOwnerId: { $exists: false },
+        $or: expect.any(Array),
+      }),
+      expect.anything()
+    );
+    const { results } = await res.json();
+    expect(results).toHaveLength(10);
+    expect(results[0].ticker).toBe("ATL");
+    const second = await GET(req("q=ATL"));
+    expect((await second.json()).results).toHaveLength(2);
+  });
+
   it("treats a missing ceoType as a player-run seat (ticket 1105)", async () => {
     const { GET } = await import("./route");
     await GET(req("q=Creek"));

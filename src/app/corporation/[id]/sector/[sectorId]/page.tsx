@@ -713,6 +713,9 @@ export default function SectorDetailPage() {
         body: JSON.stringify({
           buyerCorporationId: forSaleInfo.viewerCorporationId,
           expectedPriceAnchor,
+          expectedConversion: forSaleInfo.conversion
+            ? { ...forSaleInfo.conversion.terms, totalLocal: forSaleInfo.priceInViewerCapital }
+            : undefined,
         }),
       });
       const result = await res.json();

@@ -130,22 +130,28 @@ export default function DealsTab({
       return;
     }
     setTargetSearching(true);
+    const controller = new AbortController();
     const handle = setTimeout(async () => {
       try {
         const res = await fetch(
-          `/api/corporations/buyer-search?q=${encodeURIComponent(targetQuery.trim())}&exclude=${corpId}`
+          `/api/corporations/buyer-search?q=${encodeURIComponent(targetQuery.trim())}&exclude=${corpId}`,
+          { signal: controller.signal }
         );
         if (res.ok) {
           const d = (await res.json()) as { results: CorpSearchResult[] };
-          setTargetResults((d.results ?? []).filter((r) => r.id !== corpId));
+          if (!controller.signal.aborted)
+            setTargetResults((d.results ?? []).filter((r) => r.id !== corpId));
         }
       } catch {
         // ignore transient search errors
       } finally {
-        setTargetSearching(false);
+        if (!controller.signal.aborted) setTargetSearching(false);
       }
     }, 300);
-    return () => clearTimeout(handle);
+    return () => {
+      clearTimeout(handle);
+      controller.abort();
+    };
   }, [targetQuery, selectedTarget, corpId]);
 
   async function act(action: string, offerId: string, outcome?: "subsidiary" | "merge") {
@@ -467,7 +473,7 @@ export default function DealsTab({
                   type="text"
                   value={targetQuery}
                   onChange={(e) => setTargetQuery(e.target.value)}
-                  placeholder="Search corporations"
+                  placeholder="Search by name or ticker"
                   aria-label="Target corporation"
                   className="h-7 w-full max-w-64 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-body-sm text-foreground placeholder:text-muted focus:border-foreground focus:outline-none"
                 />

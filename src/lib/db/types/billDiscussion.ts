@@ -1,7 +1,7 @@
 import type { ObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
-export type BillDiscussionScopeKind = "national" | "state";
+export type BillDiscussionScopeKind = "national" | "state" | "floor";
 
 export interface BillDiscussionModeration {
   hidden: true;
@@ -17,7 +17,8 @@ export interface BillDiscussionModeration {
 export interface BillDiscussion {
   _id: ObjectId;
   billScope: BillDiscussionScopeKind;
-  billId: ObjectId;
+  /** General floor discussion belongs to the country alone. */
+  billId: ObjectId | null;
   countryId: CountryId;
   /** Uppercase region code; present only for `state` scope. */
   stateId?: string;

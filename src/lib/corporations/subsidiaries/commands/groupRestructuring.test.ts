@@ -71,7 +71,11 @@ import {
   startGroupMerge,
   startGroupSectorTransfer,
 } from "./groupRestructuring";
-import { cancelGroupMerge, expediteGroupMerge } from "./groupMergeLifecycle";
+import {
+  cancelGroupSectorTransfer,
+  cancelGroupMerge,
+  expediteGroupMerge,
+} from "./groupMergeLifecycle";
 import { settleDueGroupTransitions } from "./groupRestructuringSettle";
 
 describe("subsidiary group restructuring & unformalized visibility", () => {
@@ -316,6 +320,63 @@ describe("subsidiary group restructuring & unformalized visibility", () => {
       .find({ holder: jpmId.toString() })
       .toArray();
     expect(rekeyedSavings).toHaveLength(1);
+  });
+
+  it("cancels a pending handoff once, retaining the fee and cooling down both companies", async () => {
+    const site = new ObjectId();
+    memory.seed("corporateSectors", [
+      {
+        _id: site,
+        corporationId: jpmId,
+        countryId: "US",
+        stateId: "US-NY",
+        sectorType: "technology",
+        revenue: 500000,
+        capacity: 5,
+      },
+    ]);
+    const actor = { userId: userId.toString() };
+    const start = {
+      fromCorpId: jpmId.toString(),
+      toCorpId: parentId.toString(),
+      sectorIds: [site.toString()],
+      actor,
+      now,
+    };
+    const started = await startGroupSectorTransfer(db, {
+      ...start,
+      parent: await loadCorp(parentId),
+      turn: 482,
+    });
+    expect(started.ok).toBe(true);
+    if (!started.ok) return;
+    const parent = await loadCorp(parentId);
+    const input = { parent, transitionId: started.transitionId, turn: 484, actor, now };
+    await expect(
+      cancelGroupSectorTransfer(db, { ...input, actor: { userId: new ObjectId().toString() } })
+    ).resolves.toMatchObject({ status: 403 });
+    await expect(
+      cancelGroupSectorTransfer(db, { ...input, turn: started.endsTurn })
+    ).resolves.toMatchObject({ status: 409 });
+    await expect(cancelGroupSectorTransfer(db, input)).resolves.toEqual({
+      ok: true,
+      cooldownUntilTurn: 508,
+    });
+    await expect(cancelGroupSectorTransfer(db, input)).resolves.toMatchObject({ status: 409 });
+    const after = await loadCorp(parentId);
+    expect(after.pendingGroupTransitions).toHaveLength(0);
+    expect(after.liquidCapital).toBe(parent.liquidCapital);
+    expect(after.groupAdvisorySchedules).toEqual(parent.groupAdvisorySchedules);
+    for (const corp of [after, await loadCorp(jpmId)]) {
+      expect(corp.lastGroupTransferTurn).toBe(484);
+      expect(corp.groupRestructuringPenalty?.transferUntilTurn).toBeUndefined();
+    }
+    await expect(
+      startGroupSectorTransfer(db, { ...start, parent: after, turn: 507 })
+    ).resolves.toMatchObject({ status: 409 });
+    await expect(
+      startGroupSectorTransfer(db, { ...start, parent: after, turn: 508 })
+    ).resolves.toMatchObject({ ok: true });
   });
 
   it("supports bidirectional timed sector transfers and blocks non-100%-owned subsidiaries", async () => {
