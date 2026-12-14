@@ -36,6 +36,13 @@ describe("comparable common-area broad money", () => {
     observations.find((row) => row.turn === 112 && row.currencyCode === "IEP")!.m2 = 45;
     expect(euroMoneyGrowth(union(), observations, 112)).toBe(0);
   });
+  it("excludes unspent treasury cash across member ledgers", () => {
+    const observations = rows().map((row) => ({
+      ...row,
+      governmentLiquid: row.turn === 112 && row.currencyCode === "EUR" ? 10 : 0,
+    }));
+    expect(euroMoneyGrowth(union(), observations, 112)).toBe(0);
+  });
   it("waits for a complete post-accession comparison window", () => {
     const settlement = union();
     settlement.members.UK!.joinedTurn = 105;

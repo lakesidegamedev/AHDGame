@@ -5,6 +5,7 @@
  */
 import { aggregateEuroPolicyIndicators, euroPolicyBankId } from "@/lib/currency/euro/rules";
 import { getGdpAnchorRate } from "@/lib/currency/gdpAnchorRate";
+import { POLICY_STOCK_VERSIONS } from "./rules/policyGrowth";
 import { euroMoneyGrowth } from "./rules/euroGrowth";
 import { currentMoneyGrowth } from "./rules/growthSignal";
 import { MONEY_ACCOUNTING_VERSION } from "./rules/calculate";
@@ -216,9 +217,18 @@ export async function processNppMonetaryOperations(
                 ],
               },
               turn: { $gte: Math.max(0, turn - TURNS_PER_YEAR), $lte: turn },
-              accountingVersion: MONEY_ACCOUNTING_VERSION,
+              accountingVersion: { $in: POLICY_STOCK_VERSIONS },
             },
-            { projection: { currencyCode: 1, turn: 1, accountingVersion: 1, m2: 1 } }
+            {
+              projection: {
+                currencyCode: 1,
+                turn: 1,
+                accountingVersion: 1,
+                m2: 1,
+                governmentLiquid: 1,
+                overnightRepoBalance: 1,
+              },
+            }
           )
           .toArray(),
         turn

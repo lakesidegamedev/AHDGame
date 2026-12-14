@@ -132,9 +132,9 @@ describe("pulse boundary across snapshot turns", () => {
     const legacy = row(first, "36:HUF");
     expect(legacy.m2).toBe(6_124_000_000);
     expect(legacy.accountingVersion).toBe(2);
-    // One full window later the flat economy reads as flat, not destroyed.
+    // Treasury-only balances cannot establish a private growth rate.
     const second = await observe(db, 60);
-    expect(row(second, "60:HUF").annualizedM2GrowthPct).toBe(0);
+    expect(row(second, "60:HUF").annualizedM2GrowthPct).toBeNull();
   });
 
   it("keeps QE-parked and equity cash inside M2 for a market currency", async () => {

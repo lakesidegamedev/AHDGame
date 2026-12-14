@@ -3,20 +3,14 @@ import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { MoneyAggregates } from "@/lib/moneySupply/rules/calculate";
 
 export interface MoneySupplySnapshot extends MoneyAggregates {
-  /**
-   * Observation contract version: 1 pre-method, 2 comparable-window, 3 with
-   * bond-pool settlement inventory outside observed M2. Absent on
-   * legacy demographic/weighted observations. Growth is only comparable
-   * between snapshots on the same version; `excludedBondPoolCash` /
-   * `observedBondPoolCash` are absent before v3.
-   */
+  /** Version 4 derives policy growth from treasury-adjusted stocks available since version 3. */
   accountingVersion?: number;
   _id: string;
   turn: number;
   countryId: CountryId;
   bankId: string;
   currencyCode: CurrencyCode;
-  /** Null when the observation window is shorter than a game-quarter. */
+  /** Smoothed annualized growth of M2 plus repo cash less treasury cash, or null during warmup. */
   annualizedM2GrowthPct: number | null;
   netMoneyCreatedLifetime: number;
   /**
