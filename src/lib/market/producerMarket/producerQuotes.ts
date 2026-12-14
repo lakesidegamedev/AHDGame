@@ -17,6 +17,9 @@ export const rustBinaryFillViews = new WeakMap<
   }
 >();
 
+// Prepared markets can omit inactive order slots from their receipt.
+export const rustBinaryReceiptOrderIndices = new WeakMap<readonly unknown[], Uint32Array>();
+
 export interface ProducerOffer {
   id: string;
   accountId: string;
@@ -562,6 +565,15 @@ export function forEachProducerTradeFlowIndexed(
 
   const fills = receipt.fills;
   const binary = rustBinaryFillViews.get(fills);
+  const orderIndices = binary ? rustBinaryReceiptOrderIndices.get(fills) : undefined;
+  const resolveBinaryOrderIndex = (rawSlot: number): number => {
+    const mapped = orderIndices ? orderIndices[rawSlot]! : rawSlot;
+    if (!(mapped < orderCount)) {
+      throw new Error(`Missing producer trade order for fill slot ${rawSlot}`);
+    }
+    return mapped;
+  };
+  const fillCount = binary ? binary.fillsF64.length / 3 : fills.length;
   const supSetTouchesContractBook =
     contractBookIds && binary
       ? Uint8Array.from(binary.supSetTable, (ids) => {
@@ -578,11 +590,12 @@ export function forEachProducerTradeFlowIndexed(
     unitPrice: 0,
     units: 0,
   };
-  for (let fillIdx = 0; fillIdx < fills.length; fillIdx++) {
+  let binaryOrderIdx = -1;
+  for (let fillIdx = 0; fillIdx < fillCount; fillIdx++) {
     if (binary && contractBookIds) {
       const u = fillIdx * 8;
       const f = fillIdx * 3;
-      const oi = binary.fillsU32[u]!;
+      const oi = resolveBinaryOrderIndex(binary.fillsU32[u]!);
       const order = ordersArr[oi]!;
       const spill = binary.fillsU32[u + 5]!;
       const supIdx = binary.fillsU32[u + 6]!;
@@ -608,8 +621,8 @@ export function forEachProducerTradeFlowIndexed(
       const f = fillIdx * 3;
       const words = binary.fillsU32;
       const flags = words[u + 1];
-      const oi = words[u];
-      binaryFill.orderId = ordersArr[oi]!.id;
+      binaryOrderIdx = resolveBinaryOrderIndex(words[u]!);
+      binaryFill.orderId = ordersArr[binaryOrderIdx]!.id;
       binaryFill.kind = (flags & 1) !== 0 ? "internalTransfer" : "sale";
       binaryFill.unitPrice = binary.fillsF64[f];
       binaryFill.units = binary.fillsF64[f + 1];
@@ -685,7 +698,7 @@ export function forEachProducerTradeFlowIndexed(
       continue;
     }
 
-    const ordIdx = binary ? binary.fillsU32[fillIdx * 8] : orderIdxById.get(fill.orderId);
+    const ordIdx = binary ? binaryOrderIdx : orderIdxById.get(fill.orderId);
     if (ordIdx === undefined) throw new Error("Missing producer trade order");
     const order = ordersArr[ordIdx]!;
     const bId = fill.spillBook

@@ -3,6 +3,7 @@ import type { ProducerEconomyResult } from "@/lib/market/producerMarket/producti
 import {
   producerTradeFlows,
   rustBinaryFillViews,
+  rustBinaryReceiptOrderIndices,
 } from "@/lib/market/producerMarket/producerQuotes";
 import { createGridLedger } from "./paths";
 import type { ElectricityNetwork, ElectricityNetworkMode } from "./types";
@@ -156,12 +157,16 @@ export function unavailableElectricityReport(
   let sold = 0;
   const view = rustBinaryFillViews.get(receipt.fills);
   if (view) {
+    const orderIndices = rustBinaryReceiptOrderIndices.get(receipt.fills);
     const energyOrderMask = new Uint8Array(receipt.orders.length);
     for (let i = 0; i < receipt.orders.length; i++)
       if (energyOrderIds.has(receipt.orders[i].id)) energyOrderMask[i] = 1;
-    for (let i = 0; i < receipt.fills.length; i++) {
+    const fillCount = view.fillsF64.length / 3;
+    for (let i = 0; i < fillCount; i++) {
       const u = i * 8;
-      if (!energyOrderMask[view.fillsU32[u]]) continue;
+      const rawOrder = view.fillsU32[u];
+      const orderIndex = orderIndices ? orderIndices[rawOrder] : rawOrder;
+      if (!(orderIndex < energyOrderMask.length) || !energyOrderMask[orderIndex]) continue;
       const units = view.fillsF64[i * 3 + 1];
       figures.delivered += units;
       figures.dispatched += units;
