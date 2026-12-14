@@ -396,16 +396,16 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
   const inflationRegimeHint = (() => {
     const targetText = `Target ${formatPercent(data.targetInflation ?? 2, 2)}`;
     if (!regimeV2Enabled) return targetText;
-    const regimeTag =
-      data.inflationRegime === "hyperinflation"
-        ? "Hyperinflation"
-        : data.inflationRegime === "high"
-          ? "High CPI"
-          : data.inflationRegime === "elevated"
-            ? "Elevated"
-            : data.inflationRegime === "deflation"
-              ? "Deflation"
-              : "Anchored";
+    if (!data.inflationRegime) return targetText;
+    const labels: Record<NonNullable<BankData["inflationRegime"]>, string> = {
+      deflation: "Deflation",
+      anchored: "Anchored",
+      elevated: "Elevated",
+      high: "High CPI",
+      runaway: "Runaway",
+      hyperinflation: "Hyperinflation",
+    };
+    const regimeTag = labels[data.inflationRegime];
     return `${targetText} · V2 ${regimeTag}`;
   })();
 

@@ -12,3 +12,4 @@ areas: [engine, frontend]
 
 - M2 still includes government cash. The growth measure used for inflation excludes that cash on both dates and averages up to four readings.
 - The outlook starts from the latest settled money data. The drivers panel explains how to interpret pressure, smoothing and the change expected next turn.
+- The central bank header correctly identifies runaway inflation.

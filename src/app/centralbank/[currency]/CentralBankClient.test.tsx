@@ -279,3 +279,21 @@ describe("CentralBankClient layout toggle", () => {
     expect(routerReplaceMock).toHaveBeenCalledWith("/centralbank/usd", { scroll: false });
   });
 });
+
+it("reports runaway inflation in the header when the bank flags it", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        ...makeBankData(),
+        inflationRegimeV2Enabled: true,
+        inflationRegime: "runaway",
+        currentInflation: 27,
+      }),
+    })
+  );
+  render(<CentralBankClient countryId="US" members={[]} chrome={CHROME} />);
+  await screen.findByRole("button", { name: "Overview" });
+  expect(screen.getByText("Target 2.00% · V2 Runaway")).toBeTruthy();
+});
