@@ -2,6 +2,18 @@ import type { NationalClaims, NationalTreasuryState } from "./settlement";
 
 export type ResetTreasuryCountry = "US" | "UK" | "JP" | "IE" | "SCO" | "WAL" | "CA";
 
+/** Local currency amounts captured by the Cabinet settlement, before later transfers. */
+export interface TreasurySettlementReceipt {
+  turn: number;
+  previousClosing?: number;
+  opening: number;
+  revenue: number;
+  authorityPaid: number;
+  bondNet: number;
+  financing: number;
+  closing: number;
+}
+
 /** A world-bound cash ledger, separate from the legacy signed budget balance. */
 export interface ResetNationalTreasurySnapshot extends NationalTreasuryState {
   _id: ResetTreasuryCountry;
@@ -12,6 +24,7 @@ export interface ResetNationalTreasurySnapshot extends NationalTreasuryState {
   /** Seeded account identities cannot silently disappear from a live cash roster. */
   departmentAccountIds?: string[];
   lastPaid?: NationalClaims;
+  lastSettlement?: TreasurySettlementReceipt;
   lastEmergencyAdvanceDrawn?: number;
   /** Operating shortfall already represented by the signed national budget balance. */
   lastAppropriationFinancing?: number;

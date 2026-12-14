@@ -351,6 +351,7 @@ export async function settleResetTreasuryCashTurn(input: {
               emergencyAdvance: next.emergencyAdvance,
               arrears: next.arrears,
               lastPaid: next.lastPaid,
+              lastSettlement: next.lastSettlement,
               lastPaidByClaim: next.lastPaidByClaim,
               claimArrears: next.claimArrears,
               lastEmergencyAdvanceDrawn: next.lastEmergencyAdvanceDrawn,
