@@ -1,3 +1,4 @@
+import { usesNationalOmnibus } from "@/lib/appropriations/rules/countryBudgetProfile";
 import { resolveAppropriationsStartTurn } from "@/lib/appropriations/runtimeFlag";
 import { supplyDocketUrl } from "@/lib/appropriations/docketView";
 /**
@@ -207,7 +208,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
     const { code } = await params;
     const country = code.toUpperCase();
     if (
-      (country === "UK" || isAnnualAppropriationCountry(country)) &&
+      usesNationalOmnibus({ countryId: country }) &&
       (await resolveAppropriationsStartTurn()) !== null
     ) {
       return errorResponse(
