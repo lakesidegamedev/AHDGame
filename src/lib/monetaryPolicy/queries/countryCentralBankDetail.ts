@@ -473,6 +473,7 @@ export async function loadCountryCentralBankDetail(params: {
             turn: 1,
             m2: 1,
             governmentLiquid: 1,
+            organizationLiquid: 1,
             overnightRepoBalance: 1,
             accountingVersion: 1,
             annualizedM2GrowthPct: 1,

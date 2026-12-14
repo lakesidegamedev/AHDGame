@@ -58,8 +58,8 @@ const PLANNED: Array<{ country: "HU" | "PL" | "RO" | "YU" | "BG" | "CS"; code: C
 const MARKET: CurrencyCode[] = ["USD", "GBP", "JPY"];
 
 describe("bond-pool settlement boundary in observed M2", () => {
-  it("marks the treasury-adjusted v4 observation contract", () => {
-    expect(MONEY_ACCOUNTING_VERSION).toBe(4);
+  it("marks the public cash adjusted v5 observation contract", () => {
+    expect(MONEY_ACCOUNTING_VERSION).toBe(5);
   });
 
   it("leaves observed M2 unchanged through the HU raw-96 pulse shape", () => {

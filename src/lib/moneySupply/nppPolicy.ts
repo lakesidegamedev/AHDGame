@@ -226,6 +226,7 @@ export async function processNppMonetaryOperations(
                 accountingVersion: 1,
                 m2: 1,
                 governmentLiquid: 1,
+                organizationLiquid: 1,
                 overnightRepoBalance: 1,
               },
             }

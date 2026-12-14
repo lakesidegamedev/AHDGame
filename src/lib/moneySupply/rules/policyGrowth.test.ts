@@ -1,7 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { policyMoneyGrowth, policyMoneyStock } from "./policyGrowth";
+import { policyMoneyGrowth, policyMoneyStock, policyStockHistory } from "./policyGrowth";
 
 describe("money growth used for policy", () => {
+  it("keeps dues and cross-currency aid neutral until recipients spend the funds", () => {
+    const source = policyStockHistory([
+      { turn: 1, m2: 160, governmentLiquid: 60, organizationLiquid: 0, accountingVersion: 3 },
+      { turn: 25, m2: 160, governmentLiquid: 20, organizationLiquid: 40, accountingVersion: 4 },
+    ]);
+    expect(policyMoneyGrowth(source, 25)).toBe(0);
+    expect(policyMoneyStock({ m2: 120, governmentLiquid: 20, organizationLiquid: 0 })).toBe(
+      source.get(25)
+    );
+    expect(policyMoneyStock({ m2: 280, governmentLiquid: 80 })).toBe(200);
+    expect(policyMoneyStock({ m2: 280, governmentLiquid: 70 })).toBe(210);
+  });
+
+  it("skips old snapshots with missing public balances", () => {
+    const stocks = policyStockHistory([
+      { turn: 1, m2: 160, governmentLiquid: 60, accountingVersion: 4 },
+      { turn: 2, m2: 160, organizationLiquid: 40, accountingVersion: 3 },
+    ]);
+    expect(stocks.size).toBe(0);
+  });
+
   it("counts money when the treasury pays households and eases the shock in and out", () => {
     const stocks = new Map<number, number>();
     for (let turn = 0; turn <= 57; turn++) {
