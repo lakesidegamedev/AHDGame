@@ -206,4 +206,45 @@ describe("production input order stock indexes", () => {
       expect(retriedOrders.find((o) => o.id === reservedId)?.units).toBe(Math.min(1.5, shortfall));
     }
   });
+
+  it("appends more than 150,000 input orders without overflowing the JS argument stack", () => {
+    const maker = plan("maker", { inputs: [recipe("iron", "world", 1)] });
+    const count = 150_000;
+    const inputReservations = Array.from({ length: count }, (_, index) => ({
+      id: `res-${index}`,
+      producerId: maker.id,
+      commodity: "iron",
+      supplierOfferId: supplier.id,
+      units: 0.001,
+      unitPrice: 3,
+    }));
+    const input: ProducerEconomyInput = {
+      turn: 1,
+      producers: [maker],
+      accounts: [
+        { id: "company", cash: 100 },
+        { id: "supplier", cash: 100 },
+      ],
+      externalOffers: [supplier],
+      externalOrders: [],
+      inputReservations,
+    };
+    const orders: PurchaseOrder[] = [];
+    const offers: ProducerOffer[] = [supplier];
+    const result = buildProducerInputOrders({
+      plans: [maker],
+      plannedById: new Map([[maker.id, 8]]),
+      input,
+      countryOfProducer: () => "US",
+      orders,
+      cash: new Map([
+        ["company", 100],
+        ["supplier", 100],
+      ]),
+      inputCredit: {},
+      offers,
+    });
+    expect(orders.length).toBe(count + 1);
+    expect(result.inputOrderRows[0]?.orderIds.length).toBe(count + 1);
+  });
 });
