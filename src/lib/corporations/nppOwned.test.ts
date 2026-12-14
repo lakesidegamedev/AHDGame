@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { isNppOwned } from "./nppOwned";
 
+const SYSTEM_USER_ID = "000000000000000000000000";
+
 describe("isNppOwned", () => {
   it("counts an autonomous NPP corp as NPP", () => {
     expect(isNppOwned({ ceoType: "npp" })).toBe(true);
@@ -33,10 +35,9 @@ describe("isNppOwned", () => {
   it("keeps a corp with an AUTOMATIC vacancy caretaker with the players too", () => {
     // #814 added `appointmentSource`, splitting an owner-chosen caretaker from one
     // the turn loop installs on a vacant corp. Neither changes the answer, and the
-    // reason is load-bearing: `autoCaretakerVacantCorps` only writes `caretakerCeo`
-    // at all `if (prevUserId != null)`, so its presence still means exactly "a real
-    // player is behind this corp". If that guard is ever dropped, ownerless corps
-    // would start arriving with a caretaker block and this test should fail.
+    // reason is load-bearing: the vacancy installer only writes `caretakerCeo` for
+    // a corp that still has a real owner behind it (`hasHumanOwner`), so its
+    // presence still means exactly "a real player is behind this corp".
     expect(
       isNppOwned({
         ceoType: "npp",
@@ -49,6 +50,25 @@ describe("isNppOwned", () => {
         caretakerCeo: { underlyingUserId: "u1", appointedTurn: 5, appointmentSource: "owner" },
       })
     ).toBe(false);
+  });
+
+  it("ignores a caretaker stash left behind on an ownerless corp", () => {
+    // #1995: an ownerless corp stores the SYSTEM_USER_ID sentinel and the vacancy
+    // installer once read that as an owner, leaving a bogus stash. There is no
+    // player behind it to reclaim the seat, so it belongs in the NPP field — and
+    // every consumer of this predicate (defence contracts, tech baselines,
+    // government bids, off-type handover, succession) must agree with the label.
+    expect(
+      isNppOwned({
+        ceoType: "npp",
+        caretakerCeo: {
+          underlyingUserId: SYSTEM_USER_ID,
+          appointedTurn: 495,
+          appointmentSource: "vacancy",
+          mandate: "active",
+        },
+      })
+    ).toBe(true);
   });
 
   it("counts a vacant corp with no owner behind it as NPP field", () => {

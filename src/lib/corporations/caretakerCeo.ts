@@ -29,6 +29,7 @@ import type { Corporation } from "@/lib/db/types/corporation";
 import type { NPP } from "@/lib/db/types/npp";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import { openCeoTenure, closeCeoTenure } from "./ceoHistory";
+import { hasHumanOwner } from "./ownerIdentity";
 import { chooseNppCorpCeo, type NppCorpCeoAffiliation } from "@/lib/admin/nppCorpCeoSelection";
 import { type OperatingSectorType } from "@/lib/constants/corporations";
 import {
@@ -300,7 +301,9 @@ export async function dismissCaretakerCeo(
  * affordance — is written only when an owning `userId` survived the departure
  * (e.g. resignation, retirement). When the departure also cleared ownership
  * (relocation, residency loss), the corp becomes a plain NPP-operated corp with
- * no stash. `underlyingCharacterId` is stashed only when a character id survived.
+ * no stash. An ownerless corp stores the sentinel `SYSTEM_USER_ID` rather than a
+ * null `userId`, so the guard goes through `hasHumanOwner`. `underlyingCharacterId`
+ * is stashed only when a character id survived.
  */
 export function buildVacantCaretakerCeoUpdate(
   corp: Pick<Corporation, "ceoId" | "userId">,
@@ -316,7 +319,9 @@ export function buildVacantCaretakerCeoUpdate(
     updatedAt: now,
   };
   const unset: Record<string, ""> = { pendingCeoCharacterId: "", ceoVacantSinceTurn: "" };
-  if (corp.userId != null) {
+  // An ownerless corp carries the all-zero SYSTEM_USER_ID sentinel, not a null
+  // userId, so a null test would stash a caretaker nobody can reclaim.
+  if (hasHumanOwner(corp.userId)) {
     set.caretakerCeo = {
       ...(corp.ceoId != null ? { underlyingCharacterId: corp.ceoId } : {}),
       underlyingUserId: corp.userId,
