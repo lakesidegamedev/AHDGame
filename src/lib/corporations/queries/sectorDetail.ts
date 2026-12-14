@@ -71,6 +71,7 @@ export async function sectorDetailForViewer(
             producerExtractionCapacityRebasedTurn: 1,
             capexLiveBomStage: 1,
             capexLiveBomStartTurn: 1,
+            materialCapexStage: 1,
             ...RUN_REPORT_STAGE_PROJECTION,
           },
         }

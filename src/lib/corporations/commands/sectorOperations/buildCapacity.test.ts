@@ -954,3 +954,137 @@ describe("capacity recovery route", () => {
     expect(sectorSet()).toMatchObject({ activeCapacityPercent: 100, mothballed: false });
   });
 });
+
+describe("buildCapacity — material-gated capex (Phase 2)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    db = createMockDb();
+    for (const name of [
+      "corporations",
+      "corporateSectors",
+      "characters",
+      "gameState",
+      "gameConfig",
+      "states",
+      "commodityPrices",
+      "macroMetrics",
+    ])
+      db.collection(name);
+  });
+
+  it("places a material_v1 order with frozen bomTotal and 15% contingency escrow when materialCapexStage >= 1", async () => {
+    await wireMocks(sectorDoc());
+    db.collectionMocks.gameConfig.findOne.mockResolvedValue({
+      _id: "default",
+      materialCapexStage: 1,
+    });
+    const res = await buildCapacity(request({ action: "build", units: 1000 }), { params });
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as { materialCapexEnabled?: boolean; escrowAnchor?: number };
+    expect(body.materialCapexEnabled).toBe(true);
+    expect(body.escrowAnchor).toBeGreaterThan(0);
+
+    const queue = sectorSet().buildQueue as Array<Record<string, unknown>>;
+    expect(queue).toHaveLength(1);
+    expect(queue[0].capexMode).toBe("material_v1");
+    expect(queue[0].unitsDelivered).toBe(0);
+    expect(queue[0].escrowAnchor).toBe(queue[0].initialEscrowAnchor);
+    expect(Object.keys((queue[0].bomTotal as Record<string, number>) ?? {}).length).toBeGreaterThan(
+      0
+    );
+    expect(queue[0]).not.toHaveProperty("quotedLiveBomCostAnchor");
+    expect(queue[0]).not.toHaveProperty("escrowBufferAnchor");
+  });
+
+  it("cancels an overdue material_v1 order and refunds 100% of unspent escrow plus 75% of undelivered fees", async () => {
+    const overdueMaterialOrder = {
+      unitsOrdered: 1000,
+      unitsDelivered: 500,
+      costPaidAnchor: 13_500,
+      materialBudgetAnchor: 11_500,
+      startTurn: CURRENT_TURN - 20,
+      onlineTurn: CURRENT_TURN - 2,
+      smooth: true,
+      deliveryBaseFraction: 0,
+      capexMode: "material_v1",
+      maxUnitsPerTurn: 100,
+      bomTotal: { steel: 100 },
+      bomDelivered: { steel: 50 },
+      escrowAnchor: 6_500,
+      initialEscrowAnchor: 11_500,
+      spentOnMaterialsAnchor: 5_000,
+      nonMaterialFeesAnchor: 2_000,
+      bookReleasedAnchor: 3_500,
+      awaitingFunding: false,
+      bottleneckCommodity: "steel",
+    };
+    await wireMocks(sectorDoc({ buildQueue: [overdueMaterialOrder] }));
+    const res = await buildCapacity(request({ action: "cancel", orderIndex: 0 }), { params });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { refunded: number };
+    // 6,500 unspent escrow + 0.75 * (2,000 * 0.5 undelivered fees) = 7,250.
+    expect(body.refunded).toBe(7_250);
+    expect(sectorSet().buildQueue).toEqual([]);
+  });
+
+  it("tops up material escrow on a funding-paused material_v1 order and rejects non-material orders", async () => {
+    const pausedOrder = {
+      unitsOrdered: 1000,
+      unitsDelivered: 200,
+      costPaidAnchor: 11_500,
+      materialBudgetAnchor: 11_500,
+      startTurn: CURRENT_TURN - 5,
+      onlineTurn: CURRENT_TURN + 5,
+      smooth: true,
+      deliveryBaseFraction: 0,
+      capexMode: "material_v1",
+      maxUnitsPerTurn: 100,
+      bomTotal: { steel: 100 },
+      bomDelivered: { steel: 20 },
+      escrowAnchor: 0,
+      initialEscrowAnchor: 11_500,
+      spentOnMaterialsAnchor: 11_500,
+      nonMaterialFeesAnchor: 0,
+      bookReleasedAnchor: 2_300,
+      awaitingFunding: true,
+      bottleneckCommodity: null,
+    };
+    await wireMocks(sectorDoc({ buildQueue: [pausedOrder] }));
+    const res = await buildCapacity(
+      request({ action: "topUp", orderIndex: 0, amountLocal: 5_000 }),
+      { params }
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      escrowAnchor: number;
+      awaitingFunding: boolean;
+      addedLocal: number;
+    };
+    expect(body.addedLocal).toBe(5_000);
+    expect(body.escrowAnchor).toBe(5_000);
+    expect(body.awaitingFunding).toBe(false);
+    const nextQueue = sectorSet().buildQueue as Array<Record<string, unknown>>;
+    expect(nextQueue[0].awaitingFunding).toBe(false);
+    expect(nextQueue[0].escrowAnchor).toBe(5_000);
+    expect(nextQueue[0].costPaidAnchor).toBe(16_500);
+
+    // Non-material orders reject top-up with 400.
+    await wireMocks(
+      sectorDoc({
+        buildQueue: [
+          {
+            unitsOrdered: 500,
+            costPaidAnchor: 5_000,
+            startTurn: CURRENT_TURN - 1,
+            onlineTurn: CURRENT_TURN + 10,
+          },
+        ],
+      })
+    );
+    const legacyRes = await buildCapacity(
+      request({ action: "topUp", orderIndex: 0, amountLocal: 1_000 }),
+      { params }
+    );
+    expect(legacyRes.status).toBe(400);
+  });
+});

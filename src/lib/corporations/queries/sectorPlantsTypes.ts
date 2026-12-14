@@ -65,6 +65,15 @@ export interface PlantBuildOrderView {
   acceleratedFromTurn: number | null;
   /** Fraction of capacity DELIVERED so far, 0-1. */
   progress: number;
+  /** Set on material-gated Phase 2 build orders. */
+  capexMode?: "material_v1";
+  escrowAnchor?: number;
+  initialEscrowAnchor?: number;
+  spentOnMaterialsAnchor?: number;
+  awaitingFunding?: boolean;
+  bottleneckCommodity?: string | null;
+  bomTotal?: Partial<Record<string, number>>;
+  bomDelivered?: Partial<Record<string, number>>;
 }
 
 /**
@@ -251,6 +260,14 @@ export interface SectorPlantsSection {
     liveBomShare?: number;
     /** Full host-market live-to-base BOM price index for this sector. */
     liveBomPriceIndex?: number;
+    /** Phase 2 material-gated capex active for new cash builds. */
+    materialCapexEnabled?: boolean;
+    /** Contingency escrow buffer rate applied above live BOM cost when material-gated capex is on. */
+    escrowBufferRate?: number;
+    /** Total material escrow (live BOM + contingency buffer) per unit when material-gated capex is on. */
+    escrowPerUnitAnchor?: number;
+    /** Refundable contingency buffer per unit when material-gated capex is on. */
+    escrowBufferPerUnitAnchor?: number;
     /** Physical capital-goods cost per unit (excludes dominance and financing surcharges). */
     materialPerUnitAnchor?: number;
     /** Undelivered capacity units currently queued on this sector (feeds sublinear site pacing). */

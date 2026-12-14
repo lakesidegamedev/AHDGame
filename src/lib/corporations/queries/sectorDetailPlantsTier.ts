@@ -929,7 +929,11 @@ export async function buildSectorDetailPlantsTier({
       techGrowthCostMultiplier: techBuildCostMultiplier,
       techDominanceShield,
       buildPriceScale,
-      liveBomShare: resolveLiveCapexBomShare(governorConfig, currentTurn),
+      materialCapexEnabled: (governorConfig?.materialCapexStage ?? 0) >= 1,
+      liveBomShare:
+        (governorConfig?.materialCapexStage ?? 0) >= 1
+          ? 1
+          : resolveLiveCapexBomShare(governorConfig, currentTurn),
       livePrices: resolveCapexLivePriceMap(commodityPrices, sectorCountryId, sectorDetailUnitScale),
       eraUnitScale: sectorDetailUnitScale,
       preset: sectorDetailPreset,

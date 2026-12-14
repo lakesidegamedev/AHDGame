@@ -69,6 +69,8 @@ export const marketSettingsSchema = z.object({
   extractionRebalanceEnabled: z.boolean().optional(),
   // Opt-in 24-turn live BOM build pricing ramp.
   capexLiveBomEnabled: z.boolean().optional(),
+  // Opt-in material-gated capex (frozen physical BOM, escrow buffer, cleared delivery).
+  materialCapexEnabled: z.boolean().optional(),
   // Command-economy regime (P0 / command-lite). Default off; stamps audit
   // fields when toggled. Tolerance lever is 0 (full repression) → 1 (tolerated).
   commandEconomyEnabled: z.boolean().optional(),
@@ -109,6 +111,8 @@ export async function readMarketSettings() {
         producerExtractionRebalanceStartTurn: 1,
         capexLiveBomStage: 1,
         capexLiveBomStartTurn: 1,
+        materialCapexStage: 1,
+        materialCapexStartTurn: 1,
         commandEconomyEnabled: 1,
         mediaRegulationEnabled: 1,
         commandEconomySecondEconomyTolerance: 1,
@@ -144,6 +148,9 @@ export async function readMarketSettings() {
     capexLiveBomEnabled: (config?.capexLiveBomStage ?? 0) >= 1,
     capexLiveBomStartTurn:
       typeof config?.capexLiveBomStartTurn === "number" ? config.capexLiveBomStartTurn : null,
+    materialCapexEnabled: (config?.materialCapexStage ?? 0) >= 1,
+    materialCapexStartTurn:
+      typeof config?.materialCapexStartTurn === "number" ? config.materialCapexStartTurn : null,
     commandEconomyEnabled: config?.commandEconomyEnabled === true,
     mediaRegulationEnabled: config?.mediaRegulationEnabled === true,
     commandEconomySecondEconomyTolerance:
@@ -207,6 +214,7 @@ export async function changeMarketSettings(request: Request, operator: string) {
       extractionOutputScaleEnabled,
       extractionRebalanceEnabled,
       capexLiveBomEnabled,
+      materialCapexEnabled,
       commandEconomyEnabled,
       commandEconomySecondEconomyTolerance,
       mediaRegulationEnabled,
@@ -241,6 +249,7 @@ export async function changeMarketSettings(request: Request, operator: string) {
       extractionOutputScaleEnabled?: boolean;
       extractionRebalanceEnabled?: boolean;
       capexLiveBomEnabled?: boolean;
+      materialCapexEnabled?: boolean;
       commandEconomyEnabled?: boolean;
       commandEconomySecondEconomyTolerance?: number;
       mediaRegulationEnabled?: boolean;
@@ -263,6 +272,8 @@ export async function changeMarketSettings(request: Request, operator: string) {
           producerExtractionRebalanceStartTurn: 1,
           capexLiveBomStage: 1,
           capexLiveBomStartTurn: 1,
+          materialCapexStage: 1,
+          materialCapexStartTurn: 1,
         },
       }
     );
@@ -468,6 +479,20 @@ export async function changeMarketSettings(request: Request, operator: string) {
       } else {
         governorSet.capexLiveBomStage = 0;
         governorUnset.capexLiveBomStartTurn = "";
+      }
+    }
+    if (typeof materialCapexEnabled === "boolean") {
+      if (materialCapexEnabled) {
+        governorSet.materialCapexStage = 1;
+        if (
+          !((existingConfig?.materialCapexStage ?? 0) >= 1) ||
+          typeof existingConfig?.materialCapexStartTurn !== "number"
+        ) {
+          governorSet.materialCapexStartTurn = currentTurn + 1;
+        }
+      } else {
+        governorSet.materialCapexStage = 0;
+        governorUnset.materialCapexStartTurn = "";
       }
     }
     if (typeof commandEconomyEnabled === "boolean") {

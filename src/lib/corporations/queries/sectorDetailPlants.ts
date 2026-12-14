@@ -58,6 +58,11 @@ import {
 } from "@/lib/turn/npp/nppCorporationTuning";
 import { IDLE_RETIRE_GRACE_TURNS } from "@/lib/turn/corporation/rules/idleCapacityRetirement";
 import { plantSizeForSector } from "@/lib/constants/facilityQuantum";
+import {
+  CAPEX_ESCROW_BUFFER_RATE,
+  isMaterialBuildOrder,
+  materialBuildOrderFromCost,
+} from "@/lib/corporations/rules/materialCapex";
 import { buildCapexBomPreview, sectorBomLivePriceIndex } from "@/lib/corporations/rules/capexBom";
 import { queuedUndeliveredUnitsTotal } from "@/lib/corporations/rules/capexPacing";
 
@@ -102,6 +107,8 @@ export function buildSectorPlantsSection(args: {
   buildPriceScale?: number;
   /** Active share in `[0, 1]` of the 24-turn live BOM build pricing ramp. */
   liveBomShare?: number;
+  /** Phase 2 material-gated capex active (`gameConfig.materialCapexStage >= 1`). */
+  materialCapexEnabled?: boolean;
   /** Host-market live commodity prices for BOM quoting and itemized preview. */
   livePrices?: Partial<Record<CommodityType, number>>;
   /**
@@ -360,6 +367,18 @@ export function buildSectorPlantsSection(args: {
       acceleratedFromTurn: o.accelerated === true ? (num(o.acceleratedFromTurn) ?? null) : null,
       turnsRemaining: nonNeg(o.onlineTurn - currentTurn),
       progress: delivered,
+      ...(isMaterialBuildOrder(o)
+        ? {
+            capexMode: "material_v1" as const,
+            escrowAnchor: nonNeg(num(o.escrowAnchor) ?? 0),
+            initialEscrowAnchor: nonNeg(num(o.initialEscrowAnchor) ?? 0),
+            spentOnMaterialsAnchor: nonNeg(num(o.spentOnMaterialsAnchor) ?? 0),
+            awaitingFunding: o.awaitingFunding === true,
+            bottleneckCommodity: o.bottleneckCommodity ?? null,
+            bomTotal: o.bomTotal ?? {},
+            bomDelivered: o.bomDelivered ?? {},
+          }
+        : {}),
     };
   });
 
@@ -381,7 +400,8 @@ export function buildSectorPlantsSection(args: {
 
   // ─── Build quote ──────────────────────────────────────────────────────────
   const tollModels = args.commodityTollModels ?? [];
-  const liveBomShare = args.liveBomShare ?? 0;
+  const materialCapexEnabled = args.materialCapexEnabled === true;
+  const liveBomShare = materialCapexEnabled ? 1 : (args.liveBomShare ?? 0);
   const liveBomPriceIndex = sectorBomLivePriceIndex(sectorType, args.livePrices, eraUnitScale);
   const oneUnitInputs = {
     sectorType,
@@ -413,7 +433,18 @@ export function buildSectorPlantsSection(args: {
     strategyId: oneUnitInputs.strategyId,
     commodityDominanceRatio: worstTollRatioForOrder(tollModels, 1),
   });
-  const perUnitAnchor = oneUnit.totalAnchor;
+  const materialOneUnit = materialCapexEnabled
+    ? materialBuildOrderFromCost({
+        sectorType,
+        unitsOrdered: 1,
+        plantUnits: plantSizeForSector({ sectorType, strategyId: sector.strategyId }),
+        buildTurns: 1,
+        cost: oneUnit,
+        livePrices: args.livePrices,
+        eraUnitScale,
+      })
+    : null;
+  const perUnitAnchor = materialOneUnit ? materialOneUnit.costPaidAnchor : oneUnit.totalAnchor;
   // C9: the server charges construction cost PLUS the cross-currency spread
   // (buildCapacity.ts). Both the quote and the affordability gate have to price
   // the same thing the server bills, or a foreign build is quoted low and then
@@ -782,7 +813,17 @@ export function buildSectorPlantsSection(args: {
       liveBomMultiplier: oneUnit.liveBomMultiplier,
       liveBomShare,
       liveBomPriceIndex,
-      materialPerUnitAnchor: oneUnit.materialCostAnchor,
+      ...(materialOneUnit
+        ? {
+            materialCapexEnabled: true,
+            escrowBufferRate: CAPEX_ESCROW_BUFFER_RATE,
+            escrowPerUnitAnchor: materialOneUnit.initialEscrowAnchor,
+            escrowBufferPerUnitAnchor: materialOneUnit.escrowBufferAnchor,
+          }
+        : {}),
+      materialPerUnitAnchor: materialOneUnit
+        ? materialOneUnit.quotedLiveBomCostAnchor
+        : oneUnit.materialCostAnchor,
       queuedUndeliveredUnits: queuedUndeliveredUnitsTotal(rawQueue, currentTurn),
       bomLines: buildCapexBomPreview({
         sectorType,

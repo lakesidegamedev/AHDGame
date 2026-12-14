@@ -15,6 +15,10 @@ import {
   revenuePerCapacityUnit,
 } from "@/lib/constants/capacityEconomy";
 import { pacedBuildTurns } from "@/lib/corporations/rules/capexPacing";
+import {
+  materialBuildOrderFromCost,
+  toMaterialBuildOrderFields,
+} from "@/lib/corporations/rules/materialCapex";
 import { NEUTRAL_STAT } from "@/lib/stats/statsConstants";
 import {
   NPP_FOUNDING_DEPLOY_FRACTION,
@@ -120,9 +124,27 @@ export function decideNppFounding({
               liveBomShare: plants.capexLiveBomShare,
             })
           : null;
-      const perUnitFoundingAnchor = foundingUnitQuote?.totalAnchor ?? 0;
-      const perUnitFoundingMaterialAnchor =
-        foundingUnitQuote?.materialCostAnchor ?? perUnitFoundingAnchor;
+      const foundingLivePrices = plants.materialCapexEnabled
+        ? plants.livePricesOf?.(foundingTarget.countryId)
+        : undefined;
+      const perUnitMaterialInit =
+        plants.materialCapexEnabled && foundingUnitQuote
+          ? materialBuildOrderFromCost({
+              sectorType: foundingTarget.sectorType as CorporationType,
+              unitsOrdered: 1,
+              plantUnits: starterUnits,
+              buildTurns: 1,
+              cost: foundingUnitQuote,
+              livePrices: foundingLivePrices,
+              eraUnitScale: plants.eraUnitScale,
+            })
+          : null;
+      const perUnitFoundingAnchor = perUnitMaterialInit
+        ? perUnitMaterialInit.costPaidAnchor
+        : (foundingUnitQuote?.totalAnchor ?? 0);
+      const perUnitFoundingMaterialAnchor = perUnitMaterialInit
+        ? perUnitMaterialInit.materialBudgetAnchor
+        : (foundingUnitQuote?.materialCostAnchor ?? perUnitFoundingAnchor);
       // Charged in the corp's own currency: fee + build are ₳, liquidCapital is not.
       const entryFeeAnchor = sectorEntryFeeAnchor(plants.preset);
       const entryCapital =
@@ -234,6 +256,22 @@ export function decideNppFounding({
           unitsOrdered: buildUnits,
           plantUnits: starterUnits,
         });
+        const starterMaterialInit =
+          plants.materialCapexEnabled && foundingUnitQuote
+            ? materialBuildOrderFromCost({
+                sectorType: foundingTarget.sectorType as CorporationType,
+                unitsOrdered: buildUnits,
+                plantUnits: starterUnits,
+                buildTurns,
+                cost: {
+                  materialCostAnchor: foundingUnitQuote.materialCostAnchor * buildUnits,
+                  nonMaterialFeesAnchor: foundingUnitQuote.nonMaterialFeesAnchor * buildUnits,
+                  liveBomMultiplier: foundingUnitQuote.liveBomMultiplier,
+                },
+                livePrices: foundingLivePrices,
+                eraUnitScale: plants.eraUnitScale,
+              })
+            : null;
         // Nameplate priced off the units built, as the player founding path does.
         const nameplateAnchor =
           buildUnits *
@@ -254,13 +292,16 @@ export function decideNppFounding({
           starterOrder: {
             unitsOrdered: buildUnits,
             strategyId: foundingStrategyId ?? null,
-            costPaidAnchor: buildAnchor,
-            materialBudgetAnchor: perUnitFoundingMaterialAnchor * buildUnits,
+            costPaidAnchor: starterMaterialInit ? starterMaterialInit.costPaidAnchor : buildAnchor,
+            materialBudgetAnchor: starterMaterialInit
+              ? starterMaterialInit.materialBudgetAnchor
+              : perUnitFoundingMaterialAnchor * buildUnits,
             startTurn: ctx.turn,
             onlineTurn: ctx.turn + buildTurns,
             smooth: true,
             deliveryBaseFraction: 0,
             ...(plants?.wholePlants ? { plantUnits: starterUnits } : {}),
+            ...(starterMaterialInit ? toMaterialBuildOrderFields(starterMaterialInit) : {}),
           },
         });
         demandClaims.push({

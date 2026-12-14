@@ -17,6 +17,7 @@ interface MarketFlags {
   extractionOutputScaleEnabled: boolean;
   extractionRebalanceEnabled: boolean;
   capexLiveBomEnabled: boolean;
+  materialCapexEnabled: boolean;
 }
 
 const FEATURE_TOGGLES: Array<{
@@ -118,6 +119,12 @@ const FEATURE_TOGGLES: Array<{
     description:
       "Blends corporate capacity build material costs from static base prices to live host-market sector bill-of-materials prices over 24 turns while fading out the legacy cost-of-living proxy.",
   },
+  {
+    key: "materialCapexEnabled",
+    label: "Material-gated capex (Phase 2)",
+    description:
+      "New cash-funded build orders freeze physical BOM quantities, escrow live material cost plus a 15% contingency buffer, buy real commodities in market clearing, deliver capacity strictly from cleared inputs, and refund unused buffer on completion.",
+  },
 ];
 
 export function MarketAdminPanel() {
@@ -148,6 +155,7 @@ export function MarketAdminPanel() {
           extractionOutputScaleEnabled: data.extractionOutputScaleEnabled === true,
           extractionRebalanceEnabled: data.extractionRebalanceEnabled === true,
           capexLiveBomEnabled: data.capexLiveBomEnabled === true,
+          materialCapexEnabled: data.materialCapexEnabled === true,
         });
         setError("");
       } else {

@@ -229,10 +229,9 @@ export function capacityRescaleRatio(
  * strategy without also re-charging the order would assert the corp had paid
  * the rare-earth price when it had not.
  */
-export function rescaleBuildQueueForStrategyChange<T extends { unitsOrdered: number }>(
-  queue: readonly T[] | null | undefined,
-  ratio: number
-): T[] {
+export function rescaleBuildQueueForStrategyChange<
+  T extends { unitsOrdered: number; unitsDelivered?: number; maxUnitsPerTurn?: number },
+>(queue: readonly T[] | null | undefined, ratio: number): T[] {
   if (!Array.isArray(queue) || queue.length === 0) return [];
   if (!Number.isFinite(ratio) || ratio === 1) return [...queue];
   return queue.map((order) => ({
@@ -241,6 +240,12 @@ export function rescaleBuildQueueForStrategyChange<T extends { unitsOrdered: num
       Number.isFinite(order.unitsOrdered) && order.unitsOrdered > 0
         ? order.unitsOrdered * ratio
         : order.unitsOrdered,
+    ...(typeof order.unitsDelivered === "number" && Number.isFinite(order.unitsDelivered)
+      ? { unitsDelivered: order.unitsDelivered * ratio }
+      : {}),
+    ...(typeof order.maxUnitsPerTurn === "number" && Number.isFinite(order.maxUnitsPerTurn)
+      ? { maxUnitsPerTurn: order.maxUnitsPerTurn * ratio }
+      : {}),
   }));
 }
 

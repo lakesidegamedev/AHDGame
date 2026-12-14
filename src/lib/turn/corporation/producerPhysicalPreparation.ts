@@ -196,6 +196,8 @@ export type ProducerPhysicalEnv = Pick<
   extractionRebalanceStartTurn?: number;
   /** True once extraction capacity has been permanently rebased onto the post-rebalance 100% basis. */
   extractionCapacityRebased?: boolean;
+  /** gameConfig.materialCapexStage: >= 1 settles material_v1 build orders from cleared BOM deliveries. */
+  materialCapexStage?: number;
   /** gameConfig.producerJointValueCostStage: >= 1 allocates multi-product plant costs by relative sales value. */
   jointValueCostStage?: number;
   /** gameConfig.producerStateBudgetsStage: >= 1 routes enacted state welfare and healthcare budgets to local consumers. */

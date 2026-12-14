@@ -211,6 +211,18 @@ function validateTargets(payload: FrozenProducerTurn): void {
     throw new Error("Invalid frozen physical capacity targets");
 }
 
+function sameNumberMap(
+  left: Readonly<Record<string, number | undefined>> | null | undefined,
+  right: Readonly<Record<string, number | undefined>> | null | undefined
+): boolean {
+  if (left === right) return true;
+  if (!left || !right) return false;
+  const lk = Object.keys(left);
+  const rk = Object.keys(right);
+  if (lk.length !== rk.length) return false;
+  return lk.every((k) => left[k] === right[k]);
+}
+
 function sameBuildQueue(
   left: unknown,
   right: readonly ProducerCapacityState["buildQueue"][number][]
@@ -232,7 +244,19 @@ function sameBuildQueue(
       a.plantUnits === b.plantUnits &&
       a.deliveryBaseFraction === b.deliveryBaseFraction &&
       a.constructionLoanId === b.constructionLoanId &&
-      a.constructionClaimId === b.constructionClaimId
+      a.constructionClaimId === b.constructionClaimId &&
+      a.capexMode === b.capexMode &&
+      a.unitsDelivered === b.unitsDelivered &&
+      a.maxUnitsPerTurn === b.maxUnitsPerTurn &&
+      a.escrowAnchor === b.escrowAnchor &&
+      a.initialEscrowAnchor === b.initialEscrowAnchor &&
+      a.spentOnMaterialsAnchor === b.spentOnMaterialsAnchor &&
+      a.nonMaterialFeesAnchor === b.nonMaterialFeesAnchor &&
+      a.bookReleasedAnchor === b.bookReleasedAnchor &&
+      a.awaitingFunding === b.awaitingFunding &&
+      a.bottleneckCommodity === b.bottleneckCommodity &&
+      sameNumberMap(a.bomTotal, b.bomTotal) &&
+      sameNumberMap(a.bomDelivered, b.bomDelivered)
     );
   });
 }
@@ -250,9 +274,32 @@ function publishedCapacity(
   target: ProducerSectorTarget,
   closing: ClosingCapacity
 ) {
-  const buildQueue = frozen.sectorTailFields?.[target.sectorId]?.buildQueue as
-    ClosingCapacity["state"]["buildQueue"] | undefined;
-  return buildQueue ? { ...closing, state: { ...closing.state, buildQueue } } : closing;
+  const tail = frozen.sectorTailFields?.[target.sectorId];
+  const materialClosing = tail?.materialCapexClosing as
+    | {
+        ownedDailyUnits: number;
+        paidBookAnchor: number;
+        buildQueue: ClosingCapacity["state"]["buildQueue"];
+        wholePlants?: ClosingCapacity["state"]["wholePlants"];
+        constructionInProgressAnchor: number;
+      }
+    | undefined;
+  let next = materialClosing
+    ? {
+        ...closing,
+        state: {
+          ...closing.state,
+          ownedDailyUnits: materialClosing.ownedDailyUnits,
+          paidBookAnchor: materialClosing.paidBookAnchor,
+          buildQueue: materialClosing.buildQueue,
+          ...(materialClosing.wholePlants ? { wholePlants: materialClosing.wholePlants } : {}),
+        },
+        constructionInProgressAnchor: materialClosing.constructionInProgressAnchor,
+      }
+    : closing;
+  const buildQueue = tail?.buildQueue as ClosingCapacity["state"]["buildQueue"] | undefined;
+  if (buildQueue) next = { ...next, state: { ...next.state, buildQueue } };
+  return next;
 }
 
 export function fundedBuildOps(
@@ -298,8 +345,19 @@ function coalesceFundedBuilds(
   const turn = frozen.request.turn;
   const now = new Date(frozen.createdAt);
   for (const target of frozen.targets) {
-    const queue = capacities.get(target.producerId)!.state.buildQueue;
-    if (!queue.some((order) => order.accelerated !== true && order.onlineTurn > turn + 1)) continue;
+    const materialQueue = (
+      fields[target.sectorId]?.materialCapexClosing as
+        { buildQueue?: ClosingCapacity["state"]["buildQueue"] } | undefined
+    )?.buildQueue;
+    const queue = materialQueue ?? capacities.get(target.producerId)!.state.buildQueue;
+    if (
+      !queue.some(
+        (order) =>
+          order.accelerated !== true &&
+          (order.capexMode === "material_v1" || order.onlineTurn > turn + 1)
+      )
+    )
+      continue;
     const opening = openingSectors.get(target.sectorId)!;
     const ops = fundedBuildOps(
       [
@@ -915,7 +973,8 @@ export async function settleProducerTurn(
     sectorTailFields?: (
       result: SettledEconomyResult,
       openingSectors: ReadonlyMap<string, CorporateSector>,
-      targets: readonly ProducerSectorTarget[]
+      targets: readonly ProducerSectorTarget[],
+      capacities?: readonly { producerId: string; closing: ClosingCapacity }[]
     ) => SectorTailFields;
     /** Timing-only sink the caller may read afterwards; never part of the receipt or digest. */
     stageTimingsMs?: StageTimings;
@@ -1074,7 +1133,12 @@ export async function settleProducerTurn(
       // ceiling. The phase timeout still bounds this tail and keeps late completion.
       const verificationPromise = verifyPhysicalTargets(db, payload);
       const tail = verificationPromise.then(({ openingSectors }) => {
-        const fields = input.sectorTailFields?.(payload.result, openingSectors, payload.targets);
+        const fields = input.sectorTailFields?.(
+          payload.result,
+          openingSectors,
+          payload.targets,
+          payload.capacities
+        );
         if (!fields?.idleSectorPublication) return fields;
         const { sectorIds, openingTurn, buildFactor } = fields.idleSectorPublication;
         if (sectorIds) {
@@ -1207,8 +1271,11 @@ export async function settleProducerTurn(
       "producerSettlement.zeroSalesCounted": counted,
       buildQueue,
       buildAcceleratedAt,
+      materialCapexClosing,
       ...tail
     } = frozen.sectorTailFields?.[target.sectorId] ?? {};
+    void buildQueue;
+    void materialCapexClosing;
     return {
       producerSettlement: {
         ...results.get(target.producerId)!,
@@ -1271,7 +1338,9 @@ export async function settleProducerTurn(
                 "producerCapacity.worldEpoch": frozen.worldEpoch,
                 "producerInventory.worldEpoch": frozen.worldEpoch,
                 $or:
-                  includeQueue && frozen.sectorTailFields?.[target.sectorId]?.buildQueue
+                  includeQueue &&
+                  (frozen.sectorTailFields?.[target.sectorId]?.buildQueue ||
+                    frozen.sectorTailFields?.[target.sectorId]?.materialCapexClosing)
                     ? [
                         { ...settled, buildQueue: closing.state.buildQueue },
                         { ...opening, buildQueue: liveQueue },

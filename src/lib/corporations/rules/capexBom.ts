@@ -15,7 +15,7 @@ const DOMESTIC_CAPEX_SERVICES: ReadonlySet<CommodityType> = new Set([
   "real_estate_services",
 ]);
 
-function basePriceForEra(commodity: CommodityType, eraUnitScale: number): number {
+export function basePriceForEra(commodity: CommodityType, eraUnitScale: number): number {
   const raw = COMMODITY_BASE_PRICES[commodity] ?? 1;
   if (!(typeof eraUnitScale === "number" && Number.isFinite(eraUnitScale) && eraUnitScale > 0)) {
     return raw;
@@ -193,7 +193,7 @@ function clamp01(value: number): number {
 }
 
 /** Returns the BOM entry list for a sector type, or null if unrecognized. */
-function sectorCapexBomEntries(
+export function sectorCapexBomEntries(
   sectorType: OperatingSectorType | string | null | undefined
 ): readonly CapexBomEntry[] | null {
   if (!sectorType) return null;

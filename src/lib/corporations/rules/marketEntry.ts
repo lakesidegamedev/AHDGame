@@ -18,8 +18,13 @@ import {
   computeBuildCost,
   techBuildTurns,
 } from "@/lib/constants/capacityEconomy";
+import type { CommodityType } from "@/lib/constants/commoditiesCore";
 import type { OperatingSectorType } from "@/lib/constants/corporationsClient";
 import { foundingStarterUnits, sectorEntryFeeAnchor } from "@/lib/corporations/foundingPlant";
+import {
+  materialBuildOrderFromCost,
+  type MaterialBuildOrderInit,
+} from "@/lib/corporations/rules/materialCapex";
 
 /** Why a market cannot be entered right now, in the order the command checks. */
 export type MarketEntryBlockReason =
@@ -137,6 +142,10 @@ export interface FoundingQuoteInputs {
   liveBomPriceIndex?: number;
   /** Active share in `[0, 1]` of the 24-turn live BOM pricing ramp (defaults to 0). */
   liveBomShare?: number;
+  /** Phase 2 material-gated capex active: starter build escrows live BOM + 15% buffer. */
+  materialCapexEnabled?: boolean;
+  /** Host-market live BOM commodity prices (used when `materialCapexEnabled` is true). */
+  livePrices?: Readonly<Partial<Record<CommodityType, number>>> | null;
 }
 
 export interface FoundingQuote {
@@ -152,6 +161,8 @@ export interface FoundingQuote {
   buildTurns: number;
   /** Entry fee plus first plant, before any cross-currency spread. */
   baseCostAnchor: number;
+  /** Material-gated order initialization when `materialCapexEnabled` is active. */
+  materialInit?: MaterialBuildOrderInit | null;
 }
 
 /**
@@ -165,6 +176,7 @@ export function quoteFoundingEntry(inputs: FoundingQuoteInputs): FoundingQuote {
   const starterUnits = inputs.strategyId
     ? plantSizeForSector({ sectorType, strategyId: inputs.strategyId })
     : foundingStarterUnits(sectorType);
+  const effectiveLiveBomShare = inputs.materialCapexEnabled === true ? 1 : inputs.liveBomShare;
   const starterBuildBreakdown = computeBuildCost({
     sectorType,
     units: starterUnits,
@@ -182,14 +194,30 @@ export function quoteFoundingEntry(inputs: FoundingQuoteInputs): FoundingQuote {
     techDominanceShield: inputs.techDominanceShield,
     founding: true,
     liveBomPriceIndex: inputs.liveBomPriceIndex,
-    liveBomShare: inputs.liveBomShare,
+    liveBomShare: effectiveLiveBomShare,
   });
-  const starterBuildAnchor = starterBuildBreakdown.totalAnchor;
-  const starterMaterialBudgetAnchor = starterBuildBreakdown.materialCostAnchor;
   const buildTurns = techBuildTurns(
     CAPACITY_BUILD_TURNS(sectorType, true),
     inputs.techGrowthCostMultiplier
   );
+  const materialInit =
+    inputs.materialCapexEnabled === true
+      ? materialBuildOrderFromCost({
+          sectorType,
+          unitsOrdered: starterUnits,
+          plantUnits: starterUnits,
+          buildTurns,
+          cost: starterBuildBreakdown,
+          livePrices: inputs.livePrices,
+          eraUnitScale: inputs.eraUnitScale,
+        })
+      : null;
+  const starterBuildAnchor = materialInit
+    ? materialInit.costPaidAnchor
+    : starterBuildBreakdown.totalAnchor;
+  const starterMaterialBudgetAnchor = materialInit
+    ? materialInit.materialBudgetAnchor
+    : starterBuildBreakdown.materialCostAnchor;
   return {
     entryFeeAnchor,
     starterUnits,
@@ -197,5 +225,6 @@ export function quoteFoundingEntry(inputs: FoundingQuoteInputs): FoundingQuote {
     starterMaterialBudgetAnchor,
     buildTurns,
     baseCostAnchor: entryFeeAnchor + starterBuildAnchor,
+    ...(materialInit ? { materialInit } : {}),
   };
 }

@@ -714,6 +714,7 @@ async function processNppCorporationDecisions(
               plantBuildPriceScale?: number;
               capexLiveBomStage?: number;
               capexLiveBomStartTurn?: number;
+              materialCapexStage?: number;
             } & ShortageGrowthFinanceConfigInput
           >(db).findOne(
             { _id: "default" as never },
@@ -730,6 +731,7 @@ async function processNppCorporationDecisions(
                 plantBuildPriceScale: 1,
                 capexLiveBomStage: 1,
                 capexLiveBomStartTurn: 1,
+                materialCapexStage: 1,
                 nppShortageGrowthFinanceCandidateLimit: 1,
                 nppShortageGrowthFinanceMaxPaybackTurns: 1,
                 nppShortageGrowthFinanceMaxExposureProfitTurns: 1,
@@ -789,17 +791,22 @@ async function processNppCorporationDecisions(
     productFillStage = nppGameConfig?.nppGrowthPerProductFillStage ?? 0;
     captiveDeliveryStage = nppGameConfig?.producerCaptiveDeliveryStage ?? 0;
     const nationalShareOf = buildNppNationalShareResolver(globalSectors);
-    const capexLiveBomShare = resolveLiveCapexBomShare(nppGameConfig, turn);
+    const materialCapexEnabled = (nppGameConfig?.materialCapexStage ?? 0) >= 1;
+    const capexLiveBomShare = materialCapexEnabled
+      ? 1
+      : resolveLiveCapexBomShare(nppGameConfig, turn);
     const allPriceDocs = [...priceByCommodity.values()];
     const livePriceMapByCountry = new Map<string, ReturnType<typeof resolveCapexLivePriceMap>>();
-    const liveBomPriceIndexOf = (sectorType: CorporationType, countryId: string) => {
+    const livePricesOf = (countryId: string) => {
       let map = livePriceMapByCountry.get(countryId);
       if (!map) {
         map = resolveCapexLivePriceMap(allPriceDocs, countryId, eraUnitScale);
         livePriceMapByCountry.set(countryId, map);
       }
-      return sectorBomLivePriceIndex(sectorType, map, eraUnitScale);
+      return map;
     };
+    const liveBomPriceIndexOf = (sectorType: CorporationType, countryId: string) =>
+      sectorBomLivePriceIndex(sectorType, livePricesOf(countryId), eraUnitScale);
     plants = {
       enabled: true,
       year: plantsYear,
@@ -807,6 +814,7 @@ async function processNppCorporationDecisions(
       buildPriceScale: resolvePlantBuildPriceScale(nppGameConfig?.plantBuildPriceScale),
       capexLiveBomShare,
       liveBomPriceIndexOf,
+      ...(materialCapexEnabled ? { materialCapexEnabled: true, livePricesOf } : {}),
       preset: resolvePresetIdFromGameState(strategyGate),
       primeRateOf: (cid) => primeByCountry.get(cid) ?? 0,
       costOfLivingOf: (sid) => colByState.get(sid) ?? null,

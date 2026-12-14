@@ -408,9 +408,10 @@ export async function GET(request: Request, { params }: RouteParams) {
           _id: string;
           capexLiveBomStage?: number;
           capexLiveBomStartTurn?: number;
+          materialCapexStage?: number;
         }>(db).findOne(
           { _id: "default" },
-          { projection: { capexLiveBomStage: 1, capexLiveBomStartTurn: 1 } }
+          { projection: { capexLiveBomStage: 1, capexLiveBomStartTurn: 1, materialCapexStage: 1 } }
         ),
         commodityPricesCollection(db)
           .find(
@@ -422,13 +423,22 @@ export async function GET(request: Request, { params }: RouteParams) {
       const costOfLivingByState = new Map(
         costOfLivingDocs.map((d) => [d._id, d.economic?.costOfLiving?.value ?? null])
       );
-      const capexLiveBomShare = resolveLiveCapexBomShare(capexBomConfig, currentTurn);
+      const materialCapexEnabled = (capexBomConfig?.materialCapexStage ?? 0) >= 1;
+      const capexLiveBomShare = materialCapexEnabled
+        ? 1
+        : resolveLiveCapexBomShare(capexBomConfig, currentTurn);
+      const livePricesByCountry = new Map(
+        uniqueCountryIds.map((countryId) => [
+          countryId,
+          resolveCapexLivePriceMap(capexBomPriceDocs, countryId, baseQuoteInputs.eraUnitScale),
+        ])
+      );
       const liveBomIndexByCountry = new Map(
         uniqueCountryIds.map((countryId) => [
           countryId,
           sectorBomLivePriceIndex(
             sectorType,
-            resolveCapexLivePriceMap(capexBomPriceDocs, countryId, baseQuoteInputs.eraUnitScale),
+            livePricesByCountry.get(countryId),
             baseQuoteInputs.eraUnitScale
           ),
         ])
@@ -446,6 +456,8 @@ export async function GET(request: Request, { params }: RouteParams) {
             hostCostOfLivingIndex: costOfLivingByState.get(state._id) ?? null,
             liveBomPriceIndex: liveBomIndexByCountry.get(state.countryId) ?? 1,
             liveBomShare: capexLiveBomShare,
+            materialCapexEnabled,
+            livePrices: livePricesByCountry.get(state.countryId),
           })
         );
       }

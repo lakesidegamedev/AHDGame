@@ -2,7 +2,7 @@ import type { ObjectId } from "mongodb";
 import type { SoeMandate } from "./corporation";
 import type { CorporationType } from "../../constants/corporations";
 import type { CountryId } from "../../constants/countries";
-import type { ExtractableResource } from "../../constants/commodities";
+import type { CommodityType, ExtractableResource } from "../../constants/commodities";
 
 /**
  * A capacity build order sitting in a sector's `buildQueue` (plants tier, P3a).
@@ -79,6 +79,34 @@ export interface SectorBuildOrder {
   /** Paid, secured construction loan. Absent on ordinary cash-funded orders. */
   constructionLoanId?: string;
   constructionClaimId?: string;
+  /**
+   * When `"material_v1"`, progress advances strictly from cleared physical BOM
+   * deliveries rather than an unconditional calendar countdown. Absent on
+   * legacy orders, which finish on their calendar schedule.
+   */
+  capexMode?: "material_v1";
+  /** Cumulative capacity units already delivered into `capitalStock` from cleared materials. */
+  unitsDelivered?: number;
+  /** Maximum capacity units per turn this order may procure materials for (site pacing ceiling). */
+  maxUnitsPerTurn?: number;
+  /** Frozen physical BOM units required to build 100% of this order. */
+  bomTotal?: Partial<Record<CommodityType, number>>;
+  /** Cumulative physical BOM units delivered to this order from market clearing. */
+  bomDelivered?: Partial<Record<CommodityType, number>>;
+  /** Remaining escrowed anchor cash reserved strictly for buying BOM materials. */
+  escrowAnchor?: number;
+  /** Initial escrowed anchor cash at placement (live BOM cost plus contingency buffer). */
+  initialEscrowAnchor?: number;
+  /** Cumulative anchor cash paid to market suppliers for this order's materials. */
+  spentOnMaterialsAnchor?: number;
+  /** Non-material dominance, rate, and permitting fees paid outside material escrow. */
+  nonMaterialFeesAnchor?: number;
+  /** Cumulative book basis already transferred from CIP into `capacityBookAnchor`. */
+  bookReleasedAnchor?: number;
+  /** True when remaining `escrowAnchor` was insufficient to fund the last turn's material request. */
+  awaitingFunding?: boolean;
+  /** Core BOM commodity with the lowest cumulative delivery ratio on the last settled turn. */
+  bottleneckCommodity?: CommodityType | null;
 }
 
 /** One recorded taking of a sector, kept so a court reversal can undo it. */
