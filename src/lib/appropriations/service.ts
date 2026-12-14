@@ -1,3 +1,4 @@
+import { resolveFallbackNationalSupplyPrograms } from "./fallbackSupplyPrograms";
 import type { Db, Collection } from "mongodb";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countriesTables";
 import { getFiscalCalendarConfig } from "@/lib/countrySystems/fiscalCalendar";
@@ -235,7 +236,9 @@ export async function enactSupplyBill(
   const prior = budget.legislativeSupply;
   if (prior?.grants.some((grant) => grant.billId === billId)) return "alreadyEnacted";
   const [programs, cycle] = await Promise.all([
-    loadSupplyPrograms(db, scope, turn),
+    resolveFallbackNationalSupplyPrograms(db, scope).then((lines) =>
+      loadSupplyPrograms(db, scope, turn, lines)
+    ),
     nationalOmnibus ? resolveNationalElectionCycle(db, scope.countryId) : Promise.resolve(null),
   ]);
   const fiscalStart = getFiscalCalendarConfig(scope.countryId).startTurnInYear;

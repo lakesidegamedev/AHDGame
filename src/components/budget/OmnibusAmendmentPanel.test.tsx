@@ -69,6 +69,28 @@ const baseStatement = buildSupplyStatement({
 });
 
 describe("SupplyExpirationBanner and OmnibusAmendmentPanel", () => {
+  it("explains the renewal date and continued funding alongside the voting route", () => {
+    render(
+      <SupplyExpirationBanner
+        expiration={{
+          status: "opening",
+          currentTurn: 10,
+          fundedThrough: 39,
+          expiresOnTurn: 40,
+          turnsRemaining: 30,
+          expired: false,
+          carryForwardOnLapse: true,
+          activeOmnibusBillId: null,
+          activeOmnibusTitle: null,
+          activeOmnibusChamber: null,
+          activeOmnibusRevision: 0,
+          activeOmnibusPingPongRound: 0,
+        }}
+      />
+    );
+    expect(screen.getByText("Renewal turn 40 · 30h")).toBeTruthy();
+    expect(screen.getByText((text) => text.includes("current funding continues"))).toBeTruthy();
+  });
   it("renders the live budget expiration countdown and urgent shutdown state", () => {
     const { rerender } = render(
       <SupplyExpirationBanner

@@ -13,6 +13,7 @@
       "legislativeFundingDocket": "Haushalts- und Bewilligungsplan"
     },
     "docket": {
+      "standingOnly": "Alle aufgeführten Ausgaben sind gesetzlich geschützt. Sie können die Finanzierung in bisheriger Höhe verlängern. Änderungen der geschützten Ausgaben erfordern ein eigenes Gesetz.",
       "loadError": "Haushaltsplan konnte nicht geladen werden.",
       "signIn": "Anmelden",
       "retry": "Erneut versuchen",
@@ -41,6 +42,7 @@
       "defaultOmnibusTitle": "{scopeName} Bundeshaushalt",
       "defaultDocketTitle": "{scopeName} Bewilligungsplan",
       "expiredShutdown": "Abgelaufen · Stillstand",
+      "renewalTurn": "Erneuerung in Runde {turn} · {remaining}",
       "expiresTurn": "Läuft ab Runde {turn} · {remaining}",
       "turnsLeftShort": "noch {turns}R",
       "active": "Aktiv",
@@ -146,10 +148,12 @@
       "statusPartial": "Teilweiser Stillstand ({scope}) aktiv",
       "statusShutdown": "Haushalt ({scope}) abgelaufen, Regierungsstillstand aktiv",
       "expiredBadge": "Abgelaufen (Stillstand aktiv)",
+      "renewalBadge": "Erneuerung in Runde {turn} · {remaining}",
       "expiresBadge": "Läuft ab Runde {turn} · {remaining}",
       "turnsLeft": "noch {count, plural, one {# Runde} other {# Runden}}",
       "noExpiration": "Kein Ablauf geplant",
       "expiredDetail": "Ermessensprogramme ({scope}) sind ausgesetzt, bis {legislature} ein {measure} oder einen Übergangshaushalt beschließt (entworfen von {executive} oder einem Beauftragten).",
+      "protectedDetail": "Das Amt {executive} oder eine beauftragte Person legt den Haushalt vor. Das Parlament ({legislature}) stimmt darüber ab. Bei Verzögerungen läuft die bisherige Finanzierung weiter, bis der neue Haushalt gilt.",
       "fundedDetail": "Zuvor bewilligte Ausgabensätze gelten bis Runde {through}. Wird vor Runde {expiresOn} kein neues {measure} verabschiedet, beginnt ein Stillstand ({scope}).",
       "activeDetail": "Aktuelle Ausgabensätze bleiben aktiv.",
       "viewActiveOmnibus": "Aktiven Omnibus ansehen: {title}{meta}",

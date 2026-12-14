@@ -25,6 +25,22 @@ const programs = [
   { programId: "pension", protected: true },
 ];
 describe("legislative supply by fiscal period", () => {
+  it("protects the first vote and carries enacted cuts, zeroes and increases across late votes", () => {
+    const opening = { revision: 0, grants: [], carryForwardOnLapse: true };
+    expect(supplyStatus(opening, 40, 3, fiscal)).toMatchObject({
+      status: "continuation",
+      fundedThrough: null,
+    });
+    expect(supplyPercent(opening, 40, 3, fiscal, "clinic", false)).toBe(100);
+    for (const percent of [0, 60, 125]) {
+      const voted = grantSupply(opening, annual(40, percent), 48, fiscal, "vote");
+      expect(voted.carryForwardOnLapse).toBe(true);
+      expect(supplyPercent(voted, 47, 3, fiscal, "clinic", false)).toBe(100);
+      expect(supplyPercent(voted, 88, 3, fiscal, "clinic", false)).toBe(percent);
+      expect(supplyPercent(voted, 188, 3, fiscal, "clinic", false)).toBe(percent);
+      expect(supplyPercent(voted, 188, 3, fiscal, "pension", true)).toBe(100);
+    }
+  });
   it("keeps the first partial year funded and expires exactly on its deadline", () => {
     expect(fiscalPeriod(1, 40)).toEqual({ periodStart: 1, nextPeriodStart: 40 });
     expect(fiscalPeriod(40, 40)).toEqual({ periodStart: 40, nextPeriodStart: 88 });

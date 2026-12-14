@@ -80,6 +80,8 @@ export interface SupplyGrant extends SupplyPlan {
 
 export interface SupplyState {
   revision: number;
+  /** Continue the last authorized rate at renewal until a replacement is enacted. */
+  carryForwardOnLapse?: boolean;
   grants: SupplyGrant[];
   presidentialAnchorTurn?: number;
   electionCycleTurns?: number;
@@ -166,8 +168,7 @@ function grantCoverage(
   nextPeriodStart: number,
   presidentialAnchorTurn?: number,
   electionCycleTurns = PRESIDENTIAL_CYCLE_TURNS,
-  carryForwardOnLapse = false,
-  hasPriorGrant = false
+  carryForwardOnLapse = false
 ): {
   status: "opening" | "funded" | "continuation" | "transition" | "shutdown";
   fundedThrough: number | null;
@@ -187,7 +188,7 @@ function grantCoverage(
   );
   if (bridgeThrough !== null) return { status: "transition", fundedThrough: bridgeThrough };
   if (carryForwardOnLapse) {
-    return { status: hasPriorGrant ? "continuation" : "opening", fundedThrough: null };
+    return { status: "continuation", fundedThrough: null };
   }
   return { status: "shutdown", fundedThrough: null };
 }
@@ -211,7 +212,16 @@ export function federalSupplyPackages(
     const grant = activeGrant(state, turn, bill.id);
     return {
       ...bill,
-      ...grantCoverage(grant, turn, startTurn, fiscalStart, period.nextPeriodStart),
+      ...grantCoverage(
+        grant,
+        turn,
+        startTurn,
+        fiscalStart,
+        period.nextPeriodStart,
+        undefined,
+        undefined,
+        state?.carryForwardOnLapse
+      ),
     };
   });
 }
@@ -239,7 +249,7 @@ export function supplyStatus(
   packageId?: USAppropriationId,
   presidentialAnchorTurn?: number,
   electionCycleTurns?: number,
-  carryForwardOnLapse = false
+  carryForwardOnLapse = state?.carryForwardOnLapse === true
 ) {
   const period = fiscalPeriod(turn, fiscalStart);
   const anchor = presidentialAnchorTurn ?? state?.presidentialAnchorTurn;
@@ -250,7 +260,6 @@ export function supplyStatus(
       ...federalCoverage(federalSupplyPackages(state, turn, startTurn, fiscalStart)),
     };
   const grant = activeGrant(state, turn, packageId);
-  const prior = grant ? undefined : latestPriorGrant(state, turn, packageId);
   return {
     ...period,
     ...grantCoverage(
@@ -261,8 +270,7 @@ export function supplyStatus(
       period.nextPeriodStart,
       anchor,
       cycleTurns,
-      carryForwardOnLapse,
-      prior !== undefined
+      carryForwardOnLapse
     ),
   };
 }
@@ -280,7 +288,7 @@ export function supplyPercent(
   protectedProgram: boolean,
   presidentialAnchorTurn?: number,
   electionCycleTurns?: number,
-  carryForwardOnLapse = false
+  carryForwardOnLapse = state?.carryForwardOnLapse === true
 ) {
   if (protectedProgram || startTurn === null || turn < startTurn) return 100;
   const anchor = presidentialAnchorTurn ?? state?.presidentialAnchorTurn;
@@ -297,15 +305,20 @@ export function supplyPercent(
     period.nextPeriodStart,
     anchor,
     cycleTurns,
-    carryForwardOnLapse,
-    prior !== undefined
+    carryForwardOnLapse
   );
   if (coverage.status === "shutdown") return 0;
   const source =
     grant ?? (coverage.status === "transition" || carryForwardOnLapse ? prior : undefined);
   if (!source) return 100;
   const base = source.lines.find((line) => line.programId === programId)?.percent ?? 100;
-  return escalatedSupplyPercent(base, source, turn, MAX_SUPPLY_PERCENT);
+  // A missed vote holds the last authorized rate. Further increases require a new grant.
+  return escalatedSupplyPercent(
+    base,
+    source,
+    carryForwardOnLapse ? Math.min(source.through, turn) : turn,
+    MAX_SUPPLY_PERCENT
+  );
 }
 
 export function renewalPercent(
@@ -568,6 +581,7 @@ export function grantSupply(
   return {
     revision: (state?.revision ?? 0) + 1,
     grants: [...history, ...retained, ...grants],
+    ...(state?.carryForwardOnLapse ? { carryForwardOnLapse: true } : {}),
     ...(presidentialAnchorTurn !== undefined ? { presidentialAnchorTurn } : {}),
     ...(electionCycleTurns !== undefined ? { electionCycleTurns } : {}),
     ...(state?.drafterDelegation ? { drafterDelegation: state.drafterDelegation } : {}),

@@ -19,7 +19,9 @@ export function SupplyExpirationBanner({
   const liveTurn = Math.max(clock.currentTurn || 0, expiration.currentTurn);
   const expired =
     expiration.expired ||
-    (expiration.fundedThrough !== null && liveTurn > expiration.fundedThrough);
+    (!expiration.carryForwardOnLapse &&
+      expiration.fundedThrough !== null &&
+      liveTurn > expiration.fundedThrough);
   const turnsRemaining = expired
     ? 0
     : expiration.fundedThrough !== null
@@ -105,7 +107,7 @@ export function SupplyExpirationBanner({
           {expired
             ? t("expiredBadge")
             : turnsRemaining !== null && expiration.expiresOnTurn !== null
-              ? t("expiresBadge", {
+              ? t(expiration.carryForwardOnLapse ? "renewalBadge" : "expiresBadge", {
                   turn: expiration.expiresOnTurn,
                   remaining: formattedClock ?? t("turnsLeft", { count: turnsRemaining }),
                 })
@@ -115,21 +117,23 @@ export function SupplyExpirationBanner({
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-card-border/70 bg-card/50 px-5 py-2.5 text-body-sm text-muted">
         <p className="min-w-0 flex-1">
-          {expired
-            ? t("expiredDetail", {
-                scope: scopeAdj,
-                legislature: legislatureName,
-                measure: measureLabel,
-                executive: executiveTitle,
-              })
-            : expiration.fundedThrough !== null
-              ? t("fundedDetail", {
-                  through: expiration.fundedThrough,
-                  measure: measureLabel,
-                  expiresOn: expiration.expiresOnTurn ?? expiration.fundedThrough + 1,
+          {expiration.carryForwardOnLapse
+            ? t("protectedDetail", { executive: executiveTitle, legislature: legislatureName })
+            : expired
+              ? t("expiredDetail", {
                   scope: scopeAdj,
+                  legislature: legislatureName,
+                  measure: measureLabel,
+                  executive: executiveTitle,
                 })
-              : t("activeDetail")}
+              : expiration.fundedThrough !== null
+                ? t("fundedDetail", {
+                    through: expiration.fundedThrough,
+                    measure: measureLabel,
+                    expiresOn: expiration.expiresOnTurn ?? expiration.fundedThrough + 1,
+                    scope: scopeAdj,
+                  })
+                : t("activeDetail")}
         </p>
 
         {(showActiveBillLink || showDocketLink) && (
@@ -154,7 +158,7 @@ export function SupplyExpirationBanner({
             {showDocketLink && (
               <Link
                 href={docketUrl}
-                className="font-semibold text-primary-ink underline underline-offset-2"
+                className="rounded-lg bg-primary px-4 py-2 font-semibold text-primary-foreground"
               >
                 {t("openDocket", { scope: scopeAdj })}
               </Link>

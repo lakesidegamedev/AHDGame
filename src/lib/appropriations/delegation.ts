@@ -426,6 +426,7 @@ export async function setNationalOmnibusDelegate(
       const nextState: SupplyState = {
         revision: (prior?.revision ?? 0) + 1,
         grants: prior?.grants ?? [],
+        ...(prior?.carryForwardOnLapse ? { carryForwardOnLapse: true } : {}),
         ...(anchor !== undefined ? { presidentialAnchorTurn: anchor } : {}),
         electionCycleTurns: cycle.cycleTurns,
       };
@@ -472,6 +473,7 @@ export async function setNationalOmnibusDelegate(
     const nextState: SupplyState = {
       revision: (prior?.revision ?? 0) + 1,
       grants: prior?.grants ?? [],
+      ...(prior?.carryForwardOnLapse ? { carryForwardOnLapse: true } : {}),
       ...(anchor !== undefined ? { presidentialAnchorTurn: anchor } : {}),
       electionCycleTurns: cycle.cycleTurns,
       drafterDelegation: delegation,

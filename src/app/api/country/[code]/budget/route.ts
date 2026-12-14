@@ -1,3 +1,5 @@
+import { resolveAppropriationsStartTurn } from "@/lib/appropriations/runtimeFlag";
+import { supplyDocketUrl } from "@/lib/appropriations/docketView";
 /**
  * National budget authoring.
  * The US and Canada table departmental appropriations. The UK tables a package of tax and program measures.
@@ -204,6 +206,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
   try {
     const { code } = await params;
     const country = code.toUpperCase();
+    if (
+      (country === "UK" || isAnnualAppropriationCountry(country)) &&
+      (await resolveAppropriationsStartTurn()) !== null
+    ) {
+      return errorResponse(
+        409,
+        `File the national budget in the voting docket at ${supplyDocketUrl(country)}.`
+      );
+    }
     if (isAnnualAppropriationCountry(country))
       return await tableAnnualAppropriations(request, country);
     const ctx = await resolveContext(request, code);
