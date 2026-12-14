@@ -646,7 +646,8 @@ describe("snapshotMoneySupply", () => {
         _id: "1:USD",
         currencyCode: "USD",
         turn: 1,
-        m2: 1050,
+        m2: 1150,
+        organizationLiquid: 100,
         governmentLiquid: 50,
         accountingVersion: 3,
         annualizedM2GrowthPct: 700,
@@ -658,7 +659,7 @@ describe("snapshotMoneySupply", () => {
         m2: 3000,
         governmentLiquid: 2000,
         annualizedM2GrowthPct: 0,
-        accountingVersion: 4,
+        accountingVersion: MONEY_ACCOUNTING_VERSION,
       }
     );
   });

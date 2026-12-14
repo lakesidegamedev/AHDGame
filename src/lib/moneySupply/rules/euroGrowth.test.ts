@@ -43,6 +43,15 @@ describe("comparable common-area broad money", () => {
     }));
     expect(euroMoneyGrowth(union(), observations, 112)).toBe(0);
   });
+  it("excludes pooled public funds across members and policy versions", () => {
+    const observations = rows().map((row) => ({
+      ...row,
+      accountingVersion: row.turn === 100 ? 4 : MONEY_ACCOUNTING_VERSION,
+      governmentLiquid: 0,
+      organizationLiquid: row.turn === 112 && row.currencyCode === "EUR" ? 10 : 0,
+    }));
+    expect(euroMoneyGrowth(union(), observations, 112)).toBe(0);
+  });
   it("waits for a complete post-accession comparison window", () => {
     const settlement = union();
     settlement.members.UK!.joinedTurn = 105;
@@ -53,8 +62,7 @@ describe("comparable common-area broad money", () => {
     (problem) => {
       const observations = rows();
       if (problem === "missing") observations.pop();
-      if (problem === "old-method")
-        observations[5].accountingVersion = MONEY_ACCOUNTING_VERSION - 1;
+      if (problem === "old-method") observations[5].accountingVersion = 2;
       if (problem === "invalid") observations[5].m2 = Number.NaN;
       if (problem === "duplicate") observations.push({ ...observations[5] });
       expect(euroMoneyGrowth(union(), observations, 112)).toBeNull();
