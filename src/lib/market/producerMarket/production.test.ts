@@ -2545,3 +2545,409 @@ describe("outside sales by buyer kind", () => {
     expect(rest).toMatchObject({ revenue: 105, soldUnits: 35 });
   });
 });
+
+describe("automatic costFloor external-cost and severe-shortfall guards", () => {
+  const accounts = [
+    { id: "integrated", cash: 100_000 },
+    { id: "standalone", cash: 100_000 },
+    { id: "supplier", cash: 100_000 },
+    { id: "households", cash: 10_000_000 },
+    { id: "sliver-buyer", cash: 10_000_000 },
+    { id: "services", cash: 0 },
+  ];
+
+  it("discounts own-site supply and clearing input prices so integrated plants are not trapped above clearing", () => {
+    const pharmaLane = "pharmaceuticals|world";
+    const chemLane = "chemicals|world";
+    const result = advanceProducerEconomy({
+      turn: 10,
+      accounts,
+      ownSitesFirst: true,
+      resilientProfitability: true,
+      clearingPriceByLane: {
+        [chemLane]: 100,
+        [pharmaLane]: 200,
+      },
+      postureAnchorByLane: {
+        [chemLane]: 100,
+        [pharmaLane]: 200,
+      },
+      producers: [
+        // Sister chemical plant covering 100% of integrated's downstream chemical needs internally ($0 cash).
+        plant({
+          id: "integrated-chem",
+          accountId: "integrated",
+          capacityUnits: 100,
+          inputs: [],
+          outputs: [
+            {
+              commodity: "chemicals",
+              book: "world",
+              unitsPerOutput: 2,
+              policy: { kind: "automatic", targetMarkup: 0 },
+              referenceUnitPrice: 100,
+              storable: true,
+            },
+          ],
+        }),
+        // Vertically integrated pharma plant with high bid ceiling (200/chem => 400/unit at bid ceiling).
+        plant({
+          id: "integrated-pharma",
+          accountId: "integrated",
+          capacityUnits: 100,
+          inputs: [
+            { commodity: "chemicals", book: "world", unitsPerOutput: 2, maximumUnitPrice: 200 },
+          ],
+          outputs: [
+            {
+              commodity: "pharmaceuticals",
+              book: "world",
+              unitsPerOutput: 1,
+              policy: { kind: "automatic", targetMarkup: 0 },
+              referenceUnitPrice: 200,
+              storable: true,
+            },
+          ],
+          recentSoldUnits: 80,
+          recentOfferedByOutput: { [pharmaLane]: 100 },
+          recentSoldByOutput: { [pharmaLane]: 80 },
+        }),
+      ],
+      externalOrders: [
+        {
+          id: "hh-pharma",
+          accountId: "households",
+          commodity: "pharmaceuticals",
+          book: "world",
+          units: 100,
+          maximumUnitPrice: 210,
+        },
+        {
+          id: "sliver-pharma",
+          accountId: "sliver-buyer",
+          commodity: "pharmaceuticals",
+          book: "world",
+          units: 2,
+          maximumUnitPrice: 450,
+        },
+      ],
+    });
+    const pharma = result.producers.find((p) => p.id === "integrated-pharma")!.products[0];
+    // Own-site chemical supply is $0 external cash, so costFloor stays below clearing and all 100 units sell.
+    expect(pharma.askingUnitPrice).toBeCloseTo(200, 4);
+    expect(pharma.soldUnits).toBeCloseTo(100, 4);
+  });
+
+  it("prices standalone costFloor at input clearing price rather than inflated maximumUnitPrice bid ceilings", () => {
+    const chemLane = "chemicals|world";
+    const pharmaLane = "pharmaceuticals|world";
+    const result = advanceProducerEconomy({
+      turn: 10,
+      accounts,
+      clearingPriceByLane: {
+        [chemLane]: 80,
+        [pharmaLane]: 200,
+      },
+      postureAnchorByLane: {
+        [chemLane]: 80,
+        [pharmaLane]: 200,
+      },
+      externalOffers: [
+        {
+          id: "chem-ext",
+          accountId: "supplier",
+          commodity: "chemicals",
+          book: "world",
+          units: 500,
+          unitPrice: 80,
+        },
+      ],
+      producers: [
+        plant({
+          id: "standalone-pharma",
+          accountId: "standalone",
+          capacityUnits: 100,
+          // Clearing cost is 2 * 80 = 160 (< 200 output clearing), while bid ceiling is 2 * 180 = 360 (> 200).
+          inputs: [
+            { commodity: "chemicals", book: "world", unitsPerOutput: 2, maximumUnitPrice: 180 },
+          ],
+          outputs: [
+            {
+              commodity: "pharmaceuticals",
+              book: "world",
+              unitsPerOutput: 1,
+              policy: { kind: "automatic", targetMarkup: 0 },
+              referenceUnitPrice: 200,
+              storable: true,
+            },
+          ],
+          recentSoldUnits: 80,
+          recentOfferedByOutput: { [pharmaLane]: 100 },
+          recentSoldByOutput: { [pharmaLane]: 80 },
+        }),
+      ],
+      externalOrders: [
+        {
+          id: "hh-pharma",
+          accountId: "households",
+          commodity: "pharmaceuticals",
+          book: "world",
+          units: 100,
+          maximumUnitPrice: 210,
+        },
+        {
+          id: "sliver-pharma",
+          accountId: "sliver-buyer",
+          commodity: "pharmaceuticals",
+          book: "world",
+          units: 2,
+          maximumUnitPrice: 400,
+        },
+      ],
+    });
+    const pharma = result.producers[0].products[0];
+    expect(pharma.askingUnitPrice).toBeCloseTo(200, 4);
+    expect(pharma.soldUnits).toBeCloseTo(100, 4);
+  });
+
+  it("releases costFloor and costPassthroughAskFloor after a severe sell-through collapse (<25%) even when a tiny sliver sold", () => {
+    const chemLane = "chemicals|world";
+    const pharmaLane = "pharmaceuticals|world";
+    const runWithPriorSold = (recentSold: number) =>
+      advanceProducerEconomy({
+        turn: 10,
+        accounts,
+        resilientProfitability: true,
+        clearingPriceByLane: {
+          [chemLane]: 150,
+          [pharmaLane]: 200,
+        },
+        postureAnchorByLane: {
+          [chemLane]: 150,
+          [pharmaLane]: 200,
+        },
+        externalOffers: [
+          {
+            id: "chem-ext",
+            accountId: "supplier",
+            commodity: "chemicals",
+            book: "world",
+            units: 500,
+            unitPrice: 150,
+          },
+        ],
+        producers: [
+          plant({
+            id: "standalone-pharma",
+            accountId: "standalone",
+            capacityUnits: 100,
+            // True external clearing input cost = 2 * 150 = 300 > 200 output clearing.
+            inputs: [
+              { commodity: "chemicals", book: "world", unitsPerOutput: 2, maximumUnitPrice: 150 },
+            ],
+            outputs: [
+              {
+                commodity: "pharmaceuticals",
+                book: "world",
+                unitsPerOutput: 1,
+                policy: { kind: "automatic", targetMarkup: 0 },
+                referenceUnitPrice: 200,
+                storable: true,
+              },
+            ],
+            recentSoldUnits: recentSold,
+            // Mirrors live producerPhysicalPreparation.ts: non-advertising goods report
+            // prior offered/sold via askBracketByOutput rather than recentOfferedByOutput.
+            askBracketByOutput: {
+              [pharmaLane]: {
+                ask: 300,
+                soldUnits: recentSold,
+                offeredUnits: 100,
+              },
+            },
+          }),
+        ],
+        externalOrders: [
+          {
+            id: "hh-pharma",
+            accountId: "households",
+            commodity: "pharmaceuticals",
+            book: "world",
+            units: 100,
+            maximumUnitPrice: 210,
+          },
+          {
+            id: "sliver-pharma",
+            accountId: "sliver-buyer",
+            commodity: "pharmaceuticals",
+            book: "world",
+            units: 2,
+            maximumUnitPrice: 350,
+          },
+        ],
+      }).producers[0].products[0];
+
+    // 1.5% sliver sale (< 25%) releases both costFloor and costPassthroughAskFloor -> clears at 200.
+    const released = runWithPriorSold(1.5);
+    expect(released.askingUnitPrice).toBeCloseTo(200, 4);
+    expect(released.soldUnits).toBeCloseTo(100, 4);
+
+    // 60% sell-through (>= 25%) retains the cost floor so viable pass-through still holds.
+    const held = runWithPriorSold(60);
+    expect(held.askingUnitPrice).toBeCloseTo(300, 4);
+  });
+
+  it("prices group-supply / contract inputReservations at their reservation unitPrice instead of bid ceilings", () => {
+    const chemLane = "chemicals|world";
+    const pharmaLane = "pharmaceuticals|world";
+    const result = advanceProducerEconomy({
+      turn: 10,
+      accounts,
+      resilientProfitability: true,
+      clearingPriceByLane: {
+        [chemLane]: 150,
+        [pharmaLane]: 200,
+      },
+      postureAnchorByLane: {
+        [chemLane]: 150,
+        [pharmaLane]: 200,
+      },
+      externalOffers: [
+        {
+          id: "sister-sub-chem",
+          accountId: "supplier",
+          commodity: "chemicals",
+          book: "world",
+          units: 500,
+          unitPrice: 150,
+        },
+      ],
+      inputReservations: [
+        {
+          id: "group-supply-free",
+          producerId: "sub-pharma",
+          commodity: "chemicals",
+          supplierOfferId: "sister-sub-chem",
+          units: 200,
+          unitPrice: 0,
+        },
+      ],
+      producers: [
+        plant({
+          id: "sub-pharma",
+          accountId: "standalone",
+          capacityUnits: 100,
+          inputs: [
+            { commodity: "chemicals", book: "world", unitsPerOutput: 2, maximumUnitPrice: 200 },
+          ],
+          outputs: [
+            {
+              commodity: "pharmaceuticals",
+              book: "world",
+              unitsPerOutput: 1,
+              policy: { kind: "automatic", targetMarkup: 0 },
+              referenceUnitPrice: 200,
+              storable: true,
+            },
+          ],
+          recentSoldUnits: 80,
+          recentOfferedByOutput: { [pharmaLane]: 100 },
+          recentSoldByOutput: { [pharmaLane]: 80 },
+        }),
+      ],
+      externalOrders: [
+        {
+          id: "hh-pharma",
+          accountId: "households",
+          commodity: "pharmaceuticals",
+          book: "world",
+          units: 100,
+          maximumUnitPrice: 210,
+        },
+        {
+          id: "sliver-pharma",
+          accountId: "sliver-buyer",
+          commodity: "pharmaceuticals",
+          book: "world",
+          units: 2,
+          maximumUnitPrice: 350,
+        },
+      ],
+    });
+    const pharma = result.producers[0].products[0];
+    expect(pharma.askingUnitPrice).toBeCloseTo(200, 4);
+    expect(pharma.soldUnits).toBeCloseTo(100, 4);
+  });
+
+  it("keeps below-market postureFloor protection on full clearing input cost even for integrated plants", () => {
+    const chemLane = "chemicals|world";
+    const pharmaLane = "pharmaceuticals|world";
+    const result = advanceProducerEconomy({
+      turn: 10,
+      accounts,
+      ownSitesFirst: true,
+      clearingPriceByLane: {
+        [chemLane]: 90,
+        [pharmaLane]: 200,
+      },
+      postureAnchorByLane: {
+        [chemLane]: 90,
+        [pharmaLane]: 200,
+      },
+      producers: [
+        plant({
+          id: "integrated-chem",
+          accountId: "integrated",
+          capacityUnits: 100,
+          inputs: [],
+          outputs: [
+            {
+              commodity: "chemicals",
+              book: "world",
+              unitsPerOutput: 2,
+              policy: { kind: "automatic", targetMarkup: 0 },
+              referenceUnitPrice: 90,
+              storable: true,
+            },
+          ],
+        }),
+        // Negative -20% posture would ask 160, but full clearing variable cost is 2 * 90 = 180
+        // (+ 0.3 fixed/unit = 180.3 break-even), so belowMarketAskFloor still protects at 180.3.
+        plant({
+          id: "integrated-pharma-discount",
+          accountId: "integrated",
+          capacityUnits: 100,
+          inputs: [
+            { commodity: "chemicals", book: "world", unitsPerOutput: 2, maximumUnitPrice: 120 },
+          ],
+          outputs: [
+            {
+              commodity: "pharmaceuticals",
+              book: "world",
+              unitsPerOutput: 1,
+              policy: { kind: "automatic", targetMarkup: -0.2 },
+              referenceUnitPrice: 200,
+              storable: true,
+            },
+          ],
+          recentSoldUnits: 80,
+          recentOfferedByOutput: { [pharmaLane]: 100 },
+          recentSoldByOutput: { [pharmaLane]: 80 },
+        }),
+      ],
+      externalOrders: [
+        {
+          id: "hh-pharma",
+          accountId: "households",
+          commodity: "pharmaceuticals",
+          book: "world",
+          units: 100,
+          maximumUnitPrice: 220,
+        },
+      ],
+    });
+    const pharma = result.producers.find((p) => p.id === "integrated-pharma-discount")!.products[0];
+    expect(pharma.askingUnitPrice).toBeCloseTo(180.3, 4);
+    expect(pharma.soldUnits).toBeCloseTo(100, 4);
+  });
+});

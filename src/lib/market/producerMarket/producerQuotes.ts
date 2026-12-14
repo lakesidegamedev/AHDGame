@@ -1302,7 +1302,11 @@ export function quoteProducer(input: {
   postureAnchorUnitPrice?: number;
   /** This output sold nothing last turn: an automatic ask drops its markup. */
   soldNothingLastTurn?: boolean;
+  /** Realized sell-through collapsed last turn: release costFloor so the seller can clear. */
+  lowSellThroughLastTurn?: boolean;
   variableUnitCost: number;
+  /** External cash input cost for automatic costFloor; absent falls back to variableUnitCost. */
+  costFloorUnitCost?: number;
   fixedCost: number;
   offeredUnits: number;
   /**
@@ -1415,13 +1419,18 @@ export function quoteProducer(input: {
     marketUnitPrice: anchor,
     unitCost: breakEven,
   });
+  const floorCost =
+    input.costFloorUnitCost != null
+      ? nonNegative(input.costFloorUnitCost, "cost floor unit cost")
+      : variable;
   const costFloor =
     markup >= 0 &&
     reference > 0 &&
     !input.soldNothingLastTurn &&
-    Number.isFinite(variable) &&
-    variable > 0
-      ? Math.min(variable, reference * 3)
+    !input.lowSellThroughLastTurn &&
+    Number.isFinite(floorCost) &&
+    floorCost > 0
+      ? Math.min(floorCost, reference * 3)
       : 0;
   const minAskFloor = Math.max(postureFloor, costFloor);
   const ceiling = Math.max(undercut, minAskFloor);
