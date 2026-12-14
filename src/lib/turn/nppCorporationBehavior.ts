@@ -792,9 +792,7 @@ async function processNppCorporationDecisions(
     captiveDeliveryStage = nppGameConfig?.producerCaptiveDeliveryStage ?? 0;
     const nationalShareOf = buildNppNationalShareResolver(globalSectors);
     const materialCapexEnabled = (nppGameConfig?.materialCapexStage ?? 0) >= 1;
-    const capexLiveBomShare = materialCapexEnabled
-      ? 1
-      : resolveLiveCapexBomShare(nppGameConfig, turn);
+    const capexLiveBomShare = resolveLiveCapexBomShare(nppGameConfig, turn);
     const allPriceDocs = [...priceByCommodity.values()];
     const livePriceMapByCountry = new Map<string, ReturnType<typeof resolveCapexLivePriceMap>>();
     const livePricesOf = (countryId: string) => {

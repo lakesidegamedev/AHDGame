@@ -1124,11 +1124,13 @@ async function applyStateCapexGrowth(
         ...(materialInit
           ? {
               ...toMaterialBuildOrderFields(materialInit),
-              // Reconcile escrow exactly to the Treasury grant debited for this order.
+              // Reconcile escrow exactly to the Treasury grant debited for this order
+              // and route any unused completion buffer back to the owning Treasury.
               escrowAnchor: o.costAnchor,
               initialEscrowAnchor: o.costAnchor,
               costPaidAnchor: o.costAnchor,
               materialBudgetAnchor: o.costAnchor,
+              escrowRefundTreasuryCountryId: countryId,
             }
           : {}),
       };

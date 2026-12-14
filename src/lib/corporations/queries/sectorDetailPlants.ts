@@ -401,7 +401,7 @@ export function buildSectorPlantsSection(args: {
   // ─── Build quote ──────────────────────────────────────────────────────────
   const tollModels = args.commodityTollModels ?? [];
   const materialCapexEnabled = args.materialCapexEnabled === true;
-  const liveBomShare = materialCapexEnabled ? 1 : (args.liveBomShare ?? 0);
+  const liveBomShare = args.liveBomShare ?? 0;
   const liveBomPriceIndex = sectorBomLivePriceIndex(sectorType, args.livePrices, eraUnitScale);
   const oneUnitInputs = {
     sectorType,
@@ -819,6 +819,7 @@ export function buildSectorPlantsSection(args: {
             escrowBufferRate: CAPEX_ESCROW_BUFFER_RATE,
             escrowPerUnitAnchor: materialOneUnit.initialEscrowAnchor,
             escrowBufferPerUnitAnchor: materialOneUnit.escrowBufferAnchor,
+            financedPerUnitAnchor: oneUnit.totalAnchor,
           }
         : {}),
       materialPerUnitAnchor: materialOneUnit
@@ -828,7 +829,7 @@ export function buildSectorPlantsSection(args: {
       bomLines: buildCapexBomPreview({
         sectorType,
         materialBudgetAnchor:
-          oneUnit.materialCostAnchor *
+          (materialOneUnit ? materialOneUnit.quotedLiveBomCostAnchor : oneUnit.materialCostAnchor) *
           plantSizeForSector({ sectorType, strategyId: sector.strategyId }),
         livePrices: args.livePrices,
         eraUnitScale,

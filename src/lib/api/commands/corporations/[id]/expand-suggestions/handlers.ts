@@ -424,9 +424,7 @@ export async function GET(request: Request, { params }: RouteParams) {
         costOfLivingDocs.map((d) => [d._id, d.economic?.costOfLiving?.value ?? null])
       );
       const materialCapexEnabled = (capexBomConfig?.materialCapexStage ?? 0) >= 1;
-      const capexLiveBomShare = materialCapexEnabled
-        ? 1
-        : resolveLiveCapexBomShare(capexBomConfig, currentTurn);
+      const capexLiveBomShare = resolveLiveCapexBomShare(capexBomConfig, currentTurn);
       const livePricesByCountry = new Map(
         uniqueCountryIds.map((countryId) => [
           countryId,

@@ -176,7 +176,6 @@ export function quoteFoundingEntry(inputs: FoundingQuoteInputs): FoundingQuote {
   const starterUnits = inputs.strategyId
     ? plantSizeForSector({ sectorType, strategyId: inputs.strategyId })
     : foundingStarterUnits(sectorType);
-  const effectiveLiveBomShare = inputs.materialCapexEnabled === true ? 1 : inputs.liveBomShare;
   const starterBuildBreakdown = computeBuildCost({
     sectorType,
     units: starterUnits,
@@ -194,7 +193,7 @@ export function quoteFoundingEntry(inputs: FoundingQuoteInputs): FoundingQuote {
     techDominanceShield: inputs.techDominanceShield,
     founding: true,
     liveBomPriceIndex: inputs.liveBomPriceIndex,
-    liveBomShare: effectiveLiveBomShare,
+    liveBomShare: inputs.liveBomShare,
   });
   const buildTurns = techBuildTurns(
     CAPACITY_BUILD_TURNS(sectorType, true),

@@ -74,9 +74,7 @@ export async function loadCapexLiveBomContext(
     typeof config?.materialCapexStage === "number" &&
     Number.isFinite(config.materialCapexStage) &&
     config.materialCapexStage >= 1;
-  const liveBomShare = materialCapexEnabled
-    ? 1
-    : resolveLiveCapexBomShare(config, input.currentTurn);
+  const liveBomShare = resolveLiveCapexBomShare(config, input.currentTurn);
   const livePrices = resolveCapexLivePriceMap(priceDocs, input.countryId, input.eraUnitScale);
   return {
     liveBomShare,

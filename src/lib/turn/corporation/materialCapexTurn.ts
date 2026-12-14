@@ -33,8 +33,11 @@ import type { ProducerWholePlants } from "@/lib/market/producerMarket/capacityRu
 import type { EconomyResult } from "@/lib/market/producerMarket/settlement";
 import {
   capexEscrowRefundMoves,
+  capexTreasuryEscrowRefundMoves,
   type CapexEscrowRefundRow,
+  type CapexTreasuryEscrowRefundRow,
 } from "@/lib/market/producerMarket/liveFundingRules";
+import type { ResetTreasuryCashTarget } from "@/lib/resetFinance/treasuryTarget";
 import {
   groupAdvisoryBuyerFunding,
   mergeCountryFundingRows,
@@ -248,6 +251,38 @@ export function buildCapexEscrowRefundMoves(input: {
     });
   }
   return capexEscrowRefundMoves(input.worldEpoch, input.turn, rows);
+}
+
+/** Builds idempotent refund moves returning leftover SOE capex buffer to each owning Treasury. */
+export function buildCapexTreasuryEscrowRefundMoves(input: {
+  worldEpoch: string;
+  turn: number;
+  refundsByCountry: Record<string, number> | null | undefined;
+  budgetIdByCountry: ReadonlyMap<string, string>;
+  countryCurrency: ReadonlyMap<string, string>;
+  rateOf: (currency?: string) => number;
+  resetTargets?: ReadonlyMap<string, ResetTreasuryCashTarget>;
+}) {
+  if (!input.refundsByCountry) return [];
+  const rows: CapexTreasuryEscrowRefundRow[] = [];
+  for (const [countryId, refundAnchor] of Object.entries(input.refundsByCountry)) {
+    if (!(Number.isFinite(refundAnchor) && refundAnchor > 0)) continue;
+    const budgetId = input.budgetIdByCountry.get(countryId);
+    const currencyCode = input.countryCurrency.get(countryId);
+    if (!budgetId || !currencyCode) continue;
+    const rate = input.rateOf(currencyCode);
+    const amountLocal = refundAnchor * rate;
+    if (!(Number.isFinite(amountLocal) && amountLocal > 0)) continue;
+    rows.push({
+      countryId,
+      budgetId,
+      amountLocal,
+      currencyCode,
+      localPerAnchor: rate,
+      resetTarget: input.resetTargets?.get(countryId),
+    });
+  }
+  return capexTreasuryEscrowRefundMoves(input.worldEpoch, input.turn, rows);
 }
 
 export function buildTurnInvestmentFunding(input: {

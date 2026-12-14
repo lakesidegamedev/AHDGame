@@ -268,6 +268,8 @@ export interface SectorPlantsSection {
     escrowPerUnitAnchor?: number;
     /** Refundable contingency buffer per unit when material-gated capex is on. */
     escrowBufferPerUnitAnchor?: number;
+    /** Calendar/financed construction cost per unit (excludes material escrow buffer and follows the live BOM ramp). */
+    financedPerUnitAnchor?: number;
     /** Physical capital-goods cost per unit (excludes dominance and financing surcharges). */
     materialPerUnitAnchor?: number;
     /** Undelivered capacity units currently queued on this sector (feeds sublinear site pacing). */

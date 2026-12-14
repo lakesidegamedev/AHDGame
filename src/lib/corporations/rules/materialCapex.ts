@@ -178,21 +178,30 @@ export function materialBuildOrderFromCost(input: {
     materialCostAnchor: number;
     nonMaterialFeesAnchor: number;
     liveBomMultiplier: number;
+    hostPriceMultiplier?: number;
   };
   livePrices?: Readonly<Partial<Record<CommodityType, number>>> | null;
   eraUnitScale?: number;
   escrowBufferRate?: number;
 }): MaterialBuildOrderInit {
-  const divisor =
+  const liveDivisor =
     Number.isFinite(input.cost.liveBomMultiplier) && input.cost.liveBomMultiplier > 0
       ? input.cost.liveBomMultiplier
+      : 1;
+  // Strip any active cost-of-living proxy so physical BOM quantities stay invariant
+  // whether the 24-turn live BOM ramp is mid-ramp or finished.
+  const hostDivisor =
+    typeof input.cost.hostPriceMultiplier === "number" &&
+    Number.isFinite(input.cost.hostPriceMultiplier) &&
+    input.cost.hostPriceMultiplier > 0
+      ? input.cost.hostPriceMultiplier
       : 1;
   return buildMaterialOrderInit({
     sectorType: input.sectorType,
     unitsOrdered: input.unitsOrdered,
     plantUnits: input.plantUnits,
     buildTurns: input.buildTurns,
-    baseMaterialCostAnchor: nonNeg(input.cost.materialCostAnchor) / divisor,
+    baseMaterialCostAnchor: nonNeg(input.cost.materialCostAnchor) / (liveDivisor * hostDivisor),
     nonMaterialFeesAnchor: input.cost.nonMaterialFeesAnchor,
     livePrices: input.livePrices,
     eraUnitScale: input.eraUnitScale,
@@ -487,6 +496,8 @@ interface MaterialCapexSettlementSummary {
 export interface MaterialCapexSettlementResult {
   sectorUpdates: Map<string, MaterialCapexSectorSettlement>;
   escrowRefundsByCorp: Record<string, number>;
+  /** Unused buffer from Treasury-funded SOE growth orders, keyed by owning countryId. */
+  escrowRefundsByTreasuryCountry: Record<string, number>;
   summary: MaterialCapexSettlementSummary;
 }
 
@@ -548,6 +559,7 @@ export function settleMaterialCapexOrders(input: {
 
   const sectorUpdates = new Map<string, MaterialCapexSectorSettlement>();
   const escrowRefundsByCorp: Record<string, number> = {};
+  const escrowRefundsByTreasuryCountry: Record<string, number> = {};
   const summary: MaterialCapexSettlementSummary = {
     ordersProcessed: plan.orderPlans.length,
     ordersCompleted: 0,
@@ -650,7 +662,13 @@ export function settleMaterialCapexOrders(input: {
       refundAnchor = nextEscrow;
       summary.ordersCompleted += 1;
       if (refundAnchor > ZERO_EPS) {
-        escrowRefundsByCorp[op.corpId] = (escrowRefundsByCorp[op.corpId] ?? 0) + refundAnchor;
+        if (order.escrowRefundTreasuryCountryId) {
+          const cid = order.escrowRefundTreasuryCountryId;
+          escrowRefundsByTreasuryCountry[cid] =
+            (escrowRefundsByTreasuryCountry[cid] ?? 0) + refundAnchor;
+        } else {
+          escrowRefundsByCorp[op.corpId] = (escrowRefundsByCorp[op.corpId] ?? 0) + refundAnchor;
+        }
         summary.totalRefundedAnchor += refundAnchor;
       }
     } else {
@@ -707,7 +725,7 @@ export function settleMaterialCapexOrders(input: {
     sectorUpdates.set(op.sectorId, sectorEntry);
   }
 
-  return { sectorUpdates, escrowRefundsByCorp, summary };
+  return { sectorUpdates, escrowRefundsByCorp, escrowRefundsByTreasuryCountry, summary };
 }
 
 /** Applies post-clearing `material_v1` delivery deltas onto a sector's closing capacity state. */

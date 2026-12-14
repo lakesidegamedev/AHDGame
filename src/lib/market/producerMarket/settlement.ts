@@ -255,6 +255,7 @@ function sameBuildQueue(
       a.bookReleasedAnchor === b.bookReleasedAnchor &&
       a.awaitingFunding === b.awaitingFunding &&
       a.bottleneckCommodity === b.bottleneckCommodity &&
+      a.escrowRefundTreasuryCountryId === b.escrowRefundTreasuryCountryId &&
       sameNumberMap(a.bomTotal, b.bomTotal) &&
       sameNumberMap(a.bomDelivered, b.bomDelivered)
     );

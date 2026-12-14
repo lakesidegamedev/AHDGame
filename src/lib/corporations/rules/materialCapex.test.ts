@@ -23,6 +23,7 @@ import {
   advanceProducerCapacity,
   validateProducerCapacityState,
 } from "@/lib/market/producerMarket/capacityRules";
+import { capexTreasuryEscrowRefundMoves } from "@/lib/market/producerMarket/liveFundingRules";
 import {
   deliveredFraction,
   firstDeliveryTurn,
@@ -623,5 +624,121 @@ describe("materialCapex rules", () => {
     });
     expect(plan.orderPlans[0].effectiveMaxUnitsPerTurn).toBeCloseTo(1_500, 6);
     expect(materialCapexLaneKey("US", "steel", "world")).toBe("US|steel|world");
+  });
+
+  it("keeps materialBuildOrderFromCost invariant across partial liveBomShare and COL proxy without affecting financed builds", () => {
+    const livePrices: Partial<Record<CommodityType, number>> = {};
+    for (const e of sectorCapexBomEntries("energy")!) {
+      livePrices[e.commodity] = basePriceForEra(e.commodity, 1) * 3;
+    }
+    const midRampCost = computeBuildCost({
+      sectorType: "energy",
+      strategyId: null,
+      units: 500,
+      year: 2027,
+      preset: "2027-default",
+      eraUnitScale: 1,
+      hostCostOfLivingIndex: 130,
+      liveBomPriceIndex: 3,
+      liveBomShare: 1 / 24,
+    });
+    const fullRampCost = computeBuildCost({
+      sectorType: "energy",
+      strategyId: null,
+      units: 500,
+      year: 2027,
+      preset: "2027-default",
+      eraUnitScale: 1,
+      hostCostOfLivingIndex: 130,
+      liveBomPriceIndex: 3,
+      liveBomShare: 1,
+    });
+    // Non-material / financed build quote stays on the 1/24 ramp (much lower than 100% live BOM).
+    expect(midRampCost.totalAnchor).toBeLessThan(fullRampCost.totalAnchor);
+    // Cash-funded material_v1 init strips both liveBomMultiplier and hostPriceMultiplier to stay invariant.
+    const fromMidRamp = materialBuildOrderFromCost({
+      sectorType: "energy",
+      unitsOrdered: 500,
+      plantUnits: 100,
+      buildTurns: 20,
+      cost: midRampCost,
+      livePrices,
+      eraUnitScale: 1,
+    });
+    const fromFullRamp = materialBuildOrderFromCost({
+      sectorType: "energy",
+      unitsOrdered: 500,
+      plantUnits: 100,
+      buildTurns: 20,
+      cost: fullRampCost,
+      livePrices,
+      eraUnitScale: 1,
+    });
+    expect(Object.keys(fromMidRamp.bomTotal)).toEqual(Object.keys(fromFullRamp.bomTotal));
+    for (const [commodity, units] of Object.entries(fromFullRamp.bomTotal)) {
+      expect(fromMidRamp.bomTotal[commodity as CommodityType]).toBeCloseTo(units ?? 0, 6);
+    }
+    expect(fromMidRamp.initialEscrowAnchor).toBeCloseTo(fromFullRamp.initialEscrowAnchor, 4);
+  });
+
+  it("routes leftover SOE Treasury grant escrow refunds back to the owning Treasury instead of corp cash", () => {
+    const soeOrder = makeMaterialOrder({
+      sectorType: "manufacturing",
+      unitsOrdered: 100,
+      plantUnits: 100,
+      buildTurns: 1,
+      baseMaterialCostAnchor: 10_000,
+      nonMaterialFeesAnchor: 0,
+      escrowRefundTreasuryCountryId: "DE",
+    });
+    const plan = planMaterialCapexDemand({
+      sectors: [
+        {
+          sectorId: "sec-soe",
+          corpId: "corp-soe",
+          countryId: "DE",
+          stateId: "DE-BY",
+          sectorType: "manufacturing",
+          plantUnits: 100,
+          buildQueue: [soeOrder],
+        },
+      ],
+      bookFor: () => "world",
+      refPrice: (c) => basePriceForEra(c, 1),
+    });
+    const cleared = new Map<string, { deliveredUnits: number; spentAnchor: number }>();
+    for (const req of plan.orderPlans[0].requests) {
+      cleared.set(req.laneKey, {
+        deliveredUnits: req.units,
+        spentAnchor: req.units * basePriceForEra(req.commodity, 1),
+      });
+    }
+    const settled = settleMaterialCapexOrders({
+      plan,
+      turn: 101,
+      clearedByLane: cleared,
+      totalBudgetByLane: plan.materialBudgetByLane,
+    });
+    expect(settled.escrowRefundsByCorp["corp-soe"]).toBeUndefined();
+    expect(settled.escrowRefundsByTreasuryCountry["DE"]).toBeCloseTo(1_500, 4);
+
+    const moves = capexTreasuryEscrowRefundMoves("world", 101, [
+      {
+        countryId: "DE",
+        budgetId: "budget-de",
+        amountLocal: 1_500,
+        currencyCode: "EUR",
+        localPerAnchor: 1,
+      },
+    ]);
+    expect(moves).toHaveLength(1);
+    expect(moves[0].key).toBe("producer-capex-treasury-refund:world:101:DE");
+    expect(moves[0].legs[1]).toMatchObject({
+      kind: "credit",
+      collection: "federalBudget",
+      filter: { _id: "budget-de" },
+      path: "treasuryCashLocal",
+      amount: 1_500,
+    });
   });
 });

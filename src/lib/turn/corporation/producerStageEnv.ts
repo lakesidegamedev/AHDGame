@@ -58,7 +58,6 @@ export function producerStageEnv(
         producerExtractionRebalanceStage?: number;
         producerExtractionRebalanceStartTurn?: number;
         producerExtractionCapacityRebasedTurn?: number;
-        materialCapexStage?: number;
         producerJointValueCostStage?: number;
         producerStateBudgetsStage?: number;
         producerHouseholdBankDepositsStage?: number;
@@ -187,7 +186,6 @@ export function producerStageEnv(
     extractionRebalanceStage: config?.producerExtractionRebalanceStage ?? 0,
     extractionRebalanceStartTurn: config?.producerExtractionRebalanceStartTurn,
     extractionCapacityRebased: extractionCapacityRebased(config),
-    materialCapexStage: config?.materialCapexStage ?? 0,
     jointValueCostStage: config?.producerJointValueCostStage ?? 0,
     stateBudgetsStage: config?.producerStateBudgetsStage ?? 0,
     householdBankDepositsStage: config?.producerHouseholdBankDepositsStage ?? 0,

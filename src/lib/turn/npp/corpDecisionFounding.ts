@@ -267,6 +267,7 @@ export function decideNppFounding({
                   materialCostAnchor: foundingUnitQuote.materialCostAnchor * buildUnits,
                   nonMaterialFeesAnchor: foundingUnitQuote.nonMaterialFeesAnchor * buildUnits,
                   liveBomMultiplier: foundingUnitQuote.liveBomMultiplier,
+                  hostPriceMultiplier: foundingUnitQuote.hostPriceMultiplier,
                 },
                 livePrices: foundingLivePrices,
                 eraUnitScale: plants.eraUnitScale,

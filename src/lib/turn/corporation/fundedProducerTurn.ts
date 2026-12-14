@@ -1182,6 +1182,8 @@ async function prepareRunFundedProducerTurn(
         ...(materialCapexSettled
           ? {
               capexEscrowRefundsByCorp: materialCapexSettled.escrowRefundsByCorp,
+              capexEscrowRefundsByTreasuryCountry:
+                materialCapexSettled.escrowRefundsByTreasuryCountry,
               materialCapexSummary: materialCapexSettled.summary,
             }
           : {}),

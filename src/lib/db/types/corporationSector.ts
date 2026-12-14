@@ -107,6 +107,8 @@ export interface SectorBuildOrder {
   awaitingFunding?: boolean;
   /** Core BOM commodity with the lowest cumulative delivery ratio on the last settled turn. */
   bottleneckCommodity?: CommodityType | null;
+  /** Owning country Treasury that funded this order (SOE growth grant); completion refunds return there instead of corp cash. */
+  escrowRefundTreasuryCountryId?: string;
 }
 
 /** One recorded taking of a sector, kept so a court reversal can undo it. */

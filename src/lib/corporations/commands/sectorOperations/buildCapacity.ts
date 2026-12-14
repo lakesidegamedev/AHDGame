@@ -430,6 +430,12 @@ export async function buildCapacity(request: Request, { params }: RouteParams) {
       if (!order) {
         return errorResponse(404, "No such build order");
       }
+      if (order.escrowRefundTreasuryCountryId) {
+        return errorResponse(
+          403,
+          "Treasury-funded state build orders cannot be cancelled into corporate cash."
+        );
+      }
       const materialOrder = isMaterialBuildOrder(order);
       if (
         materialOrder ? materialOrderDeliveredFraction(order) >= 1 : order.onlineTurn <= currentTurn

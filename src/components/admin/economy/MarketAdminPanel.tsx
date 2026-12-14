@@ -123,7 +123,7 @@ const FEATURE_TOGGLES: Array<{
     key: "materialCapexEnabled",
     label: "Material-gated capex (Phase 2)",
     description:
-      "New cash-funded build orders freeze physical BOM quantities, escrow live material cost plus a 15% contingency buffer, buy real commodities in market clearing, deliver capacity strictly from cleared inputs, and refund unused buffer on completion.",
+      "New cash-funded build orders freeze physical BOM quantities, immediately price materials at 100% live BOM cost plus a 15% refundable contingency buffer, buy real commodities in market clearing, and deliver capacity strictly from cleared inputs. Bank-financed builds remain on calendar delivery and follow the 24-turn live BOM ramp; SOE Treasury-funded buffers refund to the National Treasury.",
   },
 ];
 

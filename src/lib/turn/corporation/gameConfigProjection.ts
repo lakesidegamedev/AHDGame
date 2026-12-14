@@ -60,8 +60,6 @@ export const CORPORATION_TURN_GAME_CONFIG_PROJECTION = {
   producerExtractionCapacityRebasedTurn: 1,
   capexLiveBomStage: 1,
   capexLiveBomStartTurn: 1,
-  materialCapexStage: 1,
-  materialCapexStartTurn: 1,
   producerJointValueCostStage: 1,
   producerStateBudgetsStage: 1,
   producerHouseholdBankDepositsStage: 1,

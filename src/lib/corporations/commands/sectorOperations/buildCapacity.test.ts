@@ -1087,4 +1087,34 @@ describe("buildCapacity — material-gated capex (Phase 2)", () => {
     );
     expect(legacyRes.status).toBe(400);
   });
+
+  it("blocks cancelling a Treasury-funded SOE material_v1 order into corporate cash", async () => {
+    const soeTreasuryOrder = {
+      unitsOrdered: 1000,
+      unitsDelivered: 0,
+      costPaidAnchor: 11_500,
+      materialBudgetAnchor: 11_500,
+      startTurn: CURRENT_TURN - 1,
+      onlineTurn: CURRENT_TURN + 10,
+      smooth: true,
+      deliveryBaseFraction: 0,
+      capexMode: "material_v1",
+      maxUnitsPerTurn: 100,
+      bomTotal: { steel: 100 },
+      bomDelivered: { steel: 0 },
+      escrowAnchor: 11_500,
+      initialEscrowAnchor: 11_500,
+      spentOnMaterialsAnchor: 0,
+      nonMaterialFeesAnchor: 0,
+      bookReleasedAnchor: 0,
+      awaitingFunding: false,
+      bottleneckCommodity: null,
+      escrowRefundTreasuryCountryId: "usa",
+    };
+    await wireMocks(sectorDoc({ buildQueue: [soeTreasuryOrder] }));
+    const res = await buildCapacity(request({ action: "cancel", orderIndex: 0 }), { params });
+    expect(res.status).toBe(403);
+    expect(db.collectionMocks.corporations.updateOne).not.toHaveBeenCalled();
+    expect(db.collectionMocks.corporateSectors.updateOne).not.toHaveBeenCalled();
+  });
 });
