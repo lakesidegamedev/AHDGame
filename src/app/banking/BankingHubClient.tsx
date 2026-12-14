@@ -416,7 +416,7 @@ function CentralBanksTable({ banks }: { banks: HubCentralBank[] }) {
               onToggle={(key, dir) => setSort((cur) => toggleSort(cur, key, dir))}
               align="right"
             />
-            <th scope="col" className="px-5 py-3 text-right font-semibold">
+            <th scope="col" className="relative px-5 py-3 text-right font-semibold">
               <span className="sr-only">Open</span>
             </th>
           </tr>
