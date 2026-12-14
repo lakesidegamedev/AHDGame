@@ -1037,6 +1037,8 @@ struct FairGroupTopology {
 struct StaticTopology {
     lane_regions: Option<LaneRegions>,
     sorted_orders: Vec<u32>,
+    phase0b_orders: Vec<u32>,
+    deferred_reservation_qg: Vec<bool>,
     single_factors_by_level: Vec<Vec<Vec<(f64, Vec<u32>)>>>,
     freight_by_state: LocalLevels,
     home_by_country: LocalLevels,
@@ -1047,9 +1049,16 @@ struct StaticTopology {
     fallback_export: Vec<u32>,
     fair_groups: Vec<FairGroupTopology>,
     order_fair_group: Vec<u32>,
-    outside_first_accts: Vec<bool>,
+    outside_first_lanes: FxHashSet<(u32, u32)>,
     deferred_freight_by_prio: FxHashMap<u64, Vec<u32>>,
     freight_priority_markers: Vec<bool>,
+}
+
+impl StaticTopology {
+    #[inline]
+    fn is_outside_first(&self, acct: u32, lane: u32) -> bool {
+        !self.outside_first_lanes.is_empty() && self.outside_first_lanes.contains(&(acct, lane))
+    }
 }
 
 #[derive(Default)]
@@ -2163,28 +2172,47 @@ impl BinMarket {
         }
 
         let sorted_orders = &self.sorted_orders;
-        let mut transit_freight_books: FxHashSet<u32> = FxHashSet::default();
-        for &order_idx in sorted_orders {
-            let oi = order_idx as usize;
-            if self.order_comm[oi] == self.freight_comm
-                && self.order_state[oi] != NONE
-                && (self.order_flags[oi] & OF_STATE_FIRST_AFTER_HIGHER) != 0
-                && (self.order_flags[oi] & OF_AFTER_MARKET) == 0
-            {
-                transit_freight_books.insert(self.order_book[oi]);
-            }
-        }
-        // Build fair groups (exact key from rules.ts:1122-1152)
-        let mut outside_first_in_transit = vec![false; self.num_accounts];
-        let mut has_outside_transit = false;
-        if !transit_freight_books.is_empty() && self.own_sites_first {
+        // Scope sellOutsideFirst deferral to the specific (account, lane) that has
+        // a sellOutsideFirst offer so flagging one sector never defers unrelated inputs.
+        let mut outside_first_lanes: FxHashSet<(u32, u32)> = FxHashSet::default();
+        if self.own_sites_first {
             for fi in 0..self.num_offers {
                 if (self.offer_flags[fi] & FF_SELL_OUTSIDE_FIRST) != 0 {
-                    outside_first_in_transit[self.offer_acct[fi] as usize] = true;
-                    has_outside_transit = true;
+                    outside_first_lanes.insert((self.offer_acct[fi], self.offer_lane[fi]));
                 }
             }
         }
+        // Phase 0b: high-priority named supplier reservations (priority > 1) settle
+        // before Phase 1 state-first freight and Phase 1b home-country-first.
+        // Reservations that stay deferred protect their quantityGroup from Phase 1/1b.
+        let mut phase0b_orders: Vec<u32> = Vec::new();
+        let mut deferred_reservation_qg = vec![false; self.qty_group_rem.len()];
+        for &order_idx in sorted_orders {
+            let oi = order_idx as usize;
+            let of = self.order_flags[oi];
+            if (of & OF_HAS_SUPPLIER_OFFER_ID) == 0 || (of & OF_AFTER_MARKET) != 0 {
+                continue;
+            }
+            let acct = self.order_acct[oi];
+            let sup_fi = self.order_supplier[oi];
+            let is_own_sell_outside = self.own_sites_first
+                && sup_fi != NONE
+                && sup_fi != UNKNOWN_SUPPLIER
+                && self.offer_acct[sup_fi as usize] == acct
+                && (self.offer_flags[sup_fi as usize] & FF_SELL_OUTSIDE_FIRST) != 0;
+            let can_run_phase0b = self.order_priority[oi] > 1.0
+                && !self.market_first[acct as usize]
+                && !is_own_sell_outside;
+            if can_run_phase0b {
+                phase0b_orders.push(order_idx);
+            } else {
+                let qg = self.order_qty_group[oi];
+                if qg != NONE {
+                    deferred_reservation_qg[qg as usize] = true;
+                }
+            }
+        }
+        // Build fair groups (exact key from rules.ts)
         let mut fair_group_buckets: FxHashMap<(u32, u64, bool, bool), Vec<u32>> =
             FxHashMap::default();
         for &order_idx in sorted_orders {
@@ -2195,12 +2223,10 @@ impl BinMarket {
             {
                 continue;
             }
-            let acct = self.order_acct[oi] as usize;
-            let is_mf = self.market_first[acct]
-                || (has_outside_transit
-                    && self.order_comm[oi] == self.freight_comm
-                    && transit_freight_books.contains(&self.order_book[oi])
-                    && outside_first_in_transit[acct]);
+            let acct = self.order_acct[oi];
+            let is_mf = self.market_first[acct as usize]
+                || (!outside_first_lanes.is_empty()
+                    && outside_first_lanes.contains(&(acct, self.order_lane[oi])));
             let is_def_state = (of & OF_STATE_FIRST_AFTER_HIGHER) != 0
                 && self.order_comm[oi] == self.freight_comm
                 && self.order_state[oi] != NONE
@@ -2230,14 +2256,6 @@ impl BinMarket {
             crate::map_ordered(group_orders, |group| self.build_fair_group_topology(group));
 
         // Phase 2: Ordinary pass with deferred state-first freight & marketFirst/outsideFirst
-        let mut outside_first_accts = vec![false; self.num_accounts];
-        if self.own_sites_first {
-            for fi in 0..self.num_offers {
-                if (self.offer_flags[fi] & FF_SELL_OUTSIDE_FIRST) != 0 {
-                    outside_first_accts[self.offer_acct[fi] as usize] = true;
-                }
-            }
-        }
         let is_deferred_state_freight = |oi: usize, this: &BinMarket| -> bool {
             let of = this.order_flags[oi];
             (of & OF_STATE_FIRST_AFTER_HIGHER) != 0
@@ -2270,7 +2288,10 @@ impl BinMarket {
                     && seen_priorities.insert(priority))
                     || is_deferred_state_freight(oi, self)
                     || (self.order_comm[oi] == self.freight_comm
-                        && (self.market_first[acct] || outside_first_accts[acct]));
+                        && (self.market_first[acct]
+                            || (!outside_first_lanes.is_empty()
+                                && outside_first_lanes
+                                    .contains(&(acct as u32, self.order_lane[oi])))));
             }
         }
         let single_factors_by_level = if self.has_pref_factors && self.has_demand_curve {
@@ -2309,6 +2330,8 @@ impl BinMarket {
         StaticTopology {
             lane_regions: None,
             sorted_orders: self.sorted_orders.clone(),
+            phase0b_orders,
+            deferred_reservation_qg,
             single_factors_by_level,
             freight_by_state,
             home_by_country,
@@ -2319,7 +2342,7 @@ impl BinMarket {
             fallback_export,
             fair_groups,
             order_fair_group,
-            outside_first_accts,
+            outside_first_lanes,
             deferred_freight_by_prio,
             freight_priority_markers,
         }
@@ -4036,6 +4059,9 @@ impl BinMarket {
         } else {
             f64::MAX
         };
+        if !(wanted > 0.0) {
+            return Ok(());
+        }
         let elig = self.order_elig_set[oi];
         let lane = self.order_lane[oi] as usize;
         let of = self.order_flags[oi];
@@ -5023,6 +5049,31 @@ impl BinMarket {
             }
         }
 
+        // Phase 0b: high-priority named supplier reservations (priority > 1)
+        for &order_idx in &topology.phase0b_orders {
+            let oi = order_idx as usize;
+            if cached_order(oi) || self.order_units[oi] == 0.0 {
+                continue;
+            }
+            let before = self.trade_count;
+            let delivered = self.order_deliv[oi];
+            count_trades!(
+                order_idx,
+                self.clear_single_order(
+                    order_idx,
+                    &topology.single_factors_by_level[self.order_lane[oi] as usize],
+                    &mut scratch.single,
+                    &mut scratch.own_all,
+                )?
+            );
+            if self.trade_count != before || self.order_deliv[oi] != delivered {
+                self.fair_generations.touch(FairResource::Order, oi);
+            }
+            self.carried_present[oi] = true;
+            self.carried_wanted[oi] = 0.0;
+            self.carried_budget[oi] = 0.0;
+        }
+
         // Phase 1: state-first freight
         for &order_idx in active_freight.iter() {
             let oi = order_idx as usize;
@@ -5036,7 +5087,16 @@ impl BinMarket {
             if (of & OF_STATE_FIRST_AFTER_HIGHER) != 0 {
                 continue;
             }
+            let acct = self.order_acct[oi];
+            if self.market_first[acct as usize]
+                || topology.is_outside_first(acct, self.order_lane[oi])
+            {
+                continue;
+            }
             let qg = self.order_qty_group[oi];
+            if qg != NONE && topology.deferred_reservation_qg[qg as usize] {
+                continue;
+            }
             let wanted = if self.carried_present[oi] {
                 self.carried_wanted[oi]
             } else if qg != NONE {
@@ -5101,12 +5161,21 @@ impl BinMarket {
                 if (of & (OF_HAS_SUPPLIER_OFFER_ID | OF_HAS_CONTRACT_PRICE)) != 0 {
                     continue;
                 }
+                let acct = self.order_acct[oi];
+                if self.market_first[acct as usize]
+                    || topology.is_outside_first(acct, self.order_lane[oi])
+                {
+                    continue;
+                }
+                let qg = self.order_qty_group[oi];
+                if qg != NONE && topology.deferred_reservation_qg[qg as usize] {
+                    continue;
+                }
                 let Some(lvls) =
                     home_by_country.get(&(self.order_lane[oi], self.order_country[oi]))
                 else {
                     continue;
                 };
-                let qg = self.order_qty_group[oi];
                 let wanted = if self.carried_present[oi] {
                     self.carried_wanted[oi]
                 } else if qg != NONE {
@@ -5155,7 +5224,6 @@ impl BinMarket {
 
         let fair_groups = &topology.fair_groups;
         let order_fair_group = &topology.order_fair_group;
-        let outside_first_accts = &topology.outside_first_accts;
         let deferred_freight_by_prio = &topology.deferred_freight_by_prio;
         let is_deferred_state_freight = |oi: usize, this: &BinMarket| -> bool {
             let of = this.order_flags[oi];
@@ -5339,7 +5407,7 @@ impl BinMarket {
                 }
             }
             let acct = self.order_acct[oi] as usize;
-            if self.market_first[acct] || outside_first_accts[acct] {
+            if self.market_first[acct] || topology.is_outside_first(acct as u32, self.order_lane[oi]) {
                 deferred.push(order_idx);
                 if self.order_comm[oi] == self.freight_comm {
                     let p = self.order_priority[oi];
@@ -5430,8 +5498,11 @@ impl BinMarket {
                     run_state_freight_pass!(waiting);
                 }
                 for &order_idx in waiting {
-                    let acct = self.order_acct[order_idx as usize] as usize;
-                    if self.market_first[acct] || outside_first_accts[acct] {
+                    let oi = order_idx as usize;
+                    let acct = self.order_acct[oi] as usize;
+                    if self.market_first[acct]
+                        || topology.is_outside_first(acct as u32, self.order_lane[oi])
+                    {
                         deferred.push(order_idx);
                     } else {
                         clear_order_dispatch!(order_idx);
@@ -6251,8 +6322,9 @@ impl BinMarket {
             let oi = order as usize;
             let acct = self.order_acct[oi] as usize;
             if self.order_flags[oi] & OF_AFTER_MARKET != 0
+                || (self.carried_present[oi] && self.carried_wanted[oi] == 0.0)
                 || self.market_first[acct]
-                || topology.outside_first_accts[acct]
+                || topology.is_outside_first(acct as u32, self.order_lane[oi])
             {
                 continue;
             }
@@ -6326,7 +6398,8 @@ impl BinMarket {
                     && self.order_state[oi] != NONE
                     && self.order_flags[oi] & OF_STATE_FIRST_AFTER_HIGHER != 0
                 || deferred_pass
-                    != (self.market_first[account] || topology.outside_first_accts[account])
+                    != (self.market_first[account]
+                        || topology.is_outside_first(account as u32, self.order_lane[oi]))
             {
                 break;
             }

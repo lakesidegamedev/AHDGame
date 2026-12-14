@@ -374,11 +374,13 @@ function prepareSettleProducerMarket(input: {
     };
   };
   const offered = new Map<string, number>();
+  const offerById = new Map<string, ProducerOffer>();
   const offerResults = new Map<string, ProducerMarketResult["offers"][number]>();
   const byBook = new Map<string, ProducerOffer[]>();
   for (let i = 0; i < input.offers.length; i++) {
     const offer = input.offers[i];
     if (!offer.id || offered.has(offer.id)) throw new Error("Duplicate or empty offer id");
+    offerById.set(offer.id, offer);
     if (!cash.has(offer.accountId)) throw new Error("Unknown seller account");
     nonNegative(offer.unitPrice, "offer price");
     if (offer.internalUnitPrice != null)
@@ -766,6 +768,20 @@ function prepareSettleProducerMarket(input: {
   // contracts and reservation groups keep their ordinary pass: agreements
   // reserve before own supply.
   const marketFirst = new Set(input.marketFirstAccounts ?? []);
+  const outsideFirstByBook = new Map<string, Set<string>>();
+  if (input.ownSitesFirst) {
+    for (let i = 0; i < input.offers.length; i++) {
+      const offer = input.offers[i];
+      if (!offer.sellOutsideFirst) continue;
+      const k = bookKey(offer.commodity, offer.book);
+      let accts = outsideFirstByBook.get(k);
+      if (!accts) outsideFirstByBook.set(k, (accts = new Set()));
+      accts.add(offer.accountId);
+    }
+  }
+  const isOutsideFirstOrder = (order: PurchaseOrder): boolean =>
+    outsideFirstByBook.size > 0 &&
+    (outsideFirstByBook.get(bookKey(order.commodity, order.book))?.has(order.accountId) ?? false);
   if (input.ownSitesFirst && ownByBook.size > 0) {
     for (let oi = 0; oi < orders.length; oi++) {
       const order = orders[oi];
@@ -820,17 +836,122 @@ function prepareSettleProducerMarket(input: {
         carried.set(order.id, { wanted, orderBudget: order.maximumSpend ?? Number.MAX_VALUE });
     }
   }
+  // Phase 0b: high-priority named supplier reservations (priority > 1, such as
+  // own-site and intra-group priority reservations) settle before Phase 1
+  // state-first freight and Phase 1b home-country-first so domestic open-market
+  // passes neither drain their quantityGroup from outside sellers nor buy out
+  // their reserved supply first. Lower-priority or deferred reservations keep
+  // their quantityGroup protected from Phase 1/1b via pendingReservedQtyGroups.
+  const pendingReservedQtyGroups = new Set<string>();
+  for (let oi = 0; oi < orders.length; oi++) {
+    const order = orders[oi];
+    if (!order.supplierOfferId || order.afterMarket) continue;
+    const offer = offerById.get(order.supplierOfferId);
+    const isOwnSellOutside = Boolean(
+      input.ownSitesFirst && offer && offer.accountId === order.accountId && offer.sellOutsideFirst
+    );
+    const canRunPhase0b =
+      (order.priority ?? 0) > 1 &&
+      !(input.electricityNetwork?.mode === "enforced" && order.commodity === "energy") &&
+      !marketFirst.has(order.accountId) &&
+      !isOwnSellOutside;
+    if (!canRunPhase0b) {
+      if (order.quantityGroup) pendingReservedQtyGroups.add(order.quantityGroup.id);
+      continue;
+    }
+    const quantityGroup = order.quantityGroup && quantityGroups.get(order.quantityGroup.id);
+    const wanted = Math.min(order.units, quantityGroup?.remaining ?? order.units);
+    const orderBudget = order.maximumSpend ?? Number.MAX_VALUE;
+    const eligible = eligibleSetOf(order) ?? null;
+    if (
+      wanted > 0 &&
+      offer &&
+      offer.commodity === order.commodity &&
+      offer.book === order.book &&
+      mayTrade(order, offer) &&
+      (!eligible || eligible.has(offer.id))
+    ) {
+      const internal = offer.accountId === order.accountId;
+      const price = internal ? 0 : (order.contractUnitPrice ?? offer.unitPrice);
+      if (internal || price <= order.maximumUnitPrice) {
+        const available = remaining.get(offer.id);
+        const budget = Math.min(budgets.get(order.accountId)!, orderBudget, groupBudget(order));
+        const take = Math.min(wanted, available, internal || price === 0 ? wanted : budget / price);
+        if (take > 0 && available > 0) {
+          const needFill = !input.omitReceiptFills || (!internal && order.wholeUnits);
+          if (needFill) {
+            const fill = fillsWithCountries(
+              order,
+              {
+                orderId: order.id,
+                kind: internal ? "internalTransfer" : "sale",
+                unitPrice: price,
+                units: take,
+              },
+              [offer]
+            );
+            fills.push(fill);
+            if (!internal && order.wholeUnits) {
+              wholePurchases.record(order, fill, () =>
+                directSupplyShares([offer], remaining.get, available)
+              );
+            }
+          }
+          const units = Math.min(available, (take / available) * available);
+          if (units > 0) {
+            recordDelivery(offer, order, units);
+            const amount = units * price;
+            if (!Number.isFinite(amount)) throw new Error("Non-finite trade value");
+            tradeCount++;
+            if (!internal) {
+              const key = bookKey(order.commodity, order.book);
+              const observed = prices.get(key) ?? {
+                commodity: order.commodity,
+                book: order.book,
+                units: 0,
+                value: 0,
+                unitPrice: 0,
+              };
+              observed.units += units;
+              observed.value += amount;
+              observed.unitPrice = observed.value / observed.units;
+              prices.set(key, observed);
+            }
+            if (quantityGroup)
+              quantityGroup.remaining = Math.max(0, quantityGroup.remaining - units);
+            remaining.set(offer.id, Math.max(0, available - units));
+            if (!internal) {
+              budgets.set(order.accountId, Math.max(0, budgets.get(order.accountId)! - amount));
+              spendFromGroup(order, amount);
+              debit(order.accountId, amount);
+              cash.set(offer.accountId, credited(offer.accountId, amount));
+            }
+            const buyer = orderResults.get(order.id)!;
+            buyer.deliveredUnits += units;
+            buyer.cost += amount;
+            const seller = offerResults.get(offer.id)!;
+            if (internal) {
+              seller.internalDeliveredUnits += units;
+              recordInternal(offer, order, units);
+              noteBuyerInternal(order.id, units);
+            } else seller.soldUnits += units;
+            seller.deliveredUnits += units;
+            seller.revenue += amount;
+          }
+        }
+      }
+    }
+    carried.set(order.id, { wanted: 0, orderBudget: 0 });
+  }
   // Phase 1: every freight order with a state clears its own state's offers
   // first, carrying its residual target and budget into the ordinary pass.
   // Orders marked `stateFirstAfterHigherPriority` defer their state-first pass
   // until higher-priority tiers (such as factory inputs) have cleared.
-  const transitFreightBooks = new Set<string>();
   for (const order of orders) {
     if (order.commodity !== "freight" || !order.stateId) continue;
-    if (order.stateFirstAfterHigherPriority) {
-      if (!order.afterMarket) transitFreightBooks.add(order.book);
-      continue;
-    }
+    if (order.stateFirstAfterHigherPriority) continue;
+    if (marketFirst.has(order.accountId) || isOutsideFirstOrder(order)) continue;
+    if (order.quantityGroup && pendingReservedQtyGroups.has(order.quantityGroup.id)) continue;
     const quantityGroup = order.quantityGroup && quantityGroups.get(order.quantityGroup.id);
     const prior = carried.get(order.id);
     const wanted = prior
@@ -842,13 +963,16 @@ function prepareSettleProducerMarket(input: {
     );
   }
   // Phase 1b: flagged orders clear their own country's sellers first, carrying
-  // the residual target and budget into the ordinary pass. Named suppliers and
-  // contracts keep their ordinary pass.
+  // the residual target and budget into the ordinary pass. Named suppliers,
+  // contracts, market/outside-first orders on that lane, and quantityGroups
+  // with unsettled reservations keep their ordinary pass.
   if (homeByCountry.size > 0) {
     for (const order of orders) {
       if (input.electricityNetwork?.mode === "enforced" && order.commodity === "energy") continue;
       if (!order.homeCountryFirst || !order.countryId) continue;
       if (order.supplierOfferId || order.contractUnitPrice != null) continue;
+      if (marketFirst.has(order.accountId) || isOutsideFirstOrder(order)) continue;
+      if (order.quantityGroup && pendingReservedQtyGroups.has(order.quantityGroup.id)) continue;
       const byPrice = homeByCountry.get(bookKey(order.commodity, order.book))?.get(order.countryId);
       if (!byPrice) continue;
       const quantityGroup = order.quantityGroup && quantityGroups.get(order.quantityGroup.id);
@@ -1112,26 +1236,14 @@ function prepareSettleProducerMarket(input: {
   // the ordinary path.
   const fairGroupOf = new Map<PurchaseOrder, PurchaseOrder[]>();
   {
-    const outsideFirstAccounts = new Set<string>();
-    if (transitFreightBooks.size > 0 && input.ownSitesFirst) {
-      for (let i = 0; i < input.offers.length; i++) {
-        const offer = input.offers[i];
-        if (offer.sellOutsideFirst) outsideFirstAccounts.add(offer.accountId);
-      }
-    }
     const groups = new Map<string, PurchaseOrder[]>();
-    const hasOutside = outsideFirstAccounts.size > 0;
     const hasMarketFirst = marketFirst.size > 0;
     for (let i = 0; i < orders.length; i++) {
       const order = orders[i];
       if (!order.fairShare || order.supplierOfferId) continue;
       if (order.contractUnitPrice != null) continue;
       const isMarketFirst =
-        (hasMarketFirst && marketFirst.has(order.accountId)) ||
-        (hasOutside &&
-          order.commodity === "freight" &&
-          transitFreightBooks.has(order.book) &&
-          outsideFirstAccounts.has(order.accountId));
+        (hasMarketFirst && marketFirst.has(order.accountId)) || isOutsideFirstOrder(order);
       const isDeferredState =
         order.stateFirstAfterHigherPriority === true &&
         order.commodity === "freight" &&
@@ -1177,6 +1289,7 @@ function prepareSettleProducerMarket(input: {
       hasAnyRestrictions,
       input,
       internalDeliveries,
+      isOutsideFirstOrder,
       marketFirst,
       hasRestrictions,
       mayTrade,
