@@ -1,3 +1,4 @@
+import { loadResetTreasuryCashTargets } from "@/lib/resetFinance/treasuryTarget";
 import { settleCorporateTaxPriority } from "./corporateTaxPriority";
 import { createHash } from "node:crypto";
 import type { Db, ObjectId } from "mongodb";
@@ -212,7 +213,12 @@ export async function settleCorporateOperatingCash(
     const [context, legacy] = await Promise.all([
       preloadedContext === undefined
         ? loadTreasuryCashContext(db, turn)
-        : Promise.resolve(preloadedContext),
+        : preloadedContext?.treasuryCashLedgerEnabled && !preloadedContext.resetTreasuryTargets
+          ? loadResetTreasuryCashTargets(db).then((resetTreasuryTargets) => ({
+              ...preloadedContext,
+              resetTreasuryTargets,
+            }))
+          : Promise.resolve(preloadedContext),
       bankMoneyMovesCollection<{ _id: string }>(db).findOne(
         {
           $or: [

@@ -22,7 +22,8 @@ export interface PoliticalMediaFallbackTreasuryTerms {
   currencyCodePresent: boolean;
   rawCurrencyCode?: string | null;
   localPerAnchor: number;
-  balancePath: "treasuryCashLocal" | "treasuryBalance";
+  balancePath: "treasuryCashLocal" | "treasuryBalance" | "cash";
+  resetWorldId?: string;
 }
 
 /** Same-turn operating receipt, in physical units per turn and anchor per unit. */

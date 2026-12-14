@@ -1,3 +1,4 @@
+import type { ResetTreasuryCashTarget } from "@/lib/resetFinance/treasuryTarget";
 import { sectorDeliveryLimited } from "./deliveryLimited";
 import { outputPlacementRatios, revenuePlacementRatios } from "@/lib/market/rules/outputPlacement";
 import {
@@ -125,6 +126,7 @@ export interface ClearingPrePassInput {
   qualityPremiumPricingEnabled: boolean;
   politicalMediaOrders?: readonly PoliticalMediaOrderForClearing[];
   treasuryCashLedgerEnabled: boolean;
+  resetTargets?: ReadonlyMap<string, ResetTreasuryCashTarget>;
   /**
    * True on a funded producer turn. The funded market settles every plant's
    * sales and input purchases itself and does not honour own-group sourcing,
@@ -1037,13 +1039,19 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
           : undefined;
         if (!currencyCode || !Number.isFinite(localPerAnchor) || !(localPerAnchor! > 0)) continue;
         const currencyCodePresent = Object.prototype.hasOwnProperty.call(budget, "currencyCode");
+        const resetTarget = input.resetTargets?.get(budget.countryId);
         fallbackTreasuryByCountry.set(budget.countryId, {
           budgetId: String(budget._id),
           currencyCode,
           currencyCodePresent,
           ...(currencyCodePresent ? { rawCurrencyCode: budget.currencyCode ?? null } : {}),
           localPerAnchor: localPerAnchor!,
-          balancePath: treasuryCashLedgerEnabled ? "treasuryCashLocal" : "treasuryBalance",
+          balancePath: resetTarget
+            ? "cash"
+            : treasuryCashLedgerEnabled
+              ? "treasuryCashLocal"
+              : "treasuryBalance",
+          ...(resetTarget ? { resetWorldId: resetTarget.worldId } : {}),
         });
       }
 

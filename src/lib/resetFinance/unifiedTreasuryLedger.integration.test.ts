@@ -1,3 +1,7 @@
+import { queryCountryBudget } from "@/lib/publicApi/nations";
+import { executeTreasuryReserveTransfer } from "@/lib/budget/treasuryReserveTransfer";
+import { debitTreasuryDepositInsurance } from "@/lib/banking/depositBookReturn";
+import { collectBalances } from "@/lib/ledger/balanceSnapshot";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
@@ -333,5 +337,47 @@ describe("unified resetNationalTreasuries cash ledger (Ticket #1991)", () => {
       .collection("moneySupplySnapshots")
       .docs.find((row) => row.currencyCode === "CAD");
     expect(cadSnap?.governmentLiquid).toBe(50_000);
+  });
+});
+
+it("values the same spendable cash as the live treasury", async () => {
+  const { db, memory } = createCanadaUnifiedWorld();
+  const balances = await collectBalances(db, { treasuryCashLedgerEnabled: true });
+  expect(balances["government_cash:CA:CAD"]).toBeCloseTo(
+    Number(memory.collection("resetNationalTreasuries").docs[0]?.cash) / 1.5
+  );
+});
+
+it("settles a reserve transfer once against the same treasury used for insurance", async () => {
+  const { db, memory } = createCanadaUnifiedWorld();
+  const command = {
+    operationId: "transfer",
+    countryId: "CA",
+    amount: 100,
+    turn: 606,
+    isAdmin: true,
+    actorId: new ObjectId(),
+    actorName: "Test",
+  } as const;
+  await executeTreasuryReserveTransfer(db, command);
+  await executeTreasuryReserveTransfer(db, command);
+  await debitTreasuryDepositInsurance(db, "CAD", 300, true);
+  expect(memory.collection("resetNationalTreasuries").docs[0]?.cash).toBe(49600);
+  expect(memory.collection("centralBanks").docs[0]?.reserveBalance).toBe(10100);
+  expect(memory.collection("federalBudget").docs[0]).toMatchObject({
+    treasuryCashLocal: 0,
+    treasuryBalance: 9600,
+  });
+  await expect(debitTreasuryDepositInsurance(db, "CAD", 50000, true)).rejects.toThrow();
+  expect(memory.collection("federalBudget").docs[0]?.treasuryBalance).toBe(9600);
+});
+
+it("reports one spendable balance separately from the annual forecast and debt", async () => {
+  const { db } = createCanadaUnifiedWorld();
+  expect(await queryCountryBudget(db, "CA")).toMatchObject({
+    treasuryCashLocal: 50000,
+    treasuryBalance: 10000,
+    balance: 0,
+    debt: { principal: 100000 },
   });
 });

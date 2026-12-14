@@ -192,7 +192,8 @@ function validateSettlementPlan(
         !Number.isFinite(plan.fallbackSpend.amountLocal) ||
         plan.fallbackSpend.amountLocal <= 0 ||
         (plan.fallbackSpend.balancePath !== "treasuryCashLocal" &&
-          plan.fallbackSpend.balancePath !== "treasuryBalance") ||
+          plan.fallbackSpend.balancePath !== "treasuryBalance" &&
+          !(plan.fallbackSpend.balancePath === "cash" && plan.fallbackSpend.resetWorldId)) ||
         Math.abs(
           plan.fallbackSpend.amountLocal - fallbackAnchor * plan.fallbackSpend.localPerAnchor
         ) >
@@ -585,9 +586,11 @@ export interface PoliticalMediaSettlementOutcome {
  * Collections a settlement can credit, in the closed set a plan can name: the
  * paying corporation, the no-outlet budget and the payer's own account.
  */
-type PoliticalMediaCreditCollection = "corporations" | "federalBudget" | "characters" | "campaigns";
+type PoliticalMediaCreditCollection =
+  "resetNationalTreasuries" | "corporations" | "federalBudget" | "characters" | "campaigns";
 
 const POLITICAL_MEDIA_CREDIT_COLLECTIONS: readonly PoliticalMediaCreditCollection[] = [
+  "resetNationalTreasuries",
   "corporations",
   "federalBudget",
   "characters",
@@ -656,7 +659,10 @@ async function loadMissingSettlementTargets(
         persistedId(seller.corporationId, ObjectId.isValid(seller.corporationId))
       );
     const fallback = plan.fallbackSpend;
-    if (fallback && fallback.amountAnchor > 0) wanted("federalBudget", fallback.budgetId);
+    if (fallback && fallback.amountAnchor > 0) {
+      if (fallback.balancePath === "cash") wanted("resetNationalTreasuries", fallback.countryId);
+      else wanted("federalBudget", fallback.budgetId);
+    }
     const payer = order.identity.payer;
     wanted(payer.collection, persistedId(payer.documentId, payer.documentIdIsObjectId));
   }

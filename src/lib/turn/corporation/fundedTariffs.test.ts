@@ -1,3 +1,7 @@
+import {
+  treasuryPublicFundingMoves,
+  treasuryPublicReturnMoves,
+} from "@/lib/market/producerMarket/liveFundingRules";
 import { describe, expect, it } from "vitest";
 import { producerMoveLedgerLegs } from "@/lib/market/producerMarket/liveFundingRules";
 import { applySettlementClose, type EconomyResult } from "@/lib/market/producerMarket/settlement";
@@ -273,4 +277,51 @@ describe("automation levy by plant", () => {
   it("charges the levy once the automated method is running", () => {
     expect(plantLevies(planSector, lookups, 200).get("plan")?.penalty).toBeGreaterThan(0);
   });
+});
+
+it("uses the same world treasury for public orders, refunds, tariffs and levies", () => {
+  const resetTarget = {
+    countryId: "US",
+    worldId: "w",
+    filter: { _id: "US", worldId: "w" },
+    collection: "resetNationalTreasuries",
+    path: "cash",
+    isResetTreasury: true,
+    cashLocal: 200,
+  } as const;
+  const row = {
+    countryId: "US",
+    budgetId: "federal",
+    walletId: "public",
+    currencyCode: "USD",
+    localPerAnchor: 1,
+    amountLocal: 50,
+    resetTarget,
+  };
+  const funding = treasuryPublicFundingMoves("w", 5, [row])[0]!;
+  const returns = treasuryPublicReturnMoves("w", 5, [row])[0]!;
+  const sweeps = tariffSweepMoves({
+    worldEpoch: "w",
+    turn: 5,
+    collectors: [{ countryId: "US", walletId: "tax", currency: "USD" }],
+    heldLocal: new Map([["tax", 7]]),
+    budgetIdOf: () => "federal",
+    rateOf: () => 1,
+    levyAnchorByCountry: { US: 2 },
+    resetTargets: new Map([["US", resetTarget]]),
+  });
+  expect(sweeps).toHaveLength(2);
+  expect(funding.legs[0]?.filter).toMatchObject({ cash: { $gte: 50 } });
+  for (const move of [funding, returns, ...sweeps]) {
+    expect(move.legs).toContainEqual(
+      expect.objectContaining({
+        collection: "resetNationalTreasuries",
+        path: "cash",
+        filter: expect.objectContaining(resetTarget.filter),
+      })
+    );
+    expect(producerMoveLedgerLegs(move)?.some((l) => l.account === "government_cash:US:USD")).toBe(
+      true
+    );
+  }
 });

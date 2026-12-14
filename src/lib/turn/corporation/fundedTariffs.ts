@@ -1,3 +1,4 @@
+import type { ResetTreasuryCashTarget } from "@/lib/resetFinance/treasuryTarget";
 /**
  * Import tariffs on a funded producer turn (gameConfig.producerTariffStage).
  *
@@ -276,6 +277,7 @@ export function tariffSweepMoves(input: {
   turn: number;
   collectors: readonly { countryId: string; walletId: string; currency: string }[];
   heldLocal: ReadonlyMap<string, number>;
+  resetTargets?: ReadonlyMap<string, ResetTreasuryCashTarget>;
   budgetIdOf: (countryId: string) => string | null;
   rateOf: (currency: string) => number;
   /** Automation levy collected per country this turn, anchor units. */
@@ -300,6 +302,7 @@ export function tariffSweepMoves(input: {
       currencyCode: c.currency,
       localPerAnchor,
       budgetId: input.budgetIdOf(c.countryId),
+      resetTarget: input.resetTargets?.get(c.countryId),
     };
     if (levy > 0) levyRows.push({ ...row, amountLocal: levy });
     if (held - levy > 0) tariffRows.push({ ...row, amountLocal: held - levy });
@@ -314,13 +317,20 @@ export function tariffSweepMoves(input: {
  * Stores this turn's automation levy receipts on each budget so the budget can show the line.
  * A budget that received none this turn is reset to zero.
  */
-export async function recordLevyReceipts(db: Db, moves: readonly MoneyMove[]): Promise<void> {
+export async function recordLevyReceipts(
+  db: Db,
+  moves: readonly MoneyMove[],
+  budgetIds?: ReadonlyMap<string, string>
+): Promise<void> {
   const levied = moves.filter((m) => m.kind === "producer_automation_levy_treasury");
   const ops: AnyBulkWriteOperation<FederalBudget>[] = [];
   const ids: string[] = [];
   for (const move of levied) {
-    const credit = move.legs.find((l) => l.kind === "credit" && l.collection === "federalBudget");
-    const id = credit?.filter?._id;
+    const credit = move.legs.find((l) => l.kind === "credit");
+    const id =
+      credit?.collection === "resetNationalTreasuries"
+        ? budgetIds?.get(String(credit.filter?._id))
+        : credit?.filter?._id;
     if (typeof id !== "string") continue;
     ids.push(id);
     ops.push({
