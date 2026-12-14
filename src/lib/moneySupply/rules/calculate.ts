@@ -29,8 +29,10 @@ import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
  * the timing differs from v2, where the dealer leg kept both sides inside
  * M2. Version 4 keeps the same ledger totals but measures policy growth
  * outside the treasury, so a change of cash ledger cannot imply printing.
+ * Version 5 also excludes unspent international funds from growth. Dues
+ * and aid transfers between public accounts leave private money unchanged.
  */
-export const MONEY_ACCOUNTING_VERSION = 4;
+export const MONEY_ACCOUNTING_VERSION = 5;
 
 export interface MoneySupplyComponents {
   /** Population-income estimates, excluded from M1 and M2. */

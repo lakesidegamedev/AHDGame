@@ -546,6 +546,7 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
             turn: 1,
             m2: 1,
             governmentLiquid: 1,
+            organizationLiquid: 1,
             overnightRepoBalance: 1,
             accountingVersion: 1,
           },

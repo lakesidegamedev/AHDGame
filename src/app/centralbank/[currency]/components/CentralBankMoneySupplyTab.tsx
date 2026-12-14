@@ -335,10 +335,11 @@ export function CentralBankMoneySupplyTab({
         <strong>Policy money growth</strong>{" "}
         {growth == null ? t("money.unavailable") : formatPercentDelta(growth, 2) + " annualized"}
         <p className="text-muted">
-          For inflation, the game takes M2, subtracts unspent treasury cash and adds back overnight
-          reverse repos. That leaves {fmt(policyMoneyStock(data))} on turn {data.turn}. Growth
-          compares 24 turns (12 during warmup) and averages up to four readings. The next turn uses
-          this growth rate against GDP growth.
+          For inflation, the game takes M2, subtracts unspent treasury cash and international
+          organization funds, then adds back overnight reverse repos. That leaves{" "}
+          {fmt(policyMoneyStock(data))} on turn {data.turn}. Growth compares 24 turns (12 during
+          warmup) and averages up to four readings. The next turn uses this growth rate against GDP
+          growth.
         </p>
         <p className="text-muted">
           Bond sales can drain money. Bond purchases can add it. Overnight repos cool demand while
