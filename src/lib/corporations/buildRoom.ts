@@ -26,7 +26,7 @@ import { isCountryBookCommodity } from "@/lib/market/rules/commodityMarketScope"
 import { statesCollection } from "@/lib/db/repositories/states";
 import { getGameStateCollection } from "@/lib/db/collections/gameState";
 import { loadLatestStoreSales } from "@/lib/stores/loadStoreSales";
-import { storeUnmetRunUnits } from "@/lib/stores/rules/storeRules";
+import { storeUnmetDailyUnits } from "@/lib/stores/rules/storeRules";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices";
 
@@ -132,7 +132,7 @@ export async function loadBuildRoomContext(db: Db): Promise<BuildRoomContext> {
     demandGapUnits(supplyMix, stateId, countryId) {
       if (!listsBuildOutputs(supplyMix))
         return storeSales
-          ? (storeUnmetRunUnits(storeSales.sales.coverageByState, stateId) ?? 0)
+          ? (storeUnmetDailyUnits(storeSales.sales.coverageByState, stateId) ?? 0)
           : 0;
       if (funded) {
         // This API is a raw gap; older callers subtract queues themselves.

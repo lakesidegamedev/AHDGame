@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Network } from "lucide-react";
+import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
 import { DenseSection, SmallButton } from "../dense/DenseKit";
 import { NoticeStrip } from "../ledger/NoticeStrip";
 import InternalSupplyPanel from "../InternalSupplyPanel";
@@ -11,10 +11,14 @@ import type { GroupSupplyPolicy } from "@/lib/corporations/groups/managementType
 import { GroupSupplyConnections } from "./GroupSupplyConnections";
 import { GroupSupplyForecast } from "./GroupSupplyForecast";
 import { GroupParticipation } from "./GroupParticipation";
+import { GroupFundedSupplySection } from "./GroupFundedSupplySection";
 import type { GroupManagementView, useGroupManagement } from "./useGroupManagement";
 
+const GROUP_DISCOUNT_PRESETS = [0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.35, 0.5, 0.75, 1] as const;
+
 const SELECT_CLS =
-  "mt-1 block h-7 max-w-full rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-body-sm text-foreground";
+  "h-8 max-w-full rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2.5 text-body-sm text-foreground focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60";
+
 export function GroupSupplyChain({
   data,
   busy,
@@ -35,41 +39,45 @@ export function GroupSupplyChain({
   const agreementMembers = data.members.filter((m) => m.canEdit);
   const agreementMember =
     agreementMembers.find((m) => m.id === agreementCorpId) ?? agreementMembers[0];
-  const agreements = (
-    <>
-      {data.supplyAgreementsEnabled && (
-        <DenseSection
-          title={t("agreementsTitle")}
-          meta={t("agreementsNote", { percent: Math.round(SUPPLY_AGREEMENT_PRICE_BAND * 100) })}
-        >
-          <div className="space-y-3 pt-2">
-            {agreementMember ? (
-              <>
-                <label className="block text-body-sm text-muted">
-                  {t("agreementsCorporation")}
-                  <select
-                    className={SELECT_CLS}
-                    value={agreementMember.id}
-                    onChange={(e) => setAgreementCorpId(e.target.value)}
-                  >
-                    {agreementMembers.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <SupplyAgreementsSection key={agreementMember.id} corpId={agreementMember.id} />
-              </>
-            ) : (
-              <p className="text-body-sm text-muted">{t("agreementsCeoOnly")}</p>
-            )}
-          </div>
-        </DenseSection>
-      )}
-    </>
-  );
-  if (!data.supplyEngineEnabled)
+  const playerMembers = data.members.filter((m) => m.operator === "player");
+
+  const agreements = data.supplyAgreementsEnabled ? (
+    <DenseSection
+      title={t("agreementsTitle")}
+      actions={
+        agreementMember ? (
+          <label className="flex items-center gap-2 text-body-sm text-muted">
+            <span>{t("agreementsCorporation")}</span>
+            <select
+              aria-label={t("agreementsCorporation")}
+              className="h-7 max-w-full rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-body-sm text-foreground"
+              value={agreementMember.id}
+              onChange={(e) => setAgreementCorpId(e.target.value)}
+            >
+              {agreementMembers.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : undefined
+      }
+    >
+      <div className="space-y-3 pt-2">
+        <p className="text-body-sm text-muted">
+          {t("agreementsNote", { percent: Math.round(SUPPLY_AGREEMENT_PRICE_BAND * 100) })}
+        </p>
+        {agreementMember ? (
+          <SupplyAgreementsSection key={agreementMember.id} corpId={agreementMember.id} />
+        ) : (
+          <p className="text-body-sm text-muted">{t("agreementsCeoOnly")}</p>
+        )}
+      </div>
+    </DenseSection>
+  ) : null;
+
+  if (!data.supplyEngineEnabled) {
     return (
       <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-card-border pb-3">
@@ -108,133 +116,131 @@ export function GroupSupplyChain({
         {agreements}
       </div>
     );
+  }
+
+  const membersActive = policy === "members" && data.settings.supplyPolicy === "members";
+
   return (
     <div className="space-y-5">
-      <div className="space-y-3">
-        <h2 className="text-heading font-semibold">{t("supplyTitle")}</h2>
-        <p className="text-body text-muted">{t("marketPrice")}</p>
-        <p className="text-body-sm text-muted">
-          {t("supplyUI.currentPolicy", { policy: t("policies." + data.settings.supplyPolicy) })}
-        </p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {(["independent", "members"] as const).map((option) => (
-            <button
-              className={`flex items-center gap-3 rounded-xl border p-5 text-left font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-info ${policy === option ? "border-gold bg-gold/5 text-foreground" : "border-card-border bg-card text-muted enabled:hover:bg-card-elevated"}`}
-              key={option}
-              aria-label={t("policies." + option)}
+      {/* Compact Ledger Header + Inline Policy & Pricing Controls */}
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 border-b border-card-border pb-3">
+        <div className="min-w-0">
+          <h2 className="text-heading font-semibold text-foreground">{t("supplyTitle")}</h2>
+          <p className="mt-0.5 text-body-sm text-muted">{t("supplySubtitle")}</p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className={PILL_TRACK} role="group" aria-label={t("supplyTitle")}>
+            {(["independent", "members"] as const).map((option) => (
+              <button
+                key={option}
+                type="button"
+                aria-label={t("policies." + option)}
+                disabled={busy || !data.canManage}
+                aria-pressed={policy === option}
+                className={`px-2.5 py-1 text-body-sm disabled:cursor-not-allowed disabled:opacity-60 ${pillClass(policy === option)}`}
+                onClick={() => setDraft({ base: data.settings.supplyPolicy, value: option })}
+              >
+                {t("policies." + option)}
+              </button>
+            ))}
+          </div>
+
+          {membersActive && (
+            <select
+              className={SELECT_CLS}
+              aria-label={t("chainDiscount")}
+              title={t(
+                data.fundedGroupSupplyEnabled ? "chainDiscountNoteFunded" : "chainDiscountNote"
+              )}
+              value={data.settings.supplyDiscount ?? 0}
               disabled={busy || !data.canManage}
-              aria-pressed={policy === option}
-              onClick={() => setDraft({ base: data.settings.supplyPolicy, value: option })}
+              onChange={(e) => void save({ action: "discount", discount: Number(e.target.value) })}
             >
-              <Network
-                size={20}
-                className={policy === option ? "text-gold" : "text-muted"}
-                aria-hidden="true"
-              />
-              <span>
-                <span className="block">{t("policies." + option)}</span>
-                <span className="mt-1 block text-body-sm font-normal text-muted">
-                  {t("supplyUI.description." + option)}
-                </span>
-              </span>
-            </button>
-          ))}
+              {[...new Set([...GROUP_DISCOUNT_PRESETS, data.settings.supplyDiscount ?? 0])]
+                .sort((a, b) => a - b)
+                .map((discount) => (
+                  <option key={discount} value={discount}>
+                    {discount >= 1
+                      ? t("chainDiscountFree")
+                      : t("chainDiscountValue", {
+                          percent: Math.round(discount * 10000) / 100,
+                          price: Math.round((1 - discount) * 10000) / 100,
+                        })}
+                  </option>
+                ))}
+            </select>
+          )}
         </div>
       </div>
+
+      {/* Slim confirmation bar only when previewing a policy change */}
       {changed && (
-        <div className="flex flex-wrap items-center gap-2 rounded-[var(--corp-rad,6px)] border border-gold/40 bg-gold/5 px-3.5 py-2.5 text-body-sm">
-          <p className="flex-1">{t("supplyUI.previewNote")}</p>
-          <SmallButton
-            tone="primary"
-            disabled={busy || !data.canManage}
-            onClick={async () => {
-              if (await save({ action: "policy", policy })) setDraft(null);
-            }}
-          >
-            {t("supplyUI.apply", { policy: t("policies." + policy) })}
-          </SmallButton>
-          <SmallButton disabled={busy} onClick={() => setDraft(null)}>
-            {t("directionUI.cancel")}
-          </SmallButton>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--corp-rad,6px)] border border-gold/40 bg-gold/5 px-3.5 py-2 text-body-sm">
+          <p className="text-foreground">
+            {t("supplyUI.previewNote")}{" "}
+            {policy === "members" && data.settings.supplyPolicy !== "members" && (
+              <span className="text-muted">{t("supplyUI.applyFirst")}</span>
+            )}
+          </p>
+          <div className="flex items-center gap-2">
+            <SmallButton
+              tone="primary"
+              disabled={busy || !data.canManage}
+              onClick={async () => {
+                if (await save({ action: "policy", policy })) setDraft(null);
+              }}
+            >
+              {t("supplyUI.apply", { policy: t("policies." + policy) })}
+            </SmallButton>
+            <SmallButton disabled={busy} onClick={() => setDraft(null)}>
+              {t("directionUI.cancel")}
+            </SmallButton>
+          </div>
         </div>
       )}
-      {!data.supplyEngineEnabled && (
-        <p className="rounded-lg border border-info/25 bg-info/5 p-4 text-body text-muted">
-          {t("enginePending")}
-        </p>
-      )}
-      {policy === "members" && data.settings.supplyPolicy === "members" && (
+
+      {/* Primary Data First: Settled Funded Group Supply OR Classic Forecast */}
+      {data.fundedGroupSupplyEnabled ? (
+        <GroupFundedSupplySection data={data} />
+      ) : (
         <>
-          <section className="rounded-xl border border-card-border bg-card p-5 space-y-3">
-            <label className="block text-body">
-              {t("chainDiscount")}
-              <select
-                className="block mt-2 rounded border border-card-border bg-card p-2"
-                aria-label={t("chainDiscount")}
-                value={data.settings.supplyDiscount ?? 0}
-                disabled={busy || !data.canManage}
-                onChange={(e) =>
-                  void save({ action: "discount", discount: Number(e.target.value) })
-                }
-              >
-                {[
-                  ...new Set([
-                    ...Array.from(
-                      { length: Math.round((SUPPLY_AGREEMENT_PRICE_BAND * 100) / 5) + 1 },
-                      (_, i) => (i * 5) / 100
-                    ),
-                    data.settings.supplyDiscount ?? 0,
-                  ]),
-                ]
-                  .sort((a, b) => a - b)
-                  .map((discount) => (
-                    <option key={discount} value={discount}>
-                      {t("chainDiscountValue", {
-                        percent: Number((discount * 100).toFixed(4)),
-                        price: Number(((1 - discount) * 100).toFixed(4)),
-                      })}
-                    </option>
-                  ))}
-              </select>
-            </label>
-            <p className="text-body-sm text-muted">{t("chainDiscountNote")}</p>
-          </section>
-          <div>
-            <h3 className="font-semibold">{t("participation")}</h3>
-            <p className="mt-1 text-body text-muted">{t("supplyUI.participationHelp")}</p>
-          </div>
-          <div className="grid gap-4 md:grid-cols-2">
-            {data.members
-              .filter((m) => m.operator === "player")
-              .map((m) => (
-                <GroupParticipation
-                  key={m.id}
-                  data={data}
-                  member={m}
-                  busy={busy}
-                  onChange={(enabled) => void save({ action: "participation", enabled }, m.id)}
-                />
-              ))}
-          </div>
+          <GroupSupplyForecast data={data} policy={policy} />
+          <GroupSupplyConnections data={data} />
+          <DenseSection title={t("supplyUI.assumptions")}>
+            <div className="space-y-1 pt-2 text-body-sm text-muted">
+              <p>{t("supplyUI.noAutomaticPlayerSupply")}</p>
+              <p>{t("forecastAssumptions")}</p>
+              <p>{t("supplyUI.noScenario")}</p>
+            </div>
+          </DenseSection>
         </>
       )}
-      <aside className="rounded-lg border border-info/25 bg-info/5 p-4 text-body">
-        <h3 className="font-semibold">{t("supplyUI.guardrails")}</h3>
-        <p className="mt-1 text-muted">{t("supplySafeguards")}</p>
-      </aside>
-      {policy === "members" && data.settings.supplyPolicy !== "members" && (
-        <p className="text-body text-muted">{t("supplyUI.applyFirst")}</p>
+
+      {/* Compact Player Receiving Opt-In Roster */}
+      {membersActive && playerMembers.length > 0 && (
+        <DenseSection title={t("participation")} meta={t("receivingOnly")}>
+          <div className="divide-y divide-card-border/70">
+            {playerMembers.map((m) => (
+              <GroupParticipation
+                key={m.id}
+                data={data}
+                member={m}
+                busy={busy}
+                onChange={(enabled) => void save({ action: "participation", enabled }, m.id)}
+              />
+            ))}
+          </div>
+        </DenseSection>
       )}
-      <GroupSupplyForecast data={data} policy={policy} />
-      <GroupSupplyConnections data={data} />
-      <p className="text-body text-muted">{t("supplyUI.noAutomaticPlayerSupply")}</p>
-      <DenseSection title={t("supplyUI.assumptions")}>
-        <div className="space-y-1.5 pt-2 text-body-sm text-muted">
-          <p>{t("forecastAssumptions")}</p>
-          <p>{t("supplyUI.noScenario")}</p>
-        </div>
-      </DenseSection>
+
       {agreements}
+
+      {/* Quiet 1-line Ledger footnote matching #directions */}
+      <p className="border-t border-card-border/60 pt-3 text-body-sm text-muted">
+        <strong className="font-medium text-foreground">{t("supplyUI.guardrails")}:</strong>{" "}
+        {t("supplySafeguards")}
+      </p>
     </div>
   );
 }

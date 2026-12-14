@@ -109,6 +109,11 @@ import {
   sellerPreferenceFactor,
 } from "@/lib/market/producerMarket/demandCurveRules";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import {
+  buildFundedGroupSupplySummaryOps,
+  prepareFundedGroupSupplyContext,
+} from "@/lib/turn/corporation/fundedGroupSupplyHost";
 import { partitionBulkOpsById } from "@/lib/turn/corporation/partitionedBulkWrite";
 import { runInLanes } from "@/lib/turn/settlementLanes";
 
@@ -163,6 +168,15 @@ export async function settleFundedProducerTurn(
     const rate = context.rates.get(currency);
     return rate == null || !Number.isFinite(rate) || rate <= 0;
   });
+  const marketFirstAccountSet = context.input.env.ownSitesFirst
+    ? new Set(
+        context.lookups.corporations
+          .filter((c) => c.internalSupplyPolicy?.priority === "market")
+          .map((c) => c._id.toHexString())
+      )
+    : undefined;
+  const groupSupplyPlan = prepareFundedGroupSupplyContext(context, marketFirstAccountSet);
+
   const settled = await runCorporationProducerMarket(context.db, {
     recoveryChecked: true,
     worldEpoch: context.worldEpoch,
@@ -180,6 +194,9 @@ export async function settleFundedProducerTurn(
     rates: context.rates,
     demand: {
       contractPairs: contractPairsByLookups.get(context.lookups),
+      ...(groupSupplyPlan.reservations.length > 0
+        ? { inputReservations: groupSupplyPlan.reservations }
+        : {}),
       ...(context.demand.electricityNetwork
         ? { electricityNetwork: context.demand.electricityNetwork }
         : {}),
@@ -1226,6 +1243,18 @@ async function completeFundedPublication(
   const outcomeWrites: (() => Promise<unknown>)[] = [
     () => timedTail("publishMarketOutcome", publishMarketOutcome),
   ];
+  const summaryOps = buildFundedGroupSupplySummaryOps(
+    context.lookups,
+    context.turn,
+    settled.result.tradeReceipt
+  );
+  if (summaryOps.length > 0) {
+    outcomeWrites.push(() =>
+      timedTail("groupFundedSupplySummaries", () =>
+        corporationsCollection(context.db).bulkWrite(summaryOps, { ordered: false })
+      )
+    );
+  }
   if (context.input.env.retailV2Enabled === true) {
     const stateCountryByStateId = new Map<string, string>();
     for (const scope of context.scopeById.values()) {

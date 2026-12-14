@@ -1,18 +1,27 @@
 import { ObjectId, type Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types/corporation";
-import type { NPP } from "@/lib/db/types/npp";
+import type { Corporation, CorporationCeoPay } from "@/lib/db/types/corporation";
 import { characterCeoResidencyFailure } from "@/lib/corporations/ceoEligibilityRules";
 import { resolveControllingCorporateParent } from "@/lib/corporations/reservedCorporateHoldings";
 import {
-  appointCaretakerCeo,
-  caretakerReappointCooldownRemaining,
   corporationLane,
   gatherCaretakerAffiliations,
-  installCaretakerForVacantCorp,
   pickCaretakerNpp,
 } from "@/lib/corporations/caretakerCeo";
 import { nppCeoSelectionLane } from "@/lib/corporations/nppCeoAffiliations";
 import { openCeoTenure, closeCeoTenure } from "@/lib/corporations/ceoHistory";
+import {
+  CEO_PAY_REVIEW_TURNS,
+  ceoBaseSalary,
+  ceoLevel,
+  ceoSalaryUnit,
+  nextPayReviewTurn,
+} from "@/lib/corporations/rules/nppCeoCareer";
+import {
+  DEFAULT_CEO_ALIGNMENT,
+  effectiveSubsidiaryGovernanceGrade,
+  governanceHireTerms,
+} from "@/lib/corporations/rules/subsidiaryGovernance";
+import { trailingDailyResults } from "@/lib/turn/corporation/nppCeoPay";
 import { canActOnCorporationAsParent } from "../authorization";
 import { subsidiaryCeoBlockMessage, subsidiaryCeoBlockReason } from "../helpers";
 import { collectSiblingSubsidiaryCeoUserIds, resolveParentCeoUserId } from "../parentContext";
@@ -29,19 +38,31 @@ export interface AppointSubsidiaryCeoInput {
   ceoType: "character" | "npp";
   characterId?: ObjectId;
   forcedNppId?: string;
+  /** When replacing an NPP executive, optionally carry forward an active group mandate. */
+  preserveDirection?: boolean;
   turn: number;
   now: Date;
 }
 
 /**
- * Parent CEO reseats the subsidiary's CEO. NPP path reuses the existing
- * caretaker mechanisms for sitting humans or vacant seats, preserving ownership. Character
- * path enforces the one-person rule and updates `userId`/`ceoId`/`ceoType`.
+ * Parent CEO reseats a formalized subsidiary's CEO.
+ *
+ * The NPP path installs a full subsidiary NPP executive (never setting a
+ * `caretakerCeo` stash), so parent mandates (`groupDirection`), operator
+ * policies, and Group Supply all work immediately, and the parent can hire,
+ * upgrade, or swap NPP executives freely.
  */
 export async function appointSubsidiaryCeo(
   db: Db,
   input: AppointSubsidiaryCeoInput
-): Promise<SubsidiaryCommandResult<{ ceoType: "character" | "npp"; nppName?: string }>> {
+): Promise<
+  SubsidiaryCommandResult<{
+    ceoType: "character" | "npp";
+    nppId?: string;
+    nppName?: string;
+    level?: number;
+  }>
+> {
   const { sub, callerUserId, ceoType, characterId, forcedNppId, turn, now } = input;
 
   if (
@@ -60,42 +81,121 @@ export async function appointSubsidiaryCeo(
   if (!parent) return fail("Parent corporation not found.", 404);
 
   if (ceoType === "npp") {
-    if (sub.ceoVacant && !sub.caretakerCeo) {
-      if (caretakerReappointCooldownRemaining(sub, turn) > 0) {
-        return fail("This subsidiary must wait until its caretaker reappointment cooldown ends.");
-      }
-      const sectorLane = forcedNppId
-        ? undefined
-        : await nppCeoSelectionLane(db, sub.countryId, corporationLane(sub));
-      const affiliations = await gatherCaretakerAffiliations(db, sub.countryId, {
-        withTrackRecords: sectorLane != null,
-      });
-      const nppId = pickCaretakerNpp(affiliations, forcedNppId, sectorLane);
-      if (!nppId) return fail("No eligible NPP is available to caretake this subsidiary.");
-      const npp = await nppsCollection(db).findOne(
-        { _id: new ObjectId(nppId) },
-        { projection: { name: 1 } }
+    const lane = corporationLane(sub);
+    const sectorLane = forcedNppId ? undefined : await nppCeoSelectionLane(db, sub.countryId, lane);
+    const affiliations = await gatherCaretakerAffiliations(db, sub.countryId, {
+      withTrackRecords: true,
+    });
+    const nppId = pickCaretakerNpp(affiliations, forcedNppId, sectorLane ?? lane);
+    if (!nppId) {
+      return fail(
+        forcedNppId
+          ? "Selected NPP executive is not available in this country."
+          : "No eligible NPP executive is available in this country."
       );
-      if (!npp) return fail("No eligible NPP is available to caretake this subsidiary.");
+    }
+    const nppOid = new ObjectId(nppId);
+    const npp = await nppsCollection(db).findOne(
+      { _id: nppOid },
+      { projection: { name: 1, ceoTrackRecord: 1 } }
+    );
+    if (!npp) return fail("Selected NPP executive could not be found.");
 
-      await installCaretakerForVacantCorp(db, { corp: sub, nppId, turn, now });
-      return { ok: true, ceoType: "npp", nppName: npp.name };
+    const level = ceoLevel(lane ? npp.ceoTrackRecord?.[lane] : undefined);
+    const boardSeats = sub.boardOfDirectors ?? [];
+    const govGrade = effectiveSubsidiaryGovernanceGrade({
+      storedRating: sub.governanceRating,
+      boardSeatsFilled: boardSeats.filter((s) => s.directorCharacterId != null).length,
+      boardSeatTotal: boardSeats.length,
+      boardReputation: sub.boardReputation,
+      boardScandals: sub.boardScandals,
+    });
+    const hireTerms = governanceHireTerms(govGrade, level);
+    if (!hireTerms.eligible) {
+      return fail(
+        "Elite (L8+) executives decline appointment while this subsidiary's governance rating is F.",
+        409
+      );
     }
-    const appoint = await appointCaretakerCeo(db, { corp: sub, forcedNppId, turn, now });
-    if (!appoint.ok) {
-      const msg =
-        appoint.error === "already-caretaker"
-          ? "This subsidiary is already run by an NPP caretaker."
-          : appoint.error === "ceo-not-character"
-            ? "The subsidiary must currently have a human CEO before an NPP caretaker can be installed."
-            : appoint.error === "reclaim-cooldown"
-              ? "This subsidiary must wait until its caretaker reappointment cooldown ends."
-              : appoint.error === "no-eligible-npp" || appoint.error === "npp-not-eligible"
-                ? "No eligible NPP is available to caretake this subsidiary."
-                : "Could not install an NPP caretaker.";
-      return fail(msg);
+
+    const previousCeoId = sub.ceoId;
+    const ceoPay: CorporationCeoPay = {
+      ceoId: nppId,
+      appointedTurn: turn,
+      nextReviewTurn: nextPayReviewTurn(turn, turn, turn + CEO_PAY_REVIEW_TURNS),
+      level,
+      alignment: DEFAULT_CEO_ALIGNMENT,
+      alignmentUpdatedTurn: turn,
+    };
+
+    const trailing = await trailingDailyResults(db, [sub._id], turn).catch(
+      () => new Map<string, { revenue: number; profit: number; priorProfit: number }>()
+    );
+    const dailyRevenue = trailing.get(sub._id.toString())?.revenue ?? 0;
+    const initialSalary =
+      dailyRevenue > 0
+        ? Math.round(
+            ceoBaseSalary(
+              level,
+              ceoSalaryUnit(dailyRevenue),
+              sub.operatorPolicy?.compensationTier
+            ) * hireTerms.riskPremiumMult
+          )
+        : undefined;
+
+    if (previousCeoId) await closeCeoTenure(db, sub._id, { holderId: previousCeoId, turn });
+    await openCeoTenure(db, sub._id, { holderId: nppOid, ceoType: "npp", turn });
+
+    // Read back the fresh tenure length so an optional preserved groupDirection
+    // matches `groupOperator(sub, rootId).ceoTenureKey` on the next turn.
+    const refreshed = input.preserveDirection
+      ? await corporationsCollection(db).findOne(
+          { _id: sub._id },
+          { projection: { ceoHistory: 1, groupDirection: 1 } }
+        )
+      : null;
+    const nextTenureKey = refreshed
+      ? JSON.stringify([
+          refreshed.ceoHistory?.length ?? 0,
+          refreshed.ceoHistory?.at(-1)?.startTurn ?? null,
+          refreshed.ceoHistory?.at(-1)?.endTurn ?? null,
+        ])
+      : undefined;
+
+    const SYSTEM_USER = new ObjectId("000000000000000000000000");
+    const setFields: Record<string, unknown> = {
+      ceoId: nppOid,
+      ceoType: "npp",
+      ceoVacant: false,
+      ceoPay,
+      ...(initialSalary != null ? { ceoSalary: initialSalary } : {}),
+      updatedAt: now,
+    };
+    if (sub.userId && !sub.userId.equals(SYSTEM_USER)) {
+      setFields.userId = SYSTEM_USER;
     }
-    return { ok: true, ceoType: "npp", nppName: appoint.nppName };
+    if (input.preserveDirection && refreshed?.groupDirection && nextTenureKey) {
+      setFields.groupDirection = {
+        ...refreshed.groupDirection,
+        ceoId: nppId,
+        ceoTenureKey: nextTenureKey,
+        setTurn: turn,
+      };
+    }
+
+    await corporationsCollection(db).updateOne(
+      { _id: sub._id },
+      {
+        $set: setFields,
+        $unset: {
+          caretakerCeo: "",
+          caretakerCooldownUntilTurn: "",
+          pendingCeoCharacterId: "",
+          ceoVacantSinceTurn: "",
+        },
+      }
+    );
+    return { ok: true, ceoType: "npp", nppId, nppName: npp.name, level };
   }
 
   // Character path.
@@ -139,7 +239,7 @@ export async function appointSubsidiaryCeo(
         ceoVacant: false,
         updatedAt: now,
       },
-      $unset: { caretakerCeo: "", pendingCeoCharacterId: "" },
+      $unset: { caretakerCeo: "", pendingCeoCharacterId: "", ceoPay: "" },
     }
   );
   if (previousCeoId) await closeCeoTenure(db, sub._id, { holderId: previousCeoId, turn });

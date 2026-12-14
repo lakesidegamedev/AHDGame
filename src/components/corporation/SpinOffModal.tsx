@@ -49,6 +49,7 @@ export function SpinOffModal({
   const [success, setSuccess] = useState("");
   const [name, setName] = useState("");
   const [tickerSymbol, setTickerSymbol] = useState("");
+  const [startingCashText, setStartingCashText] = useState("");
   const [ceoType, setCeoType] = useState<"npp" | "character">("npp");
   const [selected, setSelected] = useState<{ id: string; name: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -83,6 +84,11 @@ export function SpinOffModal({
     setBusy(true);
     setErr("");
     try {
+      const parsedStartingCash = Number(startingCashText.replace(/,/g, "").trim());
+      const startingCashLocal =
+        !destinationId && Number.isFinite(parsedStartingCash) && parsedStartingCash > 0
+          ? Math.round(parsedStartingCash)
+          : undefined;
       const res = await fetch(`/api/corporations/${corporationId}/subsidiary/spin-off`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -93,6 +99,7 @@ export function SpinOffModal({
           ...(scope === "selected" ? { sectorIds: chosen.map((s) => s._id) } : {}),
           name: name.trim(),
           tickerSymbol: tickerSymbol.trim() || undefined,
+          ...(startingCashLocal != null ? { startingCashLocal } : {}),
           appointedCeoType: ceoType,
           ...(ceoType === "character" ? { appointedCeoCharacterId: selected?.id } : {}),
         }),
@@ -147,7 +154,7 @@ export function SpinOffModal({
             ? `Spin-off is on cooldown for ${cooldownTurnsRemaining} more turn${
                 cooldownTurnsRemaining === 1 ? "" : "s"
               }.`
-            : `A spin-off starts a ${SPIN_OFF_COOLDOWN_TURNS} turn cooldown, about a week, before you can spin off again.`}
+            : `A spin-off starts a ${SPIN_OFF_COOLDOWN_TURNS} turn cooldown (1 game day) before you can spin off again.`}
         </p>
 
         {subsidiaries.length > 0 && (
@@ -337,6 +344,26 @@ export function SpinOffModal({
               />
             </div>
 
+            <div className="flex flex-col gap-1">
+              <label htmlFor="spin-starting-cash" className="text-body-sm text-muted">
+                Starting working capital (optional, parent currency)
+              </label>
+              <input
+                id="spin-starting-cash"
+                type="number"
+                min={0}
+                step={1000}
+                value={startingCashText}
+                onChange={(e) => setStartingCashText(e.target.value)}
+                placeholder="0"
+                className="rounded-lg border border-card-border bg-card-elevated px-3 py-2 font-mono text-body tabular-nums"
+              />
+              <p className="text-body-sm text-muted">
+                Up to 25% of parent post-fee cash, transferred immediately so the new subsidiary can
+                operate from turn 1.
+              </p>
+            </div>
+
             <div className="space-y-2">
               <label className="flex items-center gap-2 text-body">
                 <input
@@ -345,7 +372,7 @@ export function SpinOffModal({
                   checked={ceoType === "npp"}
                   onChange={() => setCeoType("npp")}
                 />
-                NPP caretaker (auto-selected)
+                NPP executive (auto-selected)
               </label>
               <label className="flex items-center gap-2 text-body">
                 <input

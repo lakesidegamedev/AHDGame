@@ -22,6 +22,7 @@ const MD_SPAN: Record<number, string> = {
   4: "md:col-span-4",
 };
 const LG_SPAN: Record<number, string> = {
+  1: "lg:col-span-1",
   2: "lg:col-span-2",
   3: "lg:col-span-3",
   4: "lg:col-span-4",

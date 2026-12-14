@@ -11,6 +11,7 @@ export { producerMoveApplier } from "./producerMoveApplier";
 import { resumeFundedProducerTurn, snapshotFundedHost } from "./fundedProducerRecovery";
 import { reconcileExcludedEntrants } from "./reconcileExcludedEntrants";
 import { settleFundedProducerTurn } from "./settleFundedProducerTurn";
+import { applyFundedGroupSupplyRebatesAtClose } from "./fundedGroupSupplyHost";
 import { FISCAL_SCALE_STAGE, treasuryPublicFunding } from "@/lib/budget/rules/fiscalScale";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import { HOUSEHOLD_OPENING_TURNS } from "@/lib/market/producerMarket/householdOpeningRules";
@@ -954,6 +955,14 @@ async function prepareRunFundedProducerTurn(
     for (const [id, paid] of tariffs?.paidByAccount ?? [])
       if (settledProfitByCorp.has(id))
         settledProfitByCorp.set(id, settledProfitByCorp.get(id)! - paid);
+    // Intra-group rebates (up to 100% free transfer between NPP subs & parent)
+    // settle before AI profit distributions so rebated sales never pay phantom dividends.
+    const groupRebateTransfers = applyFundedGroupSupplyRebatesAtClose(
+      lookups,
+      market,
+      closingCash,
+      settledProfitByCorp
+    );
     const transfers: SettlementClose["transfers"] = planFundedClose({
       settledProfitByCorp,
       closingCash,
@@ -968,6 +977,7 @@ async function prepareRunFundedProducerTurn(
       toAccountId: t.to.id,
       amountAnchor: t.amountAnchor,
     }));
+    if (groupRebateTransfers.length > 0) transfers.unshift(...groupRebateTransfers);
     if (tariffs) transfers.unshift(...tariffs.transfers);
     // Public funding kept for next turn on lines that stayed short. Set aside
     // before transition support and grants so the pool they draw on excludes it.

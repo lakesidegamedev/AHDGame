@@ -27,6 +27,8 @@ export interface DemandClaimCell {
  */
 export function demandClaimKeyOf(cell: DemandClaimCell): string {
   const lane = cell.sectorType;
+  // Stores serve households within their own state only.
+  if (lane === "retail") return bucketKey(cell.stateId, cell.sectorType);
   // A missing recipe reads as the lane default, the recipe a strategy-less mine runs.
   if (lane === "extraction")
     return `${cell.countryId}|${lane}|${getStrategy(lane, cell.strategyId ?? "").id}`;

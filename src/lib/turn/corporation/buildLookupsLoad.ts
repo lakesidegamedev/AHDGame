@@ -4,6 +4,9 @@ import { excludePendingFederationFirms } from "@/lib/world/succession/rules/pend
 import type { CorporateSector } from "@/lib/db/types";
 import { sectorIdHex } from "./sectorTurnSharedCache";
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { registerGroupCeoTenureKey } from "@/lib/corporations/groups/operator";
+import { registerReservedCorporatePositions } from "@/lib/corporations/corporateOwnership";
+import { loadReservedCorporatePositionsByTarget } from "@/lib/corporations/reservedCorporateHoldings";
 /** The batched reads behind the corporation turn lookups. */
 import type { Db } from "mongodb";
 import type { CommodityPrice, CentralBank, ExchangeRate } from "@/lib/db/types";
@@ -56,7 +59,10 @@ type CorporationTurnOmittedField =
   | "mediaProductAdvertisingReceiptV1"
   | "mediaProductAdvertisingObligationsV1"
   | "resolutions"
-  | "quarterlyReports";
+  | "quarterlyReports"
+  | "settledMergeCashTransitionId"
+  | "settledMergeTransitionIds"
+  | "groupFundedSupplySummary";
 
 const CORPORATION_NON_FUNDED_PROJECTION = {
   bankPropBookRevision: 1,
@@ -208,6 +214,7 @@ const CORPORATION_TURN_BASE_PROJECTION = {
   nationalizedAtTurn: 1,
   nppFoundingCashWitnessKey: 1,
   nppInsolventSinceTurn: 1,
+  nppLastDecision: 1,
   nppReinvestmentCashWitnessKey: 1,
   nppStrategy: 1,
   operatingCashArrearsByCurrency: 1,
@@ -677,6 +684,7 @@ export async function loadCorporationLookupInputs({
       ? getRegisteredCountryIds(db)
       : []
   );
+  const reservedPositionsRead = loadReservedCorporatePositionsByTarget(db);
   const corporationsRead = batched(
     corporationsCollection(db).find(
       {},
@@ -704,7 +712,50 @@ export async function loadCorporationLookupInputs({
       }
     ),
     5000
-  ).toArray();
+  )
+    .toArray()
+    .then(async (corporations) => {
+      // Hydrate compact CEO tenure keys ONLY for corps with an active group
+      // mandate or receiving preference so `groupOperator` matches without
+      // loading full `ceoHistory` arrays across every corporation.
+      const groupTenureIds = corporations
+        .filter((c) => c.groupDirection != null || c.groupReceiving != null)
+        .map((c) => c._id);
+      const [tenureRows, reservedByTarget] = await Promise.all([
+        groupTenureIds.length > 0
+          ? corporationsCollection(db)
+              .aggregate<{
+                _id: (typeof groupTenureIds)[number];
+                count: number;
+                last?: { startTurn?: number | null; endTurn?: number | null } | null;
+              }>([
+                { $match: { _id: { $in: groupTenureIds } } },
+                {
+                  $project: {
+                    count: { $size: { $ifNull: ["$ceoHistory", []] } },
+                    last: { $arrayElemAt: [{ $ifNull: ["$ceoHistory", []] }, -1] },
+                  },
+                },
+              ])
+              .toArray()
+          : [],
+        reservedPositionsRead,
+      ]);
+      const tenureById = new Map(
+        tenureRows.map((row) => [
+          row._id.toString(),
+          JSON.stringify([row.count ?? 0, row.last?.startTurn ?? null, row.last?.endTurn ?? null]),
+        ])
+      );
+      for (const corp of corporations) {
+        const idStr = corp._id.toString();
+        const tenureKey = tenureById.get(idStr);
+        if (tenureKey) registerGroupCeoTenureKey(corp, tenureKey);
+        const reserved = reservedByTarget.get(idStr);
+        if (reserved?.length) registerReservedCorporatePositions(corp, reserved);
+      }
+      return corporations;
+    });
   // Business Acumen: a character CEO grows sectors more cheaply and is less
   // exposed to high interest rates. Vacant, NPP and imperial seats use neutral.
   const ceoCharsRead = corporationsRead.then((corporations) => {

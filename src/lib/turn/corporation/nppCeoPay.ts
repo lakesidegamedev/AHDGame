@@ -23,6 +23,17 @@ import {
   nextPayReviewTurn,
 } from "@/lib/corporations/rules/nppCeoCareer";
 import {
+  DEFAULT_CEO_ALIGNMENT,
+  archetypeMandateFit,
+  ceoAlignmentEffects,
+  derivedDebtRatioPct,
+  effectiveSubsidiaryGovernanceGrade,
+  evaluateMandateKpi,
+  stepCeoAlignment,
+} from "@/lib/corporations/rules/subsidiaryGovernance";
+import { applyCeoKpiOutcome } from "@/lib/nppAutonomy/v6/rules/ceoTrackRecord";
+import { deriveCeoArchetype } from "@/lib/npp/ceoArchetype";
+import {
   corporationLane,
   gatherCaretakerAffiliations,
   pickCaretakerNpp,
@@ -85,9 +96,13 @@ export async function processNppCeoPay(
   if (corps.length === 0) return result;
 
   const ops: AnyBulkWriteOperation<Corporation>[] = [];
+  const nppOps: AnyBulkWriteOperation<NPP>[] = [];
   const due: Corporation[] = [];
   const expired: Corporation[] = [];
   const newlySeen: Corporation[] = [];
+  const kpiDue: Corporation[] = [];
+  const alignmentDue: Corporation[] = [];
+
   for (const corp of corps) {
     const ceoId = corp.ceoId!.toString();
     const state = corp.ceoPay;
@@ -96,11 +111,28 @@ export async function processNppCeoPay(
         ceoId,
         appointedTurn: turn,
         nextReviewTurn: nextPayReviewTurn(turn, turn, earliest),
+        alignment: DEFAULT_CEO_ALIGNMENT,
+        alignmentUpdatedTurn: turn,
       };
       corp.ceoPay = fresh;
       newlySeen.push(corp);
       result.initialised++;
       continue;
+    }
+    const activeKpi = corp.groupDirection?.kpi;
+    if (activeKpi && turn >= activeKpi.endTurn && state.lastGoalOutcome?.id !== activeKpi.id) {
+      kpiDue.push(corp);
+    }
+    const hasSubsidiaryGovernance =
+      corp.groupDirection != null ||
+      corp.operatorPolicy != null ||
+      corp.subsidiaryFormalizedAtTurn != null;
+    if (
+      hasSubsidiaryGovernance &&
+      (state.alignmentUpdatedTurn == null ||
+        turn - state.alignmentUpdatedTurn >= CEO_PAY_REVIEW_TURNS)
+    ) {
+      alignmentDue.push(corp);
     }
     if (state.demand) {
       if (turn >= state.demand.expiresTurn) expired.push(corp);
@@ -109,21 +141,34 @@ export async function processNppCeoPay(
     }
   }
 
-  if (due.length > 0 || expired.length > 0 || newlySeen.length > 0) {
-    const involved = [...due, ...expired];
-    const nppIds = [...new Set([...involved, ...newlySeen].map((c) => c.ceoId!.toString()))]
+  if (
+    due.length > 0 ||
+    expired.length > 0 ||
+    newlySeen.length > 0 ||
+    kpiDue.length > 0 ||
+    alignmentDue.length > 0
+  ) {
+    const historyNeeded = [...new Set([...due, ...expired, ...kpiDue])];
+    const nppNeeded = [...new Set([...historyNeeded, ...newlySeen, ...alignmentDue])];
+    const nppIds = [...new Set(nppNeeded.map((c) => c.ceoId!.toString()))]
       .filter((id) => ObjectId.isValid(id))
       .map((id) => new ObjectId(id));
-    const npps = await nppsCollection(db)
-      .find({ _id: { $in: nppIds } })
-      .project<NppCareer>({ ceoTrackRecord: 1, personality: 1 })
-      .toArray();
+    const npps =
+      nppIds.length > 0
+        ? await nppsCollection(db)
+            .find({ _id: { $in: nppIds } })
+            .project<NppCareer>({ ceoTrackRecord: 1, personality: 1 })
+            .toArray()
+        : [];
     const nppById = new Map(npps.map((n) => [n._id.toString(), n]));
-    const trailing = await trailingDailyResults(
-      db,
-      involved.map((c) => c._id),
-      turn
-    );
+    const trailing =
+      historyNeeded.length > 0
+        ? await trailingDailyResults(
+            db,
+            historyNeeded.map((c) => c._id),
+            turn
+          )
+        : new Map<string, { revenue: number; profit: number; priorProfit: number }>();
     const plantsOf = (corp: Corporation) =>
       (lookups.sectorsByCorp.get(corp._id.toString()) ?? []).reduce(
         (n, s) => n + (Number.isFinite(s.plantCount) ? (s.plantCount as number) : 0),
@@ -136,12 +181,170 @@ export async function processNppCeoPay(
       corp.ceoPay = pay;
     }
 
+    // 1. Step daily CEO alignment for governed/directed subsidiaries.
+    for (const corp of alignmentDue) {
+      const npp = nppById.get(corp.ceoId!.toString());
+      const archetype = npp?.personality ? deriveCeoArchetype(npp.personality) : undefined;
+      const fit = archetypeMandateFit(
+        archetype,
+        corp.groupDirection?.objective,
+        corp.groupDirection?.allowInvestment
+      );
+      const lockedGateCount = Object.values(corp.operatorPolicy?.actions ?? {}).filter(
+        (p) => p === "never" || p === "ask"
+      ).length;
+      const level = corp.ceoPay?.level ?? levelFor(corp, npp);
+      const nextAlignment = stepCeoAlignment({
+        current: corp.ceoPay?.alignment,
+        fit,
+        compensationTier: corp.operatorPolicy?.compensationTier,
+        lockedGateCount,
+        ceoLevel: level,
+      });
+      corp.ceoPay = {
+        ...corp.ceoPay!,
+        alignment: nextAlignment,
+        alignmentUpdatedTurn: turn,
+      };
+      ops.push({
+        updateOne: {
+          filter: { _id: corp._id },
+          update: {
+            $set: {
+              "ceoPay.alignment": nextAlignment,
+              "ceoPay.alignmentUpdatedTurn": turn,
+            },
+          },
+        },
+      });
+    }
+
+    // 2. Evaluate completed Mandate KPI goals.
+    for (const corp of kpiDue) {
+      const kpi = corp.groupDirection!.kpi!;
+      const npp = nppById.get(corp.ceoId!.toString());
+      const lane = corporationLane(corp);
+      const t = trailing.get(corp._id.toString()) ?? { revenue: 0, profit: 0, priorProfit: 0 };
+      const trailingMarginPct = t.revenue > 0 ? (t.profit / t.revenue) * 100 : 0;
+      const debtRatioPct = derivedDebtRatioPct(corp);
+      const evalRes = evaluateMandateKpi(
+        kpi,
+        {
+          trailingMarginPct,
+          currentPlantCount: plantsOf(corp),
+          dividendRatePct: corp.dividendRate ?? 0,
+          debtRatioPct,
+          trailingProfitLocal: t.profit,
+          excessCashLocal: Math.max(0, corp.liquidCapital ?? 0),
+          compensationTier: corp.operatorPolicy?.compensationTier,
+        },
+        turn
+      );
+
+      let nextLevel = corp.ceoPay?.level ?? levelFor(corp, npp);
+      if (npp && lane) {
+        const updatedRecord = applyCeoKpiOutcome(
+          npp.ceoTrackRecord?.[lane],
+          {
+            status: evalRes.outcome.status,
+            turnsBonus: evalRes.turnsBonus,
+            relMarginSamplePp: evalRes.relMarginSamplePp,
+          },
+          turn
+        );
+        npp.ceoTrackRecord = { ...(npp.ceoTrackRecord ?? {}), [lane]: updatedRecord };
+        nextLevel = ceoLevel(updatedRecord);
+        const nppUpdate: Record<string, unknown> = {
+          $set: { [`ceoTrackRecord.${lane}`]: updatedRecord },
+        };
+        if ((evalRes.outcome.bonusPaidLocal ?? 0) > 0) {
+          nppUpdate.$inc = { funds: evalRes.outcome.bonusPaidLocal };
+        }
+        nppOps.push({
+          updateOne: { filter: { _id: npp._id }, update: nppUpdate },
+        });
+      }
+
+      const nextAlignment = Math.max(
+        0,
+        Math.min(100, (corp.ceoPay?.alignment ?? DEFAULT_CEO_ALIGNMENT) + evalRes.alignmentDelta)
+      );
+      const nextRep = Math.max(
+        0,
+        Math.min(100, (corp.boardReputation ?? 50) + evalRes.boardReputationDelta)
+      );
+      const boardSeats = corp.boardOfDirectors ?? [];
+      const laneRec = lane ? npp?.ceoTrackRecord?.[lane] : undefined;
+      const nextGov = effectiveSubsidiaryGovernanceGrade({
+        storedRating: corp.governanceRating,
+        boardSeatsFilled: boardSeats.filter((s) => s.directorCharacterId != null).length,
+        boardSeatTotal: boardSeats.length,
+        boardReputation: nextRep,
+        boardScandals: corp.boardScandals,
+        kpisMet: laneRec?.kpisMet,
+        kpisMissed: laneRec?.kpisMissed,
+      });
+
+      const corpSet: Record<string, unknown> = {
+        "ceoPay.alignment": nextAlignment,
+        "ceoPay.level": nextLevel,
+        "ceoPay.lastGoalOutcome": evalRes.outcome,
+        boardReputation: nextRep,
+        governanceRating: nextGov,
+      };
+      if (evalRes.freezePayDemandUntilTurn != null) {
+        corpSet["ceoPay.payDemandFrozenUntilTurn"] = evalRes.freezePayDemandUntilTurn;
+      }
+      if (evalRes.forCauseRemovalUntilTurn != null) {
+        corpSet["ceoPay.forCauseRemovalUntilTurn"] = evalRes.forCauseRemovalUntilTurn;
+      }
+      const corpUpdate: Record<string, unknown> = {
+        $set: corpSet,
+        $unset: { "groupDirection.kpi": "" },
+      };
+      if ((evalRes.outcome.bonusPaidLocal ?? 0) > 0) {
+        corpUpdate.$inc = { liquidCapital: -evalRes.outcome.bonusPaidLocal! };
+        corp.liquidCapital = (corp.liquidCapital ?? 0) - evalRes.outcome.bonusPaidLocal!;
+      }
+      ops.push({ updateOne: { filter: { _id: corp._id }, update: corpUpdate } });
+
+      corp.ceoPay = {
+        ...corp.ceoPay!,
+        alignment: nextAlignment,
+        level: nextLevel,
+        lastGoalOutcome: evalRes.outcome,
+        ...(evalRes.freezePayDemandUntilTurn != null
+          ? { payDemandFrozenUntilTurn: evalRes.freezePayDemandUntilTurn }
+          : {}),
+        ...(evalRes.forCauseRemovalUntilTurn != null
+          ? { forCauseRemovalUntilTurn: evalRes.forCauseRemovalUntilTurn }
+          : {}),
+      };
+      corp.boardReputation = nextRep;
+      corp.governanceRating = nextGov;
+      if (corp.groupDirection) delete corp.groupDirection.kpi;
+    }
+
+    // 3. Issue 24-turn pay demands on the convex superstar curve.
     for (const corp of due) {
       const npp = nppById.get(corp.ceoId!.toString());
+      const lane = corporationLane(corp);
       const level = levelFor(corp, npp);
       const t = trailing.get(corp._id.toString()) ?? { revenue: 0, profit: 0, priorProfit: 0 };
       const growthRate =
         t.priorProfit > 0 ? (t.profit - t.priorProfit) / t.priorProfit : t.profit > 0 ? 0.1 : 0;
+      const boardSeats = corp.boardOfDirectors ?? [];
+      const laneRec = lane ? npp?.ceoTrackRecord?.[lane] : undefined;
+      const govGrade = effectiveSubsidiaryGovernanceGrade({
+        storedRating: corp.governanceRating,
+        boardSeatsFilled: boardSeats.filter((s) => s.directorCharacterId != null).length,
+        boardSeatTotal: boardSeats.length,
+        boardReputation: corp.boardReputation,
+        boardScandals: corp.boardScandals,
+        kpisMet: laneRec?.kpisMet,
+        kpisMissed: laneRec?.kpisMissed,
+      });
+      const payDemandFrozen = (corp.ceoPay?.payDemandFrozenUntilTurn ?? 0) >= turn;
       const amount = ceoPayDemand({
         level,
         trailingProfit: t.profit,
@@ -151,6 +354,10 @@ export async function processNppCeoPay(
         loyalty: npp?.personality?.loyalty ?? 50,
         eraSalaryUnit: ceoSalaryUnit(t.revenue),
         currentSalary: corp.ceoSalary ?? 0,
+        alignment: corp.ceoPay?.alignment,
+        governanceRating: govGrade,
+        compensationTier: corp.operatorPolicy?.compensationTier,
+        payDemandFrozen,
       });
       const demand = {
         amount,
@@ -172,15 +379,24 @@ export async function processNppCeoPay(
     const replacements: Corporation[] = [];
     for (const corp of expired) {
       const demand = corp.ceoPay!.demand!;
-      const share = corp.operatorPolicy?.ceoPayAutoAcceptShare ?? DEFAULT_CEO_PAY_AUTO_ACCEPT_SHARE;
-      if (defaultPayAction(demand.amount, demand.trailingProfit, share) === "accept") {
+      const explicitShare = corp.operatorPolicy?.ceoPayAutoAcceptShare;
+      const share = explicitShare ?? DEFAULT_CEO_PAY_AUTO_ACCEPT_SHARE;
+      const action = defaultPayAction(demand.amount, demand.trailingProfit, share);
+      const alienated = ceoAlignmentEffects(
+        corp.ceoPay?.alignment,
+        corp.operatorPolicy?.compensationTier
+      ).resignationRisk;
+      if (action === "accept" && !alienated) {
+        const nextAlignment = Math.min(100, (corp.ceoPay?.alignment ?? DEFAULT_CEO_ALIGNMENT) + 6);
         const pay: CorporationCeoPay = {
-          ceoId: corp.ceoPay!.ceoId,
-          appointedTurn: corp.ceoPay!.appointedTurn,
+          ...corp.ceoPay!,
+          demand: undefined,
           nextReviewTurn: turn + CEO_PAY_REVIEW_TURNS,
           level: demand.level,
+          alignment: nextAlignment,
           lastDecision: { turn, outcome: "accepted", salary: demand.amount, bySystem: true },
         };
+        delete pay.demand;
         ops.push({
           updateOne: {
             filter: { _id: corp._id },
@@ -190,6 +406,32 @@ export async function processNppCeoPay(
         corp.ceoSalary = demand.amount;
         corp.ceoPay = pay;
         result.autoAccepted++;
+      } else if (
+        corp.subsidiaryFormalizedAtTurn != null &&
+        explicitShare === undefined &&
+        !alienated
+      ) {
+        // Parent-controlled subsidiaries keep their appointed CEO on existing
+        // pay when a review lapses without an explicit auto-fire threshold,
+        // unless alignment has collapsed into resignation territory (<20).
+        const heldSalary = corp.ceoSalary ?? 0;
+        const nextAlignment = Math.max(0, (corp.ceoPay?.alignment ?? DEFAULT_CEO_ALIGNMENT) - 6);
+        const pay: CorporationCeoPay = {
+          ...corp.ceoPay!,
+          demand: undefined,
+          nextReviewTurn: turn + CEO_PAY_REVIEW_TURNS,
+          level: demand.level,
+          alignment: nextAlignment,
+          lastDecision: { turn, outcome: "accepted", salary: heldSalary, bySystem: true },
+        };
+        delete pay.demand;
+        ops.push({
+          updateOne: {
+            filter: { _id: corp._id },
+            update: { $set: { ceoPay: pay } },
+          },
+        });
+        corp.ceoPay = pay;
       } else {
         replacements.push(corp);
       }
@@ -205,6 +447,9 @@ export async function processNppCeoPay(
     );
   }
 
+  if (nppOps.length > 0) {
+    await nppsCollection(db).bulkWrite(nppOps, { ordered: false });
+  }
   if (ops.length > 0) {
     await corporationsCollection(db).bulkWrite(ops, { ordered: true });
   }
@@ -244,7 +489,8 @@ export async function replaceCeos(
         ...a,
         freeNpps: a.freeNpps.filter((n) => !taken.has(n.id)),
       }));
-      const nppId = pickCaretakerNpp(pool, undefined, corporationLane(corp));
+      const lane = corporationLane(corp);
+      const nppId = pickCaretakerNpp(pool, undefined, lane);
       if (!nppId) {
         const pay: CorporationCeoPay = {
           ...corp.ceoPay!,
@@ -258,16 +504,25 @@ export async function replaceCeos(
       }
       taken.add(nppId);
       const nppOid = new ObjectId(nppId);
+      const chosenFree = pool.flatMap((a) => a.freeNpps).find((n) => n.id === nppId);
+      const hiredLevel = ceoLevel(lane ? chosenFree?.trackRecord?.[lane] : undefined);
       const pay: CorporationCeoPay = {
         ceoId: nppId,
         appointedTurn: turn,
         nextReviewTurn: turn + CEO_PAY_REVIEW_TURNS,
-        level: 1,
+        level: hiredLevel,
+        alignment: DEFAULT_CEO_ALIGNMENT,
+        alignmentUpdatedTurn: turn,
         lastDecision: { turn, outcome: "replaced", bySystem },
       };
-      // A new CEO starts on the base salary for a level 1 hire, sized to the
-      // company; its own record sets its level at the first review.
-      const salary = Math.round(ceoBaseSalary(1, ceoSalaryUnit(dailyRevenueOf(corp))));
+      // A newly hired CEO starts on the base salary matching its earned lane level.
+      const salary = Math.round(
+        ceoBaseSalary(
+          hiredLevel,
+          ceoSalaryUnit(dailyRevenueOf(corp)),
+          corp.operatorPolicy?.compensationTier
+        )
+      );
       // Tenure bookkeeping rides the same ordered bulk write: close any open
       // tenure, then append the new NPP's (see corporations/ceoHistory).
       ops.push(

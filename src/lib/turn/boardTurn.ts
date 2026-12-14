@@ -1,6 +1,10 @@
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { shareholderVotingPower } from "@/lib/corporations/superShares";
 import { resolveAgendaItem } from "@/lib/corporations/board/rules";
+import {
+  DEFAULT_CEO_ALIGNMENT,
+  boardConfidenceVoteEffect,
+} from "@/lib/corporations/rules/subsidiaryGovernance";
 import { createNotifications, type NotificationInput } from "@/lib/notifications";
 import { ObjectId } from "mongodb";
 import type { AnyBulkWriteOperation, Db } from "mongodb";
@@ -41,6 +45,8 @@ export async function processBoardTurn(
           shareholders: 1,
           totalShares: 1,
           dividendRate: 1,
+          ceoType: 1,
+          ceoPay: 1,
           updatedAt: 1,
         },
       }
@@ -343,6 +349,17 @@ export async function processBoardTurn(
       if (approved && item.type === "dividend_change" && typeof item.rate === "number") {
         updateFields.dividendRate = item.rate;
         updateFields.lastDividendChange = new Date();
+      }
+      if (item.type === "ceo_confidence" && corp.ceoType === "npp" && corp.ceoPay) {
+        const eff = boardConfidenceVoteEffect(approved, currentTurn);
+        const curAlign = corp.ceoPay.alignment ?? DEFAULT_CEO_ALIGNMENT;
+        updateFields["ceoPay.alignment"] = Math.max(
+          0,
+          Math.min(100, curAlign + eff.alignmentDelta)
+        );
+        if (eff.forCauseRemovalUntilTurn != null) {
+          updateFields["ceoPay.forCauseRemovalUntilTurn"] = eff.forCauseRemovalUntilTurn;
+        }
       }
 
       ops.push({

@@ -172,6 +172,10 @@ export interface ProducerInputReservation {
   supplierOfferId: string;
   units: number;
   unitPrice: number;
+  /** Optional clearing priority (> 1 clears ahead of open-market priority 1). */
+  priority?: number;
+  /** When false, clears at the supplier's posted market ask (bounded by unitPrice) instead of a fixed contract price. */
+  useContractPrice?: boolean;
 }
 
 export interface ProducerOperatingResult {

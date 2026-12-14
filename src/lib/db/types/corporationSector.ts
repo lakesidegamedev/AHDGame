@@ -982,6 +982,8 @@ export interface CorporateSector {
     pledged?: boolean;
     /** When the listing was created */
     listedAt: Date;
+    /** Turn the listing was created (used by NPP abandonment timeout without wall-clock coupling). */
+    listedTurn?: number;
     /**
      * Asking price in ₳ (anchor), fixed when the seller lists the sector.
      */

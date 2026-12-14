@@ -4,7 +4,7 @@
  * The normal revenue and input-cost rails account for these goods exactly once.
  */
 import { allocateGroupSupply, groupSupplyLane, type SupplyMember } from "./supply";
-import { clampGroupDiscount } from "./discounts";
+import { effectiveMemberGroupDiscount } from "./discounts";
 import { canReceiveGroupSupply } from "./participation";
 export interface CoordinationBuyer {
   sectorId: string;
@@ -219,18 +219,23 @@ export function coordinateGroupBook(input: CoordinationBook) {
   const rawReceipts = reservations.map((r) => {
     const seller = sellerBySector.get(r.supplierId)!;
     const buyer = buyerBySector.get(r.buyerId)!;
+    const buyerMember = members.get(buyer.memberId)!;
+    const discount = effectiveMemberGroupDiscount(
+      members.get(seller.memberId)?.supplyDiscount,
+      buyerMember
+    );
     const quote = laneQuoteByPair.get(pairKey(r.supplierId, r.buyerId));
     const freightPerUnitAnchor = quote?.freightPerUnitAnchor ?? 0;
-    return { r, seller, buyer, quote, freightPerUnitAnchor };
+    return { r, seller, buyer, discount, quote, freightPerUnitAnchor };
   });
-  // Freight adds to the buyer's out-of-pocket cost alongside the goods value;
+  // Freight adds to the buyer's out-of-pocket cost alongside net goods value;
   // cap total goods + freight spend against the buyer corporation's available cash.
   const rawSpendByBuyer = new Map<string, number>();
   for (const item of rawReceipts) {
     rawSpendByBuyer.set(
       item.buyer.memberId,
       (rawSpendByBuyer.get(item.buyer.memberId) ?? 0) +
-        item.r.amountAnchor +
+        item.r.amountAnchor * (1 - item.discount) +
         item.r.units * item.freightPerUnitAnchor
     );
   }
@@ -239,7 +244,7 @@ export function coordinateGroupBook(input: CoordinationBook) {
     const cashCap = finitePositive(members.get(buyerId)?.cashAvailableAnchor ?? 0);
     cashScaleByBuyer.set(buyerId, totalSpend > cashCap ? cashCap / totalSpend : 1);
   }
-  for (const { r, seller, buyer, quote, freightPerUnitAnchor } of rawReceipts) {
+  for (const { r, seller, buyer, discount, quote, freightPerUnitAnchor } of rawReceipts) {
     const buyerScale = cashScaleByBuyer.get(buyer.memberId) ?? 1;
     const units = r.units * buyerScale;
     if (!(units > 0)) continue;
@@ -253,7 +258,7 @@ export function coordinateGroupBook(input: CoordinationBook) {
       commodity: input.commodity,
       units,
       amountAnchor,
-      discount: clampGroupDiscount(members.get(seller.memberId)?.supplyDiscount),
+      discount,
       ...(freightPerUnitAnchor > 0
         ? { freightPerUnitAnchor, freightAnchor, freightHops: quote!.hops }
         : {}),
@@ -261,7 +266,7 @@ export function coordinateGroupBook(input: CoordinationBook) {
     reservedBySeller.set(seller.sectorId, (reservedBySeller.get(seller.sectorId) ?? 0) + units);
     spendByBuyer.set(
       buyer.memberId,
-      (spendByBuyer.get(buyer.memberId) ?? 0) + amountAnchor + freightAnchor
+      (spendByBuyer.get(buyer.memberId) ?? 0) + amountAnchor * (1 - discount) + freightAnchor
     );
   }
   const reserved = receipts.reduce((sum, r) => sum + r.units, 0);

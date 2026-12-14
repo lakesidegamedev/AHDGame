@@ -1,5 +1,5 @@
 import { loadLatestStoreSales } from "@/lib/stores/loadStoreSales";
-import { storeUnmetRunUnits } from "@/lib/stores/rules/storeRules";
+import { storeUnmetDailyUnits } from "@/lib/stores/rules/storeRules";
 import { logger } from "@/lib/observability/logger";
 import { recipeKey } from "@/lib/market/producerMarket/fundedRestartRules";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
@@ -12,7 +12,8 @@ import {
 } from "@/lib/turn/npp/rules/shortageGrowthFinance";
 import { wholePlantsOn } from "@/lib/corporations/wholePlants/rules";
 import { loadGroupDirectionMembership } from "./npp/groupDirectionMembership";
-import { staggerPhase } from "./staggerPhase";
+import { ceoLevel } from "@/lib/corporations/rules/nppCeoCareer";
+import { corporationLane } from "@/lib/corporations/caretakerCeo";
 /**
  * NPP corporation decisions use shared market and funding observations.
  * processNppCorporationDecisions loads them and prepares corporation and sector writes.
@@ -60,7 +61,11 @@ export {
   type CommodityPriceRatioFn,
 } from "@/lib/turn/npp/marketSignals";
 
-import { criticalLogisticsStaggerEligible, glutStaggerEligible } from "@/lib/turn/npp/cohort";
+import {
+  cohortTailModulusEligible,
+  criticalLogisticsStaggerEligible,
+  glutStaggerEligible,
+} from "@/lib/turn/npp/cohort";
 
 export { GLUT_STATE_CHANGE_STAGGER, glutStaggerEligible } from "@/lib/turn/npp/cohort";
 export {
@@ -301,10 +306,7 @@ async function processNppCorporationDecisions(
   }
   const nppCorps = parity
     ? eligibleNppCorps.filter((corp) =>
-        parity.modulus === 4
-          ? glutStaggerEligible(corp._id.toString(), parity.remainder) ||
-            glutStaggerEligible(corp._id.toString(), parity.remainder + 4)
-          : staggerPhase(corp._id.toString(), parity.modulus) === parity.remainder
+        cohortTailModulusEligible(corp._id.toString(), parity.remainder, parity.modulus)
       )
     : eligibleNppCorps;
 
@@ -379,13 +381,29 @@ async function processNppCorporationDecisions(
             lowFillTurns: 1,
             forSale: 1,
             constructionFinancing: 1,
+            wageLevel: 1,
+            demandIdleTurns: 1,
+            cutoverTransition: 1,
+            cutoverStruggling: 1,
+            cutoverConvertedAtTurn: 1,
+            effectiveProfitMargin: 1,
+            parentDirectedStrategy: 1,
+            otherOpexPerUnitAnchor: 1,
+            capacityUtilization: 1,
+            nppFoundedTurn: 1,
+            plantsStartTurn: 1,
+            constructionInProgressAnchor: 1,
+            operatingCapacityUnits: 1,
+            pricingPosture: 1,
+            effectivePosture: 1,
+            pricingMode: 1,
           },
         }
       )
       .toArray(),
     ceoNppIds.length > 0
       ? (await getNppsCollection(db))
-          .find({ _id: { $in: ceoNppIds } }, { projection: { personality: 1 } })
+          .find({ _id: { $in: ceoNppIds } }, { projection: { personality: 1, ceoTrackRecord: 1 } })
           .toArray()
       : Promise.resolve([]),
     commodityPricesCollection(db)
@@ -422,6 +440,9 @@ async function processNppCorporationDecisions(
     ceoNpps,
     allSectors,
     commodityPriceDocs
+  );
+  const trackRecordByNppId = new Map(
+    ceoNpps.map((npp) => [npp._id.toString(), npp.ceoTrackRecord])
   );
   const { priceRatioOf, statePriceRatioOf, stateDemandOf, stateInputAvailabilityOf } =
     buildNppPriceSignals(priceByCommodity);
@@ -601,9 +622,9 @@ async function processNppCorporationDecisions(
         ? 0
         : cell.sectorType === "retail"
           ? // Stores make nothing: their gap is household demand routed to stores
-            // that the state's stores could not serve last turn.
+            // that the state's stores could not serve last turn, in daily capacity units.
             storeSalesLast
-            ? storeUnmetRunUnits(storeSalesLast.sales.coverageByState, cell.stateId)
+            ? storeUnmetDailyUnits(storeSalesLast.sales.coverageByState, cell.stateId)
             : null
           : cellUnmetDemandUnits({
               supplyMix,
@@ -973,8 +994,15 @@ async function processNppCorporationDecisions(
       const corpFxRate = (corpCurrency && fxByCurrency.get(corpCurrency)) || 1;
       const entryCohortEligible = glutStaggerEligible(corp._id.toString(), turn);
       const criticalLogisticsEligible = criticalLogisticsStaggerEligible(corp._id.toString(), turn);
+      const lane = corporationLane(corp);
+      const nppTrack = corp.ceoId ? trackRecordByNppId.get(corp.ceoId.toString()) : undefined;
+      const effectiveCeoLevel = corp.ceoPay?.level ?? ceoLevel(lane ? nppTrack?.[lane] : undefined);
       const decisionContext: NppCorpDecisionContext = {
         corp,
+        ceoLevel: effectiveCeoLevel,
+        ceoAlignment: corp.ceoPay?.alignment,
+        compensationTier: corp.operatorPolicy?.compensationTier,
+        cohortStepTurns: parity?.modulus ?? 1,
         groupDirection: groupMembership?.eligibleManagementRoots?.has(
           groupMembership.rootByCorpId.get(corp._id.toString()) ?? ""
         )

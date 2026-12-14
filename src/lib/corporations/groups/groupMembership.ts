@@ -31,7 +31,27 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 export type GroupCorpRow = Pick<
   Corporation,
   "_id" | "shareholders" | "totalShares" | "superShareMultiplier" | "subsidiaryFormalizedAtTurn"
->;
+> &
+  Partial<Pick<Corporation, "countryOwnerId" | "suspended" | "ceoVacant" | "ceoId">>;
+
+function eligibleManagementRootIds(
+  corps: readonly GroupCorpRow[],
+  membersByRootId: ReadonlyMap<string, readonly string[]>
+): Set<string> {
+  return new Set(
+    corps
+      .filter(
+        (c) =>
+          membersByRootId.has(c._id.toString()) &&
+          c.subsidiaryFormalizedAtTurn == null &&
+          !c.countryOwnerId &&
+          !c.suspended &&
+          !c.ceoVacant &&
+          !!c.ceoId
+      )
+      .map((c) => c._id.toString())
+  );
+}
 
 /** Resolve every corporate group in the world. */
 export async function resolveFormalizedGroups(
@@ -78,32 +98,24 @@ export async function resolveFormalizedGroups(
       });
   }
   if (options.includeReserved) {
-    groups.eligibleManagementRoots = new Set(
-      corps
-        .filter((row) => {
-          const c = row as Corporation;
-          return (
-            groups.membersByRootId.has(c._id.toString()) &&
-            c.subsidiaryFormalizedAtTurn == null &&
-            !c.countryOwnerId &&
-            !c.suspended &&
-            !c.ceoVacant &&
-            !!c.ceoId
-          );
-        })
-        .map((c) => c._id.toString())
-    );
+    groups.eligibleManagementRoots = eligibleManagementRootIds(corps, groups.membersByRootId);
   }
   return { ...groups, parentControlByCorpId };
 }
 
 /** Adapt loaded Mongo identities to the portable membership rules. */
 export function resolveGroupRows(corps: readonly GroupCorpRow[]): GroupMembership {
-  return resolveMembershipRows(
+  const groups = resolveMembershipRows(
     corps.map((c) => ({
       id: c._id.toString(),
       formalized: c.subsidiaryFormalizedAtTurn != null,
       parentId: getControllingCorporateParent(c as Corporation)?.corporationId.toString(),
     }))
   );
+  // Populate direction authority whenever root eligibility fields are projected
+  // (e.g. buildCorporationLookups), so preloaded groupMembership works in turns.
+  if (corps.some((c) => c.ceoId !== undefined)) {
+    groups.eligibleManagementRoots = eligibleManagementRootIds(corps, groups.membersByRootId);
+  }
+  return groups;
 }

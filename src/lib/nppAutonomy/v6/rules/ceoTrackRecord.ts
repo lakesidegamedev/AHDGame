@@ -147,22 +147,60 @@ export function computeCeoSamples(
 
 /**
  * Fold one sample into a lane record. A sample already taken this turn is a
- * no-op, so a replayed pass cannot double-count.
+ * no-op, so a replayed pass cannot double-count. Optional `speedMult` scales
+ * credited experience turns (e.g., 1.35x on Incentive pay, 0.75x on Austerity).
  */
 export function applyCeoSample(
   record: NppCeoSectorRecord | undefined,
   relMarginPp: number,
-  turn: number
+  turn: number,
+  speedMult = 1
 ): NppCeoSectorRecord {
   if (record && record.lastTurn === turn) return record;
   const sample = clamp(relMarginPp, CEO_RECORD_REL_CLAMP_PP);
-  const step = CEO_RECORD_CADENCE_TURNS;
+  const safeMult = Number.isFinite(speedMult) ? Math.max(0.5, Math.min(1.5, speedMult)) : 1;
+  const step = Math.max(1, Math.round(CEO_RECORD_CADENCE_TURNS * safeMult));
   const prior = record ? Math.min(record.turns, CEO_RECORD_WEIGHT_CAP_TURNS) : 0;
   const mean = record ? (record.relMarginPp * prior + sample * step) / (prior + step) : sample;
   return {
     turns: Math.min((record?.turns ?? 0) + step, CEO_RECORD_MAX_TURNS),
     relMarginPp: Math.round(clamp(mean, CEO_RECORD_REL_CLAMP_PP) * 100) / 100,
     lastTurn: turn,
+    ...(record?.kpisMet ? { kpisMet: record.kpisMet } : {}),
+    ...(record?.kpisMissed ? { kpisMissed: record.kpisMissed } : {}),
+  };
+}
+
+/**
+ * Apply the result of a completed Mandate KPI evaluation to an executive's
+ * lane track record. Met KPIs credit bonus experience turns and positive peer
+ * margin weight; missed KPIs penalize peer margin and increment `kpisMissed`.
+ */
+export function applyCeoKpiOutcome(
+  record: NppCeoSectorRecord | undefined,
+  outcome: { status: "met" | "missed"; turnsBonus: number; relMarginSamplePp: number },
+  turn: number
+): NppCeoSectorRecord {
+  const priorTurns = record?.turns ?? 0;
+  const priorWeight = Math.min(priorTurns, CEO_RECORD_WEIGHT_CAP_TURNS);
+  const kpiWeight = 24;
+  const sample = clamp(outcome.relMarginSamplePp, CEO_RECORD_REL_CLAMP_PP);
+  const nextRel =
+    priorTurns > 0
+      ? ((record?.relMarginPp ?? 0) * priorWeight + sample * kpiWeight) / (priorWeight + kpiWeight)
+      : sample;
+  const nextTurns = Math.min(
+    priorTurns + Math.max(0, Math.round(outcome.turnsBonus)),
+    CEO_RECORD_MAX_TURNS
+  );
+  const kpisMet = (record?.kpisMet ?? 0) + (outcome.status === "met" ? 1 : 0);
+  const kpisMissed = (record?.kpisMissed ?? 0) + (outcome.status === "missed" ? 1 : 0);
+  return {
+    turns: nextTurns,
+    relMarginPp: Math.round(clamp(nextRel, CEO_RECORD_REL_CLAMP_PP) * 100) / 100,
+    lastTurn: Math.max(record?.lastTurn ?? 0, turn),
+    kpisMet,
+    kpisMissed,
   };
 }
 

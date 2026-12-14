@@ -58,6 +58,13 @@ export const STRATEGY_MIN_TENURE = 8;
  */
 export const STRATEGY_IMPROVEMENT_EPSILON = 0.5;
 
+/**
+ * Margin threshold at which `retrench` has accomplished its stabilization goal
+ * and the corp graduates back to a peacetime strategy instead of staying locked
+ * in emergency austerity against a negative adoption baseline.
+ */
+export const RETRENCH_RECOVERY_MARGIN = 5;
+
 /** Persisted per-corp strategy memory. */
 export interface NppStrategyState {
   id: NppCorpStrategy;
@@ -227,10 +234,13 @@ export function tenureSatisfied(
   state: NppStrategyState,
   turn: number,
   /** Engine 6: a loss-making corp is judged on the short tenure whatever it runs. */
-  losing = false
+  losing = false,
+  /** Optional turn adjustment from executive compensation tier and alignment. */
+  cadenceDelta = 0
 ): boolean {
+  const shortTenure = Math.max(4, STRATEGY_MIN_TENURE + Math.round(cadenceDelta));
   const required =
-    CAPACITY_BEARING.has(state.id) && !losing ? CAPACITY_STRATEGY_TENURE : STRATEGY_MIN_TENURE;
+    CAPACITY_BEARING.has(state.id) && !losing ? CAPACITY_STRATEGY_TENURE : shortTenure;
   return turn - state.adoptedTurn >= required;
 }
 
@@ -260,6 +270,8 @@ export function advanceStrategy(args: {
    * on the short tenure. Absent reads as engine 5.
    */
   engineSix?: boolean;
+  /** Optional turn adjustment to short strategy review tenure from pay tier and alignment. */
+  cadenceDelta?: number;
 }): StrategyDecision {
   const { prior, turn, situation, eligible } = args;
   const losing = args.engineSix === true && situation.score < 0;
@@ -285,7 +297,9 @@ export function advanceStrategy(args: {
   if (best === undefined || situation.score > best) scores[prior.id] = situation.score;
   const held: NppStrategyState = { ...prior, lastScore: situation.score, scores };
 
-  if (!eligible || !tenureSatisfied(prior, turn, losing)) return { state: held, changed: false };
+  if (!eligible || !tenureSatisfied(prior, turn, losing, args.cadenceDelta ?? 0)) {
+    return { state: held, changed: false };
+  }
 
   // It is working: still clear of the bar it was adopted against. Defer the
   // next evaluation, but DO NOT raise the bar.
@@ -301,7 +315,20 @@ export function advanceStrategy(args: {
   // The loop's job is to escape strategies that are NOT working, not to
   // micro-optimize ones that are. A strategy that keeps clearing its adoption
   // baseline keeps its place; one that decays back to it gets re-evaluated.
-  if (!losing && situation.score >= prior.baselineScore + STRATEGY_IMPROVEMENT_EPSILON) {
+  // Retrench is an emergency posture, not a peacetime resting state. Once
+  // debt dominance is gone and margin has recovered solidly above the recovery
+  // floor, graduate straight into the live situational strategy instead of
+  // staying locked in austerity against a negative adoption baseline.
+  const recoveredFromRetrench =
+    prior.id === "retrench" &&
+    !situation.debtDominant &&
+    situation.score >= RETRENCH_RECOVERY_MARGIN;
+
+  if (
+    !losing &&
+    !recoveredFromRetrench &&
+    situation.score >= prior.baselineScore + STRATEGY_IMPROVEMENT_EPSILON
+  ) {
     return { state: { ...held, adoptedTurn: turn }, changed: false };
   }
 
@@ -316,15 +343,23 @@ export function advanceStrategy(args: {
   const candidates = NPP_CORP_STRATEGIES.filter((k) => allowed.has(k) && k !== prior.id);
   const untried = candidates.filter((k) => scores[k] === undefined);
   const situational = situationalStrategy(situation);
-  const bestTried = candidates
-    .filter((k) => scores[k] !== undefined)
-    .reduce<NppCorpStrategy | null>(
-      (a, b) => (a === null || (scores[b] ?? -Infinity) > (scores[a] ?? -Infinity) ? b : a),
-      null
-    );
+  const peacetime = !situation.debtDominant && situation.score >= 0;
+  // Never let a lucky historical high-water mark pull a healthy corp back into
+  // emergency retrench when another tried strategy exists.
+  const triedCandidates = candidates.filter((k) => scores[k] !== undefined);
+  const exploitPool =
+    peacetime && triedCandidates.some((k) => k !== "retrench")
+      ? triedCandidates.filter((k) => k !== "retrench")
+      : triedCandidates;
+  const bestTried = exploitPool.reduce<NppCorpStrategy | null>(
+    (a, b) => (a === null || (scores[b] ?? -Infinity) > (scores[a] ?? -Infinity) ? b : a),
+    null
+  );
 
   let next: NppCorpStrategy;
-  if (untried.includes(situational)) {
+  if (recoveredFromRetrench && allowed.has(situational) && situational !== "retrench") {
+    next = situational;
+  } else if (untried.includes(situational)) {
     next = situational;
   } else if (
     bestTried !== null &&

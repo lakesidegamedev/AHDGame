@@ -117,7 +117,7 @@ describe("public subsidiary-group APIs", () => {
     const top = groups.find((g: { id: string }) => g.id === a.toString());
     expect(top.name).toBe("Harbor");
     expect(top.cashAnchor).toBe(220);
-    expect(top.revenueAnchor).toBe(150);
+    expect(top.revenueAnchor).toBeCloseTo(150 / 24, 6);
     expect(top.equityValueAnchor).toBe(1000);
     expect(top.regionCount).toBe(1);
     const serialized = JSON.stringify(groups);
@@ -226,7 +226,18 @@ describe("public subsidiary-group APIs", () => {
     const { groups } = await (await list()).json();
     const top = groups.find((group: { id: string }) => group.id === a.toString());
     expect(top.regionCount).toBe(2);
-    expect(top.revenueAnchor).toBe(120);
+    expect(top.revenueAnchor).toBeCloseTo(120 / 24, 6);
+  });
+  it("uses realizedRevenue per turn rather than nameplate daily revenue when present", async () => {
+    await (db as unknown as Db)
+      .collection("corporateSectors")
+      .updateOne({ corporationId: a }, { $set: { realizedRevenue: 480 } });
+    await (db as unknown as Db)
+      .collection("corporateSectors")
+      .updateOne({ corporationId: c }, { $set: { realizedRevenue: 960 } });
+    const { groups } = await (await list()).json();
+    const top = groups.find((group: { id: string }) => group.id === a.toString());
+    expect(top.revenueAnchor).toBeCloseTo((480 / 2 + 960 / 2) / 24, 6);
   });
   it("redacts private finances in both member rows and totals, even from a parent CEO's public response", async () => {
     await (db as unknown as Db)
