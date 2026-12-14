@@ -16,15 +16,21 @@ import type {
 import { PanelState, pctText, toneClass } from "./marketUi";
 import { useMarketJson } from "./useMarketJson";
 import {
-  BONDS_URL,
   FUNDS_URL,
   STOCKS_PAGE_SIZE,
+  bondsUrl,
   sectorsUrl,
   stocksUrl,
   type BondsResponse,
   type FundsResponse,
   type SectorsForSaleResponse,
 } from "./marketEndpoints";
+import {
+  BOND_PAGE_SIZE,
+  type BondListingTypeFilter,
+  type BondSortDir,
+  type BondSortField,
+} from "@/lib/bonds/listing";
 
 export { BONDS_URL, FUNDS_URL, STOCKS_URL, stocksUrl } from "./marketEndpoints";
 export type {
@@ -157,12 +163,71 @@ export function WealthPanel({ exchange = "global" }: { exchange?: string }) {
 }
 
 export function BondsPanel() {
-  const { data, error, loading, reload } = useMarketJson<BondsResponse>(BONDS_URL);
+  const [type, setType] = useState<BondListingTypeFilter>("corporate");
+  const [showDefaulted, setShowDefaulted] = useState(false);
+  const [availableOnly, setAvailableOnly] = useState(false);
+  const [searchInput, setSearchInput] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [sortField, setSortField] = useState<BondSortField>("yield");
+  const [sortDir, setSortDir] = useState<BondSortDir>("desc");
+  const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    const handle = window.setTimeout(() => setDebouncedSearch(searchInput.trim()), 200);
+    return () => window.clearTimeout(handle);
+  }, [searchInput]);
+
+  const { data, error, loading, reload } = useMarketJson<BondsResponse>(
+    bondsUrl({
+      type,
+      showDefaulted,
+      availableOnly,
+      search: debouncedSearch,
+      sort: sortField,
+      sortDir,
+      page,
+    }),
+    { keepPreviousData: true }
+  );
+
   return (
-    <PanelState loading={loading} error={error}>
+    <PanelState loading={loading && !data} error={error}>
       <BondTable
         bonds={data?.bonds ?? []}
         totalOutstanding={data?.totalOutstanding}
+        counts={data?.counts}
+        pagination={{
+          page: data?.page ?? page,
+          pageSize: data?.pageSize ?? BOND_PAGE_SIZE,
+          totalCount: data?.totalCount ?? 0,
+          totalPages: data?.totalPages ?? 1,
+          loading: loading && Boolean(data),
+          sortField,
+          sortDir,
+          search: searchInput,
+          type,
+          showDefaulted,
+          availableOnly,
+          onPageChange: setPage,
+          onSortChange: (field, dir) => {
+            setSortField(field);
+            setSortDir(dir);
+            setPage(1);
+          },
+          onSearchChange: setSearchInput,
+          onTypeChange: (next) => {
+            setType(next);
+            setPage(1);
+          },
+          onShowDefaultedChange: (next) => {
+            setShowDefaulted(next);
+            setPage(1);
+          },
+          onAvailableOnlyChange: (next) => {
+            setAvailableOnly(next);
+            setPage(1);
+          },
+        }}
         onTradeSuccess={reload}
       />
     </PanelState>

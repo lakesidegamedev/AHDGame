@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useCallback } from "react";
+import { useState, useCallback } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import Image from "next/image";
@@ -16,6 +16,13 @@ import { useActivePreset } from "@/contexts/RegisteredCountriesContext";
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { formatCount, formatPercent } from "@/lib/ui/numbers";
+import {
+  countBonds,
+  type BondCounts,
+  type BondListingTypeFilter,
+  type BondSortDir,
+  type BondSortField,
+} from "@/lib/bonds/listing";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 
 const BondTradeModal = dynamic(
@@ -23,9 +30,26 @@ const BondTradeModal = dynamic(
   { ssr: false }
 );
 
-type BondTypeFilter = "corporate" | "sovereign";
-type BondSortField = "yield" | "coupon" | "maturity" | "available" | "holders";
-type SortDir = "asc" | "desc";
+/** Server-side paging and filter state; every field falls back to a fixed page. */
+export interface BondTablePagination {
+  page?: number;
+  pageSize?: number;
+  totalCount?: number;
+  totalPages?: number;
+  loading?: boolean;
+  sortField?: BondSortField;
+  sortDir?: BondSortDir;
+  search?: string;
+  type?: BondListingTypeFilter;
+  showDefaulted?: boolean;
+  availableOnly?: boolean;
+  onPageChange?: (page: number) => void;
+  onSortChange?: (field: BondSortField, dir: BondSortDir) => void;
+  onSearchChange?: (search: string) => void;
+  onTypeChange?: (type: BondListingTypeFilter) => void;
+  onShowDefaultedChange?: (show: boolean) => void;
+  onAvailableOnlyChange?: (on: boolean) => void;
+}
 
 interface ActiveTradeState {
   bond: BondDetail;
@@ -34,7 +58,13 @@ interface ActiveTradeState {
   side: "buy" | "sell";
 }
 
-const PAGE_SIZE = 10;
+// Deep-discount series quote six-figure yields; cap the glyphs so the column stays readable.
+function yieldText(value: number): string {
+  if (!Number.isFinite(value)) return "—";
+  if (Math.abs(value) >= 10_000) return `>${formatCount(9_999)}%`;
+  if (Math.abs(value) >= 100) return formatPercent(value, 0);
+  return formatPercent(value, 2);
+}
 
 const BOND_SORT_OPTIONS: { field: BondSortField; label: string }[] = [
   { field: "yield", label: "Yield" },
@@ -47,12 +77,18 @@ const BOND_SORT_OPTIONS: { field: BondSortField; label: string }[] = [
 export function BondTable({
   bonds,
   totalOutstanding,
+  counts,
+  pagination,
   ownedUnits,
   onTradeSuccess,
 }: {
   bonds: BondListing[];
   /** Board-wide outstanding notional in anchor units (from /api/bonds). */
   totalOutstanding?: number;
+  /** Per-type issue counts, taken before the tab filter. */
+  counts?: BondCounts;
+  /** Server-side paging and filters; omitted renders the rows as given. */
+  pagination?: BondTablePagination;
   /** Viewer bond units by bond id. */
   ownedUnits?: Map<string, number>;
   /** Called after an inline buy or sell succeeds so the listing refreshes in place. */
@@ -60,13 +96,25 @@ export function BondTable({
 }) {
   const preset = useActivePreset();
   const { formatAmount, formatPrice, toInternalFrom } = useCurrency();
-  const [filter, setFilter] = useState("");
-  const [typeFilter, setTypeFilter] = useState<BondTypeFilter>("corporate");
-  const [availableOnly, setAvailableOnly] = useState(false);
-  const [showDefaulted, setShowDefaulted] = useState(false);
-  const [sortField, setSortField] = useState<BondSortField>("yield");
-  const [sortDir, setSortDir] = useState<SortDir>("desc");
-  const [page, setPage] = useState(1);
+  const controls: BondTablePagination = pagination ?? {};
+  const {
+    page = 1,
+    pageSize = bonds.length || 1,
+    totalCount = bonds.length,
+    totalPages = 1,
+    sortField = "yield",
+    sortDir = "desc",
+    search = "",
+    type = "corporate",
+    showDefaulted = false,
+    availableOnly = false,
+    onPageChange,
+    onSortChange,
+    onSearchChange,
+    onTypeChange,
+    onShowDefaultedChange,
+    onAvailableOnlyChange,
+  } = controls;
 
   const [loadingBondId, setLoadingBondId] = useState<string | null>(null);
   const [activeTrade, setActiveTrade] = useState<ActiveTradeState | null>(null);
@@ -76,85 +124,32 @@ export function BondTable({
     text: string;
   } | null>(null);
 
-  const counts = useMemo(() => {
-    let corpActive = 0;
-    let corpDefaulted = 0;
-    let sovActive = 0;
-    let sovDefaulted = 0;
-    for (const b of bonds) {
-      const isSov = b.issuerType === "sovereign";
-      if (isSov) {
-        if (b.defaulted) sovDefaulted += 1;
-        else sovActive += 1;
-      } else {
-        if (b.defaulted) corpDefaulted += 1;
-        else corpActive += 1;
-      }
-    }
-    return {
-      corpActive,
-      corpDefaulted,
-      sovActive,
-      sovDefaulted,
-      totalActive: corpActive + sovActive,
-      totalDefaulted: corpDefaulted + sovDefaulted,
-    };
-  }, [bonds]);
-
-  const filteredBonds = useMemo(() => {
-    let list = bonds.filter((b) =>
-      typeFilter === "sovereign" ? b.issuerType === "sovereign" : b.issuerType !== "sovereign"
-    );
-    if (!showDefaulted) {
-      list = list.filter((b) => !b.defaulted);
-    }
-    if (availableOnly) {
-      list = list.filter((b) => (b.publicFloat ?? 0) > 0);
-    }
-    if (filter) {
-      const lower = filter.toLowerCase();
-      list = list.filter(
-        (b) =>
-          b.corporationName.toLowerCase().includes(lower) ||
-          b.maturityLabel.toLowerCase().includes(lower)
-      );
-    }
-    list.sort((a, b) => {
-      let cmp = 0;
-      switch (sortField) {
-        case "yield":
-          cmp = a.yieldToMaturity - b.yieldToMaturity;
-          break;
-        case "coupon":
-          cmp = a.couponRate - b.couponRate;
-          break;
-        case "maturity":
-          cmp = a.turnsRemaining - b.turnsRemaining;
-          break;
-        case "available":
-          cmp = (a.publicFloat ?? 0) - (b.publicFloat ?? 0);
-          break;
-        case "holders":
-          cmp = a.holders - b.holders;
-          break;
-      }
-      return sortDir === "desc" ? -cmp : cmp;
-    });
-    return list;
-  }, [bonds, filter, typeFilter, availableOnly, showDefaulted, sortField, sortDir]);
-
-  const totalCount = filteredBonds.length;
-  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages);
-  const paginatedBonds = filteredBonds.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const bondCounts = counts ?? countBonds(bonds);
+  const defaultedInTab = type === "sovereign" ? bondCounts.sovDefaulted : bondCounts.corpDefaulted;
+  const corporateShownCount = showDefaulted
+    ? bondCounts.corpActive + bondCounts.corpDefaulted
+    : bondCounts.corpActive;
+  const sovereignShownCount = showDefaulted
+    ? bondCounts.sovActive + bondCounts.sovDefaulted
+    : bondCounts.sovActive;
+  const activeCount =
+    type === "sovereign"
+      ? bondCounts.sovActive
+      : type === "corporate"
+        ? bondCounts.corpActive
+        : bondCounts.sovActive + bondCounts.corpActive;
+  const defaultedCount =
+    type === "sovereign"
+      ? bondCounts.sovDefaulted
+      : type === "corporate"
+        ? bondCounts.corpDefaulted
+        : bondCounts.sovDefaulted + bondCounts.corpDefaulted;
 
   const handleSort = (field: BondSortField) => {
-    setPage(1);
     if (field === sortField) {
-      setSortDir(sortDir === "desc" ? "asc" : "desc");
+      onSortChange?.(field, sortDir === "desc" ? "asc" : "desc");
     } else {
-      setSortField(field);
-      setSortDir("desc");
+      onSortChange?.(field, "desc");
     }
   };
 
@@ -201,35 +196,21 @@ export function BondTable({
     }
   }, []);
 
-  const corporateShownCount = showDefaulted
-    ? counts.corpActive + counts.corpDefaulted
-    : counts.corpActive;
-  const sovereignShownCount = showDefaulted
-    ? counts.sovActive + counts.sovDefaulted
-    : counts.sovActive;
-  const defaultedInTab = typeFilter === "sovereign" ? counts.sovDefaulted : counts.corpDefaulted;
-
   return (
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div className={PILL_TRACK}>
           <button
             type="button"
-            onClick={() => {
-              setTypeFilter("corporate");
-              setPage(1);
-            }}
-            className={`${pillClass(typeFilter === "corporate")} px-3 py-1.5 text-body-sm font-semibold`}
+            onClick={() => onTypeChange?.("corporate")}
+            className={`${pillClass(type === "corporate")} px-3 py-1.5 text-body-sm font-semibold`}
           >
             Corporate ({formatCount(corporateShownCount)})
           </button>
           <button
             type="button"
-            onClick={() => {
-              setTypeFilter("sovereign");
-              setPage(1);
-            }}
-            className={`${pillClass(typeFilter === "sovereign")} px-3 py-1.5 text-body-sm font-semibold`}
+            onClick={() => onTypeChange?.("sovereign")}
+            className={`${pillClass(type === "sovereign")} px-3 py-1.5 text-body-sm font-semibold`}
           >
             Sovereign ({formatCount(sovereignShownCount)})
           </button>
@@ -237,10 +218,7 @@ export function BondTable({
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <button
             type="button"
-            onClick={() => {
-              setAvailableOnly((v) => !v);
-              setPage(1);
-            }}
+            onClick={() => onAvailableOnlyChange?.(!availableOnly)}
             aria-pressed={availableOnly}
             title="Show only bonds with units currently available to buy"
             className={`shrink-0 px-3 py-1.5 text-body-sm font-semibold rounded-md border transition-colors ${
@@ -254,10 +232,7 @@ export function BondTable({
           {defaultedInTab > 0 && (
             <button
               type="button"
-              onClick={() => {
-                setShowDefaulted((v) => !v);
-                setPage(1);
-              }}
+              onClick={() => onShowDefaultedChange?.(!showDefaulted)}
               aria-pressed={showDefaulted}
               title="Defaulted bonds are hidden by default. Toggle to include defaulted issues."
               className={`shrink-0 px-3 py-1.5 text-body-sm font-semibold rounded-md border transition-colors ${
@@ -273,11 +248,8 @@ export function BondTable({
             <input
               type="text"
               placeholder="Search bonds..."
-              value={filter}
-              onChange={(e) => {
-                setFilter(e.target.value);
-                setPage(1);
-              }}
+              value={search}
+              onChange={(e) => onSearchChange?.(e.target.value)}
               className="w-full rounded-lg border border-card-border bg-card px-3 py-2 text-body pl-9 focus:border-primary/60 focus:outline-none focus:ring-1 focus:ring-primary/20 transition-all"
             />
             <svg
@@ -319,11 +291,11 @@ export function BondTable({
 
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <p className="text-body-sm text-muted tabular-nums">
-          {!showDefaulted && counts.totalDefaulted > 0
-            ? `${formatCount(counts.totalActive)} active ${counts.totalActive === 1 ? "issue" : "issues"} · ${formatCount(counts.totalDefaulted)} defaulted hidden`
-            : `${formatCount(bonds.length)} ${bonds.length === 1 ? "issue" : "issues"}${
-                counts.totalDefaulted > 0
-                  ? ` (${formatCount(counts.totalActive)} active, ${formatCount(counts.totalDefaulted)} defaulted)`
+          {!showDefaulted && defaultedCount > 0
+            ? `${formatCount(activeCount)} active ${activeCount === 1 ? "issue" : "issues"} · ${formatCount(defaultedCount)} defaulted hidden`
+            : `${formatCount(totalCount)} ${totalCount === 1 ? "issue" : "issues"}${
+                defaultedCount > 0
+                  ? ` (${formatCount(activeCount)} active, ${formatCount(defaultedCount)} defaulted)`
                   : ""
               }`}
           {totalOutstanding != null && totalOutstanding > 0
@@ -385,16 +357,16 @@ export function BondTable({
               </tr>
             </thead>
             <tbody className="divide-y divide-card-border">
-              {filteredBonds.length === 0 ? (
+              {bonds.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="px-4 py-8 text-center text-muted">
-                    {!showDefaulted && defaultedInTab > 0 && !filter && !availableOnly
+                    {!showDefaulted && defaultedInTab > 0 && !search && !availableOnly
                       ? `All ${formatCount(defaultedInTab)} issues in this tab are defaulted. Toggle "Show defaulted" to inspect them.`
                       : "No bonds found matching your criteria."}
                   </td>
                 </tr>
               ) : (
-                paginatedBonds.map((bond) => {
+                bonds.map((bond) => {
                   const owned = ownedUnits?.get(bond._id) ?? 0;
                   const canBuy = !bond.defaulted && (bond.publicFloat ?? 0) > 0;
                   const canSell = !bond.defaulted && !canBuy && owned > 0;
@@ -461,7 +433,7 @@ export function BondTable({
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="font-mono font-bold tabular-nums text-success">
-                          {formatPercent(bond.yieldToMaturity, 2)}
+                          {yieldText(bond.yieldToMaturity)}
                         </div>
                       </td>
                       <td className="px-4 py-3 text-right">
@@ -541,25 +513,25 @@ export function BondTable({
         {totalPages > 1 && (
           <div className="flex flex-col gap-3 border-t border-card-border bg-card-elevated/40 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-body-sm text-muted tabular-nums">
-              Showing {(safePage - 1) * PAGE_SIZE + 1}-{Math.min(safePage * PAGE_SIZE, totalCount)}{" "}
-              of {formatCount(totalCount)}
+              Showing {(page - 1) * pageSize + 1}-{Math.min(page * pageSize, totalCount)} of{" "}
+              {formatCount(totalCount)}
             </p>
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={safePage <= 1}
+                onClick={() => onPageChange?.(Math.max(1, page - 1))}
+                disabled={page <= 1}
                 className="rounded-lg border border-card-border bg-card px-3 py-1.5 text-body-sm font-semibold text-foreground transition-colors hover:bg-card-elevated disabled:pointer-events-none disabled:opacity-40"
               >
                 Previous
               </button>
               <span className="text-body-sm font-medium text-muted tabular-nums px-1">
-                Page {safePage} / {totalPages}
+                Page {page} / {totalPages}
               </span>
               <button
                 type="button"
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                disabled={safePage >= totalPages}
+                onClick={() => onPageChange?.(Math.min(totalPages, page + 1))}
+                disabled={page >= totalPages}
                 className="rounded-lg border border-card-border bg-card px-3 py-1.5 text-body-sm font-semibold text-foreground transition-colors hover:bg-card-elevated disabled:pointer-events-none disabled:opacity-40"
               >
                 Next
