@@ -208,38 +208,56 @@ export async function loadCouponTargetReadiness(
       collections.set(collection, ids);
     }
   }
-  const foundIds = new Map<string, Set<string>>();
-  const corporationsById = new Map<string, Corporation>();
-  for (const [collection, ids] of collections) {
-    const found =
-      collection === "corporations"
-        ? await db
-            .collection<Corporation>(collection)
-            .find(
-              { _id: { $in: [...ids].map((id) => new ObjectId(id)) } },
-              {
-                projection: {
-                  _id: 1,
-                  countryId: 1,
-                  liquidCurrencyCode: 1,
-                  "bankCharter.status": 1,
-                  "bankCharter.currency": 1,
-                },
-              }
-            )
-            .toArray()
-        : await db
-            .collection<{ _id: ObjectId }>(collection)
-            .find(
-              { _id: { $in: [...ids].map((id) => new ObjectId(id)) } },
-              { projection: { _id: 1 } }
-            )
-            .toArray();
-    foundIds.set(collection, new Set(found.map((row) => row._id.toHexString())));
-    if (collection === "corporations") {
-      for (const corp of found as Corporation[]) corporationsById.set(corp._id.toHexString(), corp);
-    }
-  }
+  const toObjectIds = (name: string) =>
+    [...(collections.get(name) ?? [])].map((id) => new ObjectId(id));
+  const [characters, imperialCharacters, corporations, indexFunds, npps] = await Promise.all([
+    collections.has("characters")
+      ? charactersCollection<{ _id: ObjectId }>(db)
+          .find({ _id: { $in: toObjectIds("characters") } }, { projection: { _id: 1 } })
+          .toArray()
+      : Promise.resolve([]),
+    collections.has("imperialCharacters")
+      ? imperialCharactersCollection<{ _id: ObjectId }>(db)
+          .find({ _id: { $in: toObjectIds("imperialCharacters") } }, { projection: { _id: 1 } })
+          .toArray()
+      : Promise.resolve([]),
+    collections.has("corporations")
+      ? corporationsCollection<Corporation>(db)
+          .find(
+            { _id: { $in: toObjectIds("corporations") } },
+            {
+              projection: {
+                _id: 1,
+                countryId: 1,
+                liquidCurrencyCode: 1,
+                "bankCharter.status": 1,
+                "bankCharter.currency": 1,
+              },
+            }
+          )
+          .toArray()
+      : Promise.resolve([]),
+    collections.has("indexFunds")
+      ? indexFundsCollection<{ _id: ObjectId }>(db)
+          .find({ _id: { $in: toObjectIds("indexFunds") } }, { projection: { _id: 1 } })
+          .toArray()
+      : Promise.resolve([]),
+    collections.has("npps")
+      ? nppsCollection<{ _id: ObjectId }>(db)
+          .find({ _id: { $in: toObjectIds("npps") } }, { projection: { _id: 1 } })
+          .toArray()
+      : Promise.resolve([]),
+  ]);
+  const foundIds = new Map<string, Set<string>>([
+    ["characters", new Set(characters.map((row) => row._id.toHexString()))],
+    ["imperialCharacters", new Set(imperialCharacters.map((row) => row._id.toHexString()))],
+    ["corporations", new Set(corporations.map((row) => row._id.toHexString()))],
+    ["indexFunds", new Set(indexFunds.map((row) => row._id.toHexString()))],
+    ["npps", new Set(npps.map((row) => row._id.toHexString()))],
+  ]);
+  const corporationsById = new Map<string, Corporation>(
+    corporations.map((corp) => [corp._id.toHexString(), corp])
+  );
   const ready = new Set<string>();
   for (const claim of claims) {
     const hasAllTargets = claim.holders.every((holder) => {
