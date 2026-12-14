@@ -192,7 +192,22 @@ export async function POST(request: Request, { params }: Context) {
     if (data.action === "cancel_transfer") {
       if (!gameState) return errorResponse(409, "Cannot confirm current turn.");
       const result = await withAtomicEconomicCommand(db, async (tx) => {
-        const current = await corporationsCollection(tx).findOne({ _id: parent._id });
+        const current = await corporationsCollection(tx).findOne(
+          { _id: parent._id },
+          {
+            projection: {
+              _id: 1,
+              userId: 1,
+              ceoId: 1,
+              ceoType: 1,
+              ceoVacant: 1,
+              caretakerCeo: 1,
+              countryOwnerId: 1,
+              subsidiaryFormalizedAtTurn: 1,
+              pendingGroupTransitions: 1,
+            },
+          }
+        );
         const state = await getGameState(tx);
         if (!current || !state || state.currentTurn !== turn)
           return errorResponse(409, "The company or turn changed. Refresh and try again.");
