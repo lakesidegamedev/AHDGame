@@ -103,6 +103,7 @@ describe("POST /api/country/[code]/budget", () => {
         { startTurn: 1, enforceAnnualAppropriations: true, universalTaxesEnabled: false },
         () => POST(postBudget({ action: "table" }), { params: Promise.resolve({ code }) })
       );
+      if (!result) throw new Error("Missing budget response");
       expect(result.status).toBe(409);
       expect((await result.json()).error).toContain("/budget/appropriations");
       expect(tableNationalAnnualBudgetMock).not.toHaveBeenCalled();
