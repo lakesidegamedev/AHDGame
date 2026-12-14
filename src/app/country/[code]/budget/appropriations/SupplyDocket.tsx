@@ -785,7 +785,8 @@ export function SupplyForm({
 
       {isUsOmnibus &&
         view.supplyExpiration &&
-        (view.supplyExpiration.expired ||
+        (view.supplyExpiration.carryForwardOnLapse ||
+          view.supplyExpiration.expired ||
           view.supplyExpiration.activeOmnibusBillId ||
           (view.supplyExpiration.turnsRemaining !== null &&
             view.supplyExpiration.turnsRemaining <= 24)) && (
@@ -805,6 +806,12 @@ export function SupplyForm({
             onUpdated={onDelegationChanged}
           />
         )}
+
+      {editablePrograms.length === 0 && (
+        <p className="rounded-lg border border-card-border bg-card p-4 text-body-sm text-muted">
+          {t("standingOnly")}
+        </p>
+      )}
 
       <OmnibusControlsRibbon
         isUsOmnibus={isUsOmnibus}

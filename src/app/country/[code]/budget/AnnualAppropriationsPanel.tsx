@@ -9,7 +9,9 @@ export function AnnualAppropriationsPanel({
   countryId,
   reloadNonce,
   formatMoney,
+  readOnly = false,
 }: {
+  readOnly?: boolean;
   countryId: AnnualAppropriationCountry;
   reloadNonce: number;
   formatMoney: (amount: number) => string;
@@ -43,7 +45,7 @@ export function AnnualAppropriationsPanel({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!budget || busy) return;
+    if (!budget || busy || readOnly) return;
     const limits = budget.departments.flatMap(({ departmentId }) => {
       const value = inputs[departmentId]?.trim();
       return value ? [{ departmentId, discretionaryLimit: Number(value) }] : [];
@@ -85,6 +87,7 @@ export function AnnualAppropriationsPanel({
         {error}
       </p>
     ) : null;
+  const canTable = !readOnly && budget.canTable;
   const proposed = new Map(
     budget.proposal?.limits.map(({ departmentId, discretionaryLimit }) => [
       departmentId,
@@ -131,7 +134,7 @@ export function AnnualAppropriationsPanel({
                 <th className="pr-3">Annual discretionary demand</th>
                 <th className="pr-3">Enacted annual limit</th>
                 <th className="pr-3">Total funding last turn</th>
-                {(budget.canTable || budget.proposal) && <th>Proposed annual limit</th>}
+                {(canTable || budget.proposal) && <th>Proposed annual limit</th>}
               </tr>
             </thead>
             <tbody>
@@ -148,7 +151,7 @@ export function AnnualAppropriationsPanel({
                       {enactedLimit === undefined ? "None" : formatMoney(enactedLimit)}
                     </td>
                     <td className="pr-3 tabular-nums">{formatMoney(lastAuthorityPaid)}</td>
-                    {budget.canTable && discretionaryDemand > 0 ? (
+                    {canTable && discretionaryDemand > 0 ? (
                       <td>
                         <input
                           type="number"
@@ -168,7 +171,7 @@ export function AnnualAppropriationsPanel({
                         />
                       </td>
                     ) : (
-                      (budget.canTable || budget.proposal) && (
+                      (canTable || budget.proposal) && (
                         <td className="tabular-nums">
                           {proposedLimit === undefined ? "None" : formatMoney(proposedLimit)}
                         </td>
@@ -180,7 +183,7 @@ export function AnnualAppropriationsPanel({
             </tbody>
           </table>
         </div>
-        {budget.canTable && (
+        {canTable && (
           <button
             className="rounded-md bg-primary px-4 py-2 text-body font-medium text-primary-foreground disabled:opacity-50"
             type="submit"

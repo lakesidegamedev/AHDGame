@@ -1,5 +1,5 @@
 import { appropriationsStartTurn } from "@/lib/appropriations/config";
-import { isAnnualAppropriationCountry } from "@/lib/budget/rules/annualAppropriations";
+import { annualFundingOwners } from "@/lib/appropriations/nationalFunding";
 import {
   loadRegionalSupplyBudgets,
   supplyProjection,
@@ -147,6 +147,7 @@ export async function spendingProvider(
     preloaded?.regionalBudgets ?? loadRegionalSupplyBudgets(db, turn, start),
   ]);
 
+  const annualOwners = await annualFundingOwners(db, federalBudgets, start);
   const real = states.filter((s) => !NATIONAL_SCOPE_IDS.has(s._id));
 
   // Country population totals (denominator for federal-per-capita).
@@ -170,7 +171,7 @@ export async function spendingProvider(
     const byCat = suppliedCategories(
       fb.spending?.byCategory ?? {},
       fb.spending?.supplyPrograms,
-      isAnnualAppropriationCountry(cid)
+      annualOwners.has(cid)
         ? undefined
         : fiscalSupply(cid, fb.legislativeSupply, turn, start, "national")
     );

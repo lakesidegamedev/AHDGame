@@ -95,6 +95,22 @@ describe("POST /api/country/[code]/budget", () => {
     compileAndTableBudgetMock.mockResolvedValue({ ok: true, billId: new ObjectId() });
   });
 
+  it.each(["US", "CA", "UK"])(
+    "routes %s to a single budget vote after activation",
+    async (code) => {
+      const { runWithAppropriationsFlags } = await import("@/lib/appropriations/runtimeScope");
+      const result = await runWithAppropriationsFlags(
+        { startTurn: 1, enforceAnnualAppropriations: true, universalTaxesEnabled: false },
+        () => POST(postBudget({ action: "table" }), { params: Promise.resolve({ code }) })
+      );
+      if (!result) throw new Error("Missing budget response");
+      expect(result.status).toBe(409);
+      expect((await result.json()).error).toContain("/budget/appropriations");
+      expect(tableNationalAnnualBudgetMock).not.toHaveBeenCalled();
+      expect(compileAndTableBudgetMock).not.toHaveBeenCalled();
+    }
+  );
+
   it("lets the Prime Minister table the omnibus bill while the Chancellorship is vacant", async () => {
     const response = await POST(
       postBudget({
