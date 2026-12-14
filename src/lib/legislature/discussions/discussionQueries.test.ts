@@ -52,6 +52,23 @@ const scope = {
 };
 
 describe("getBillDiscussionsForViewer", () => {
+  it("lets visitors read the public floor for just one country", async () => {
+    db.collectionMocks.billDiscussions!.find.mockReturnValue(makeCursor([]) as never);
+    db.collectionMocks.billDiscussions!.countDocuments.mockResolvedValue(0);
+    const res = await getBillDiscussionsForViewer(
+      db as never,
+      { kind: "floor", countryId: "US" },
+      { user: null, page: 1 }
+    );
+    expect(res.viewerCanPost).toBe(false);
+    expect(db.collectionMocks.billDiscussions!.find).toHaveBeenCalledWith({
+      billScope: "floor",
+      billId: null,
+      countryId: "US",
+      "moderation.hidden": { $ne: true },
+    });
+  });
+
   it("sorts newest-first, pages by 10, and computes totalPages", async () => {
     const cursor = makeCursor([postDoc()]);
     db.collectionMocks.billDiscussions!.find.mockReturnValue(cursor as never);

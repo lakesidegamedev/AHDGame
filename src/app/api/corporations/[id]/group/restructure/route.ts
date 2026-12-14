@@ -4,6 +4,7 @@
  * cash buyout), move sectors bidirectionally, change subsidiary specialization,
  * or formalize a majority-controlled subsidiary directly from the Group page.
  */
+import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
@@ -27,6 +28,7 @@ import {
 } from "@/lib/corporations/subsidiaries/commands/groupRestructuring";
 import {
   cancelGroupMerge,
+  cancelGroupSectorTransfer,
   expediteGroupMerge,
 } from "@/lib/corporations/subsidiaries/commands/groupMergeLifecycle";
 import {
@@ -61,6 +63,12 @@ const restructureSchema = z.discriminatedUnion("action", [
         })
         .strict()
         .optional(),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal("cancel_transfer"),
+      transitionId: z.string().trim().min(1).max(80),
     })
     .strict(),
   z
@@ -179,6 +187,45 @@ export async function POST(request: Request, { params }: Context) {
           ? { bondsMatured: res.bondsMatured, bondPayoffAnchor: res.bondPayoffAnchor ?? 0 }
           : {}),
       });
+    }
+
+    if (data.action === "cancel_transfer") {
+      if (!gameState) return errorResponse(409, "Cannot confirm current turn.");
+      const result = await withAtomicEconomicCommand(db, async (tx) => {
+        const current = await corporationsCollection(tx).findOne(
+          { _id: parent._id },
+          {
+            projection: {
+              _id: 1,
+              userId: 1,
+              ceoId: 1,
+              ceoType: 1,
+              ceoVacant: 1,
+              caretakerCeo: 1,
+              countryOwnerId: 1,
+              subsidiaryFormalizedAtTurn: 1,
+              pendingGroupTransitions: 1,
+            },
+          }
+        );
+        const state = await getGameState(tx);
+        if (!current || !state || state.currentTurn !== turn)
+          return errorResponse(409, "The company or turn changed. Refresh and try again.");
+        const res = await cancelGroupSectorTransfer(tx, {
+          parent: current,
+          transitionId: data.transitionId,
+          actor,
+          turn,
+          now,
+        });
+        if (!res.ok) return errorResponse(res.status, res.error);
+        return NextResponse.json(res);
+      });
+      if (result.ok)
+        auditGroupAction("corp.group.transfer_cancelled", parentHex, {
+          transitionId: data.transitionId,
+        });
+      return result;
     }
 
     if (data.action === "cancel_merge") {

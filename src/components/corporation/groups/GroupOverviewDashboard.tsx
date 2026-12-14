@@ -206,6 +206,16 @@ export function GroupOverviewDashboard({
                     </span>
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="font-mono font-semibold tabular-nums">{left}t left</span>
+                      {tr.kind === "transfer" && data.canManage && onOpenModal && left > 0 && (
+                        <SmallButton
+                          disabled={busy}
+                          onClick={() =>
+                            onOpenModal({ kind: "cancel_transfer", transitionId: tr.id })
+                          }
+                        >
+                          Cancel handoff
+                        </SmallButton>
+                      )}
                       {tr.kind === "merge" && onOpenModal && left > 0 && (
                         <>
                           {canExpediteMerge && (

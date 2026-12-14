@@ -50,7 +50,7 @@ import { logEconomicAction } from "@/lib/corporations/economicActionLog";
 import { createNotification } from "@/lib/notifications";
 import { isCorporateSectorDuplicateKey } from "@/lib/corporations/sectorLocation";
 import { mergeSectorPlantFields } from "@/lib/corporations/sectorTransferCapex";
-import { sectorMergeStrategyRefusal } from "@/lib/corporations/sectorMergeStrategy";
+import { quotePurchaseConversion, applyPurchaseConversion } from "./purchaseConversion";
 import { getMarketSystemModeForDb, marketAtLeast } from "@/lib/market/featureFlag";
 import { clampProductionPolicy } from "@/lib/utils/productionPolicy";
 import { buySecuredConstructionProperty } from "@/lib/banking/constructionSale";
@@ -65,6 +65,18 @@ import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSecto
 const buySectorSchema = z.object({
   buyerCorporationId: schemas.objectId,
   expectedPriceAnchor: z.number().finite().positive().optional(),
+  expectedConversion: z
+    .object({
+      from: z.string(),
+      to: z.string(),
+      siteId: schemas.objectId,
+      costLocal: z.number().finite().nonnegative(),
+      currency: z.string(),
+      turns: z.number().int().nonnegative(),
+      totalLocal: z.number().finite().positive(),
+    })
+    .strict()
+    .optional(),
 });
 
 interface RouteParams {
@@ -115,7 +127,7 @@ export async function buyListedSector(request: Request, { params }: RouteParams)
         return errorResponse(403, "You must be the CEO of the buying corporation");
       }
 
-      const sector = await corporateSectorsCollection(db).findOne({ _id: new ObjectId(sectorId) });
+      let sector = await corporateSectorsCollection(db).findOne({ _id: new ObjectId(sectorId) });
       const securedClaim = sector?.constructionFinancing;
       const saleRetry =
         securedClaim?.borrowerId === String(seller._id) &&
@@ -148,6 +160,51 @@ export async function buyListedSector(request: Request, { params }: RouteParams)
         if (transferRestriction) return errorResponse(403, transferRestriction);
       }
 
+      // If the buyer already operates this sector type in this state, allow the
+      // purchase but merge the acquired sector into the existing one rather than
+      // transferring it (which would violate the unique index).
+      const existingBuyerSector =
+        saleRetry || !sector.forSale
+          ? null
+          : await corporateSectorsCollection(db).findOne({
+              corporationId: buyer._id,
+              stateId: sector.stateId,
+              sectorType: sector.sectorType,
+            });
+      const expected = parsed.data.expectedConversion;
+      let conversionLocal = 0;
+      let conversionAnchor = 0;
+      if (!saleRetry && sector.forSale) {
+        const conversion = await quotePurchaseConversion(db, buyer, sector, existingBuyerSector);
+        if (conversion?.error !== undefined) return errorResponse(409, conversion.error);
+        if (conversion && existingBuyerSector) {
+          const { terms } = conversion;
+          if (
+            !expected ||
+            expectedPriceAnchor !== sector.forSale.priceAnchor ||
+            expected.siteId !== terms.siteId ||
+            expected.from !== terms.from ||
+            expected.to !== terms.to ||
+            expected.currency !== terms.currency ||
+            expected.costLocal !== terms.costLocal ||
+            expected.turns !== terms.turns
+          )
+            return errorResponse(409, "Refresh and confirm the current strategy conversion cost.");
+          const applied = await applyPurchaseConversion(
+            db,
+            buyer,
+            sector,
+            existingBuyerSector,
+            conversion
+          );
+          if (applied.error !== undefined) return errorResponse(409, applied.error);
+          sector = applied.sector;
+          conversionLocal = terms.costLocal;
+          conversionAnchor = conversion.pricing.quote.retoolCost;
+        } else if (expected)
+          return errorResponse(409, "The sites changed. Refresh the purchase quote.");
+      }
+
       if (
         saleRetry ||
         (securedClaim?.loanFunded && ["building", "released"].includes(securedClaim.status))
@@ -168,10 +225,14 @@ export async function buyListedSector(request: Request, { params }: RouteParams)
           turn: await getCurrentTurn(db),
         });
         if (!result.ok) return errorResponse(409, result.error);
+        const totalLocal = result.quote.buyerCostLocal + conversionLocal;
+        if (!saleRetry && expected && expected.totalLocal !== totalLocal)
+          return errorResponse(409, "The total changed. Refresh the quote.");
         return NextResponse.json({
           success: true,
           priceAnchor: result.quote.priceAnchor,
-          priceInBuyerCapital: result.quote.buyerCostLocal,
+          priceInBuyerCapital: totalLocal,
+          conversionLocal,
           priceInSellerCapital: result.quote.ownerProceeds,
           buyerCurrency: result.quote.buyerCurrency,
           sellerCurrency: securedClaim?.currency,
@@ -207,24 +268,11 @@ export async function buyListedSector(request: Request, { params }: RouteParams)
         );
       }
 
-      // If the buyer already operates this sector type in this state, allow the
-      // purchase but merge the acquired sector into the existing one rather than
-      // transferring it (which would violate the unique index).
-      const existingBuyerSector = await corporateSectorsCollection(db).findOne({
-        corporationId: buyer._id,
-        stateId: sector.stateId,
-        sectorType: sector.sectorType,
-      });
       if (existingBuyerSector && hasProtectedConstructionProperty(existingBuyerSector))
         return errorResponse(
           409,
           "The buyer's existing site has an unfinished secured obligation."
         );
-
-      const strategyRefusal = existingBuyerSector
-        ? sectorMergeStrategyRefusal(sector, existingBuyerSector)
-        : null;
-      if (strategyRefusal) return errorResponse(409, strategyRefusal);
 
       const priceAnchor = sector.forSale.priceAnchor;
 
@@ -248,6 +296,9 @@ export async function buyListedSector(request: Request, { params }: RouteParams)
       const priceInBuyerCapital = Math.round(
         anchorToCorpLiquidCapital(priceAnchor + acqSpread.spreadAnchor, buyer, buyerFxRate)
       );
+      const totalLocal = priceInBuyerCapital + conversionLocal;
+      if (expected && expected.totalLocal !== totalLocal)
+        return errorResponse(409, "The total changed. Refresh the quote.");
       const priceInSellerCapital = Math.round(
         anchorToCorpLiquidCapital(priceAnchor, seller, sellerFxRate)
       );
@@ -465,9 +516,8 @@ export async function buyListedSector(request: Request, { params }: RouteParams)
             turn,
             characterName: buyer.name,
             countryId: buyer.countryId,
-            // priceAnchor + acquisition spread is the buyer's total ₳ (anchor) cost;
             // revenueAnchor is the acquired sector's revenue normalized to ₳.
-            corpCashCostAnchor: priceAnchor + acqSpread.spreadAnchor,
+            corpCashCostAnchor: priceAnchor + acqSpread.spreadAnchor + conversionAnchor,
             capturedRevenueAnchor: revenueAnchor,
             currencyCode: buyerCurrency ?? undefined,
             result: {
@@ -504,11 +554,12 @@ export async function buyListedSector(request: Request, { params }: RouteParams)
           }
           return NextResponse.json({
             success: true,
-            message: `Merged ${sectorLabel} sector in ${stateName} into your existing sector for ${priceInBuyerCapital.toLocaleString()} ${
+            message: `Merged ${sectorLabel} sector in ${stateName} into your existing sector for ${totalLocal.toLocaleString()} ${
               buyerCurrency ?? "USD"
             }.`,
             priceAnchor,
-            priceInBuyerCapital,
+            priceInBuyerCapital: totalLocal,
+            conversionLocal,
             priceInSellerCapital,
             spreadPaid: Math.round(
               anchorToCorpLiquidCapital(acqSpread.spreadAnchor, buyer, buyerFxRate)

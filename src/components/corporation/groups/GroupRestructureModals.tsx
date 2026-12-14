@@ -6,6 +6,7 @@ import {
 } from "@/lib/constants/corporationsClient";
 import {
   GROUP_MERGE_MIN_TURNS,
+  GROUP_TRANSFER_COOLDOWN_TURNS,
   checkGroupMergeCooldown,
   quoteGroupMerge,
   quoteGroupSectorTransfer,
@@ -19,6 +20,7 @@ import { CancelMergeModal, ExpediteMergeModal } from "./GroupMergeActionsModals"
 import { SellSubsidiaryModal } from "./SellSubsidiaryModal";
 import {
   BTN_PRIMARY,
+  BTN_DANGER,
   BTN_SECONDARY,
   INPUT,
   ModalShell,
@@ -38,6 +40,7 @@ const BRAND_SWATCHES = [
 
 export type RestructureModalState =
   | { kind: "merge"; fromId?: string }
+  | { kind: "cancel_transfer"; transitionId: string }
   | { kind: "cancel_merge"; transitionId: string }
   | { kind: "expedite_merge"; transitionId: string }
   | { kind: "transfer"; fromId?: string; toId?: string }
@@ -62,7 +65,52 @@ export function GroupRestructureModal({
   onPayoffBonds?: PayoffBondsFn;
   onRefresh?: () => Promise<void>;
 }) {
+  const [cancelError, setCancelError] = useState("");
   if (!modal) return null;
+  if (modal.kind === "cancel_transfer") {
+    const tr = data.pendingTransitions.find((t) => t.id === modal.transitionId);
+    return (
+      <ModalShell title="Cancel sector handoff" onClose={onClose}>
+        {tr?.kind === "transfer" && tr.endsTurn > data.currentTurn ? (
+          <>
+            <p>
+              The sectors will stay with {tr.fromName} instead of moving to {tr.toName}. The full
+              fee is non-refundable. Both companies must wait {GROUP_TRANSFER_COOLDOWN_TURNS} turns
+              from cancellation before another transfer.
+            </p>
+            {cancelError && (
+              <p role="alert" className="text-error">
+                {cancelError}
+              </p>
+            )}
+            <div className="flex flex-wrap justify-end gap-2">
+              <button type="button" className={BTN_SECONDARY} disabled={busy} onClick={onClose}>
+                Keep handoff
+              </button>
+              <button
+                type="button"
+                className={BTN_DANGER}
+                disabled={busy}
+                onClick={async () => {
+                  setCancelError("");
+                  const res = await onSubmit(
+                    { action: "cancel_transfer", transitionId: tr.id },
+                    data.rootId
+                  );
+                  if (res.ok) onClose();
+                  else setCancelError(res.error);
+                }}
+              >
+                Cancel handoff
+              </button>
+            </div>
+          </>
+        ) : (
+          <p>This transfer can no longer be cancelled.</p>
+        )}
+      </ModalShell>
+    );
+  }
   if (modal.kind === "sell") {
     return (
       <SellSubsidiaryModal
