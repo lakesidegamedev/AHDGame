@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createRequire } from "node:module";
+import path from "node:path";
 import { types } from "node:util";
 import { feasibleProduction } from "./productionFeasibilityRules";
 import { settleProducerMarket } from "./rules";
@@ -16,6 +18,7 @@ import {
   runRustFeasibleProductionSparse,
   runRustSettleProducerMarket,
   rustProducerMarketMode,
+  type RustMarketInput,
 } from "./rustBridge";
 
 describe("rustBridge (AHD_RUST_PRODUCER_MARKET)", () => {
@@ -410,5 +413,243 @@ describe("rustBridge (AHD_RUST_PRODUCER_MARKET)", () => {
         amountAnchor: 20,
       },
     ]);
+  });
+
+  describe("Phase 0b reservation and lane-scoped sellOutsideFirst TS/Rust parity", () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    const fixture = (): RustMarketInput => ({
+      turn: 644,
+      ownSitesFirst: true,
+      trackCountryBooks: true,
+      accounts: [
+        { id: "corp-parent", cash: 5_000 },
+        { id: "corp-sub", cash: 5_000 },
+        { id: "corp-outside", cash: 5_000 },
+        { id: "seller-ext", cash: 0 },
+        { id: "partner-jp", cash: 0 },
+      ],
+      offers: [
+        {
+          id: "parent-ads-out",
+          accountId: "corp-parent",
+          commodity: "advertising",
+          book: "world",
+          units: 10,
+          unitPrice: 5,
+          countryId: "US",
+          sellOutsideFirst: true,
+        },
+        {
+          id: "ext-ads",
+          accountId: "seller-ext",
+          commodity: "advertising",
+          book: "world",
+          units: 10,
+          unitPrice: 5,
+          countryId: "US",
+        },
+        {
+          id: "parent-steel-own",
+          accountId: "corp-parent",
+          commodity: "steel",
+          book: "world",
+          units: 20,
+          unitPrice: 10,
+          countryId: "US",
+        },
+        {
+          id: "sub-steel",
+          accountId: "corp-sub",
+          commodity: "steel",
+          book: "world",
+          units: 15,
+          unitPrice: 10,
+          countryId: "US",
+        },
+        {
+          id: "ext-steel",
+          accountId: "seller-ext",
+          commodity: "steel",
+          book: "world",
+          units: 45,
+          unitPrice: 10,
+          countryId: "US",
+        },
+        {
+          id: "partner-copper-jp",
+          accountId: "partner-jp",
+          commodity: "copper",
+          book: "world",
+          units: 12,
+          unitPrice: 12,
+          countryId: "JP",
+        },
+        {
+          id: "ext-copper-us",
+          accountId: "seller-ext",
+          commodity: "copper",
+          book: "world",
+          units: 12,
+          unitPrice: 11,
+          countryId: "US",
+        },
+      ],
+      orders: [
+        // Outside US buyer sorts first on steel in Phase 1b.
+        {
+          id: "aaa-outside-steel",
+          accountId: "corp-outside",
+          commodity: "steel",
+          book: "world",
+          units: 40,
+          maximumUnitPrice: 20,
+          priority: 1,
+          countryId: "US",
+          homeCountryFirst: true,
+          fairShare: true,
+        },
+        // Parent's own-site and group-priority reservations (priority > 1) + open fallback.
+        {
+          id: "zzz-parent-steel-own",
+          accountId: "corp-parent",
+          commodity: "steel",
+          book: "world",
+          units: 20,
+          maximumUnitPrice: 20,
+          priority: 2.1,
+          supplierOfferId: "parent-steel-own",
+          countryId: "US",
+          quantityGroup: { id: "qg-parent-steel", maximumUnits: 40 },
+        },
+        {
+          id: "zzz-parent-steel-sub",
+          accountId: "corp-parent",
+          commodity: "steel",
+          book: "world",
+          units: 15,
+          maximumUnitPrice: 20,
+          priority: 1.55,
+          supplierOfferId: "sub-steel",
+          countryId: "US",
+          quantityGroup: { id: "qg-parent-steel", maximumUnits: 40 },
+        },
+        {
+          id: "zzz-parent-steel-open",
+          accountId: "corp-parent",
+          commodity: "steel",
+          book: "world",
+          units: 40,
+          maximumUnitPrice: 20,
+          priority: 1,
+          countryId: "US",
+          homeCountryFirst: true,
+          fairShare: true,
+          quantityGroup: { id: "qg-parent-steel", maximumUnits: 40 },
+        },
+        // Advertising: parent has sellOutsideFirst on advertising, so it skips Phase 1b & defers.
+        {
+          id: "parent-ads-order",
+          accountId: "corp-parent",
+          commodity: "advertising",
+          book: "world",
+          units: 6,
+          maximumUnitPrice: 10,
+          priority: 1,
+          countryId: "US",
+          homeCountryFirst: true,
+          fairShare: true,
+        },
+        {
+          id: "outside-ads-order",
+          accountId: "corp-outside",
+          commodity: "advertising",
+          book: "world",
+          units: 4,
+          maximumUnitPrice: 10,
+          priority: 1,
+          countryId: "US",
+          homeCountryFirst: true,
+          fairShare: true,
+        },
+        // Copper: priority-1 contract reservation protects quantityGroup from Phase 1b.
+        {
+          id: "parent-copper-contract",
+          accountId: "corp-parent",
+          commodity: "copper",
+          book: "world",
+          units: 12,
+          maximumUnitPrice: 15,
+          priority: 1,
+          supplierOfferId: "partner-copper-jp",
+          contractUnitPrice: 8,
+          countryId: "US",
+          quantityGroup: { id: "qg-parent-copper", maximumUnits: 12 },
+        },
+        {
+          id: "parent-copper-open",
+          accountId: "corp-parent",
+          commodity: "copper",
+          book: "world",
+          units: 12,
+          maximumUnitPrice: 15,
+          priority: 0,
+          countryId: "US",
+          homeCountryFirst: true,
+          quantityGroup: { id: "qg-parent-copper", maximumUnits: 12 },
+        },
+      ],
+    });
+
+    it("matches TS across stateless Rust binary and PreparedBinMarket", () => {
+      const input = fixture();
+      vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "off");
+      const js = settleProducerMarket(input);
+
+      vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "on");
+      const rustBin = runRustSettleProducerMarket(input)!;
+      const prepared = prepareRustSettleProducerMarket(input)!;
+      const rustPrepared = prepared.settleFullPass();
+
+      expect(diffProducerMarketResults(rustBin, js)).toEqual([]);
+      expect(diffProducerMarketResults(rustPrepared, js)).toEqual([]);
+      expect(js.orders.find((o) => o.id === "zzz-parent-steel-own")).toMatchObject({
+        deliveredUnits: 20,
+        cost: 0,
+      });
+      expect(js.orders.find((o) => o.id === "zzz-parent-steel-sub")).toMatchObject({
+        deliveredUnits: 15,
+        cost: 150,
+      });
+      expect(js.orders.find((o) => o.id === "zzz-parent-steel-open")).toMatchObject({
+        deliveredUnits: 5,
+        cost: 50,
+      });
+      expect(js.orders.find((o) => o.id === "parent-ads-order")).toMatchObject({
+        deliveredUnits: 6,
+        cost: 0,
+      });
+      expect(js.orders.find((o) => o.id === "parent-copper-contract")).toMatchObject({
+        deliveredUnits: 12,
+        cost: 96,
+      });
+      expect(js.orders.find((o) => o.id === "parent-copper-open")!.deliveredUnits).toBe(0);
+    });
+
+    it("matches TS across the Rust JSON solver (settle_producer_market_json)", () => {
+      const input = fixture();
+      vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "off");
+      const js = settleProducerMarket(input);
+
+      const req = createRequire(import.meta.url);
+      const wasm = req(
+        path.resolve(process.cwd(), "rust/producer-market-wasm/pkg/producer_market_wasm.js")
+      ) as { settle_producer_market_json(json: string): string };
+      const rustJson = JSON.parse(wasm.settle_producer_market_json(JSON.stringify(input)));
+
+      expect(diffProducerMarketResults(rustJson, js)).toEqual([]);
+    });
   });
 });
