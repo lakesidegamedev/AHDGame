@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { coordinateGroupBook, groupSupplyLaneQuote } from "./marketCoordination";
+import {
+  coordinateGroupBook,
+  coordinateGroupMarket,
+  coordinationSlices,
+  groupSupplyLaneQuote,
+} from "./marketCoordination";
 import { groupInputCost } from "./inputPricing";
 import { coordinationFixture } from "./testFixtures";
 
@@ -99,5 +104,96 @@ describe("freight on the sector input-cost rail", () => {
     expect(groupInputCost(10, 10, 12, { units: 4, marketFactor: 1 }).cost).toBeCloseTo(
       6 * 12 + 4 * 10
     );
+  });
+});
+
+describe("cross-region slicing and market coordination", () => {
+  it("pairs cross-state and open-border sellers across state slices while preserving local fallback without freight", () => {
+    const f = coordinationFixture();
+    f.supply = 200;
+    f.sellers = [{ ...f.sellers[0], sectorId: "ss_ab", countryId: "CA", stateId: "CA_AB" }];
+    f.buyers = [
+      { ...f.buyers[0], sectorId: "bb_vie", countryId: "AT", stateId: "AT_VIE", requiredUnits: 40 },
+      { ...f.buyers[0], sectorId: "bb_mad", countryId: "ES", stateId: "ES_MAD", requiredUnits: 40 },
+    ];
+    const local = new Map([
+      ["AT_VIE", new Map([["steel", 1]])],
+      ["ES_MAD", new Map([["steel", 1]])],
+    ]);
+    const demand = new Map([
+      ["AT_VIE", new Map([["steel", { demand: 100 }]])],
+      ["ES_MAD", new Map([["steel", { demand: 100 }]])],
+    ]);
+
+    // Without freight config, cross-border buyers receive nothing.
+    expect(coordinationSlices(f, local, demand).every((s) => s.sellers.length === 0)).toBe(true);
+    expect(coordinateGroupMarket(f, local, demand).receipts).toEqual([]);
+
+    // With freight and open trade, the Alberta seller supplies both Vienna and Madrid.
+    f.freight = freight(6, 0.25, true);
+    const result = coordinateGroupMarket(f, local, demand);
+    expect(result.receipts).toHaveLength(2);
+    expect(result.receipts.map((r) => [r.buyerSectorId, r.units, r.freightHops])).toEqual([
+      ["bb_vie", 40, 6],
+      ["bb_mad", 40, 6],
+    ]);
+    expect(result.reservedBySeller.get("ss_ab")).toBeCloseTo(80);
+    // 80 units * (2 goods + 1.5 freight) = 280.
+    expect(result.spendByBuyer.get("b")).toBeCloseTo(280);
+  });
+
+  it("prevents double-allocation across state slices and respects committedUnits and cash caps", () => {
+    const f = coordinationFixture();
+    // Public supply in the world is 200, but group seller ss_ab only has 100 physical units
+    // with 20 committed to existing agreements (80 remaining).
+    f.supply = 200;
+    f.sellers = [
+      {
+        ...f.sellers[0],
+        sectorId: "ss_ab",
+        countryId: "CA",
+        stateId: "CA_AB",
+        units: 100,
+        physicalUnits: 100,
+        committedUnits: 20,
+      },
+    ];
+    f.buyers = [
+      { ...f.buyers[0], sectorId: "bb_vie", countryId: "AT", stateId: "AT_VIE", requiredUnits: 60 },
+      { ...f.buyers[0], sectorId: "bb_mad", countryId: "ES", stateId: "ES_MAD", requiredUnits: 60 },
+    ];
+    f.freight = freight(6, 0.25, true);
+    const local = new Map([
+      ["AT_VIE", new Map([["steel", 1]])],
+      ["ES_MAD", new Map([["steel", 1]])],
+    ]);
+    // Make AT_VIE local demand (15) smaller than ss_ab's committedUnits (20) to verify
+    // remote committedUnits do not falsely zero out AT_VIE's slice, while still capping ss_ab at 80.
+    const demand = new Map([
+      ["AT_VIE", new Map([["steel", { demand: 15 }]])],
+      ["ES_MAD", new Map([["steel", { demand: 100 }]])],
+    ]);
+
+    const result = coordinateGroupMarket(f, local, demand);
+    expect(result.receipts.map((r) => [r.buyerSectorId, r.units])).toEqual([
+      ["bb_vie", 15],
+      ["bb_mad", 60],
+    ]);
+    expect(result.reservedBySeller.get("ss_ab")).toBeCloseTo(75);
+
+    // Tighten ES_MAD buyer need to 80 so total demand (15 + 80 = 95) exceeds ss_ab's 80 free units.
+    f.buyers[1].requiredUnits = 80;
+    const capped = coordinateGroupMarket(f, local, demand);
+    expect(capped.receipts.map((r) => [r.buyerSectorId, r.units])).toEqual([
+      ["bb_vie", 15],
+      ["bb_mad", 65],
+    ]);
+    expect(capped.reservedBySeller.get("ss_ab")).toBeCloseTo(80);
+
+    // Cash cap across slices (includes freight on slice 1 before slice 2).
+    f.members[1].cashAvailableAnchor = 100;
+    const cashCapped = coordinateGroupMarket(f, local, demand);
+    expect(cashCapped.spendByBuyer.get("b")!).toBeLessThanOrEqual(100 + 1e-6);
+    expect(cashCapped.reservedBySeller.get("ss_ab")!).toBeLessThan(80);
   });
 });
