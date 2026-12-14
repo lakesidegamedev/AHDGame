@@ -1,6 +1,7 @@
 /** Group receiving consent follows the current corporation operator and recorded CEO tenure. */
 import type { Corporation } from "@/lib/db/types/corporation";
 import type { GroupOperator } from "./rules/participation";
+import { isNppOwned } from "@/lib/corporations/nppOwned";
 
 const GROUP_CEO_TENURE_KEY = Symbol("groupCeoTenureKey");
 
@@ -34,7 +35,7 @@ export function groupOperator(c: Corporation, rootId: string): GroupOperator {
     ceoId: c.ceoId?.toString() ?? "",
     ceoTenureKey,
     userId: c.userId?.toString(),
-    operator: c.ceoType === "npp" && !c.caretakerCeo ? "npp" : "player",
+    operator: isNppOwned(c) ? "npp" : "player",
     vacant: c.ceoVacant === true || !c.ceoId || c.suspended === true,
     stateOwned: !!c.countryOwnerId,
   };
