@@ -53,7 +53,9 @@ export async function loadTreasuryFundingBudgets(
     const scale = b.fiscalScale?.scale;
     if (typeof scale !== "number" || !Number.isFinite(scale) || scale <= 0) continue;
     const supply =
-      b.countryId && isAnnualAppropriationCountry(b.countryId)
+      b.countryId &&
+      isAnnualAppropriationCountry(b.countryId) &&
+      (resetTargets.has(b.countryId) || !b.legislativeSupply?.grants.length)
         ? undefined
         : fiscalSupply(b.countryId, b.legislativeSupply, turn, supplyStart, "national");
     const booked = b.spending?.byCategory ?? {};

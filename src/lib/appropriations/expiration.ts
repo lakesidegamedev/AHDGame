@@ -87,6 +87,7 @@ export async function loadNationalSupplyExpirationSummary(
   return buildSupplyExpirationSummary({
     countryId,
     docketUrl: supplyDocketUrl(countryId),
+    carryForwardOnLapse: budget?.legislativeSupply?.carryForwardOnLapse,
     scopeAdjective: profile.cosmetic.scopeAdjective,
     measureLabel: profile.cosmetic.measureLabel,
     legislatureName: profile.legislatureName,

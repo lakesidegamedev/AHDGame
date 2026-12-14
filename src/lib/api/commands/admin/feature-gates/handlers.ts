@@ -1,3 +1,4 @@
+import { prepareBudgetContinuity } from "@/lib/appropriations/continuity";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { NPP_AUTONOMY_LEVELS } from "@/lib/nppAutonomy/levels";
@@ -314,15 +315,16 @@ export async function changeFeatureGate(request: Request, operator: string) {
   const update: Record<string, unknown> = { $set: set };
   if (Object.keys(unset).length > 0) update.$unset = unset;
 
+  if (shouldEnsureAppropriationsIndexes) {
+    await ensureAppropriationsIndexes(db);
+    await prepareBudgetContinuity(db);
+  }
   const result = await gameStateCollection(db).updateOne(resetFilter, update);
   if (resetChange && result.matchedCount === 0) {
     return errorResponse(
       409,
       "The system versions changed during this request. Reload and try again."
     );
-  }
-  if (shouldEnsureAppropriationsIndexes) {
-    await ensureAppropriationsIndexes(db);
   }
 
   return NextResponse.json({ success: true, ...(await readState()) });
