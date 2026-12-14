@@ -1,3 +1,4 @@
+import type { TreasurySettlementReceipt } from "@/lib/resetFinance/rules/treasurySnapshot";
 import type { DefenseFundingPosition } from "@/lib/publicFinance/queries/defenseFunding";
 import type { OrganizationContributionPosition } from "@/lib/publicFinance/queries/organizationContributions";
 import type { FederalBudget, EnactedLaw } from "@/lib/db/types/budget";
@@ -36,6 +37,7 @@ export interface BudgetData {
   stateOwnershipConcentration?: number;
   /** Signed national treasury balance (local currency); negative = national debt. */
   treasuryReserve?: number;
+  lastSettlement?: TreasurySettlementReceipt;
   /** Defence funding position (live budget only; null when the country fields no force). */
   defenseFunding?: DefenseFundingPosition | null;
   /** Recurring organization dues or tribute debited directly from the treasury per turn. */
