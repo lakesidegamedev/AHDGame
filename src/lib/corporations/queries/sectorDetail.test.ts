@@ -897,4 +897,106 @@ describe("getCorporationSectorDetail with a euro-country sibling", () => {
 
     expect(response.status).toBe(200);
   });
+
+  it("parallelizes independent queries and avoids duplicate gameConfig reads", async () => {
+    const corporationId = new ObjectId();
+    const sectorId = new ObjectId();
+
+    let resolveCorp!: (value: unknown) => void;
+    let gameConfigStartedDuringCorpLookup = false;
+    db.collectionMocks.corporations.findOne.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveCorp = resolve;
+        })
+    );
+    db.collection("gameConfig").findOne.mockImplementation(async () => {
+      gameConfigStartedDuringCorpLookup = true;
+      return { marketSystemMode: "plants", prospectingEnabled: true };
+    });
+
+    let resolveState!: (value: unknown) => void;
+    let independentContextQueriesStartedWhileStatePending = false;
+    db.collection("states").findOne.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveState = resolve;
+        })
+    );
+    db.collectionMocks.corporateSectors.findOne.mockResolvedValue({
+      _id: sectorId,
+      corporationId,
+      stateId: "CA",
+      countryId: "US",
+      sectorType: "manufacturing",
+      strategyId: "standard",
+      revenue: 1_000_000,
+    });
+
+    const responsePromise = getCorporationSectorDetail(
+      new Request(`http://localhost/api/corporations/7/sectors/${sectorId.toHexString()}`),
+      { params: Promise.resolve({ id: "7", sectorId: sectorId.toHexString() }) }
+    );
+
+    await vi.waitFor(() => expect(resolveCorp).toBeTypeOf("function"));
+    expect(gameConfigStartedDuringCorpLookup).toBe(true);
+    resolveCorp({
+      _id: corporationId,
+      sequentialId: 7,
+      name: "Parallel Corp",
+      type: "manufacturing",
+      countryId: "US",
+      liquidCurrencyCode: "USD",
+    });
+
+    await vi.waitFor(() => expect(resolveState).toBeTypeOf("function"));
+    independentContextQueriesStartedWhileStatePending =
+      db.collection("commodityPrices").find.mock.calls.length > 0 &&
+      db.collection("tariffs").find.mock.calls.length > 0 &&
+      db.collection("gameState").findOne.mock.calls.length > 0;
+    expect(independentContextQueriesStartedWhileStatePending).toBe(true);
+    resolveState({ _id: "CA", countryId: "US", name: "California" });
+
+    const response = await responsePromise;
+    expect(response.status).toBe(200);
+    // Stage 1 gameConfig read is reused across extraction & payload without duplicate lookups.
+    const gameConfigCalls = db.collection("gameConfig").findOne.mock.calls as Array<
+      [unknown, { projection?: Record<string, unknown> }?]
+    >;
+    expect(
+      gameConfigCalls.some(
+        ([, opts]) =>
+          opts?.projection &&
+          "prospectingEnabled" in opts.projection &&
+          Object.keys(opts.projection).length === 1
+      )
+    ).toBe(false);
+    expect(
+      gameConfigCalls.some(
+        ([, opts]) =>
+          opts?.projection &&
+          "extractionOutputScaleEnabled" in opts.projection &&
+          !("marketGovernorCap" in opts.projection)
+      )
+    ).toBe(false);
+  });
+
+  it("returns 404 when the sector is missing", async () => {
+    const corporationId = new ObjectId();
+    const sectorId = new ObjectId();
+    db.collectionMocks.corporations.findOne.mockResolvedValue({
+      _id: corporationId,
+      sequentialId: 7,
+      name: "Missing Sector Corp",
+      type: "manufacturing",
+      countryId: "US",
+    });
+    db.collectionMocks.corporateSectors.findOne.mockResolvedValue(null);
+
+    const response = await getCorporationSectorDetail(
+      new Request(`http://localhost/api/corporations/7/sectors/${sectorId.toHexString()}`),
+      { params: Promise.resolve({ id: "7", sectorId: sectorId.toHexString() }) }
+    );
+    expect(response.status).toBe(404);
+  });
 });

@@ -191,3 +191,46 @@ describe("StockList growth line", () => {
     expect(document.body.textContent).toContain("+2.5% growth");
   });
 });
+
+describe("StockList serverPagination mode", () => {
+  it("delegates page, sort, and search changes and shows server total counts", () => {
+    const onPageChange = vi.fn();
+    const onSortChange = vi.fn();
+    const onSearchChange = vi.fn();
+    render(
+      <StockList
+        listings={[tradable]}
+        timeframe="24h"
+        serverPagination={{
+          page: 1,
+          pageSize: 50,
+          totalCount: 120,
+          totalPages: 3,
+          sortField: "marketCap",
+          sortDir: "desc",
+          search: "",
+          onPageChange,
+          onSortChange,
+          onSearchChange,
+        }}
+      />
+    );
+
+    expect(document.body.textContent).toContain("Showing 1–50 of 120");
+    expect(document.body.textContent).toContain("Page 1 / 3");
+
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(onPageChange).toHaveBeenCalledWith(2);
+
+    fireEvent.click(screen.getByRole("button", { name: /Price/ }));
+    expect(onSortChange).toHaveBeenCalledWith("sharePrice", "desc");
+
+    fireEvent.click(screen.getByRole("button", { name: /Market cap/ }));
+    expect(onSortChange).toHaveBeenCalledWith("marketCap", "asc");
+
+    fireEvent.change(screen.getByPlaceholderText("Search corporations..."), {
+      target: { value: "pub" },
+    });
+    expect(onSearchChange).toHaveBeenCalledWith("pub");
+  });
+});

@@ -3,19 +3,24 @@ import type { OperatingSectorType } from "@/lib/constants/corporations";
 import type { ExtractableResource } from "@/lib/constants/commodities";
 import type { CorporateSector } from "@/lib/db/types/corporation";
 import { computeResourceOpportunities } from "../extractionOpportunities";
-import { computeSectorExtractionCapacityContext } from "../sectorDetailExtraction";
+import {
+  computeSectorExtractionCapacityContext,
+  type PreloadedExtractionConfig,
+} from "../sectorDetailExtraction";
 
 export async function loadSectorExtraction(
   db: Db,
   sector: WithId<CorporateSector>,
   sectorType: OperatingSectorType,
-  currentTurn: number
+  currentTurn: number,
+  preloadedGameConfig?: PreloadedExtractionConfig | null
 ) {
   const capacity = await computeSectorExtractionCapacityContext(
     db,
     sector,
     sectorType,
-    currentTurn
+    currentTurn,
+    preloadedGameConfig
   );
   if (sectorType !== "extraction") return { ...capacity, extractionOpportunities: null };
 
