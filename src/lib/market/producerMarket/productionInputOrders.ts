@@ -16,7 +16,8 @@ import { SHORTAGE_ASK_DEFAULT_MAX_MULTIPLIER, shortageAsk } from "./shortageAskR
 import { costPlusAsk } from "@/lib/market/costPlusPricing/rules";
 import { stockCover, markdownFactor, markedDownAsk } from "./stockCoverRules";
 import { type AskBracket, type AskBracketReading, bracketAsk } from "./autoAskRules";
-import { costPassthroughAskFloor } from "./profitabilityRules";
+import { COST_FLOOR_RELEASE_SELL_THROUGH, costPassthroughAskFloor } from "./profitabilityRules";
+import { expectedInputUnitPrice } from "./salesAdvanceRules";
 import { internalTransferUnitPrice } from "./internalTransferPricingRules";
 import {
   type ProducerInputReservation,
@@ -463,20 +464,137 @@ export function buildProducerInputOrders({
   }
   for (const book of demandBooks.values())
     book.sortedPrices = [...book.levels.keys()].sort((a, b) => a - b);
-  for (const { plan: p, outputStockByLane } of indexedPlans) {
+  // Precompute same-company supply/demand per lane once so vertically integrated
+  // plants price their automatic cost floors off external cash input purchases
+  // rather than phantom bid ceilings on $0 own-site transfers.
+  const marketFirstAccounts = new Set(input.marketFirstAccounts ?? []);
+  const enforcedElectricity = input.electricityNetwork?.mode === "enforced";
+  const ownSupplyByAccountLane = new Map<string, number>();
+  const ownOfferEntriesByAccountLane = input.eligibleOffersByOrder
+    ? new Map<string, Array<{ id: string; units: number }>>()
+    : undefined;
+  const eligibleSetCache = input.eligibleOffersByOrder
+    ? new WeakMap<readonly string[], Set<string>>()
+    : undefined;
+  const ownDemandByAccountLane = new Map<string, number>();
+  const recordOwnSupply = (accountId: string, lane: string, id: string, units: number) => {
+    const key = `${accountId}\0${lane}`;
+    ownSupplyByAccountLane.set(key, (ownSupplyByAccountLane.get(key) ?? 0) + units);
+    if (ownOfferEntriesByAccountLane) {
+      let list = ownOfferEntriesByAccountLane.get(key);
+      if (!list) ownOfferEntriesByAccountLane.set(key, (list = []));
+      list.push({ id, units });
+    }
+  };
+  if (input.ownSitesFirst) {
+    for (const offer of offers) {
+      if (offer.sellOutsideFirst || marketFirstAccounts.has(offer.accountId)) continue;
+      if (enforcedElectricity && offer.commodity === "energy") continue;
+      if (!(offer.units > 0)) continue;
+      recordOwnSupply(
+        offer.accountId,
+        laneKeyOf(offer.commodity, offer.book),
+        offer.id,
+        offer.units
+      );
+    }
+    for (const { plan: q, inputStockByCommodity, outputStockByLane } of indexedPlans) {
+      if (marketFirstAccounts.has(q.accountId)) continue;
+      const qPlanned = plannedById.get(q.id)!;
+      if (!q.sellOutsideFirst) {
+        for (const out of q.outputs) {
+          if (enforcedElectricity && out.commodity === "energy") continue;
+          const lane = laneKeyOf(out.commodity, out.book);
+          const offered = (outputStockByLane.get(lane) ?? 0) + qPlanned * out.unitsPerOutput;
+          if (offered > 0) {
+            recordOwnSupply(q.accountId, lane, outputOfferId(q.id, out.commodity), offered);
+          }
+        }
+      }
+      if (qPlanned > 0) {
+        for (const inp of q.inputs) {
+          if (enforcedElectricity && inp.commodity === "energy") continue;
+          const resList = reservations.get(inputLookupKey(q.id, inp.commodity));
+          // Orders with reservations carry a quantityGroup, which Phase 0 ownSitesFirst skips.
+          if (resList && resList.length > 0) continue;
+          const owned = inputStockByCommodity.get(inp.commodity) ?? 0;
+          const unreserved = Math.max(0, qPlanned * inp.unitsPerOutput - owned);
+          if (unreserved > 0) {
+            const key = `${q.accountId}\0${laneKeyOf(inp.commodity, inp.book)}`;
+            ownDemandByAccountLane.set(key, (ownDemandByAccountLane.get(key) ?? 0) + unreserved);
+          }
+        }
+      }
+    }
+  }
+  for (const { plan: p, inputStockByCommodity, outputStockByLane } of indexedPlans) {
     const fixed = p.labourCost + p.otherOperatingCost;
-    const variablePerOutput = p.inputs.reduce(
-      (n, r) => n + r.unitsPerOutput * r.maximumUnitPrice,
-      0
-    );
-    const marketVariablePerOutput = p.inputs.reduce((n, r) => {
-      const clearing = input.clearingPriceByLane?.[laneKeyOf(r.commodity, r.book)];
-      const unitP =
+    const planned = plannedById.get(p.id)!;
+    const useOwnSiteCoverage =
+      input.ownSitesFirst === true && !marketFirstAccounts.has(p.accountId);
+    // Keep full clearing-priced opportunity cost in variablePerOutput so breakEven,
+    // below-market postureFloor and quote expectedProfit stay protected, while
+    // scoping the pro-rata external-cash discount strictly to costFloorUnitCost
+    // and costPassthroughAskFloor.
+    let variablePerOutput = 0;
+    let costFloorVariablePerOutput = 0;
+    let marketVariablePerOutput = 0;
+    for (const r of p.inputs) {
+      const inputLane = laneKeyOf(r.commodity, r.book);
+      const clearing = input.clearingPriceByLane?.[inputLane];
+      const clearingPrice = expectedInputUnitPrice(r.maximumUnitPrice, clearing);
+      const marketPrice =
         clearing != null && Number.isFinite(clearing) && clearing > 0
           ? Math.min(clearing, r.maximumUnitPrice)
           : r.maximumUnitPrice / 1.25;
-      return n + r.unitsPerOutput * unitP;
-    }, 0);
+      variablePerOutput += r.unitsPerOutput * clearingPrice;
+      if (!(planned > 0)) continue;
+      const required = planned * r.unitsPerOutput;
+      if (!(required > 0)) continue;
+      const owned = inputStockByCommodity.get(r.commodity) ?? 0;
+      let remainingNeed = Math.max(0, required - owned);
+      let reservedCost = 0;
+      const resList = reservations.get(inputLookupKey(p.id, r.commodity));
+      const hasReservations = Boolean(resList && resList.length > 0);
+      if (resList && remainingNeed > 0) {
+        for (const res of resList) {
+          const take = Math.min(remainingNeed, Math.max(0, res.units));
+          if (!(take > 0)) continue;
+          const resPrice =
+            res.useContractPrice !== false ? res.unitPrice : Math.min(res.unitPrice, clearingPrice);
+          reservedCost += take * resPrice;
+          remainingNeed -= take;
+        }
+      }
+      let externalNeed = remainingNeed;
+      if (
+        useOwnSiteCoverage &&
+        !hasReservations &&
+        externalNeed > 0 &&
+        !(enforcedElectricity && r.commodity === "energy")
+      ) {
+        const key = `${p.accountId}\0${inputLane}`;
+        const eligibleIds = input.eligibleOffersByOrder?.[inputOrderId(p.id, r.commodity)];
+        let ownSupply = ownSupplyByAccountLane.get(key) ?? 0;
+        if (eligibleIds && ownSupply > 0 && ownOfferEntriesByAccountLane && eligibleSetCache) {
+          let eligibleSet = eligibleSetCache.get(eligibleIds);
+          if (!eligibleSet) {
+            eligibleSet = new Set(eligibleIds);
+            eligibleSetCache.set(eligibleIds, eligibleSet);
+          }
+          ownSupply = 0;
+          for (const entry of ownOfferEntriesByAccountLane.get(key) ?? []) {
+            if (eligibleSet.has(entry.id)) ownSupply += entry.units;
+          }
+        }
+        const ownDemand = ownDemandByAccountLane.get(key) ?? 0;
+        if (ownSupply > 0 && ownDemand > 0) {
+          externalNeed *= Math.max(0, 1 - Math.min(1, ownSupply / ownDemand));
+        }
+      }
+      costFloorVariablePerOutput += (reservedCost + externalNeed * clearingPrice) / planned;
+      marketVariablePerOutput += (reservedCost + externalNeed * marketPrice) / planned;
+    }
     const outputValue = p.outputs.reduce((n, r) => n + r.unitsPerOutput * r.referenceUnitPrice, 0);
     for (const output of p.outputs) {
       const lane = laneKeyOf(output.commodity, output.book);
@@ -556,15 +674,29 @@ export function buildProducerInputOrders({
           ...(costPlus.basis === "cost" ? { unitCost: costPlusUnitCost } : {}),
           ...(costPlus.capped ? { capped: true as const } : {}),
         });
+      const priorBracket = p.askBracketByOutput?.[lane];
+      const priorSoldForFloor = recentSold ?? priorBracket?.soldUnits;
+      const priorOfferForFloor = priorOffer ?? priorBracket?.offeredUnits;
+      const lowSellThroughLastTurn =
+        priorSoldForFloor != null &&
+        priorSoldForFloor > 0 &&
+        priorOfferForFloor != null &&
+        priorOfferForFloor > 0 &&
+        priorSoldForFloor / priorOfferForFloor < COST_FLOOR_RELEASE_SELL_THROUGH;
       const quoteInput = {
         policy: costPlus ? ({ kind: "manual", unitPrice: costPlus.ask } as const) : output.policy,
         referenceUnitPrice: output.referenceUnitPrice,
         ...(askBase != null ? { clearingUnitPrice: askBase } : {}),
         ...(postureAnchor != null ? { postureAnchorUnitPrice: postureAnchor } : {}),
         ...(recentSold === 0 ? { soldNothingLastTurn: true } : {}),
+        ...(lowSellThroughLastTurn ? { lowSellThroughLastTurn: true } : {}),
         variableUnitCost:
           output.unitsPerOutput > 0
             ? (variablePerOutput * weight) / output.unitsPerOutput
+            : (output.retainedUnitCost ?? 0),
+        costFloorUnitCost:
+          output.unitsPerOutput > 0
+            ? (costFloorVariablePerOutput * weight) / output.unitsPerOutput
             : (output.retainedUnitCost ?? 0),
         fixedCost: fixed * weight,
         offeredUnits: units,
@@ -718,6 +850,7 @@ export function buildProducerInputOrders({
         referenceUnitPrice: pending.quote.referenceUnitPrice,
         ...(highestBuyerBid > 0 ? { highestBuyerBid } : {}),
         soldNothingLastTurn: pending.quote.soldNothingLastTurn,
+        lowSellThroughLastTurn: pending.quote.lowSellThroughLastTurn,
         maxMultiplier: input.shortageAsk?.maxMultiplier,
       });
     }

@@ -47,6 +47,18 @@ describe("profitabilityRules", () => {
     expect(ask).toBe(80);
   });
 
+  it("releases passthrough floor when last turn's sell-through collapsed below threshold", () => {
+    const ask = costPassthroughAskFloor({
+      candidateAsk: 80,
+      variableUnitCost: 105,
+      fixedCost: 100,
+      offeredUnits: 10,
+      referenceUnitPrice: 100,
+      lowSellThroughLastTurn: true,
+    });
+    expect(ask).toBe(80);
+  });
+
   it("caps cost-passthrough at reference x maxMultiplier", () => {
     const ask = costPassthroughAskFloor({
       candidateAsk: 100,
