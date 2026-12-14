@@ -59,3 +59,47 @@ describe("sovereign bond listing risk", () => {
     });
   });
 });
+
+describe("bonds listing paging", () => {
+  it("ships one page of rows with the full count and per-tab counts", async () => {
+    const db = createMockDb();
+    vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
+    const bonds = Array.from({ length: 30 }, (_, index) => ({
+      _id: new ObjectId(),
+      corporationId: new ObjectId(),
+      issuerType: "corporation",
+      currencyCode: "USD",
+      issuerName: `Issuer ${index + 1}`,
+      couponRate: 5,
+      maturityTurns: 48,
+      issuedAtTurn: 1,
+      maturityTurn: 60,
+      marketPrice: 1,
+      totalIssued: 10_000,
+      publicFloat: 10,
+      holders: [],
+      defaulted: false,
+    }));
+    db.collection("bonds").find().toArray.mockResolvedValue(bonds);
+
+    const response = await GET(
+      new Request("http://localhost/api/bonds?type=corporate&page=2&pageSize=10")
+    );
+
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.bonds).toHaveLength(10);
+    expect(body.totalCount).toBe(30);
+    expect({ page: body.page, pageSize: body.pageSize, totalPages: body.totalPages }).toEqual({
+      page: 2,
+      pageSize: 10,
+      totalPages: 3,
+    });
+    expect(body.counts).toEqual({
+      corpActive: 30,
+      corpDefaulted: 0,
+      sovActive: 0,
+      sovDefaulted: 0,
+    });
+  });
+});

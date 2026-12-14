@@ -2,8 +2,10 @@
  * @vitest-environment happy-dom
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { BondListing } from "../types";
+import { countBonds, selectBondPage, type BondListingQuery } from "@/lib/bonds/listing";
 import { BondTable } from "./BondTable";
 
 vi.mock("@/contexts/CurrencyContext", () => ({
@@ -75,6 +77,59 @@ function bondRow(
   };
 }
 
+const INITIAL_QUERY: BondListingQuery = {
+  type: "corporate",
+  showDefaulted: false,
+  availableOnly: false,
+  search: "",
+  sort: "yield",
+  sortDir: "desc",
+  page: 1,
+  pageSize: 10,
+};
+
+/** Stands in for BondsPanel: the route filters and pages, the table renders. */
+function Harness({
+  bonds,
+  totalOutstanding,
+  onTradeSuccess,
+}: {
+  bonds: BondListing[];
+  totalOutstanding?: number;
+  onTradeSuccess?: () => void;
+}) {
+  const [query, setQuery] = useState<BondListingQuery>(INITIAL_QUERY);
+  const update = (next: Partial<BondListingQuery>) =>
+    setQuery((current) => ({ ...current, ...next, page: next.page ?? 1 }));
+  const page = selectBondPage(bonds, query);
+  return (
+    <BondTable
+      bonds={page.bonds}
+      totalOutstanding={totalOutstanding}
+      counts={countBonds(bonds)}
+      pagination={{
+        page: page.page,
+        pageSize: page.pageSize,
+        totalCount: page.totalCount,
+        totalPages: page.totalPages,
+        sortField: query.sort,
+        sortDir: query.sortDir,
+        search: query.search,
+        type: query.type,
+        showDefaulted: query.showDefaulted,
+        availableOnly: query.availableOnly,
+        onPageChange: (next) => setQuery((current) => ({ ...current, page: next })),
+        onSortChange: (sort, sortDir) => update({ sort, sortDir }),
+        onSearchChange: (search) => update({ search }),
+        onTypeChange: (type) => update({ type }),
+        onShowDefaultedChange: (showDefaulted) => update({ showDefaulted }),
+        onAvailableOnlyChange: (availableOnly) => update({ availableOnly }),
+      }}
+      onTradeSuccess={onTradeSuccess}
+    />
+  );
+}
+
 describe("BondTable", () => {
   it("hides defaulted bonds by default and reveals them when Show defaulted is toggled", () => {
     const bonds: BondListing[] = [
@@ -87,7 +142,7 @@ describe("BondTable", () => {
       }),
     ];
 
-    render(<BondTable bonds={bonds} totalOutstanding={2_000_000} />);
+    render(<Harness bonds={bonds} totalOutstanding={2_000_000} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Sovereign (1)" }));
     expect(screen.getByText("Greece")).toBeTruthy();
@@ -128,7 +183,7 @@ describe("BondTable", () => {
       }))
     );
 
-    render(<BondTable bonds={bonds} onTradeSuccess={onTradeSuccess} />);
+    render(<Harness bonds={bonds} onTradeSuccess={onTradeSuccess} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Sovereign (12)" }));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -146,6 +201,20 @@ describe("BondTable", () => {
     expect(screen.queryByTestId("bond-trade-modal")).toBeNull();
     expect(screen.getByText("Page 2 / 2")).toBeTruthy();
     expect(screen.getByText("Order completed for Issuer 11 (Series 10 Year).")).toBeTruthy();
+  });
+
+  it("keeps a six-figure yield from widening the row past a phone screen", () => {
+    render(
+      <Harness
+        bonds={[
+          bondRow({ _id: "s-deep", corporationName: "Deep Discount", yieldToMaturity: 91476.2 }),
+        ]}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Sovereign (1)" }));
+    expect(screen.getByText(">9,999%")).toBeTruthy();
+    expect(screen.queryByText("91,476.20%")).toBeNull();
   });
 
   it("positions the sr-only Action column header relatively so it stays clipped in the table scroller", () => {
