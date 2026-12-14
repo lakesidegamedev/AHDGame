@@ -1,5 +1,6 @@
 "use client";
 
+import { MediaByline } from "./MediaByline";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { InlineError } from "@/components/ui/InlineError";
 import { apiErrorText } from "@/lib/errors/catalog";
@@ -7,7 +8,7 @@ import { useState, useRef } from "react";
 import Image from "next/image";
 import { Avatar } from "@/components/Avatar";
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
-import type { NewsFeedType } from "@/lib/db/types/newsPost";
+import type { NewsFeedType, NewsPost } from "@/lib/db/types/newsPost";
 import type { ProfileBorderKey } from "@/lib/db/types/patreon";
 
 export interface ComposedNewsPost {
@@ -15,6 +16,7 @@ export interface ComposedNewsPost {
   authorId: string;
   authorSequentialId: number | null;
   authorName: string;
+  publisher?: NewsPost["publisher"];
   authorAvatarUrl: string | null;
   authorParty: string | null;
   title: string | null;
@@ -47,6 +49,7 @@ export function NewsComposer({
   onClose,
 }: NewsComposerProps) {
   const { currencyCode } = useCurrency();
+  const [publisherId, setPublisherId] = useState("");
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [imageUrl, setImageUrl] = useState<string | null>(null);
@@ -101,6 +104,7 @@ export function NewsComposer({
           title: title.trim() || undefined,
           content: content.trim(),
           feedType,
+          ...(!isAd && publisherId ? { publisherId } : {}),
           ...(imageUrl ? { imageUrl } : {}),
         }),
       });
@@ -152,6 +156,9 @@ export function NewsComposer({
           tintColor={authorTintColor}
         />
         <div className="flex-1 min-w-0 overflow-hidden">
+          {!isAd && (
+            <MediaByline value={publisherId} onChange={setPublisherId} authorName={authorName} />
+          )}
           <input
             type="text"
             value={title}
@@ -161,6 +168,7 @@ export function NewsComposer({
             className="mb-2 w-full max-w-full rounded-lg border border-card-border bg-background px-3 py-2 text-body font-semibold text-foreground placeholder:text-muted placeholder:font-normal focus:border-primary/50 focus:outline-none focus:ring-1 focus:ring-primary/30 transition-colors"
           />
           <textarea
+            aria-label="Post content"
             value={content}
             onChange={(e) => setContent(e.target.value)}
             placeholder={
