@@ -27,10 +27,10 @@ import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
  * the matching sale raises it back; corporate issuance arrival raises it as
  * the proceeds land in liquid cash. The full cycle still nets to zero, but
  * the timing differs from v2, where the dealer leg kept both sides inside
- * M2. Version 3 marks the boundary so the one-time level drop can never
- * annualize as tightening.
+ * M2. Version 4 keeps the same ledger totals but measures policy growth
+ * outside the treasury, so a change of cash ledger cannot imply printing.
  */
-export const MONEY_ACCOUNTING_VERSION = 3;
+export const MONEY_ACCOUNTING_VERSION = 4;
 
 export interface MoneySupplyComponents {
   /** Population-income estimates, excluded from M1 and M2. */

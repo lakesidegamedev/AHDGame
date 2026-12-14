@@ -3,6 +3,8 @@
  * Projects CPI and consumer expectations forward under held policy so the
  * committee can see whether inflation or deflation is stabilizing or deepening.
  */
+import { policyMoneyGrowth } from "@/lib/moneySupply/rules/policyGrowth";
+import { computeEffectivePrimeRate } from "./effectivePrimeRate";
 import type { ForwardGuidanceStance } from "@/lib/centralBank/rules/policyTarget";
 import {
   classifyExpectationStatus,
@@ -47,6 +49,10 @@ export interface BaselineOutlookInput {
   offTargetInflationStreak: number;
   forwardGuidance?: ForwardGuidanceStance | null;
   horizonTurns?: number;
+  primeRateHistory?: readonly number[];
+  moneyHistory?: ReadonlyMap<number, number>;
+  latestMoneyGrowth?: number | null;
+  startOfTurnInflation?: number;
 }
 
 function classifyOutlookRisk(
@@ -73,14 +79,25 @@ export function simulateBaselineInflationOutlook(
   const prime = input.v2Inputs.primeRate;
   const scrutiny = input.v2Inputs.centralBankScrutiny ?? 0;
 
-  let cpi = input.v2Inputs.previousInflation;
+  const rates = (input.primeRateHistory ?? []).filter(Number.isFinite);
+  const stocks = new Map(input.moneyHistory);
+  let snapshotTurn = Math.max(...stocks.keys());
+  const heldStock = stocks.get(snapshotTurn);
+  let growth =
+    input.latestMoneyGrowth === undefined
+      ? input.v2Inputs.moneySupplyGrowthPct
+      : input.latestMoneyGrowth;
+  let effective = rates.length
+    ? computeEffectivePrimeRate(prime, rates)
+    : input.v2Inputs.effectivePrimeRate;
+  let cpi = input.startOfTurnInflation ?? input.v2Inputs.previousInflation;
   let exp = input.expectedInflation;
   let streak = input.offTargetInflationStreak;
 
   const currentShift = computeHouseholdExpectationShift({
     expectedInflation: exp,
     targetInflation: target,
-    primeRate: prime,
+    primeRate: effective,
     neutralPrimeRate: neutral,
   });
 
@@ -94,7 +111,8 @@ export function simulateBaselineInflationOutlook(
     const nextCpi = calculateInflationV2WithBreakdown({
       ...input.v2Inputs,
       previousInflation: cpi,
-      effectivePrimeRate: prime,
+      effectivePrimeRate: effective,
+      moneySupplyGrowthPct: growth ?? input.v2Inputs.gdpGrowth,
       consumerExpectationsEnabled: true,
       expectedInflation: exp,
       offTargetInflationStreak: streak,
@@ -110,10 +128,17 @@ export function simulateBaselineInflationOutlook(
     cpi = nextCpi;
     exp = nextExp.expectedInflation;
     streak = nextExp.offTargetInflationStreak;
+    rates.push(prime);
+    effective = computeEffectivePrimeRate(prime, rates);
+    if (heldStock != null) {
+      snapshotTurn++;
+      stocks.set(snapshotTurn, heldStock);
+      growth = policyMoneyGrowth(stocks, snapshotTurn);
+    }
     const stepShift = computeHouseholdExpectationShift({
       expectedInflation: exp,
       targetInflation: target,
-      primeRate: prime,
+      primeRate: effective,
       neutralPrimeRate: neutral,
     });
     trajectory.push({
@@ -127,7 +152,7 @@ export function simulateBaselineInflationOutlook(
   const endShift = computeHouseholdExpectationShift({
     expectedInflation: exp,
     targetInflation: target,
-    primeRate: prime,
+    primeRate: effective,
     neutralPrimeRate: neutral,
   });
 

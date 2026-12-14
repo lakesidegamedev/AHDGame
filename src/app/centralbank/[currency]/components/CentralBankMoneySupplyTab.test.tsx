@@ -114,6 +114,13 @@ describe("CentralBankMoneySupplyTab", () => {
       />
     );
 
+    expect(screen.getByText("Policy money growth")).toBeTruthy();
+    expect(
+      screen.getByText(
+        (_, element) =>
+          element?.tagName === "P" && !!element.textContent?.includes("unspent treasury cash")
+      )
+    ).toBeTruthy();
     expect(screen.getByText(/Lending reserves are what commercial banks hold/)).toBeTruthy();
     expect(
       screen.getByText(/Net explicit money creation is money this bank has created/)

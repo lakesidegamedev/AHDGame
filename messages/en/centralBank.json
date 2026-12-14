@@ -16,8 +16,8 @@
     },
     "money": {
       "collecting": "Collecting 12 turns of comparable data",
-      "transition": "The accounting method changed. Growth resumes after 12 turns measured with the same method; older observations remain historical and are not comparable.",
-      "legacy": "Legacy accounting observation. This stock uses the previous method and is excluded from current money-growth decisions.",
+      "transition": "Growth needs a positive starting balance and at least 12 comparable turns.",
+      "legacy": "The old growth reading is excluded. The next snapshot can use comparable balances from earlier turns.",
       "npcDeposits": "NPC bank deposits",
       "bondCash": "Bond market cash",
       "equityCash": "Equity market cash",

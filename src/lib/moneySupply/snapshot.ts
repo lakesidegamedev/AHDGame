@@ -5,12 +5,18 @@ import type { GameConfig } from "@/lib/db/types/gameConfig";
 import type { MoneySupplySnapshot } from "@/lib/db/types/moneySupply";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import {
-  annualizedMoneyGrowthPct,
   M2_GROWTH_LOOKBACK_TURNS,
   MIN_MONEY_GROWTH_BASE_TURNS,
   MONEY_ACCOUNTING_VERSION,
-  unsterilizedBroadMoney,
 } from "./rules/calculate";
+import {
+  policyMoneyGrowth,
+  policyMoneyStock,
+  policyStockHistory,
+  POLICY_STOCK_VERSIONS,
+  SMOOTHING_TURNS,
+  type PolicyMoneyObservation,
+} from "./rules/policyGrowth";
 import { seedMoneySupplyBaselines } from "./seed";
 import { isMoneySupplyEnabledFromConfig } from "./featureFlag";
 import {
@@ -455,16 +461,12 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
     bankId: string,
     netMoneyCreatedLifetime: number,
     overnightRepoBalance: number,
-    priorByCurrency: ReadonlyMap<
-      CurrencyCode,
-      { turn: number; m2: number; overnightRepoBalance?: number }
-    >
+    history: ReadonlyMap<CurrencyCode, PolicyMoneyObservation[]>
   ): MoneySupplySnapshot {
     const currencyCode = currencyFor(countryId);
     const aggregates = aggregatesForCurrency(byCurrency, currencyCode);
-    const prior = priorByCurrency.get(currencyCode);
-    const openingStock = prior ? unsterilizedBroadMoney(prior.m2, prior.overnightRepoBalance) : 0;
-    const closingStock = unsterilizedBroadMoney(aggregates.m2, overnightRepoBalance);
+    const stocks = policyStockHistory(history.get(currencyCode) ?? []);
+    stocks.set(turn, policyMoneyStock({ ...aggregates, overnightRepoBalance }));
     const doc: MoneySupplySnapshot = {
       _id: `${turn}:${currencyCode}`,
       turn,
@@ -473,12 +475,7 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
       bankId,
       currencyCode,
       ...aggregates,
-      // null when no prior or the lookback window is shorter than a game-quarter
-      // (see MIN_MONEY_GROWTH_BASE_TURNS). Measured on unsterilized broad money
-      // so ON RRP drain/unwind does not read as fake money destruction or printing.
-      annualizedM2GrowthPct: prior
-        ? annualizedMoneyGrowthPct(openingStock, closingStock, turn - prior.turn)
-        : null,
+      annualizedM2GrowthPct: policyMoneyGrowth(stocks, turn),
       netMoneyCreatedLifetime,
       newHouseholdIncomeTurn: newHouseholdIncome.get(currencyCode)?.turn ?? 0,
       newHouseholdIncomeLifetime: newHouseholdIncome.get(currencyCode)?.lifetime ?? 0,
@@ -529,54 +526,47 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
   }
 
   if (queued.length === 0) return 0;
-  // Prefer the newest half-year prior (<= turn - 24); fall back to the newest
-  // quarter prior (<= turn - 12) on younger worlds, in one aggregation call.
-  const preferredCutoff = turn - M2_GROWTH_LOOKBACK_TURNS;
-  const priorRows = await snapshots
-    .aggregate<{
-      _id: CurrencyCode;
-      turn: number;
-      m2: number;
-      overnightRepoBalance?: number;
-    }>([
-      {
-        $match: {
-          currencyCode: { $in: [...new Set(queued.map((row) => currencyFor(row.countryId)))] },
-          accountingVersion: MONEY_ACCOUNTING_VERSION,
-          turn: { $lte: Math.max(0, turn - MIN_MONEY_GROWTH_BASE_TURNS) },
-        },
-      },
-      { $sort: { currencyCode: 1, turn: -1 } },
-      {
-        $group: {
-          _id: {
-            currencyCode: "$currencyCode",
-            priority: { $cond: [{ $lte: ["$turn", preferredCutoff] }, 1, 0] },
+  const turns = [0, MIN_MONEY_GROWTH_BASE_TURNS, M2_GROWTH_LOOKBACK_TURNS]
+    .flatMap((span) => Array.from({ length: SMOOTHING_TURNS }, (_, i) => turn - span - i))
+    .filter((t) => t >= 0 && t < turn);
+  const rows = await snapshots
+    .aggregate<PolicyMoneyObservation & { currencyCode: CurrencyCode }>(
+      [
+        {
+          $match: {
+            currencyCode: { $in: [...new Set(queued.map((row) => currencyFor(row.countryId)))] },
+            accountingVersion: { $in: POLICY_STOCK_VERSIONS },
+            turn: { $in: turns },
           },
-          turn: { $first: "$turn" },
-          m2: { $first: "$m2" },
-          overnightRepoBalance: { $first: { $ifNull: ["$overnightRepoBalance", 0] } },
         },
-      },
-      { $sort: { "_id.currencyCode": 1, "_id.priority": -1 } },
-      {
-        $group: {
-          _id: "$_id.currencyCode",
-          turn: { $first: "$turn" },
-          m2: { $first: "$m2" },
-          overnightRepoBalance: { $first: "$overnightRepoBalance" },
+        {
+          $project: {
+            _id: 0,
+            currencyCode: 1,
+            turn: 1,
+            m2: 1,
+            governmentLiquid: 1,
+            overnightRepoBalance: 1,
+            accountingVersion: 1,
+          },
         },
-      },
-    ])
+      ],
+      { batchSize: 512 }
+    )
     .toArray();
-  const priorByCurrency = new Map(priorRows.map((row) => [row._id, row]));
+  const history = new Map<CurrencyCode, PolicyMoneyObservation[]>();
+  for (const row of rows) {
+    const series = history.get(row.currencyCode) ?? [];
+    series.push(row);
+    history.set(row.currencyCode, series);
+  }
   const ops: AnyBulkWriteOperation<MoneySupplySnapshot>[] = queued.map((row) => {
     const doc = buildSnapshot(
       row.countryId,
       row.bankId,
       row.netMoneyCreatedLifetime,
       row.overnightRepoBalance,
-      priorByCurrency
+      history
     );
     return { replaceOne: { filter: { _id: doc._id }, replacement: doc, upsert: true } };
   });

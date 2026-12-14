@@ -109,6 +109,7 @@ export function ConsumerExpectationsOutlookPanel({
   enabled: boolean;
 }) {
   const durable = formatDurableShift(outlook.durableDemandShiftPct);
+  const next = outlook.trajectory[0];
   const projectedDelta = outlook.projectedInflation - outlook.currentInflation;
   const projectedHint =
     Math.abs(projectedDelta) < 0.15
@@ -120,7 +121,7 @@ export function ConsumerExpectationsOutlookPanel({
       title="Consumer expectations & macro outlook"
       meta={
         enabled
-          ? `Household behavioral readouts and ${outlook.horizonTurns}-turn policy-hold projection (shown on the Inflation chart above). Essentials stay 0% deferred.`
+          ? `This ${outlook.horizonTurns}-turn projection holds policy and the latest money balance steady. Older readings roll out each turn. New spending, shortages or currency moves can change the path.`
           : "Preview readouts based on current policy (projected path shown on the Inflation chart above). Enable Consumer Expectations in Admin to activate."
       }
       action={
@@ -138,6 +139,14 @@ export function ConsumerExpectationsOutlookPanel({
         </div>
       }
     >
+      {next && (
+        <p className="mb-3 text-body-sm">
+          <strong>Next turn</strong> {formatPercent(next.cpi, 2)} inflation (
+          {formatPercentagePoints(next.cpi - outlook.currentInflation, 2)} from now). Raising rates
+          cools demand. Cutting rates supports it. A change starts working immediately and can take
+          up to 12 turns to take full effect.
+        </p>
+      )}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
         <CentralBankFigure
           label="Expected CPI"
