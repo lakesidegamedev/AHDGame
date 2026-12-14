@@ -36,10 +36,34 @@ export async function loadSectorMarketActions({
     sectorCountryId,
     corporationFxRate,
   } = context;
-  const marketActionsAvailable =
+  const needCommandEconomyCheck = !!viewerCorporation && !gameState?.corporationActionsPaused;
+  const needPrivateEnterpriseCheck =
+    !!sector.forSale &&
+    !!user &&
     !!viewerCorporation &&
-    !gameState?.corporationActionsPaused &&
-    !(await loadCommandEconomyBlockedCountries(db, [sectorCountryId])).has(sectorCountryId);
+    !isCeo &&
+    requireCeo(viewerCorporation, user) === null &&
+    !gameState?.corporationActionsPaused;
+
+  const [blockedCountries, forSaleInfo, privateEnterpriseBlocked] = await Promise.all([
+    needCommandEconomyCheck
+      ? loadCommandEconomyBlockedCountries(db, [sectorCountryId])
+      : Promise.resolve(new Set<string>()),
+    buildSectorForSaleInfo(db, {
+      sector,
+      viewerCorporation,
+      isCeo,
+      viewerCorpFxRate,
+      seller: corporation,
+      sellerCurrency: resolveCorpLiquidCurrencyCode(corporation),
+      sellerFxRate: corporationFxRate,
+    }),
+    needPrivateEnterpriseCheck
+      ? isPrivateEnterpriseBlocked(db, sectorCountryId)
+      : Promise.resolve(false),
+  ]);
+
+  const marketActionsAvailable = needCommandEconomyCheck && !blockedCountries.has(sectorCountryId);
   const sectorAttackInfo =
     marketActionsAvailable && viewerCorporation
       ? buildSectorAttackInfo({
@@ -54,22 +78,13 @@ export async function loadSectorMarketActions({
           plantsMode: plantsEnabled,
         })
       : null;
-  const forSaleInfo = await buildSectorForSaleInfo(db, {
-    sector,
-    viewerCorporation,
-    isCeo,
-    viewerCorpFxRate,
-    seller: corporation,
-    sellerCurrency: resolveCorpLiquidCurrencyCode(corporation),
-    sellerFxRate: corporationFxRate,
-  });
   if (forSaleInfo) {
     const outerBlock =
       !user || !viewerCorporation || requireCeo(viewerCorporation, user) !== null
         ? ("not_ceo" as const)
         : gameState?.corporationActionsPaused
           ? ("actions_paused" as const)
-          : (await isPrivateEnterpriseBlocked(db, sectorCountryId))
+          : privateEnterpriseBlocked
             ? ("state_controlled" as const)
             : null;
     if (outerBlock && !forSaleInfo.blockReason) forSaleInfo.blockReason = outerBlock;

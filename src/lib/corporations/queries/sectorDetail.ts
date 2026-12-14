@@ -7,6 +7,7 @@ import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQu
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { getMarketSystemMode, marketAtLeast } from "@/lib/market/featureFlag";
 import { loadSectorMarketActions } from "./sectorDetail/actions";
 import { buildSectorDetailIdentity } from "./sectorDetail/identity";
 import { loadSectorOperatingContext } from "./sectorDetail/operations";
@@ -36,7 +37,44 @@ export async function sectorDetailForViewer(
     const { id, sectorId } = await params;
     const db = await getDb();
 
-    const resolved = await resolveCorporation(db, id);
+    // Stage 1: corporation, config flags, and viewer auth are independent.
+    const [resolved, governorConfig, user] = await Promise.all([
+      resolveCorporation(db, id),
+      gameConfigCollection(db).findOne(
+        { _id: "default" },
+        {
+          projection: {
+            marketGovernorCap: 1,
+            marketGovernorRampTurns: 1,
+            marketGovernorGlideStartTurn: 1,
+            marketGovernorGlideTurns: 1,
+            marketGovernorGlideMode: 1,
+            marketGovernorGlideFloor: 1,
+            explicitPlantCostsEnabled: 1,
+            managementOverheadPpPerDoubling: 1,
+            strengthUpkeepStage: 1,
+            mediaEditorialEnabled: 1,
+            mediaOperatingModelsEnabled: 1,
+            retailV2Enabled: 1,
+            commandEconomyEnabled: 1,
+            privateBankingEnabled: 1,
+            bankConstructionFinanceEnabled: 1,
+            treasuryCashLedgerEnabled: 1,
+            minimumWageLawStage: 1,
+            producerMarketLiveFromTurn: 1,
+            producerConsumerEconomyStage: 1,
+            producerConsumerEconomyStartTurn: 1,
+            prospectingEnabled: 1,
+            extractionOutputScaleEnabled: 1,
+            producerExtractionRebalanceStage: 1,
+            producerExtractionRebalanceStartTurn: 1,
+            producerExtractionCapacityRebasedTurn: 1,
+            ...RUN_REPORT_STAGE_PROJECTION,
+          },
+        }
+      ),
+      readViewer(),
+    ]);
     if (!resolved.ok) return resolved.response;
     const { corporation } = resolved;
 
@@ -44,35 +82,7 @@ export async function sectorDetailForViewer(
       return errorResponse(400, "Invalid sector ID");
     }
 
-    const governorConfig = await gameConfigCollection(db).findOne(
-      { _id: "default" },
-      {
-        projection: {
-          marketGovernorCap: 1,
-          marketGovernorRampTurns: 1,
-          marketGovernorGlideStartTurn: 1,
-          marketGovernorGlideTurns: 1,
-          marketGovernorGlideMode: 1,
-          marketGovernorGlideFloor: 1,
-          explicitPlantCostsEnabled: 1,
-          managementOverheadPpPerDoubling: 1,
-          strengthUpkeepStage: 1,
-          mediaEditorialEnabled: 1,
-          mediaOperatingModelsEnabled: 1,
-          retailV2Enabled: 1,
-          commandEconomyEnabled: 1,
-          privateBankingEnabled: 1,
-          bankConstructionFinanceEnabled: 1,
-          treasuryCashLedgerEnabled: 1,
-          minimumWageLawStage: 1,
-          producerMarketLiveFromTurn: 1,
-          producerConsumerEconomyStage: 1,
-          producerConsumerEconomyStartTurn: 1,
-          ...RUN_REPORT_STAGE_PROJECTION,
-        },
-      }
-    );
-
+    // Stage 2: target sector lookup (exits early with 404 when missing).
     const sector = await corporateSectorsCollection(db).findOne(
       { _id: new ObjectId(sectorId), corporationId: corporation._id },
       {
@@ -86,26 +96,31 @@ export async function sectorDetailForViewer(
     if (!sector) {
       return errorResponse(404, "Sector not found");
     }
-    const editorialStance =
-      governorConfig?.mediaEditorialEnabled === true && sector.sectorType === "media"
-        ? ((
-            await corporationsCollection(db).findOne(
-              { _id: corporation._id },
-              { projection: { editorialStance: 1 } }
-            )
-          )?.editorialStance ?? { economic: 0, social: 0 })
-        : undefined;
 
-    const user = await readViewer();
     const isCeo = !!user && requireCeo(corporation, user) === null;
-    const context = await loadSectorDetailContext({
-      user,
-      request,
-      isCeo,
-      corporation,
-      db,
-      sector,
-    });
+
+    // Stage 3: editorial stance (when media-editorial is enabled) + full world/sibling context.
+    // Start editorialStance before loadSectorDetailContext so corporations.findOne call order stays stable.
+    const editorialStancePromise =
+      governorConfig?.mediaEditorialEnabled === true && sector.sectorType === "media"
+        ? corporationsCollection(db)
+            .findOne({ _id: corporation._id }, { projection: { editorialStance: 1 } })
+            .then((doc) => doc?.editorialStance ?? { economic: 0, social: 0 })
+        : Promise.resolve(undefined);
+
+    const [editorialStance, context] = await Promise.all([
+      editorialStancePromise,
+      loadSectorDetailContext({
+        user,
+        request,
+        isCeo,
+        corporation,
+        db,
+        sector,
+      }),
+    ]);
+
+    // Stage 4: operating context (tech, extraction, commodities, margin, tax).
     const operating = await loadSectorOperatingContext({
       db,
       sector,
@@ -116,77 +131,82 @@ export async function sectorDetailForViewer(
     });
     const { tech, market, commodities, balances, margin, tax, extraction } = operating;
 
-    const plantsTier = await buildSectorDetailPlantsTier({
-      shouldRedact: context.shouldRedact,
-      publicFinancialFog: context.publicFinancialFog,
-      db,
-      isCeo,
-      corporation,
-      sector,
-      allCorpSectors: context.allCorpSectors,
-      governorConfig,
-      currentTurn: operating.currentTurn,
-      demandsWithShortage: commodities.demandsWithShortage,
-      allStates: context.allStates,
-      commodityPrices: context.commodityPrices,
-      allSectorsRaw: context.allSectorsRaw,
-      siblingFxByCurrency: context.siblingFxByCurrency,
-      pricing: commodities.pricing,
-      sectorCountryId: context.sectorCountryId,
-      ceo: context.ceo,
-      techTreesEnabled: tech.techTreesEnabled,
-      techCorpView: tech.techCorpView,
-      legacyTech: tech.legacyTech,
-      sectorType: operating.sectorType,
-      techCurrentYear: tech.techCurrentYear,
-      effectiveSupply: commodities.effectiveSupply,
-      stateBalances: balances.stateBalances,
-      globalBalances: balances.globalBalances,
-      corpByIdForLookup: context.corpByIdForLookup,
-      sectorDetailPreset: operating.sectorDetailPreset,
-      effectiveRates: operating.effectiveRates,
-      gameState: context.gameState,
-      enginePnl: margin.enginePnl,
-      corpLevelCosts: tax.corpLevelCosts,
-      corporationFxRate: context.corporationFxRate,
-      strategyWorld: tech.strategyWorld,
-      stateResources: extraction.stateResources,
-      sectorDetailUnitScale: operating.sectorDetailUnitScale,
-      profit: margin.profit,
-      sectorAmountAnchor: context.sectorAmountAnchor,
-      marketShare: market.marketShare,
-      siblingsSectors: context.siblingsSectors,
-      metrics: operating.metrics,
-      sectorRevenueAnchor: operating.sectorRevenueAnchor,
-      thisRevenueShare: tax.thisRevenueShare,
-      sectorFederalRate: tax.sectorFederalRate,
-      sectorStateRate: tax.sectorStateRate,
-      maintenanceNet: operating.maintenanceNet,
-      sectorLaborCost: operating.sectorLaborCost,
-      mods: margin.mods,
-      ownershipTerms: operating.ownershipTerms,
-      crisisMarginPenalty: operating.crisisEffects.marginPoints,
-      thisSectorMultipliers: extraction.thisSectorMultipliers,
-    });
-    const marketActions = await loadSectorMarketActions({
-      db,
-      corporation,
-      sector,
-      context,
-      user,
-      isCeo,
-      mods: margin.mods,
-      plantsEnabled: plantsTier.plantsEnabled,
-    });
-    const identity = await buildSectorDetailIdentity({
-      db,
-      corporation,
-      sector,
-      context,
-      governorConfig,
-      editorialStance,
-      operating,
-    });
+    // Stage 5: plants tier, market actions, and identity are independent given operating context.
+    const plantsEnabled = marketAtLeast(await getMarketSystemMode(), "plants");
+    const [plantsTier, marketActions, identity] = await Promise.all([
+      buildSectorDetailPlantsTier({
+        shouldRedact: context.shouldRedact,
+        publicFinancialFog: context.publicFinancialFog,
+        db,
+        isCeo,
+        corporation,
+        sector,
+        allCorpSectors: context.allCorpSectors,
+        governorConfig,
+        currentTurn: operating.currentTurn,
+        demandsWithShortage: commodities.demandsWithShortage,
+        allStates: context.allStates,
+        commodityPrices: context.commodityPrices,
+        allSectorsRaw: context.allSectorsRaw,
+        siblingFxByCurrency: context.siblingFxByCurrency,
+        pricing: commodities.pricing,
+        sectorCountryId: context.sectorCountryId,
+        ceo: context.ceo,
+        techTreesEnabled: tech.techTreesEnabled,
+        techCorpView: tech.techCorpView,
+        legacyTech: tech.legacyTech,
+        sectorType: operating.sectorType,
+        techCurrentYear: tech.techCurrentYear,
+        effectiveSupply: commodities.effectiveSupply,
+        stateBalances: balances.stateBalances,
+        globalBalances: balances.globalBalances,
+        corpByIdForLookup: context.corpByIdForLookup,
+        sectorDetailPreset: operating.sectorDetailPreset,
+        effectiveRates: operating.effectiveRates,
+        gameState: context.gameState,
+        enginePnl: margin.enginePnl,
+        corpLevelCosts: tax.corpLevelCosts,
+        corporationFxRate: context.corporationFxRate,
+        strategyWorld: tech.strategyWorld,
+        stateResources: extraction.stateResources,
+        sectorDetailUnitScale: operating.sectorDetailUnitScale,
+        profit: margin.profit,
+        sectorAmountAnchor: context.sectorAmountAnchor,
+        marketShare: market.marketShare,
+        siblingsSectors: context.siblingsSectors,
+        metrics: operating.metrics,
+        sectorRevenueAnchor: operating.sectorRevenueAnchor,
+        thisRevenueShare: tax.thisRevenueShare,
+        sectorFederalRate: tax.sectorFederalRate,
+        sectorStateRate: tax.sectorStateRate,
+        maintenanceNet: operating.maintenanceNet,
+        sectorLaborCost: operating.sectorLaborCost,
+        mods: margin.mods,
+        ownershipTerms: operating.ownershipTerms,
+        crisisMarginPenalty: operating.crisisEffects.marginPoints,
+        thisSectorMultipliers: extraction.thisSectorMultipliers,
+      }),
+      loadSectorMarketActions({
+        db,
+        corporation,
+        sector,
+        context,
+        user,
+        isCeo,
+        mods: margin.mods,
+        plantsEnabled,
+      }),
+      buildSectorDetailIdentity({
+        db,
+        corporation,
+        sector,
+        context,
+        governorConfig,
+        editorialStance,
+        operating,
+      }),
+    ]);
+
     const payload: Record<string, unknown> = await buildSectorDetailPayload({
       corporation,
       sector,
