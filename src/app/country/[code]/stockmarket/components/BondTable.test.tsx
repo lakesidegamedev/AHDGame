@@ -151,7 +151,7 @@ describe("BondTable", () => {
   it("positions the sr-only Action column header relatively so it stays clipped in the table scroller", () => {
     render(
       <BondTable
-        bonds={[bondRow({ _id: "b1", corporationName: "Acme Corp", issuerType: "corporate" })]}
+        bonds={[bondRow({ _id: "b1", corporationName: "Acme Corp", issuerType: "corporation" })]}
       />
     );
     const sr = screen.getByText("Action", { selector: "th .sr-only" });
