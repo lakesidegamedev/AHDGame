@@ -94,6 +94,15 @@ export interface ProducerGameConfig {
   producerExtractionRebalanceStartTurn?: number;
 
   /**
+   * Opt-in 24-turn live BOM build pricing ramp (`>= 1` active; `0` or absent = off).
+   * Scales physical build costs with each sector's live host-market BOM prices.
+   */
+  capexLiveBomStage?: number;
+
+  /** First turn of the 24-turn live BOM build pricing ramp; stamped on activation. */
+  capexLiveBomStartTurn?: number;
+
+  /**
    * Turn on which pre-rebalance extraction sectors were permanently rebased
    * onto the proportional 100% capacity basis (ending the temporary
    * `operatingRecipeRatio` supply cap). Absent until the 24-turn ramp finishes

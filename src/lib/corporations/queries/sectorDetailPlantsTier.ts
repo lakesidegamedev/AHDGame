@@ -98,6 +98,10 @@ import type { EffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
 import type { StateMetricMarginContribution } from "@/lib/corporations/stateMetricMarginTypes";
 import type { OwnershipMarginTerms } from "@/lib/nationalization/ownershipMarginTerms";
 import { loadPlantBuildPriceScale } from "@/lib/corporations/plantBuildPriceScale";
+import {
+  resolveCapexLivePriceMap,
+  resolveLiveCapexBomShare,
+} from "@/lib/corporations/rules/capexBom";
 import { fundedCostParts } from "@/lib/corporations/rules/fundedCostParts";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
@@ -925,6 +929,8 @@ export async function buildSectorDetailPlantsTier({
       techGrowthCostMultiplier: techBuildCostMultiplier,
       techDominanceShield,
       buildPriceScale,
+      liveBomShare: resolveLiveCapexBomShare(governorConfig, currentTurn),
+      livePrices: resolveCapexLivePriceMap(commodityPrices, sectorCountryId, sectorDetailUnitScale),
       eraUnitScale: sectorDetailUnitScale,
       preset: sectorDetailPreset,
       corpCapitalAnchor: corpLiquidCapitalToAnchor(

@@ -16,6 +16,7 @@ interface MarketFlags {
   shortageResponsiveSourcingEnabled: boolean;
   extractionOutputScaleEnabled: boolean;
   extractionRebalanceEnabled: boolean;
+  capexLiveBomEnabled: boolean;
 }
 
 const FEATURE_TOGGLES: Array<{
@@ -111,6 +112,12 @@ const FEATURE_TOGGLES: Array<{
     description:
       "Phases raw-material demand and extraction supply down together over 24 turns, removes raw iron and coal double-counting from construction and government procurement, fades out extraction output scale, scales seeded deposits and corporate worker pools automatically with economy size (+/- hot/cold market pressure), and enables geology-scaled prospecting.",
   },
+  {
+    key: "capexLiveBomEnabled",
+    label: "Live BOM build pricing (24-turn ramp)",
+    description:
+      "Blends corporate capacity build material costs from static base prices to live host-market sector bill-of-materials prices over 24 turns while fading out the legacy cost-of-living proxy.",
+  },
 ];
 
 export function MarketAdminPanel() {
@@ -140,6 +147,7 @@ export function MarketAdminPanel() {
           shortageResponsiveSourcingEnabled: data.shortageResponsiveSourcingEnabled === true,
           extractionOutputScaleEnabled: data.extractionOutputScaleEnabled === true,
           extractionRebalanceEnabled: data.extractionRebalanceEnabled === true,
+          capexLiveBomEnabled: data.capexLiveBomEnabled === true,
         });
         setError("");
       } else {

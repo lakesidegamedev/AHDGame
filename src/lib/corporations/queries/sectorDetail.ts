@@ -69,6 +69,8 @@ export async function sectorDetailForViewer(
             producerExtractionRebalanceStage: 1,
             producerExtractionRebalanceStartTurn: 1,
             producerExtractionCapacityRebasedTurn: 1,
+            capexLiveBomStage: 1,
+            capexLiveBomStartTurn: 1,
             ...RUN_REPORT_STAGE_PROJECTION,
           },
         }

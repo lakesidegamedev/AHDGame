@@ -224,6 +224,7 @@ function sameBuildQueue(
       a.unitsOrdered === b.unitsOrdered &&
       a.strategyId === b.strategyId &&
       a.costPaidAnchor === b.costPaidAnchor &&
+      a.materialBudgetAnchor === b.materialBudgetAnchor &&
       a.startTurn === b.startTurn &&
       a.onlineTurn === b.onlineTurn &&
       a.accelerated === b.accelerated &&

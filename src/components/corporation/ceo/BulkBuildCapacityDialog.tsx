@@ -16,6 +16,7 @@ import {
 } from "@/lib/corporations/rules/bulkBuildCapacity";
 import { buildRunningSoldView } from "@/lib/corporations/rules/runningSoldReading";
 import { runAfterBuildMessage } from "@/lib/corporations/rules/operatingReserve";
+import { pacedBuildTurns } from "@/lib/corporations/rules/capexPacing";
 import { plantSizeForSector, sectorPlantCount } from "@/lib/constants/facilityQuantum";
 import { facilityPlural, facilitySingular } from "@/lib/constants/facilityVocabulary";
 import type { BuildQueueSummary } from "@/lib/corporations/sectorBuildQueue";
@@ -121,9 +122,22 @@ const FORECAST_REASON: Record<ForecastBlocker | "unavailable", string> = {
 
 const FORECAST_CONCURRENCY = 4;
 
-export function rowForecast(plants: PlantsData | null | undefined, units: number): BulkRowForecast {
+export function rowForecast(
+  plants: PlantsData | null | undefined,
+  units: number,
+  plantUnits?: number
+): BulkRowForecast {
   if (!plants) return { kind: "none", reason: FORECAST_REASON.unavailable };
-  const summary = buildReturnSummary(plants, units);
+  const buildTurnsOverride =
+    typeof plantUnits === "number" && Number.isFinite(plantUnits) && plantUnits > 0
+      ? pacedBuildTurns({
+          baseTurns: plants.buildTurns,
+          unitsOrdered: units,
+          plantUnits,
+          queuedUndeliveredUnits: plants.buildQuote.queuedUndeliveredUnits ?? 0,
+        })
+      : undefined;
+  const summary = buildReturnSummary(plants, units, buildTurnsOverride);
   if (summary) return { kind: "ok", summary };
   return { kind: "none", reason: FORECAST_REASON[forecastBlocker(plants)] };
 }
@@ -217,7 +231,7 @@ export default function BulkBuildCapacityDialog({
           const res = await fetch(`/api/corporations/${corpId}/sectors/${row.sectorId}`);
           const data = (await res.json()) as { plants?: PlantsData | null };
           value = res.ok
-            ? rowForecast(data.plants, row.units)
+            ? rowForecast(data.plants, row.units, row.plantUnits)
             : { kind: "none", reason: FORECAST_REASON.unavailable };
         } catch {
           value = { kind: "none", reason: FORECAST_REASON.unavailable };

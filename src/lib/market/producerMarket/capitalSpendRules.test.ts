@@ -65,4 +65,76 @@ describe("construction work as demand", () => {
     const total = Object.values(CAPITAL_GOODS_BASKET).reduce((a, b) => a + (b ?? 0), 0);
     expect(total).toBeCloseTo(1);
   });
+
+  it("uses materialBudgetAnchor when present and never exceeds costPaidAnchor", () => {
+    const dominantOrder = {
+      costPaidAnchor: 1_000,
+      materialBudgetAnchor: 200,
+      startTurn: 10,
+      onlineTurn: 14,
+      smooth: true,
+    };
+    const slices = [11, 12, 13, 14].map((t) => buildWorkThisTurn(dominantOrder, t));
+    expect(slices).toEqual([50, 50, 50, 50]);
+    expect(slices.reduce((a, b) => a + b, 0)).toBeCloseTo(200);
+
+    const cappedOrder = {
+      costPaidAnchor: 80,
+      materialBudgetAnchor: 200,
+      startTurn: 10,
+      onlineTurn: 12,
+      smooth: true,
+    };
+    expect(buildWorkThisTurn(cappedOrder, 11)).toBeCloseTo(40);
+  });
+
+  it("routes capex demand through each sector's specific BOM and reconciles totals", () => {
+    const [us] = investmentBuyerFunding(
+      [
+        {
+          countryId: "US",
+          stateId: "TX",
+          sectorType: "construction",
+          buildQueue: [
+            {
+              costPaidAnchor: 500,
+              materialBudgetAnchor: 100,
+              startTurn: 0,
+              onlineTurn: 1,
+              smooth: true,
+            },
+          ],
+        },
+        {
+          countryId: "US",
+          stateId: "NY",
+          sectorType: "financial",
+          buildQueue: [
+            {
+              costPaidAnchor: 100,
+              materialBudgetAnchor: 100,
+              startTurn: 0,
+              onlineTurn: 1,
+              smooth: true,
+            },
+          ],
+        },
+      ],
+      1
+    );
+
+    expect(us.fundingLocal).toBeCloseTo(200, 6);
+    const lineSum = us.lines.reduce((sum, l) => sum + l.amountLocal, 0);
+    expect(lineSum).toBeCloseTo(us.fundingLocal, 6);
+    // Construction order requests zero construction_services; only the NY financial order requests it.
+    expect(
+      us.lines.find((l) => l.commodity === "construction_services" && l.book === "state:TX")
+    ).toBeUndefined();
+    expect(
+      us.lines.find((l) => l.commodity === "construction_services" && l.book === "state:NY")
+        ?.amountLocal
+    ).toBeCloseTo(16, 6);
+    expect(us.lines.find((l) => l.commodity === "vehicles")?.amountLocal).toBeCloseTo(36, 6);
+    expect(us.lines.find((l) => l.commodity === "software")?.amountLocal).toBeCloseTo(44, 6);
+  });
 });

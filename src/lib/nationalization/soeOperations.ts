@@ -60,6 +60,7 @@ import {
   CAPACITY_ANCHOR_YEAR,
   CAPACITY_BUILD_TURNS,
 } from "@/lib/constants/capacityEconomy";
+import { pacedBuildTurns } from "@/lib/corporations/rules/capexPacing";
 import { buildNppPriceSignals } from "@/lib/turn/npp/priceSignals";
 import { sectorShortageScore } from "@/lib/turn/npp/marketSignals";
 import { readGovBudgetAnchor } from "@/lib/currency/govBudgetFields";
@@ -1055,14 +1056,21 @@ async function applyStateCapexGrowth(
       // Whole plants: the grant buys whole plants, at least one, and the order
       // keeps the cash it was granted (per-plant cost rises when rounded up).
       const plantUnits = plantSizeForSector(sector);
+      const unitsOrdered = wholePlantsGrowth
+        ? Math.max(plantUnits, floorUnitsToPlants(o.units, plantUnits))
+        : o.units;
+      const buildTurns = pacedBuildTurns({
+        baseTurns: Math.max(1, CAPACITY_BUILD_TURNS(sector.sectorType)),
+        unitsOrdered,
+        plantUnits,
+      });
       const buildOrder: SectorBuildOrder = {
-        unitsOrdered: wholePlantsGrowth
-          ? Math.max(plantUnits, floorUnitsToPlants(o.units, plantUnits))
-          : o.units,
+        unitsOrdered,
         strategyId: sector.strategyId ?? null,
         costPaidAnchor: o.costAnchor,
+        materialBudgetAnchor: o.costAnchor,
         startTurn: turn,
-        onlineTurn: turn + Math.max(1, CAPACITY_BUILD_TURNS(sector.sectorType)),
+        onlineTurn: turn + buildTurns,
         smooth: true,
         deliveryBaseFraction: 0,
         ...(wholePlantsGrowth ? { plantUnits } : {}),

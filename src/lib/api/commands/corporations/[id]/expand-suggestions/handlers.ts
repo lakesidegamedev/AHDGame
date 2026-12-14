@@ -28,6 +28,13 @@ import {
   type FoundingQuoteInputs,
 } from "@/lib/corporations/rules/marketEntry";
 import { loadFoundingTechEffects } from "@/lib/corporations/foundingTechEffects";
+import {
+  CAPEX_BOM_COMMODITIES,
+  resolveCapexLivePriceMap,
+  resolveLiveCapexBomShare,
+  sectorBomLivePriceIndex,
+} from "@/lib/corporations/rules/capexBom";
+import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices";
 import { loadLegacyTechContext } from "@/lib/corporations/techTree/legacyTechContext";
 import { corporationActionsPause } from "@/lib/corporations/corporationActionsPause";
 import { STARTING_YEAR, TURNS_PER_YEAR } from "@/lib/constants/turnTime";
@@ -381,7 +388,13 @@ export async function GET(request: Request, { params }: RouteParams) {
       // the build price, so a single blended quote would be wrong in most
       // states. One lookup per unique country, one bulk lookup for the states.
       const uniqueCountryIds = [...new Set(states.map((s) => s.countryId))];
-      const [nationalShareByCountry, primeRateByCountry, costOfLivingDocs] = await Promise.all([
+      const [
+        nationalShareByCountry,
+        primeRateByCountry,
+        costOfLivingDocs,
+        capexBomConfig,
+        capexBomPriceDocs,
+      ] = await Promise.all([
         fetchCorporationNationalSectorSharesByCountry(db, {
           corporationId: corporation._id,
           sectorType,
@@ -391,9 +404,34 @@ export async function GET(request: Request, { params }: RouteParams) {
         macroMetricsCollection(db)
           .find({ _id: { $in: stateIds } }, { projection: { "economic.costOfLiving": 1 } })
           .toArray(),
+        gameConfigCollection<{
+          _id: string;
+          capexLiveBomStage?: number;
+          capexLiveBomStartTurn?: number;
+        }>(db).findOne(
+          { _id: "default" },
+          { projection: { capexLiveBomStage: 1, capexLiveBomStartTurn: 1 } }
+        ),
+        commodityPricesCollection(db)
+          .find(
+            { commodity: { $in: [...CAPEX_BOM_COMMODITIES] } },
+            { projection: { commodity: 1, basePrice: 1, globalPrice: 1, nationalPrices: 1 } }
+          )
+          .toArray(),
       ]);
       const costOfLivingByState = new Map(
         costOfLivingDocs.map((d) => [d._id, d.economic?.costOfLiving?.value ?? null])
+      );
+      const capexLiveBomShare = resolveLiveCapexBomShare(capexBomConfig, currentTurn);
+      const liveBomIndexByCountry = new Map(
+        uniqueCountryIds.map((countryId) => [
+          countryId,
+          sectorBomLivePriceIndex(
+            sectorType,
+            resolveCapexLivePriceMap(capexBomPriceDocs, countryId, baseQuoteInputs.eraUnitScale),
+            baseQuoteInputs.eraUnitScale
+          ),
+        ])
       );
 
       for (const state of states) {
@@ -406,6 +444,8 @@ export async function GET(request: Request, { params }: RouteParams) {
               nationalShareByCountry.get(state.countryId as CountryId) ?? 0,
             primeRate: primeRateByCountry.get(state.countryId) ?? 0,
             hostCostOfLivingIndex: costOfLivingByState.get(state._id) ?? null,
+            liveBomPriceIndex: liveBomIndexByCountry.get(state.countryId) ?? 1,
+            liveBomShare: capexLiveBomShare,
           })
         );
       }

@@ -8,16 +8,23 @@ import type { PlantsData } from "../types";
 /** Project the same observed figures for the displayed scenario and sizing controls. */
 export function investmentForecastInput(
   plants: PlantsData,
-  units: number
+  units: number,
+  buildTurnsOverride?: number
 ): InvestmentForecastInput | null {
   const pnl = plants.pnl;
   const assumptions = plants.investment;
+  const buildTurns =
+    typeof buildTurnsOverride === "number" &&
+    Number.isFinite(buildTurnsOverride) &&
+    buildTurnsOverride >= 1
+      ? buildTurnsOverride
+      : plants.buildTurns;
   return assumptions
     ? {
         units,
         constructionPerUnitAnchor: plants.buildQuote.perUnitAnchor,
         chargedPerUnitAnchor: plants.buildQuote.perUnitChargedAnchor,
-        buildTurns: plants.buildTurns,
+        buildTurns,
         depreciationPerTurn: plants.depreciationPerTurn,
         turnsPerDay: TURNS_PER_DAY,
         capacityUnits: plants.capacityUnits ?? 0,
@@ -74,10 +81,14 @@ export interface BuildReturnSummary {
 }
 
 /** Headline return figures for the build dialog, read off the same scenario as the forecast table. */
-export function buildReturnSummary(plants: PlantsData, units: number): BuildReturnSummary | null {
-  const input = investmentForecastInput(plants, units);
+export function buildReturnSummary(
+  plants: PlantsData,
+  units: number,
+  buildTurnsOverride?: number
+): BuildReturnSummary | null {
+  const input = investmentForecastInput(plants, units, buildTurnsOverride);
   if (!input) return null;
-  const settled = Math.min(190, Math.max(1, Math.ceil(plants.buildTurns)) + 1);
+  const settled = Math.min(190, Math.max(1, Math.ceil(input.buildTurns)) + 1);
   const rows = forecastSectorInvestment(input, [settled, settled + 1, 192]);
   const first = rows?.find((row) => row.turns === settled);
   const next = rows?.find((row) => row.turns === settled + 1);
