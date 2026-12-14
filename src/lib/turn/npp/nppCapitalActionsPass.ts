@@ -50,7 +50,7 @@ import {
 import { resolveShareExecutionPrice } from "@/lib/corporations/marketExecution";
 import { buildPrimeRateByCountry } from "@/lib/centralBank/helpers";
 import { hasProtectedConstructionProperty } from "@/lib/corporations/securedConstructionProperty";
-import { ceoCompetenceProfile } from "@/lib/turn/npp/rules/ceoCompetence";
+import { ceoCompetenceProfile } from "@/lib/corporations/rules/ceoCompetence";
 import {
   selectNppListedSectorPurchase,
   selectNppOrdinaryBondIssue,

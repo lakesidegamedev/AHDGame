@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ceoCompetenceProfile } from "./ceoCompetence";
+import { ceoCompetenceProfile } from "@/lib/corporations/rules/ceoCompetence";
 import { decideNppSectorPricing } from "./nppPricingPolicy";
 import {
   NPP_LISTING_ABANDON_TURNS,

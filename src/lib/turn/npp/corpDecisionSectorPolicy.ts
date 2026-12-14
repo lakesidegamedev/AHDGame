@@ -28,7 +28,7 @@ import { pushFundedZeroSalesMothballs } from "@/lib/turn/npp/fundedZeroSalesMoth
 import { glutStaggerEligible } from "@/lib/turn/npp/cohort";
 import { chooseNppStrategyRetool } from "@/lib/turn/npp/strategyRetooling";
 import { pushNppWageUpdates } from "@/lib/turn/npp/nppWagePolicy";
-import { ceoCompetenceProfile } from "@/lib/turn/npp/rules/ceoCompetence";
+import { ceoCompetenceProfile } from "@/lib/corporations/rules/ceoCompetence";
 import { decideNppSectorPricing } from "@/lib/turn/npp/rules/nppPricingPolicy";
 import { nppSoldShare } from "@/lib/turn/npp/rules/fundedSellThrough";
 import { soldShareWorldOfDecision } from "@/lib/turn/npp/corpDecisionTypes";

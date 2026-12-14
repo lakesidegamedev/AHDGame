@@ -91,7 +91,7 @@ import { nppSectorProfitability, type SectorProfitInfo } from "@/lib/turn/npp/se
 import { CHRONIC_LOW_FILL_THRESHOLD } from "@/lib/turn/npp/strategyExpectedRevenue";
 import type { ObjectId } from "mongodb";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
-import { ceoCompetenceProfile } from "@/lib/turn/npp/rules/ceoCompetence";
+import { ceoCompetenceProfile } from "@/lib/corporations/rules/ceoCompetence";
 import {
   buildNppLastDecision,
   computeNppLogisticsBudget,
