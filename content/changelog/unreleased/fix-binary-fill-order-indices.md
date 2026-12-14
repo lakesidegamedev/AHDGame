@@ -8,4 +8,5 @@ areas: [backend]
 ---
 
 ## Developer notes
+
 - Moved `rustBinaryReceiptOrderIndices` next to `rustBinaryFillViews` in `producerQuotes.ts` (re-exporting from `wideEconomyRules.ts`) and resolved binary fill order slots through it inside `forEachProducerTradeFlowIndexed` and `unavailableElectricityReport`.
