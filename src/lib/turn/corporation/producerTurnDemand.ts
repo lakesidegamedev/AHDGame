@@ -356,6 +356,7 @@ export async function buildProducerTurnDemand(
         buildingSectors.push({
           countryId: sectorCountry,
           stateId: String(sector.stateId ?? ""),
+          sectorType: sector.sectorType,
           buildQueue: sector.buildQueue,
         });
       const sectorId = sectorIdHex(sector._id);
@@ -1100,16 +1101,6 @@ export async function buildProducerTurnDemand(
     referencePrice: refPrice,
     priceHeadroom: buyerHeadroom,
   });
-  // Public buyers clear their own country's sellers first (publicHomeFirstRules).
-  if (publicHomeFirstOn(env.publicHomeFirstStage)) {
-    markHomeCountryFirst(publicBuyerOrders);
-    markHomeCountryFirst(statePublicBuyerOrders);
-  }
-  // What is left on the world book is shared pro rata (publicFairShareRules).
-  if (publicFairShareOn(env.publicFairShareStage)) {
-    markPublicFairShare(publicBuyerOrders);
-    markPublicFairShare(statePublicBuyerOrders);
-  }
   const investmentBuyerOrders = publicOrders(
     investmentFunding.map((f) => ({
       accountId: investmentAccountId(f.countryId),
@@ -1119,6 +1110,18 @@ export async function buildProducerTurnDemand(
     bookRefPrice,
     buyerHeadroom
   );
+  // Public and construction buyers clear their own country's sellers first (publicHomeFirstRules).
+  if (publicHomeFirstOn(env.publicHomeFirstStage)) {
+    markHomeCountryFirst(publicBuyerOrders);
+    markHomeCountryFirst(statePublicBuyerOrders);
+    markHomeCountryFirst(investmentBuyerOrders);
+  }
+  // What is left on the world book is shared pro rata (publicFairShareRules).
+  if (publicFairShareOn(env.publicFairShareStage)) {
+    markPublicFairShare(publicBuyerOrders);
+    markPublicFairShare(statePublicBuyerOrders);
+    markPublicFairShare(investmentBuyerOrders);
+  }
   // Corporate advertising from funded marketing budgets, paid from the
   // corporation's own account (only corporations with plants hold one).
   const corpCountry = new Map<string, string>();

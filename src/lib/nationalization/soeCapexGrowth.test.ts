@@ -5,6 +5,8 @@ import { processSoeOperations } from "./soeOperations";
 import { loadTreasuryCashContext } from "./treasuryLedger";
 import { soeGrowthOrderShare } from "./rules/soeGrowth";
 import { CAPACITY_BUILD_TURNS } from "@/lib/constants/capacityEconomy";
+import { plantSizeUnits } from "@/lib/constants/facilityQuantum";
+import { pacedBuildTurns } from "@/lib/corporations/rules/capexPacing";
 
 /**
  * State capex GROWTH (on top of the depreciation replacement): funded from the
@@ -108,7 +110,14 @@ describe("state capex growth", () => {
     expect(s.capitalStock).toBeCloseTo(depreciationOnlyStock, 6);
     expect(s.buildQueue).toHaveLength(1);
     expect(s.buildQueue![0].unitsOrdered).toBeCloseTo(STOCK * soeGrowthOrderShare(2), 6);
-    expect(s.buildQueue![0].onlineTurn).toBe(TURN + CAPACITY_BUILD_TURNS("energy"));
+    expect(s.buildQueue![0].onlineTurn).toBe(
+      TURN +
+        pacedBuildTurns({
+          baseTurns: CAPACITY_BUILD_TURNS("energy"),
+          unitsOrdered: s.buildQueue![0].unitsOrdered,
+          plantUnits: plantSizeUnits("energy"),
+        })
+    );
     expect(s.buildQueue![0].costPaidAnchor).toBeGreaterThan(0);
   });
 

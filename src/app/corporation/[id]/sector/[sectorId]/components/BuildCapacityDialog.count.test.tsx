@@ -10,6 +10,8 @@ import BuildCapacityDialog from "./BuildCapacityDialog";
 import type { PlantsData } from "../types";
 import { plantSizeUnits } from "@/lib/constants/facilityQuantum";
 import { MAX_BUILD_UNITS_PER_ORDER } from "@/lib/constants/capacityEconomy";
+import { pacedBuildTurns } from "@/lib/corporations/rules/capexPacing";
+import { buildCapexBomPreview } from "@/lib/corporations/rules/capexBom";
 import type { CorporationType } from "@/lib/constants/corporations";
 
 vi.mock("@/contexts/CurrencyContext", () => ({
@@ -723,14 +725,63 @@ it("keeps the network hub dialog open while submitting after browser translation
 });
 
 describe("BuildCapacityDialog first income and founding price", () => {
-  it("shows first income next turn for any order size", () => {
+  it("shows first income next turn and sublinear paced duration for larger orders", () => {
     const { input } = renderDialog();
     expect(screen.getByText("First opening").nextSibling?.textContent).toBe("1 turn");
+    expect(screen.getByTestId("build-arrival").textContent ?? "").toContain("finishes in 3 turns");
     fireEvent.change(input, { target: { value: "3" } });
     expect(screen.getByText("First opening").nextSibling?.textContent).toBe("1 turn");
+    const expectedTurns = pacedBuildTurns({
+      baseTurns: 3,
+      unitsOrdered: 3 * plantSizeUnits("manufacturing"),
+      plantUnits: plantSizeUnits("manufacturing"),
+    });
     const text = screen.getByTestId("build-arrival").textContent ?? "";
     expect(text).toContain("equal slices every turn, starting next turn");
-    expect(text).toContain("finishes in 3 turns");
+    expect(text).toContain(`finishes in ${expectedTurns} turns`);
+  });
+
+  it("reconciles physical materials spend, policy fees, and BOM rows in the details breakdown", () => {
+    const plantUnits = plantSizeUnits("energy");
+    const materialPerUnitAnchor = 10;
+    const perUnitAnchor = 15; // 10 material + 5 dominance/financing fee
+    const bomLines = buildCapexBomPreview({
+      sectorType: "energy",
+      materialBudgetAnchor: materialPerUnitAnchor * plantUnits,
+      eraUnitScale: 1,
+    });
+    renderDialog(
+      vi.fn(),
+      {
+        ...plants,
+        buildTurns: 48,
+        buildQuote: {
+          ...plants.buildQuote,
+          unitPriceAnchor: 10,
+          dominanceMultiplier: 1.5,
+          liveBomMultiplier: 2.25,
+          liveBomShare: 0.5,
+          materialPerUnitAnchor,
+          perUnitAnchor,
+          perUnitChargedAnchor: perUnitAnchor,
+          bomLines,
+        },
+      },
+      "energy"
+    );
+
+    const materialTotal = materialPerUnitAnchor * plantUnits;
+    const feeTotal = (perUnitAnchor - materialPerUnitAnchor) * plantUnits;
+    expect(screen.getByText("Live materials price index")).toBeTruthy();
+    const materialRow = screen.getByText("Physical materials spend").closest("div");
+    expect(materialRow?.textContent).toContain(`$${materialTotal.toFixed(2)}`);
+    const feeRow = screen.getByText("Dominance and financing fees").closest("div");
+    expect(feeRow?.textContent).toContain(`$${feeTotal.toFixed(2)}`);
+    expect(screen.getByText("Capital-goods bill of materials")).toBeTruthy();
+    expect(bomLines.reduce((sum, line) => sum + materialTotal * line.weight, 0)).toBeCloseTo(
+      materialTotal,
+      6
+    );
   });
 
   it("notes that only the first facility in a market is discounted", () => {

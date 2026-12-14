@@ -57,6 +57,9 @@ import {
   manualRestartGraceEndsTurn,
 } from "@/lib/turn/npp/nppCorporationTuning";
 import { IDLE_RETIRE_GRACE_TURNS } from "@/lib/turn/corporation/rules/idleCapacityRetirement";
+import { plantSizeForSector } from "@/lib/constants/facilityQuantum";
+import { buildCapexBomPreview, sectorBomLivePriceIndex } from "@/lib/corporations/rules/capexBom";
+import { queuedUndeliveredUnitsTotal } from "@/lib/corporations/rules/capexPacing";
 
 import { fundedIdleWeights, type IdleWeight } from "./sectorFundedIdle";
 export { fundedIdleWeights, type IdleWeight } from "./sectorFundedIdle";
@@ -97,6 +100,10 @@ export function buildSectorPlantsSection(args: {
   techDominanceShield?: number;
   /** `gameConfig.plantBuildPriceScale`, resolved. Absent = shipped default. */
   buildPriceScale?: number;
+  /** Active share in `[0, 1]` of the 24-turn live BOM build pricing ramp. */
+  liveBomShare?: number;
+  /** Host-market live commodity prices for BOM quoting and itemized preview. */
+  livePrices?: Partial<Record<CommodityType, number>>;
   /**
    * Commodity-level toll inputs (see `commodityTollModels`): the firm's potential
    * output of each commodity this sector makes against world demand. Empty or
@@ -374,6 +381,8 @@ export function buildSectorPlantsSection(args: {
 
   // ─── Build quote ──────────────────────────────────────────────────────────
   const tollModels = args.commodityTollModels ?? [];
+  const liveBomShare = args.liveBomShare ?? 0;
+  const liveBomPriceIndex = sectorBomLivePriceIndex(sectorType, args.livePrices, eraUnitScale);
   const oneUnitInputs = {
     sectorType,
     units: 1,
@@ -392,6 +401,8 @@ export function buildSectorPlantsSection(args: {
     techGrowthCostMultiplier,
     techDominanceShield,
     buildPriceScale,
+    liveBomPriceIndex,
+    liveBomShare,
   };
   // The local/national toll alone, then the full quote for one unit. The
   // commodity toll reads the ratio after the order lands, so the dialog
@@ -768,6 +779,19 @@ export function buildSectorPlantsSection(args: {
       acumenMultiplier: oneUnit.acumenMultiplier,
       techMultiplier: oneUnit.techMultiplier,
       hostPriceMultiplier: oneUnit.hostPriceMultiplier,
+      liveBomMultiplier: oneUnit.liveBomMultiplier,
+      liveBomShare,
+      liveBomPriceIndex,
+      materialPerUnitAnchor: oneUnit.materialCostAnchor,
+      queuedUndeliveredUnits: queuedUndeliveredUnitsTotal(rawQueue, currentTurn),
+      bomLines: buildCapexBomPreview({
+        sectorType,
+        materialBudgetAnchor:
+          oneUnit.materialCostAnchor *
+          plantSizeForSector({ sectorType, strategyId: sector.strategyId }),
+        livePrices: args.livePrices,
+        eraUnitScale,
+      }),
       perUnitAnchor,
       fxSpreadRate: safeFxSpreadRate,
       perUnitChargedAnchor,

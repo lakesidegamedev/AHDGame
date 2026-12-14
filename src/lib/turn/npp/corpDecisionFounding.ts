@@ -14,6 +14,7 @@ import {
   CAPACITY_BUILD_TURNS,
   revenuePerCapacityUnit,
 } from "@/lib/constants/capacityEconomy";
+import { pacedBuildTurns } from "@/lib/corporations/rules/capexPacing";
 import { NEUTRAL_STAT } from "@/lib/stats/statsConstants";
 import {
   NPP_FOUNDING_DEPLOY_FRACTION,
@@ -112,9 +113,16 @@ export function decideNppFounding({
               acumen: NEUTRAL_STAT,
               hostCostOfLivingIndex: plants.costOfLivingOf(foundingTarget.stateId),
               founding: true,
+              liveBomPriceIndex: plants.liveBomPriceIndexOf?.(
+                foundingTarget.sectorType as CorporationType,
+                foundingTarget.countryId
+              ),
+              liveBomShare: plants.capexLiveBomShare,
             })
           : null;
       const perUnitFoundingAnchor = foundingUnitQuote?.totalAnchor ?? 0;
+      const perUnitFoundingMaterialAnchor =
+        foundingUnitQuote?.materialCostAnchor ?? perUnitFoundingAnchor;
       // Charged in the corp's own currency: fee + build are ₳, liquidCapital is not.
       const entryFeeAnchor = sectorEntryFeeAnchor(plants.preset);
       const entryCapital =
@@ -218,10 +226,14 @@ export function decideNppFounding({
         },
       });
       if (foundingOutcome.affordable) {
-        const buildTurns = Math.max(
-          1,
-          CAPACITY_BUILD_TURNS(foundingTarget.sectorType as CorporationType, true)
-        );
+        const buildTurns = pacedBuildTurns({
+          baseTurns: Math.max(
+            1,
+            CAPACITY_BUILD_TURNS(foundingTarget.sectorType as CorporationType, true)
+          ),
+          unitsOrdered: buildUnits,
+          plantUnits: starterUnits,
+        });
         // Nameplate priced off the units built, as the player founding path does.
         const nameplateAnchor =
           buildUnits *
@@ -243,6 +255,7 @@ export function decideNppFounding({
             unitsOrdered: buildUnits,
             strategyId: foundingStrategyId ?? null,
             costPaidAnchor: buildAnchor,
+            materialBudgetAnchor: perUnitFoundingMaterialAnchor * buildUnits,
             startTurn: ctx.turn,
             onlineTurn: ctx.turn + buildTurns,
             smooth: true,

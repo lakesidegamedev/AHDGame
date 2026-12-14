@@ -14,6 +14,7 @@
 import type { CommodityType } from "@/lib/constants/commodities";
 import type { SectorBuildOrder } from "@/lib/db/types";
 import { deliveredFraction } from "@/lib/corporations/buildDelivery";
+import { minAcceleratedRemainingTurns } from "@/lib/corporations/rules/capexPacing";
 
 export const SHORTAGE_BUILD_UNMET_THRESHOLD = 0.1;
 export const SHORTAGE_BUILD_TIME_FACTOR = 0.5;
@@ -50,13 +51,19 @@ export function acceleratedBuildWindow(
   if (order.accelerated === true) return null;
   const remaining = order.onlineTurn - currentTurn;
   if (!(remaining > 1)) return null;
-  const onlineTurn = currentTurn + Math.max(1, Math.ceil(remaining * factor));
+  const deliveredNow = deliveredFraction(order, currentTurn);
+  const minRemaining = minAcceleratedRemainingTurns({
+    unitsOrdered: order.unitsOrdered,
+    plantUnits: order.plantUnits,
+    undeliveredFraction: 1 - deliveredNow,
+  });
+  const onlineTurn = currentTurn + Math.max(minRemaining, Math.ceil(remaining * factor));
   if (!(onlineTurn < order.onlineTurn)) return null;
   if (!(order.onlineTurn - order.startTurn > 0)) {
     // No ramp window: nothing delivered yet, only the landing turn moves.
     return { startTurn: order.startTurn, onlineTurn };
   }
-  const f = deliveredFraction(order, currentTurn);
+  const f = deliveredNow;
   if (!(f < 1)) return null;
   // Solve (currentTurn - s') / (onlineTurn - s') = ramp for s', where ramp is
   // the share of the linear window done once any re-anchored base is removed.

@@ -8,6 +8,8 @@ import {
 } from "./strategyBuildSite";
 import { loadWholePlantsOn } from "@/lib/corporations/wholePlants/stage";
 import { loadPlantBuildPriceScale } from "@/lib/corporations/plantBuildPriceScale";
+import { loadCapexLiveBomContext } from "@/lib/corporations/capexLiveBom";
+import { pacedBuildTurns, queuedUndeliveredUnitsTotal } from "@/lib/corporations/rules/capexPacing";
 import { isWholePlantOrder } from "@/lib/corporations/wholePlants/rules";
 import { plantSizeForSector } from "@/lib/constants/facilityQuantum";
 import {
@@ -846,6 +848,16 @@ export async function placeCapacityBuild(
     ? commodityDominanceFor(commodityDominanceCtx, units)
     : null;
 
+  const [buildPriceScale, capexLiveBom] = await Promise.all([
+    loadPlantBuildPriceScale(db),
+    loadCapexLiveBomContext(db, {
+      currentTurn,
+      eraUnitScale,
+      countryId,
+    }),
+  ]);
+  const liveBomPriceIndex = capexLiveBom.liveBomPriceIndexOf(sector.sectorType);
+
   const cost = computeBuildCost({
     sectorType: sector.sectorType,
     units,
@@ -866,13 +878,22 @@ export async function placeCapacityBuild(
     hostCostOfLivingIndex,
     techGrowthCostMultiplier: techBuildCostMultiplier,
     techDominanceShield,
-    buildPriceScale: await loadPlantBuildPriceScale(db),
+    buildPriceScale,
+    liveBomPriceIndex,
+    liveBomShare: capexLiveBom.liveBomShare,
   });
-  // The same research that discounts the price also shortens the build.
-  const buildTurns = techBuildTurns(
+  // Base build time is shortened by tech, then scaled sublinearly by total site
+  // build volume so large orders respect the per-site construction throughput cap.
+  const baseBuildTurns = techBuildTurns(
     CAPACITY_BUILD_TURNS(sector.sectorType),
     techBuildCostMultiplier
   );
+  const buildTurns = pacedBuildTurns({
+    baseTurns: baseBuildTurns,
+    unitsOrdered: units,
+    plantUnits,
+    queuedUndeliveredUnits: queuedUndeliveredUnitsTotal(buildQueue, currentTurn),
+  });
   const corpFxRate = await getCorpFxRate(db, corporation);
   const spread = corpToSectorCountrySpread(corporation, countryId, cost.totalAnchor);
   const totalCostAnchor = cost.totalAnchor + spread.spreadAnchor;
@@ -979,6 +1000,9 @@ export async function placeCapacityBuild(
       acumenMultiplier: Math.round(cost.acumenMultiplier * 1000) / 1000,
       techMultiplier: Math.round(cost.techMultiplier * 1000) / 1000,
       hostPriceMultiplier: Math.round(cost.hostPriceMultiplier * 1000) / 1000,
+      liveBomMultiplier: Math.round(cost.liveBomMultiplier * 1000) / 1000,
+      materialCostAnchor: Math.round(cost.materialCostAnchor),
+      nonMaterialFeesAnchor: Math.round(cost.nonMaterialFeesAnchor),
       buildTurns,
       onlineTurn: currentTurn + buildTurns,
     });
@@ -993,6 +1017,7 @@ export async function placeCapacityBuild(
     // refundable capital, so it stays out of the order's paid cost (and out
     // of CIP and the cancellation refund base).
     costPaidAnchor: cost.totalAnchor,
+    materialBudgetAnchor: cost.materialCostAnchor,
     startTurn: currentTurn,
     onlineTurn: currentTurn + buildTurns,
     // Deliver the capacity a slice per turn across the build window rather than

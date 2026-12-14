@@ -799,3 +799,85 @@ describe("GET/PATCH /api/admin/config/market — extractionRebalanceEnabled", ()
     );
   });
 });
+
+describe("GET/PATCH /api/admin/config/market: capexLiveBomEnabled", () => {
+  let db: MockDb;
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    db = createMockDb();
+    db.collection("gameConfig");
+    db.collection("gameState");
+
+    const { getDb } = await import("@/lib/mongodb");
+    vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
+
+    const { requireAdmin } = await import("@/lib/api/requireAdmin");
+    vi.mocked(requireAdmin).mockResolvedValue({
+      ok: true,
+      admin: { username: "admin" },
+    } as never);
+  });
+
+  it("GET reflects capexLiveBomEnabled and start turn from gameConfig", async () => {
+    db.collectionMocks.gameConfig!.findOne.mockResolvedValue({
+      _id: "default",
+      marketSystemMode: "plants",
+      capexLiveBomStage: 1,
+      capexLiveBomStartTurn: 635,
+    });
+
+    const { GET } = await import("./route");
+    const res = await GET();
+    const body = (await res.json()) as {
+      capexLiveBomEnabled: boolean;
+      capexLiveBomStartTurn: number | null;
+    };
+
+    expect(body.capexLiveBomEnabled).toBe(true);
+    expect(body.capexLiveBomStartTurn).toBe(635);
+  });
+
+  it("PATCH stamps next-turn 24-turn ramp start when enabled and unsets start turn when disabled", async () => {
+    db.collectionMocks.gameConfig!.findOne.mockResolvedValue({
+      _id: "default",
+      marketSystemMode: "plants",
+    });
+    db.collectionMocks.gameState!.findOne.mockResolvedValue({
+      _id: "current",
+      currentTurn: 634,
+    });
+
+    const { PATCH } = await import("./route");
+    const enableRes = await PATCH(makePatchRequest({ mode: "plants", capexLiveBomEnabled: true }));
+    expect(enableRes.status).toBe(200);
+    expect(db.collectionMocks.gameConfig!.updateOne).toHaveBeenCalledWith(
+      { _id: "default" },
+      {
+        $set: expect.objectContaining({
+          capexLiveBomStage: 1,
+          capexLiveBomStartTurn: 635,
+        }),
+      },
+      { upsert: true }
+    );
+
+    db.collectionMocks.gameConfig!.updateOne.mockClear();
+    const disableRes = await PATCH(
+      makePatchRequest({ mode: "plants", capexLiveBomEnabled: false })
+    );
+    expect(disableRes.status).toBe(200);
+    expect(db.collectionMocks.gameConfig!.updateOne).toHaveBeenCalledWith(
+      { _id: "default" },
+      {
+        $set: expect.objectContaining({
+          capexLiveBomStage: 0,
+        }),
+        $unset: expect.objectContaining({
+          capexLiveBomStartTurn: "",
+        }),
+      },
+      { upsert: true }
+    );
+  });
+});

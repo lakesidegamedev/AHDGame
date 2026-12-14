@@ -828,6 +828,12 @@ export interface PlantsData {
     acumenMultiplier: number;
     techMultiplier: number;
     hostPriceMultiplier: number;
+    liveBomMultiplier?: number;
+    liveBomShare?: number;
+    liveBomPriceIndex?: number;
+    materialPerUnitAnchor?: number;
+    queuedUndeliveredUnits?: number;
+    bomLines?: import("@/lib/corporations/rules/capexBom").CapexBomLine[];
     perUnitAnchor: number;
     /** C9: cross-currency transfer fee rate charged on top (0 when same currency). */
     fxSpreadRate: number;

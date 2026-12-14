@@ -1,4 +1,9 @@
 import { loadLatestStoreSales } from "@/lib/stores/loadStoreSales";
+import {
+  resolveCapexLivePriceMap,
+  resolveLiveCapexBomShare,
+  sectorBomLivePriceIndex,
+} from "@/lib/corporations/rules/capexBom";
 import { storeUnmetDailyUnits } from "@/lib/stores/rules/storeRules";
 import { logger } from "@/lib/observability/logger";
 import { recipeKey } from "@/lib/market/producerMarket/fundedRestartRules";
@@ -45,6 +50,7 @@ import {
 import type { Db, ObjectId } from "mongodb";
 import { buildAutopilotProposalOps } from "./npp/autopilotProposals";
 import type { Corporation, CorporateSector, State } from "@/lib/db/types";
+import type { CorporationType } from "@/lib/constants/corporations";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { currencyForCountry } from "@/lib/currency/sectorFxSpread";
 import { netPerTurnDebtServiceAnchor } from "@/lib/bonds/corpBondCashflows";
@@ -706,6 +712,8 @@ async function processNppCorporationDecisions(
               nppDividendAfterTaxStage?: number;
               nppGrowthPerProductFillStage?: number;
               plantBuildPriceScale?: number;
+              capexLiveBomStage?: number;
+              capexLiveBomStartTurn?: number;
             } & ShortageGrowthFinanceConfigInput
           >(db).findOne(
             { _id: "default" as never },
@@ -720,6 +728,8 @@ async function processNppCorporationDecisions(
                 nppDividendAfterTaxStage: 1,
                 nppGrowthPerProductFillStage: 1,
                 plantBuildPriceScale: 1,
+                capexLiveBomStage: 1,
+                capexLiveBomStartTurn: 1,
                 nppShortageGrowthFinanceCandidateLimit: 1,
                 nppShortageGrowthFinanceMaxPaybackTurns: 1,
                 nppShortageGrowthFinanceMaxExposureProfitTurns: 1,
@@ -779,11 +789,24 @@ async function processNppCorporationDecisions(
     productFillStage = nppGameConfig?.nppGrowthPerProductFillStage ?? 0;
     captiveDeliveryStage = nppGameConfig?.producerCaptiveDeliveryStage ?? 0;
     const nationalShareOf = buildNppNationalShareResolver(globalSectors);
+    const capexLiveBomShare = resolveLiveCapexBomShare(nppGameConfig, turn);
+    const allPriceDocs = [...priceByCommodity.values()];
+    const livePriceMapByCountry = new Map<string, ReturnType<typeof resolveCapexLivePriceMap>>();
+    const liveBomPriceIndexOf = (sectorType: CorporationType, countryId: string) => {
+      let map = livePriceMapByCountry.get(countryId);
+      if (!map) {
+        map = resolveCapexLivePriceMap(allPriceDocs, countryId, eraUnitScale);
+        livePriceMapByCountry.set(countryId, map);
+      }
+      return sectorBomLivePriceIndex(sectorType, map, eraUnitScale);
+    };
     plants = {
       enabled: true,
       year: plantsYear,
       eraUnitScale,
       buildPriceScale: resolvePlantBuildPriceScale(nppGameConfig?.plantBuildPriceScale),
+      capexLiveBomShare,
+      liveBomPriceIndexOf,
       preset: resolvePresetIdFromGameState(strategyGate),
       primeRateOf: (cid) => primeByCountry.get(cid) ?? 0,
       costOfLivingOf: (sid) => colByState.get(sid) ?? null,
