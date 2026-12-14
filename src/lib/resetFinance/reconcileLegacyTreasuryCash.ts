@@ -1,3 +1,4 @@
+import { runRequiredTransaction } from "@/lib/db/runRequiredTransaction";
 /**
  * Idempotent one-time reconciliation that folds remaining legacy
  * `federalBudget.treasuryCashLocal` balances into active
@@ -21,7 +22,7 @@ import {
   resetSystemVersionsForCountry,
   type ResetVersionState,
 } from "@/lib/resetVersions/rules";
-import type { ResetNationalTreasurySnapshot, ResetTreasuryCountry } from "./rules/treasurySnapshot";
+import type { ResetNationalTreasurySnapshot } from "./rules/treasurySnapshot";
 
 /**
  * Idempotent one-time reconciliation: fold any remaining non-zero legacy
@@ -31,7 +32,7 @@ import type { ResetNationalTreasurySnapshot, ResetTreasuryCountry } from "./rule
  */
 export async function reconcileLegacyTreasuryCashIntoReset(
   db: Db,
-  opts: { dryRun?: boolean } = {}
+  opts: { dryRun?: boolean; recovery?: boolean } = {}
 ): Promise<{ documentsScanned: number; documentsUpdated: number; notes: string[] }> {
   const state = await gameStateCollection<
     ResetVersionState & { _id: string; currentTurn?: number }
@@ -85,14 +86,6 @@ export async function reconcileLegacyTreasuryCashIntoReset(
   const notes: string[] = [];
   const turn = typeof state?.currentTurn === "number" ? state.currentTurn : 0;
   const now = new Date();
-  const residuals: Array<{
-    countryId: string;
-    budgetId: unknown;
-    legacyCash: number;
-    treasuryId: ResetTreasuryCountry;
-    foldDelta: number;
-  }> = [];
-
   for (const countryId of v2Countries) {
     const treasury = treasuryByCountry.get(countryId);
     const budget = budgetByCountry.get(countryId);
@@ -109,7 +102,9 @@ export async function reconcileLegacyTreasuryCashIntoReset(
       continue;
     }
 
-    if (legacyCash > 0 && cashDeltaIsRepresented(treasury.cash, legacyCash)) {
+    if (!cashDeltaIsRepresented(treasury.cash, legacyCash) || treasury.cash + legacyCash < 0)
+      throw new Error("Unrepresentable treasury consolidation for " + countryId);
+    if (legacyCash > 0 && !opts.recovery) {
       const currency =
         resolveCountryCurrencyCode(budget) ??
         COUNTRY_CURRENCY_MAP[countryId as keyof typeof COUNTRY_CURRENCY_MAP] ??
@@ -161,46 +156,27 @@ export async function reconcileLegacyTreasuryCashIntoReset(
       continue;
     }
 
-    // Defensive fallback for non-positive or sub-ULP residual balances, batched outside the loop.
-    residuals.push({
-      countryId,
-      budgetId: budget._id,
-      legacyCash,
-      treasuryId: treasury._id,
-      foldDelta: Math.max(-treasury.cash, legacyCash),
-    });
-  }
-
-  if (residuals.length > 0) {
-    const zeroResult = await federalBudgetCollection(db).bulkWrite(
-      residuals.map((row) => ({
-        updateOne: {
-          filter: { _id: row.budgetId as never, treasuryCashLocal: row.legacyCash },
-          update: { $set: { treasuryCashLocal: 0, updatedAt: now } },
-        },
-      })),
-      { ordered: true }
-    );
-    if (zeroResult.matchedCount === residuals.length) {
-      const creditResult = await treasuryCollection.bulkWrite(
-        residuals.map((row) => ({
-          updateOne: {
-            filter: { _id: row.treasuryId, worldId },
-            update: { $inc: { cash: row.foldDelta } },
-          },
-        })),
-        { ordered: true }
-      );
-      if (creditResult.matchedCount !== residuals.length) {
-        throw new Error("Missing resetNationalTreasuries row during residual reconciliation");
-      }
-      documentsUpdated += residuals.length * 2;
-      for (const row of residuals) {
-        notes.push(
-          `Folded ${row.foldDelta} residual treasuryCashLocal for ${row.countryId} into resetNationalTreasuries.cash.`
+    // A restart sees either both original balances or a zero source and the
+    // consolidated destination. No receipt key can collide with an earlier fold.
+    await runRequiredTransaction(
+      async (session) => {
+        const source = await federalBudgetCollection(db).updateOne(
+          { _id: budget._id, treasuryCashLocal: legacyCash },
+          { $set: { treasuryCashLocal: 0, updatedAt: now } },
+          { session }
         );
-      }
-    }
+        if (!source.matchedCount) throw new Error("Treasury source changed for " + countryId);
+        const credit = await treasuryCollection.updateOne(
+          { _id: treasury._id, worldId, cash: treasury.cash },
+          { $inc: { cash: legacyCash } },
+          { session }
+        );
+        if (!credit.matchedCount) throw new Error("Treasury destination changed for " + countryId);
+      },
+      { client: db.client }
+    );
+    documentsUpdated += 2;
+    notes.push(`Consolidated ${legacyCash} for ${countryId} at turn ${turn}.`);
   }
 
   if (notes.length === 0) {

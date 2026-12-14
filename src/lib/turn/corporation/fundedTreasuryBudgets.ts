@@ -7,15 +7,24 @@ import {
   federalBudgetCollection,
   withNationalBudgetCountry,
 } from "@/lib/db/repositories/federalBudget";
-import { loadResetTreasuryCashTargets } from "@/lib/resetFinance/treasuryTarget";
+import {
+  loadResetTreasuryCashTargets,
+  type ResetTreasuryCashTarget,
+} from "@/lib/resetFinance/treasuryTarget";
+
+interface TreasuryFundingBudget {
+  budgetId: string;
+  cashLocal: number;
+  scale: number;
+  bookPrimaryPerTurn: number;
+  resetTarget?: ResetTreasuryCashTarget;
+}
 
 /** Treasury cash, book primary spending and fiscal scale per country, for stage 2 public funding. */
 export async function loadTreasuryFundingBudgets(
   db: Db,
   turn = 0
-): Promise<
-  Map<string, { budgetId: string; cashLocal: number; scale: number; bookPrimaryPerTurn: number }>
-> {
+): Promise<Map<string, TreasuryFundingBudget>> {
   const supplyStart = appropriationsStartTurn();
   const rows = await federalBudgetCollection(db)
     .find(
@@ -38,10 +47,7 @@ export async function loadTreasuryFundingBudgets(
     String(withNationalBudgetCountry(stored).countryId ?? stored._id)
   );
   const resetTargets = await loadResetTreasuryCashTargets(db, countryIds);
-  const out = new Map<
-    string,
-    { budgetId: string; cashLocal: number; scale: number; bookPrimaryPerTurn: number }
-  >();
+  const out = new Map<string, TreasuryFundingBudget>();
   for (const stored of rows) {
     const b = withNationalBudgetCountry(stored);
     const scale = b.fiscalScale?.scale;
@@ -60,6 +66,7 @@ export async function loadTreasuryFundingBudgets(
     const resetTarget = resetTargets.get(countryId);
     out.set(countryId, {
       budgetId: String(b._id),
+      ...(resetTarget ? { resetTarget } : {}),
       cashLocal: resetTarget ? resetTarget.cashLocal : (b.treasuryCashLocal ?? 0),
       scale,
       bookPrimaryPerTurn: bookPrimarySpendingPerTurn(

@@ -646,9 +646,7 @@ export async function loadFederalBudgetDetail(params: {
       stateOwnershipConcentration,
       defenseFunding,
       organizationContributions,
-      // Signed national treasury balance (local currency) — the unified fiscal +
-      // nationalization cash position. Positive = surplus, negative = national
-      // debt. Pre-migration docs fall back to −debt.principal.
+      // Keep the signed fiscal record for older clients. Funded payments use budget.treasuryCashLocal.
       treasuryReserve:
         resolvedNationalBudget.treasuryBalance ?? -(resolvedNationalBudget.debt?.principal ?? 0),
       /** Live national GDP in base currency units, summed from every region this
