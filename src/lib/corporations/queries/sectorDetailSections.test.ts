@@ -247,7 +247,7 @@ describe("pledged property sale affordability", () => {
 });
 
 describe("unavailable sector purchases", () => {
-  it("blocks a buyer whose site in that market runs a different strategy and names both", async () => {
+  it("refuses an unavailable target method before quoting a purchase", async () => {
     const memory = createInMemoryDb();
     const viewer = makeCorp({ liquidCapital: 1000 });
     const sector = makeSector({
@@ -273,7 +273,7 @@ describe("unavailable sector purchases", () => {
     ]);
     const info = await buildSectorForSaleInfo(mismatched as unknown as Db, args);
     expect(info).toMatchObject({ eligible: false, blockReason: "strategy_mismatch" });
-    expect(info?.blockDetail).toMatch(/Switch your existing site to/);
+    expect(info?.blockDetail).toContain("Invalid strategy");
   });
 
   it("rejects a merge into a buyer's protected construction property", async () => {

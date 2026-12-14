@@ -63,6 +63,28 @@ export default function ForSalePanel({
   const price = askingPrice.trim() ? Number(askingPrice) : undefined;
   const priceValid = price === undefined || (Number.isSafeInteger(price) && price > 0);
 
+  const conversion = forSaleInfo?.conversion;
+  const local = (amount: number) =>
+    amount.toLocaleString(undefined, { maximumFractionDigits: 4 }) +
+    " " +
+    conversion?.terms.currency;
+  const breakdown = conversion && forSaleInfo && (
+    <dl className="mt-3 space-y-1 rounded-lg border border-card-border bg-card p-3 text-body-sm tabular-nums">
+      <div className="flex justify-between gap-2">
+        <dt>Purchase including currency fees</dt>
+        <dd>{local(conversion.purchaseLocal)}</dd>
+      </div>
+      <div className="flex justify-between gap-2">
+        <dt>Convert to {conversion.name}</dt>
+        <dd>{local(conversion.terms.costLocal)}</dd>
+      </div>
+      <div className="flex justify-between gap-2 border-t border-card-border pt-1 font-semibold">
+        <dt>Total from your treasury</dt>
+        <dd>{local(forSaleInfo.priceInViewerCapital)}</dd>
+      </div>
+    </dl>
+  );
+
   // ── Buyer view ────────────────────────────────────────────────────────────
   if (!isCeo && isListed && forSaleInfo?.eligible && forSaleInfo.hasFunds) {
     const buyerCurrency =
@@ -119,6 +141,13 @@ export default function ForSalePanel({
               : "."}
           </div>
         )}
+        {breakdown}
+        {conversion && (
+          <p className="mt-2 text-body-sm">
+            Purchased capacity phases in over {conversion.terms.turns} turns. Your current line
+            keeps running.
+          </p>
+        )}
         {forSaleInfo.conflict && (
           <div className="mt-3 rounded-lg border border-primary/30 bg-primary/5 p-3 text-body-sm text-primary">
             {sector.forSale?.pledged
@@ -133,8 +162,12 @@ export default function ForSalePanel({
                 {forSaleInfo.conflict ? (
                   <>
                     Merge this sector into your existing one for{" "}
-                    <strong>{formatAmount(sector.forSale!.priceAnchor, buyerCurrency)}</strong>?
-                    Revenue and workers will be combined. Funds come from your corporation&apos;s
+                    <strong>
+                      {conversion
+                        ? local(forSaleInfo.priceInViewerCapital)
+                        : formatAmount(sector.forSale!.priceAnchor, buyerCurrency)}
+                    </strong>
+                    ? Revenue and workers will be combined. Funds come from your corporation&apos;s
                     treasury.
                   </>
                 ) : (
@@ -209,7 +242,8 @@ export default function ForSalePanel({
             ? (forSaleInfo.blockDetail ?? BLOCK_REASON_TEXT[reason])
             : "This listing is not available to your corporation."}
         </p>
-        {reason === "insufficient_funds" && (
+        {breakdown}
+        {!conversion && reason === "insufficient_funds" && (
           <p className="mt-2 text-body-sm text-muted tabular-nums">
             Cost to you:{" "}
             {formatAmount(

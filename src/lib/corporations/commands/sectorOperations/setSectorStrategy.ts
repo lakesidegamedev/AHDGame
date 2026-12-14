@@ -1,4 +1,4 @@
-import { retoolQuote } from "@/lib/corporations/rules/retoolQuote";
+import { quoteSectorRetool } from "./quoteSectorRetool";
 import { commitSiteCashMutation } from "@/lib/corporations/siteCashMutation";
 import { requireSpendableCorporateCash } from "@/lib/api/corporations/requireSpendableCash";
 import { NextResponse } from "next/server";
@@ -13,76 +13,37 @@ import {
 } from "@/lib/api/corporations/resolveQuery";
 
 import {
-  SECTOR_STRATEGIES,
-  STRATEGY_RETOOL_COST_FRACTION,
   STRATEGY_TRANSITION_TURNS,
   STRATEGY_COOLDOWN_TURNS,
   PARENT_DIRECTED_STRATEGY_PROTECTION_TURNS,
-  getMediaOperatingModelStrategies,
 } from "@/lib/constants/sectorStrategies";
-import {
-  getMediaOperatingModel,
-  type MediaOperatingModelSector,
-} from "@/lib/mediaOperatingModels/catalog";
+
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { setSectorStrategySchema as setStrategySchema } from "@/lib/api/schemas/corporations";
 import {
   anchorToCorpLiquidCapital,
   corpLiquidCapitalToAnchor,
-  getCorpFxRate,
-  getSectorHostFxRate,
   resolveCorpLiquidCurrencyCode,
-  resolveSectorHostCurrencyCode,
 } from "@/lib/currency/corporationCapital";
 import { distributeConversionSpread } from "@/lib/currency/marketMaker";
-import { SECTOR_FX_SPREAD, type CurrencyCode } from "@/lib/constants/currencies";
-import { readCorpEconomicAnchor } from "@/lib/currency/corpEconomyFields";
-import { insufficientCapitalMessage } from "@/lib/currency/insufficientCapitalMessage";
-import { isExtractionStrategyZeroYield } from "@/lib/corporations/extractionStrategyAvailability";
-import {
-  shortageRetoolDecision,
-  SHORTAGE_RETOOL_TRANSITION_HEADSTART,
-} from "@/lib/corporations/shortageRetool";
+import { type CurrencyCode } from "@/lib/constants/currencies";
 
-import type { CommodityType } from "@/lib/constants/commodities";
-import { getStrategyAvailability } from "@/lib/constants/techTree/strategyAvailability";
-import { sunsetRetoolCostMultiplier } from "@/lib/constants/techTree/sunset";
-import {
-  loadPrerequisiteLaneResearch,
-  loadSectorFrontierResearch,
-} from "@/lib/corporations/techTree/frontierResearch";
-import { loadStrategyDiffusionWorld } from "@/lib/corporations/techTree/diffusion";
+import { insufficientCapitalMessage } from "@/lib/currency/insufficientCapitalMessage";
+
+import { SHORTAGE_RETOOL_TRANSITION_HEADSTART } from "@/lib/corporations/shortageRetool";
+
 import { retoolRescaleFields } from "@/lib/corporations/retoolRescale";
 import { getMarketSystemModeForDb, marketAtLeast } from "@/lib/market/featureFlag";
-import { STARTING_YEAR, TURNS_PER_YEAR } from "@/lib/constants/turnTime";
+
 import { rejectDuringTurn } from "@/lib/api/rejectDuringTurn";
 import { emitSectorRetoolTx } from "@/lib/corporations/sectorRetoolTxLog";
-import { freeTransitionConversion } from "@/lib/market/producerMarket/transitionRules";
+
 import {
-  methodAdoptionSurchargeFraction,
   methodBuildDelayTurns,
   methodTransitionStartTurn,
 } from "@/lib/corporations/rules/methodAdoption";
 
-import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
-import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
-import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices";
-import { stateResourceCapacityCollection } from "@/lib/db/repositories/stateResourceCapacity";
-
-const STRATEGY_LOCK_MESSAGE: Record<
-  "era" | "tech" | "research" | "prerequisite" | "sunset" | "diffusion",
-  string
-> = {
-  era: "This production method is not available in this era yet.",
-  tech: "Unlock this production method in the Tech tree first.",
-  research:
-    "This production method needs more research across its sector before anyone can build it.",
-  prerequisite:
-    "This production method depends on research in other sectors that has not happened yet.",
-  sunset: "This production method has been retired and is closed to new sites.",
-  diffusion: "This production method has not reached this country yet.",
-};
 
 interface RouteParams {
   params: Promise<{ id: string; sectorId: string }>;
@@ -143,185 +104,26 @@ export async function setSectorStrategy(request: Request, { params }: RouteParam
       return errorResponse(404, "Sector not found");
     }
 
-    // Validate strategy exists for this sector type
-    const sectorType = sector.sectorType;
-    const strategies = SECTOR_STRATEGIES[sectorType];
-    if (!strategies) {
-      return errorResponse(400, "No strategies available for this sector type");
-    }
-
-    const operatingModel = getMediaOperatingModel(strategyId);
-    let operatingModelsEnabled = false;
-    if (operatingModel) {
-      const config = await gameConfigCollection(db).findOne(
-        { _id: "default" },
-        { projection: { mediaOperatingModelsEnabled: 1 } }
-      );
-      operatingModelsEnabled = config?.mediaOperatingModelsEnabled === true;
-      if (!operatingModelsEnabled) {
-        return errorResponse(404, "Media operating models are not available.");
-      }
-      if (!operatingModel.sectorTypes.includes(sectorType as MediaOperatingModelSector)) {
-        return errorResponse(400, "Invalid model for this sector type.");
-      }
-    }
-
-    const targetStrategy =
-      strategies.find((s) => s.id === strategyId) ??
-      (operatingModelsEnabled
-        ? getMediaOperatingModelStrategies(sectorType).find((s) => s.id === strategyId)
-        : undefined);
-    if (!targetStrategy) {
-      return errorResponse(400, "Invalid strategy for this sector type");
-    }
-
-    // Check not already on this strategy
-    const currentStrategyId = sector.strategyId ?? "standard";
-    if (currentStrategyId === strategyId && !sector.transitionFromStrategyId) {
-      return errorResponse(400, "Already using this strategy");
-    }
-
-    // Check not currently transitioning
-    if (sector.transitionFromStrategyId) {
-      return errorResponse(400, "Already transitioning to a new strategy. Wait for completion.");
-    }
-
-    // Get current turn
-    const gameState = await gameStateCollection(db).findOne({ _id: "current" });
-    const currentTurn = gameState?.currentTurn ?? 0;
-
-    // Funded market: a turn freezes each plant's physical image and rejects a
-    // change before it closes, so retools wait for the turn to finish.
-    const funded =
-      gameState?.producerOpening != null &&
-      gameState.producerOpening.worldEpoch === gameState.worldEpochId;
+    const pricing = await quoteSectorRetool(db, corporation, sector, strategyId);
+    if (!pricing.ok) return errorResponse(pricing.status, pricing.error);
+    const {
+      quote,
+      funded,
+      currentTurn,
+      currentStrategyId,
+      targetStrategy,
+      shortageDiscount,
+      freeConversion,
+      sunsetCostMultiplier,
+      corpFxRate,
+      liquidCode,
+      corpCcy,
+      sectorCcy,
+    } = pricing;
     if (funded) {
       const busy = await rejectDuringTurn(db);
       if (busy) return busy;
     }
-    const freeConversion = freeTransitionConversion(
-      sector,
-      currentTurn + 1,
-      funded ? gameState!.producerOpening!.turn + 1 : undefined
-    );
-
-    // Tech-tree production-method gate: modern methods are locked until the
-    // world reaches their era and/or the corp unlocks them in the tech tree.
-    const techTreesEnabled = true;
-    const currentYear =
-      gameState?.currentYear ??
-      STARTING_YEAR + Math.floor((Math.max(1, currentTurn) - 1) / TURNS_PER_YEAR);
-    if (operatingModel && currentYear < operatingModel.availableFromYear) {
-      return errorResponse(400, "This business model is not available in this era yet.");
-    }
-    // Breakthrough methods also need the sector's world research total.
-    const [sectorResearch, laneResearch, diffusion] = await Promise.all([
-      techTreesEnabled && targetStrategy.researchThreshold != null
-        ? loadSectorFrontierResearch(db, sectorType)
-        : undefined,
-      loadPrerequisiteLaneResearch(db, [targetStrategy], techTreesEnabled),
-      // Some methods follow country diffusion. Player research unlocks are worldwide.
-      loadStrategyDiffusionWorld(db, {
-        preset: gameState?.preset,
-        techTreesEnabled,
-        countryId: sector.countryId,
-        adopter: corporation.ceoType === "npp" ? "npp" : "player",
-      }),
-    ]);
-    const availability = getStrategyAvailability(
-      {
-        type: corporation.type,
-        unlockedTechNodeIds: corporation.unlockedTechNodeIds,
-        techDecadeLane: corporation.techDecadeLane,
-      },
-      targetStrategy,
-      currentYear,
-      techTreesEnabled,
-      { sectorResearch, laneResearch, diffusion }
-    );
-    if (availability.locked) {
-      const message = STRATEGY_LOCK_MESSAGE[availability.reason ?? "tech"];
-      return errorResponse(
-        400,
-        availability.reason === "diffusion" && availability.opensYear != null
-          ? `${message} It opens here in ${availability.opensYear}.`
-          : message
-      );
-    }
-    // Retiring a sunset method for one of its named successors is discounted.
-    const sunsetCostMultiplier = techTreesEnabled
-      ? sunsetRetoolCostMultiplier(
-          strategies.find((s) => s.id === currentStrategyId),
-          strategyId,
-          currentYear
-        )
-      : 1;
-
-    // Check cooldown
-    if (
-      !freeConversion &&
-      sector.transitionCooldownUntilTurn != null &&
-      currentTurn < sector.transitionCooldownUntilTurn
-    ) {
-      const remaining = sector.transitionCooldownUntilTurn - currentTurn;
-      return errorResponse(400, `Strategy change on cooldown. ${remaining} turns remaining.`);
-    }
-
-    if (sectorType === "extraction") {
-      const capDoc = await stateResourceCapacityCollection(db).findOne(
-        { stateId: sector.stateId },
-        { projection: { resources: 1 } }
-      );
-      const stateResources = capDoc ? (capDoc.resources ?? null) : undefined;
-
-      if (isExtractionStrategyZeroYield(targetStrategy, stateResources)) {
-        return errorResponse(
-          400,
-          "Selected extraction strategy has no matching resource deposits in this state."
-        );
-      }
-    }
-
-    // Shortage-destination discount: switching INTO a strategy that supplies a
-    // resource in global shortage (s/d < 0.5) waives the retool fee and halves
-    // the transition window. Lagged balances from commodityPrices — same
-    // one-turn lag as every market input. Self-deactivates as supply recovers.
-    const priceBalanceDocs = await commodityPricesCollection(db)
-      .find({}, { projection: { commodity: 1, globalSupply: 1, globalDemand: 1 } })
-      .toArray();
-    const globalBalances = new Map<CommodityType, { supply: number; demand: number }>(
-      priceBalanceDocs.map((d) => [
-        d.commodity,
-        { supply: d.globalSupply ?? 0, demand: d.globalDemand ?? 0 },
-      ])
-    );
-    const shortageDiscount = shortageRetoolDecision(targetStrategy, globalBalances);
-
-    // Charge retooling cost (25% of daily revenue).
-    // sector.revenue is stored in the sector's HOST-state currency; normalize to
-    // ₳ at the host rate. corpFxRate/liquidCode below re-denominate the ₳ cost
-    // back to the corp's currency for the liquidCapital $inc and drive the
-    // foreign-sector spread.
-    const corpFxRate = await getCorpFxRate(db, corporation);
-    const liquidCode = resolveCorpLiquidCurrencyCode(corporation);
-    const sectorHostRate = await getSectorHostFxRate(db, sector, corporation);
-    const sectorRevenueAnchor = readCorpEconomicAnchor(
-      sector.revenue,
-      resolveSectorHostCurrencyCode(sector, corporation),
-      sectorHostRate
-    );
-    const corpCcy = liquidCode ?? null;
-    const sectorCcy = resolveSectorHostCurrencyCode(sector, corporation) ?? null;
-    const isForeignSector = !!corpCcy && !!sectorCcy && corpCcy !== sectorCcy;
-    const quote = retoolQuote({
-      revenueAnchor: sectorRevenueAnchor,
-      baseFraction: STRATEGY_RETOOL_COST_FRACTION,
-      multiplier: sunsetCostMultiplier,
-      downsideFraction: methodAdoptionSurchargeFraction(targetStrategy),
-      freeConversion,
-      shortageDiscount: shortageDiscount.qualifies,
-      foreignSpreadRate: isForeignSector ? SECTOR_FX_SPREAD : 0,
-    });
     const totalCostAnchor = quote.retoolCost;
     const foreignSpreadAnchor = quote.foreignSpread;
     const corpCapitalAnchor = corpLiquidCapitalToAnchor(

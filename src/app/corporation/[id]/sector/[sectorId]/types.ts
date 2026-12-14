@@ -629,6 +629,18 @@ export interface ForSaleInfo {
   viewerLiquidCurrencyCode?: string | null;
   /** Asking price converted to viewer corp's home currency */
   priceInViewerCapital: number;
+  conversion?: {
+    terms: {
+      from: string;
+      to: string;
+      siteId: string;
+      costLocal: number;
+      currency: string;
+      turns: number;
+    };
+    name: string;
+    purchaseLocal: number;
+  };
   /** Viewer's available capital, normalized to ₳ for the buyer-side check */
   viewerCapitalAnchor: number;
   /** True iff buyer can complete the purchase (has sufficient funds) */
