@@ -20,42 +20,36 @@ import type { CorporationType } from "@/lib/constants/corporations";
 import type { CountryId } from "@/lib/constants/countries";
 import { getControllingCorporateParent } from "../corporateOwnership";
 import { computeMarketSharePercent } from "../marketShare";
-import { loadIndustryBasis } from "../corpMarketShare";
-import { getMarketSystemModeForDb, marketAtLeast } from "@/lib/market/featureFlag";
+import { loadIndustryBasis, type IndustryBasis } from "../corpMarketShare";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 
-/**
- * Every corporation under the acquirer's control, including itself. Walks
- * downward from the whole corp set rather than recursing per corp, so a chain
- * (A controls B controls C) resolves in one pass and an ownership cycle cannot
- * loop it.
- */
-export async function controlledGroupIds(db: Db, rootId: ObjectId): Promise<Set<string>> {
-  // Only the vote-weight fields are read, so the scan stays cheap on documents
-  // that are otherwise very fat.
+/** Read settled voting control once for all roots in a sweep. */
+export async function loadControlChildren(db: Db) {
   const corps = (await corporationsCollection(db)
     .find({}, { projection: { shareholders: 1, totalShares: 1, superShareMultiplier: 1 } })
     .toArray()) as Corporation[];
 
-  const parentOf = new Map<string, string>();
+  const children = new Map<string, string[]>();
   for (const corp of corps) {
     const parent = getControllingCorporateParent(corp);
-    if (parent) parentOf.set(corp._id.toString(), parent.corporationId.toString());
+    if (!parent) continue;
+    const id = parent.corporationId.toString();
+    let list = children.get(id);
+    if (!list) children.set(id, (list = []));
+    list.push(corp._id.toString());
   }
+  return children;
+}
 
-  const group = new Set<string>([rootId.toString()]);
-  // Repeat until no new member is added. Bounded by the corp count, so a cycle
-  // in `parentOf` terminates instead of spinning.
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const [childId, parentId] of parentOf) {
-      if (group.has(parentId) && !group.has(childId)) {
-        group.add(childId);
-        grew = true;
-      }
-    }
-  }
+export async function controlledGroupIds(
+  db: Db,
+  rootId: ObjectId,
+  children?: ReadonlyMap<string, readonly string[]>
+): Promise<Set<string>> {
+  const index = children ?? (await loadControlChildren(db));
+  const group = new Set([rootId.toString()]);
+  // Set iteration visits new members once, including in an ownership cycle.
+  for (const id of group) for (const child of index.get(id) ?? []) group.add(child);
   return group;
 }
 
@@ -75,6 +69,11 @@ export async function groupIndustrySharePercent(
   if (!basis || basis.basisMarket <= 0) return 0;
 
   const group = await controlledGroupIds(db, rootId);
+  return controlledShare(basis, group);
+}
+
+function controlledShare(basis: IndustryBasis | undefined, group: ReadonlySet<string>) {
+  if (!basis || basis.basisMarket <= 0) return 0;
   let groupBasis = 0;
   for (const [corpId, value] of basis.basisByCorp) {
     if (group.has(corpId)) groupBasis += value;
@@ -91,19 +90,21 @@ export async function groupIndustrySharePercent(
  */
 export async function settleDivestitureIfSatisfied(
   db: Db,
-  corporation: Pick<Corporation, "_id" | "pendingDivestiture">
+  corporation: Pick<Corporation, "_id" | "pendingDivestiture">,
+  measurement?: { basis: IndustryBasis | undefined; group: ReadonlySet<string> }
 ): Promise<boolean> {
   const obligation = corporation.pendingDivestiture;
   if (!obligation) return false;
 
-  const marketMode = await getMarketSystemModeForDb(db);
-  const share = await groupIndustrySharePercent(
-    db,
-    corporation._id,
-    obligation.countryId as CountryId,
-    obligation.sectorType,
-    marketAtLeast(marketMode, "plants")
-  );
+  const share = measurement
+    ? controlledShare(measurement.basis, measurement.group)
+    : await groupIndustrySharePercent(
+        db,
+        corporation._id,
+        obligation.countryId as CountryId,
+        obligation.sectorType,
+        false
+      );
   if (share >= obligation.thresholdPercent) return false;
 
   await corporationsCollection(db).updateOne(

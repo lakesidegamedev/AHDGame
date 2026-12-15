@@ -66,14 +66,27 @@ export function decideNppSectorPricing(input: NppSectorPricingInput): NppSectorP
   let nextPosture = currentPosture;
   let nextMode: "market" | "costPlus" = currentMode;
 
-  if (input.soldShare < 0.7) {
+  if (input.soldShare < 0.4) {
+    // Severe glut: exit cost-plus and step down twice as fast to clear inventory before mothballing.
+    const fastStep = Math.min(0.04, Math.round(step * 2 * 100) / 100);
+    nextMode = "market";
+    nextPosture = roundPosture(currentPosture - fastStep);
+  } else if (input.soldShare < 0.7) {
     // Unsold output: leave cost-plus if stuck above clearing and step posture down smoothly.
     nextMode = "market";
     nextPosture = roundPosture(currentPosture - step);
-  } else if (input.marginPct < 3 && input.inputPressure >= 1.15 && input.soldShare >= 0.8) {
-    // Demand holds while input costs squeeze margin: defend unit cost recovery with cost-plus.
+  } else if (
+    (input.marginPct < 3 && input.inputPressure >= 1.15 && input.soldShare >= 0.8) ||
+    (input.marginPct < 0 && input.soldShare >= 0.85)
+  ) {
+    // Demand holds while costs squeeze or invert margin: defend unit cost recovery with cost-plus.
     nextMode = "costPlus";
     if (currentPosture < 0) nextPosture = roundPosture(currentPosture + step);
+  } else if (input.soldShare >= 0.98 && input.outputShortageScore >= 1.5 && input.marginPct >= 0) {
+    // Sold out into a severe shortage: capture scarcity margin faster to self-fund expansion.
+    const shortageStep = Math.max(step, Math.round(step * 1.5 * 100) / 100);
+    nextMode = "market";
+    nextPosture = roundPosture(currentPosture + shortageStep);
   } else if (input.soldShare >= 0.95 && input.outputShortageScore >= 1.15 && input.marginPct >= 0) {
     // Sold out into a genuine shortage: capture margin smoothly up to posture cap.
     nextMode = "market";

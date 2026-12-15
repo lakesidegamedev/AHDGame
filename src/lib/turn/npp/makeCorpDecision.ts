@@ -564,9 +564,35 @@ export function makeNppCorpDecision(
   else if (budgetMargin < 10) constraintFlags.budget_thin_margin = true;
 
   let autopilotBudgetChanges: AutopilotBudgetChanges = {};
-  const marketingBudget = Math.round(
+  // Fill-aware marketing & R&D balance: sold-out firms (>=96% fill) trim excess
+  // marketing and redirect half into R&D to build quality; profitable partially
+  // under-filled firms (55%-85% fill) lean slightly more into marketing.
+  let soldShareSum = 0;
+  let soldShareCount = 0;
+  for (const sp of sectorProfits) {
+    if (sp.sector.mothballed === true || divestedSectorIds.includes(sp.sector._id)) continue;
+    const share = nppSoldShare(sp.sector, soldShareWorld);
+    if (share != null) {
+      soldShareSum += share;
+      soldShareCount += 1;
+    }
+  }
+  const avgSoldShare = soldShareCount > 0 ? soldShareSum / soldShareCount : null;
+  const baseMarketingBudget = Math.round(
     budgetRevenue * marketingPct * modifiers.marketingMult * levers.marketingMult
   );
+  let marketingBudget = baseMarketingBudget;
+  let rdShiftFromMarketing = 0;
+  if (avgSoldShare != null && budgetProfitable && !isCashCrisis) {
+    if (avgSoldShare >= 0.96 && baseMarketingBudget > 0) {
+      marketingBudget = Math.round(baseMarketingBudget * 0.7);
+      if (levers.rdMult > 0) {
+        rdShiftFromMarketing = Math.round((baseMarketingBudget - marketingBudget) * 0.5);
+      }
+    } else if (avgSoldShare >= 0.55 && avgSoldShare < 0.85 && budgetMargin >= 8) {
+      marketingBudget = Math.round(baseMarketingBudget * 1.2);
+    }
+  }
   const logisticsBudget = computeNppLogisticsBudget({
     budgetRevenue,
     baseLogisticsPct: logisticsPct,
@@ -579,7 +605,8 @@ export function makeNppCorpDecision(
     headroomTarget: competence.logisticsHeadroomTarget,
     marginPct: budgetMargin,
   });
-  let rdBudget = Math.round(budgetRevenue * rdPct * modifiers.rdMult * levers.rdMult);
+  let rdBudget =
+    Math.round(budgetRevenue * rdPct * modifiers.rdMult * levers.rdMult) + rdShiftFromMarketing;
   // Engine 6: R&D never drops to zero. Any R&D budget earns the flat per-turn
   // base gain, which holds rdScore (the quality tech pillar) near par for a
   // token cost; a zero budget lets it decay 3% a turn and quality with it.
@@ -777,6 +804,22 @@ export function makeNppCorpDecision(
   entryDiagnostic = foundingResult.entryDiagnostic;
   cashLocal = foundingResult.cashLocal;
   const { foundingCashLocal, foundingCreditLocal, shortageCreditRequest } = foundingResult;
+
+  // Cash-retention discipline: never pay discretionary dividends above any
+  // parent mandate floor when the corporation is actively requesting shortage
+  // credit or blocked from expanding by the cash floor.
+  const expansionCashStarved =
+    shortageCreditRequest != null ||
+    (levers.allowExpansion &&
+      (entryDiagnostic?.reason === "cash_floor" || entryDiagnostic?.reason === "credit_requested"));
+  if (dividendsAllowed && expansionCashStarved && targetDividendRate > parentDividendFloor) {
+    targetDividendRate = parentDividendFloor;
+    if (targetDividendRate !== (corp.dividendRate ?? 0)) {
+      updates.dividendRate = targetDividendRate;
+    } else {
+      delete updates.dividendRate;
+    }
+  }
 
   // Frontier experiment slot accounting: every placement consumes one
   // cohort and one controller slot; experiment placements carry the trial
