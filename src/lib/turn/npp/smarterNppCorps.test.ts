@@ -4,6 +4,10 @@ import { indexCandidateBuckets } from "./marketCandidates";
 import { findBestMarketCandidate, markMarketsActive, type PlacementSignals } from "./marketSignals";
 import { decideNppSectorPricing } from "./rules/nppPricingPolicy";
 import { advanceStrategy, DEFENSIVE_REOPEN_MARGIN } from "./corpStrategy";
+import { selectNppListedSectorPurchase } from "./rules/nppCapitalActions";
+import { pushNppWageUpdates } from "./nppWagePolicy";
+import { ObjectId } from "mongodb";
+import type { CorporateSector } from "@/lib/db/types";
 
 describe("smarter NPP corporation behavior", () => {
   it("spreads same-turn foundings across states instead of stampeding into one state", () => {
@@ -143,5 +147,95 @@ describe("smarter NPP corporation behavior", () => {
     });
     expect(decision.changed).toBe(true);
     expect(decision.state.id).toBe("expand");
+  });
+
+  it("uses state-level shortage prices in wage policy instead of country averages", () => {
+    const updates: Array<{ filter: { _id: ObjectId }; update: { $set?: { wageLevel?: number } } }> =
+      [];
+    const sector = {
+      _id: new ObjectId(),
+      sectorType: "manufacturing",
+      countryId: "US",
+      stateId: "TX",
+      wageLevel: 1,
+      soldFraction: 1,
+    } as unknown as CorporateSector;
+
+    pushNppWageUpdates({
+      corp: { countryId: "US" },
+      sectorProfits: [
+        { sector, margin: 22, marginCategory: "healthy", income: 1000, revenue: 5000 },
+      ],
+      divestedSectorIds: [],
+      // Country average is flat (1.0), but TX itself is in shortage (1.35)
+      priceRatioOf: () => 1.0,
+      statePriceRatioOf: (_commodity, stateId) => (stateId === "TX" ? 1.35 : 0.8),
+      now: new Date(),
+      sectorUpdates: updates,
+      soldShareWorld: "legacy",
+    });
+
+    expect(updates.length).toBe(1);
+    expect(updates[0]!.update.$set?.wageLevel).toBeGreaterThan(1);
+  });
+
+  it("skips saturated and deeply losing value-trap listings and prefers shortage listings in M&A", () => {
+    const pick = selectNppListedSectorPurchase({
+      buyerCorpId: "buyer1",
+      buyerCountryId: "US",
+      primaryType: "manufacturing",
+      primaryIndustryOnly: false,
+      allowedRegions: null,
+      allowedSectorTypes: null,
+      allowedCountryIds: null,
+      equityAllowed: true,
+      foundAllowed: true,
+      allowInvestment: true,
+      isStateOwned: false,
+      passive: false,
+      cashAboveFloorAnchor: 10_000_000,
+      hasLogisticsSlot: true,
+      maxReplacementRatio: 0.9,
+      existingBuckets: new Set(),
+      listings: [
+        {
+          sectorId: "s-saturated",
+          sellerCorpId: "seller1",
+          stateId: "CA",
+          countryId: "US",
+          sectorType: "manufacturing",
+          priceAnchor: 100_000,
+          bookValueAnchor: 500_000,
+          capitalStock: 500_000,
+          profitMargin: 10,
+        },
+        {
+          sectorId: "s-bleeding",
+          sellerCorpId: "seller2",
+          stateId: "OH",
+          countryId: "US",
+          sectorType: "manufacturing",
+          priceAnchor: 150_000,
+          bookValueAnchor: 500_000,
+          capitalStock: 500_000,
+          profitMargin: -25,
+        },
+        {
+          sectorId: "s-shortage",
+          sellerCorpId: "seller3",
+          stateId: "TX",
+          countryId: "US",
+          sectorType: "manufacturing",
+          priceAnchor: 300_000,
+          bookValueAnchor: 500_000,
+          capitalStock: 500_000,
+          profitMargin: 12,
+        },
+      ],
+      marketSaturationOf: (cell) => (cell.stateId === "CA" ? 0.2 : 1.0),
+      shortageScoreOf: (cell) => (cell.stateId === "TX" ? 1.45 : 0.9),
+    });
+
+    expect(pick?.sectorId).toBe("s-shortage");
   });
 });
