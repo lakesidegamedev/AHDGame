@@ -353,8 +353,15 @@ describe("build advice lines", () => {
   it.each(["perUnitAnchor", "perUnitChargedAnchor"] as const)(
     "shows a missing quote instead of a loss or a free build without %s",
     (field) => {
-      const buildQuote = { ...plants.buildQuote, [field]: null };
+      const fetch = vi.fn();
+      vi.stubGlobal("fetch", fetch);
+      const buildQuote = {
+        ...plants.buildQuote,
+        [field]: null,
+        financing: { corporationId: "corp", currency: "USD" as const, localPerAnchor: 1 },
+      };
       renderDialog(vi.fn(), { ...plants, buildQuote }, "construction");
+      expect(fetch).not.toHaveBeenCalled();
       expect(screen.getByTestId("build-forecast-reason").textContent).toContain(
         "price is unavailable"
       );
@@ -506,6 +513,64 @@ describe("BuildCapacityDialog plant size", () => {
 });
 
 describe("BuildCapacityDialog count control", () => {
+  describe.each(["awaiting_approval", "funding"] as const)("existing request %s", (status) => {
+    it.each([
+      { quote: "missing base price", perUnitAnchor: null, perUnitChargedAnchor: 1 },
+      { quote: "missing charged price", perUnitAnchor: 1, perUnitChargedAnchor: null },
+      { quote: "both prices missing", perUnitAnchor: null, perUnitChargedAnchor: null },
+      { quote: "complete price", perUnitAnchor: 1, perUnitChargedAnchor: 1 },
+    ])("keeps the request accessible with $quote", ({ perUnitAnchor, perUnitChargedAnchor }) => {
+      const onSubmit = vi.fn();
+      const onWithdraw = vi.fn();
+      const fetch = vi.fn();
+      vi.stubGlobal("fetch", fetch);
+      // An incomplete quote can arrive with null prices in the sector payload.
+      const buildQuote = {
+        ...plants.buildQuote,
+        perUnitAnchor,
+        perUnitChargedAnchor,
+        financing: {
+          corporationId: "corp",
+          currency: "USD",
+          localPerAnchor: 1,
+          pendingRequest: { status, claimId: "original" },
+        },
+      } as PlantsData["buildQuote"];
+      render(
+        <BuildCapacityDialog
+          open
+          onClose={vi.fn()}
+          plants={{ ...plants, buildQuote }}
+          sectorType="construction"
+          sectorLabel="Construction"
+          submitting={false}
+          errorMessage=""
+          onSubmit={onSubmit}
+          onWithdrawFinancing={onWithdraw}
+        />
+      );
+      const submit = screen.getByRole("button", { name: "Open 1 yard" });
+      expect(submit.hasAttribute("disabled")).toBe(true);
+      fireEvent.click(submit);
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(fetch).not.toHaveBeenCalled();
+      const message = screen.getByText(
+        status === "awaiting_approval"
+          ? "Construction is awaiting lender approval. No cash has moved and no capacity is queued."
+          : "Construction funding is settling. Further capacity changes are paused until it completes."
+      );
+      expect(message.closest("[hidden], details:not([open])")).toBeNull();
+      const withdrawal = { name: "Withdraw construction request" };
+      if (status === "awaiting_approval") {
+        fireEvent.click(screen.getByRole("button", withdrawal));
+        expect(onWithdraw).toHaveBeenCalledExactlyOnceWith("original");
+      } else {
+        expect(screen.queryByRole("button", withdrawal)).toBeNull();
+        expect(onWithdraw).not.toHaveBeenCalled();
+      }
+    });
+  });
+
   it("does not mount finance controls or query lenders without the gated payload", () => {
     const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);

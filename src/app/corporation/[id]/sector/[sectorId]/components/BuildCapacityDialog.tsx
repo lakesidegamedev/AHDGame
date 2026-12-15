@@ -296,7 +296,8 @@ export default function BuildCapacityDialog({
       (plants.idleCauses ?? []).some((cause) => cause.units > 0 && cause.cause !== "other"),
     forecast: investmentForecastInput(plants, unitsPerFacility),
   });
-  const automaticSizingBlocked = financingChoice !== null || !!q.financing?.pendingRequest;
+  const pendingRequest = q.financing?.pendingRequest;
+  const automaticSizingBlocked = financingChoice !== null || !!pendingRequest;
   const blockedByMothball = plants.mothballed;
   const affordable =
     priceKnown && (financingChoice ? financingChoice.affordable : preview.affordable);
@@ -329,7 +330,7 @@ export default function BuildCapacityDialog({
   const matchDemandOff =
     resourceSizingUnavailable || automaticSizingBlocked || sizing.demandFacilities < 1;
   const canSubmit =
-    !q.financing?.pendingRequest &&
+    !pendingRequest &&
     !submitting &&
     !blockedByMothball &&
     preview.safeCount > 0 &&
@@ -386,6 +387,19 @@ export default function BuildCapacityDialog({
       />
     );
   }
+
+  const financeControls = open && q.financing && (
+    <ConstructionFinanceControls
+      view={q.financing}
+      totalAnchor={preview.financedTotal}
+      cashTotalAnchor={preview.total}
+      constructionAnchor={preview.financedConstruction}
+      cashAnchor={q.corpCapitalAnchor}
+      onChange={setFinancingChoice}
+      busy={submitting}
+      onWithdraw={onWithdrawFinancing}
+    />
+  );
 
   return (
     <Modal
@@ -708,10 +722,11 @@ export default function BuildCapacityDialog({
             </Button>
           )}
 
+        {pendingRequest && financeControls}
         <details
           hidden={!priceKnown}
           className="group rounded-lg border border-card-border p-3"
-          open={q.financing?.pendingRequest ? true : undefined}
+          open={pendingRequest ? true : undefined}
         >
           <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded text-body-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
             {t("details")}
@@ -882,18 +897,7 @@ export default function BuildCapacityDialog({
                 {t("arrivalLinear", { turns: arrivals.lastInTurns })}
               </p>
             )}
-            {open && priceKnown && q.financing && (
-              <ConstructionFinanceControls
-                view={q.financing}
-                totalAnchor={preview.financedTotal}
-                cashTotalAnchor={preview.total}
-                constructionAnchor={preview.financedConstruction}
-                cashAnchor={q.corpCapitalAnchor}
-                onChange={setFinancingChoice}
-                busy={submitting}
-                onWithdraw={onWithdrawFinancing}
-              />
-            )}
+            {!pendingRequest && priceKnown && financeControls}
             <InvestmentForecast
               plants={plants}
               units={preview.safeUnits}
