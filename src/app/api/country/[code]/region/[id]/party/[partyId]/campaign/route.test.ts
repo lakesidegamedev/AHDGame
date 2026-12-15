@@ -4,6 +4,7 @@ import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemor
 import { POST } from "./route";
 import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
+import { DEFAULT_MAX_BODY_BYTES } from "@/lib/api/validate";
 import { campaignCanadianRiding } from "@/lib/countries/ca/campaignRiding";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
@@ -80,6 +81,13 @@ describe("Canadian riding Campaign Here route", () => {
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ error: "Invalid body" });
     expect(campaignCanadianRiding).not.toHaveBeenCalled();
+  });
+
+  it("rejects a campaign body above the byte cap before accessing the database", async () => {
+    const response = await call({ ...body, padding: "é".repeat(DEFAULT_MAX_BODY_BYTES / 2) });
+    expect(response.status).toBe(413);
+    expect(await response.json()).toMatchObject({ error: "Request body too large" });
+    expect(getDb).not.toHaveBeenCalled();
   });
 });
 
