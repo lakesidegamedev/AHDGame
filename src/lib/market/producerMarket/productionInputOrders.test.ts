@@ -207,6 +207,19 @@ describe("production input order stock indexes", () => {
     }
   });
 
+  it("shares order IDs and keeps the original reservation limit across trials", () => {
+    const maker = plan("maker", { inputs: [recipe("iron", "world", 1)] });
+    const result = setup([maker], 2);
+    const ids = result.orderIdsForInput(maker.id, "iron");
+    expect(result.inputOrderRows[0].orderIds).toBe(ids);
+    for (const units of [0, 0.75, 2]) {
+      result.plannedById.set(maker.id, units);
+      const orders = result.inputOrders();
+      expect(orders[1].units).toBe(Math.min(1.5, units));
+      expect(result.reservedUnitsById.get(ids[1])).toBe(1.5);
+    }
+  });
+
   it("appends more than 150,000 input orders without overflowing the JS argument stack", () => {
     const maker = plan("maker", { inputs: [recipe("iron", "world", 1)] });
     const count = 150_000;

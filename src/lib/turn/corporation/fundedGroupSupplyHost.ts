@@ -15,7 +15,7 @@ import { groupOperator } from "@/lib/corporations/groups/operator";
 import { clampGroupDiscount } from "@/lib/corporations/groups/rules/discounts";
 import {
   buildFundedGroupSupplyReservations,
-  planFundedGroupSupplyRebates,
+  prepareGroupSettlement,
   summarizeFundedGroupSupply,
   type FundedGroupMember,
 } from "@/lib/corporations/groups/rules/fundedGroupSupply";
@@ -27,7 +27,10 @@ interface FundedGroupTurnContext {
   policyByRootId: Map<string, "independent" | "members">;
   discountByRootId: Map<string, number>;
   groupSupplyPlan: ReturnType<typeof buildFundedGroupSupplyReservations>;
-  settledRebateByFlowKey?: Map<string, number>;
+  closed: WeakMap<
+    ProducerTradeReceipt,
+    { turn: number; summaries: ReturnType<typeof summarizeFundedGroupSupply> }
+  >;
 }
 
 const fundedGroupContextByLookups = new WeakMap<object, FundedGroupTurnContext>();
@@ -88,6 +91,7 @@ export function prepareFundedGroupSupplyContext(
     policyByRootId,
     discountByRootId,
     groupSupplyPlan,
+    closed: new WeakMap(),
   });
 
   return groupSupplyPlan;
@@ -98,17 +102,22 @@ export function prepareFundedGroupSupplyContext(
  * closingCash and settledProfitByCorp before AI profit distributions run so
  * suppliers never distribute dividends on rebated revenue.
  */
-export function applyFundedGroupSupplyRebatesAtClose(
+export function prepareFundedGroupClose(
   lookups: object,
+  turn: number,
   market: EconomyResult,
   closingCash: Map<string, number>,
   settledProfitByCorp: Map<string, number>
-): SettlementCloseTransfer[] {
+) {
   const groupCtx = fundedGroupContextByLookups.get(lookups);
   if (!groupCtx || groupCtx.groupRows.membersByRootId.size === 0 || !market.tradeReceipt) {
-    return [];
+    return undefined;
   }
-  const planned = planFundedGroupSupplyRebates({
+  const collector = prepareGroupSettlement({
+    turn,
+    membersByRootId: groupCtx.groupRows.membersByRootId,
+    policyByRootId: groupCtx.policyByRootId,
+    blockedLanesByRoot: groupCtx.groupSupplyPlan.blockedLanesByRoot,
     tradeReceipt: market.tradeReceipt,
     rootByCorpId: groupCtx.groupRows.rootByCorpId,
     members: groupCtx.members,
@@ -116,13 +125,19 @@ export function applyFundedGroupSupplyRebatesAtClose(
     reservationMetaByOrderId: groupCtx.groupSupplyPlan.reservationMetaByOrderId,
     closingCash,
   });
-  groupCtx.settledRebateByFlowKey = planned.settledRebateByFlowKey;
-  for (const [corpId, delta] of planned.netDeltaByCorp) {
-    if (settledProfitByCorp.has(corpId)) {
-      settledProfitByCorp.set(corpId, settledProfitByCorp.get(corpId)! + delta);
-    }
-  }
-  return planned.transfers;
+  return {
+    ...collector,
+    finish(): SettlementCloseTransfer[] {
+      const { planned, summaries } = collector.finish();
+      groupCtx.closed.set(market.tradeReceipt, { turn, summaries });
+      for (const [corpId, delta] of planned.netDeltaByCorp) {
+        if (settledProfitByCorp.has(corpId)) {
+          settledProfitByCorp.set(corpId, settledProfitByCorp.get(corpId)! + delta);
+        }
+      }
+      return planned.transfers;
+    },
+  };
 }
 
 export function buildFundedGroupSupplySummaryOps(
@@ -134,17 +149,21 @@ export function buildFundedGroupSupplySummaryOps(
   if (!groupCtx || groupCtx.groupRows.membersByRootId.size === 0 || !tradeReceipt) {
     return [];
   }
-  const summaries = summarizeFundedGroupSupply({
-    turn,
-    tradeReceipt,
-    membersByRootId: groupCtx.groupRows.membersByRootId,
-    rootByCorpId: groupCtx.groupRows.rootByCorpId,
-    policyByRootId: groupCtx.policyByRootId,
-    discountByRootId: groupCtx.discountByRootId,
-    settledRebateByFlowKey: groupCtx.settledRebateByFlowKey,
-    reservationMetaByOrderId: groupCtx.groupSupplyPlan.reservationMetaByOrderId,
-    blockedLanesByRoot: groupCtx.groupSupplyPlan.blockedLanesByRoot,
-  });
+  // A retry can supply a different frozen receipt for the same turn.
+  const closed = groupCtx.closed.get(tradeReceipt);
+  const summaries =
+    closed?.turn === turn
+      ? closed.summaries
+      : summarizeFundedGroupSupply({
+          turn,
+          tradeReceipt,
+          membersByRootId: groupCtx.groupRows.membersByRootId,
+          rootByCorpId: groupCtx.groupRows.rootByCorpId,
+          policyByRootId: groupCtx.policyByRootId,
+          discountByRootId: groupCtx.discountByRootId,
+          reservationMetaByOrderId: groupCtx.groupSupplyPlan.reservationMetaByOrderId,
+          blockedLanesByRoot: groupCtx.groupSupplyPlan.blockedLanesByRoot,
+        });
   return [...summaries.entries()].map(([rootId, summary]) => ({
     updateOne: {
       filter: { _id: new ObjectId(rootId) },

@@ -25,3 +25,15 @@ states differ; final outputs must still match. Node peak RSS permits 25% process
 wall clock is diagnostic. The existing whole corporation phase command budget
 also remains a ceiling, not proof that a whole phase fits. Never increase a
 budget just to make qualification pass.
+
+## Producer market close
+
+Run `npx tsx scripts/perf/producer-close.ts` offline. It compares separate
+group rebates and reporting with a shared replay at two sizes and two shares
+of group orders. Each comparison checks exact cash, rebates and summaries, and
+counts receipt passes. The times are medians of nine alternating runs after two
+warmups. This measures the group calculations only. No database is needed.
+
+For new closing calculations that depend on the buyer, register a collector
+in the existing `collectBuyerTrades` call. Keep only the totals needed at close.
+The `producerMarket.close.buyerTrades` substep is included in close time.

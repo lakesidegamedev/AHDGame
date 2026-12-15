@@ -5,11 +5,8 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { gunzipSync, zstdDecompressSync } from "node:zlib";
 import { Binary } from "mongodb";
-import {
-  settleProducerMarket,
-  producerTrades,
-  type PurchaseOrder,
-} from "../../src/lib/market/producerMarket/rules";
+import { producerTrades, type PurchaseOrder } from "../../src/lib/market/producerMarket/rules";
+import { settleProducerMarketOnHost } from "../../src/lib/market/producerMarket/settleProducerMarketHost";
 import { routeEligibility } from "../../src/lib/market/producerMarket/routeRules";
 import {
   encodeReceipt,
@@ -111,11 +108,11 @@ async function main() {
     const input = fixture(buyers);
     const oldStart = performance.now();
     const baseline = oldRules.settleProducerMarket(input) as ReturnType<
-      typeof settleProducerMarket
+      typeof settleProducerMarketOnHost
     >;
     const baselineMs = performance.now() - oldStart;
     const start = performance.now();
-    const candidate = settleProducerMarket(input);
+    const candidate = settleProducerMarketOnHost(input);
     const candidateMs = performance.now() - start;
     assert.deepEqual(
       candidate,
