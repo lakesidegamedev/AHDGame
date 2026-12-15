@@ -7,13 +7,15 @@
  * Both return null when allowed, or `{ status: 400, error }`, the same shape as
  * the CEO self-acquisition cap, so call sites keep their two-line pattern.
  */
-import { ObjectId, type Db } from "mongodb";
+import type { Db, ObjectId } from "mongodb";
 import type { Corporation } from "@/lib/db/types/corporation";
 import type { CountryId } from "@/lib/constants/countries";
 import { getControllingCorporateParent } from "@/lib/corporations/corporateOwnership";
 import { getMechanicalLawLevels } from "./levels";
 import { controlGroups } from "./enforcementRules";
 import {
+  DOMINANT_CROSS_OWNERSHIP_TRIGGER_SHARE_PERCENT,
+  DOMINANT_HORIZONTAL_CROSS_OWNERSHIP_CAP_PERCENT,
   foreignInvestmentRuleForLevel,
   horizontalCrossOwnershipCapForLevel,
   subsidiaryCapForLevel,
@@ -160,10 +162,13 @@ export function wouldGainControl(
 }
 
 /**
- * Refuse accumulating a corporate stake above the Competition Act's horizontal
- * cross-ownership cap (levels 3 and 4) in a competitor that operates in the
- * same industry in `target.countryId`. Levels 0–2 have no cap and return null
- * immediately without loading the control graph.
+ * Refuse accumulating a corporate stake in a same-sector competitor in
+ * `target.countryId` when either:
+ *  - Competition Act >= 1 and the buyer's group is already over-concentrated
+ *    (>=25% national industry share) in an overlapping sector -> capped at 10%.
+ *  - Competition Act is level 3 (25% cap) or level 4 (15% cap) in an
+ *    overlapping sector regardless of current share.
+ * Level 0 ("No Antitrust") and stakes <=10% always pass without querying.
  */
 export async function assertHorizontalCrossOwnershipAllowed(
   db: Db,
@@ -175,11 +180,11 @@ export async function assertHorizontalCrossOwnershipAllowed(
   const total = target.totalShares ?? 0;
   if (!(total > 0)) return null;
   const levels = await getMechanicalLawLevels(db, target.countryId as CountryId);
-  const cap = horizontalCrossOwnershipCapForLevel(levels.competition);
-  if (cap == null) return null;
+  if (levels.competition < 1) return null;
+  const generalCap = horizontalCrossOwnershipCapForLevel(levels.competition);
   const held = target.shareholders?.find((s) => s.corporationId?.equals(buyer._id))?.shares ?? 0;
   const afterPct = ((held + addedShares) / total) * 100;
-  if (afterPct <= cap) return null;
+  if (afterPct <= DOMINANT_HORIZONTAL_CROSS_OWNERSHIP_CAP_PERCENT) return null;
 
   const corps = (await corporationsCollection(db)
     .find({}, { projection: CONTROL_PROJECTION })
@@ -200,32 +205,68 @@ export async function assertHorizontalCrossOwnershipAllowed(
   const buyerMembers = [...(membersByRootId.get(buyerRoot) ?? [buyerRoot])];
   const targetMembers = [...(membersByRootId.get(targetRoot) ?? [targetRoot])];
   const buyerSet = new Set(buyerMembers);
-  const allMemberObjectIds = [...new Set([...buyerMembers, ...targetMembers])].map(
-    (id) => new ObjectId(id)
-  );
-  const sectors = await corporateSectorsCollection(db)
+  const targetSet = new Set(targetMembers);
+  const countrySectors = await corporateSectorsCollection(db)
     .find(
-      { countryId: target.countryId, corporationId: { $in: allMemberObjectIds } },
-      { projection: { corporationId: 1, sectorType: 1 } }
+      { countryId: target.countryId },
+      { projection: { corporationId: 1, sectorType: 1, realizedRevenue: 1, revenue: 1 } }
     )
     .toArray();
   const buyerSectors = new Set<string>();
   const targetSectors = new Set<string>();
-  for (const s of sectors) {
+  const totalRevBySector = new Map<string, number>();
+  const buyerRevBySector = new Map<string, number>();
+  for (const s of countrySectors) {
     const cid = s.corporationId.toString();
-    if (buyerSet.has(cid)) buyerSectors.add(s.sectorType);
-    else targetSectors.add(s.sectorType);
-  }
-  let overlap: string | null = null;
-  for (const st of buyerSectors) {
-    if (targetSectors.has(st)) {
-      overlap = st;
-      break;
+    const rev =
+      typeof s.realizedRevenue === "number" && s.realizedRevenue > 0
+        ? s.realizedRevenue
+        : typeof s.revenue === "number" && s.revenue > 0
+          ? s.revenue
+          : 0;
+    if (rev > 0) {
+      totalRevBySector.set(s.sectorType, (totalRevBySector.get(s.sectorType) ?? 0) + rev);
+    }
+    if (buyerSet.has(cid)) {
+      buyerSectors.add(s.sectorType);
+      if (rev > 0) {
+        buyerRevBySector.set(s.sectorType, (buyerRevBySector.get(s.sectorType) ?? 0) + rev);
+      }
+    } else if (targetSet.has(cid)) {
+      targetSectors.add(s.sectorType);
     }
   }
-  if (!overlap) return null;
-  return {
-    status: 400,
-    error: `This country's Competition Act caps cross-ownership in a same-sector competitor (${overlap}) at ${cap}%. Make a formal acquisition offer for competition review instead of accumulating a larger market stake.`,
-  };
+
+  let firstOverlap: string | null = null;
+  let dominantOverlap: { sectorType: string; sharePct: number } | null = null;
+  for (const st of buyerSectors) {
+    if (!targetSectors.has(st)) continue;
+    if (!firstOverlap) firstOverlap = st;
+    const totalRev = totalRevBySector.get(st) ?? 0;
+    const buyerRev = buyerRevBySector.get(st) ?? 0;
+    if (totalRev > 0) {
+      const sharePct = (buyerRev / totalRev) * 100;
+      if (
+        sharePct >= DOMINANT_CROSS_OWNERSHIP_TRIGGER_SHARE_PERCENT &&
+        (!dominantOverlap || sharePct > dominantOverlap.sharePct)
+      ) {
+        dominantOverlap = { sectorType: st, sharePct };
+      }
+    }
+  }
+  if (!firstOverlap) return null;
+
+  if (dominantOverlap) {
+    return {
+      status: 400,
+      error: `Your group already holds ${Math.round(dominantOverlap.sharePct)}% of the ${dominantOverlap.sectorType} industry in ${target.countryId}, so you cannot buy more than ${DOMINANT_HORIZONTAL_CROSS_OWNERSHIP_CAP_PERCENT}% of a competitor in that sector on the open market.`,
+    };
+  }
+  if (generalCap != null && afterPct > generalCap) {
+    return {
+      status: 400,
+      error: `This country's Competition Act caps cross-ownership in a same-sector competitor (${firstOverlap}) at ${generalCap}%. Make a formal acquisition offer for competition review instead of accumulating a larger market stake.`,
+    };
+  }
+  return null;
 }

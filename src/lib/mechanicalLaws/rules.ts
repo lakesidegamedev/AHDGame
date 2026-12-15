@@ -103,3 +103,17 @@ export const HORIZONTAL_CROSS_OWNERSHIP_CAP_BY_LEVEL: readonly (number | null)[]
 export function horizontalCrossOwnershipCapForLevel(level: MechanicalLawLevel): number | null {
   return HORIZONTAL_CROSS_OWNERSHIP_CAP_BY_LEVEL[level] ?? null;
 }
+
+/**
+ * Industry share (%) at or above which a corporate group is considered
+ * over-concentrated in a national sector and subject to the 10% passive
+ * cross-ownership cap in same-sector competitors (at Competition Act >= 1).
+ */
+export const DOMINANT_CROSS_OWNERSHIP_TRIGGER_SHARE_PERCENT = 25;
+
+/**
+ * Maximum corporate stake (%) an already over-concentrated group (>=25%
+ * national industry share) may accumulate in a same-sector competitor on the
+ * open market without formal acquisition review.
+ */
+export const DOMINANT_HORIZONTAL_CROSS_OWNERSHIP_CAP_PERCENT = 10;
