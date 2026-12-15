@@ -1,3 +1,4 @@
+import { inputOrderId, outputOfferId } from "@/lib/market/producerMarket/productionInputOrders";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   advanceProducerEconomy,
@@ -6,11 +7,14 @@ import {
 import {
   buildFundedGroupSupplyReservations,
   planFundedGroupSupplyRebates,
+  prepareGroupSettlement,
   reconcileGroupFundedSupplyChannels,
   reconcileGroupFundedSupplyValue,
   summarizeFundedGroupSupply,
   type FundedGroupMember,
 } from "./fundedGroupSupply";
+
+import { collectBuyerTrades } from "@/lib/market/producerMarket/collectBuyerTrades";
 
 const WORLD_BOOK = "world";
 
@@ -216,6 +220,44 @@ describe("fundedGroupSupply rules and TS/Rust parity", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
   });
+
+  it.each(["members", "independent"] as const)(
+    "replays %s deliveries only once at close",
+    (policy) => {
+      vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "off");
+      const s = buildScenario(policy, true);
+      const result = advanceProducerEconomy(s.economyInput);
+      const cash = new Map(result.accounts.map((a) => [a.id, a.cash]));
+      cash.set(s.sisterSteelId, 17);
+      const common = {
+        ...s.groupPlan,
+        ...s,
+        turn: 50,
+        tradeReceipt: result.tradeReceipt,
+        discountByRootId: new Map([[s.rootId, 1]]),
+      };
+      const expected = planFundedGroupSupplyRebates({ ...common, closingCash: new Map(cash) });
+      const summaries = summarizeFundedGroupSupply({
+        ...common,
+        settledRebateByFlowKey: expected.settledRebateByFlowKey,
+      });
+      let passes = 0;
+      const tradeReceipt = {
+        ...result.tradeReceipt,
+        get fills() {
+          passes++;
+          return result.tradeReceipt.fills;
+        },
+      };
+      const input = { ...common, tradeReceipt, closingCash: cash };
+      const group = prepareGroupSettlement(input);
+      collectBuyerTrades(tradeReceipt, group);
+      const { planned: rebates, summaries: actual } = group.finish();
+      expect(rebates).toEqual(expected);
+      expect(actual).toEqual(summaries);
+      expect(passes).toBe(1);
+    }
+  );
 
   it("gives sister subsidiaries priority at the seller's posted market ask while keeping own sites first", () => {
     vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "off");
@@ -426,6 +468,47 @@ describe("fundedGroupSupply rules and TS/Rust parity", () => {
       netValueAnchor: 0,
       discountApplied: 1,
     });
+  });
+
+  it("indexes a shared route once and still ranks sellers by the buying plant's location", () => {
+    const s = buildScenario("members");
+    const mills = ["a", "b", "c"].map((state, i) =>
+      makeSteelMill("mill-" + state, s.sisterSteelId, state, 20 + i, 10)
+    );
+    const plants = ["a", "b", "d", "c", "a", "a"].map((state, i) =>
+      makeFactory("buyer-" + i, s.sisterAutoId, state, 4 + i, 12 + i)
+    );
+    const plans = [...mills, ...plants];
+    const ids = mills.map((m) => outputOfferId(m.id, "steel"));
+    const reads = vi.spyOn(ids, Symbol.iterator);
+    const blocked = new Set<string>();
+    const tradeChecks = vi.spyOn(blocked, "has");
+    s.members.get(s.sisterAutoId)!.blockedTradeIds = blocked;
+    const input = {
+      ...s,
+      turn: 8,
+      ownSitesFirst: true,
+      plans,
+      maxGroupSuppliersPerInput: 1,
+      countryByProducer: new Map(plans.map((p) => [p.id, p.stateId === "c" ? "CA" : "US"])),
+      eligibleOffersByOrder: Object.fromEntries(
+        plants.map((p, i) => [inputOrderId(p.id, "steel"), i === 4 ? [ids[2]] : i === 5 ? [] : ids])
+      ),
+    };
+    const result = buildFundedGroupSupplyReservations(input);
+    expect(result.reservations.map((r) => [r.supplierOfferId, r.units, r.unitPrice])).toEqual([
+      [ids[0], 4, 12],
+      [ids[1], 5, 13],
+      [ids[1], 6, 14],
+      [ids[2], 7, 15],
+      [ids[2], 8, 16],
+    ]);
+    expect(result.blockedLanesByRoot.get(s.rootId)).toHaveLength(1);
+    expect(reads).toHaveBeenCalledTimes(1);
+    // Three distinct routes, regardless of how many plants use the first one.
+    expect(tradeChecks.mock.calls.length).toBeLessThanOrEqual(3 * mills.length);
+    tradeChecks.mockRestore();
+    reads.mockRestore();
   });
 
   it("caps non-root player-run subsidiary rebates at 35% and never overdraws a low-cash supplier", () => {

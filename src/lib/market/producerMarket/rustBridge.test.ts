@@ -4,6 +4,7 @@ import path from "node:path";
 import { types } from "node:util";
 import { feasibleProduction } from "./productionFeasibilityRules";
 import { settleProducerMarket } from "./rules";
+import { settleProducerMarketOnHost } from "./settleProducerMarketHost";
 import { forEachProducerTradeFlowIndexed, rustBinaryFillViews } from "./producerQuotes";
 import { rustBinaryReceiptOrderIndices } from "./wideEconomyRules";
 import { prepareRustSettleProducerMarket } from "./rustPreparedMarket";
@@ -22,6 +23,10 @@ import {
 } from "./rustBridge";
 
 describe("rustBridge (AHD_RUST_PRODUCER_MARKET)", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("materializes large binary fill arrays only when indexed", () => {
     const make = (count: number) =>
       runRustSettleProducerMarket({
@@ -215,6 +220,59 @@ describe("rustBridge (AHD_RUST_PRODUCER_MARKET)", () => {
     const rust = runRustSettleProducerMarket(input);
     expect(rust).not.toBeNull();
     expect(diffProducerMarketResults(ts, rust!)).toEqual([]);
+
+    const checkBudget = vi.fn();
+    const hostInput = { ...input, checkBudget };
+    vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "off");
+    expect(settleProducerMarketOnHost(hostInput)).toStrictEqual(ts);
+    const tsChecks = checkBudget.mock.calls.length;
+
+    checkBudget.mockClear();
+    vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "on");
+    expect(settleProducerMarketOnHost(hostInput)).toStrictEqual(rust);
+    expect(checkBudget).toHaveBeenCalledTimes(1);
+
+    checkBudget.mockClear();
+    vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "shadow");
+    expect(settleProducerMarketOnHost(hostInput)).toStrictEqual(ts);
+    expect(checkBudget).toHaveBeenCalledTimes(tsChecks + 1);
+  });
+
+  it("uses the grid ledger on the host when electricity routing is enforced", () => {
+    vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "on");
+    const input: RustMarketInput = {
+      turn: 1,
+      accounts: [
+        { id: "seller", cash: 0 },
+        { id: "buyer", cash: 10 },
+      ],
+      offers: [
+        {
+          id: "offer",
+          accountId: "seller",
+          commodity: "energy",
+          book: "world",
+          countryId: "US",
+          units: 10,
+          unitPrice: 1,
+        },
+      ],
+      orders: [
+        {
+          id: "order",
+          accountId: "buyer",
+          commodity: "energy",
+          book: "world",
+          countryId: "CA",
+          units: 10,
+          maximumUnitPrice: 1,
+        },
+      ],
+      electricityNetwork: { mode: "enforced", version: "test", year: 2000, links: [], notes: [] },
+    };
+    const result = settleProducerMarketOnHost(input);
+    expect(result).toStrictEqual(settleProducerMarket(input));
+    expect(result.orders[0].deliveredUnits).toBe(0);
   });
 
   it("clears credit between settlements that reuse the binary buffers", () => {
@@ -416,10 +474,6 @@ describe("rustBridge (AHD_RUST_PRODUCER_MARKET)", () => {
   });
 
   describe("Phase 0b reservation and lane-scoped sellOutsideFirst TS/Rust parity", () => {
-    afterEach(() => {
-      vi.unstubAllEnvs();
-    });
-
     const fixture = (): RustMarketInput => ({
       turn: 644,
       ownSitesFirst: true,
@@ -605,7 +659,6 @@ describe("rustBridge (AHD_RUST_PRODUCER_MARKET)", () => {
 
     it("matches TS across stateless Rust binary and PreparedBinMarket", () => {
       const input = fixture();
-      vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "off");
       const js = settleProducerMarket(input);
 
       vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "on");
@@ -640,7 +693,6 @@ describe("rustBridge (AHD_RUST_PRODUCER_MARKET)", () => {
 
     it("matches TS across the Rust JSON solver (settle_producer_market_json)", () => {
       const input = fixture();
-      vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "off");
       const js = settleProducerMarket(input);
 
       const req = createRequire(import.meta.url);

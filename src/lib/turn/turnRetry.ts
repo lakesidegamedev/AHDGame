@@ -24,8 +24,7 @@ export type TurnRetryRecord = {
  * Re-runs a stopped turn without waiting for the next hourly slot. Each attempt
  * is an ordinary turn call, which resumes through the existing crash-resume path
  * (completed steps skipped), so a step that is not safe to rerun still refuses
- * and the loop stops and alerts instead of repeating. Every wait is a plain
- * timer that always fires.
+ * and the loop stops and alerts instead of repeating.
  */
 export function createTurnRetryController(deps: {
   run: (attempt: TurnRetryAttempt) => Promise<TurnRetryResult>;
@@ -33,7 +32,6 @@ export function createTurnRetryController(deps: {
   setTimer?: (fn: () => void, ms: number) => unknown;
   alert?: (message: string, extra: Record<string, unknown>) => void;
 }) {
-  const setTimer = deps.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
   const alert =
     deps.alert ??
     ((message, extra) => {
@@ -44,31 +42,34 @@ export function createTurnRetryController(deps: {
       });
     });
   let state: RetryState = { key: null, attempts: 0 };
+  let generation = 0;
   let pending = false;
-  let lastAttempt: TurnRetryAttempt | null = null;
+  let active = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  function reset(): void {
+    generation++;
+    pending = false;
+    state = { key: null, attempts: 0 };
+    if (timer !== undefined) clearTimeout(timer);
+    timer = undefined;
+  }
 
   const safeRecord = async (entry: TurnRetryRecord) => {
     try {
       await deps.record(entry);
-    } catch (err) {
-      logger.warn("Turn Retry", "Failed to record retry entry", { error: String(err) });
+    } catch (error) {
+      logger.warn("Turn Retry", "Failed to record retry entry", { error });
     }
   };
 
   async function onResult(result: TurnRetryResult): Promise<void> {
-    const ran = lastAttempt;
-    lastAttempt = null;
-    const target = result.failure?.target ?? null;
-    if (ran) {
-      await safeRecord({
-        turn: target,
-        attempt: ran.attempt,
-        afterPhase: ran.afterPhase,
-        outcome: result.success ? "succeeded" : "failed",
-        at: new Date(),
-      });
+    if (result.success) {
+      reset();
+      return;
     }
-    if (pending) return;
+    if (pending || active) return;
+    const target = result.failure?.target ?? null;
     const decision = decideTurnRetry(state, result);
     state = decision.state;
     if (decision.action === "idle") return;
@@ -96,6 +97,7 @@ export function createTurnRetryController(deps: {
       of: TURN_RETRY_DELAYS_MS.length,
       afterPhase: result.failure?.phase ?? null,
     };
+    const scheduledGeneration = ++generation;
     pending = true;
     logger.warn(
       "Turn Retry",
@@ -108,20 +110,48 @@ export function createTurnRetryController(deps: {
       outcome: "scheduled",
       at: new Date(),
     });
-    setTimer(() => {
+    if (scheduledGeneration !== generation) return;
+    const fire = () => {
+      if (scheduledGeneration !== generation || !pending) return;
       pending = false;
-      lastAttempt = attempt;
-      deps
-        .run(attempt)
-        .then((r) => onResult(r))
-        .catch((err) =>
-          onResult({
-            success: false,
-            failure: { phase: attempt.afterPhase, target, retryable: true },
-          }).finally(() => logger.error("Turn Retry", "Attempt threw", err))
-        );
-    }, decision.delayMs);
+      timer = undefined;
+      active = true;
+      void runRetry(attempt, target, scheduledGeneration).catch((error) => {
+        logger.error("Turn Retry", "Failed to handle retry result", error);
+      });
+    };
+    if (deps.setTimer) deps.setTimer(fire, decision.delayMs);
+    else timer = setTimeout(fire, decision.delayMs);
   }
 
-  return { onResult };
+  async function runRetry(
+    attempt: TurnRetryAttempt,
+    target: number | null,
+    scheduledGeneration: number
+  ): Promise<void> {
+    let result: TurnRetryResult;
+    try {
+      try {
+        result = await deps.run(attempt);
+      } catch (error) {
+        logger.error("Turn Retry", "Attempt threw", error);
+        result = {
+          success: false,
+          failure: { phase: attempt.afterPhase, target, retryable: true },
+        };
+      }
+      await safeRecord({
+        turn: result.failure?.target ?? target,
+        attempt: attempt.attempt,
+        afterPhase: attempt.afterPhase,
+        outcome: result.success ? "succeeded" : "failed",
+        at: new Date(),
+      });
+    } finally {
+      active = false;
+    }
+    if (scheduledGeneration === generation) await onResult(result);
+  }
+
+  return { onResult, reset };
 }

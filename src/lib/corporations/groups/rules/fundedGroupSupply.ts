@@ -17,6 +17,7 @@ import {
 import {
   forEachProducerTradeFlowIndexed,
   type ProducerTradeReceipt,
+  type ProducerTradeFlowIndexedVisitor,
 } from "@/lib/market/producerMarket/producerQuotes";
 import { canReceiveGroupSupply, type GroupOperator } from "./participation";
 import { clampGroupDiscount, effectiveMemberGroupDiscount } from "./discounts";
@@ -118,6 +119,67 @@ function planOutputStockForLane(
   return total;
 }
 
+type SupplierIndex = ReturnType<typeof indexSuppliers>;
+type GroupSuppliers = { own?: SupplierIndex; sisters: SupplierIndex };
+
+function indexSuppliers(offers: IndexedGroupOffer[]) {
+  offers.sort((a, b) => b.estimatedUnits - a.estimatedUnits || a.offerId.localeCompare(b.offerId));
+  const byState = new Map<string, IndexedGroupOffer[]>();
+  const byCountry = new Map<string, IndexedGroupOffer[]>();
+  const add = (
+    index: Map<string, IndexedGroupOffer[]>,
+    id: string | undefined,
+    offer: IndexedGroupOffer
+  ) => {
+    if (!id) return;
+    const rows = index.get(id);
+    if (rows) rows.push(offer);
+    else index.set(id, [offer]);
+  };
+  for (const offer of offers) {
+    add(byState, offer.stateId, offer);
+    add(byCountry, offer.countryId, offer);
+  }
+  return { offers, byState, byCountry };
+}
+
+// Visit each distance tier in capacity order, stopping once the plant has enough suppliers.
+function nearbySuppliers(
+  index: SupplierIndex,
+  state: string | undefined,
+  country: string | undefined,
+  limit: number,
+  own: boolean
+) {
+  const ranked: { offer: IndexedGroupOffer; priority: number }[] = [];
+  if (state)
+    for (const offer of index.byState.get(state) ?? []) {
+      ranked.push({
+        offer,
+        priority: own ? OWN_SITE_SAME_STATE_PRIORITY : GROUP_SAME_STATE_PRIORITY,
+      });
+      if (ranked.length === limit) return ranked;
+    }
+  if (country)
+    for (const offer of index.byCountry.get(country) ?? []) {
+      if (state && state === offer.stateId) continue;
+      ranked.push({
+        offer,
+        priority: own ? OWN_SITE_SAME_COUNTRY_PRIORITY : GROUP_SAME_COUNTRY_PRIORITY,
+      });
+      if (ranked.length === limit) return ranked;
+    }
+  for (const offer of index.offers) {
+    if ((state && state === offer.stateId) || (country && country === offer.countryId)) continue;
+    ranked.push({
+      offer,
+      priority: own ? OWN_SITE_OTHER_COUNTRY_PRIORITY : GROUP_CROSS_BORDER_PRIORITY,
+    });
+    if (ranked.length === limit) return ranked;
+  }
+  return ranked.slice(0, limit);
+}
+
 export function buildFundedGroupSupplyReservations(
   input: BuildFundedGroupSupplyInput
 ): BuildFundedGroupSupplyOutput {
@@ -181,6 +243,97 @@ export function buildFundedGroupSupplyReservations(
     return { reservations, reservationMetaByOrderId, blockedLanesByRoot };
   }
 
+  const byBuyerLane = new Map<string, Map<readonly string[] | undefined, GroupSuppliers>>();
+  const eligibleSets = new WeakMap<readonly string[], Set<string>>();
+  const empty: GroupSuppliers = { sisters: indexSuppliers([]) };
+  const suppliersFor = (
+    groupOffers: IndexedGroupOffer[],
+    buyer: FundedGroupMember,
+    rootId: string,
+    accountId: string,
+    commodity: string,
+    rawEligible: readonly string[] | undefined
+  ): GroupSuppliers => {
+    const sisterOffers = groupOffers.filter((o) => o.accountId !== accountId);
+    if (sisterOffers.length === 0) return empty;
+
+    if (buyer.policy !== "members") {
+      const sample = sisterOffers.find((o) => o.sellerCanSupplyGroup);
+      if (sample) {
+        recordBlocked(rootId, {
+          supplierId: sample.accountId,
+          buyerId: buyer.id,
+          commodity,
+          reason: "policy_independent",
+        });
+      }
+      return empty;
+    }
+
+    if (!canReceiveGroupSupply(buyer, buyer.preference, "members", input.turn)) {
+      const sample = sisterOffers.find((o) => o.sellerCanSupplyGroup);
+      if (sample) {
+        recordBlocked(rootId, {
+          supplierId: sample.accountId,
+          buyerId: buyer.id,
+          commodity,
+          reason: "buyer_opted_out",
+        });
+      }
+      return empty;
+    }
+
+    let eligibleSet = rawEligible && eligibleSets.get(rawEligible);
+    if (rawEligible && !eligibleSet) {
+      eligibleSet = new Set(rawEligible);
+      eligibleSets.set(rawEligible, eligibleSet);
+    }
+    const sisters: IndexedGroupOffer[] = [];
+    for (const offer of sisterOffers) {
+      if (!offer.sellerCanSupplyGroup) {
+        recordBlocked(rootId, {
+          supplierId: offer.accountId,
+          buyerId: buyer.id,
+          commodity,
+          reason: "seller_player_managed",
+        });
+        continue;
+      }
+      const seller = input.members.get(offer.accountId);
+      if (pairBlocked(buyer, seller)) {
+        recordBlocked(rootId, {
+          supplierId: offer.accountId,
+          buyerId: buyer.id,
+          commodity,
+          reason: "trade_blocked",
+        });
+        continue;
+      }
+      if (eligibleSet && !eligibleSet.has(offer.offerId)) {
+        recordBlocked(rootId, {
+          supplierId: offer.accountId,
+          buyerId: buyer.id,
+          commodity,
+          reason: "different_book_or_route",
+        });
+        continue;
+      }
+
+      sisters.push(offer);
+    }
+    if (!sisters.length) return empty;
+    const own =
+      input.ownSitesFirst && !input.marketFirstAccounts?.has(accountId)
+        ? groupOffers.filter(
+            (o) =>
+              o.accountId === accountId &&
+              !o.sellOutsideFirst &&
+              (!eligibleSet || eligibleSet.has(o.offerId))
+          )
+        : [];
+    return { own: own.length ? indexSuppliers(own) : undefined, sisters: indexSuppliers(sisters) };
+  };
+
   let seq = 0;
   for (const plan of input.plans) {
     const rootId = input.rootByCorpId.get(plan.accountId);
@@ -201,117 +354,37 @@ export function buildFundedGroupSupplyReservations(
       const groupOffers = offersByGroupLane.get(laneKey);
       if (!groupOffers || groupOffers.length === 0) continue;
 
-      const sisterOffers = groupOffers.filter((o) => o.accountId !== plan.accountId);
-      if (sisterOffers.length === 0) continue;
-
-      if (buyer.policy !== "members") {
-        const sample = sisterOffers.find((o) => o.sellerCanSupplyGroup);
-        if (sample) {
-          recordBlocked(rootId, {
-            supplierId: sample.accountId,
-            buyerId: buyer.id,
-            commodity: recipe.commodity,
-            reason: "policy_independent",
-          });
-        }
-        continue;
-      }
-
-      if (!canReceiveGroupSupply(buyer, buyer.preference, "members", input.turn)) {
-        const sample = sisterOffers.find((o) => o.sellerCanSupplyGroup);
-        if (sample) {
-          recordBlocked(rootId, {
-            supplierId: sample.accountId,
-            buyerId: buyer.id,
-            commodity: recipe.commodity,
-            reason: "buyer_opted_out",
-          });
-        }
-        continue;
-      }
-
       const baseOrderId = inputOrderId(plan.id, recipe.commodity);
       const rawEligible = input.eligibleOffersByOrder?.[baseOrderId];
-      const eligibleSet = rawEligible ? new Set(rawEligible) : null;
 
-      const qualifiedSisters: Array<{ offer: IndexedGroupOffer; priority: number }> = [];
-      for (const offer of sisterOffers) {
-        if (!offer.sellerCanSupplyGroup) {
-          recordBlocked(rootId, {
-            supplierId: offer.accountId,
-            buyerId: buyer.id,
-            commodity: recipe.commodity,
-            reason: "seller_player_managed",
-          });
-          continue;
-        }
-        const seller = input.members.get(offer.accountId);
-        if (pairBlocked(buyer, seller)) {
-          recordBlocked(rootId, {
-            supplierId: offer.accountId,
-            buyerId: buyer.id,
-            commodity: recipe.commodity,
-            reason: "trade_blocked",
-          });
-          continue;
-        }
-        if (eligibleSet && !eligibleSet.has(offer.offerId)) {
-          recordBlocked(rootId, {
-            supplierId: offer.accountId,
-            buyerId: buyer.id,
-            commodity: recipe.commodity,
-            reason: "different_book_or_route",
-          });
-          continue;
-        }
-        const sameState = Boolean(plan.stateId && offer.stateId && plan.stateId === offer.stateId);
-        const sameCountry = Boolean(
-          buyerCountry && offer.countryId && buyerCountry === offer.countryId
+      // Eligibility and stock order are shared. Distance, units and price belong to the plant.
+      const key = `${laneKey}\0${plan.accountId}`;
+      let byRoute = byBuyerLane.get(key);
+      if (!byRoute) byBuyerLane.set(key, (byRoute = new Map()));
+      let suppliers = byRoute.get(rawEligible);
+      if (!suppliers) {
+        suppliers = suppliersFor(
+          groupOffers,
+          buyer,
+          rootId,
+          plan.accountId,
+          recipe.commodity,
+          rawEligible
         );
-        const priority = sameState
-          ? GROUP_SAME_STATE_PRIORITY
-          : sameCountry
-            ? GROUP_SAME_COUNTRY_PRIORITY
-            : GROUP_CROSS_BORDER_PRIORITY;
-        qualifiedSisters.push({ offer, priority });
+        byRoute.set(rawEligible, suppliers);
       }
-
-      if (qualifiedSisters.length === 0) continue;
-
+      if (!suppliers.sisters.offers.length) continue;
       const capUnits = Math.max(1, Math.ceil(maxRun * recipe.unitsPerOutput));
-
-      // Preserve Phase 0 own-site priority when adding a quantityGroup to this input.
-      if (input.ownSitesFirst && !input.marketFirstAccounts?.has(plan.accountId)) {
-        const ownOffers = groupOffers
-          .filter(
-            (o) =>
-              o.accountId === plan.accountId &&
-              !o.sellOutsideFirst &&
-              (!eligibleSet || eligibleSet.has(o.offerId))
-          )
-          .map((offer) => {
-            const sameState = Boolean(
-              plan.stateId && offer.stateId && plan.stateId === offer.stateId
-            );
-            const sameCountry = Boolean(
-              buyerCountry && offer.countryId && buyerCountry === offer.countryId
-            );
-            const priority = sameState
-              ? OWN_SITE_SAME_STATE_PRIORITY
-              : sameCountry
-                ? OWN_SITE_SAME_COUNTRY_PRIORITY
-                : OWN_SITE_OTHER_COUNTRY_PRIORITY;
-            return { offer, priority };
-          })
-          .sort(
-            (a, b) =>
-              b.priority - a.priority ||
-              b.offer.estimatedUnits - a.offer.estimatedUnits ||
-              a.offer.offerId.localeCompare(b.offer.offerId)
-          );
-
-        for (const { offer, priority } of ownOffers) {
-          const resId = `grp-own:${++seq}`;
+      const reserve = (index: SupplierIndex, channel: "own" | "group", limit: number) => {
+        const own = channel === "own";
+        for (const { offer, priority } of nearbySuppliers(
+          index,
+          plan.stateId,
+          buyerCountry,
+          limit,
+          own
+        )) {
+          const resId = own ? `grp-own:${++seq}` : `grp:${++seq}`;
           reservations.push({
             id: resId,
             producerId: plan.id,
@@ -327,38 +400,12 @@ export function buildFundedGroupSupplyReservations(
             supplierCorpId: offer.accountId,
             buyerCorpId: buyer.id,
             commodity: recipe.commodity,
-            channel: "own",
+            channel,
           });
         }
-      }
-
-      qualifiedSisters.sort(
-        (a, b) =>
-          b.priority - a.priority ||
-          b.offer.estimatedUnits - a.offer.estimatedUnits ||
-          a.offer.offerId.localeCompare(b.offer.offerId)
-      );
-
-      for (const { offer, priority } of qualifiedSisters.slice(0, maxSuppliers)) {
-        const resId = `grp:${++seq}`;
-        reservations.push({
-          id: resId,
-          producerId: plan.id,
-          commodity: recipe.commodity,
-          supplierOfferId: offer.offerId,
-          units: Math.min(capUnits, offer.estimatedUnits),
-          unitPrice: recipe.maximumUnitPrice,
-          priority,
-          useContractPrice: false,
-        });
-        reservationMetaByOrderId.set(inputReservationId(baseOrderId, resId), {
-          rootId,
-          supplierCorpId: offer.accountId,
-          buyerCorpId: buyer.id,
-          commodity: recipe.commodity,
-          channel: "group",
-        });
-      }
+      };
+      if (suppliers.own) reserve(suppliers.own, "own", suppliers.own.offers.length);
+      reserve(suppliers.sisters, "group", maxSuppliers);
     }
   }
 
@@ -427,12 +474,16 @@ export interface PlanFundedGroupRebatesResult {
 export function planFundedGroupSupplyRebates(
   input: PlanFundedGroupRebatesInput
 ): PlanFundedGroupRebatesResult {
+  const collector = rebateCollector(input);
+  if (input.discountByRootId.size)
+    forEachProducerTradeFlowIndexed(input.tradeReceipt, collector.visit);
+  return collector.finish();
+}
+
+function rebateCollector(input: PlanFundedGroupRebatesInput) {
   const transfers: FundedGroupRebateTransfer[] = [];
   const netDeltaByCorp = new Map<string, number>();
   const settledRebateByFlowKey = new Map<string, number>();
-  if (input.discountByRootId.size === 0) {
-    return { transfers, netDeltaByCorp, settledRebateByFlowKey };
-  }
 
   const plannedBySeller = new Map<
     string,
@@ -441,89 +492,95 @@ export function planFundedGroupSupplyRebates(
 
   const offers = input.tradeReceipt.offers;
   const orders = input.tradeReceipt.orders;
-  forEachProducerTradeFlowIndexed(
-    input.tradeReceipt,
-    (isSale, offerIdx, orderIdx, units, _unitPrice, amount) => {
-      if (!isSale || !(Number.isFinite(units) && units > 0)) return;
-      if (!(Number.isFinite(amount) && amount > 0)) return;
-      const offer = offers[offerIdx];
-      const order = orders[orderIdx];
-      if (!offer || !order) return;
+  const visit: ProducerTradeFlowIndexedVisitor = (
+    isSale,
+    offerIdx,
+    orderIdx,
+    units,
+    _unitPrice,
+    amount
+  ) => {
+    if (!isSale || !(Number.isFinite(units) && units > 0)) return;
+    if (!(Number.isFinite(amount) && amount > 0)) return;
+    const offer = offers[offerIdx];
+    const order = orders[orderIdx];
+    if (!offer || !order) return;
 
-      const sellerId = offer.accountId;
-      const buyerId = order.accountId;
-      if (sellerId === buyerId) return;
+    const sellerId = offer.accountId;
+    const buyerId = order.accountId;
+    if (sellerId === buyerId) return;
 
-      const buyerRoot = input.rootByCorpId.get(buyerId);
-      const sellerRoot = input.rootByCorpId.get(sellerId);
-      if (!buyerRoot || sellerRoot !== buyerRoot) return;
+    const buyerRoot = input.rootByCorpId.get(buyerId);
+    const sellerRoot = input.rootByCorpId.get(sellerId);
+    if (!buyerRoot || sellerRoot !== buyerRoot) return;
 
-      const meta = input.reservationMetaByOrderId.get(order.id);
-      if (meta?.channel !== "group" || meta.rootId !== buyerRoot) return;
+    const meta = input.reservationMetaByOrderId.get(order.id);
+    if (meta?.channel !== "group" || meta.rootId !== buyerRoot) return;
 
-      const rootDiscount = clampGroupDiscount(input.discountByRootId.get(buyerRoot));
-      if (!(rootDiscount > 0)) return;
+    const rootDiscount = clampGroupDiscount(input.discountByRootId.get(buyerRoot));
+    if (!(rootDiscount > 0)) return;
 
-      const seller = input.members.get(sellerId);
-      const buyer = input.members.get(buyerId);
-      if (!seller || !buyer) return;
+    const seller = input.members.get(sellerId);
+    const buyer = input.members.get(buyerId);
+    if (!seller || !buyer) return;
 
-      const discount = effectiveMemberGroupDiscount(rootDiscount, buyer);
-      if (!(discount > 0)) return;
+    const discount = effectiveMemberGroupDiscount(rootDiscount, buyer);
+    if (!(discount > 0)) return;
 
-      const planned = amount * discount;
-      if (!(planned > 1e-9)) return;
+    const planned = amount * discount;
+    if (!(planned > 1e-9)) return;
 
-      const flowKey = `${sellerId}|${buyerId}|${order.commodity}|group_priority`;
-      const sellerFlows = plannedBySeller.get(sellerId) ?? new Map();
-      const row = sellerFlows.get(flowKey) ?? { buyerId, flowKey, planned: 0 };
-      row.planned += planned;
-      sellerFlows.set(flowKey, row);
-      plannedBySeller.set(sellerId, sellerFlows);
+    const flowKey = `${sellerId}|${buyerId}|${order.commodity}|group_priority`;
+    const sellerFlows = plannedBySeller.get(sellerId) ?? new Map();
+    const row = sellerFlows.get(flowKey) ?? { buyerId, flowKey, planned: 0 };
+    row.planned += planned;
+    sellerFlows.set(flowKey, row);
+    plannedBySeller.set(sellerId, sellerFlows);
+  };
+  const finish = () => {
+    for (const sellerId of [...plannedBySeller.keys()].sort()) {
+      const sellerFlows = plannedBySeller.get(sellerId)!;
+      const avail = Math.max(0, input.closingCash.get(sellerId) ?? 0);
+      if (!(avail > 1e-9)) continue;
+
+      let totalPlanned = 0;
+      for (const row of sellerFlows.values()) totalPlanned += row.planned;
+      if (!(totalPlanned > 1e-9)) continue;
+
+      const scale = Math.min(1, avail / totalPlanned);
+      const byBuyer = new Map<string, number>();
+      let totalSettled = 0;
+
+      for (const flowKey of [...sellerFlows.keys()].sort()) {
+        const row = sellerFlows.get(flowKey)!;
+        const settled = Math.min(row.planned * scale, Math.max(0, avail - totalSettled));
+        if (!(settled > 1e-9)) continue;
+        totalSettled += settled;
+        settledRebateByFlowKey.set(flowKey, (settledRebateByFlowKey.get(flowKey) ?? 0) + settled);
+        byBuyer.set(row.buyerId, (byBuyer.get(row.buyerId) ?? 0) + settled);
+      }
+
+      if (!(totalSettled > 1e-9)) continue;
+      input.closingCash.set(sellerId, Math.max(0, avail - totalSettled));
+      netDeltaByCorp.set(sellerId, (netDeltaByCorp.get(sellerId) ?? 0) - totalSettled);
+
+      for (const buyerId of [...byBuyer.keys()].sort()) {
+        const amountAnchor = byBuyer.get(buyerId)!;
+        if (!(amountAnchor > 1e-9)) continue;
+        input.closingCash.set(buyerId, (input.closingCash.get(buyerId) ?? 0) + amountAnchor);
+        netDeltaByCorp.set(buyerId, (netDeltaByCorp.get(buyerId) ?? 0) + amountAnchor);
+        transfers.push({
+          reason: "group_supply_rebate",
+          fromAccountId: sellerId,
+          toAccountId: buyerId,
+          amountAnchor,
+        });
+      }
     }
-  );
 
-  for (const sellerId of [...plannedBySeller.keys()].sort()) {
-    const sellerFlows = plannedBySeller.get(sellerId)!;
-    const avail = Math.max(0, input.closingCash.get(sellerId) ?? 0);
-    if (!(avail > 1e-9)) continue;
-
-    let totalPlanned = 0;
-    for (const row of sellerFlows.values()) totalPlanned += row.planned;
-    if (!(totalPlanned > 1e-9)) continue;
-
-    const scale = Math.min(1, avail / totalPlanned);
-    const byBuyer = new Map<string, number>();
-    let totalSettled = 0;
-
-    for (const flowKey of [...sellerFlows.keys()].sort()) {
-      const row = sellerFlows.get(flowKey)!;
-      const settled = Math.min(row.planned * scale, Math.max(0, avail - totalSettled));
-      if (!(settled > 1e-9)) continue;
-      totalSettled += settled;
-      settledRebateByFlowKey.set(flowKey, (settledRebateByFlowKey.get(flowKey) ?? 0) + settled);
-      byBuyer.set(row.buyerId, (byBuyer.get(row.buyerId) ?? 0) + settled);
-    }
-
-    if (!(totalSettled > 1e-9)) continue;
-    input.closingCash.set(sellerId, Math.max(0, avail - totalSettled));
-    netDeltaByCorp.set(sellerId, (netDeltaByCorp.get(sellerId) ?? 0) - totalSettled);
-
-    for (const buyerId of [...byBuyer.keys()].sort()) {
-      const amountAnchor = byBuyer.get(buyerId)!;
-      if (!(amountAnchor > 1e-9)) continue;
-      input.closingCash.set(buyerId, (input.closingCash.get(buyerId) ?? 0) + amountAnchor);
-      netDeltaByCorp.set(buyerId, (netDeltaByCorp.get(buyerId) ?? 0) + amountAnchor);
-      transfers.push({
-        reason: "group_supply_rebate",
-        fromAccountId: sellerId,
-        toAccountId: buyerId,
-        amountAnchor,
-      });
-    }
-  }
-
-  return { transfers, netDeltaByCorp, settledRebateByFlowKey };
+    return { transfers, netDeltaByCorp, settledRebateByFlowKey };
+  };
+  return { visit, finish };
 }
 
 export interface SummarizeFundedGroupSupplyInput {
@@ -547,8 +604,13 @@ export interface SummarizeFundedGroupSupplyInput {
 export function summarizeFundedGroupSupply(
   input: SummarizeFundedGroupSupplyInput
 ): Map<string, GroupFundedSupplySummary> {
+  const collector = summaryCollector(input);
+  if (collector.active) forEachProducerTradeFlowIndexed(input.tradeReceipt, collector.visit);
+  return collector.finish(input.settledRebateByFlowKey);
+}
+
+function summaryCollector(input: SummarizeFundedGroupSupplyInput) {
   const summaries = new Map<string, GroupFundedSupplySummary>();
-  if (input.membersByRootId.size === 0) return summaries;
 
   const memberMaps = new Map<string, Map<string, GroupFundedSupplyMemberSummary>>();
   const flowMaps = new Map<string, Map<string, GroupFundedSupplyFlow>>();
@@ -568,150 +630,175 @@ export function summarizeFundedGroupSupply(
     flowMaps.set(rootId, new Map());
   }
 
-  if (memberMaps.size === 0) return summaries;
-
   const offers = input.tradeReceipt.offers;
   const orders = input.tradeReceipt.orders;
 
-  forEachProducerTradeFlowIndexed(
-    input.tradeReceipt,
-    (isSale, offerIdx, orderIdx, units, _unitPrice, amount) => {
-      if (!(Number.isFinite(units) && units > 0)) return;
-      const offer = offers[offerIdx];
-      const order = orders[orderIdx];
-      if (!offer || !order) return;
+  const visit: ProducerTradeFlowIndexedVisitor = (
+    isSale,
+    offerIdx,
+    orderIdx,
+    units,
+    _unitPrice,
+    amount
+  ) => {
+    if (!(Number.isFinite(units) && units > 0)) return;
+    const offer = offers[offerIdx];
+    const order = orders[orderIdx];
+    if (!offer || !order) return;
 
-      const buyerId = order.accountId;
-      const sellerId = offer.accountId;
-      const buyerRoot = input.rootByCorpId.get(buyerId);
-      if (!buyerRoot) return;
-      const byMember = memberMaps.get(buyerRoot);
-      const buyerRow = byMember?.get(buyerId);
-      if (!byMember || !buyerRow) return;
+    const buyerId = order.accountId;
+    const sellerId = offer.accountId;
+    const buyerRoot = input.rootByCorpId.get(buyerId);
+    if (!buyerRoot) return;
+    const byMember = memberMaps.get(buyerRoot);
+    const buyerRow = byMember?.get(buyerId);
+    if (!byMember || !buyerRow) return;
 
-      const safeAmount = Number.isFinite(amount) && amount > 0 ? amount : 0;
+    const safeAmount = Number.isFinite(amount) && amount > 0 ? amount : 0;
 
-      if (!isSale || sellerId === buyerId) {
-        buyerRow.ownTransferUnits += units;
-        buyerRow.totalInputUnits += units;
-        return;
-      }
-
-      const sellerRoot = input.rootByCorpId.get(sellerId);
-      if (sellerRoot === buyerRoot) {
-        const meta = input.reservationMetaByOrderId.get(order.id);
-        const isGroupPriority = meta?.channel === "group" && meta.rootId === buyerRoot;
-        if (isGroupPriority) {
-          buyerRow.groupPriorityUnits += units;
-          buyerRow.groupPriorityValueAnchor += safeAmount;
-        } else {
-          buyerRow.groupOpenMarketUnits += units;
-        }
-        buyerRow.totalInputUnits += units;
-
-        const sellerRow = byMember.get(sellerId);
-        if (sellerRow) {
-          sellerRow.groupSuppliedUnits += units;
-          sellerRow.groupSuppliedValueAnchor += safeAmount;
-        }
-
-        const flows = flowMaps.get(buyerRoot)!;
-        const channel: GroupFundedSupplyFlow["channel"] = isGroupPriority
-          ? "group_priority"
-          : "open_market";
-        const flowKey = `${sellerId}|${buyerId}|${order.commodity}|${channel}`;
-        const existing = flows.get(flowKey);
-        if (existing) {
-          existing.units += units;
-          existing.valueAnchor += safeAmount;
-        } else {
-          flows.set(flowKey, {
-            supplierId: sellerId,
-            buyerId,
-            commodity: order.commodity,
-            units,
-            valueAnchor: safeAmount,
-            channel,
-          });
-        }
-        return;
-      }
-
-      buyerRow.externalMarketUnits += units;
+    if (!isSale || sellerId === buyerId) {
+      buyerRow.ownTransferUnits += units;
       buyerRow.totalInputUnits += units;
+      return;
     }
-  );
 
-  for (const [rootId, byMember] of memberMaps) {
-    const rawFlows = [...(flowMaps.get(rootId)?.values() ?? [])];
-    const rebateByBuyer = new Map<string, number>();
-
-    for (const flow of rawFlows) {
-      if (flow.channel === "group_priority") {
-        const flowKey = `${flow.supplierId}|${flow.buyerId}|${flow.commodity}|group_priority`;
-        const rawRebate = input.settledRebateByFlowKey?.get(flowKey) ?? 0;
-        const rebate = Math.min(
-          flow.valueAnchor,
-          Math.max(0, Number.isFinite(rawRebate) ? rawRebate : 0)
-        );
-        const netValue = Math.max(0, flow.valueAnchor - rebate);
-        flow.rebateAnchor = rebate;
-        flow.netValueAnchor = netValue;
-        flow.discountApplied = flow.valueAnchor > 0 ? rebate / flow.valueAnchor : 0;
-        rebateByBuyer.set(flow.buyerId, (rebateByBuyer.get(flow.buyerId) ?? 0) + rebate);
+    const sellerRoot = input.rootByCorpId.get(sellerId);
+    if (sellerRoot === buyerRoot) {
+      const meta = input.reservationMetaByOrderId.get(order.id);
+      const isGroupPriority = meta?.channel === "group" && meta.rootId === buyerRoot;
+      if (isGroupPriority) {
+        buyerRow.groupPriorityUnits += units;
+        buyerRow.groupPriorityValueAnchor += safeAmount;
       } else {
-        flow.rebateAnchor = 0;
-        flow.netValueAnchor = flow.valueAnchor;
-        flow.discountApplied = 0;
+        buyerRow.groupOpenMarketUnits += units;
       }
+      buyerRow.totalInputUnits += units;
+
+      const sellerRow = byMember.get(sellerId);
+      if (sellerRow) {
+        sellerRow.groupSuppliedUnits += units;
+        sellerRow.groupSuppliedValueAnchor += safeAmount;
+      }
+
+      const flows = flowMaps.get(buyerRoot)!;
+      const channel: GroupFundedSupplyFlow["channel"] = isGroupPriority
+        ? "group_priority"
+        : "open_market";
+      const flowKey = `${sellerId}|${buyerId}|${order.commodity}|${channel}`;
+      const existing = flows.get(flowKey);
+      if (existing) {
+        existing.units += units;
+        existing.valueAnchor += safeAmount;
+      } else {
+        flows.set(flowKey, {
+          supplierId: sellerId,
+          buyerId,
+          commodity: order.commodity,
+          units,
+          valueAnchor: safeAmount,
+          channel,
+        });
+      }
+      return;
     }
 
-    const totals = emptyChannels();
-    const memberRows: GroupFundedSupplyMemberSummary[] = [];
-    for (const row of byMember.values()) {
-      row.totalInputUnits = reconcileGroupFundedSupplyChannels(row);
-      const memberRebate = Math.min(
-        row.groupPriorityValueAnchor,
-        rebateByBuyer.get(row.memberId) ?? 0
+    buyerRow.externalMarketUnits += units;
+    buyerRow.totalInputUnits += units;
+  };
+  const finish = (rebates?: ReadonlyMap<string, number>) => {
+    for (const [rootId, byMember] of memberMaps) {
+      const rawFlows = [...(flowMaps.get(rootId)?.values() ?? [])];
+      const rebateByBuyer = new Map<string, number>();
+
+      for (const flow of rawFlows) {
+        if (flow.channel === "group_priority") {
+          const flowKey = `${flow.supplierId}|${flow.buyerId}|${flow.commodity}|group_priority`;
+          const rawRebate = rebates?.get(flowKey) ?? 0;
+          const rebate = Math.min(
+            flow.valueAnchor,
+            Math.max(0, Number.isFinite(rawRebate) ? rawRebate : 0)
+          );
+          const netValue = Math.max(0, flow.valueAnchor - rebate);
+          flow.rebateAnchor = rebate;
+          flow.netValueAnchor = netValue;
+          flow.discountApplied = flow.valueAnchor > 0 ? rebate / flow.valueAnchor : 0;
+          rebateByBuyer.set(flow.buyerId, (rebateByBuyer.get(flow.buyerId) ?? 0) + rebate);
+        } else {
+          flow.rebateAnchor = 0;
+          flow.netValueAnchor = flow.valueAnchor;
+          flow.discountApplied = 0;
+        }
+      }
+
+      const totals = emptyChannels();
+      const memberRows: GroupFundedSupplyMemberSummary[] = [];
+      for (const row of byMember.values()) {
+        row.totalInputUnits = reconcileGroupFundedSupplyChannels(row);
+        const memberRebate = Math.min(
+          row.groupPriorityValueAnchor,
+          rebateByBuyer.get(row.memberId) ?? 0
+        );
+        row.groupPriorityRebateAnchor = memberRebate;
+        row.groupPriorityNetValueAnchor = reconcileGroupFundedSupplyValue(row);
+        totals.ownTransferUnits += row.ownTransferUnits;
+        totals.groupPriorityUnits += row.groupPriorityUnits;
+        totals.groupOpenMarketUnits += row.groupOpenMarketUnits;
+        totals.externalMarketUnits += row.externalMarketUnits;
+        totals.groupPriorityValueAnchor += row.groupPriorityValueAnchor;
+        totals.groupPriorityRebateAnchor = (totals.groupPriorityRebateAnchor ?? 0) + memberRebate;
+        memberRows.push(row);
+      }
+      totals.totalInputUnits = reconcileGroupFundedSupplyChannels(totals);
+      totals.groupPriorityNetValueAnchor = reconcileGroupFundedSupplyValue(totals);
+
+      const allFlows = rawFlows.sort(
+        (a, b) =>
+          b.valueAnchor - a.valueAnchor ||
+          b.units - a.units ||
+          a.supplierId.localeCompare(b.supplierId) ||
+          a.buyerId.localeCompare(b.buyerId) ||
+          a.commodity.localeCompare(b.commodity)
       );
-      row.groupPriorityRebateAnchor = memberRebate;
-      row.groupPriorityNetValueAnchor = reconcileGroupFundedSupplyValue(row);
-      totals.ownTransferUnits += row.ownTransferUnits;
-      totals.groupPriorityUnits += row.groupPriorityUnits;
-      totals.groupOpenMarketUnits += row.groupOpenMarketUnits;
-      totals.externalMarketUnits += row.externalMarketUnits;
-      totals.groupPriorityValueAnchor += row.groupPriorityValueAnchor;
-      totals.groupPriorityRebateAnchor = (totals.groupPriorityRebateAnchor ?? 0) + memberRebate;
-      memberRows.push(row);
+
+      summaries.set(rootId, {
+        rootId,
+        turn: input.turn,
+        unit: "per_turn",
+        policy: input.policyByRootId.get(rootId) ?? "independent",
+        discountRate: clampGroupDiscount(input.discountByRootId?.get(rootId)),
+        totals,
+        byMember: memberRows,
+        flows: allFlows.slice(0, MAX_STORED_FLOWS),
+        flowCount: allFlows.length,
+        blockedLanes: [...(input.blockedLanesByRoot.get(rootId) ?? [])].slice(
+          0,
+          MAX_STORED_BLOCKED_LANES
+        ),
+      });
     }
-    totals.totalInputUnits = reconcileGroupFundedSupplyChannels(totals);
-    totals.groupPriorityNetValueAnchor = reconcileGroupFundedSupplyValue(totals);
 
-    const allFlows = rawFlows.sort(
-      (a, b) =>
-        b.valueAnchor - a.valueAnchor ||
-        b.units - a.units ||
-        a.supplierId.localeCompare(b.supplierId) ||
-        a.buyerId.localeCompare(b.buyerId) ||
-        a.commodity.localeCompare(b.commodity)
-    );
+    return summaries;
+  };
+  return { visit, finish, active: memberMaps.size > 0 };
+}
 
-    summaries.set(rootId, {
-      rootId,
-      turn: input.turn,
-      unit: "per_turn",
-      policy: input.policyByRootId.get(rootId) ?? "independent",
-      discountRate: clampGroupDiscount(input.discountByRootId?.get(rootId)),
-      totals,
-      byMember: memberRows,
-      flows: allFlows.slice(0, MAX_STORED_FLOWS),
-      flowCount: allFlows.length,
-      blockedLanes: [...(input.blockedLanesByRoot.get(rootId) ?? [])].slice(
-        0,
-        MAX_STORED_BLOCKED_LANES
-      ),
-    });
-  }
-
-  return summaries;
+/** Share the replay but preserve per-trade discounts, cash caps and summary rounding. */
+export function prepareGroupSettlement(
+  input: PlanFundedGroupRebatesInput &
+    Omit<SummarizeFundedGroupSupplyInput, "settledRebateByFlowKey">
+) {
+  const rebates = rebateCollector(input);
+  const summary = summaryCollector(input);
+  const visit: ProducerTradeFlowIndexedVisitor = (sale, offer, order, units, price, amount) => {
+    rebates.visit(sale, offer, order, units, price, amount);
+    summary.visit(sale, offer, order, units, price, amount);
+  };
+  return {
+    buyers: Array.from(input.membersByRootId.values()).flat(),
+    visit,
+    finish() {
+      const planned = rebates.finish();
+      return { planned, summaries: summary.finish(planned.settledRebateByFlowKey) };
+    },
+  };
 }

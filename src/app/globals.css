@@ -1214,29 +1214,10 @@ html[data-high-contrast="true"] :focus-visible {
   }
 }
 
-/* ── Broadcast lander (1991) ─────────────────────────────────────────────────
-   The dissolved state's outline starts solid and breaks into dashes, then
-   breathes. Dash lengths are in globe SVG units, so they scale with the globe. */
-@keyframes ahd-bc-ghost-break {
-  from {
-    stroke-dasharray: 48 0;
-  }
-  to {
-    stroke-dasharray: 2.4 2.8;
-  }
-}
-
 /* The global `h1` rule is unlayered, so a Tailwind font utility cannot beat it;
    this class can. The broadcast headline is set in the sans, not the serif. */
 .ahd-bc-headline {
   font-family: var(--font-geist-sans), system-ui, sans-serif;
-}
-
-.ahd-bc-ghost {
-  stroke-dasharray: 2.4 2.8;
-  /* The slow pulse after the break is written by the globe's frame loop: an
-     infinite CSS animation here would repaint the whole globe at 60fps. */
-  animation: ahd-bc-ghost-break 2.4s ease-in-out 0.8s both;
 }
 
 /* Headline year odometer: each digit is a 0 to 9 strip in a one-line window,
@@ -1296,10 +1277,6 @@ html[data-high-contrast="true"] :focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ahd-bc-ghost {
-    animation: none;
-  }
-
   .ahd-bc-odometer-strip {
     transition: none;
   }
@@ -1344,35 +1321,6 @@ html[data-high-contrast="true"] :focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .ahd-navbar-enter {
     animation: none;
-  }
-
-  .ahd-nav-rollout-label,
-  .ahd-nav-brand-label {
-    transition: none !important;
-  }
-}
-
-/* News page: player post + ad ticker — two identical segments; -50% = one loop */
-@keyframes ahd-player-feed-marquee {
-  0% {
-    transform: translate3d(0, 0, 0);
-  }
-  100% {
-    transform: translate3d(-50%, 0, 0);
-  }
-}
-
-.ahd-player-feed-marquee-track {
-  display: flex;
-  width: max-content;
-  will-change: transform;
-  animation: ahd-player-feed-marquee linear infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ahd-player-feed-marquee-track {
-    animation: none;
-    transform: none;
   }
 }
 
