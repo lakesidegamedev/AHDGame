@@ -1,16 +1,5 @@
-/**
- * Which party's primary board to open on when a reader lands on a primary screen.
- *
- * The reader is often not the candidate: a campaign manager or a running mate has
- * no `isYou` row of their own, so defaulting on `isYou` alone falls through to the
- * first party in the payload and opens the rival party's board. Live, a Democratic
- * manager opened the Republican primary, with the Republican map legend and the
- * rival leading Florida.
- *
- * Follow the campaign the reader is on first (that is the campaign the screen is
- * about), then their own candidacy, then their own party, then the first party so
- * the board is never blank.
- */
+/** Pick the primary party board to open: the reader's active campaign first, then their own candidacy, then their party, then the first party. */
+
 export interface DefaultPartyCandidate {
   isYou?: boolean;
   campaignId?: string | null;
