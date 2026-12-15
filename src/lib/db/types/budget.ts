@@ -222,6 +222,8 @@ export interface StateBudget {
   balance: number;
   surplus: number;
   stateGdp: number; // State GDP for reference
+  /** Included in the opening balance for this turn's regional settlement. */
+  wageWithholdingReceiptsLocal?: { turn: number; amountLocal: number };
   /** Realized subsidy budget fill ratio in [0, 1] after the V2 GDP ceiling cap (1 when uncapped). */
   subsidyBudgetFillRatio?: number;
   /** Latest single-turn Retail V2 state sales-tax collections (local currency), netted against taxableSales under V2. */

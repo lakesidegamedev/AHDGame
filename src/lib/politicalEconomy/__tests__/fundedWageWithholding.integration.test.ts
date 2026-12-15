@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
+import { processRegionalDebt } from "@/lib/budget/regionalDebtTurn";
 import { collectFiscalTaxes } from "@/lib/budget/fiscalScaleTurn";
 import { FISCAL_SCALE_STAGE } from "@/lib/budget/rules/fiscalScale";
 import { getBankId } from "@/lib/centralBank/helpers";
@@ -21,6 +22,9 @@ import type { CorporationLookups } from "@/lib/turn/corporation/types";
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 
 interface WageTaxRunOptions {
+  interrupt?: "federal" | "state";
+  sameStateCodeAbroad?: boolean;
+  rate?: number;
   incomeTaxPct: number;
   payrollTaxPct?: number;
   stateIncomeTaxPct?: number;
@@ -162,8 +166,21 @@ async function runWageTaxTurn(options: WageTaxRunOptions) {
         incomeTax: options.stateIncomeTaxPct ?? 0,
         salesTax: 0,
       },
-      spending: { byCategory: {} },
+      spending: { byCategory: {}, total: 0 },
+      revenue: { incomeTax: 480_000_000, total: 480_000_000 },
     },
+    ...(options.sameStateCodeAbroad
+      ? [
+          {
+            _id: "foreign-budget",
+            stateId: "US_CA",
+            countryId: "CA",
+            taxRates: { incomeTax: 22 },
+            balance: 100,
+            spending: { byCategory: {}, total: 0 },
+          },
+        ]
+      : []),
   ]);
   memory.seed("statePolicies", []);
   memory.seed("macroCountries", []);
@@ -220,7 +237,7 @@ async function runWageTaxTurn(options: WageTaxRunOptions) {
     sectorsByCorp: new Map([[corpId.toString(), [sector]]]),
     corpById: new Map([[corpId.toString(), corp]]),
     federalBudgets: memory.collection("federalBudget").docs,
-    exchangeRatesByCurrency: new Map([["USD", 1]]),
+    exchangeRatesByCurrency: new Map([["USD", options.rate ?? 1]]),
     priceRatioByCommodity: new Map(COMMODITY_TYPES.map((c) => [c, 1] as const)),
     statePriceRatioByState: new Map(),
     stateMetricsByState: new Map([
@@ -284,15 +301,40 @@ async function runWageTaxTurn(options: WageTaxRunOptions) {
     demandScaleRampStage: 0,
   } as unknown as ProducerPhysicalEnv;
 
-  const result = await runFundedProducerTurn(db, {
-    turn,
-    worldEpoch,
-    firstFundedTurn: 1,
-    seedHouseholds: false,
-    lookups,
-    env,
-  });
+  const run = () =>
+    runFundedProducerTurn(db, {
+      turn,
+      worldEpoch,
+      firstFundedTurn: 1,
+      seedHouseholds: false,
+      lookups,
+      env,
+    });
 
+  if (options.interrupt) {
+    const journal = memory.collection("bankMoneyMoves");
+    const insert = journal.insertOne.bind(journal);
+    const kind =
+      options.interrupt === "state"
+        ? "producer_state_wage_withholding"
+        : "producer_wage_withholding_treasury";
+    const fault = vi.spyOn(journal, "insertOne").mockImplementation(async (doc, ...rest) => {
+      if (doc.kind === kind) throw new Error("interrupted wage transfer");
+      return insert(doc, ...rest);
+    });
+    try {
+      await expect(run()).rejects.toThrow("interrupted wage transfer");
+      if (options.interrupt === "federal") {
+        expect(
+          memory.collection("federalBudget").docs[0].wageWithholdingReceiptsLocal
+        ).toBeUndefined();
+      }
+    } finally {
+      fault.mockRestore();
+      if (options.rate) lookups.exchangeRatesByCurrency.set("USD", 2.5);
+    }
+  }
+  const result = await run();
   const receipt = result.receiptsBySectorId.get(sectorId.toHexString())!;
   const sectorDoc = memory
     .collection("corporateSectors")
@@ -374,6 +416,85 @@ describe("Political Economy V2 real funded wage withholding accounting", () => {
     const expectedState = run.wagesPaid * (0.1 * 0.55);
     expect(run.treasuryCashDelta).toBeCloseTo(expectedFederal, 4);
     expect(run.stateCashDelta).toBeCloseTo(expectedState, 4);
+  });
+
+  it.each(["federal", "state"] as const)(
+    "replays an interrupted %s payment once and records only delivered tax",
+    async (interrupt) => {
+      const options = {
+        incomeTaxPct: 40,
+        payrollTaxPct: 10,
+        stateIncomeTaxPct: 10,
+        politicalEconomyV2Enabled: true,
+      };
+      const expected = await runWageTaxTurn(options);
+      const retry = await runWageTaxTurn({ ...options, interrupt });
+      expect(retry.treasuryCashDelta).toBeCloseTo(expected.treasuryCashDelta, 5);
+      expect(retry.stateCashDelta).toBeCloseTo(expected.stateCashDelta, 5);
+      expect(retry.householdCash).toBeCloseTo(expected.householdCash, 5);
+      expect(retry.wageWithholdingReceiptsLocal).toEqual(expected.wageWithholdingReceiptsLocal);
+      expect(retry.moves.filter((m) => String(m.kind).includes("wage_withholding"))).toHaveLength(
+        2
+      );
+    }
+  );
+
+  it("does not post sub-precision wages as treasury payments", async () => {
+    const run = await runWageTaxTurn({
+      rate: 1.5,
+      incomeTaxPct: 40,
+      payrollTaxPct: 10,
+      stateIncomeTaxPct: 10,
+      politicalEconomyV2Enabled: true,
+    });
+    expect(run.wagesPaid).toBeLessThan(1e-7);
+    expect(run.treasuryCashDelta).toBe(0);
+    expect(run.stateCashDelta).toBe(0);
+    expect(run.moves.some((m) => String(m.kind).includes("wage_withholding"))).toBe(false);
+  });
+
+  it("uses the frozen currency rate on a state retry with the federal payment complete", async () => {
+    const rate = 1.1;
+    const run = await runWageTaxTurn({
+      rate,
+      incomeTaxPct: 40,
+      payrollTaxPct: 10,
+      stateIncomeTaxPct: 10,
+      politicalEconomyV2Enabled: true,
+      interrupt: "state",
+    });
+    expect(run.wagesPaid).toBeGreaterThan(0);
+    expect(run.treasuryCashDelta).toBeCloseTo(run.wagesPaid * 0.27 * rate, 4);
+    expect(run.stateCashDelta).toBeCloseTo(run.wagesPaid * 0.055 * rate, 4);
+    expect(run.wageWithholdingReceiptsLocal?.amountLocal).toBeCloseTo(run.treasuryCashDelta, 5);
+    expect(run.moves.filter((m) => m.kind === "producer_tariff_treasury")).toHaveLength(0);
+  });
+
+  it("uses the household country when two budgets use the same state code", async () => {
+    const run = await runWageTaxTurn({
+      incomeTaxPct: 0,
+      stateIncomeTaxPct: 10,
+      politicalEconomyV2Enabled: true,
+      sameStateCodeAbroad: true,
+    });
+    expect(run.stateCashDelta).toBeCloseTo(run.wagesPaid * 0.055, 4);
+    expect(run.memory.collection("stateBudgets").docs[1].balance).toBe(100);
+  });
+
+  it("counts a paid state income tax only once when settling the regional budget", async () => {
+    const run = await runWageTaxTurn({
+      incomeTaxPct: 40,
+      stateIncomeTaxPct: 10,
+      politicalEconomyV2Enabled: true,
+    });
+    expect(run.stateCashDelta).toBeGreaterThan(0);
+    await processRegionalDebt(run.db, run.turn);
+    const state = run.memory.collection("stateBudgets").docs[0];
+    expect(state.balance).toBeCloseTo(20_000_000, 2);
+    await processRegionalDebt(run.db, run.turn);
+    expect(state.balance).toBeCloseTo(20_000_000, 2);
+    await processRegionalDebt(run.db, run.turn + 1);
+    expect(state.balance).toBeCloseTo(30_000_000, 2);
   });
 
   it("nets already-withheld wage taxes inside collectFiscalTaxes under fiscalScaleStage >= 2 (zero double taxation)", async () => {

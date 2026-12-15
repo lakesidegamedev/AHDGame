@@ -8,6 +8,17 @@ const input = {
   turnsPerYear: 48,
 };
 describe("regional debt accounting", () => {
+  it("keeps other revenue when paid income tax exceeds its estimated share", () => {
+    const result = settleRegionalDebt({
+      ...input,
+      openingCash: 45,
+      annualIncomeTax: 960,
+      incomeTaxAlreadyPaid: 45,
+      annualPrimarySpending: 0,
+    });
+    expect(result.cash).toBe(125);
+  });
+
   it("borrows only the per-turn shortfall and records an equal liability", () => {
     expect(settleRegionalDebt(input)).toMatchObject({
       principal: 100,

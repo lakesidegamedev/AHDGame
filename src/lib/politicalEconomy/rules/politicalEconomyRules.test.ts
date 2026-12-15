@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   BASELINE_NEUTRAL_HOUSEHOLD_TAX_RATE,
+  computeFundedWageWithholdingClose,
   computeHouseholdTaxWithholding,
   scaleSpendingPowerTopUpForTaxes,
 } from "./householdIncidence";
@@ -27,6 +28,22 @@ import {
 } from "./politicalAccountability";
 
 describe("householdIncidence rules", () => {
+  it("keeps all five remaining cents federal when the state charges no tax", () => {
+    const closingCash = new Map([["payer", 0.05]]);
+    const result = computeFundedWageWithholdingClose({
+      wagesPaidByWalletAnchor: new Map([["payer", 64000]]),
+      walletMeta: new Map([["payer", { countryId: "US", stateId: "CA" }]]),
+      federalRatesByCountry: new Map([["US", { incomeTaxPct: 60, payrollTaxPct: 10 }]]),
+      stateIncomeTaxByState: new Map(),
+      collectorOf: () => "collector",
+      closingCash,
+    });
+    expect(result.stateByCountryState).toEqual({});
+    expect(result.federalByCountry.US).toBe(0.05);
+    expect(result.shortfall).toBeCloseTo(24319.95);
+    expect(closingCash.get("payer")).toBe(0);
+    expect(closingCash.get("collector")).toBe(0.05);
+  });
   it("conserves gross wages = netWages + totalWithheld and caps combined withholding at 65%", () => {
     const res = computeHouseholdTaxWithholding({
       grossWages: 1_000,

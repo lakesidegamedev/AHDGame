@@ -38,6 +38,8 @@ export function settleRegionalDebt(input: {
   previous?: RegionalDebtLedger;
   openingCash: number;
   annualRevenue: number;
+  annualIncomeTax?: number;
+  incomeTaxAlreadyPaid?: number;
   annualPrimarySpending: number;
   primarySpendingAlreadyPaid?: number;
   turn: number;
@@ -86,7 +88,17 @@ function settleAtScale(
   const effectiveInterestRate = v2Terms ? v2Terms.annualInterestRate : REGIONAL_DEBT_INTEREST_RATE;
   const annualInterest = Math.round(principal * effectiveInterestRate);
   const interestPaid = Math.round(annualInterest / input.turnsPerYear);
-  const revenue = Math.round(cents(input.annualRevenue) / input.turnsPerYear);
+  // Only the income-tax part of the estimate overlaps with the wallet receipts.
+  const covered = input.incomeTaxAlreadyPaid
+    ? Math.max(
+        0,
+        Math.min(
+          cents(input.incomeTaxAlreadyPaid),
+          Math.round(cents(input.annualIncomeTax ?? 0) / input.turnsPerYear)
+        )
+      )
+    : 0;
+  const revenue = Math.round(cents(input.annualRevenue) / input.turnsPerYear) - covered;
   const spending = Math.round(cents(input.annualPrimarySpending) / input.turnsPerYear);
   const paid = Math.min(
     Math.max(0, spending),

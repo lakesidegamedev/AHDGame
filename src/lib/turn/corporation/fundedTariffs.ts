@@ -39,6 +39,7 @@ import {
 import { automationLevyInputPenalty } from "@/lib/automationPolicy/rules";
 import { automationPolicyFor } from "@/lib/automationPolicy/policies";
 import { operatingMethodId } from "@/lib/corporations/rules/methodAdoption";
+import { wageTaxRegionKey } from "@/lib/politicalEconomy/rules/householdIncidence";
 import type { ProducerWalletScope } from "./producerWallets";
 import type { CorporationLookups } from "./types";
 
@@ -282,6 +283,7 @@ export function tariffSweepMoves(input: {
   turn: number;
   collectors: readonly { countryId: string; walletId: string; currency: string }[];
   heldLocal: ReadonlyMap<string, number>;
+  settledAccounts?: readonly { id: string; cash: number }[];
   resetTargets?: ReadonlyMap<string, ResetTreasuryCashTarget>;
   budgetIdOf: (countryId: string) => string | null;
   rateOf: (currency: string) => number;
@@ -291,7 +293,7 @@ export function tariffSweepMoves(input: {
   federalWageWithholdingAnchorByCountry?: ReadonlyMap<string, number> | Record<string, number>;
   /** State household income tax withholding collected per country -> stateId, anchor units. */
   stateWageWithholdingAnchorByCountryState?: Readonly<Record<string, Record<string, number>>>;
-  /** State budget `_id` lookup keyed by `stateId`. */
+  /** Budget IDs by country and state. Older snapshots used just the state. */
   stateBudgetIdByState?: ReadonlyMap<string, string>;
 }): MoneyMove[] {
   const readCountryAnchor = (
@@ -310,45 +312,71 @@ export function tariffSweepMoves(input: {
     walletId: string;
     currencyCode: string;
     localPerAnchor: number;
+    debitLocal: number;
     credits: { stateBudgetId: string; amountLocal: number }[];
   }[] = [];
+  // A retry can find a partly drained collector. Rebuild the original split
+  // from the frozen close and let the journal skip any completed payments.
+  const frozen = new Map<string, number>();
+  if (input.settledAccounts) {
+    const ids = new Set(input.collectors.map((c) => c.walletId));
+    for (const a of input.settledAccounts) if (ids.has(a.id)) frozen.set(a.id, a.cash);
+  }
   for (const c of input.collectors) {
-    const held = input.heldLocal.get(c.walletId) ?? 0;
-    if (!(Number.isFinite(held) && held > 0)) continue;
     const localPerAnchor = input.rateOf(c.currency);
+    const anchor = frozen.get(c.walletId);
+    const held =
+      anchor === undefined ? (input.heldLocal.get(c.walletId) ?? 0) : anchor * localPerAnchor;
+    if (!(Number.isFinite(held) && held > 0)) continue;
     let remaining = held;
     const levy = Math.min(
       remaining,
       readCountryAnchor(input.levyAnchorByCountry, c.countryId) * localPerAnchor
     );
     remaining = Math.max(0, remaining - levy);
-    const fedWithholding = Math.min(
+    let fedWithholding = Math.min(
       remaining,
       readCountryAnchor(input.federalWageWithholdingAnchorByCountry, c.countryId) * localPerAnchor
     );
     remaining = Math.max(0, remaining - fedWithholding);
 
     const stateMap = input.stateWageWithholdingAnchorByCountryState?.[c.countryId];
+    const credits: { stateBudgetId: string; amountLocal: number }[] = [];
     if (stateMap && remaining > 0) {
-      const credits: { stateBudgetId: string; amountLocal: number }[] = [];
       for (const stateId of Object.keys(stateMap).sort()) {
         const anchorAmt = stateMap[stateId] ?? 0;
         if (!(anchorAmt > 0) || !(remaining > 0)) continue;
-        const budgetId = input.stateBudgetIdByState?.get(stateId) ?? stateId;
+        const budgetId =
+          input.stateBudgetIdByState?.get(wageTaxRegionKey(c.countryId, stateId)) ??
+          input.stateBudgetIdByState?.get(stateId);
+        if (!budgetId) throw new Error("Missing state budget for wage withholding");
         const amountLocal = Math.min(remaining, anchorAmt * localPerAnchor);
         if (amountLocal > 0) {
           credits.push({ stateBudgetId: budgetId, amountLocal });
           remaining = Math.max(0, remaining - amountLocal);
         }
       }
-      if (credits.length > 0) {
+    }
+
+    if (fedWithholding > 0 || credits.length) {
+      // Only a material remainder is tariff revenue. Replay debits in journal order
+      // so the last transfer spends exactly the remaining local currency.
+      if (remaining <= Number.EPSILON * held * (4 + credits.length)) remaining = 0;
+      const afterLevy = held - remaining - levy;
+      if (credits.length) {
+        const debitLocal = afterLevy - fedWithholding;
+        const prior = credits.slice(0, -1).reduce((sum, credit) => sum + credit.amountLocal, 0);
+        credits[credits.length - 1].amountLocal = debitLocal - prior;
         stateWageRows.push({
           countryId: c.countryId,
           walletId: c.walletId,
           currencyCode: c.currency,
           localPerAnchor,
+          debitLocal,
           credits,
         });
+      } else {
+        fedWithholding = afterLevy;
       }
     }
 

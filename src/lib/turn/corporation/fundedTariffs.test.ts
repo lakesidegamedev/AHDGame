@@ -325,3 +325,29 @@ it("uses the same world treasury for public orders, refunds, tariffs and levies"
     );
   }
 });
+
+it("keeps fractional withholding in wage receipts and preserves a real tariff", () => {
+  for (const tariff of [0, 0.15]) {
+    const held = 0.1 + 0.2 + tariff;
+    const sweeps = tariffSweepMoves({
+      worldEpoch: "test",
+      turn: 8,
+      collectors: [{ countryId: "US", currency: "USD", walletId: "collector" }],
+      heldLocal: new Map([["collector", held]]),
+      budgetIdOf: () => "federal",
+      rateOf: () => 1,
+      federalWageWithholdingAnchorByCountry: { US: 0.1 },
+      stateWageWithholdingAnchorByCountryState: { US: { CA: 0.2 } },
+      stateBudgetIdByState: new Map([["CA", "state"]]),
+    });
+    const tariffs = sweeps.filter((m) => m.kind === "producer_tariff_treasury");
+    expect(tariffs).toHaveLength(tariff ? 1 : 0);
+    expect(tariffs[0]?.legs[0].amount ?? 0).toBeCloseTo(tariff, 10);
+    let cash = held;
+    for (const move of sweeps) {
+      cash -= move.legs[0].amount;
+      expect(cash).toBeGreaterThanOrEqual(0);
+    }
+    expect(cash).toBeCloseTo(0, 10);
+  }
+});

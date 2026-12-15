@@ -1185,6 +1185,7 @@ async function completeFundedPublication(
         currency: s.currency,
       })),
       heldLocal,
+      settledAccounts: wageWithholdingMeta ? settled.result.accounts : undefined,
       budgetIdOf: (c) => context.budgetIdByCountry.get(c) ?? null,
       rateOf: context.rateOf,
       levyAnchorByCountry: tariffMeta?.automationLevy?.collectedByCountry,
@@ -1197,14 +1198,14 @@ async function completeFundedPublication(
         for (const batch of sweepBatches(context.worldEpoch, context.turn, tariffSweep)) {
           await (0, context.apply)(batch);
         }
+        await recordWageWithholdingReceipts(
+          context.db,
+          context.turn,
+          tariffSweep,
+          context.budgetIdByCountry
+        );
       })(),
       recordLevyReceipts(context.db, tariffSweep, context.budgetIdByCountry),
-      recordWageWithholdingReceipts(
-        context.db,
-        context.turn,
-        tariffSweep,
-        context.budgetIdByCountry
-      ),
     ]);
     markTail("sweepBatchesAndLevyReceipts");
     const writes = await Promise.allSettled([

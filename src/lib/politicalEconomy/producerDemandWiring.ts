@@ -13,7 +13,7 @@ import {
 } from "@/lib/market/producerMarket/publicBuyerRules";
 import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
 import { financialTxLogCollection } from "@/lib/db/repositories/financialTxLog";
-import { computeHouseholdTaxWithholding } from "./rules/householdIncidence";
+import { computeHouseholdTaxWithholding, wageTaxRegionKey } from "./rules/householdIncidence";
 
 export interface PoliticalEconomyDemandInputs {
   stateBudgets: Pick<
@@ -86,7 +86,7 @@ export async function loadPoliticalEconomyDemandInputs(
   const stateIncomeTaxByState = new Map<string, number>();
   const stateBudgetIdByState = new Map<string, string>();
   for (const sb of stateBudgets) {
-    const stateKey = String(sb.stateId ?? sb._id);
+    const stateKey = wageTaxRegionKey(sb.countryId ?? "US", sb.stateId ?? sb._id);
     stateBudgetIdByState.set(stateKey, String(sb._id));
     const rate = sb.taxRates?.incomeTax;
     if (typeof rate === "number" && Number.isFinite(rate) && rate > 0) {
@@ -189,7 +189,7 @@ export function buildEffectivePublicDemand(input: {
   // Merge state-level procurement and transfer budgets into the same country books.
   const statePublicInputs: PublicBuyerBudget[] = [];
   for (const sb of input.politicalEconomyInputs.stateBudgets) {
-    const stateId = String(sb._id);
+    const stateId = String(sb.stateId ?? sb._id);
     const countryId = String(sb.countryId ?? "US");
     const rate = rateByCountry.get(countryId) ?? 1;
     const plantShare = plantShareByCountry.get(countryId) ?? 0;
@@ -299,7 +299,9 @@ export function applyHouseholdTaxAndPensionWiring(input: {
     const grossWages = input.wageBillByWallet.get(wallet.accountId) ?? 0;
     const fed = fedRatesByCountry.get(wallet.countryId) ?? { incomeTaxPct: 0, payrollTaxPct: 0 };
     const stateIncomePct =
-      input.politicalEconomyInputs.stateIncomeTaxByState.get(wallet.stateId) ?? 0;
+      input.politicalEconomyInputs.stateIncomeTaxByState.get(
+        wageTaxRegionKey(wallet.countryId, wallet.stateId)
+      ) ?? 0;
     const withheld = computeHouseholdTaxWithholding({
       grossWages,
       federalIncomeTaxRatePct: fed.incomeTaxPct,

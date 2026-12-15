@@ -1043,12 +1043,13 @@ export function stateWageWithholdingRevenueMoves(
     walletId: string;
     currencyCode: string;
     localPerAnchor: number;
+    debitLocal: number;
     credits: readonly { stateBudgetId: string; amountLocal: number }[];
   }[]
 ): MoneyMove[] {
   return rows.flatMap((r) => {
     const valid = r.credits.filter((c) => positive(c.amountLocal) > 0);
-    const total = valid.reduce((sum, c) => sum + c.amountLocal, 0);
+    const total = r.debitLocal;
     if (!(total > 0) || !(r.localPerAnchor > 0)) return [];
     const val = { currencyCode: r.currencyCode, localPerAnchor: r.localPerAnchor };
     return [
@@ -1073,6 +1074,7 @@ export function stateWageWithholdingRevenueMoves(
             collection: "stateBudgets",
             filter: { _id: c.stateBudgetId },
             path: "balance",
+            set: { wageWithholdingReceiptsLocal: { turn, amountLocal: c.amountLocal } },
             note: "state household wage withholding into state budget cash",
           })),
         ],

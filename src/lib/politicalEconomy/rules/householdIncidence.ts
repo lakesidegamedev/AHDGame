@@ -3,6 +3,8 @@
  * Portable: no DB, clock, randomness, or network access.
  */
 
+import { PRODUCER_CASH_SNAPSHOT_MIN_TOLERANCE } from "@/lib/market/producerMarket/cashChangesRules";
+
 const EFFECTIVE_INCOME_PASS_THROUGH = 0.55;
 const EMPLOYEE_PAYROLL_SHARE = 0.5;
 const MAX_COMBINED_WITHHOLDING_RATE = 0.65;
@@ -15,6 +17,11 @@ const MAX_COMBINED_WITHHOLDING_RATE = 0.65;
 export const BASELINE_NEUTRAL_HOUSEHOLD_TAX_RATE = 0.2;
 const MIN_AFTER_TAX_DEMAND_MULTIPLIER = 0.45;
 const MAX_AFTER_TAX_DEMAND_MULTIPLIER = 1.15;
+
+/** State codes are unique only within a country. */
+export function wageTaxRegionKey(countryId: string, stateId: string): string {
+  return JSON.stringify([countryId, stateId]);
+}
 
 export interface HouseholdTaxWithholdingInput {
   grossWages: number;
@@ -171,7 +178,9 @@ export function computeFundedWageWithholdingClose(
       incomeTaxPct: 0,
       payrollTaxPct: 0,
     };
-    const stateIncomePct = meta.stateId ? (input.stateIncomeTaxByState.get(meta.stateId) ?? 0) : 0;
+    const stateIncomePct = meta.stateId
+      ? (input.stateIncomeTaxByState.get(wageTaxRegionKey(meta.countryId, meta.stateId)) ?? 0)
+      : 0;
     const withheld = computeHouseholdTaxWithholding({
       grossWages: wagesPaid,
       federalIncomeTaxRatePct: fed.incomeTaxPct,
@@ -182,7 +191,10 @@ export function computeFundedWageWithholdingClose(
     if (!(owed > 0)) continue;
 
     const available = Math.max(0, input.closingCash.get(walletId) ?? 0);
-    const paidAnchor = Math.min(available, owed);
+    // Rounding in a settled wage can leave a payment too small to represent
+    // on the treasury balance. Keep it in the shortfall, never debit the wallet.
+    const collectible = Math.min(available, owed);
+    const paidAnchor = collectible < PRODUCER_CASH_SNAPSHOT_MIN_TOLERANCE ? 0 : collectible;
     if (owed > paidAnchor) shortfall += owed - paidAnchor;
     if (!(paidAnchor > 0)) continue;
 
@@ -195,9 +207,9 @@ export function computeFundedWageWithholdingClose(
       amountAnchor: paidAnchor,
     });
 
-    const fill = paidAnchor / owed;
-    const fedPaid = (withheld.federalIncomeWithheld + withheld.payrollWithheld) * fill;
-    const statePaid = Math.max(0, paidAnchor - fedPaid);
+    // A wallet shortfall must never create a rounding remainder for a zero-rate state.
+    const statePaid = paidAnchor * (withheld.stateIncomeWithheld / owed);
+    const fedPaid = paidAnchor - statePaid;
 
     paid += paidAnchor;
     collectedByCountry[meta.countryId] = (collectedByCountry[meta.countryId] ?? 0) + paidAnchor;

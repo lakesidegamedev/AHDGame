@@ -63,6 +63,7 @@ export async function processRegionalDebt(db: Db, turn: number, transportWorldEp
             _id: 1,
             countryId: 1,
             stateGdp: 1,
+            wageWithholdingReceiptsLocal: 1,
             revenue: 1,
             spending: 1,
             authorizedSpending: 1,
@@ -135,6 +136,11 @@ export async function processRegionalDebt(db: Db, turn: number, transportWorldEp
       previous: budget.financing,
       openingCash: budget.balance ?? 0,
       annualRevenue: budget.revenue.total,
+      annualIncomeTax: budget.revenue.incomeTax,
+      incomeTaxAlreadyPaid:
+        budget.wageWithholdingReceiptsLocal?.turn === turn
+          ? budget.wageWithholdingReceiptsLocal.amountLocal
+          : 0,
       annualPrimarySpending: spending.total - (spending.interestPayments ?? 0),
       primarySpendingAlreadyPaid: paidTransport?.get(`stateBudgets:${budget._id}`),
       turn,

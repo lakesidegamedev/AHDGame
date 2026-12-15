@@ -10,7 +10,7 @@ areas: [backend, engine]
 ## Developer notes
 
 - Add opt-in `gameConfig.politicalEconomyV2Enabled` flag (default `false` in fresh-world defaults) for the new policy rules. The accounting corrections below also apply with this flag off.
-- Household demand uses planned wages and a 20% baseline tax rate. Actual payroll deductions and matching treasury deposits still need reconciliation before activation.
+- When enabled, households plan purchases using estimated after-tax wages. At market close, they pay income tax and their share of payroll tax on actual wages, up to their remaining cash. Federal and state budgets account for the money received once, including on a retry.
 - Add rules under `src/lib/politicalEconomy/rules/` covering household tax withholding incidence, statutory law funding effectiveness, subsidy GDP caps and utilization conditioning, Retail V2 policy bridges, state debt spreads and borrowing ceilings, and political accountability modifiers.
 - Wire federal and state appropriations (`effectiveByCategory`), household demand estimates after tax, projected pension income, subsidy GDP caps, state tax-base GDP scaling, and risk-priced state borrowing limits behind `politicalEconomyV2Enabled`.
 - Estimate retail sales tax and excise charges in the stock preview. Preview figures do not post receipts to either government budget. Connect safety-linked shrinkage, infrastructure-linked logistics capacity, competition-law conglomerate scope policy, and consumer affordability telemetry into Retail V2 and the metric engine (`costOfLiving`, institutional TFP).

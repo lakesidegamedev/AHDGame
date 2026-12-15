@@ -1,3 +1,4 @@
+import { wageTaxRegionKey } from "../rules/householdIncidence";
 import { describe, expect, it, vi } from "vitest";
 import type { Db } from "mongodb";
 import { createMockDb } from "@/lib/test-utils/mockDb";
@@ -83,7 +84,7 @@ describe("Political Economy V2 end-to-end cross-system integration scenarios", (
       federalBudgets: [fedBudget],
       politicalEconomyInputs: {
         stateBudgets: [],
-        stateIncomeTaxByState: new Map([["CA", 10]]),
+        stateIncomeTaxByState: new Map([[wageTaxRegionKey("US", "CA"), 10]]),
         pensionPayoutByCountryAnchor: new Map(),
       },
       householdWallets,
@@ -685,7 +686,7 @@ describe("Political Economy V2 end-to-end cross-system integration scenarios", (
       ],
       politicalEconomyInputs: {
         stateBudgets: [],
-        stateIncomeTaxByState: new Map([["CA", 10]]),
+        stateIncomeTaxByState: new Map([[wageTaxRegionKey("US", "CA"), 10]]),
         pensionPayoutByCountryAnchor: new Map([["US", 500]]),
       },
       householdWallets: new Map([
