@@ -208,24 +208,8 @@ async function flushBatch(posthog: PostHog, batch: PendingEvent[]): Promise<void
 
   const claimedEvents = new Set<PendingEvent>();
   for (const [db, group] of claimGroups) {
-    const events = [...group.values()];
-    try {
-      const result = await analyticsRecordsCollection<{ _id: string; value: number }>(db).bulkWrite(
-        events.map((event) => ({
-          updateOne: {
-            filter: { _id: event.markerId! },
-            update: { $setOnInsert: { value: event.turn } },
-            upsert: true,
-          },
-        })),
-        { ordered: false }
-      );
-      for (const index of Object.keys(result.upsertedIds)) {
-        const event = events[Number(index)];
-        if (event) claimedEvents.add(event);
-      }
-    } catch {
-      // Ownership is uncertain. Suppressing these outcomes preserves at-most-once emission.
+    for (const claimed of await claimMarkerGroup(db, group)) {
+      claimedEvents.add(claimed);
     }
   }
   for (const event of batch) {
@@ -237,4 +221,29 @@ async function flushBatch(posthog: PostHog, batch: PendingEvent[]): Promise<void
     }
   }
   await posthog.flush();
+}
+
+async function claimMarkerGroup(db: Db, group: Map<string, PendingEvent>): Promise<PendingEvent[]> {
+  const events = [...group.values()];
+  try {
+    const result = await analyticsRecordsCollection<{ _id: string; value: number }>(db).bulkWrite(
+      events.map((event) => ({
+        updateOne: {
+          filter: { _id: event.markerId! },
+          update: { $setOnInsert: { value: event.turn } },
+          upsert: true,
+        },
+      })),
+      { ordered: false }
+    );
+    const claimed: PendingEvent[] = [];
+    for (const index of Object.keys(result.upsertedIds)) {
+      const event = events[Number(index)];
+      if (event) claimed.push(event);
+    }
+    return claimed;
+  } catch {
+    // Ownership is uncertain. Suppressing these outcomes preserves at-most-once emission.
+    return [];
+  }
 }
