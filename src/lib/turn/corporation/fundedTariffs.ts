@@ -26,7 +26,9 @@ import {
 import {
   automationLevyRevenueMoves,
   batchProducerMoves,
+  stateWageWithholdingRevenueMoves,
   tariffRevenueMoves,
+  wageWithholdingRevenueMoves,
   type RevenueRow,
 } from "@/lib/market/producerMarket/liveFundingRules";
 import type { MoneyMove } from "@/lib/banking/moneyMove";
@@ -51,16 +53,19 @@ export function tariffImporters(table: ImportTariffTable | undefined): string[] 
   return [...out].sort();
 }
 
-/** One tariff account per importer with a known currency. */
+/** One tariff/tax collection account per country with a known currency. */
 export function tariffCollectorScopes(
   table: ImportTariffTable | undefined,
   currencyOf: (countryId: string) => ProducerWalletScope["currency"] | undefined,
   /** Plants whose countries also collect automation levies through the same account. */
-  levies: ReadonlyMap<string, PlantLevy> = new Map()
+  levies: ReadonlyMap<string, PlantLevy> = new Map(),
+  /** Additional countries that collect real household wage withholding through the same account. */
+  extraCountries?: Iterable<string>
 ): ProducerWalletScope[] {
   const countries = new Set([
     ...tariffImporters(table),
     ...[...levies.values()].map((l) => l.countryId),
+    ...(extraCountries ?? []),
   ]);
   return [...countries].sort().flatMap((countryId) => {
     const currency = currencyOf(countryId);
@@ -282,20 +287,71 @@ export function tariffSweepMoves(input: {
   rateOf: (currency: string) => number;
   /** Automation levy collected per country this turn, anchor units. */
   levyAnchorByCountry?: ReadonlyMap<string, number> | Record<string, number>;
+  /** Federal household wage withholding collected per country this turn, anchor units. */
+  federalWageWithholdingAnchorByCountry?: ReadonlyMap<string, number> | Record<string, number>;
+  /** State household income tax withholding collected per country -> stateId, anchor units. */
+  stateWageWithholdingAnchorByCountryState?: Readonly<Record<string, Record<string, number>>>;
+  /** State budget `_id` lookup keyed by `stateId`. */
+  stateBudgetIdByState?: ReadonlyMap<string, string>;
 }): MoneyMove[] {
-  const levyAnchor = (countryId: string): number => {
-    const src = input.levyAnchorByCountry;
+  const readCountryAnchor = (
+    src: ReadonlyMap<string, number> | Record<string, number> | undefined,
+    countryId: string
+  ): number => {
     const v =
       src instanceof Map ? src.get(countryId) : (src as Record<string, number>)?.[countryId];
     return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0;
   };
   const tariffRows: RevenueRow[] = [];
   const levyRows: typeof tariffRows = [];
+  const wageWithholdingRows: typeof tariffRows = [];
+  const stateWageRows: {
+    countryId: string;
+    walletId: string;
+    currencyCode: string;
+    localPerAnchor: number;
+    credits: { stateBudgetId: string; amountLocal: number }[];
+  }[] = [];
   for (const c of input.collectors) {
     const held = input.heldLocal.get(c.walletId) ?? 0;
     if (!(Number.isFinite(held) && held > 0)) continue;
     const localPerAnchor = input.rateOf(c.currency);
-    const levy = Math.min(held, levyAnchor(c.countryId) * localPerAnchor);
+    let remaining = held;
+    const levy = Math.min(
+      remaining,
+      readCountryAnchor(input.levyAnchorByCountry, c.countryId) * localPerAnchor
+    );
+    remaining = Math.max(0, remaining - levy);
+    const fedWithholding = Math.min(
+      remaining,
+      readCountryAnchor(input.federalWageWithholdingAnchorByCountry, c.countryId) * localPerAnchor
+    );
+    remaining = Math.max(0, remaining - fedWithholding);
+
+    const stateMap = input.stateWageWithholdingAnchorByCountryState?.[c.countryId];
+    if (stateMap && remaining > 0) {
+      const credits: { stateBudgetId: string; amountLocal: number }[] = [];
+      for (const stateId of Object.keys(stateMap).sort()) {
+        const anchorAmt = stateMap[stateId] ?? 0;
+        if (!(anchorAmt > 0) || !(remaining > 0)) continue;
+        const budgetId = input.stateBudgetIdByState?.get(stateId) ?? stateId;
+        const amountLocal = Math.min(remaining, anchorAmt * localPerAnchor);
+        if (amountLocal > 0) {
+          credits.push({ stateBudgetId: budgetId, amountLocal });
+          remaining = Math.max(0, remaining - amountLocal);
+        }
+      }
+      if (credits.length > 0) {
+        stateWageRows.push({
+          countryId: c.countryId,
+          walletId: c.walletId,
+          currencyCode: c.currency,
+          localPerAnchor,
+          credits,
+        });
+      }
+    }
+
     const row = {
       countryId: c.countryId,
       walletId: c.walletId,
@@ -305,11 +361,14 @@ export function tariffSweepMoves(input: {
       resetTarget: input.resetTargets?.get(c.countryId),
     };
     if (levy > 0) levyRows.push({ ...row, amountLocal: levy });
-    if (held - levy > 0) tariffRows.push({ ...row, amountLocal: held - levy });
+    if (fedWithholding > 0) wageWithholdingRows.push({ ...row, amountLocal: fedWithholding });
+    if (remaining > 0) tariffRows.push({ ...row, amountLocal: remaining });
   }
   return [
     ...tariffRevenueMoves(input.worldEpoch, input.turn, tariffRows),
     ...automationLevyRevenueMoves(input.worldEpoch, input.turn, levyRows),
+    ...wageWithholdingRevenueMoves(input.worldEpoch, input.turn, wageWithholdingRows),
+    ...stateWageWithholdingRevenueMoves(input.worldEpoch, input.turn, stateWageRows),
   ];
 }
 

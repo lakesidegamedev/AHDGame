@@ -70,6 +70,7 @@ import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import type { SettlementClose } from "@/lib/market/producerMarket/settlement";
 import { tariffCollectorScopes, collectionsAtClose, plantLevies } from "./fundedTariffs";
+import { wageWithholdingAtClose } from "@/lib/politicalEconomy/fundedWageWithholding";
 import type { EconomyResult } from "@/lib/market/producerMarket/settlement";
 import type { ProducerTradeReceipt } from "@/lib/market/producerMarket/producerQuotes";
 import {
@@ -520,7 +521,10 @@ async function prepareRunFundedProducerTurn(
   const tariffScopes = tariffCollectorScopes(
     demand.importTariffs,
     (c) => countryCurrency.get(c) ?? traderCurrencyByCountry.get(c),
-    levyByPlant
+    levyByPlant,
+    lookups.politicalEconomyV2Enabled === true
+      ? [...demand.householdWallets.values()].map((w) => w.countryId)
+      : undefined
   );
   const tariffCollector = new Map(
     tariffScopes.map((s) => [s.countryId, producerWalletId(worldEpoch, s)])
@@ -944,6 +948,18 @@ async function prepareRunFundedProducerTurn(
       collectors: tariffCollector,
       closingCash,
     });
+    const wageWithholding =
+      lookups.politicalEconomyV2Enabled === true
+        ? wageWithholdingAtClose({
+            market,
+            preparedSectors: demand.preparedSectors,
+            walletMeta: scopeById,
+            federalBudgets: lookups.federalBudgets,
+            stateIncomeTaxByState: demand.stateIncomeTaxByState,
+            collectorOf: (c) => tariffCollector.get(c) ?? null,
+            closingCash,
+          })
+        : null;
     const settledProfitByCorp = new Map<string, number>();
     const revenueBySector = new Map<string, number>();
     for (const r of market.producers) {
@@ -987,6 +1003,9 @@ async function prepareRunFundedProducerTurn(
       amountAnchor: t.amountAnchor,
     }));
     if (groupRebateTransfers.length > 0) transfers.unshift(...groupRebateTransfers);
+    if (wageWithholding && wageWithholding.transfers.length > 0) {
+      transfers.unshift(...wageWithholding.transfers);
+    }
     if (tariffs) transfers.unshift(...tariffs.transfers);
     // Public funding kept for next turn on lines that stayed short. Set aside
     // before transition support and grants so the pool they draw on excludes it.
@@ -1194,6 +1213,17 @@ async function prepareRunFundedProducerTurn(
               importTariffs: {
                 ...tariffs.meta,
                 paidByAccount: Object.fromEntries(tariffs.paidByAccount),
+              },
+            }
+          : {}),
+        ...(wageWithholding && wageWithholding.paid > 0
+          ? {
+              wageWithholding: {
+                collectedByCountry: wageWithholding.collectedByCountry,
+                federalByCountry: wageWithholding.federalByCountry,
+                stateByCountryState: wageWithholding.stateByCountryState,
+                paid: wageWithholding.paid,
+                shortfall: wageWithholding.shortfall,
               },
             }
           : {}),

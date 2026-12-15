@@ -91,7 +91,7 @@ export function computeHouseholdTaxWithholding(
  * Equals 1.0 at baseline, rises smoothly up to 1.15x on tax cuts, and contracts
  * down to 0.45x under punitive personal/payroll tax rates.
  */
-export function householdAfterTaxDemandMultiplier(effectiveTaxRate: number): number {
+function householdAfterTaxDemandMultiplier(effectiveTaxRate: number): number {
   const rate = Number.isFinite(effectiveTaxRate)
     ? Math.max(0, Math.min(MAX_COMBINED_WITHHOLDING_RATE, effectiveTaxRate))
     : BASELINE_NEUTRAL_HOUSEHOLD_TAX_RATE;
@@ -110,4 +110,112 @@ export function scaleSpendingPowerTopUpForTaxes(
 ): number {
   if (!Number.isFinite(rawTopUp) || rawTopUp <= 0) return 0;
   return rawTopUp * householdAfterTaxDemandMultiplier(effectiveTaxRate);
+}
+
+export interface WageWithholdingCloseInput {
+  /** Real wages settled to each household wallet this turn (anchor units). */
+  wagesPaidByWalletAnchor: ReadonlyMap<string, number>;
+  walletMeta: ReadonlyMap<string, { countryId: string; stateId?: string }>;
+  federalRatesByCountry: ReadonlyMap<string, { incomeTaxPct: number; payrollTaxPct: number }>;
+  stateIncomeTaxByState: ReadonlyMap<string, number>;
+  collectorOf: (countryId: string) => string | null;
+  /** Mutable closing cash map (anchor units), updated in place to keep close balanced. */
+  closingCash: Map<string, number>;
+}
+
+interface WageWithholdingCloseTransfer {
+  reason: "household_wage_withholding";
+  fromAccountId: string;
+  toAccountId: string;
+  amountAnchor: number;
+}
+
+export interface WageWithholdingCloseResult {
+  transfers: WageWithholdingCloseTransfer[];
+  /** Total real wage withholding collected per country (anchor units). */
+  collectedByCountry: Record<string, number>;
+  /** Federal income + payroll share per country (anchor units, swept to federal Treasury). */
+  federalByCountry: Record<string, number>;
+  /** State income tax share per country -> stateId (anchor units, swept to state budgets). */
+  stateByCountryState: Record<string, Record<string, number>>;
+  paid: number;
+  shortfall: number;
+}
+
+/**
+ * Computes real household wage withholding transfers at producer-market close.
+ * Debits each household wallet's realized income + payroll tax from its closing
+ * cash into the country's tax collection wallet so actual wallet cash and
+ * Treasury cash move in exact double-entry conservation.
+ */
+export function computeFundedWageWithholdingClose(
+  input: WageWithholdingCloseInput
+): WageWithholdingCloseResult {
+  const transfers: WageWithholdingCloseTransfer[] = [];
+  const collectedByCountry: Record<string, number> = {};
+  const federalByCountry: Record<string, number> = {};
+  const stateByCountryState: Record<string, Record<string, number>> = {};
+  let paid = 0;
+  let shortfall = 0;
+
+  const walletIds = [...input.wagesPaidByWalletAnchor.keys()].sort();
+  for (const walletId of walletIds) {
+    const wagesPaid = input.wagesPaidByWalletAnchor.get(walletId) ?? 0;
+    if (!Number.isFinite(wagesPaid) || wagesPaid <= 0) continue;
+    const meta = input.walletMeta.get(walletId);
+    if (!meta) continue;
+    const collectorId = input.collectorOf(meta.countryId);
+    if (!collectorId) continue;
+
+    const fed = input.federalRatesByCountry.get(meta.countryId) ?? {
+      incomeTaxPct: 0,
+      payrollTaxPct: 0,
+    };
+    const stateIncomePct = meta.stateId ? (input.stateIncomeTaxByState.get(meta.stateId) ?? 0) : 0;
+    const withheld = computeHouseholdTaxWithholding({
+      grossWages: wagesPaid,
+      federalIncomeTaxRatePct: fed.incomeTaxPct,
+      stateIncomeTaxRatePct: stateIncomePct,
+      payrollTaxRatePct: fed.payrollTaxPct,
+    });
+    const owed = withheld.totalWithheld;
+    if (!(owed > 0)) continue;
+
+    const available = Math.max(0, input.closingCash.get(walletId) ?? 0);
+    const paidAnchor = Math.min(available, owed);
+    if (owed > paidAnchor) shortfall += owed - paidAnchor;
+    if (!(paidAnchor > 0)) continue;
+
+    input.closingCash.set(walletId, available - paidAnchor);
+    input.closingCash.set(collectorId, (input.closingCash.get(collectorId) ?? 0) + paidAnchor);
+    transfers.push({
+      reason: "household_wage_withholding",
+      fromAccountId: walletId,
+      toAccountId: collectorId,
+      amountAnchor: paidAnchor,
+    });
+
+    const fill = paidAnchor / owed;
+    const fedPaid = (withheld.federalIncomeWithheld + withheld.payrollWithheld) * fill;
+    const statePaid = Math.max(0, paidAnchor - fedPaid);
+
+    paid += paidAnchor;
+    collectedByCountry[meta.countryId] = (collectedByCountry[meta.countryId] ?? 0) + paidAnchor;
+    if (fedPaid > 0) {
+      federalByCountry[meta.countryId] = (federalByCountry[meta.countryId] ?? 0) + fedPaid;
+    }
+    if (statePaid > 0 && meta.stateId) {
+      const byState = (stateByCountryState[meta.countryId] ??= {});
+      byState[meta.stateId] = (byState[meta.stateId] ?? 0) + statePaid;
+    }
+  }
+
+  return {
+    transfers,
+    collectedByCountry,
+    federalByCountry,
+    stateByCountryState,
+    paid,
+    shortfall,
+  };
 }

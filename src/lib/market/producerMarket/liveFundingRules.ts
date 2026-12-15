@@ -938,6 +938,13 @@ const AUTOMATION_LEVY_FLOW: RevenueFlow = {
   noBudget: "automation levies of a country without a budget",
 };
 
+const WAGE_WITHHOLDING_FLOW: RevenueFlow = {
+  stem: "wage_withholding",
+  collected: "household wage withholding collected this turn",
+  intoTreasury: "household wage withholding into Treasury cash",
+  noBudget: "household wage withholding of a country without a budget",
+};
+
 export type RevenueRow = WalletAmount & {
   countryId: string;
   budgetId: string | null;
@@ -1009,6 +1016,69 @@ export function automationLevyRevenueMoves(
   rows: readonly RevenueRow[]
 ): MoneyMove[] {
   return collectedRevenueMoves(AUTOMATION_LEVY_FLOW, worldEpoch, turn, rows);
+}
+
+/**
+ * Sweeps real household wage withholding (income + employee payroll taxes) from
+ * each country's collection account into Treasury cash (or burns for unbudgeted
+ * background economies).
+ */
+export function wageWithholdingRevenueMoves(
+  worldEpoch: string,
+  turn: number,
+  rows: readonly RevenueRow[]
+): MoneyMove[] {
+  return collectedRevenueMoves(WAGE_WITHHOLDING_FLOW, worldEpoch, turn, rows);
+}
+
+/**
+ * Sweeps state-level household income tax withholding from a country's collection
+ * account directly into each state budget's cash balance (`stateBudgets.balance`).
+ */
+export function stateWageWithholdingRevenueMoves(
+  worldEpoch: string,
+  turn: number,
+  rows: readonly {
+    countryId: string;
+    walletId: string;
+    currencyCode: string;
+    localPerAnchor: number;
+    credits: readonly { stateBudgetId: string; amountLocal: number }[];
+  }[]
+): MoneyMove[] {
+  return rows.flatMap((r) => {
+    const valid = r.credits.filter((c) => positive(c.amountLocal) > 0);
+    const total = valid.reduce((sum, c) => sum + c.amountLocal, 0);
+    if (!(total > 0) || !(r.localPerAnchor > 0)) return [];
+    const val = { currencyCode: r.currencyCode, localPerAnchor: r.localPerAnchor };
+    return [
+      {
+        key: `producer-state-wage-withholding:${worldEpoch}:${turn}:${r.countryId}`,
+        kind: "producer_state_wage_withholding",
+        turn,
+        legs: [
+          {
+            kind: "debit" as const,
+            amount: total,
+            valuation: val,
+            collection: PRODUCER_ACCOUNTS,
+            filter: { _id: r.walletId, cash: { $gte: total } },
+            path: "cash",
+            note: "state household wage withholding collected this turn",
+          },
+          ...valid.map((c) => ({
+            kind: "credit" as const,
+            amount: c.amountLocal,
+            valuation: val,
+            collection: "stateBudgets",
+            filter: { _id: c.stateBudgetId },
+            path: "balance",
+            note: "state household wage withholding into state budget cash",
+          })),
+        ],
+      },
+    ];
+  });
 }
 
 /**

@@ -87,6 +87,9 @@ export function snapshotFundedHost(context: P) {
         ? { demandScaleRampTelemetry }
         : {}),
       funding: context.demand.funding.map((f) => ({ countryId: f.countryId })),
+      ...(context.demand.stateBudgetIdByState?.size
+        ? { stateBudgetIdByState: [...context.demand.stateBudgetIdByState] }
+        : {}),
       stateTransportFunding: (context.demand.stateTransportFunding ?? []).map((s) => ({
         countryId: s.countryId,
         stateId: s.stateId,
@@ -165,6 +168,9 @@ function restore(snapshot: Snapshot, db: Db, input: Input): P {
       headcountBySectorId: new Map(snapshot.demand.headcountBySectorId),
       firstWalletByCorp: new Map(snapshot.demand.firstWalletByCorp),
       planSector: new Map(snapshot.demand.planSector),
+      stateBudgetIdByState: snapshot.demand.stateBudgetIdByState
+        ? new Map(snapshot.demand.stateBudgetIdByState)
+        : undefined,
     },
   };
 }
