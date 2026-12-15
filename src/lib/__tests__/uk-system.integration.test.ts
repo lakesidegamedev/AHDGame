@@ -5,6 +5,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
 
+vi.mock("@/lib/db/sessionDb", async (original) => ({
+  ...(await original<typeof import("@/lib/db/sessionDb")>()),
+  boundSession: () => ({ inTransaction: () => true }),
+  withSessionDb: (db: unknown, work: (db: unknown) => unknown) => work(db),
+}));
+
 // Mock dependencies
 vi.mock("@/lib/mongodb", () => ({
   getDb: vi.fn(),
@@ -184,6 +190,7 @@ describe("UK Political System Integration Tests", () => {
           }
           if (name === "campaigns") {
             return {
+              updateOne: vi.fn().mockResolvedValue({ upsertedCount: 1, matchedCount: 0 }),
               findOne: vi.fn().mockResolvedValue(null),
               insertOne: vi.fn().mockResolvedValue({
                 insertedId: new ObjectId(),
@@ -193,6 +200,7 @@ describe("UK Political System Integration Tests", () => {
           }
           return {
             findOne: vi.fn().mockResolvedValue(null),
+            updateOne: vi.fn().mockResolvedValue({ matchedCount: 0, modifiedCount: 0 }),
           };
         }),
       };

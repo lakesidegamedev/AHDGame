@@ -86,8 +86,15 @@ const HISTORY_PROJECTION = {
 } as const;
 
 /**
+ * The ledger read behind the cash walk is a page-load extra, so it is capped and
+ * fails soft: a page that cannot answer it still renders every other figure.
+ */
+const LEDGER_EVIDENCE_MAX_MS = 2500;
+
+/**
  * The most recently recorded turn for a company, tied to the change in cash
- * since the turn before it. Null for a company with no recorded turn.
+ * since the turn before it. Null for a company with no recorded turn, or when
+ * the ledger read exceeds its budget.
  */
 export async function loadLastTurnReconciliation(
   db: Db,
@@ -114,6 +121,7 @@ export async function loadLastTurnReconciliation(
     { corporationId: corporation._id, turn: latest.turn - 1 },
     {
       projection: {
+        turn: 1,
         liquidCapital: 1,
         currencyCode: 1,
         totalCosts: 1,
@@ -219,9 +227,11 @@ export async function loadLastTurnReconciliation(
           },
         },
       ],
-      { maxTimeMS: 6000 }
+      { maxTimeMS: LEDGER_EVIDENCE_MAX_MS }
     )
-    .toArray();
+    .toArray()
+    .catch(() => null);
+  if (!groups) return null;
 
   const sameCurrency = !previous || previous.currencyCode === latest.currencyCode;
   const cashBefore =
