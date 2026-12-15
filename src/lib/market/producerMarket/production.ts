@@ -56,11 +56,7 @@ import {
   type StageTimings,
 } from "./stageTimings";
 import { landedPriceOrderGate } from "./tariffRules";
-import {
-  buildProducerInputOrders,
-  inputOrderId,
-  inputReservationId,
-} from "./productionInputOrders";
+import { buildProducerInputOrders } from "./productionInputOrders";
 import { buildProducerOperatingResults } from "./productionResults";
 import { settlePreparedCompactWithinCredit, settleWithinProducerCredit } from "./creditClearing";
 import {
@@ -597,6 +593,7 @@ export function advanceProducerEconomy(
     inputOrders,
     orderIdsForInput: buildOrderIdsForInput,
     inputOrderRows,
+    reservedUnitsById,
     internalAccountingAccounts,
     minorByPlan,
     proposedById,
@@ -732,12 +729,6 @@ export function advanceProducerEconomy(
   const dirtyCreditIds = new Set<string>();
   try {
     let preparedBuyers: readonly PurchaseOrder[] | undefined;
-    const reservedUnitsById = new Map(
-      input.inputReservations?.map((r) => [
-        inputReservationId(inputOrderId(r.producerId, r.commodity), r.id),
-        r.units,
-      ])
-    );
     const preparedFor = (buyerOrders: readonly PurchaseOrder[]) => {
       if (!usePrepared) return null;
       execution?.checkBudget?.();
