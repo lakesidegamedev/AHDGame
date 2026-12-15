@@ -326,7 +326,11 @@
       "warnLabour": "This sector fills {percent} of its jobs. New jobs may stay vacant. Raising the wage level (People tab) fills more of them.",
       "warnLabourPool": "{state} has more jobs than workers. New jobs may stay vacant. Raising the wage level (People tab) draws more workers to this sector.",
       "matchDemandPaidOrders": "Match demand uses paid orders only.",
+      "missingBuildPrice": "The build price is unavailable. Refresh the quote before building.",
       "marketReadout": {
+        "headlineCapacityUnknown": "Some paid orders went unfilled. Without complete capacity data, we cannot estimate how much to build.",
+        "chipCapacityUnknown": "Capacity unknown",
+        "detailCapacityUnknown": "{unmet} unfilled",
         "headlineIncomplete": "Some products lack enough data for a site-wide estimate. Check each product below.",
         "idleOutput": "Unused capacity could add {units} a day.",
         "remainingOrders": "That would leave orders for {units} a day.",

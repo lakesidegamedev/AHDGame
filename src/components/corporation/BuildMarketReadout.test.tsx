@@ -57,6 +57,15 @@ it("omits the estimate for an empty queue", () => {
   );
 });
 
+it("keeps measured orders visible when capacity cannot be estimated", () => {
+  const text = readout([{ ...regional, capacityUnits: null, construction: undefined }]);
+  expect(text).toContain("100 ordered, 80 filled");
+  expect(text).toContain("20 units unfilled");
+  expect(text).toContain("cannot estimate how much to build");
+  expect(text).not.toContain("not measured");
+  expect(text).not.toContain("No data yet");
+});
+
 it("avoids a blanket verdict if any product is missing a measurement", () => {
   for (const capacityUnits of [0, 20]) {
     const text = readout([

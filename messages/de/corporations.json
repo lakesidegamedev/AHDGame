@@ -97,7 +97,11 @@
       "bomHeading": "Stückliste der Investitionsgüter",
       "bomHelp": "Güter, die der Bau dieses Sektors im Verlauf der Bauzeit am Markt nachfragt.",
       "buildRoomCapacity": "Platz für neue Kapazität von {units} {unit}",
+      "missingBuildPrice": "Der Baupreis ist nicht verfügbar. Aktualisiere das Angebot vor dem Bau.",
       "marketReadout": {
+        "headlineCapacityUnknown": "Einige bezahlte Aufträge blieben offen. Ohne vollständige Kapazitätsdaten lässt sich der Ausbaubedarf nicht schätzen.",
+        "chipCapacityUnknown": "Kapazität unbekannt",
+        "detailCapacityUnknown": "{unmet} offen",
         "headlineIncomplete": "Für eine Gesamtschätzung fehlen Daten zu einzelnen Produkten. Die Angaben pro Produkt stehen unten.",
         "idleOutput": "Freie Kapazitäten könnten täglich {units} zusätzlich liefern.",
         "remainingOrders": "Dann blieben Aufträge für {units} pro Tag offen.",

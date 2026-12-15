@@ -66,11 +66,13 @@ export default function BuildMarketReadout({
               : capSignal
                 ? t("headlinePaidOrdersCovered")
                 : t("headlineNoneWaiting", { facilities: sites })
-            : buildRoomVerdict(measuredRoomUnits) === "none"
-              ? t("headlineNoRoom", { facilities: sites })
-              : buildRoomVerdict(measuredRoomUnits) === "room"
-                ? t("headlineRoomMeasured", { facilities: sites })
-                : t("headlineUnknown");
+            : readout.hasUnfilledOrders
+              ? t("headlineCapacityUnknown")
+              : buildRoomVerdict(measuredRoomUnits) === "none"
+                ? t("headlineNoRoom", { facilities: sites })
+                : buildRoomVerdict(measuredRoomUnits) === "room"
+                  ? t("headlineRoomMeasured", { facilities: sites })
+                  : t("headlineUnknown");
 
   return (
     <section
@@ -114,6 +116,7 @@ function ProductRow({
     product.ordered != null && product.ordered > 0 && product.filled != null
       ? Math.min(100, (100 * product.filled) / product.ordered)
       : null;
+  const missingCapacity = product.verdict === "unknown" && (product.unmet ?? 0) > 0;
   const chip = {
     waiting: { text: t("chipWaiting"), cls: "border-success/40 bg-success/10 text-success" },
     "partial-room": {
@@ -126,7 +129,10 @@ function ProductRow({
       cls: "border-card-border bg-card-elevated text-muted",
     },
     "no-orders": { text: t("chipNoOrders"), cls: "border-card-border bg-card-elevated text-muted" },
-    unknown: { text: t("chipUnknown"), cls: "border-card-border bg-card-elevated text-muted" },
+    unknown: {
+      text: t(missingCapacity ? "chipCapacityUnknown" : "chipUnknown"),
+      cls: "border-card-border bg-card-elevated text-muted",
+    },
   }[product.verdict];
   const detail =
     product.verdict === "waiting"
@@ -144,7 +150,9 @@ function ProductRow({
             ? t("detailCovered")
             : product.verdict === "no-orders"
               ? t("detailNoOrders")
-              : t("detailUnknown");
+              : missingCapacity
+                ? t("detailCapacityUnknown", { unmet: quantity(product.unmet ?? 0) })
+                : t("detailUnknown");
 
   return (
     <li data-testid={`build-market-row-${product.commodity}`}>

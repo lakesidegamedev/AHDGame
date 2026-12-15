@@ -6,7 +6,12 @@ import {
 } from "@/lib/corporations/rules/commodityDominanceRamp";
 import { useTranslations } from "next-intl";
 import InvestmentForecast from "./InvestmentForecast";
-import { buildReturnSummary, forecastBlocker, investmentForecastInput } from "../lib/investment";
+import {
+  buildReturnSummary,
+  forecastBlocker,
+  hasBuildPrice,
+  investmentForecastInput,
+} from "../lib/investment";
 import {
   OPERATING_RESERVE_TURNS,
   runAfterBuild,
@@ -174,6 +179,7 @@ export default function BuildCapacityDialog({
   }
 
   const q = plants.buildQuote;
+  const priceKnown = hasBuildPrice(q);
   const money = (anchor: number) => formatAmount(anchor);
 
   const preview = useMemo(() => {
@@ -292,7 +298,8 @@ export default function BuildCapacityDialog({
   });
   const automaticSizingBlocked = financingChoice !== null || !!q.financing?.pendingRequest;
   const blockedByMothball = plants.mothballed;
-  const affordable = financingChoice ? financingChoice.affordable : preview.affordable;
+  const affordable =
+    priceKnown && (financingChoice ? financingChoice.affordable : preview.affordable);
   // Next turn's run once this build has taken its cash. A financed build only
   // spends the part the lender does not fund.
   const financedAnchor =
@@ -310,13 +317,15 @@ export default function BuildCapacityDialog({
           revenuePerTurn: q.runRevenueAnchor ?? 0,
         })
       : null;
-  const sizingNote = resourceSizingUnavailable
-    ? t("sizingResources")
-    : automaticSizingBlocked
-      ? t("sizingFinance")
-      : sizing.reason
-        ? t(`sizingReasons.${sizing.reason}`)
-        : t("sizingReserve", { amount: money(sizing.reserveAnchor ?? 0) });
+  const sizingNote = !priceKnown
+    ? t("missingBuildPrice")
+    : resourceSizingUnavailable
+      ? t("sizingResources")
+      : automaticSizingBlocked
+        ? t("sizingFinance")
+        : sizing.reason
+          ? t(`sizingReasons.${sizing.reason}`)
+          : t("sizingReserve", { amount: money(sizing.reserveAnchor ?? 0) });
   const matchDemandOff =
     resourceSizingUnavailable || automaticSizingBlocked || sizing.demandFacilities < 1;
   const canSubmit =
@@ -494,13 +503,19 @@ export default function BuildCapacityDialog({
           )}
           {sectorType !== "logistics" && (
             <p className="mt-1 text-body-sm text-muted" data-testid="build-match-demand-line">
-              {matchDemandOff
-                ? sizingNote
-                : t("roomRecommended", {
-                    count: Math.min(maxFacilities, sizing.demandFacilities),
-                    facility: site,
-                    facilities: sites,
-                  })}
+              {!priceKnown ? (
+                <span className="text-warning" data-testid="build-forecast-reason">
+                  {sizingNote}
+                </span>
+              ) : matchDemandOff ? (
+                sizingNote
+              ) : (
+                t("roomRecommended", {
+                  count: Math.min(maxFacilities, sizing.demandFacilities),
+                  facility: site,
+                  facilities: sites,
+                })
+              )}
             </p>
           )}
           {hasCapEstimate && (
@@ -513,7 +528,7 @@ export default function BuildCapacityDialog({
         <dl className="grid grid-cols-2 gap-2 min-[480px]:grid-cols-4">
           <Stat
             label={t("buildTotal")}
-            value={preview.safeCount > 0 ? money(activeTotal) : t("notAvailable")}
+            value={priceKnown && preview.safeCount > 0 ? money(activeTotal) : t("notAvailable")}
             tone={affordable ? "default" : "error"}
           />
           <Stat
@@ -540,7 +555,12 @@ export default function BuildCapacityDialog({
           />
         </dl>
 
-        {preview.safeCount > 0 && (
+        {!priceKnown && sectorType === "logistics" && (
+          <p className="text-body-sm text-warning" data-testid="build-forecast-reason">
+            {sizingNote}
+          </p>
+        )}
+        {priceKnown && preview.safeCount > 0 && (
           <p className="text-body-sm" data-testid="build-cash-after">
             <span className="text-muted">{cashAfter >= 0 ? t("cashLeft") : t("cashShort")}</span>{" "}
             <span
@@ -658,7 +678,7 @@ export default function BuildCapacityDialog({
             })}
           </Warning>
         )}
-        {!affordable && !financingChoice && (
+        {priceKnown && !affordable && !financingChoice && (
           <Warning tone="error">
             You hold {money(q.corpCapitalAnchor)}.{" "}
             {maxAffordableFacilities > 0
@@ -674,18 +694,22 @@ export default function BuildCapacityDialog({
             {errorMessage}
           </p>
         )}
-        {errorMessage && onOverrideReserve && reserveOverrideUnits === preview.safeUnits && (
-          <Button
-            variant="secondary"
-            onClick={onOverrideReserve}
-            disabled={submitting}
-            isLoading={submitting}
-          >
-            {t("buildPastReserve")}
-          </Button>
-        )}
+        {priceKnown &&
+          errorMessage &&
+          onOverrideReserve &&
+          reserveOverrideUnits === preview.safeUnits && (
+            <Button
+              variant="secondary"
+              onClick={onOverrideReserve}
+              disabled={submitting}
+              isLoading={submitting}
+            >
+              {t("buildPastReserve")}
+            </Button>
+          )}
 
         <details
+          hidden={!priceKnown}
           className="group rounded-lg border border-card-border p-3"
           open={q.financing?.pendingRequest ? true : undefined}
         >
@@ -858,7 +882,7 @@ export default function BuildCapacityDialog({
                 {t("arrivalLinear", { turns: arrivals.lastInTurns })}
               </p>
             )}
-            {open && q.financing && (
+            {open && priceKnown && q.financing && (
               <ConstructionFinanceControls
                 view={q.financing}
                 totalAnchor={preview.financedTotal}

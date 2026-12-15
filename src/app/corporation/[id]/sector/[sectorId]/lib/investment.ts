@@ -5,6 +5,10 @@ import {
 } from "@/lib/corporations/investment/rules";
 import type { PlantsData } from "../types";
 
+export function hasBuildPrice(quote: PlantsData["buildQuote"]): boolean {
+  return Number.isFinite(quote.perUnitAnchor) && Number.isFinite(quote.perUnitChargedAnchor);
+}
+
 /** Project the same observed figures for the displayed scenario and sizing controls. */
 export function investmentForecastInput(
   plants: PlantsData,
@@ -19,7 +23,19 @@ export function investmentForecastInput(
     buildTurnsOverride >= 1
       ? buildTurnsOverride
       : plants.buildTurns;
-  return assumptions
+  // A missing numeric field can arrive as null over JSON. Adding it to a bill would count it as zero.
+  return assumptions &&
+    hasBuildPrice(plants.buildQuote) &&
+    pnl &&
+    [
+      pnl.revenueAnchor,
+      pnl.inputsAnchor,
+      pnl.labourAnchor,
+      pnl.complianceAnchor,
+      pnl.otherOperatingAnchor,
+      pnl.growthAndBuildAnchor,
+      pnl.upkeepAnchor,
+    ].every(Number.isFinite)
     ? {
         units,
         constructionPerUnitAnchor: plants.buildQuote.perUnitAnchor,

@@ -335,6 +335,57 @@ describe("build advice lines", () => {
     );
   });
 
+  it.each(["inputsAnchor", "revenueAnchor", "labourAnchor", "upkeepAnchor"] as const)(
+    "withholds automatic sizing and returns when %s is missing from the response",
+    (field) => {
+      const pnl = { ...plants.pnl, [field]: null };
+      renderDialog(vi.fn(), { ...plants, pnl }, "construction");
+      expect(screen.getByTestId("build-forecast-reason").textContent).toContain("incomplete");
+      expect(screen.getByTestId("build-match-demand-line").textContent).toContain(
+        "needs current operating results"
+      );
+      expect(
+        (screen.getByRole("button", { name: "Match demand" }) as HTMLButtonElement).disabled
+      ).toBe(true);
+    }
+  );
+
+  it.each(["perUnitAnchor", "perUnitChargedAnchor"] as const)(
+    "shows a missing quote instead of a loss or a free build without %s",
+    (field) => {
+      const buildQuote = { ...plants.buildQuote, [field]: null };
+      renderDialog(vi.fn(), { ...plants, buildQuote }, "construction");
+      expect(screen.getByTestId("build-forecast-reason").textContent).toContain(
+        "price is unavailable"
+      );
+      expect(screen.getByTestId("build-match-demand-line").textContent).toContain(
+        "price is unavailable"
+      );
+      expect(
+        (screen.getByRole("button", { name: "Match demand" }) as HTMLButtonElement).disabled
+      ).toBe(true);
+      expect(
+        (screen.getByRole("button", { name: "Open 1 yard" }) as HTMLButtonElement).disabled
+      ).toBe(true);
+      expect(screen.queryByTestId("build-cash-after")).toBeNull();
+    }
+  );
+
+  it("keeps a measured zero distinct from a missing figure", () => {
+    renderDialog(
+      vi.fn(),
+      { ...plants, pnl: { ...plants.pnl, revenueAnchor: 0, labourAnchor: 100 } },
+      "construction"
+    );
+    expect(screen.getByTestId("build-match-demand-line").textContent).toContain(
+      "would not make money"
+    );
+    expect(screen.queryByTestId("build-forecast-reason")).toBeNull();
+    cleanup();
+    renderDialog(vi.fn(), plants, "construction");
+    expect(screen.getByTestId("build-match-demand-line").textContent).toContain("recommended");
+  });
+
   it("explains the cost-only forecast as a sales assumption", () => {
     renderDialog(vi.fn(), {
       ...plants,
