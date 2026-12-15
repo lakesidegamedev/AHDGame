@@ -3,14 +3,6 @@ import { FINGERPRINT_COMMONNESS_CEILING } from "@/lib/utils/degenerateFingerprin
 import type { DuplicateGroup, GroupMember, MatchReason, UserData } from "./types";
 
 /**
- * An IP address shared by more than this many distinct accounts is almost
- * certainly a mobile carrier CGNAT pool, campus Wi-Fi, or shared NAT rather
- * than a private household line. Excluding high-fanout IPs from grouping stops
- * one carrier pool from transitively chaining unrelated players into one blob.
- */
-export const IP_POOL_COMMONNESS_CEILING = 4;
-
-/**
  * Build duplicate groups from shared IPs, cookies, device keys and fingerprints,
  * using both current values and values seen in the last 90 days
  * (`historicalIps` / `historicalFingerprints`). Historical matches get their own
@@ -62,10 +54,7 @@ export const getDuplicateGroups = (users: UserData[]): DuplicateGroup[] => {
     return new Map([...byValue.entries()].filter(([, ids]) => ids.size > 1));
   };
 
-  const nonPoolIps = (shared: Map<string, Set<string>>) =>
-    new Map([...shared].filter(([, ids]) => ids.size <= IP_POOL_COMMONNESS_CEILING));
-
-  const sharedIps = nonPoolIps(collect(["registrationIp", "lastKnownIp"]));
+  const sharedIps = collect(["registrationIp", "lastKnownIp"]);
   const sharedTracks = collect(["trackingId"]);
   const sharedDevices = collect(["deviceKey"]);
   // A browser fingerprint held by more accounts than the ceiling is a common
@@ -96,10 +85,14 @@ export const getDuplicateGroups = (users: UserData[]): DuplicateGroup[] => {
     return new Map([...byValue.entries()].filter(([, ids]) => ids.size > 1));
   };
 
-  const sharedHistoricalIps = nonPoolIps(collectHistorical("ip"));
+  const sharedHistoricalIps = collectHistorical("ip");
   const sharedHistoricalFingerprints = rareOnly(collectHistorical("fingerprint"));
 
-  // Union-find structure
+  // Union-find over STRONG browser/device signals only (deviceKey, trackingId,
+  // fingerprint, historical fingerprint). Shared IPs are intentionally NOT
+  // transitively chained: two accounts on IP1 and two accounts on IP2 stay
+  // separate direct IP groups rather than welding unrelated people into one
+  // transitive blob, while 5+ alts sharing one home IP still surface together.
   const parent = new Map<string, string>();
   const find = (id: string): string => {
     if (!parent.has(id)) parent.set(id, id);
@@ -110,48 +103,71 @@ export const getDuplicateGroups = (users: UserData[]): DuplicateGroup[] => {
     parent.set(find(a), find(b));
   };
 
-  // Historical maps cover the 90-day window, which stops rotation defeating
-  // the panel: an account that changed its fingerprint still links to the
-  // accounts it shared the old one with.
-  const sharedMaps = [
-    sharedIps,
+  const strongMaps = [
     sharedTracks,
     sharedFingerprints,
     sharedDevices,
-    sharedHistoricalIps,
     sharedHistoricalFingerprints,
   ];
-  for (const shared of sharedMaps) {
+  for (const shared of strongMaps) {
     for (const userIds of shared.values()) {
       const ids = [...userIds];
       for (let i = 1; i < ids.length; i++) union(ids[0], ids[i]);
     }
   }
 
-  // Collect groups — only include users that were actually linked
-  const allLinkedIds = new Set<string>();
-  for (const shared of sharedMaps) {
-    for (const ids of shared.values()) ids.forEach((id) => allLinkedIds.add(id));
+  const strongLinkedIds = new Set<string>();
+  for (const shared of strongMaps) {
+    for (const ids of shared.values()) ids.forEach((id) => strongLinkedIds.add(id));
   }
 
-  const groupMap = new Map<string, Set<string>>();
-  for (const id of allLinkedIds) {
+  const strongGroupMap = new Map<string, Set<string>>();
+  for (const id of strongLinkedIds) {
     const root = find(id);
-    if (!groupMap.has(root)) groupMap.set(root, new Set());
-    groupMap.get(root)!.add(id);
+    if (!strongGroupMap.has(root)) strongGroupMap.set(root, new Set());
+    strongGroupMap.get(root)!.add(id);
+  }
+
+  const candidateSets: Set<string>[] = [...strongGroupMap.values()];
+  const seenGroupKeys = new Set<string>(candidateSets.map((set) => [...set].sort().join(",")));
+
+  // Merge current + historical membership per IP so one IP shared both now and
+  // in the past produces one direct IP group, never two.
+  const allUsersByIp = new Map<string, Set<string>>();
+  for (const ipMap of [sharedIps, sharedHistoricalIps]) {
+    for (const [ip, ids] of ipMap.entries()) {
+      if (!allUsersByIp.has(ip)) allUsersByIp.set(ip, new Set());
+      const target = allUsersByIp.get(ip)!;
+      ids.forEach((id) => target.add(id));
+    }
+  }
+
+  for (const ipUsers of allUsersByIp.values()) {
+    if (ipUsers.size < 2) continue;
+    // Skip if every user on this IP is already covered by a single strong group.
+    const alreadyCovered = [...strongGroupMap.values()].some((strongSet) =>
+      [...ipUsers].every((id) => strongSet.has(id))
+    );
+    if (alreadyCovered) continue;
+    const key = [...ipUsers].sort().join(",");
+    if (seenGroupKeys.has(key)) continue;
+    seenGroupKeys.add(key);
+    candidateSets.push(ipUsers);
   }
 
   const userMap = new Map(users.map((u) => [u.id, u]));
 
   // Build group objects with match reasons
-  return [...groupMap.values()]
+  return candidateSets
     .map((idSet) => {
       const allMembers = [...idSet].map((id) => userMap.get(id)!).filter(Boolean);
 
-      // Find signals shared within this group
+      // Find signals shared by 2+ members INSIDE this specific group
       const groupKeys = (shared: Map<string, Set<string>>) =>
         new Set(
-          [...shared].filter(([, ids]) => [...ids].some((id) => idSet.has(id))).map(([k]) => k)
+          [...shared]
+            .filter(([, ids]) => [...ids].filter((id) => idSet.has(id)).length > 1)
+            .map(([k]) => k)
         );
       const groupIps = groupKeys(sharedIps);
       const groupTracks = groupKeys(sharedTracks);

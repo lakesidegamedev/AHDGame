@@ -269,11 +269,13 @@ describe("getDuplicateGroups", () => {
         signalEligibility: eligibility({ lastKnownIp: eligible(DAY) }),
       }),
     ]);
-    expect(groups).toHaveLength(1);
-    const byId = new Map(groups[0].members.map((m) => [m.id, m]));
-    expect(byId.get("weak")?.weakMatch).toBe(true);
-    expect(byId.get("strong1")?.weakMatch).toBe(false);
-    expect(byId.get("strong2")?.weakMatch).toBe(false);
+    expect(groups).toHaveLength(2);
+    const strongGroup = groups.find((g) => g.sharedFingerprints.includes("fp"))!;
+    const ipGroup = groups.find((g) => g.members.some((m) => m.id === "weak"))!;
+    expect(strongGroup.members.map((m) => m.id).sort()).toEqual(["strong1", "strong2"]);
+    expect(strongGroup.members.every((m) => m.weakMatch === false)).toBe(true);
+    const weakMember = ipGroup.members.find((m) => m.id === "weak");
+    expect(weakMember?.weakMatch).toBe(true);
   });
 
   it("treats a historical-IP-only member as weak too", () => {
@@ -289,9 +291,10 @@ describe("getDuplicateGroups", () => {
       }),
       user("weak", { historicalIps: ["9.9.9.9"], signalEligibility: eligibility() }),
     ]);
-    const byId = new Map(groups[0].members.map((m) => [m.id, m]));
-    expect(byId.get("weak")?.matchReasons).toEqual(["ip-past"]);
-    expect(byId.get("weak")?.weakMatch).toBe(true);
+    const ipGroup = groups.find((g) => g.members.some((m) => m.id === "weak"))!;
+    const weakMember = ipGroup.members.find((m) => m.id === "weak");
+    expect(weakMember?.matchReasons).toEqual(["ip-past"]);
+    expect(weakMember?.weakMatch).toBe(true);
   });
 
   it("surfaces a historical-only fingerprint match in the group header", () => {
@@ -323,13 +326,42 @@ describe("getDuplicateGroups", () => {
     expect(groups[0].sharedHistoricalFingerprints).toEqual([]);
   });
 
-  it("ignores carrier/CGNAT pool IPs shared by more than 4 accounts", () => {
-    const cgnatUsers = ["u1", "u2", "u3", "u4", "u5"].map((id) =>
+  it("keeps 5+ accounts sharing one IP visible instead of dropping high-count IPs", () => {
+    const sameHomeIpUsers = ["u1", "u2", "u3", "u4", "u5"].map((id) =>
       user(id, {
-        lastKnownIp: "178.197.200.110",
+        lastKnownIp: "92.104.104.64",
         signalEligibility: eligibility({ lastKnownIp: eligible(DAY) }),
       })
     );
-    expect(getDuplicateGroups(cgnatUsers)).toEqual([]);
+    const groups = getDuplicateGroups(sameHomeIpUsers);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].members.map((m) => m.id).sort()).toEqual(["u1", "u2", "u3", "u4", "u5"]);
+  });
+
+  it("does not transitively chain unrelated accounts across two different shared IPs", () => {
+    const groups = getDuplicateGroups([
+      user("a", {
+        lastKnownIp: "92.104.104.64",
+        signalEligibility: eligibility({ lastKnownIp: eligible(DAY) }),
+      }),
+      user("b", {
+        registrationIp: "92.104.104.64",
+        lastKnownIp: "178.197.200.110",
+        signalEligibility: eligibility({
+          registrationIp: eligible(DAY),
+          lastKnownIp: eligible(DAY),
+        }),
+      }),
+      user("c", {
+        lastKnownIp: "178.197.200.110",
+        signalEligibility: eligibility({ lastKnownIp: eligible(DAY) }),
+      }),
+    ]);
+    expect(groups).toHaveLength(2);
+    const memberSets = groups.map((g) => g.members.map((m) => m.id).sort()).sort();
+    expect(memberSets).toEqual([
+      ["a", "b"],
+      ["b", "c"],
+    ]);
   });
 });
