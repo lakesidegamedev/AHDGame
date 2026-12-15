@@ -102,6 +102,7 @@ export function pageAlertDestination(
     case "national_leadership_election_opened":
     case "leadership_election_opened":
     case "committee_election_opened":
+    case "committee_leadership_vote_eligible":
     case "party_join_request": {
       const party = segment(m.partyId) ?? context.party;
       const page = source ?? (party ? partyUrl(country, party) : partiesUrl(country));
