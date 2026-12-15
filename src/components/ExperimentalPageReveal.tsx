@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { isChromeHiddenPath, isLightweightLayoutPath } from "@/lib/constants/layoutPaths";
 
@@ -22,6 +22,7 @@ export const SKELETON_GRACE_MS = 1200;
 export const MAX_WAIT_MS = 2500;
 const MIN_TEXT_LENGTH = 10;
 const POLL_INTERVAL_MS = 50;
+const COVER_FAILSAFE_MS = 4000;
 
 /**
  * Whether the covered page is ready to decode in. A page is ready once it has
@@ -49,13 +50,15 @@ function hasReadableText(host: HTMLElement): boolean {
 function animatePage(
   host: HTMLDivElement,
   startedAt: number,
-  createAsciiReveal: typeof import("ascii-reveal/core").createAsciiReveal
+  createAsciiReveal: typeof import("ascii-reveal/core").createAsciiReveal,
+  onRevealed: () => void,
+  onAbort: () => void
 ) {
   const controller = createAsciiReveal(host, {
     preset: "decode",
     duration: "fast",
     speed: 1.5,
-    lazy: true,
+    lazy: false,
     fallback: false,
   });
   controller.shimmer(true);
@@ -78,11 +81,15 @@ function animatePage(
   const finish = () => {
     finished = true;
     observer.disconnect();
-    controller.shimmer(false);
-    // Lift the cover after hiding the content so it can decode without a flash.
-    void controller.hide({ instant: true });
-    host.removeAttribute(REVEAL_WAITING_ATTR);
-    void controller.reveal();
+    void (async () => {
+      controller.shimmer(false);
+      // The decoder controls opacity after the loading cover is lifted.
+      await controller.hide({ instant: true });
+      if (!host.inert) return;
+      host.removeAttribute(REVEAL_WAITING_ATTR);
+      await controller.reveal();
+      onRevealed();
+    })().catch(onAbort);
   };
 
   const poll = () => {
@@ -135,17 +142,12 @@ export function ExperimentalPageReveal({
 }) {
   const pathname = usePathname();
   const hostRef = useRef<HTMLDivElement>(null);
+  const initialServerPath = useRef<string | null>(null);
   const skip = isChromeHiddenPath(pathname) || isLightweightLayoutPath(pathname);
-  // Server HTML and its hydration render without the cover so they match;
-  // client navigations render it so the half-built page is never painted.
-  // Decided once per path: a later re-render must not cover a page that is
-  // already showing.
-  const [cover, setCover] = useState(() => ({ path: pathname, on: hydrated }));
-  if (cover.path !== pathname) setCover({ path: pathname, on: true });
-  const coverFromFirstPaint = cover.path === pathname ? cover.on : true;
 
-  useEffect(() => {
-    const firstMount = !hydrated;
+  useLayoutEffect(() => {
+    if (!hydrated) initialServerPath.current = pathname;
+    else if (initialServerPath.current !== pathname) initialServerPath.current = null;
     hydrated = true;
     if (!enabled || skip) return;
     const host = hostRef.current;
@@ -154,33 +156,53 @@ export function ExperimentalPageReveal({
     // Server HTML with real text is already on screen. Hiding it to wait on a
     // late panel's skeleton blanks a readable page and pushes its largest paint
     // back by the whole wait, so only a pure route skeleton is covered.
-    if (firstMount && hasReadableText(host)) return;
+    if (initialServerPath.current === pathname && hasReadableText(host)) return;
 
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (motion.matches) return;
+
+    host.inert = true;
     host.setAttribute(REVEAL_WAITING_ATTR, "");
     const startedAt = performance.now();
     let cancelled = false;
     let stopAnimation: (() => void) | undefined;
-    const uncover = () => {
+    const abort = () => {
+      if (cancelled) return;
       cancelled = true;
+      clearTimeout(loadDeadline);
+      clearTimeout(revealDeadline);
       host.removeAttribute(REVEAL_WAITING_ATTR);
+      host.inert = false;
+      stopAnimation?.();
     };
-    const loadDeadline = setTimeout(uncover, MAX_WAIT_MS);
+    const loadDeadline = setTimeout(abort, MAX_WAIT_MS);
+    const revealDeadline = setTimeout(abort, COVER_FAILSAFE_MS);
+    const handleMotionChange = () => {
+      if (motion.matches) abort();
+    };
+    motion.addEventListener("change", handleMotionChange);
 
     void import("ascii-reveal/core")
       .then(({ createAsciiReveal }) => {
         if (cancelled) return;
         clearTimeout(loadDeadline);
-        stopAnimation = animatePage(host, startedAt, createAsciiReveal);
+        stopAnimation = animatePage(
+          host,
+          startedAt,
+          createAsciiReveal,
+          () => {
+            if (cancelled) return;
+            clearTimeout(revealDeadline);
+            host.inert = false;
+          },
+          abort
+        );
       })
-      .catch(() => {
-        clearTimeout(loadDeadline);
-        uncover();
-      });
+      .catch(abort);
 
     return () => {
-      clearTimeout(loadDeadline);
-      stopAnimation?.();
-      uncover();
+      motion.removeEventListener("change", handleMotionChange);
+      abort();
     };
   }, [enabled, skip, pathname]);
 
@@ -191,12 +213,7 @@ export function ExperimentalPageReveal({
   }
 
   return (
-    <div
-      ref={hostRef}
-      key={pathname}
-      className="ascii-reveal-host"
-      {...(coverFromFirstPaint ? { [REVEAL_WAITING_ATTR]: "" } : {})}
-    >
+    <div ref={hostRef} key={pathname} className="ascii-reveal-host">
       {children}
     </div>
   );

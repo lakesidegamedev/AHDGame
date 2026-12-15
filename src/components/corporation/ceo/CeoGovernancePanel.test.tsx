@@ -2,7 +2,8 @@
  * @vitest-environment happy-dom
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import CeoGovernancePanel from "./CeoGovernancePanel";
 import type { CorporationDetail } from "../CorporationPageTypes";
 
@@ -34,6 +35,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -48,6 +50,39 @@ const corporation = {
 } as unknown as CorporationDetail;
 
 describe("CeoGovernancePanel", () => {
+  it("hydrates a recent shareholder address and enables Compose when its cooldown expires", async () => {
+    vi.useFakeTimers();
+    const lastAddressAt = "2026-12-15T00:00:00.000Z";
+    const panel = (
+      <CeoGovernancePanel
+        corporation={{ ...corporation, lastShareholderAddressAt: lastAddressAt }}
+        corpId="7"
+        onRefresh={vi.fn()}
+      />
+    );
+    vi.setSystemTime(new Date("2026-12-15T11:57:30.000Z"));
+    const serverHtml = renderToString(panel);
+    expect(serverHtml).toContain("Last sent");
+    expect(serverHtml).not.toContain("Next in");
+
+    vi.setSystemTime(new Date("2026-12-15T11:58:30.000Z"));
+    expect(renderToString(panel)).toBe(serverHtml);
+    const container = document.createElement("div");
+    container.innerHTML = serverHtml;
+    const onRecoverableError = vi.fn();
+    render(panel, { container, hydrate: true, onRecoverableError });
+    const compose = within(container).getByRole<HTMLButtonElement>("button", { name: "Compose" });
+    expect(compose.disabled).toBe(true);
+
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(within(container).getByText(". Next in 2 min.", { exact: false })).toBeTruthy();
+    await act(async () => vi.advanceTimersByTimeAsync(30_000));
+    expect(within(container).getByText(". Next in 1 min.", { exact: false })).toBeTruthy();
+    await act(async () => vi.advanceTimersByTimeAsync(60_000));
+    expect(compose.disabled).toBe(false);
+    expect(onRecoverableError).not.toHaveBeenCalled();
+  });
+
   it("leave or close holds resign and dissolve", () => {
     render(<CeoGovernancePanel corporation={corporation} corpId="7" onRefresh={vi.fn()} />);
     const group = screen.getByRole("group", { name: "Leave or close" });
@@ -74,10 +109,10 @@ describe("CeoGovernancePanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Preview payout" }));
     await waitFor(() => expect(screen.getByText("Paid per share")).toBeTruthy());
     expect(screen.getByText("$0.7005")).toBeTruthy();
-    expect(screen.getByText(/not the book value/)).toBeTruthy();
+    expect(screen.getByText("not the book value", { exact: false })).toBeTruthy();
     const yes = screen.getByRole("button", { name: "Yes, dissolve" });
     expect((yes as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText(/A bond is in default/)).toBeTruthy();
+    expect(screen.getByText("A bond is in default", { exact: false })).toBeTruthy();
   });
 
   it("shows a bank loan shortfall once and keeps dissolution disabled", async () => {
@@ -91,7 +126,7 @@ describe("CeoGovernancePanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Dissolve: Dissolve" }));
     fireEvent.click(screen.getByRole("button", { name: "Preview payout" }));
     await waitFor(() =>
-      expect(screen.getAllByText(/need \$1\.00 more to dissolve/)).toHaveLength(1)
+      expect(screen.getAllByText("need $1.00 more to dissolve", { exact: false })).toHaveLength(1)
     );
     expect(screen.queryByText("The payout preview could not be loaded.")).toBeNull();
     const yes = screen.getByRole("button", { name: "Yes, dissolve" });
@@ -111,9 +146,9 @@ describe("CeoGovernancePanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Preview payout" }));
     await waitFor(() => expect(screen.getByText("Owed to bondholders")).toBeTruthy());
     expect(screen.getByText("Bondholders receive")).toBeTruthy();
-    expect(screen.getByText(/1 bond is outstanding/)).toBeTruthy();
-    expect(screen.getByText(/Dissolving cannot be undone/)).toBeTruthy();
-    expect(screen.getByText(/This cannot be undone/)).toBeTruthy();
+    expect(screen.getByText("1 bond is outstanding", { exact: false })).toBeTruthy();
+    expect(screen.getByText("Dissolving cannot be undone", { exact: false })).toBeTruthy();
+    expect(screen.getByText("This cannot be undone", { exact: false })).toBeTruthy();
     const yes = screen.getByRole("button", { name: "Yes, pay bondholders and dissolve" });
     expect((yes as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(yes);

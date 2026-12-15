@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { createTranslator } from "next-intl";
+import { buildDesktopMenus } from "./dockMenus";
+import { menuDestinations } from "./desktopNavModel";
 import { buildNationalDetailsSections } from "./nationDetailsSections";
 import { buildStaffNavItems } from "./staffNavItems";
 import { buildWorldNavItems, buildWorldNavSections } from "./worldNavItems";
 import { buildProfileNavItems } from "./profileNavItems";
-import { buildElectionsSubNavItems, buildLegislatureSubNavItems } from "./experimentalNavMenus";
 import enCatalog from "../../../messages/en/nav.json";
 import deCatalog from "../../../messages/de/nav.json";
 
@@ -46,15 +48,12 @@ describe("nav link inventory parity", () => {
     expect(labels).toContain("Ops Dashboard");
   });
 
-  it("US legislature submenu preserves congress routes", () => {
-    const hrefs = buildLegislatureSubNavItems("US").map((i) => i.href);
-    expect(hrefs).toContain("/congress");
-    expect(hrefs).toContain("/congress?chamber=senate");
-  });
-
-  it("UK legislature submenu uses country-config path", () => {
-    const hrefs = buildLegislatureSubNavItems("UK").map((i) => i.href);
-    expect(hrefs).toContain("/country/uk/legislature");
+  it.each([
+    ["US", "/country/us/legislature"],
+    ["UK", "/country/uk/legislature"],
+  ] as const)("the %s Nation menu links to its legislature", (country, href) => {
+    const items = buildNationalDetailsSections(country).flatMap((section) => section.items);
+    expect(items.find((item) => item.id === "legislature")?.href).toBe(href);
   });
 
   it("national details sections cover government and economy routes", () => {
@@ -66,12 +65,51 @@ describe("nav link inventory parity", () => {
     expect(hrefs.some((h) => h.includes("economy") || h.includes("budget"))).toBe(true);
   });
 
-  it("US elections submenu includes primaries and politicians", () => {
-    const labels = buildElectionsSubNavItems("US").map((i) => i.label);
-    expect(labels).toContain("Primaries");
-    expect(labels).toContain("Candidate directory");
-    expect(labels).toContain("Political Operations");
-  });
+  it.each([
+    ["en", enCatalog],
+    ["de", deCatalog],
+  ] as const)(
+    "the US Nation menu exposes election and political tools in %s",
+    (locale, messages) => {
+      const t = createTranslator({
+        locale,
+        messages,
+        namespace: "nav",
+        onError: (error) => {
+          throw error;
+        },
+      });
+      const { nation } = buildDesktopMenus({
+        t,
+        build: (key) => key === "nation",
+        showProfile: true,
+        pageCountry: "US",
+        userCountry: "US",
+        countryName: () => "United States",
+        nationalDetailSections: buildNationalDetailsSections("US"),
+        stateLegislatureLabel: "",
+        staffSubItems: [],
+        showWiki: false,
+      });
+      expect(nation).toBeDefined();
+      expect(menuDestinations(nation!)).toEqual(
+        expect.arrayContaining([
+          "/country/us/legislature",
+          "/country/us/elections",
+          "/country/us/politicians",
+          "/political-operations",
+        ])
+      );
+      expect(nation?.shortcuts).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            href: "/political-operations",
+            label: t("menus.nation.myPoliticalOperations"),
+          }),
+        ])
+      );
+    }
+  );
 
   it("every builder labelKey/titleKey resolves in the en and de catalogs", () => {
     const worldItems = buildWorldNavItems({
@@ -97,12 +135,6 @@ describe("nav link inventory parity", () => {
         s.titleKey,
         ...s.items.map((i) => i.labelKey).filter((k): k is string => !!k),
       ]),
-      ...buildLegislatureSubNavItems("US")
-        .map((i) => i.labelKey)
-        .filter((k): k is string => !!k),
-      ...buildElectionsSubNavItems("US")
-        .map((i) => i.labelKey)
-        .filter((k): k is string => !!k),
     ];
     expect(keys.length).toBeGreaterThan(30);
     for (const key of keys) {
