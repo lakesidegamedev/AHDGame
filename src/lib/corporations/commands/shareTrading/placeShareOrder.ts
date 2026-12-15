@@ -17,7 +17,11 @@ import {
  * placeShareOrder prices corporate currency conversion using the source authority.
  */
 
-import { assertForeignControlAllowed, wouldGainControl } from "@/lib/mechanicalLaws/guards";
+import {
+  assertForeignControlAllowed,
+  assertHorizontalCrossOwnershipAllowed,
+  wouldGainControl,
+} from "@/lib/mechanicalLaws/guards";
 import { loadForexSpreadStrengths } from "@/lib/currency/euro/quotes";
 import { loadEuroMonetaryUnion } from "@/lib/currency/euro/service";
 import { NextResponse } from "next/server";
@@ -159,6 +163,17 @@ export async function placeShareOrder(request: Request, route: RouteParams) {
           });
           if (foreignRejection)
             return errorResponse(foreignRejection.status, foreignRejection.error);
+        }
+        if (type === "buy") {
+          const crossOwnRejection = await assertHorizontalCrossOwnershipAllowed(
+            db,
+            placerCorp,
+            corporation,
+            shares
+          );
+          if (crossOwnRejection) {
+            return errorResponse(crossOwnRejection.status, crossOwnRejection.error);
+          }
         }
 
         const placerFxRate = await getCorpFxRate(db, placerCorp);

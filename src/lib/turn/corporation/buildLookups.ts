@@ -60,7 +60,11 @@ import {
   SECTOR_MARGIN_LEVEL_TRIM_PP,
   managementOverheadPp,
 } from "@/lib/constants/corporations";
-import { controlGroupRootByCorpId, groupTotals } from "@/lib/corporations/groups/controlGroups";
+import {
+  controlGroupRootByCorpId,
+  extractCrossHoldings,
+  groupTotalsWithCrossHoldings,
+} from "@/lib/corporations/groups/controlGroups";
 import {
   conglomerateScopeByCorp,
   scopeCostsEnabled,
@@ -889,12 +893,16 @@ export async function buildCorporationLookups(
         plants += Number.isFinite(s.plantCount) ? (s.plantCount as number) : 0;
       plantsByCorpId.set(corpId, plants);
     }
-    // Stage 1: measure overhead on the whole control group, so splitting a
-    // business into subsidiaries does not dodge it. Every member pays the
-    // group's rate on its own sectors.
+    // Stage 1: measure overhead on the whole control group plus proportional
+    // >=20% corporate cross-holdings, so splitting a business into subsidiaries
+    // or 30–40%-owned affiliates does not dodge size costs.
     const basis =
       groupSizeCostsStage >= 1 && controlRootByCorpId
-        ? groupTotals(controlRootByCorpId, plantsByCorpId)
+        ? groupTotalsWithCrossHoldings(
+            controlRootByCorpId,
+            plantsByCorpId,
+            extractCrossHoldings(corporations)
+          )
         : plantsByCorpId;
     for (const [corpId, plants] of basis) {
       const pp = managementOverheadPp(plants, overheadPpPerDoubling);

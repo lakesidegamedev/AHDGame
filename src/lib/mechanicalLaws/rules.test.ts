@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   clampMechanicalLevel,
+  CROSS_OWNERSHIP_ATTRIBUTION_MIN_PERCENT,
   foreignInvestmentRuleForLevel,
+  HORIZONTAL_CROSS_OWNERSHIP_CAP_BY_LEVEL,
+  horizontalCrossOwnershipCapForLevel,
   MECHANICAL_LAW_COMPLIANCE_TURNS,
   SUBSIDIARY_CAP_BY_LEVEL,
 } from "./rules";
@@ -66,5 +69,20 @@ describe("foreignInvestmentRuleForLevel", () => {
 describe("MECHANICAL_LAW_COMPLIANCE_TURNS", () => {
   it("gives a group 48 turns to comply", () => {
     expect(MECHANICAL_LAW_COMPLIANCE_TURNS).toBe(48);
+  });
+});
+
+describe("cross-ownership rules", () => {
+  it("attributes non-controlling stakes starting at 20%", () => {
+    expect(CROSS_OWNERSHIP_ATTRIBUTION_MIN_PERCENT).toBe(20);
+  });
+
+  it("caps horizontal cross-ownership only at Competition Act levels 3 and 4", () => {
+    expect(HORIZONTAL_CROSS_OWNERSHIP_CAP_BY_LEVEL).toHaveLength(5);
+    expect(horizontalCrossOwnershipCapForLevel(0)).toBeNull();
+    expect(horizontalCrossOwnershipCapForLevel(1)).toBeNull();
+    expect(horizontalCrossOwnershipCapForLevel(2)).toBeNull();
+    expect(horizontalCrossOwnershipCapForLevel(3)).toBe(25);
+    expect(horizontalCrossOwnershipCapForLevel(4)).toBe(15);
   });
 });

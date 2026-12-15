@@ -76,3 +76,30 @@ export function foreignInvestmentRuleForLevel(level: MechanicalLawLevel): Foreig
 
 /** Turns a group gets to comply after a law tightens, before a forced sale. */
 export const MECHANICAL_LAW_COMPLIANCE_TURNS = 48;
+
+/**
+ * Minimum corporate cross-shareholding (voting power %) that triggers
+ * look-through attribution for group dominance and Competition Act breakups.
+ * Stakes above 50% already roll up 100% as controlling subsidiaries; stakes
+ * from 20% to 50% attribute proportionally so a parent cannot split a monopoly
+ * across 30–40%-owned affiliates.
+ */
+export const CROSS_OWNERSHIP_ATTRIBUTION_MIN_PERCENT = 20;
+
+/**
+ * Maximum corporate stake (%) in a same-sector competitor in the target's
+ * country, indexed by the Competition Act level (0..4). Null means no cap.
+ * Levels 0–2 leave minority cross-holdings open; levels 3 and 4 cap horizontal
+ * cross-stakes at 25% and 15% respectively.
+ */
+export const HORIZONTAL_CROSS_OWNERSHIP_CAP_BY_LEVEL: readonly (number | null)[] = [
+  null,
+  null,
+  null,
+  25,
+  15,
+];
+
+export function horizontalCrossOwnershipCapForLevel(level: MechanicalLawLevel): number | null {
+  return HORIZONTAL_CROSS_OWNERSHIP_CAP_BY_LEVEL[level] ?? null;
+}
