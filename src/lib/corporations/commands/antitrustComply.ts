@@ -1,0 +1,368 @@
+/**
+ * Direct CEO compliance actions for a standing Competition Act / merger-review
+ * `pendingDivestiture` order (Suggestion S#494):
+ *  - `list_for_sale`: list the minimum excess plants in the ordered country/sector
+ *    for sale at 85% book value.
+ *  - `abandon`: abandon the minimum excess plants until the group's share drops
+ *    strictly below the ordered threshold, clearing the order immediately.
+ *  - `spin_off_local_gov`: spin off the excess plants into a standalone local
+ *    corporation in the ordered country with a 20% local government stake and
+ *    independent NPP management, removing them from the parent's control group
+ *    and clearing the order immediately.
+ */
+import type { Db } from "mongodb";
+import { ObjectId } from "mongodb";
+import { z } from "zod";
+import type { Corporation } from "@/lib/db/types/corporation";
+import type { CorporateSector } from "@/lib/db/types";
+import type { CountryId } from "@/lib/constants/countries";
+import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencies";
+import { DEFAULT_SHARE_PRICE, type OperatingSectorType } from "@/lib/constants/corporations";
+import { isCeoActor } from "@/lib/corporations/ceoActor";
+import { controlGroups } from "@/lib/mechanicalLaws/enforcementRules";
+import { getNextSequentialId } from "@/lib/db/sequentialId";
+import { getGameState } from "@/lib/gameState";
+import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
+import { getEraFounderShares } from "@/lib/constants/sectorSeedEra";
+import { autoGrantedNodeIds } from "@/lib/techTree/rules/selectors";
+import { STARTING_YEAR } from "@/lib/constants/turnTime";
+import { resolveGameYear } from "@/lib/era/era";
+import {
+  generateTickerSymbol,
+  insertCorporationWithTickerRetry,
+} from "@/lib/corporations/tickerSymbol";
+import { randomBrandColor } from "@/lib/corporations/brandColor";
+import { boardSeatCount, initialBoardSeats } from "@/lib/corporations/board/rules";
+import { getDefaultLegalStructureId } from "@/lib/corporations/legalStructure";
+import { pickOrCreateNppCeoForNewCorp } from "@/lib/corporations/subsidiaries/nppCeoSelection";
+import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+
+export const ANTITRUST_SPINOFF_LOCAL_GOV_STAKE_PCT = 20;
+
+export const antitrustComplySchema = z.object({
+  mode: z.enum(["list_for_sale", "abandon", "spin_off_local_gov"]),
+});
+
+export type AntitrustComplyMode = z.infer<typeof antitrustComplySchema>["mode"];
+
+export type AntitrustComplyResult =
+  | {
+      ok: true;
+      mode: AntitrustComplyMode;
+      affectedCount: number;
+      cleared: boolean;
+      spunOffCorporationId?: string;
+      spunOffCorporationName?: string;
+    }
+  | { ok: false; status: 400 | 403 | 409; error: string };
+
+export interface ExcessSectorRow {
+  id: string;
+  revenue: number;
+  bookValueAnchor: number;
+}
+
+/**
+ * Pure selector returning the smallest subset of a corporation's sectors in the
+ * ordered (country, sectorType) needed to bring group share strictly below
+ * `thresholdPercent`.
+ *
+ * When `destroysSupply` is true (`abandon`), removed revenue leaves BOTH the
+ * numerator and the industry denominator; when false (`list_for_sale` /
+ * `spin_off_local_gov`), plants remain in the market under a new owner so the
+ * industry denominator stays unchanged.
+ */
+export function selectExcessSectorsForOrder(input: {
+  corpSectors: readonly ExcessSectorRow[];
+  groupRevenue: number;
+  industryTotalRevenue: number;
+  thresholdPercent: number;
+  destroysSupply: boolean;
+}): { selected: ExcessSectorRow[]; meetsThresholdAfter: boolean } {
+  const { groupRevenue, industryTotalRevenue, thresholdPercent, destroysSupply } = input;
+  if (!(industryTotalRevenue > 0) || !(groupRevenue > 0)) {
+    return { selected: [], meetsThresholdAfter: true };
+  }
+  const threshold = Math.max(0, Math.min(100, thresholdPercent)) / 100;
+  if (groupRevenue / industryTotalRevenue < threshold) {
+    return { selected: [], meetsThresholdAfter: true };
+  }
+
+  // Sort smallest-first so core flagship sites are preserved where possible.
+  const sorted = [...input.corpSectors].sort(
+    (a, b) => a.revenue - b.revenue || (a.id < b.id ? -1 : 1)
+  );
+  const selected: ExcessSectorRow[] = [];
+  let removed = 0;
+
+  for (const row of sorted) {
+    selected.push(row);
+    removed += Math.max(0, row.revenue);
+    const remGroup = Math.max(0, groupRevenue - removed);
+    const remTotal = destroysSupply
+      ? Math.max(0, industryTotalRevenue - removed)
+      : industryTotalRevenue;
+    if (remGroup === 0 || (remTotal > 0 && remGroup / remTotal < threshold)) {
+      return { selected, meetsThresholdAfter: true };
+    }
+  }
+
+  const finalGroup = Math.max(0, groupRevenue - removed);
+  const finalTotal = destroysSupply
+    ? Math.max(0, industryTotalRevenue - removed)
+    : industryTotalRevenue;
+  return {
+    selected,
+    meetsThresholdAfter:
+      finalGroup === 0 || (finalTotal > 0 && finalGroup / finalTotal < threshold),
+  };
+}
+
+function sectorRevenueOf(s: Pick<CorporateSector, "revenue" | "realizedRevenue">): number {
+  const r =
+    typeof s.realizedRevenue === "number" && s.realizedRevenue > 0 ? s.realizedRevenue : s.revenue;
+  return typeof r === "number" && Number.isFinite(r) && r > 0 ? r : 0;
+}
+
+export async function complyWithAntitrustOrder(
+  db: Db,
+  corporation: Corporation,
+  callerUserId: ObjectId,
+  callerCharacterId: string | null | undefined,
+  mode: AntitrustComplyMode,
+  turn: number,
+  now: Date
+): Promise<AntitrustComplyResult> {
+  if (
+    !isCeoActor(corporation, {
+      userId: callerUserId.toString(),
+      activeCharacterId: callerCharacterId,
+    })
+  ) {
+    return {
+      ok: false,
+      status: 403,
+      error: "Only the corporation's CEO can respond to antitrust orders.",
+    };
+  }
+
+  const order = corporation.pendingDivestiture;
+  if (!order) {
+    return {
+      ok: false,
+      status: 400,
+      error: "There is no active antitrust divestiture order on this corporation.",
+    };
+  }
+
+  const [allCorps, marketSectors] = await Promise.all([
+    corporationsCollection(db)
+      .find({}, { projection: { _id: 1, countryId: 1, shareholders: 1, totalShares: 1 } })
+      .toArray(),
+    corporateSectorsCollection(db)
+      .find(
+        { countryId: order.countryId, sectorType: order.sectorType, mothballed: { $ne: true } },
+        {
+          projection: {
+            _id: 1,
+            corporationId: 1,
+            stateId: 1,
+            revenue: 1,
+            realizedRevenue: 1,
+            capacityBookAnchor: 1,
+            capitalStock: 1,
+          },
+        }
+      )
+      .toArray(),
+  ]);
+
+  const rows = allCorps.map((c) => {
+    const total = c.totalShares ?? 0;
+    let controllingParentId: string | null = null;
+    if (total > 0 && Array.isArray(c.shareholders)) {
+      for (const sh of c.shareholders) {
+        if (sh.corporationId && sh.shares / total > 0.5) {
+          controllingParentId = sh.corporationId.toString();
+          break;
+        }
+      }
+    }
+    return { corpId: c._id.toString(), countryId: c.countryId, controllingParentId };
+  });
+  const { rootByCorpId } = controlGroups(rows);
+  const myRootId = rootByCorpId.get(corporation._id.toString()) ?? corporation._id.toString();
+
+  let industryTotalRevenue = 0;
+  let groupRevenue = 0;
+  const ownSectors: Array<ExcessSectorRow & { oid: ObjectId; stateId: string }> = [];
+
+  for (const s of marketSectors) {
+    const rev = sectorRevenueOf(s);
+    industryTotalRevenue += rev;
+    const ownerId = s.corporationId.toString();
+    const ownerRoot = rootByCorpId.get(ownerId) ?? ownerId;
+    if (ownerRoot === myRootId) {
+      groupRevenue += rev;
+    }
+    if (ownerId === corporation._id.toString()) {
+      const book =
+        typeof s.capacityBookAnchor === "number" && s.capacityBookAnchor > 0
+          ? s.capacityBookAnchor
+          : Math.max(1000, rev * 10);
+      ownSectors.push({
+        id: s._id.toString(),
+        oid: s._id,
+        stateId: s.stateId,
+        revenue: rev,
+        bookValueAnchor: book,
+      });
+    }
+  }
+
+  const { selected, meetsThresholdAfter } = selectExcessSectorsForOrder({
+    corpSectors: ownSectors,
+    groupRevenue,
+    industryTotalRevenue,
+    thresholdPercent: order.thresholdPercent,
+    destroysSupply: mode === "abandon",
+  });
+
+  if (selected.length === 0) {
+    await corporationsCollection(db).updateOne(
+      { _id: corporation._id },
+      { $unset: { pendingDivestiture: "" } }
+    );
+    return { ok: true, mode, affectedCount: 0, cleared: true };
+  }
+
+  const selectedIds = selected.map((s) => new ObjectId(s.id));
+
+  if (mode === "list_for_sale") {
+    const byId = new Map(selected.map((s) => [s.id, s]));
+    const ops = selectedIds.map((oid) => {
+      const row = byId.get(oid.toString())!;
+      const priceAnchor = Math.max(1, Math.round(row.bookValueAnchor * 0.85));
+      return {
+        updateOne: {
+          filter: { _id: oid, corporationId: corporation._id },
+          update: {
+            $set: {
+              forSale: {
+                priceAnchor,
+                listedTurn: turn,
+                listedAt: now,
+              },
+              updatedAt: now,
+            },
+          },
+        },
+      };
+    });
+    await corporateSectorsCollection(db).bulkWrite(ops);
+    return { ok: true, mode, affectedCount: selected.length, cleared: false };
+  }
+
+  if (mode === "abandon") {
+    await corporateSectorsCollection(db).deleteMany({
+      _id: { $in: selectedIds },
+      corporationId: corporation._id,
+    });
+    if (meetsThresholdAfter) {
+      await corporationsCollection(db).updateOne(
+        { _id: corporation._id },
+        { $unset: { pendingDivestiture: "" } }
+      );
+    }
+    return {
+      ok: true,
+      mode,
+      affectedCount: selected.length,
+      cleared: meetsThresholdAfter,
+    };
+  }
+
+  // mode === "spin_off_local_gov": create a standalone independent local corporation
+  // in order.countryId with a 20% local government stake and 80% public float.
+  const hostCountry = order.countryId as CountryId;
+  const hostCurrency = (COUNTRY_CURRENCY_MAP[hostCountry] ?? "USD") as CurrencyCode;
+  const gameState = await getGameState(db);
+  const preset = await getGameStatePresetOrDefault(db);
+  const year = resolveGameYear(gameState?.currentYear ?? STARTING_YEAR);
+  const totalShares = getEraFounderShares(preset);
+  const govShares = Math.round(totalShares * (ANTITRUST_SPINOFF_LOCAL_GOV_STAKE_PCT / 100));
+  const publicFloat = Math.max(1, totalShares - govShares);
+
+  const sectorLabel = order.sectorType.split("_").join(" ");
+  const spunOffName = `${corporation.name} ${hostCountry} ${sectorLabel}`.slice(0, 60);
+  const hqState =
+    ownSectors.find((s) => s.id === selected[0]?.id)?.stateId ?? corporation.headquartersState;
+  const nppCeo = await pickOrCreateNppCeoForNewCorp(db, {
+    countryId: hostCountry,
+    sectorType: order.sectorType as OperatingSectorType,
+    turn,
+    now,
+  });
+  const sequentialId = await getNextSequentialId(db, "corporations");
+  const seatCount = boardSeatCount(false);
+  const ticker = generateTickerSymbol(spunOffName);
+
+  const newCorpDoc: Record<string, unknown> = {
+    sequentialId,
+    name: spunOffName,
+    tickerSymbol: ticker,
+    type: order.sectorType as OperatingSectorType,
+    countryId: hostCountry,
+    headquartersState: hqState,
+    liquidCurrencyCode: hostCurrency,
+    liquidCapital: 0,
+    revenue: 0,
+    totalShares,
+    publicFloat,
+    sharePrice: DEFAULT_SHARE_PRICE,
+    dividendRate: 0,
+    marketingBudget: 0,
+    logisticsBudget: 0,
+    rdBudget: 0,
+    brandColor: randomBrandColor(),
+    legalStructureId: getDefaultLegalStructureId(hostCountry),
+    ceoType: "npp",
+    ceoId: nppCeo._id,
+    nppCeoId: nppCeo._id,
+    shareholders: [],
+    governmentStakePercent: ANTITRUST_SPINOFF_LOCAL_GOV_STAKE_PCT,
+    sovereignStakeCountryId: hostCountry,
+    boardSeats: initialBoardSeats(seatCount),
+    unlockedTechNodes: autoGrantedNodeIds(order.sectorType as OperatingSectorType, year),
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  const inserted = await insertCorporationWithTickerRetry(db, newCorpDoc as unknown as Corporation);
+  const newCorpId = inserted._id;
+
+  await corporateSectorsCollection(db).updateMany(
+    { _id: { $in: selectedIds }, corporationId: corporation._id },
+    {
+      $set: { corporationId: newCorpId, updatedAt: now },
+      $unset: { forSale: "" },
+    }
+  );
+
+  if (meetsThresholdAfter) {
+    await corporationsCollection(db).updateOne(
+      { _id: corporation._id },
+      { $unset: { pendingDivestiture: "" } }
+    );
+  }
+
+  return {
+    ok: true,
+    mode,
+    affectedCount: selected.length,
+    cleared: meetsThresholdAfter,
+    spunOffCorporationId: newCorpId.toString(),
+    spunOffCorporationName: spunOffName,
+  };
+}

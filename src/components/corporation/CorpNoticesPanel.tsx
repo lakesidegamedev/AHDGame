@@ -273,6 +273,45 @@ export function CorpNoticesPanel({
     }
   }
 
+  async function complyWithAntitrust(mode: "list_for_sale" | "abandon" | "spin_off_local_gov") {
+    if (mode === "abandon") {
+      const ok = window.confirm(
+        "Abandon the excess plants in this country/sector to meet the antitrust threshold? Abandoned plants are permanently closed."
+      );
+      if (!ok) return;
+    } else if (mode === "spin_off_local_gov") {
+      const ok = window.confirm(
+        "Spin off the excess plants into an independent local corporation with a 20% local government stake to satisfy the antitrust order?"
+      );
+      if (!ok) return;
+    }
+    setAntitrustBusy(true);
+    setAntitrustError("");
+    try {
+      const res = await fetch(`/api/corporations/${corpId}/antitrust-case/comply`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(data.error ?? "Could not complete antitrust compliance action.");
+      const refreshed = await fetch(`/api/corporations/${corpId}/antitrust-case`);
+      if (refreshed.ok) {
+        const next = (await refreshed.json()) as AntitrustResponse;
+        setAntitrust({
+          corpId,
+          caseView: next.antitrustCase ?? null,
+          orders: next.orders ?? null,
+          currentTurn: next.currentTurn,
+        });
+      }
+    } catch (cause) {
+      setAntitrustError(cause instanceof Error ? cause.message : "Network error");
+    } finally {
+      setAntitrustBusy(false);
+    }
+  }
+
   async function decideAntitrust(decision: "order" | "dismiss") {
     setAntitrustBusy(true);
     setAntitrustError("");
@@ -513,8 +552,33 @@ export function CorpNoticesPanel({
       key: "antitrust-industry-order",
       tone: "warning",
       tag: "Antitrust",
-      content: `Bring this group under ${ord.thresholdPercent}% of ${ord.sectorType} in ${ord.countryId} ${formatTurnsLeftLabel({ dueTurn: ord.dueTurn, currentTurn: activeAntitrust.currentTurn })}.`,
-      action: (
+      content: (
+        <span>
+          Bring this group under {ord.thresholdPercent}% of {ord.sectorType} in {ord.countryId}{" "}
+          {formatTurnsLeftLabel({ dueTurn: ord.dueTurn, currentTurn: activeAntitrust.currentTurn })}
+          .{antitrustError ? <span className="ml-2 text-error">{antitrustError}</span> : null}
+        </span>
+      ),
+      action: isCeo ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <SmallButton
+            disabled={antitrustBusy}
+            onClick={() => void complyWithAntitrust("list_for_sale")}
+          >
+            List excess
+          </SmallButton>
+          <SmallButton disabled={antitrustBusy} onClick={() => void complyWithAntitrust("abandon")}>
+            Abandon excess
+          </SmallButton>
+          <SmallButton
+            tone="primary"
+            disabled={antitrustBusy}
+            onClick={() => void complyWithAntitrust("spin_off_local_gov")}
+          >
+            Spin off (20% gov)
+          </SmallButton>
+        </div>
+      ) : (
         <button
           type="button"
           onClick={() => onTabChange("sectors")}
