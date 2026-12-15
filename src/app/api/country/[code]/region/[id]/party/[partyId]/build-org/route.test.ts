@@ -26,6 +26,16 @@ vi.mock("@/lib/politicalStrength/orgBuildStateSize", () => ({
   clearOrgBuildSizeCache: vi.fn(),
 }));
 
+import { POST } from "./route";
+import { getDb } from "@/lib/mongodb";
+import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
+import { findPartyBySequentialId } from "@/lib/db/partyLookup";
+import { getGameState } from "@/lib/gameState";
+import { spendPoliticalStrength } from "@/lib/parties/commands/spendPoliticalStrength";
+import { checkPartyPresence } from "@/lib/turn/partyOrg/presence";
+import { chargeOrgBuildFunds } from "@/lib/parties/commands/chargeOrgBuildFunds";
+import { resolveOrgBuildSizeMultiplier } from "@/lib/politicalStrength/orgBuildStateSize";
+
 function makeRequest() {
   return new Request("http://localhost/api/country/us/region/CA/party/1/build-org", {
     method: "POST",
@@ -48,8 +58,7 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
   let stateChairId: ObjectId;
   let spenderRowId: string;
 
-  beforeEach(async () => {
-    vi.resetModules();
+  beforeEach(() => {
     vi.clearAllMocks();
     db = createMockDb();
     db.collection("statePartyOrg");
@@ -58,10 +67,8 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
     stateChairId = new ObjectId();
     spenderRowId = `${stateId}_${partyId}`;
 
-    const { getDb } = await import("@/lib/mongodb");
     vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
 
-    const { requireAuthWithCharacter } = await import("@/lib/api/requireAuth");
     vi.mocked(requireAuthWithCharacter).mockResolvedValue({
       ok: true,
       user: {
@@ -72,7 +79,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
       },
     } as never);
 
-    const { findPartyBySequentialId } = await import("@/lib/db/partyLookup");
     vi.mocked(findPartyBySequentialId).mockResolvedValue({
       _id: new ObjectId(),
       sequentialId: 1,
@@ -83,11 +89,9 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
       viceChairId: new ObjectId(),
     } as never);
 
-    const { getGameState } = await import("@/lib/gameState");
     vi.mocked(getGameState).mockResolvedValue({ currentTurn: 100 } as never);
 
     // Default: party has live presence in the state.
-    const { checkPartyPresence } = await import("@/lib/turn/partyOrg/presence");
     vi.mocked(checkPartyPresence).mockResolvedValue(true);
 
     // Default: spender's state-party row found, sufficient state PS and a
@@ -158,8 +162,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
       };
     });
 
-    const { spendPoliticalStrength } =
-      await import("@/lib/parties/commands/spendPoliticalStrength");
     vi.mocked(spendPoliticalStrength).mockResolvedValue({
       ok: true,
       effectiveCost: BUILD_ORG_BASE_PS_COST,
@@ -168,23 +170,17 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
     });
 
     // Default: the treasury covers the click in full.
-    const { chargeOrgBuildFunds } = await import("@/lib/parties/commands/chargeOrgBuildFunds");
     vi.mocked(chargeOrgBuildFunds).mockImplementation(async (input) => ({
       charged: input.amount,
     }));
 
     // Default: an average-sized state, so prices read as the flat rate.
-    const { resolveOrgBuildSizeMultiplier } =
-      await import("@/lib/politicalStrength/orgBuildStateSize");
     vi.mocked(resolveOrgBuildSizeMultiplier).mockResolvedValue(1);
   });
 
   it.each([0, -1, 1.5, 11, "5"])(
     "rejects invalid repeat count %s without spending",
     async (count) => {
-      const { POST } = await import("./route");
-      const { spendPoliticalStrength } =
-        await import("@/lib/parties/commands/spendPoliticalStrength");
       const response = await POST(makeRequestWithBody({ count }), {
         params: Promise.resolve({ code: "us", id: stateId, partyId }),
       });
@@ -194,9 +190,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
   );
 
   it("stops a repeated build when PS runs out and reports only actual charges", async () => {
-    const { POST } = await import("./route");
-    const { spendPoliticalStrength } =
-      await import("@/lib/parties/commands/spendPoliticalStrength");
     vi.mocked(spendPoliticalStrength)
       .mockResolvedValueOnce({
         ok: true,
@@ -223,7 +216,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
     expect(response.status).toBe(200);
     expect(result).toMatchObject({ requested: 5, completed: 2, psCost: 5, contributionUnits: 2 });
     expect(result.stopReason).toMatch(/Insufficient PS/);
-    const { chargeOrgBuildFunds } = await import("@/lib/parties/commands/chargeOrgBuildFunds");
     expect(chargeOrgBuildFunds).toHaveBeenCalledTimes(2);
     expect(result.cashCost).toBe(
       vi.mocked(chargeOrgBuildFunds).mock.calls.reduce((sum, [input]) => sum + input.amount, 0)
@@ -231,7 +223,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
   });
 
   it("rejects invalid country code", async () => {
-    const { POST } = await import("./route");
     const response = await POST(makeRequest(), {
       params: Promise.resolve({ code: "zz", id: stateId, partyId }),
     });
@@ -239,10 +230,8 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
   });
 
   it("returns 404 when party not found", async () => {
-    const { findPartyBySequentialId } = await import("@/lib/db/partyLookup");
     vi.mocked(findPartyBySequentialId).mockResolvedValue(null);
 
-    const { POST } = await import("./route");
     const response = await POST(makeRequest(), {
       params: Promise.resolve({ code: "us", id: stateId, partyId }),
     });
@@ -297,7 +286,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
       ],
     } as never);
     const nationalChairId = new ObjectId();
-    const { findPartyBySequentialId } = await import("@/lib/db/partyLookup");
     vi.mocked(findPartyBySequentialId).mockResolvedValue({
       _id: new ObjectId(),
       sequentialId: 1,
@@ -307,7 +295,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
       chairId: nationalChairId,
       viceChairId: new ObjectId(),
     } as never);
-    const { requireAuthWithCharacter } = await import("@/lib/api/requireAuth");
     vi.mocked(requireAuthWithCharacter).mockResolvedValue({
       ok: true,
       user: {
@@ -318,7 +305,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
       },
     } as never);
 
-    const { POST } = await import("./route");
     const response = await POST(makeRequest(), {
       params: Promise.resolve({ code: "us", id: stateId, partyId }),
     });
@@ -347,7 +333,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
       value: 2,
     });
 
-    const { POST } = await import("./route");
     const response = await POST(makeRequest(), {
       params: Promise.resolve({ code: "us", id: stateId, partyId }),
     });
@@ -360,10 +345,8 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
 
   it("returns 400 when party has no row AND no presence", async () => {
     db.collectionMocks["statePartyOrg"]!.findOne.mockResolvedValue(null);
-    const { checkPartyPresence } = await import("@/lib/turn/partyOrg/presence");
     vi.mocked(checkPartyPresence).mockResolvedValue(false);
 
-    const { POST } = await import("./route");
     const response = await POST(makeRequest(), {
       params: Promise.resolve({ code: "us", id: stateId, partyId }),
     });
@@ -385,10 +368,8 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
       chairId: stateChairId,
     });
     // No player or elected official in the state → live check returns false.
-    const { checkPartyPresence } = await import("@/lib/turn/partyOrg/presence");
     vi.mocked(checkPartyPresence).mockResolvedValue(false);
 
-    const { POST } = await import("./route");
     const response = await POST(makeRequest(), {
       params: Promise.resolve({ code: "us", id: stateId, partyId }),
     });
@@ -398,7 +379,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
   });
 
   it("returns 403 for outsider", async () => {
-    const { requireAuthWithCharacter } = await import("@/lib/api/requireAuth");
     vi.mocked(requireAuthWithCharacter).mockResolvedValue({
       ok: true,
       user: {
@@ -409,7 +389,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
       },
     } as never);
 
-    const { POST } = await import("./route");
     const response = await POST(makeRequest(), {
       params: Promise.resolve({ code: "us", id: stateId, partyId }),
     });
@@ -417,7 +396,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
   });
 
   it("rejects a character from a different country (403), even an admin", async () => {
-    const { requireAuthWithCharacter } = await import("@/lib/api/requireAuth");
     vi.mocked(requireAuthWithCharacter).mockResolvedValue({
       ok: true,
       user: {
@@ -428,7 +406,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
       },
     } as never);
 
-    const { POST } = await import("./route");
     const response = await POST(makeRequest(), {
       params: Promise.resolve({ code: "us", id: stateId, partyId }),
     });
@@ -452,7 +429,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
       viceChairId: new ObjectId(),
       campaignerId: stateCampaignerId,
     });
-    const { requireAuthWithCharacter } = await import("@/lib/api/requireAuth");
     vi.mocked(requireAuthWithCharacter).mockResolvedValue({
       ok: true,
       user: {
@@ -463,7 +439,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
       },
     } as never);
 
-    const { POST } = await import("./route");
     const response = await POST(makeRequest(), {
       params: Promise.resolve({ code: "us", id: stateId, partyId }),
     });
@@ -472,7 +447,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
 
   it("national campaigner can build org cross-state, debits national PS pool", async () => {
     const nationalCampaignerId = new ObjectId();
-    const { findPartyBySequentialId } = await import("@/lib/db/partyLookup");
     vi.mocked(findPartyBySequentialId).mockResolvedValue({
       _id: new ObjectId(),
       sequentialId: 1,
@@ -483,7 +457,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
       viceChairId: new ObjectId(),
       campaignerIds: [nationalCampaignerId],
     } as never);
-    const { requireAuthWithCharacter } = await import("@/lib/api/requireAuth");
     vi.mocked(requireAuthWithCharacter).mockResolvedValue({
       ok: true,
       user: {
@@ -494,14 +467,11 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
       },
     } as never);
 
-    const { POST } = await import("./route");
     const response = await POST(makeRequest(), {
       params: Promise.resolve({ code: "us", id: stateId, partyId }),
     });
     expect(response.status).toBe(200);
 
-    const { spendPoliticalStrength } =
-      await import("@/lib/parties/commands/spendPoliticalStrength");
     expect(spendPoliticalStrength).toHaveBeenCalledWith(
       expect.objectContaining({ scope: "national-targeted" }),
       expect.anything()
@@ -510,7 +480,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
 
   it("national chair build-org debits the national PS pool without a refund", async () => {
     const nationalChairId = new ObjectId();
-    const { findPartyBySequentialId } = await import("@/lib/db/partyLookup");
     vi.mocked(findPartyBySequentialId).mockResolvedValue({
       _id: new ObjectId(),
       sequentialId: 1,
@@ -520,7 +489,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
       chairId: nationalChairId,
       viceChairId: new ObjectId(),
     } as never);
-    const { requireAuthWithCharacter } = await import("@/lib/api/requireAuth");
     vi.mocked(requireAuthWithCharacter).mockResolvedValue({
       ok: true,
       user: {
@@ -531,14 +499,11 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
       },
     } as never);
 
-    const { POST } = await import("./route");
     const response = await POST(makeRequest(), {
       params: Promise.resolve({ code: "us", id: stateId, partyId }),
     });
     expect(response.status).toBe(200);
 
-    const { spendPoliticalStrength } =
-      await import("@/lib/parties/commands/spendPoliticalStrength");
     expect(spendPoliticalStrength).toHaveBeenCalledWith(
       expect.objectContaining({ scope: "national-targeted", stateId }),
       expect.anything()
@@ -547,14 +512,11 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
   });
 
   it("state chair build-org debits the state PS pool (preserved behavior)", async () => {
-    const { POST } = await import("./route");
     const response = await POST(makeRequest(), {
       params: Promise.resolve({ code: "us", id: stateId, partyId }),
     });
     expect(response.status).toBe(200);
 
-    const { spendPoliticalStrength } =
-      await import("@/lib/parties/commands/spendPoliticalStrength");
     expect(spendPoliticalStrength).toHaveBeenCalledWith(
       expect.objectContaining({ scope: "state", stateId }),
       expect.anything()
@@ -562,13 +524,10 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
   });
 
   it("no body still works (state default) — backward compatible", async () => {
-    const { POST } = await import("./route");
     const response = await POST(makeRequest(), {
       params: Promise.resolve({ code: "us", id: stateId, partyId }),
     });
     expect(response.status).toBe(200);
-    const { spendPoliticalStrength } =
-      await import("@/lib/parties/commands/spendPoliticalStrength");
     expect(spendPoliticalStrength).toHaveBeenCalledWith(
       expect.objectContaining({ scope: "state" }),
       expect.anything()
@@ -577,7 +536,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
 
   it("dual-role spender: psPool 'national' debits the national pool", async () => {
     const dualId = new ObjectId();
-    const { findPartyBySequentialId } = await import("@/lib/db/partyLookup");
     vi.mocked(findPartyBySequentialId).mockResolvedValue({
       _id: new ObjectId(),
       sequentialId: 1,
@@ -587,7 +545,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
       chairId: dualId, // national chair
       viceChairId: new ObjectId(),
     } as never);
-    const { requireAuthWithCharacter } = await import("@/lib/api/requireAuth");
     vi.mocked(requireAuthWithCharacter).mockResolvedValue({
       ok: true,
       user: {
@@ -610,13 +567,10 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
       chairId: dualId,
     });
 
-    const { POST } = await import("./route");
     const response = await POST(makeRequestWithBody({ psPool: "national" }), {
       params: Promise.resolve({ code: "us", id: stateId, partyId }),
     });
     expect(response.status).toBe(200);
-    const { spendPoliticalStrength } =
-      await import("@/lib/parties/commands/spendPoliticalStrength");
     expect(spendPoliticalStrength).toHaveBeenCalledWith(
       expect.objectContaining({ scope: "national-targeted" }),
       expect.anything()
@@ -625,7 +579,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
 
   it("a national chair explicitly spending a vacant state pool fences membership and vacancies", async () => {
     const nationalChair = new ObjectId();
-    const { requireAuthWithCharacter } = await import("@/lib/api/requireAuth");
     vi.mocked(requireAuthWithCharacter).mockResolvedValue({
       ok: true,
       user: {
@@ -635,7 +588,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
         character: { _id: nationalChair, name: "Chair", party: "1", countryId: "US" },
       },
     } as never);
-    const { findPartyBySequentialId } = await import("@/lib/db/partyLookup");
     vi.mocked(findPartyBySequentialId).mockResolvedValue({
       _id: new ObjectId(),
       sequentialId: 1,
@@ -656,13 +608,10 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
       treasurerId: null,
       campaignerId: new ObjectId(),
     });
-    const { POST } = await import("./route");
     const response = await POST(makeRequestWithBody({ psPool: "state" }), {
       params: Promise.resolve({ code: "us", id: stateId, partyId }),
     });
     expect(response.status).toBe(200);
-    const { spendPoliticalStrength } =
-      await import("@/lib/parties/commands/spendPoliticalStrength");
     expect(spendPoliticalStrength).toHaveBeenCalledWith(
       expect.objectContaining({ scope: "state", requireVacantStateOffices: true }),
       expect.anything()
@@ -694,7 +643,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
   });
 
   it("state-only chair requesting psPool 'national' is rejected with 403", async () => {
-    const { POST } = await import("./route");
     const response = await POST(makeRequestWithBody({ psPool: "national" }), {
       params: Promise.resolve({ code: "us", id: stateId, partyId }),
     });
@@ -718,7 +666,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
       viceChairId: new ObjectId(),
       treasurerId: stateTreasurerId,
     });
-    const { requireAuthWithCharacter } = await import("@/lib/api/requireAuth");
     vi.mocked(requireAuthWithCharacter).mockResolvedValue({
       ok: true,
       user: {
@@ -729,7 +676,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
       },
     } as never);
 
-    const { POST } = await import("./route");
     const response = await POST(makeRequest(), {
       params: Promise.resolve({ code: "us", id: stateId, partyId }),
     });
@@ -773,7 +719,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
       chairId: stateChairId,
     });
 
-    const { POST } = await import("./route");
     const response = await POST(makeRequest(), {
       params: Promise.resolve({ code: "us", id: stateId, partyId }),
     });
@@ -790,8 +735,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
   });
 
   it("returns 400 with 'insufficient PS' when spend fails", async () => {
-    const { spendPoliticalStrength } =
-      await import("@/lib/parties/commands/spendPoliticalStrength");
     vi.mocked(spendPoliticalStrength).mockResolvedValue({
       ok: false,
       reason: "insufficient-ps",
@@ -799,7 +742,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
       currentPoliticalStrength: 0,
     });
 
-    const { POST } = await import("./route");
     const response = await POST(makeRequest(), {
       params: Promise.resolve({ code: "us", id: stateId, partyId }),
     });
@@ -809,7 +751,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
   });
 
   it("happy path: PS spent, Org grows, ledger row written", async () => {
-    const { POST } = await import("./route");
     const response = await POST(makeRequest(), {
       params: Promise.resolve({ code: "us", id: stateId, partyId }),
     });
@@ -911,7 +852,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
       toArray: async () => [{ sequentialId: 2, name: "Rival Party", abbreviation: "RP" }],
     });
 
-    const { POST } = await import("./route");
     const response = await POST(makeRequest(), {
       params: Promise.resolve({ code: "us", id: stateId, partyId }),
     });
@@ -1000,7 +940,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
       ],
     } as never);
 
-    const { POST } = await import("./route");
     const response = await POST(makeRequest(), {
       params: Promise.resolve({ code: "us", id: stateId, partyId }),
     });
@@ -1012,7 +951,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
   });
 
   it("admin override works regardless of party leadership", async () => {
-    const { requireAuthWithCharacter } = await import("@/lib/api/requireAuth");
     vi.mocked(requireAuthWithCharacter).mockResolvedValue({
       ok: true,
       user: {
@@ -1023,7 +961,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
       },
     } as never);
 
-    const { POST } = await import("./route");
     const response = await POST(makeRequest(), {
       params: Promise.resolve({ code: "us", id: stateId, partyId }),
     });
@@ -1033,9 +970,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
   // ── Treasury cost (2026-09-02) ──────────────────────────────────────────
 
   it("charges the STATE treasury for a state-scope click and reports the cash cost", async () => {
-    const { chargeOrgBuildFunds } = await import("@/lib/parties/commands/chargeOrgBuildFunds");
-
-    const { POST } = await import("./route");
     const response = await POST(makeRequest(), {
       params: Promise.resolve({ code: "us", id: stateId, partyId }),
     });
@@ -1061,7 +995,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
 
   it("charges the NATIONAL treasury when the national pool pays the PS", async () => {
     const nationalChairId = new ObjectId();
-    const { requireAuthWithCharacter } = await import("@/lib/api/requireAuth");
     vi.mocked(requireAuthWithCharacter).mockResolvedValue({
       ok: true,
       user: {
@@ -1071,7 +1004,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
         character: { _id: nationalChairId, name: "National Chair" },
       },
     } as never);
-    const { findPartyBySequentialId } = await import("@/lib/db/partyLookup");
     vi.mocked(findPartyBySequentialId).mockResolvedValue({
       _id: new ObjectId(),
       sequentialId: 1,
@@ -1081,9 +1013,7 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
       chairId: nationalChairId,
       viceChairId: new ObjectId(),
     } as never);
-    const { chargeOrgBuildFunds } = await import("@/lib/parties/commands/chargeOrgBuildFunds");
 
-    const { POST } = await import("./route");
     const response = await POST(makeRequest(), {
       params: Promise.resolve({ code: "us", id: stateId, partyId }),
     });
@@ -1114,7 +1044,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
       viceChairId: new ObjectId(),
     });
 
-    const { POST } = await import("./route");
     const response = await POST(makeRequest(), {
       params: Promise.resolve({ code: "us", id: stateId, partyId }),
     });
@@ -1122,16 +1051,12 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
 
     // A refused click must cost the player nothing: no PS debit, no pressure
     // escalation, no Org change, no cash movement.
-    const { spendPoliticalStrength } =
-      await import("@/lib/parties/commands/spendPoliticalStrength");
-    const { chargeOrgBuildFunds } = await import("@/lib/parties/commands/chargeOrgBuildFunds");
     expect(spendPoliticalStrength).not.toHaveBeenCalled();
     expect(chargeOrgBuildFunds).not.toHaveBeenCalled();
     expect(db.collectionMocks["statePartyOrg"]!.updateOne).not.toHaveBeenCalled();
   });
 
   it("keeps the fixed contribution when the treasury only partly funds the click", async () => {
-    const { POST } = await import("./route");
     const fullResponse = await POST(makeRequest(), {
       params: Promise.resolve({ code: "us", id: stateId, partyId }),
     });
@@ -1140,7 +1065,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
     // Same state, but the charge only recovers half the price. The statePartyOrg
     // findOne mock is a fixed resolved value, so the second call sees identical
     // Org / PS — only the funded share differs.
-    const { chargeOrgBuildFunds } = await import("@/lib/parties/commands/chargeOrgBuildFunds");
     vi.mocked(chargeOrgBuildFunds).mockImplementation(async (input) => ({
       charged: input.amount / 2,
     }));
@@ -1160,12 +1084,8 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
   // — the affordability gate and the debit — must use the same multiplier, or a
   // click could pass the gate at one price and be charged another.
   it("charges the size-scaled price in a larger-than-average state", async () => {
-    const { resolveOrgBuildSizeMultiplier } =
-      await import("@/lib/politicalStrength/orgBuildStateSize");
     vi.mocked(resolveOrgBuildSizeMultiplier).mockResolvedValue(1.6);
-    const { chargeOrgBuildFunds } = await import("@/lib/parties/commands/chargeOrgBuildFunds");
 
-    const { POST } = await import("./route");
     const response = await POST(makeRequest(), {
       params: Promise.resolve({ code: "us", id: stateId, partyId }),
     });
@@ -1181,11 +1101,8 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
   });
 
   it("charges less in a smaller-than-average state", async () => {
-    const { resolveOrgBuildSizeMultiplier } =
-      await import("@/lib/politicalStrength/orgBuildStateSize");
     vi.mocked(resolveOrgBuildSizeMultiplier).mockResolvedValue(0.5);
 
-    const { POST } = await import("./route");
     const response = await POST(makeRequest(), {
       params: Promise.resolve({ code: "us", id: stateId, partyId }),
     });
@@ -1198,7 +1115,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
     // Dual-role officer spending the national pool: the follow-up estimate the
     // overview card renders must price the national tier, not the state one.
     const officerId = new ObjectId();
-    const { requireAuthWithCharacter } = await import("@/lib/api/requireAuth");
     vi.mocked(requireAuthWithCharacter).mockResolvedValue({
       ok: true,
       user: {
@@ -1208,7 +1124,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
         character: { _id: officerId, name: "Dual Officer" },
       },
     } as never);
-    const { findPartyBySequentialId } = await import("@/lib/db/partyLookup");
     vi.mocked(findPartyBySequentialId).mockResolvedValue({
       _id: new ObjectId(),
       sequentialId: 1,
@@ -1231,7 +1146,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
       viceChairId: new ObjectId(),
     });
 
-    const { POST } = await import("./route");
     const response = await POST(makeRequestWithBody({ psPool: "national" }), {
       params: Promise.resolve({ code: "us", id: stateId, partyId }),
     });
@@ -1246,10 +1160,8 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
     // The charge recovered nothing (a concurrent debit drained the row). PS is
     // already spent, so the click must still land at the minimum funded share
     // rather than buying zero Org.
-    const { chargeOrgBuildFunds } = await import("@/lib/parties/commands/chargeOrgBuildFunds");
     vi.mocked(chargeOrgBuildFunds).mockResolvedValue({ charged: 0 });
 
-    const { POST } = await import("./route");
     const response = await POST(makeRequest(), {
       params: Promise.resolve({ code: "us", id: stateId, partyId }),
     });
@@ -1301,7 +1213,6 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
       ],
     } as never);
 
-    const { POST } = await import("./route");
     const response = await POST(makeRequest(), {
       params: Promise.resolve({ code: "us", id: stateId, partyId }),
     });
