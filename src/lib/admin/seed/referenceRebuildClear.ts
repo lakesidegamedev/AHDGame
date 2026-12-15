@@ -1,4 +1,4 @@
-import type { Db } from "mongodb";
+import { MongoServerError, type Db } from "mongodb";
 import { getCollectionsByCategory } from "./seedManifest";
 
 /**
@@ -49,11 +49,12 @@ export const RETIRED_COLLECTIONS_DROPPED_ON_REBUILD: readonly string[] = Object.
 ]);
 
 export async function dropRetiredCollections(db: Db): Promise<void> {
+  if (typeof db.dropCollection !== "function") return;
   for (const name of RETIRED_COLLECTIONS_DROPPED_ON_REBUILD) {
     try {
       await db.dropCollection(name);
-    } catch {
-      // Absent on a world that never had it.
+    } catch (error) {
+      if (!(error instanceof MongoServerError && error.code === 26)) throw error;
     }
   }
 }
