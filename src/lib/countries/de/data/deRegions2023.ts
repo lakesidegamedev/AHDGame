@@ -1,5 +1,5 @@
-import { buildDeRegionRows } from "./deRegionRows";
+import { deRegions } from "./deRegions";
 
-export const deRegions2023 = buildDeRegionRows();
+export const deRegions2023 = deRegions;
 
 export default deRegions2023;

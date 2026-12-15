@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireBasicAuth, type BasicAuthUser } from "@/lib/api/requireAuth";
+import { requireBasicAuth } from "@/lib/api/requireAuth";
+import type { AuthUser } from "@/lib/auth";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
@@ -58,7 +59,7 @@ export function createHuElectoralProposalHandlers({
     }
   }
 
-  async function handlePost(request: Request, user: BasicAuthUser) {
+  async function handlePost(request: Request, user: AuthUser) {
     try {
       const limit = checkRateLimit(`hu-electoral-reform:${user.userId}`, 5, 60_000);
       if (!limit.ok) return rateLimitResponse(limit.retryAfter);
