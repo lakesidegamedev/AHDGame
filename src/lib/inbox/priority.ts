@@ -25,6 +25,7 @@ export const ACTION_TYPES: ReadonlySet<NotificationType> = new Set([
   "leadership_election_opened",
   "national_leadership_election_opened",
   "committee_election_opened",
+  "committee_leadership_vote_eligible",
   "caucus_chair_election_opened",
 ]);
 

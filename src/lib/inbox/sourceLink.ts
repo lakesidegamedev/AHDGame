@@ -64,6 +64,7 @@ export function resolveSourceLink(
     type === "leadership_election_opened" ||
     type === "national_leadership_election_opened" ||
     type === "committee_election_opened" ||
+    type === "committee_leadership_vote_eligible" ||
     type === "caucus_chair_election_opened"
   ) {
     const country = asString(m.countryId);

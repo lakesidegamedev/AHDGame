@@ -32,6 +32,7 @@ const TYPE_LABELS: Partial<Record<NotificationType, string>> = {
   leadership_election_opened: "Leadership election",
   national_leadership_election_opened: "National election",
   committee_election_opened: "Committee election",
+  committee_leadership_vote_eligible: "Leadership vote",
   caucus_chair_election_opened: "Caucus election",
   leadership_elected: "Leadership result",
   leadership_lost: "Leadership result",

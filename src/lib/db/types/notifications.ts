@@ -36,6 +36,7 @@ export const NOTIFICATION_TYPES = [
   "committee_lost",
   "committee_removed",
   "committee_candidacy",
+  "committee_leadership_vote_eligible",
   "bill_vote_open",
   "bill_passed_chamber",
   "crisis",
