@@ -586,7 +586,9 @@ export function makeNppCorpDecision(
   if (avgSoldShare != null && budgetProfitable && !isCashCrisis) {
     if (avgSoldShare >= 0.96 && baseMarketingBudget > 0) {
       marketingBudget = Math.round(baseMarketingBudget * 0.7);
-      rdShiftFromMarketing = Math.round((baseMarketingBudget - marketingBudget) * 0.5);
+      if (levers.rdMult > 0) {
+        rdShiftFromMarketing = Math.round((baseMarketingBudget - marketingBudget) * 0.5);
+      }
     } else if (avgSoldShare >= 0.55 && avgSoldShare < 0.85 && budgetMargin >= 8) {
       marketingBudget = Math.round(baseMarketingBudget * 1.2);
     }

@@ -5,7 +5,7 @@ import { findBestMarketCandidate, markMarketsActive, type PlacementSignals } fro
 import { decideNppSectorPricing } from "./rules/nppPricingPolicy";
 import { advanceStrategy, DEFENSIVE_REOPEN_MARGIN } from "./corpStrategy";
 import { selectNppListedSectorPurchase } from "./rules/nppCapitalActions";
-import { pushNppWageUpdates } from "./nppWagePolicy";
+import { pushNppWageUpdates, type NppWageSectorUpdate } from "./nppWagePolicy";
 import { ObjectId } from "mongodb";
 import type { CorporateSector } from "@/lib/db/types";
 
@@ -150,8 +150,7 @@ describe("smarter NPP corporation behavior", () => {
   });
 
   it("uses state-level shortage prices in wage policy instead of country averages", () => {
-    const updates: Array<{ filter: { _id: ObjectId }; update: { $set?: { wageLevel?: number } } }> =
-      [];
+    const updates: NppWageSectorUpdate[] = [];
     const sector = {
       _id: new ObjectId(),
       sectorType: "manufacturing",
@@ -163,16 +162,14 @@ describe("smarter NPP corporation behavior", () => {
 
     pushNppWageUpdates({
       corp: { countryId: "US" },
-      sectorProfits: [
-        { sector, margin: 22, marginCategory: "healthy", income: 1000, revenue: 5000 },
-      ],
+      sectorProfits: [{ sector, margin: 22, marginCategory: "healthy", income: 1000 }],
       divestedSectorIds: [],
       // Country average is flat (1.0), but TX itself is in shortage (1.35)
       priceRatioOf: () => 1.0,
       statePriceRatioOf: (_commodity, stateId) => (stateId === "TX" ? 1.35 : 0.8),
       now: new Date(),
       sectorUpdates: updates,
-      soldShareWorld: "legacy",
+      soldShareWorld: { fundedWorldEpoch: undefined, turn: 100 },
     });
 
     expect(updates.length).toBe(1);
