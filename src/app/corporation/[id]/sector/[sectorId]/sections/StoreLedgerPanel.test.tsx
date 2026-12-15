@@ -111,6 +111,9 @@ describe("StoreLedgerPanel", () => {
     );
     const preview = screen.getByText("Stock preview for turn 42").closest("details");
     expect(preview?.open).toBe(false);
+    expect(preview?.textContent).toContain("deliveries would cost M150 this turn");
+    expect(preview?.textContent).toContain("leave M90 before running costs");
+    expect(screen.getByText((text) => text.startsWith("Households pay the supplier"))).toBeTruthy();
     expect(preview?.textContent).toContain("separate from company earnings");
     expect(screen.getByText("Shelf sales revenue").nextSibling?.textContent).toBe("M240");
     expect(screen.getByText("Transition pass-through markup").nextSibling?.textContent).toBe("M12");

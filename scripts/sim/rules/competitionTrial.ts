@@ -190,3 +190,69 @@ export function compareCompetitionCredits(
     })),
   };
 }
+
+/**
+ * Compare one closed window, with amounts expressed per turn. Keep a single
+ * consolidated ownership map and reporting currency throughout. Protect
+ * verified final demand, net business swaps across turns and use closing
+ * liquidity only. This experiment makes no payments.
+ */
+export function compareCreditWindow(
+  frames: readonly {
+    turn: number;
+    groups: readonly (CompetitionGroup & { finalSales: number })[];
+  }[]
+) {
+  if (!frames.length) throw new Error("Missing credit history");
+  const sums = new Map<string, CompetitionGroup & { finalSales: number }>();
+  for (const [index, frame] of frames.entries()) {
+    if (
+      !Number.isSafeInteger(frame.turn) ||
+      frame.turn !== frames[0].turn + index ||
+      new Set(frame.groups.map((g) => g.id)).size !== frame.groups.length ||
+      frame.groups.length !== frames[0].groups.length
+    )
+      throw new Error("Incomplete credit history");
+    for (const g of frame.groups) {
+      const previous = sums.get(g.id);
+      if (
+        !g.id ||
+        !Number.isFinite(g.cash) ||
+        !Number.isFinite(g.earnings) ||
+        g.finalSales > g.outsideSales ||
+        (index > 0 && (!previous || previous.priorRevenue !== g.priorRevenue))
+      )
+        throw new Error("Invalid credit history");
+      const next = {
+        ...g,
+        eligible: g.eligible && (previous?.eligible ?? true),
+        earnings: (previous?.earnings ?? 0) + g.earnings,
+      };
+      for (const key of [
+        "finalSales",
+        "outsideSales",
+        "outsidePurchases",
+        "revenue",
+        "typicalPayroll",
+        "paidWages",
+        "specialistCosts",
+      ] as const) {
+        if (!Number.isFinite(g[key]) || g[key] < 0) throw new Error("Invalid credit row");
+        next[key] += previous?.[key] ?? 0;
+      }
+      sums.set(g.id, next);
+    }
+  }
+  const count = frames.length;
+  const averages = Array.from(sums.values(), (g) => ({
+    ...g,
+    earnings: g.earnings / count,
+    revenue: g.revenue / count,
+    paidWages: g.paidWages / count,
+    typicalPayroll: g.typicalPayroll / count,
+    specialistCosts: g.specialistCosts / count,
+    outsideSales: Math.max(g.finalSales, g.outsideSales - g.outsidePurchases) / count,
+    outsidePurchases: 0,
+  }));
+  return { averages, comparison: compareCompetitionCredits(averages) };
+}

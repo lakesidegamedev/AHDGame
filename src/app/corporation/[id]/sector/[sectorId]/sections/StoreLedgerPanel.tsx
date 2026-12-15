@@ -17,8 +17,7 @@ const COST_LABELS: Record<StoreLedgerView["runningCostRows"][number]["key"], str
 
 /**
  * A store's last settled turn. Revenue is the full value of the goods
- * households bought through the store; the store paid producers the market
- * price for them, and the difference is its markup:
+ * households bought through the store. Only the markup reaches the shop.
  *
  *   revenue - cost of goods resold = markup (gross profit)
  *   markup  - running costs        = profit
@@ -87,6 +86,14 @@ export default function StoreLedgerPanel({
             />
           </dl>
           <p className="mt-3 text-body-sm text-muted">
+            {stockLedger.stockPurchases != null && stockLedger.shelfCashBeforeCosts != null && (
+              <span className="mb-2 block">
+                {tShelf("stockCash", {
+                  purchases: formatAmount(stockLedger.stockPurchases, code),
+                  cash: formatAmount(stockLedger.shelfCashBeforeCosts, code),
+                })}
+              </span>
+            )}
             {tShelf("freightAndStockSummary", {
               local: Math.round(stockLedger.freightUnitsLocalDaily),
               interstate: Math.round(stockLedger.freightUnitsInterstateDaily),
@@ -107,6 +114,7 @@ function SettledStore({
   ledger: StoreLedgerView;
   money: (daily: number) => string;
 }) {
+  const t = useTranslations("corporations.storeShelfLedger");
   const noSales = ledger.soldToHouseholds <= 0;
   return (
     <section
@@ -116,11 +124,7 @@ function SettledStore({
       <h2 id="store-ledger-heading" className="text-body-lg font-semibold">
         Store sales, per turn
       </h2>
-      <p className="mt-1 text-body-sm text-muted">
-        Households in this state buy groceries, electronics and consumer goods through stores. The
-        store pays producers the market price, so its revenue is the full value of the goods it sold
-        and its gross profit is the markup. Each line below adds up to the next.
-      </p>
+      <p className="mt-1 text-body-sm text-muted">{t("settledDescription")}</p>
       <dl className="mt-3 divide-y divide-border text-body-sm">
         <Row strong label="Revenue (goods sold to households)" value={money(ledger.revenue)} />
         <Row label="Cost of goods resold" value={`- ${money(ledger.costOfGoods)}`} />

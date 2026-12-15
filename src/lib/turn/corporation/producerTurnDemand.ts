@@ -870,6 +870,7 @@ export async function buildProducerTurnDemand(
     availableBroadMoneyAnchorByCountry: input.centralBankExternalBroadMoneyByCountry,
     householdOpening,
     effectiveTaxRateByWallet,
+    pensionTransfers,
   });
   const demandCurve = buildHouseholdDemandCurveInput(
     input.env.demandCurve,

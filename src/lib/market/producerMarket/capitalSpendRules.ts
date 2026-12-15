@@ -44,6 +44,7 @@ export const CAPITAL_GOODS_BASKET: Readonly<Partial<Record<CommodityType, number
 export type BuildOrderWork = Pick<
   SectorBuildOrder,
   | "capexMode"
+  | "reservedBuildId"
   | "costPaidAnchor"
   | "materialBudgetAnchor"
   | "startTurn"
@@ -55,7 +56,7 @@ export type BuildOrderWork = Pick<
 /** Anchor value of the physical construction work done on an order during `turn`. */
 export function buildWorkThisTurn(order: BuildOrderWork, turn: number): number {
   // Material-gated orders post physical unit requests via `planMaterialCapexDemand`.
-  if (isMaterialBuildOrder(order)) return 0;
+  if (order.reservedBuildId || isMaterialBuildOrder(order)) return 0;
   const paid = order.costPaidAnchor;
   if (
     !Number.isFinite(paid) ||

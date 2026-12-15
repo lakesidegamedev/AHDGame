@@ -2123,6 +2123,8 @@
       "rowScopeCredit": "Single-sector focus credit",
       "rowScopeSurcharge": "Conglomerate scope surcharge",
       "operatingProfit": "Operating profit",
+      "settledDescription": "Households pay the supplier and the shop in one purchase. The shop keeps the markup and pays its running costs from it. The wholesale amount below never leaves the shop’s account.",
+      "stockCash": "If this shop bought its stock, deliveries would cost {purchases} this turn. Shelf sales minus deliveries would leave {cash} before running costs. Spoilage reduces stock value without a second payment.",
       "freightAndStockSummary": "Freight pull: {local} local / {interstate} interstate units per day. Closing shelf inventory value: {stockValue}."
     }
   }

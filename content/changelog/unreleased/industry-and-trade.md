@@ -24,3 +24,4 @@ areas: [fullstack]
 - In worlds testing stock-holding retail, removing a product keeps unsold stock on the books. Retrying a completed turn no longer sells or spoils it twice.
 - If a stock preview fails to save, stores in that country keep their last complete preview until the retry succeeds. Completed countries keep their results.
 - The stock preview counts paid deliveries to the receiving market, including imports from countries without company sites. Direct purchases stay off the shelves. If store receipts disagree with deliveries, the previous preview stays visible.
+- Store accounts explain which part of each purchase reaches the shop. The stock preview shows how much deliveries would cost and how much cash would remain from shelf sales before running costs.

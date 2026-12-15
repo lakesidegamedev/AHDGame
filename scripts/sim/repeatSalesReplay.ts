@@ -14,13 +14,17 @@ interface Supplier {
 
 /**
  * One regional product, with fresh buyer cash each round. Keep production,
- * own use and asking prices fixed, carrying forward only unsold usable goods.
- * Deliberately excludes contracting, rerouting and management responses.
+ * own use and asking prices fixed unless varied explicitly for a round.
+ * Carry only usable stock. Route availability is an input to the trial.
  */
 export function replaySellerOrders(input: {
   commodity: CommodityType;
   suppliers: readonly Supplier[];
-  orders: readonly { units: number; budget: number }[];
+  orders: readonly {
+    units: number;
+    budget: number;
+    changes?: ReadonlyMap<string, { produced?: number; price?: number; reachable?: boolean }>;
+  }[];
   preferenceByAccount?: Readonly<Record<string, number>>;
 }) {
   const { commodity, suppliers } = input;
@@ -42,23 +46,37 @@ export function replaySellerOrders(input: {
       throw new Error("Invalid replay supply");
     return s.offered - s.produced;
   });
-  const maximumUnitPrice = suppliers.reduce((max, s) => Math.max(max, s.price), 0);
+  const ids = new Set(suppliers.map((s) => s.site));
   const book = { commodity, book: "world" };
-  return input.orders.map(({ units, budget }, index) => {
+  return input.orders.map(({ units, budget, changes }, index) => {
     if (![units, budget].every((n) => Number.isFinite(n) && n >= 0))
       throw new Error("Invalid replay order");
-    const available = suppliers.map((s, i) => (index === 0 ? s.offered : stock[i] + s.produced));
+    for (const [site, change] of changes ?? []) {
+      if (
+        !ids.has(site) ||
+        (change.price !== undefined && (!Number.isFinite(change.price) || change.price <= 0)) ||
+        (change.produced !== undefined &&
+          (!Number.isFinite(change.produced) || change.produced < 0))
+      )
+        throw new Error("Invalid supplier change");
+    }
+    const available = suppliers.map((s, i) =>
+      index === 0 && changes?.get(s.site)?.produced === undefined
+        ? s.offered
+        : stock[i] + (changes?.get(s.site)?.produced ?? s.produced)
+    );
     const offers = suppliers.map((s, i) => ({
       ...book,
       id: s.site,
       accountId: s.company,
       units: Math.max(0, available[i] - s.internal),
-      unitPrice: s.price,
+      unitPrice: changes?.get(s.site)?.price ?? s.price,
     }));
+    const maximumUnitPrice = offers.reduce((max, s) => Math.max(max, s.unitPrice), 0);
     const result = settleProducerMarket({
       turn: index + 1,
       accounts: [...Array.from(accounts, (id) => ({ id, cash: 0 })), { id: buyer, cash: budget }],
-      offers: offers.filter((o) => o.units > 0),
+      offers: offers.filter((o) => o.units > 0 && changes?.get(o.id)?.reachable !== false),
       orders:
         units > 0
           ? [{ ...book, id: "order", accountId: buyer, maximumUnitPrice, units, fairShare: true }]

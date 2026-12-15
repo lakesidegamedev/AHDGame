@@ -119,6 +119,7 @@ export function producerStageEnv(
         storeMarkup?: number;
         retailV2Enabled?: boolean;
         politicalEconomyV2Enabled?: boolean;
+        pensionSupportGuardEnabled?: boolean;
         conglomerateScopeStage?: number;
         fiscalScaleStage?: number;
       } & LabourWageConfig)
@@ -174,6 +175,7 @@ export function producerStageEnv(
     storeMarkup: clampStoreMarkup(config?.storeMarkup),
     retailV2Enabled: config?.retailV2Enabled === true,
     politicalEconomyV2Enabled: config?.politicalEconomyV2Enabled === true,
+    pensionSupportGuardEnabled: config?.pensionSupportGuardEnabled === true,
     conglomerateScopeStage: config?.conglomerateScopeStage ?? 0,
     spilloverShare:
       (config?.producerSpilloverStage ?? 0) >= 1

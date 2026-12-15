@@ -102,3 +102,32 @@ it("replaces two joint products without charging their plant twice or losing oth
   expect(() => replayOperatingResults([statement, statement], markets)).toThrow();
   expect(() => replayOperatingResults([], markets)).toThrow();
 });
+
+it("keeps stock during a route closure and applies changed price, production and access each round", () => {
+  const r = replaySellerOrders({
+    commodity: "food",
+    suppliers: [site],
+    orders: [
+      { units: 10, budget: 20, changes: new Map([["factory", { reachable: false }]]) },
+      { units: 10, budget: 15, changes: new Map([["factory", { produced: 1, price: 3 }]]) },
+      { units: 10, budget: 20 },
+    ],
+  });
+  expect(r[0].spent).toBe(0);
+  expect(r[0].outcomes[0].carried).toBeCloseTo(7.68);
+  expect(r[1].outcomes[0].sold).toBeCloseTo(5);
+  expect(r[1].spent).toBeCloseTo(15);
+  expect(r[2].outcomes[0].sold).toBeCloseTo(1.68 * 0.96 + 2);
+});
+
+it("admits a new company when it starts production without requiring a previous sale", () => {
+  const r = replaySellerOrders({
+    commodity: "steel",
+    suppliers: [{ ...site, offered: 0, internal: 0, produced: 0 }],
+    orders: [
+      { units: 10, budget: 20 },
+      { units: 10, budget: 20, changes: new Map([["factory", { produced: 3 }]]) },
+    ],
+  });
+  expect(r.map((t) => t.spent)).toEqual([0, 6]);
+});

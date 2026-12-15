@@ -118,6 +118,7 @@ export const CORPORATION_TURN_GAME_CONFIG_PROJECTION = {
   storeMarkup: 1,
   retailV2Enabled: 1,
   politicalEconomyV2Enabled: 1,
+  pensionSupportGuardEnabled: 1,
   conglomerateScopeStage: 1,
   producerTransitionPackageEnabled: 1,
   producerShortageBuildFactor: 1,

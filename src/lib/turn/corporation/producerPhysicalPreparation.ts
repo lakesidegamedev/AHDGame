@@ -166,6 +166,7 @@ export type ProducerPhysicalEnv = Pick<
   newHouseholdIncomeStage?: number;
   /** gameConfig.householdSpendingPowerStage: >= 1 (absent = 1) households are topped up toward population times wage. */
   householdSpendingPowerStage?: number;
+  pensionSupportGuardEnabled?: boolean;
   householdSpendingPowerShare?: number;
   householdSpendingPowerRampTurns?: number;
   householdSpendingPowerStartTurn?: number;

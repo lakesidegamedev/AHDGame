@@ -95,6 +95,9 @@ export interface StockStoreLedgerView {
   operatingProfit: number;
   freightUnitsLocalDaily: number;
   freightUnitsInterstateDaily: number;
+  /** Turn amounts, already converted to the display currency. Omitted on older responses. */
+  stockPurchases?: number;
+  shelfCashBeforeCosts?: number;
   closingStockValue: number;
   unitsSoldDaily: number;
 }
@@ -486,6 +489,8 @@ export function buildStockStoreLedgerView(input: {
     operatingProfit,
     freightUnitsLocalDaily: l.freightUnitsLocal * input.turnsPerDay,
     freightUnitsInterstateDaily: l.freightUnitsInterstate * input.turnsPerDay,
+    stockPurchases: l.purchases * rate,
+    shelfCashBeforeCosts: (l.salesRevenue - l.purchases) * rate,
     closingStockValue: l.closingStockValue * rate,
     unitsSoldDaily,
   };

@@ -580,6 +580,7 @@ export function applyHouseholdSpendingPowerAndRamp(input: {
   availableBroadMoneyAnchorByCountry?: ReadonlyMap<string, number>;
   householdOpening: Map<string, number>;
   effectiveTaxRateByWallet?: ReadonlyMap<string, number>;
+  pensionTransfers?: readonly { walletId: string; amount: number }[];
 }) {
   const localPerAnchorForPower = new Map(
     [...input.budgetCurrencyByCountry].flatMap(([countryId, code]) => {
@@ -598,6 +599,27 @@ export function applyHouseholdSpendingPowerAndRamp(input: {
       },
     ])
   );
+  const guard = input.env.pensionSupportGuardEnabled === true;
+  const pensions = new Map<string, number>();
+  if (guard)
+    for (const row of input.pensionTransfers ?? [])
+      pensions.set(row.walletId, (pensions.get(row.walletId) ?? 0) + row.amount);
+  const adjustments =
+    input.lookups.politicalEconomyV2Enabled === true
+      ? new Map(
+          Array.from(input.householdWallets.values(), ({ accountId }) => {
+            const rate =
+              input.effectiveTaxRateByWallet?.get(accountId) ?? BASELINE_NEUTRAL_HOUSEHOLD_TAX_RATE;
+            return [
+              accountId,
+              {
+                multiplier: scaleSpendingPowerTopUpForTaxes(1, rate),
+                protectedPension: guard ? (pensions.get(accountId) ?? 0) : undefined,
+              },
+            ] as const;
+          })
+        )
+      : undefined;
   const rawSpendingPowerRows =
     householdSpendingPowerOn(input.env) || input.plan?.active === true
       ? spendingPowerTopUps({
@@ -607,24 +629,13 @@ export function applyHouseholdSpendingPowerAndRamp(input: {
           plantsByState: input.spendingPowerPlants,
           incomeByWallet: input.householdIncome,
           cashByWallet: input.householdOpening,
+          adjustments,
           turn: input.turn,
           startTurn: input.env.householdSpendingPowerStartTurn ?? input.turn,
           rampTurns: input.plan?.active ? 0 : input.env.householdSpendingPowerRampTurns,
           share: input.env.householdSpendingPowerShare,
           ...(input.plan?.active ? { shareByCountry: input.plan.spendingPowerShareByCountry } : {}),
-        }).map((r) => {
-          const v2Enabled = input.lookups.politicalEconomyV2Enabled === true;
-          const taxRate = v2Enabled
-            ? (input.effectiveTaxRateByWallet?.get(r.walletId) ??
-              BASELINE_NEUTRAL_HOUSEHOLD_TAX_RATE)
-            : BASELINE_NEUTRAL_HOUSEHOLD_TAX_RATE;
-          return {
-            ...r,
-            amount: v2Enabled ? scaleSpendingPowerTopUpForTaxes(r.amount, taxRate) : r.amount,
-            source: "spendingPower" as const,
-            share: 0,
-          };
-        })
+        }).map((r) => ({ ...r, source: "spendingPower" as const, share: 0 }))
       : [];
   const conservesM2 = input.plan?.active === true && input.plan.config.conserveM2;
   const conservedSpendingPowerTransfers = conservesM2

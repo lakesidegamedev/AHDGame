@@ -95,6 +95,33 @@ describe("spendingPowerTopUps", () => {
     wageFactor: 1,
   });
 
+  it("guards a paid pension at low tax rates without removing the ramp or filling a full wallet", () => {
+    const paid = 10000;
+    const run = (
+      pension: number,
+      protect: boolean,
+      opening = 0,
+      multiplier = 1.15,
+      rampTurns = 0
+    ) =>
+      spendingPowerTopUps({
+        ...base,
+        wallets: base.wallets.slice(0, 1),
+        rampTurns,
+        incomeByWallet: new Map([["w1", pension]]),
+        cashByWallet: new Map([["w1", opening + pension]]),
+        adjustments: new Map([
+          ["w1", { multiplier, protectedPension: protect ? pension : undefined }],
+        ]),
+      })[0]?.amount ?? 0;
+    expect(run(paid, false) - run(0, false)).toBeCloseTo(-11500);
+    expect(run(paid, true) - run(0, true)).toBeCloseTo(-paid);
+    expect(run(paid, true, 0, 0.75) - run(0, true, 0, 0.75)).toBeCloseTo(-7500);
+    expect(run(paid, true, 0, 1.15, 144) - run(0, true, 0, 1.15, 144)).toBeCloseTo(-5750);
+    expect(run(paid, true, target * 3 - paid)).toBe(0);
+    expect(run(paid, true, target * 3 - paid - 12)).toBeCloseTo(12);
+  });
+
   it("tops up the gap between target and income, times the ramp", () => {
     const rows = spendingPowerTopUps({
       ...base,

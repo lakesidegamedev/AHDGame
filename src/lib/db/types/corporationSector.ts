@@ -14,6 +14,8 @@ import type { CommodityType, ExtractableResource } from "../../constants/commodi
  * rather than an immediate `capitalStock` increment.
  */
 export interface SectorBuildOrder {
+  /** Supplier commitments already cover this order. Never buy those inputs again. */
+  reservedBuildId?: string;
   /** Capacity units (output units/day) this order delivers when it lands. */
   unitsOrdered: number;
   /**

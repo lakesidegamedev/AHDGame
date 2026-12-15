@@ -1090,6 +1090,8 @@
       "rowScopeCredit": "Einzelsektor-Fokusbonus",
       "rowScopeSurcharge": "Konzernbreiten-Zuschlag",
       "operatingProfit": "Betriebsergebnis",
+      "settledDescription": "Haushalte bezahlen Lieferanten und Laden mit einem Einkauf. Der Laden erhält den Aufschlag und deckt damit seine Betriebskosten. Der Einkaufspreis wird dem Laden nicht abgebucht.",
+      "stockCash": "Beim Kauf eigener Waren würden die Lieferungen in dieser Runde {purchases} kosten. Nach Abzug der Einkäufe blieben aus dem Regalverkauf vor Betriebskosten {cash}. Verderb mindert den Warenwert ohne weitere Zahlung.",
       "freightAndStockSummary": "Frachtbedarf: {local} lokal / {interstate} überregional pro Tag. Endbestandswert der Regale: {stockValue}."
     }
   }

@@ -158,3 +158,17 @@ Run the synthetic checks with `npx vitest run competitionTrial.test.ts competiti
 5. The sales ceiling is 2% of qualifying revenue. Payroll uses 6% of the least of paid wages, 125% of typical wages and 30% of qualifying revenue. The specialist supplement uses the existing 12% cost rate on a single-industry firm's paid running costs, scaled by the share of offered output sold outside its group and capped at the sales ceiling. Realized average prices weight unlike products. The margin weight fades from full at 10% to zero at 50%. All three alternatives use the same affordable budget within each sales definition and reconcile to the cent.
 
 Of 90.413 billion in paid orders, 5.58 million (0.0062%) lacked seller attribution in the replay. No unassigned sale earns a credit. The discrepancy on company purchases was below one cent. Related sales of 2.595 billion were excluded. Investment and background purchases do not qualify as customer sales. The snapshot establishes neither repeated wins nor long-term survival. Compare those outcomes over multiple saved turns before considering a rollout.
+
+## What happens when prices and supply change?
+
+We compared the same 1% group trial with ordinary matching for 12 rounds. We cycled order sizes and budgets through 80%, 100% and 120% of the recorded values. Each site cycled its ask by up to 5%, varied output by up to 10% and missed one round of deliveries. Stock aged normally. We excluded 266 of the 497 markets because suppliers could no longer meet their own production needs in at least one of the trials.
+
+| Player groups in the remaining 231 markets | Groups | Earned more | Earned less | Became profitable |
+| ------------------------------------------ | -----: | ----------: | ----------: | ----------------: |
+| Small                                      |     34 |          30 |           0 |                 0 |
+| Midsize                                    |     20 |          18 |           0 |                 0 |
+| Four largest                               |      4 |           0 |           4 |                 0 |
+
+Differences under one cent count as unchanged. Other large companies and computer-run firms are omitted from this table. No additional small or midsize group made its first sale in a market. The change shifts sales to established sellers. The comparison holds operating bills fixed, so it cannot establish a lasting benefit after input costs change.
+
+The credit comparison can now net business purchases against sales across consecutive turns, while retaining household and government receipts. In a controlled case an extra 800 of sales followed by 800 of purchases left the same qualifying 200 in final sales each turn. The test catches swaps within the window. Deals spread across separate windows, different transfer prices, underreported profit and the treatment of costly capital equipment still need independent review. No credit or size adjustment is enabled.

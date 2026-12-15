@@ -1,5 +1,9 @@
 import { expect, it } from "vitest";
-import { compareCompetitionCredits, type CompetitionGroup } from "./competitionTrial";
+import {
+  compareCreditWindow,
+  compareCompetitionCredits,
+  type CompetitionGroup,
+} from "./competitionTrial";
 
 function firm(id: string, patch: Partial<CompetitionGroup> = {}): CompetitionGroup {
   return {
@@ -90,4 +94,31 @@ it("blocks zero outside sales and removes an equal-value trade loop from credit 
 it("rejects duplicated groups and unknown data instead of treating it as zero", () => {
   expect(() => compareCompetitionCredits([large, large])).toThrow("one entry");
   expect(() => compareCompetitionCredits([firm("missing", { paidWages: NaN })])).toThrow();
+});
+
+it("nets a delayed business cycle mixed with household sales without crediting idle payroll", () => {
+  const frame = (turn: number, swap: number) => ({
+    turn,
+    groups: [
+      large,
+      ...recipients,
+      firm("mill", {
+        outsideSales: 200 + (turn === 1 ? swap : 0),
+        outsidePurchases: turn === 2 ? swap : 0,
+      }),
+      firm("idle", { outsideSales: 0, paidWages: 10000 }),
+      firm("reseller", {
+        outsideSales: turn === 1 ? swap : 0,
+        outsidePurchases: turn === 2 ? swap : 0,
+      }),
+    ].map((g) => ({ ...g, finalSales: g.id === "mill" ? 200 : 0 })),
+  });
+  const withSwap = compareCreditWindow([frame(1, 800), frame(2, 800)]);
+  expect(withSwap).toEqual(compareCreditWindow([frame(1, 0), frame(2, 0)]));
+  expect(withSwap.averages.find((g) => g.id === "mill")?.outsideSales).toBe(200);
+  for (const row of withSwap.comparison.groups.filter(
+    (g) => g.id === "idle" || g.id === "reseller"
+  ))
+    expect([row.payrollCents, row.salesCents, row.salesWithFocusCents]).toEqual([0, 0, 0]);
+  expect(() => compareCreditWindow([frame(1, 0), frame(3, 0)])).toThrow();
 });
