@@ -75,6 +75,14 @@ const SLUR_PATTERNS: RegExp[] = [
   /\bpapist\b/i,
   /\bprot[e3]stant\s*scum\b/i,
   /\binfid[e3]l\b/i,
+
+  // Disability slurs; "cripple" is omitted because "crippling debt" is ordinary copy.
+  /\bretard(?:ed|s|ing|ation)?\b/i,
+  /\bspastic\b/i,
+  /\bspaz(?:z|zes|zed|zing|zy)?\b/i,
+  /\bmongoloid\b/i,
+  /\bmidget\b/i,
+  /\bwindow\s*licker/i,
 ];
 
 // Country, people and place names that share letters with a slur pattern

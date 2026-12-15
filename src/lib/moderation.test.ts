@@ -7,9 +7,35 @@ describe("containsSlur", () => {
     expect(containsSlur("n1gg3r")).toBe(true);
   });
 
+  it("blocks disability slurs and their inflections", () => {
+    for (const text of [
+      "retard",
+      "retarded",
+      "retards",
+      "retardation",
+      "spastic",
+      "spaz",
+      "spazzes",
+      "mongoloid",
+      "midget",
+      "window licker",
+      "United Retards",
+    ]) {
+      expect(containsSlur(text), text).toBe(true);
+    }
+  });
+
   it("allows ordinary words", () => {
     expect(containsSlur("Dick")).toBe(false);
     expect(containsSlur("ass")).toBe(false);
+  });
+
+  it("leaves similar-looking words alone", () => {
+    expect(containsSlur("flame retardant")).toBe(false);
+    expect(containsSlur("retirement")).toBe(false);
+    expect(containsSlur("tardy")).toBe(false);
+    expect(containsSlur("spacing")).toBe(false);
+    expect(containsBlockedName("United Steelworkers")).toBe(false);
   });
 
   it("allows country, people and place names that share letters with a slur", () => {
