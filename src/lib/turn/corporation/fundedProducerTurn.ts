@@ -675,7 +675,14 @@ async function prepareRunFundedProducerTurn(
   const transfers = batchProducerMoves(
     worldEpoch,
     turn,
-    householdTransferMoves(worldEpoch, turn, demand.householdTransfers.map(walletAmount))
+    householdTransferMoves(
+      worldEpoch,
+      turn,
+      demand.householdTransfers.map((row) => ({
+        ...walletAmount(row),
+        privatePensionAnchor: row.privatePensionAnchor,
+      }))
+    )
   );
   const newIncomeMoves = newHouseholdIncomeMoves(
     worldEpoch,

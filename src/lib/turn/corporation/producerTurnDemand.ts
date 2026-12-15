@@ -831,7 +831,7 @@ export async function buildProducerTurnDemand(
   const householdIncome = new Map(wageBillByWallet);
   for (const t of federalHouseholdTransfers)
     householdIncome.set(t.walletId, (householdIncome.get(t.walletId) ?? 0) + t.amount);
-  const { effectiveTaxRateByWallet } = applyHouseholdTaxAndPensionWiring({
+  const { effectiveTaxRateByWallet, pensionTransfers } = applyHouseholdTaxAndPensionWiring({
     politicalEconomyV2Enabled,
     federalBudgets: lookups.federalBudgets,
     politicalEconomyInputs,
@@ -893,6 +893,7 @@ export async function buildProducerTurnDemand(
       mobilityWeightsByState: publicTransitOverlay?.householdWeightsByState,
       consumerOverlay,
       federalHouseholdTransfers,
+      pensionTransfers,
       newIncomeByWallet: newIncome,
       householdOpening: opening,
       lookups,

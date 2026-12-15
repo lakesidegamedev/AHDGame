@@ -73,11 +73,11 @@ export function publicFundingMoves(
     }));
 }
 
-/** Mints each household wallet's share of the turn's budget transfer lines (pensions, welfare, benefits). */
+/** Credits funded transfers from outside the household book, including prior scheme payouts. */
 export function householdTransferMoves(
   worldEpoch: string,
   turn: number,
-  rows: readonly WalletAmount[]
+  rows: readonly (WalletAmount & { privatePensionAnchor?: number })[]
 ): MoneyMove[] {
   return rows
     .filter((r) => positive(r.amountLocal) > 0)
@@ -90,7 +90,9 @@ export function householdTransferMoves(
           kind: "mint",
           amount: r.amountLocal,
           valuation: valuation(r),
-          note: "transfer budget lines the treasury already spent",
+          note: r.privatePensionAnchor
+            ? `household transfers including ${r.privatePensionAnchor} anchor paid by private pensions`
+            : "transfer budget lines the treasury already spent",
         },
         {
           kind: "credit",

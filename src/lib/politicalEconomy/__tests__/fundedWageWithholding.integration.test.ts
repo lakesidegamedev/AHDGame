@@ -9,10 +9,13 @@ import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import { initializeEmployment } from "@/lib/labour/rules/employment";
 import { CAPITAL_DEPRECIATION_PER_TURN } from "@/lib/market/capital";
 import {
+  HOUSEHOLD_SPENDING_POWER_KIND,
   PRODUCER_ACCOUNTS,
   producerMoveLedgerLegs,
 } from "@/lib/market/producerMarket/liveFundingRules";
 import { makeCorporation } from "@/lib/test-utils/factories";
+import { runPensionBenefitsTurn } from "@/lib/pensions/pensionBenefits";
+import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { runFundedProducerTurn } from "@/lib/turn/corporation/fundedProducerTurn";
 import type { ProducerPhysicalEnv } from "@/lib/turn/corporation/producerPhysicalPreparation";
@@ -22,6 +25,8 @@ import type { CorporationLookups } from "@/lib/turn/corporation/types";
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 
 interface WageTaxRunOptions {
+  spendingPowerShare?: number;
+  pensionCash?: number;
   interrupt?: "federal" | "state";
   sameStateCodeAbroad?: boolean;
   rate?: number;
@@ -103,6 +108,39 @@ async function runWageTaxTurn(options: WageTaxRunOptions) {
       politicalEconomyV2Enabled: options.politicalEconomyV2Enabled,
     },
   ]);
+  if (options.pensionCash !== undefined) {
+    const fund = createTransactionalMemoryDb().memory;
+    fund.seed("gameState", [{ _id: "current", worldEpochId: worldEpoch }]);
+    fund.seed("exchangeRates", [{ _id: "USD", currencyCode: "USD", rate: 1 }]);
+    fund.seed("pensionSchemes", [
+      {
+        _id: new ObjectId(),
+        unionId: new ObjectId(),
+        countryId: "US",
+        unionName: "Workers",
+        assetsAnchor: options.pensionCash,
+        liabilitiesAnchor: 500_000,
+        benefitsInPaymentAnchor: 500_000,
+      },
+    ]);
+    const payment = await runPensionBenefitsTurn(fund as unknown as Db, turn - 1);
+    expect(payment.errors).toEqual([]);
+    expect(payment.benefitsPaidAnchor).toBe(Math.min(10_000, options.pensionCash));
+    expect(fund.collection("pensionSchemes").docs[0].assetsAnchor).toBe(
+      options.pensionCash - payment.benefitsPaidAnchor
+    );
+    const receipts = fund.collection("bankMoneyMoves").docs;
+    expect(receipts).toHaveLength(1);
+    memory.seed("bankMoneyMoves", [
+      ...receipts,
+      { ...receipts[0], _id: "another-world", worldId: "old" },
+      { ...receipts[0], _id: "another-turn", turn: turn - 2 },
+    ]);
+    // An audit entry alone cannot authorize cash.
+    memory.seed("financialTxLog", [
+      { type: "pension_benefit", turn: turn - 1, anchorAmount: -30000, meta: { countryId: "US" } },
+    ]);
+  }
   memory.seed("corporations", [{ ...corp }]);
   memory.seed("corporateSectors", [sector]);
   memory.seed("states", [
@@ -298,6 +336,7 @@ async function runWageTaxTurn(options: WageTaxRunOptions) {
     fundedBookStage: 1,
     householdSpendingPowerStage: options.householdSpendingPowerStage ?? 0,
     householdSpendingPowerStartTurn: 1,
+    householdSpendingPowerShare: options.spendingPowerShare,
     demandScaleRampStage: 0,
   } as unknown as ProducerPhysicalEnv;
 
@@ -353,6 +392,7 @@ async function runWageTaxTurn(options: WageTaxRunOptions) {
     turn,
     wagesPaid: settlementLabourPaid ?? receipt.labour ?? 0,
     householdCash: walletDoc.cash as number,
+    producerCash: memory.collection("corporations").docs[0].liquidCapital as number,
     treasuryCash: fedDoc.treasuryCashLocal as number,
     treasuryCashDelta: (fedDoc.treasuryCashLocal as number) - openingTreasuryCash,
     stateCashDelta: (stateDoc.balance as number) - openingStateBalance,
@@ -363,6 +403,60 @@ async function runWageTaxTurn(options: WageTaxRunOptions) {
 }
 
 describe("Political Economy V2 real funded wage withholding accounting", () => {
+  it.each([7_000, 10_000])(
+    "credits only the prior turn pension paid from %i cash, even on retry",
+    async (pensionCash) => {
+      const options = { incomeTaxPct: 40, politicalEconomyV2Enabled: true };
+      const baseline = await runWageTaxTurn(options);
+      const paid = await runWageTaxTurn({ ...options, pensionCash, interrupt: "federal" });
+      expect(paid.wagesPaid).toBeCloseTo(baseline.wagesPaid, 6);
+      expect(paid.treasuryCashDelta).toBeCloseTo(baseline.treasuryCashDelta, 6);
+      const purchases = paid.producerCash - baseline.producerCash;
+      expect(purchases).toBeGreaterThan(0);
+      expect(paid.householdCash - baseline.householdCash + purchases).toBeCloseTo(pensionCash, 6);
+      expect(paid.moves.find((m) => m.kind === "producer_household_transfer")?.legs).toContainEqual(
+        expect.objectContaining({
+          kind: "mint",
+          note: expect.stringContaining(`${pensionCash} anchor paid by private pensions`),
+        })
+      );
+      const transfers = (run: typeof paid) =>
+        run.moves
+          .filter((m) => m.kind === "producer_household_transfer")
+          .reduce((sum, m) => sum + (m.legs as { amount: number }[])[0].amount, 0);
+      expect(transfers(paid) - transfers(baseline)).toBeCloseTo(pensionCash, 6);
+    }
+  );
+
+  it("keeps the pension payment separate from spending support", async () => {
+    const options = {
+      incomeTaxPct: 0,
+      politicalEconomyV2Enabled: true,
+      householdSpendingPowerStage: 1,
+      spendingPowerShare: 0.001,
+    };
+    const baseline = await runWageTaxTurn(options);
+    const paid = await runWageTaxTurn({ ...options, pensionCash: 10_000 });
+    const support = (run: typeof paid) =>
+      run.moves
+        .filter((m) => m.kind === HOUSEHOLD_SPENDING_POWER_KIND)
+        .reduce((sum, m) => sum + (m.legs as { amount: number }[])[0].amount, 0);
+    expect(support(baseline)).toBeGreaterThan(0);
+    const change =
+      paid.householdCash - baseline.householdCash + (paid.producerCash - baseline.producerCash);
+    expect(change - (support(paid) - support(baseline))).toBeCloseTo(10_000, 5);
+  });
+
+  it("leaves household cash unchanged with the new rules off or no benefits paid", async () => {
+    for (const enabled of [false, true]) {
+      const options = { incomeTaxPct: 40, politicalEconomyV2Enabled: enabled };
+      const baseline = await runWageTaxTurn(options);
+      const run = await runWageTaxTurn({ ...options, pensionCash: enabled ? 0 : 10_000 });
+      expect(run.householdCash).toBe(baseline.householdCash);
+      expect(run.producerCash).toBe(baseline.producerCash);
+    }
+  });
+
   it("moves actual withheld income tax from household wallet cash to Treasury cash (0% vs 60% without spending support)", async () => {
     const zeroTax = await runWageTaxTurn({
       incomeTaxPct: 0,

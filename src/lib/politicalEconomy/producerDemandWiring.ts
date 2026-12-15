@@ -12,7 +12,8 @@ import {
   type PublicPurchaseLine,
 } from "@/lib/market/producerMarket/publicBuyerRules";
 import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
-import { financialTxLogCollection } from "@/lib/db/repositories/financialTxLog";
+import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
+import { loadSettlementWorldId } from "@/lib/turn/withTurnValueSettlement";
 import { computeHouseholdTaxWithholding, wageTaxRegionKey } from "./rules/householdIncidence";
 
 export interface PoliticalEconomyDemandInputs {
@@ -39,6 +40,38 @@ const EMPTY_INPUTS: PoliticalEconomyDemandInputs = {
   pensionPayoutByCountryAnchor: new Map(),
 };
 
+// The scheme debit and this proof commit together. The display log can be
+// missing or duplicated and must never authorize a household payment.
+async function paidPensions(db: Db, turn: number) {
+  const totals = new Map<string, number>();
+  if (turn <= 1) return totals;
+  const worldId = await loadSettlementWorldId(db);
+  const phase = "pension-benefits";
+  const receipts = await bankMoneyMovesCollection<{
+    _id: string;
+    sourceKey?: string;
+    result?: { paid: number; countryId: string } | null;
+  }>(db)
+    .find(
+      { kind: "turn-value-settlement", status: "applied", phase, worldId, turn: turn - 1 },
+      { projection: { sourceKey: 1, result: 1 } }
+    )
+    .toArray();
+  for (const { _id, sourceKey, result } of receipts) {
+    if (!result) continue;
+    if (
+      !sourceKey?.endsWith(`:${turn - 1}`) ||
+      _id !== `source-value:${worldId}:${phase}:${sourceKey}`
+    ) {
+      throw new Error("Pension payment proof requires reconciliation");
+    }
+    const { countryId, paid } = result;
+    if (countryId && Number.isFinite(paid) && paid > 0)
+      totals.set(countryId, (totals.get(countryId) ?? 0) + paid);
+  }
+  return totals;
+}
+
 /**
  * Loads batched state-budget and prior-turn private pension benefit totals
  * for the producer-demand circular flow. Zero DB queries when V2 is disabled.
@@ -50,7 +83,7 @@ export async function loadPoliticalEconomyDemandInputs(
 ): Promise<PoliticalEconomyDemandInputs> {
   if (!enabled) return EMPTY_INPUTS;
   const supplyStart = appropriationsStartTurn();
-  const [stateBudgets, pensionRows] = await Promise.all([
+  const [stateBudgets, pensionPayoutByCountryAnchor] = await Promise.all([
     stateBudgetsCollection(db)
       .find(
         {},
@@ -72,15 +105,7 @@ export async function loadPoliticalEconomyDemandInputs(
         }
       )
       .toArray(),
-    turn > 1
-      ? financialTxLogCollection<{ anchorAmount?: number; meta?: { countryId?: string } }>(db)
-          .find(
-            { type: "pension_benefit", turn: turn - 1 },
-            { projection: { anchorAmount: 1, "meta.countryId": 1 } }
-          )
-          .toArray()
-          .catch(() => [])
-      : Promise.resolve([]),
+    paidPensions(db, turn),
   ]);
 
   const stateIncomeTaxByState = new Map<string, number>();
@@ -91,18 +116,6 @@ export async function loadPoliticalEconomyDemandInputs(
     const rate = sb.taxRates?.incomeTax;
     if (typeof rate === "number" && Number.isFinite(rate) && rate > 0) {
       stateIncomeTaxByState.set(stateKey, rate);
-    }
-  }
-
-  const pensionPayoutByCountryAnchor = new Map<string, number>();
-  for (const row of pensionRows) {
-    const countryId = row.meta?.countryId;
-    const paid = Math.abs(row.anchorAmount ?? 0);
-    if (countryId && Number.isFinite(paid) && paid > 0) {
-      pensionPayoutByCountryAnchor.set(
-        countryId,
-        (pensionPayoutByCountryAnchor.get(countryId) ?? 0) + paid
-      );
     }
   }
 
@@ -283,9 +296,10 @@ export function applyHouseholdTaxAndPensionWiring(input: {
   householdOpening: Map<string, number>;
   householdIncome: Map<string, number>;
   stateWeightsByCountry: ReadonlyMap<string, ReadonlyMap<string, number>>;
-}): { effectiveTaxRateByWallet: Map<string, number> } {
+}) {
+  const pensionTransfers: { walletId: string; countryId: string; amount: number }[] = [];
   const effectiveTaxRateByWallet = new Map<string, number>();
-  if (!input.politicalEconomyV2Enabled) return { effectiveTaxRateByWallet };
+  if (!input.politicalEconomyV2Enabled) return { effectiveTaxRateByWallet, pensionTransfers };
 
   const fedRatesByCountry = new Map<string, { incomeTaxPct: number; payrollTaxPct: number }>();
   for (const b of input.federalBudgets) {
@@ -338,6 +352,7 @@ export function applyHouseholdTaxAndPensionWiring(input: {
           : 1 / wallets.length;
       const credit = pensionAnchor * share;
       if (credit > 0) {
+        pensionTransfers.push({ walletId: w.accountId, countryId, amount: credit });
         input.householdOpening.set(
           w.accountId,
           (input.householdOpening.get(w.accountId) ?? 0) + credit
@@ -350,5 +365,5 @@ export function applyHouseholdTaxAndPensionWiring(input: {
     }
   }
 
-  return { effectiveTaxRateByWallet };
+  return { effectiveTaxRateByWallet, pensionTransfers };
 }

@@ -120,6 +120,7 @@ export function applyConsumerEconomyHouseholdFlows(input: {
   basket: Readonly<Partial<Record<CommodityType, number>>>;
   mobilityWeightsByState?: ReadonlyMap<string, MobilityHouseholdWeights>;
   consumerOverlay: ConsumerDemandOverlay | null;
+  pensionTransfers?: readonly { walletId: string; countryId: string; amount: number }[];
   federalHouseholdTransfers: readonly { walletId: string; countryId: string; amount: number }[];
   newIncomeByWallet?: ReadonlyMap<string, number>;
   householdOpening: Map<string, number>;
@@ -134,9 +135,13 @@ export function applyConsumerEconomyHouseholdFlows(input: {
   const stateWelfareTransfers = consumerOverlay?.stateWelfareTransfers ?? [];
   const transferByWallet = new Map<
     string,
-    { walletId: string; countryId: string; amount: number }
+    { walletId: string; countryId: string; amount: number; privatePensionAnchor?: number }
   >();
-  for (const t of [...input.federalHouseholdTransfers, ...stateWelfareTransfers]) {
+  for (const t of [
+    ...input.federalHouseholdTransfers,
+    ...(input.pensionTransfers ?? []),
+    ...stateWelfareTransfers,
+  ]) {
     const prev = transferByWallet.get(t.walletId);
     if (prev) prev.amount += t.amount;
     else
@@ -146,11 +151,15 @@ export function applyConsumerEconomyHouseholdFlows(input: {
         amount: t.amount,
       });
   }
+  for (const t of input.pensionTransfers ?? []) {
+    const row = transferByWallet.get(t.walletId)!;
+    row.privatePensionAnchor = (row.privatePensionAnchor ?? 0) + t.amount;
+  }
   const householdTransfers = [...transferByWallet.values()].sort((a, b) =>
     a.walletId < b.walletId ? -1 : 1
   );
   const householdTransferTotal = householdTransfers.reduce((sum, t) => sum + t.amount, 0);
-  // Federal transfers were already credited to `householdOpening` before spending power ran;
+  // Federal and private pension transfers already entered opening cash before spending support.
   // credit enacted state welfare transfers here so they add on top of baseline spending power.
   for (const t of stateWelfareTransfers) {
     householdOpening.set(t.walletId, (householdOpening.get(t.walletId) ?? 0) + t.amount);
