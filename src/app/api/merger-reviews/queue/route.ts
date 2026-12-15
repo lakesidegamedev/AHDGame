@@ -195,6 +195,8 @@ async function handleGET() {
         competition: level,
         subsidiaryLimits: mechLevels.subsidiaryLimits,
         foreignInvestment: mechLevels.foreignInvestment,
+        smallBusinessTax: mechLevels.smallBusinessTax,
+        smallBusinessLending: mechLevels.smallBusinessLending,
       },
       concentrationWatchlist,
       pending: pendingDocs.map(toSummary),

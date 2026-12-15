@@ -30,6 +30,8 @@ export interface MergerReviewQueueData {
     competition: number;
     subsidiaryLimits: number;
     foreignInvestment: number;
+    smallBusinessTax?: number;
+    smallBusinessLending?: number;
   };
   concentrationWatchlist?: ConcentrationWatchItem[];
   pending?: MergerReviewSummary[];

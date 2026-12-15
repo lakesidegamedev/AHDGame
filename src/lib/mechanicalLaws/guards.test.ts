@@ -20,7 +20,13 @@ function levels(
   subsidiaryLimits: MechanicalLawLevels["subsidiaryLimits"],
   foreignInvestment: MechanicalLawLevels["foreignInvestment"]
 ): MechanicalLawLevels {
-  return { competition: 0, subsidiaryLimits, foreignInvestment };
+  return {
+    competition: 0,
+    subsidiaryLimits,
+    foreignInvestment,
+    smallBusinessTax: 0,
+    smallBusinessLending: 0,
+  };
 }
 
 /** A 1000 share company whose corporate holder owns 60% of the votes. */
@@ -250,7 +256,13 @@ describe("assertHorizontalCrossOwnershipAllowed", () => {
     const buyer = makeCorporation({ countryId: "US", totalShares: 1000 });
     const target = makeCorporation({ countryId: "US", totalShares: 1000 });
     const { db, collection } = fakeCrossDb([buyer, target], []);
-    mockedLevels.mockResolvedValue({ competition: 0, subsidiaryLimits: 0, foreignInvestment: 0 });
+    mockedLevels.mockResolvedValue({
+      competition: 0,
+      subsidiaryLimits: 0,
+      foreignInvestment: 0,
+      smallBusinessTax: 0,
+      smallBusinessLending: 0,
+    });
 
     const rejection = await assertHorizontalCrossOwnershipAllowed(db, buyer, target, 400);
 
@@ -268,7 +280,13 @@ describe("assertHorizontalCrossOwnershipAllowed", () => {
         { corporationId: target._id, countryId: "US", sectorType: "retail", realizedRevenue: 600 },
       ]
     );
-    mockedLevels.mockResolvedValue({ competition: 1, subsidiaryLimits: 0, foreignInvestment: 0 });
+    mockedLevels.mockResolvedValue({
+      competition: 1,
+      subsidiaryLimits: 0,
+      foreignInvestment: 0,
+      smallBusinessTax: 0,
+      smallBusinessLending: 0,
+    });
 
     expect(await assertHorizontalCrossOwnershipAllowed(db, buyer, target, 100)).toBeNull();
     const rejection = await assertHorizontalCrossOwnershipAllowed(db, buyer, target, 110);
@@ -289,7 +307,13 @@ describe("assertHorizontalCrossOwnershipAllowed", () => {
         { corporationId: giant._id, countryId: "US", sectorType: "retail", realizedRevenue: 900 },
       ]
     );
-    mockedLevels.mockResolvedValue({ competition: 2, subsidiaryLimits: 0, foreignInvestment: 0 });
+    mockedLevels.mockResolvedValue({
+      competition: 2,
+      subsidiaryLimits: 0,
+      foreignInvestment: 0,
+      smallBusinessTax: 0,
+      smallBusinessLending: 0,
+    });
 
     const rejection = await assertHorizontalCrossOwnershipAllowed(db, buyer, target, 300);
 
@@ -310,7 +334,13 @@ describe("assertHorizontalCrossOwnershipAllowed", () => {
         { corporationId: target._id, countryId: "US", sectorType: "retail" },
       ]
     );
-    mockedLevels.mockResolvedValue({ competition: 3, subsidiaryLimits: 0, foreignInvestment: 0 });
+    mockedLevels.mockResolvedValue({
+      competition: 3,
+      subsidiaryLimits: 0,
+      foreignInvestment: 0,
+      smallBusinessTax: 0,
+      smallBusinessLending: 0,
+    });
 
     const rejection = await assertHorizontalCrossOwnershipAllowed(db, buyer, target, 100);
 
@@ -330,7 +360,13 @@ describe("assertHorizontalCrossOwnershipAllowed", () => {
         { corporationId: target._id, countryId: "US", sectorType: "retail" },
       ]
     );
-    mockedLevels.mockResolvedValue({ competition: 3, subsidiaryLimits: 0, foreignInvestment: 0 });
+    mockedLevels.mockResolvedValue({
+      competition: 3,
+      subsidiaryLimits: 0,
+      foreignInvestment: 0,
+      smallBusinessTax: 0,
+      smallBusinessLending: 0,
+    });
 
     const rejection = await assertHorizontalCrossOwnershipAllowed(db, buyer, target, 300);
 
@@ -347,7 +383,13 @@ describe("assertHorizontalCrossOwnershipAllowed", () => {
         { corporationId: target._id, countryId: "US", sectorType: "financial" },
       ]
     );
-    mockedLevels.mockResolvedValue({ competition: 4, subsidiaryLimits: 0, foreignInvestment: 0 });
+    mockedLevels.mockResolvedValue({
+      competition: 4,
+      subsidiaryLimits: 0,
+      foreignInvestment: 0,
+      smallBusinessTax: 0,
+      smallBusinessLending: 0,
+    });
 
     expect(await assertHorizontalCrossOwnershipAllowed(db, buyer, target, 150)).toBeNull();
     const rejection = await assertHorizontalCrossOwnershipAllowed(db, buyer, target, 160);

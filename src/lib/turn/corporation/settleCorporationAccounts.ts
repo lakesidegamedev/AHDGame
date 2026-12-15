@@ -509,6 +509,7 @@ export function settleCorporationAccounts(
     capitalDividendPayments: context.capitalDividendPayments,
     passThroughTaxedDividendPayments: context.passThroughTaxedDividendPayments,
     corpDividendTaxedAtSourceAnchorByCorpId: context.corpDividendTaxedAtSourceAnchorByCorpId,
+    corpDividendTaxableInclusionAnchorByCorpId: context.corpDividendTaxableInclusionAnchorByCorpId,
     corpDividendPaymentsAnchorByCorpId: context.corpDividendPaymentsAnchorByCorpId,
     corpDividendPaymentsAnchorByCorpCurrency: context.corpDividendPaymentsAnchorByCorpCurrency,
     sectorFxSpreadFees: context.sectorFxSpreadFees,

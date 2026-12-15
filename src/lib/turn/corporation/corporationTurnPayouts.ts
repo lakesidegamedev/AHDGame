@@ -154,6 +154,7 @@ async function settleCorporationTurnPayoutsWork(
     corpDividendPaymentsAnchorByCorpId,
     corpDividendPaymentsAnchorByCorpCurrency,
     corpDividendTaxedAtSourceAnchorByCorpId,
+    corpDividendTaxableInclusionAnchorByCorpId,
     thresholds,
     supplyAgreementsEnabled,
     supplyProjectionsResumed,
@@ -200,6 +201,7 @@ async function settleCorporationTurnPayoutsWork(
     corpDividendPaymentsAnchorByCorpId: Map<string, number>;
     corpDividendPaymentsAnchorByCorpCurrency: Map<string, Map<CurrencyCode, number>>;
     corpDividendTaxedAtSourceAnchorByCorpId: Map<string, number>;
+    corpDividendTaxableInclusionAnchorByCorpId?: Map<string, number>;
     thresholds: TxThresholds;
     supplyAgreementsEnabled: boolean;
     supplyProjectionsResumed?: boolean;
@@ -439,6 +441,7 @@ async function settleCorporationTurnPayoutsWork(
         corpDividendPaymentsAnchorByCorpId,
         corpDividendPaymentsAnchorByCorpCurrency,
         corpDividendTaxedAtSourceAnchorByCorpId,
+        corpDividendTaxableInclusionAnchorByCorpId,
         turn,
         now,
         thresholds,

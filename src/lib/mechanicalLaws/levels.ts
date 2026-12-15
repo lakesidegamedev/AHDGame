@@ -49,6 +49,8 @@ export async function getMechanicalLawLevelsByCountry(
       competition: 0,
       subsidiaryLimits: 0,
       foreignInvestment: 0,
+      smallBusinessTax: 0,
+      smallBusinessLending: 0,
     } as MechanicalLawLevels;
     for (const key of MECHANICAL_LAW_KEYS) {
       const lawId = mechanicalLawId(countryId, key);

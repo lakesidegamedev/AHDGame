@@ -27,6 +27,8 @@ export const MECHANICAL_LAW_ID_SUFFIX: Record<MechanicalLawKey, string> = {
   competition: "_competition_law",
   subsidiaryLimits: "_subsidiary_limits_law",
   foreignInvestment: "_foreign_investment_law",
+  smallBusinessTax: "_small_business_tax_law",
+  smallBusinessLending: "_small_business_lending_law",
 };
 
 interface LevelCopy {
@@ -138,6 +140,66 @@ const COPY: Record<MechanicalLawKey, LawCopy> = {
       },
     ],
   },
+  smallBusinessTax: {
+    name: "Small Business Tax Relief Act",
+    description:
+      "Cuts federal corporate tax for small and challenger firms to help new entrants compete against dominant conglomerates",
+    explanation:
+      "Qualifying independent firms with five or fewer active sectors and under 10% national industry share receive a federal corporate tax reduction. Higher levels grant deeper relief.",
+    subCategory: "Small business support",
+    levels: [
+      {
+        name: "No Small Business Relief",
+        explanation: "Small and challenger firms pay the standard corporate tax rate.",
+      },
+      {
+        name: "Modest Relief (15% Cut)",
+        explanation: "Qualifying small and challenger firms receive a 15% corporate tax reduction.",
+      },
+      {
+        name: "Standard Relief (25% Cut)",
+        explanation: "Qualifying small and challenger firms receive a 25% corporate tax reduction.",
+      },
+      {
+        name: "Strong Relief (35% Cut)",
+        explanation: "Qualifying small and challenger firms receive a 35% corporate tax reduction.",
+      },
+      {
+        name: "Challenger Charter (50% Cut)",
+        explanation: "Qualifying small and challenger firms receive a 50% corporate tax reduction.",
+      },
+    ],
+  },
+  smallBusinessLending: {
+    name: "Small Business Credit Program Act",
+    description:
+      "Establishes a public small-business loan guarantee and interest-rate subsidy program for qualifying challengers",
+    explanation:
+      "Subsidizes commercial bank loan rates for qualifying independent small and challenger corporations (five or fewer sectors, under 10% national share) so new entrants can finance expansion.",
+    subCategory: "Small business support",
+    levels: [
+      {
+        name: "No Credit Program",
+        explanation: "Small firms borrow at standard commercial rates with no public subsidy.",
+      },
+      {
+        name: "Starter Guarantee (-1.0 pp)",
+        explanation: "Qualifying small-business loans receive a 1.0 percentage point rate subsidy.",
+      },
+      {
+        name: "National Credit Window (-2.0 pp)",
+        explanation: "Qualifying small-business loans receive a 2.0 percentage point rate subsidy.",
+      },
+      {
+        name: "Expanded SME Lending (-3.0 pp)",
+        explanation: "Qualifying small-business loans receive a 3.0 percentage point rate subsidy.",
+      },
+      {
+        name: "Full Challenger Credit (-4.0 pp)",
+        explanation: "Qualifying small-business loans receive a 4.0 percentage point rate subsidy.",
+      },
+    ],
+  },
 };
 
 /** Left/right placement by level: strict is left, permissive is right. */
@@ -180,7 +242,15 @@ function makeType(prefix: string, scope: CountryScope, key: MechanicalLawKey): L
 /** Every generated mechanical law type, in a stable order. */
 export const mechanicalLegislationTypes: LegislationType[] = BANKING_SEPARATION_SPECS.flatMap(
   (spec) =>
-    (["competition", "subsidiaryLimits", "foreignInvestment"] as const)
+    (
+      [
+        "competition",
+        "subsidiaryLimits",
+        "foreignInvestment",
+        "smallBusinessTax",
+        "smallBusinessLending",
+      ] as const
+    )
       .filter(
         (key) => !(key === "competition" && NEW_GENERATION_COMPETITION_SCOPES.has(spec.scope))
       )

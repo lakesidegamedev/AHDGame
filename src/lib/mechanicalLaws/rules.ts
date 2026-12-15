@@ -13,6 +13,8 @@ export const MECHANICAL_LAW_KEYS = [
   "competition",
   "subsidiaryLimits",
   "foreignInvestment",
+  "smallBusinessTax",
+  "smallBusinessLending",
 ] as const;
 export type MechanicalLawKey = (typeof MECHANICAL_LAW_KEYS)[number];
 export type MechanicalLawLevel = 0 | 1 | 2 | 3 | 4;
@@ -117,3 +119,25 @@ export const DOMINANT_CROSS_OWNERSHIP_TRIGGER_SHARE_PERCENT = 25;
  * open market without formal acquisition review.
  */
 export const DOMINANT_HORIZONTAL_CROSS_OWNERSHIP_CAP_PERCENT = 10;
+
+/**
+ * Small Business Tax Relief Act (all countries): federal corporate tax
+ * reduction (%) for qualifying small/challenger firms (<=5 sectors, <10%
+ * national industry share). Indexed by law level 0..4.
+ */
+export const SMALL_BUSINESS_TAX_REDUCTION_PCT_BY_LEVEL: readonly number[] = [0, 15, 25, 35, 50];
+
+export function smallBusinessTaxReductionPctForLevel(level: MechanicalLawLevel): number {
+  return SMALL_BUSINESS_TAX_REDUCTION_PCT_BY_LEVEL[level] ?? 0;
+}
+
+/**
+ * Small Business Credit Program Act (SBA / SME lending program, all countries):
+ * interest-rate subsidy (percentage points) on qualifying small-business
+ * commercial bank loans, indexed by law level 0..4.
+ */
+export const SMALL_BUSINESS_LOAN_SUBSIDY_PP_BY_LEVEL: readonly number[] = [0, 1, 2, 3, 4];
+
+export function smallBusinessLoanSubsidyPpForLevel(level: MechanicalLawLevel): number {
+  return SMALL_BUSINESS_LOAN_SUBSIDY_PP_BY_LEVEL[level] ?? 0;
+}

@@ -178,6 +178,7 @@ function prepareProcessSectors(
   const corpDividendPaymentsAnchorByCorpId = new Map<string, number>();
   // Same idea for corporate holders: excluded from the dividend-received tax.
   const corpDividendTaxedAtSourceAnchorByCorpId = new Map<string, number>();
+  const corpDividendTaxableInclusionAnchorByCorpId = new Map<string, number>();
   const passThroughPhase = passThroughReformPhase(
     currentTurn,
     lookups.passThroughOwnerTaxStartTurn
@@ -315,6 +316,7 @@ function prepareProcessSectors(
       corpDividendPaymentsAnchorByCorpCurrency,
       corpDividendPaymentsAnchorByCorpId,
       corpDividendTaxedAtSourceAnchorByCorpId,
+      corpDividendTaxableInclusionAnchorByCorpId,
       corpGrowthDenomByCorpId,
       corpGrowthNumerByCorpId,
       corpOps,
