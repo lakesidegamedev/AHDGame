@@ -84,6 +84,7 @@ export const DELETE = withNoStore(async () => {
     if (!user) return errorResponse(404, "User not found");
     if (isAuthMigrationFenced(user)) return errorResponse(409, accountChanged);
     if (!credentialSessionIsCurrent(userId, user, payload)) {
+      await clearAuthCookie("user_delete_account");
       return errorResponse(401, "Authentication required");
     }
     if (user.isAdmin === true || user.role === "admin") {

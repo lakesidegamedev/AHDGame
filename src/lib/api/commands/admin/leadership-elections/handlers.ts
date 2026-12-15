@@ -331,7 +331,7 @@ async function handleUSPass(
     // Leadership election keys are reused. Only nominations from this ballot may be resolved.
     const liveNominations = {
       ...nominationRole,
-      status: { $in: ["open", "voting"] },
+      status: { $in: ["open", "voting"] as const },
       createdAt: { $gte: election.startedAt },
     };
     const winningNomination = await nominations.findOne({

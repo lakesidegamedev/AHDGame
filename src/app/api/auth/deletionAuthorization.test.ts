@@ -95,7 +95,6 @@ function expectNoDeletion() {
     mocks.stamp,
     mocks.caucus,
     mocks.activity,
-    mocks.clearAuthCookie,
   ]) {
     expect(fn).not.toHaveBeenCalled();
   }
