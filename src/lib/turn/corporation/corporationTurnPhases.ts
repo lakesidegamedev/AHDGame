@@ -211,6 +211,7 @@ export async function creditCorpDividends(args: {
   corpDividendPaymentsAnchorByCorpCurrency: Map<string, Map<CurrencyCode, number>>;
   /** Anchor amount of each corp's received dividends already taxed at source. */
   corpDividendTaxedAtSourceAnchorByCorpId?: Map<string, number>;
+  corpDividendTaxableInclusionAnchorByCorpId?: Map<string, number>;
   turn: number | undefined;
   now: Date;
   thresholds: TxThresholds;
@@ -224,6 +225,7 @@ export async function creditCorpDividends(args: {
     corpDividendPaymentsAnchorByCorpId,
     corpDividendPaymentsAnchorByCorpCurrency,
     corpDividendTaxedAtSourceAnchorByCorpId,
+    corpDividendTaxableInclusionAnchorByCorpId,
     turn,
     now,
     thresholds,
@@ -287,7 +289,20 @@ export async function creditCorpDividends(args: {
           (corpDividendTaxedAtSourceAnchorByCorpId?.get(recipientCorpIdStr) ?? 0) / anchorAmount
         )
       );
-      const dividendTaxAnchor = grossAfterSpread * (1 - taxedAtSource) * 0.5 * (fedRate / 100);
+      const taxableInclusionShare = corpDividendTaxableInclusionAnchorByCorpId?.has(
+        recipientCorpIdStr
+      )
+        ? Math.min(
+            1,
+            Math.max(
+              0,
+              (corpDividendTaxableInclusionAnchorByCorpId.get(recipientCorpIdStr) ?? 0) /
+                anchorAmount
+            )
+          )
+        : 0.5;
+      const dividendTaxAnchor =
+        grossAfterSpread * (1 - taxedAtSource) * taxableInclusionShare * (fedRate / 100);
       const netAnchor = Math.max(0, grossAfterSpread - dividendTaxAnchor);
       const liquidInc = anchorToCorpCapital(netAnchor, resolved, fx);
       if (!Number.isFinite(liquidInc) || liquidInc <= 0) continue;

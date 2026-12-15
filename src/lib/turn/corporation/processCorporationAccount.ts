@@ -27,6 +27,7 @@ import { indexFundOwnershipFraction } from "@/lib/corporations/indexOwnership";
 import { sectorConstructionInProgressAnchor } from "@/lib/corporations/sectorProfitBasis";
 import { getLegalStructureForCorp } from "@/lib/corporations/legalStructure";
 import { getControllingCorporateParent } from "@/lib/corporations/corporateOwnership";
+import { isSmallBusinessQualifier } from "@/lib/mechanicalLaws/rules";
 import { activeParentDividendFloorPct } from "@/lib/corporations/subsidiaries/helpers";
 
 import {
@@ -525,6 +526,19 @@ function prepareProcessCorporationAccount(
   const sectorTaxAssessments = new Map<string, SectorTaxAssessment>();
   const sectorUniversalAssessments = new Map<string, SectorUniversalTaxAssessment>();
   const corpIsStateOwned = isStateOwned(corp);
+  const hasControllingParent = getControllingCorporateParent(corp) != null;
+  let maxCorpNationalSharePct = 0;
+  for (const s of sectorResults) {
+    const share =
+      context.lookups.nationalDominanceShareBySectorId?.get(sectorIdHex(s.sectorId)) ?? 0;
+    if (share > maxCorpNationalSharePct) maxCorpNationalSharePct = share;
+  }
+  const qualifiesForSmallBusinessTaxRelief = isSmallBusinessQualifier({
+    isStateOwned: corpIsStateOwned,
+    hasControllingParent,
+    sectorCount: sectors.length,
+    maxNationalSharePercent: maxCorpNationalSharePct,
+  });
 
   for (let index = 0; index < sectorResults.length; index++) {
     const s = sectorResults[index]!;
@@ -535,11 +549,17 @@ function prepareProcessCorporationAccount(
     // Domestic = corp HQ'd in the same country as this sector.
     // Foreign = corp HQ'd elsewhere; pays the host country's foreign rate.
     const isDomestic = corp.countryId === s.countryId;
-    const federalRate =
+    const baseFederalRate =
       corpTaxMultiplier *
       (isDomestic
         ? (context.lookups.domesticCorpTaxRateByCountry.get(s.countryId) ?? 0)
         : (context.lookups.foreignCorpTaxRateByCountry.get(s.countryId) ?? 0));
+    const sbTaxReductionPct =
+      isDomestic && qualifiesForSmallBusinessTaxRelief
+        ? (context.lookups.smallBusinessTaxReductionPctByCountry?.get(s.countryId) ?? 0)
+        : 0;
+    const federalRate =
+      sbTaxReductionPct > 0 ? baseFederalRate * (1 - sbTaxReductionPct / 100) : baseFederalRate;
     const stateRate =
       corpTaxMultiplier *
       (isDomestic

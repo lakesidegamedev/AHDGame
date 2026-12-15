@@ -5,7 +5,7 @@ import { wholeNumberInput } from "@/lib/utils/rules/wholeNumberInput";
 import { renderSharePurchaseModalView } from "./SharePurchaseModal.view";
 
 import { apiErrorText } from "@/lib/errors/catalog";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { availableHoldingShares, type HoldingTerm } from "@/lib/corporations/rules/holdingTerms";
 
 import { useDialogA11y } from "@/components/ui";
@@ -118,6 +118,25 @@ function useSharePurchaseModalContext({
   const [orderSide, setOrderSide] = useState<OrderSide>("buy");
   const [atMarketSide, setAtMarketSide] = useState<OrderSide>("buy");
   const [limitAsCorp, setLimitAsCorp] = useState(false);
+  const [crossOwnershipCapMsg, setCrossOwnershipCapMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!myCorporation || myCorporation.id === corpId) return;
+    let alive = true;
+    (async () => {
+      try {
+        const res = await fetch(`/api/corporations/${corpId}/cross-ownership-cap`);
+        if (!res.ok || !alive) return;
+        const d = (await res.json()) as { capped?: boolean; message?: string };
+        if (alive) setCrossOwnershipCapMsg(d.capped && d.message ? d.message : null);
+      } catch {
+        // Advisory notice only; command-side guard remains authoritative.
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [corpId, myCorporation]);
   const [buyAsCorp, setBuyAsCorp] = useState(false);
   const [buyAsInvestmentBank, setBuyAsInvestmentBank] = useState(false);
   const [sellAsCorp, setSellAsCorp] = useState(false);
@@ -862,6 +881,8 @@ function useSharePurchaseModalContext({
       corpId,
       corpLimitAfterEscrow,
       corporation,
+      crossOwnershipCapMsg:
+        myCorporation && myCorporation.id !== corpId ? crossOwnershipCapMsg : null,
       dialogProps,
       error,
       estimatedFxFeeAnchor,

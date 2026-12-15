@@ -13,8 +13,15 @@ import type { CountryId } from "@/lib/constants/countries";
 import { getControllingCorporateParent } from "@/lib/corporations/corporateOwnership";
 import { getMechanicalLawLevels } from "./levels";
 import { controlGroups } from "./enforcementRules";
-import { foreignInvestmentRuleForLevel, subsidiaryCapForLevel } from "./rules";
+import {
+  DOMINANT_CROSS_OWNERSHIP_TRIGGER_SHARE_PERCENT,
+  DOMINANT_HORIZONTAL_CROSS_OWNERSHIP_CAP_PERCENT,
+  foreignInvestmentRuleForLevel,
+  horizontalCrossOwnershipCapForLevel,
+  subsidiaryCapForLevel,
+} from "./rules";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 
 export interface LawRejection {
   status: 400;
@@ -152,4 +159,114 @@ export function wouldGainControl(
   if (!(total > 0)) return false;
   const held = target.shareholders?.find((s) => s.corporationId?.equals(buyerId))?.shares ?? 0;
   return held * 2 <= total && (held + addedShares) * 2 > total;
+}
+
+/**
+ * Refuse accumulating a corporate stake in a same-sector competitor in
+ * `target.countryId` when either:
+ *  - Competition Act >= 1 and the buyer's group is already over-concentrated
+ *    (>=25% national industry share) in an overlapping sector -> capped at 10%.
+ *  - Competition Act is level 3 (25% cap) or level 4 (15% cap) in an
+ *    overlapping sector regardless of current share.
+ * Level 0 ("No Antitrust") and stakes <=10% always pass without querying.
+ */
+export async function assertHorizontalCrossOwnershipAllowed(
+  db: Db,
+  buyer: ControlFields,
+  target: ControlFields,
+  addedShares: number
+): Promise<LawRejection | null> {
+  if (buyer._id.equals(target._id) || !(addedShares > 0)) return null;
+  const total = target.totalShares ?? 0;
+  if (!(total > 0)) return null;
+  const levels = await getMechanicalLawLevels(db, target.countryId as CountryId);
+  if (levels.competition < 1) return null;
+  const generalCap = horizontalCrossOwnershipCapForLevel(levels.competition);
+  const held = target.shareholders?.find((s) => s.corporationId?.equals(buyer._id))?.shares ?? 0;
+  const afterPct = ((held + addedShares) / total) * 100;
+  if (afterPct <= DOMINANT_HORIZONTAL_CROSS_OWNERSHIP_CAP_PERCENT) return null;
+
+  const corps = (await corporationsCollection(db)
+    .find({}, { projection: CONTROL_PROJECTION })
+    .toArray()) as ControlFields[];
+  const rows = corps.map((c) => {
+    const p = getControllingCorporateParent(c as Corporation);
+    return {
+      id: c._id.toString(),
+      countryId: c.countryId,
+      ...(p ? { parentId: p.corporationId.toString() } : {}),
+    };
+  });
+  const { rootByCorpId, membersByRootId } = controlGroups(rows);
+  const buyerRoot = rootByCorpId.get(buyer._id.toString()) ?? buyer._id.toString();
+  const targetRoot = rootByCorpId.get(target._id.toString()) ?? target._id.toString();
+  if (buyerRoot === targetRoot) return null;
+
+  const buyerMembers = [...(membersByRootId.get(buyerRoot) ?? [buyerRoot])];
+  const targetMembers = [...(membersByRootId.get(targetRoot) ?? [targetRoot])];
+  const buyerSet = new Set(buyerMembers);
+  const targetSet = new Set(targetMembers);
+  const countrySectors = await corporateSectorsCollection(db)
+    .find(
+      { countryId: target.countryId },
+      { projection: { corporationId: 1, sectorType: 1, realizedRevenue: 1, revenue: 1 } }
+    )
+    .toArray();
+  const buyerSectors = new Set<string>();
+  const targetSectors = new Set<string>();
+  const totalRevBySector = new Map<string, number>();
+  const buyerRevBySector = new Map<string, number>();
+  for (const s of countrySectors) {
+    const cid = s.corporationId.toString();
+    const rev =
+      typeof s.realizedRevenue === "number" && s.realizedRevenue > 0
+        ? s.realizedRevenue
+        : typeof s.revenue === "number" && s.revenue > 0
+          ? s.revenue
+          : 0;
+    if (rev > 0) {
+      totalRevBySector.set(s.sectorType, (totalRevBySector.get(s.sectorType) ?? 0) + rev);
+    }
+    if (buyerSet.has(cid)) {
+      buyerSectors.add(s.sectorType);
+      if (rev > 0) {
+        buyerRevBySector.set(s.sectorType, (buyerRevBySector.get(s.sectorType) ?? 0) + rev);
+      }
+    } else if (targetSet.has(cid)) {
+      targetSectors.add(s.sectorType);
+    }
+  }
+
+  let firstOverlap: string | null = null;
+  let dominantOverlap: { sectorType: string; sharePct: number } | null = null;
+  for (const st of buyerSectors) {
+    if (!targetSectors.has(st)) continue;
+    if (!firstOverlap) firstOverlap = st;
+    const totalRev = totalRevBySector.get(st) ?? 0;
+    const buyerRev = buyerRevBySector.get(st) ?? 0;
+    if (totalRev > 0) {
+      const sharePct = (buyerRev / totalRev) * 100;
+      if (
+        sharePct >= DOMINANT_CROSS_OWNERSHIP_TRIGGER_SHARE_PERCENT &&
+        (!dominantOverlap || sharePct > dominantOverlap.sharePct)
+      ) {
+        dominantOverlap = { sectorType: st, sharePct };
+      }
+    }
+  }
+  if (!firstOverlap) return null;
+
+  if (dominantOverlap) {
+    return {
+      status: 400,
+      error: `Your group already holds ${Math.round(dominantOverlap.sharePct)}% of the ${dominantOverlap.sectorType} industry in ${target.countryId}, so you cannot buy more than ${DOMINANT_HORIZONTAL_CROSS_OWNERSHIP_CAP_PERCENT}% of a competitor in that sector on the open market.`,
+    };
+  }
+  if (generalCap != null && afterPct > generalCap) {
+    return {
+      status: 400,
+      error: `This country's Competition Act caps cross-ownership in a same-sector competitor (${firstOverlap}) at ${generalCap}%. Make a formal acquisition offer for competition review instead of accumulating a larger market stake.`,
+    };
+  }
+  return null;
 }

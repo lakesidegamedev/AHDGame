@@ -60,7 +60,11 @@ import {
   SECTOR_MARGIN_LEVEL_TRIM_PP,
   managementOverheadPp,
 } from "@/lib/constants/corporations";
-import { controlGroupRootByCorpId, groupTotals } from "@/lib/corporations/groups/controlGroups";
+import {
+  controlGroupRootByCorpId,
+  extractCrossHoldings,
+  groupTotalsWithCrossHoldings,
+} from "@/lib/corporations/groups/controlGroups";
 import { conglomerateScopeByCorp } from "@/lib/stores/rules/stock/conglomerateScope";
 import { INVESTOR_CONFIDENCE_BASELINE } from "@/lib/nationalization/constants";
 import { NATIONAL_SCOPE } from "@/lib/constants/nationalScope";
@@ -109,6 +113,8 @@ import { annualFundingOwners } from "@/lib/appropriations/nationalFunding";
 import { sumStateWelfareSpending } from "@/lib/market/producerMarket/welfareTransferRules";
 import { sumStateTransportSpending } from "@/lib/market/producerMarket/rules/mobilityDemand";
 import type { IncomeShares } from "@/lib/budget/rules/incomeTaxTiers";
+import { getMechanicalLawLevelsByCountry } from "@/lib/mechanicalLaws/levels";
+import { smallBusinessTaxReductionPctForLevel } from "@/lib/mechanicalLaws/rules";
 
 export function startCorporationTradeReconciliation(db: Db, embargoTurn: Promise<number>) {
   return {
@@ -880,12 +886,16 @@ export async function buildCorporationLookups(
         plants += Number.isFinite(s.plantCount) ? (s.plantCount as number) : 0;
       plantsByCorpId.set(corpId, plants);
     }
-    // Stage 1: measure overhead on the whole control group, so splitting a
-    // business into subsidiaries does not dodge it. Every member pays the
-    // group's rate on its own sectors.
+    // Stage 1: measure overhead on the whole control group plus proportional
+    // >=20% corporate cross-holdings, so splitting a business into subsidiaries
+    // or 30–40%-owned affiliates does not dodge size costs.
     const basis =
       groupSizeCostsStage >= 1 && controlRootByCorpId
-        ? groupTotals(controlRootByCorpId, plantsByCorpId)
+        ? groupTotalsWithCrossHoldings(
+            controlRootByCorpId,
+            plantsByCorpId,
+            extractCrossHoldings(corporations)
+          )
         : plantsByCorpId;
     for (const [corpId, plants] of basis) {
       const pp = managementOverheadPp(plants, overheadPpPerDoubling);
@@ -1239,6 +1249,16 @@ export async function buildCorporationLookups(
     }
   }
 
+  const smallBusinessTaxReductionPctByCountry = new Map<string, number>();
+  const sbCountryIds = [...domesticCorpTaxRateByCountry.keys()] as CountryId[];
+  if (sbCountryIds.length > 0) {
+    const mechLevelsByCountry = await getMechanicalLawLevelsByCountry(db, sbCountryIds);
+    for (const [countryId, levels] of mechLevelsByCountry) {
+      const pct = smallBusinessTaxReductionPctForLevel(levels.smallBusinessTax);
+      if (pct > 0) smallBusinessTaxReductionPctByCountry.set(countryId, pct);
+    }
+  }
+
   const lookups: CorporationLookups = {
     preset: marketSharePreset,
     hardwareInputReliefStartTurn: gameState?.hardwareInputReliefStartTurn,
@@ -1357,6 +1377,9 @@ export async function buildCorporationLookups(
     federalBudgets,
     domesticCorpTaxRateByCountry,
     foreignCorpTaxRateByCountry,
+    ...(smallBusinessTaxReductionPctByCountry.size > 0
+      ? { smallBusinessTaxReductionPctByCountry }
+      : {}),
     ...(universalTaxesEnabled()
       ? { universalTaxRatesByCountry: buildUniversalTaxRatesByCountry(federalBudgets) }
       : {}),
