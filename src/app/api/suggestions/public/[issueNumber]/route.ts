@@ -10,6 +10,7 @@ import { getSuggestionReactionsCollection } from "@/lib/db/collections/suggestio
 import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import { markSuggestionThreadRead } from "@/lib/suggestions/readState";
 import { suggestionDiscordMessageUrl } from "@/lib/suggestions/discordLink";
+import { suggestionTimeline } from "@/lib/suggestions/timeline";
 import {
   discordSubmitHandleForChip,
   discordSubmitPrimaryLabel,
@@ -157,6 +158,7 @@ function serializeDetail(
     impact: s.impact ?? null,
     priority: s.priority ?? null,
     status: s.status,
+    timeline: suggestionTimeline(s),
     screenshotUrl: s.screenshotUrl ?? null,
     githubIssueUrl: s.githubIssueUrl ?? null,
     commentCount: s.commentCount ?? 0,

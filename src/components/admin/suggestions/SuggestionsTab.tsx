@@ -1,8 +1,12 @@
 "use client";
 
 import { useReducer, useEffect, useCallback, useState } from "react";
+import { useTranslations } from "next-intl";
 import { EmptyState } from "@/components/ui";
 import { SelectionBar } from "@/components/suggestions/SelectionBar";
+import { SuggestionTimeline } from "@/components/suggestions/SuggestionTimeline";
+import { LocalTime } from "@/components/time/LocalTime";
+import type { SuggestionUpdateStage } from "@/lib/db/types/suggestion";
 import {
   PAGE_SIZE,
   STAGES,
@@ -30,6 +34,8 @@ interface State {
   newStatus: string;
   adminNotes: string;
   implementationNote: string;
+  publicUpdate: string;
+  publicUpdateStage: "" | SuggestionUpdateStage;
   updateMessage: string;
 }
 
@@ -48,6 +54,8 @@ const initialState: State = {
   newStatus: "",
   adminNotes: "",
   implementationNote: "",
+  publicUpdate: "",
+  publicUpdateStage: "",
   updateMessage: "",
 };
 
@@ -65,10 +73,11 @@ type Action =
   | { type: "SET_STATUS"; status: string }
   | { type: "SET_NOTES"; notes: string }
   | { type: "SET_IMPLEMENTATION_NOTE"; note: string }
+  | { type: "SET_PUBLIC_UPDATE"; text: string }
+  | { type: "SET_PUBLIC_UPDATE_STAGE"; stage: State["publicUpdateStage"] }
   | { type: "CLEAR" }
   | { type: "SET_ERR"; error: string }
   | { type: "SET_COUNTS"; counts: Record<string, number> }
-  | { type: "PATCH_DETAIL"; status: string; adminNotes: string }
   | { type: "PATCH_LIST_STATUS"; issueNumber: number; status: string };
 
 function reducer(state: State, action: Action): State {
@@ -100,6 +109,8 @@ function reducer(state: State, action: Action): State {
         newStatus: action.detail.status,
         adminNotes: action.detail.adminNotes ?? "",
         implementationNote: action.detail.implementationNote ?? "",
+        publicUpdate: "",
+        publicUpdateStage: "",
       };
     case "UPDATE_START":
       return { ...state, updating: true, updateMessage: "" };
@@ -111,23 +122,16 @@ function reducer(state: State, action: Action): State {
       return { ...state, adminNotes: action.notes };
     case "SET_IMPLEMENTATION_NOTE":
       return { ...state, implementationNote: action.note };
+    case "SET_PUBLIC_UPDATE":
+      return { ...state, publicUpdate: action.text };
+    case "SET_PUBLIC_UPDATE_STAGE":
+      return { ...state, publicUpdateStage: action.stage };
     case "CLEAR":
       return { ...state, selectedId: null };
     case "SET_ERR":
       return { ...state, error: action.error };
     case "SET_COUNTS":
       return { ...state, stageCounts: action.counts };
-    case "PATCH_DETAIL":
-      return {
-        ...state,
-        detail: state.detail
-          ? {
-              ...state.detail,
-              status: action.status,
-              adminNotes: action.adminNotes.trim() || "",
-            }
-          : null,
-      };
     case "PATCH_LIST_STATUS":
       return {
         ...state,
@@ -144,9 +148,40 @@ function reducer(state: State, action: Action): State {
   }
 }
 
+function ReviewTiming({ item, now }: { item: SuggestionAdminItem; now: number }) {
+  const t = useTranslations("layout.suggestionTimeline");
+  if (!item.review) return null;
+  const { decidedAt, dueAt } = item.review;
+  if (decidedAt) {
+    return (
+      <div className="mt-1 text-body-sm text-muted">
+        {t(decidedAt <= dueAt ? "decisionOnTime" : "decisionLate")}
+        <LocalTime value={decidedAt} className="block" />
+      </div>
+    );
+  }
+  if (item.status !== "not_reviewed") {
+    return <p className="mt-1 text-body-sm text-muted">{t("decisionDateUnknown")}</p>;
+  }
+  const overdue = Date.parse(dueAt) < now;
+  return (
+    <div className={`mt-1 text-body-sm ${overdue ? "text-error" : "text-muted"}`}>
+      {t(overdue ? "decisionOverdue" : "decisionDue")}
+      <LocalTime value={dueAt} className="block" />
+    </div>
+  );
+}
+
 export function SuggestionsTab({ initialIssueNumber }: { initialIssueNumber?: number }) {
+  const t = useTranslations("layout.suggestionTimeline");
   const [state, dispatch] = useReducer(reducer, initialState);
   const [selectedIssueNums, setSelectedIssueNums] = useState<Set<number>>(new Set());
+  const [now, setNow] = useState(Date.now);
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
 
   const fetchList = useCallback(async () => {
     dispatch({ type: "LIST_START" });
@@ -227,6 +262,8 @@ export function SuggestionsTab({ initialIssueNumber }: { initialIssueNumber?: nu
         return;
       }
       dispatch({ type: "PATCH_LIST_STATUS", issueNumber, status: nextStatus });
+      void fetchList();
+      if (state.selectedId === String(issueNumber)) void fetchDetail(String(issueNumber));
       void fetchCounts();
     } catch {
       dispatch({ type: "SET_ERR", error: "Network error" });
@@ -238,7 +275,8 @@ export function SuggestionsTab({ initialIssueNumber }: { initialIssueNumber?: nu
     if (
       state.newStatus === state.detail.status &&
       state.adminNotes === (state.detail.adminNotes ?? "") &&
-      state.implementationNote === (state.detail.implementationNote ?? "")
+      state.implementationNote === (state.detail.implementationNote ?? "") &&
+      !state.publicUpdate.trim()
     ) {
       dispatch({ type: "UPDATE_DONE", msg: "No changes" });
       return;
@@ -250,8 +288,10 @@ export function SuggestionsTab({ initialIssueNumber }: { initialIssueNumber?: nu
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           status: state.newStatus,
-          adminNotes: state.adminNotes.trim() || undefined,
+          adminNotes: state.adminNotes.trim(),
           implementationNote: state.implementationNote.trim() || undefined,
+          publicUpdate: state.publicUpdate.trim() || undefined,
+          publicUpdateStage: (state.publicUpdate.trim() && state.publicUpdateStage) || undefined,
         }),
       });
       const data = await res.json();
@@ -263,11 +303,7 @@ export function SuggestionsTab({ initialIssueNumber }: { initialIssueNumber?: nu
         type: "UPDATE_DONE",
         msg: data.announcement === "posted" ? "✓ Updated and announced on Discord" : "✓ Updated",
       });
-      dispatch({
-        type: "PATCH_DETAIL",
-        status: state.newStatus,
-        adminNotes: state.adminNotes,
-      });
+      await fetchDetail(state.selectedId);
       void fetchList();
       void fetchCounts();
     } catch {
@@ -548,6 +584,7 @@ export function SuggestionsTab({ initialIssueNumber }: { initialIssueNumber?: nu
                                 </option>
                               ))}
                             </select>
+                            <ReviewTiming item={item} now={now} />
                           </td>
                           <td
                             className="px-3 py-2.5 text-body-sm tabular-nums"
@@ -668,6 +705,9 @@ export function SuggestionsTab({ initialIssueNumber }: { initialIssueNumber?: nu
                 </div>
               </div>
               <div className="text-body whitespace-pre-wrap">{state.detail.description}</div>
+              {state.detail.timeline?.length ? (
+                <SuggestionTimeline events={state.detail.timeline} />
+              ) : null}
               <label className="block text-body font-medium text-muted">Status</label>
               <select
                 value={state.newStatus}
@@ -697,6 +737,45 @@ export function SuggestionsTab({ initialIssueNumber }: { initialIssueNumber?: nu
                   />
                 </>
               )}
+              <div>
+                <label
+                  htmlFor="suggestion-public-update"
+                  className="block text-body font-medium text-muted"
+                >
+                  {t("publicUpdate")}
+                </label>
+                <p id="suggestion-public-update-hint" className="text-body-sm text-muted">
+                  {t("publicUpdateHint")}
+                </p>
+                <textarea
+                  id="suggestion-public-update"
+                  aria-describedby="suggestion-public-update-hint"
+                  value={state.publicUpdate}
+                  onChange={(e) => dispatch({ type: "SET_PUBLIC_UPDATE", text: e.target.value })}
+                  rows={3}
+                  maxLength={1400}
+                  className="mt-1 w-full resize-y rounded-lg border border-card-border bg-background px-3 py-2 text-body"
+                />
+                {state.publicUpdate.trim() && (
+                  <label className="mt-2 flex flex-wrap items-center gap-2 text-body-sm text-muted">
+                    {t("updateStage")}
+                    <select
+                      value={state.publicUpdateStage}
+                      onChange={(e) =>
+                        dispatch({
+                          type: "SET_PUBLIC_UPDATE_STAGE",
+                          stage: e.target.value as State["publicUpdateStage"],
+                        })
+                      }
+                      className="rounded border border-card-border bg-background px-2 py-1 text-body-sm text-foreground"
+                    >
+                      <option value="">{t("update")}</option>
+                      <option value="testing">{t("testing")}</option>
+                      <option value="live">{t("live")}</option>
+                    </select>
+                  </label>
+                )}
+              </div>
               <label className="block text-body font-medium text-muted">Admin notes</label>
               <textarea
                 value={state.adminNotes}
