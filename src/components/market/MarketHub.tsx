@@ -256,14 +256,10 @@ export function MarketHub({ previews }: { previews?: MarketOverviewPreviews | nu
   const panels: Record<MarketTab, ReactNode> = {
     overview: (
       <MarketOverview
-        commodities={list}
+        commodities={commodities}
         previews={previews}
-        sectors={sectors.data}
-        offers={offers.data}
-        commoditiesLoading={commodities.loading}
-        sectorsLoading={sectors.loading}
-        offersLoading={offers.loading}
-        offersError={offers.error}
+        sectors={sectors}
+        offers={offers}
       />
     ),
     stocks: <StocksPanel key={exchangeApi} exchange={exchangeApi} />,
