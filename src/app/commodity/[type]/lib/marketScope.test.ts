@@ -165,7 +165,7 @@ describe("buildCommodityMarketScope", () => {
       stateSupply: { BRE: 0.254 * TURNS_PER_DAY, BAY: 0.254 * TURNS_PER_DAY },
       stateDemand: { CA: 3 * TURNS_PER_DAY, BAY: 5 * TURNS_PER_DAY },
     });
-    const countries = new Map(Object.entries(data.stateCountryMap));
+    const countries = new Map(Object.entries(data.stateCountryMap ?? {}));
     const domestic = countryCommodityViewBalance(data, "DE", countries);
     const list = commodityListRowPerTurn({
       ...data,
