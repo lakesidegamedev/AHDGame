@@ -10,6 +10,9 @@ areas: [fullstack, engine]
 ## What changed
 
 - When the government collects tax from wages, the national budget shows the payment separately from annual estimates. The treasury counts it once.
+- In worlds testing the new rules, the budget compares the annual plan with the amount each service can spend. During a shutdown the comparison opens automatically so you can see which services still have funding.
+- A funding cut or increase now affects national purchase orders once. Regional service figures use the same vote.
+- Consecutive shutdown turns increase the approval penalty. Restoring funding clears it. Retrying the same turn preserves the previous result.
 - Store forecasts cannot change the cost of living, lower government approval or trigger a shortage crisis.
 
 ## Developer notes

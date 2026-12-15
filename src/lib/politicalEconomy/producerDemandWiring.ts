@@ -172,10 +172,9 @@ export function buildEffectivePublicDemand(input: {
     rateByCountry.set(countryId, rate);
     const plantShare = input.resolvePlantShare(countryId);
     plantShareByCountry.set(countryId, plantShare);
-    const rawByCategory = input.politicalEconomyV2Enabled
-      ? effectiveByCategory({ ...b, countryId }, input.turn, supplyStart, "national")
-      : (b.spending?.byCategory ?? {});
-    const byCategory = toAnchorCategories(rawByCategory, rate);
+    // National budgets come from buildCorporationLookups with the vote already applied.
+    // State budgets are loaded separately below and still need their own funding calculation.
+    const byCategory = toAnchorCategories(b.spending?.byCategory, rate);
     federalPublicBudgets.push({
       countryId,
       byCategory,

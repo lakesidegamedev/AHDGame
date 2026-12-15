@@ -333,6 +333,7 @@ async function processCorporationTurnWithProducts(
   const lookupsRead = buildCorporationLookups(db, {
     plantsEnabled: plantsEnabledForMarketShare,
     funded: fundedForLookups,
+    politicalEconomyV2Enabled: marketGovernorConfig?.politicalEconomyV2Enabled === true,
     explicitPlantCostsEnabled:
       plantsEnabledForMarketShare && marketGovernorConfig?.explicitPlantCostsEnabled === true,
     productionTurn: turn,

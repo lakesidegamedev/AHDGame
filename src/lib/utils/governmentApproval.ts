@@ -866,19 +866,40 @@ async function snapshotApprovalHistoryInSession(
   const politicalEconomyMods: ActiveModifier[] = [];
   if (world?.politicalEconomyV2Enabled === true) {
     const supplyStart = appropriationsStartTurn();
-    if (supplyStart !== null && turn >= supplyStart) {
+    if (unionBudget && supplyStart !== null && turn >= supplyStart) {
       const statusInfo = supplyStatus(
         unionBudget?.legislativeSupply,
         turn,
         supplyStart,
         countryConfig.fiscalYearStartTurnInYear
       );
+      const previous =
+        approvalDoc?.lastSnapshotTurn === turn - 1
+          ? approvalDoc.activeNationalModifiers?.find(
+              (m) =>
+                m.id ===
+                (statusInfo.status === "shutdown"
+                  ? "appropriations_shutdown"
+                  : "appropriations_partial_lapse")
+            )
+          : undefined;
+      // Do not infer the length of a lapse from the fiscal calendar or a missing snapshot.
+      const priorStart = previous?.sinceTurn;
+      const sinceTurn =
+        priorStart !== undefined &&
+        Number.isSafeInteger(priorStart) &&
+        priorStart >= supplyStart &&
+        priorStart < turn
+          ? priorStart
+          : turn;
       const shutdownMod = computeShutdownApprovalModifier({
         supplyStatus: statusInfo.status,
+        turnsInLapse: turn - sinceTurn + 1,
       });
       if (shutdownMod) {
         politicalEconomyMods.push({
           id: shutdownMod.id,
+          sinceTurn,
           label: shutdownMod.label,
           effect: shutdownMod.effect,
           marginEffect: 0,

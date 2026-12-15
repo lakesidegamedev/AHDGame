@@ -54,7 +54,10 @@ import {
 import type { CongressionalDistrict } from "@/lib/db/types";
 import { governmentApprovalsCollection } from "@/lib/db/repositories/governmentApprovals";
 import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
-import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import {
+  federalBudgetCollection,
+  withNationalBudgetCountry,
+} from "@/lib/db/repositories/federalBudget";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 import type { MacroMetricsDoc } from "@/lib/db/types/macroMetrics";
 import { stateApprovalHistoryCollection } from "@/lib/db/repositories/stateApprovalHistory";
@@ -409,7 +412,7 @@ export async function snapshotApprovalsForTurn(
     formationsByCountry,
     approvalsByCountry: new Map(documentedDocs.map((doc) => [doc._id, doc])),
     cabinetsByCountry: groupByCountry(cabinetMembers),
-    unionBudgetsByCountry: groupByCountry(budgets),
+    unionBudgetsByCountry: groupByCountry(budgets.map(withNationalBudgetCountry)),
     retailAffordabilityByState,
     regionalHistoryByCountry: groupByCountry(regionalHistory),
     orgStatementModifiersByCountry,

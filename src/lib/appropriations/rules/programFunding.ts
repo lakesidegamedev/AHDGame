@@ -1,4 +1,4 @@
-import { supplyPercent, type SupplyState } from "../rules";
+import { supplyPercent, supplyStatus, type SupplyState } from "../rules";
 import { nationalAnnualSecurityProgram } from "@/lib/countries/us/appropriations";
 import { usesNationalOmnibus } from "./countryBudgetProfile";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countriesTables";
@@ -337,6 +337,15 @@ export function suppliedCategories(
   supply: FiscalSupply | undefined
 ): Record<string, number> {
   if (!supply) return byCategory;
+  return deliveryCategories(byCategory, lines, supply);
+}
+
+// Group the plan and the current authority by the same service, including redirected programmes.
+function deliveryCategories(
+  byCategory: Readonly<Record<string, number>>,
+  lines: readonly SupplyBudgetLine[] | undefined,
+  supply?: FiscalSupply
+) {
   const remaining = residualSupplyCategories(byCategory, lines);
   const out: Record<string, number> = {};
   for (const line of lines ?? []) {
@@ -387,4 +396,34 @@ export function effectiveByCategory(
       ? Object.values(budget.regionalProgramSettlements).map(regionalSupplyLine)
       : (budget.authorizedSpending?.supplyPrograms ?? budget.spending?.supplyPrograms);
   return suppliedCategories(authorized, lines, supply);
+}
+
+/** Annual spending allowed by the vote. Cash paid is reported by the treasury separately. */
+export function nationalServiceFunding(
+  budget: EffectiveSpendingBudget,
+  turn: number,
+  start: number | null
+) {
+  const supply = fiscalSupply(budget.countryId, budget.legislativeSupply, turn, start, "national");
+  if (!supply || !budget.spending?.byCategory) return undefined;
+  const planned = deliveryCategories(
+    budget.authorizedSpending?.byCategory ?? budget.spending.byCategory,
+    budget.authorizedSpending?.supplyPrograms ?? budget.spending.supplyPrograms
+  );
+  const available = effectiveByCategory(budget, turn, start, "national");
+  const lines = Object.entries(planned)
+    .flatMap(([category, amount]) => {
+      const limit = available[category];
+      if (!(amount > 0) || !Number.isFinite(amount) || !Number.isFinite(limit) || limit < 0)
+        return [];
+      return [{ category, planned: amount, available: limit }];
+    })
+    .sort(
+      (a, b) =>
+        Math.abs(b.available - b.planned) - Math.abs(a.available - a.planned) ||
+        b.planned - a.planned
+    );
+  if (!lines.length) return undefined;
+  const { status } = supplyStatus(budget.legislativeSupply, turn, start, supply.fiscalStart);
+  return { turn, status, lines };
 }

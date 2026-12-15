@@ -220,6 +220,82 @@ describe("loadFederalBudgetDetail — fiscal year is preset-aware", () => {
     });
   }
 
+  it.each([
+    { enabled: true, start: 1, percent: 50, available: 24000, status: "funded" },
+    { enabled: true, start: 1, percent: 150, available: 72000, status: "funded" },
+    { enabled: true, start: 1, percent: null, available: 0, status: "shutdown" },
+    { enabled: false, start: 1, percent: 50, available: null, status: null },
+    { enabled: true, start: 120, percent: 50, available: null, status: null },
+  ])(
+    "shows annual authority separately for a $percent percent vote, policy $enabled from turn $start",
+    async ({ enabled, start, percent, available, status }) => {
+      db.collection("gameConfig").findOne.mockResolvedValue({ politicalEconomyV2Enabled: enabled });
+      db.collectionMocks.gameState!.findOne.mockResolvedValue({
+        _id: "current",
+        currentTurn: 99,
+        currentYear: 1993,
+        appropriationsEnabled: true,
+        appropriationsStartTurn: start,
+      });
+      db.collectionMocks.federalBudget!.findOne.mockResolvedValue({
+        _id: "IE",
+        countryId: "IE",
+        taxRates: {},
+        revenue: { total: 1000000 },
+        debt: { principal: 0, interestRate: 0 },
+        gdp: 34000000000,
+        currencyCode: "EUR",
+        spending: {
+          byCategory: { other: 48000, welfare: 24000 },
+          stateGrants: 0,
+          debtInterest: 0,
+          total: 72000,
+          supplyPrograms: [
+            {
+              category: "other",
+              deliveryCategory: "education",
+              programId: "schools",
+              annual: 48000,
+              protected: false,
+            },
+            { category: "welfare", programId: "benefits", annual: 24000, protected: true },
+          ],
+        },
+        legislativeSupply: {
+          revision: 1,
+          grants:
+            percent === null
+              ? []
+              : [
+                  {
+                    kind: "annual",
+                    billId: "act",
+                    effectiveTurn: 97,
+                    periodStart: 97,
+                    through: 144,
+                    lines: [{ programId: "schools", percent }],
+                  },
+                ],
+        },
+      });
+      const result = await loadIE();
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.body.budget.spending.total).toBe(72000);
+      const funding = "serviceFunding" in result.body ? result.body.serviceFunding : undefined;
+      if (available === null) expect(funding).toBeUndefined();
+      else
+        expect(funding).toEqual({
+          turn: 99,
+          status,
+          lines: [
+            { category: "education", planned: 48000, available },
+            { category: "welfare", planned: 24000, available: 24000 },
+          ],
+        });
+    }
+  );
+
   it("prefers the engine-maintained gameState.currentYear (1991 world at turn 99 -> FY1993)", async () => {
     db.collectionMocks.gameState!.findOne.mockResolvedValue({
       _id: "current",

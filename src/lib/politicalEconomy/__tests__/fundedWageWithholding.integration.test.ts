@@ -1,3 +1,7 @@
+import {
+  effectiveByCategory,
+  nationalServiceFunding,
+} from "@/lib/appropriations/rules/programFunding";
 import { describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { processRegionalDebt } from "@/lib/budget/regionalDebtTurn";
@@ -25,6 +29,7 @@ import type { CorporationLookups } from "@/lib/turn/corporation/types";
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 
 interface WageTaxRunOptions {
+  schoolVote?: number | null;
   spendingPowerShare?: number;
   pensionCash?: number;
   interrupt?: "federal" | "state";
@@ -41,7 +46,7 @@ async function runWageTaxTurn(options: WageTaxRunOptions) {
   const memory = createInMemoryDb();
   const db = memory as unknown as Db;
   const worldEpoch = "epoch-wage-tax-test";
-  const turn = 20;
+  const turn = options.schoolVote === undefined ? 20 : 60;
   const corpId = new ObjectId();
   const sectorId = new ObjectId();
   const centralBankId = getBankId("US");
@@ -152,6 +157,42 @@ async function runWageTaxTurn(options: WageTaxRunOptions) {
       workingAgePopulation: 25_000_000,
     },
   ]);
+  const schoolBudget =
+    options.schoolVote === undefined
+      ? undefined
+      : {
+          countryId: "US",
+          spending: {
+            total: 7200000000,
+            debtInterest: 0,
+            byCategory: { education: 4800000000, socialSecurity: 2400000000 },
+            supplyPrograms: [
+              { category: "education", programId: "schools", annual: 4800000000, protected: false },
+              {
+                category: "socialSecurity",
+                programId: "retired",
+                annual: 2400000000,
+                protected: true,
+              },
+            ],
+          },
+          legislativeSupply: {
+            revision: 1,
+            grants:
+              options.schoolVote === null
+                ? []
+                : [
+                    {
+                      periodStart: 49,
+                      kind: "annual" as const,
+                      billId: "act",
+                      effectiveTurn: 49,
+                      through: 96,
+                      lines: [{ programId: "schools", percent: options.schoolVote }],
+                    },
+                  ],
+          },
+        };
   memory.seed("federalBudget", [
     {
       _id: "US_FEDERAL",
@@ -192,6 +233,7 @@ async function runWageTaxTurn(options: WageTaxRunOptions) {
           infrastructure: 80_000_000_000,
         },
       },
+      ...schoolBudget,
     },
   ]);
   memory.seed("stateBudgets", [
@@ -274,7 +316,17 @@ async function runWageTaxTurn(options: WageTaxRunOptions) {
     corporations: [corp],
     sectorsByCorp: new Map([[corpId.toString(), [sector]]]),
     corpById: new Map([[corpId.toString(), corp]]),
-    federalBudgets: memory.collection("federalBudget").docs,
+    federalBudgets: memory.collection("federalBudget").docs.map((b) =>
+      schoolBudget
+        ? {
+            ...b,
+            spending: {
+              ...schoolBudget.spending,
+              byCategory: effectiveByCategory(schoolBudget, turn, 1),
+            },
+          }
+        : b
+    ),
     exchangeRatesByCurrency: new Map([["USD", options.rate ?? 1]]),
     priceRatioByCommodity: new Map(COMMODITY_TYPES.map((c) => [c, 1] as const)),
     statePriceRatioByState: new Map(),
@@ -332,7 +384,7 @@ async function runWageTaxTurn(options: WageTaxRunOptions) {
     labourDemandByState: new Map(),
     labourDemandWageIndexByState: new Map(),
     pendingStrikeEvents: [],
-    fiscalScaleStage: FISCAL_SCALE_STAGE.MEASURE,
+    fiscalScaleStage: schoolBudget ? FISCAL_SCALE_STAGE.TAX_AND_SPEND : FISCAL_SCALE_STAGE.MEASURE,
     fundedBookStage: 1,
     householdSpendingPowerStage: options.householdSpendingPowerStage ?? 0,
     householdSpendingPowerStartTurn: 1,
@@ -394,6 +446,7 @@ async function runWageTaxTurn(options: WageTaxRunOptions) {
     householdCash: walletDoc.cash as number,
     producerCash: memory.collection("corporations").docs[0].liquidCapital as number,
     treasuryCash: fedDoc.treasuryCashLocal as number,
+    funding: schoolBudget ? nationalServiceFunding(schoolBudget, turn, 1) : undefined,
     treasuryCashDelta: (fedDoc.treasuryCashLocal as number) - openingTreasuryCash,
     stateCashDelta: (stateDoc.balance as number) - openingStateBalance,
     wageWithholdingReceiptsLocal: fedDoc.wageWithholdingReceiptsLocal as
@@ -403,6 +456,50 @@ async function runWageTaxTurn(options: WageTaxRunOptions) {
 }
 
 describe("Political Economy V2 real funded wage withholding accounting", () => {
+  it("reconciles a school vote with purchases, refunds and both treasuries while protected payments continue", async () => {
+    const options = {
+      politicalEconomyV2Enabled: true,
+      incomeTaxPct: 20,
+      payrollTaxPct: 10,
+      stateIncomeTaxPct: 5,
+    };
+    const shutdown = await runWageTaxTurn({ ...options, schoolVote: null });
+    const amount = (row: typeof shutdown, kind: string) =>
+      row.moves
+        .filter((move) => move.kind === kind)
+        .reduce((sum, move) => sum + (move.legs as { amount: number }[])[0].amount, 0);
+    expect(shutdown.funding?.status).toBe("shutdown");
+    expect(amount(shutdown, "producer_public_treasury_funding")).toBe(0);
+    expect(amount(shutdown, "producer_household_transfer")).toBe(900);
+    for (const schoolVote of [50, 100, 150]) {
+      const row = await runWageTaxTurn({ ...options, schoolVote });
+      const fraction = schoolVote / 100;
+      expect(row.funding?.lines).toContainEqual({
+        category: "education",
+        planned: 4800000000,
+        available: 4800000000 * fraction,
+      });
+      expect(row.funding?.lines).toContainEqual({
+        category: "socialSecurity",
+        planned: 2400000000,
+        available: 2400000000,
+      });
+      const advanced = amount(row, "producer_public_treasury_funding");
+      const refunded = amount(row, "producer_public_treasury_return");
+      // Only the food producer can fill the school order in this market.
+      expect(advanced).toBeCloseTo(1800 * fraction, 6);
+      expect(refunded).toBeCloseTo(1584 * fraction, 6);
+      expect(row.producerCash - shutdown.producerCash).toBeCloseTo(advanced - refunded, 5);
+      expect(shutdown.treasuryCashDelta - row.treasuryCashDelta).toBeCloseTo(
+        advanced - refunded,
+        5
+      );
+      expect(row.wageWithholdingReceiptsLocal).toEqual(shutdown.wageWithholdingReceiptsLocal);
+      expect(amount(row, "producer_household_transfer")).toBe(900);
+      expect(row.householdCash).toBeCloseTo(shutdown.householdCash, 6);
+      expect(row.stateCashDelta).toBeCloseTo(shutdown.stateCashDelta, 6);
+    }
+  });
   it.each([7_000, 10_000])(
     "credits only the prior turn pension paid from %i cash, even on retry",
     async (pensionCash) => {

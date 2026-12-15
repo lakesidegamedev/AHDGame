@@ -72,6 +72,13 @@
       "newProgramsSlice": "New programs",
       "subsidiesSlice": "Subsidies",
       "segments": {
+        "welfare": "Welfare",
+        "social": "Social services",
+        "publicSafety": "Public safety",
+        "transport": "Transport",
+        "housing": "Housing",
+        "other": "Other",
+        "sectorSubsidies": "Industry subsidies",
         "healthcare": "Healthcare",
         "defense": "Defense",
         "economy": "Economy",
@@ -466,6 +473,13 @@
       "vsRenewal": "{delta} vs renewal",
       "budgetReference": "Budget reference:",
       "budgetReferenceDetail": "{amount} across {count} accounts."
+    },
+    "serviceFunding": {
+      "title": "Public services on turn {turn}",
+      "note": "Compare the annual plan with what each service can spend under current law. The treasury statement shows actual payments.",
+      "service": "Service",
+      "planned": "Annual plan",
+      "available": "Allowed now"
     },
     "budgetBreakdown": {
       "wageTaxReceipt": "On turn {turn}, the national treasury received {amount} in taxes withheld from wages. This payment is already included in treasury cash.",

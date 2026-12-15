@@ -107,7 +107,11 @@ import { appropriationsStartTurn } from "@/lib/appropriations/config";
 import { universalTaxesEnabled } from "@/lib/appropriations/runtimeScope";
 import { loadRegionalSupplyBudgets } from "@/lib/appropriations/regionalSpendingInputs";
 import { fundedRegionalSpending } from "@/lib/appropriations/rules/regionalSpending";
-import { fiscalSupply, suppliedCategories } from "@/lib/appropriations/rules/programFunding";
+import {
+  effectiveByCategory,
+  fiscalSupply,
+  suppliedCategories,
+} from "@/lib/appropriations/rules/programFunding";
 import { annualFundingOwners } from "@/lib/appropriations/nationalFunding";
 import { sumStateWelfareSpending } from "@/lib/market/producerMarket/welfareTransferRules";
 import { sumStateTransportSpending } from "@/lib/market/producerMarket/rules/mobilityDemand";
@@ -149,6 +153,7 @@ export async function buildCorporationLookups(
     /** Read product output maps only while the corporation product gate is on. */
     productLinesV2Enabled?: boolean;
     funded?: boolean;
+    politicalEconomyV2Enabled?: boolean;
     /** Read durable media projects and receipts only while the feature gate is on. */
     mediaProductSlatesEnabled?: boolean;
     /**
@@ -332,19 +337,22 @@ export async function buildCorporationLookups(
 
   const supplyStart = appropriationsStartTurn();
   const supplyTurn = options?.productionTurn ?? embargoTurn;
-  const annualOwners = await annualFundingOwners(
-    db,
-    storedFederalBudgets,
-    supplyStart,
-    options?.gameState
-  );
+  const politicalEconomy = options?.politicalEconomyV2Enabled === true;
+  const annualOwners = politicalEconomy
+    ? undefined
+    : await annualFundingOwners(db, storedFederalBudgets, supplyStart, options?.gameState);
   const federalBudgets =
     supplyStart === null
       ? storedFederalBudgets
       : storedFederalBudgets.map((stored) => {
           const budget = withNationalBudgetCountry(stored);
+          if (politicalEconomy && budget.spending) {
+            // Resolve the original authorization once, before procurement and transfers share it.
+            const byCategory = effectiveByCategory(budget, supplyTurn, supplyStart, "national");
+            return { ...budget, spending: { ...budget.spending, byCategory } };
+          }
           const supply =
-            budget.countryId && annualOwners.has(budget.countryId)
+            budget.countryId && annualOwners?.has(budget.countryId)
               ? undefined
               : fiscalSupply(
                   budget.countryId,
