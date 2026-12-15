@@ -20,7 +20,13 @@ import { partyLines, regionFill } from "@/lib/campaignManager/rules/standing";
 import { LoadingBlock } from "../components/LoadingBlock";
 import { typeLabel } from "../raceLabels";
 import { ratingChipStyle } from "../ui";
-import { campaignGeoUnsupportedPreset, loadCampaignGeo, type CampaignGeo } from "./geoSource";
+import {
+  campaignGeoUnsupportedPreset,
+  loadCampaignGeo,
+  loadCampaignRegion,
+  type CampaignGeo,
+  type CampaignGeoShard,
+} from "./geoSource";
 import { countySourceFor, unitRowsFrom, visibleRegions, type UnitRow } from "./mapModel";
 import { useRegionUnits, type RegionUnitRequest } from "./useRegionUnits";
 import { useRegionShapes } from "./useRegionShapes";
@@ -48,13 +54,16 @@ const FIT_PADDING = 0.12;
 
 /**
  * The country, shaded race by race for the chosen type and stage. Picking a
- * region zooms to it and draws its sub-units from the selected race's results;
- * every other region in view keeps its own sub-units, faded, so the race reads
- * in context. Labels are HTML over the map so they stay crisp at any zoom.
+ * region zooms to it and draws its sub-units with the selected race's results.
+ * Labels are HTML over the map so they stay crisp at any zoom.
  * The map drags to pan and zooms by its buttons, the wheel or a pinch, as the
  * country maps do: a wheel over the map zooms it instead of scrolling the page.
  */
 export function CampaignMap(props: CampaignMapProps) {
+  return <CampaignMapView key={`${props.countryId}:${props.preset ?? ""}`} {...props} />;
+}
+
+function CampaignMapView(props: CampaignMapProps) {
   const t = useTranslations("elections.campaignManager");
   const ground = useBlendGround();
   const [geo, setGeo] = useState<CampaignGeo | null | undefined>(undefined);
@@ -64,9 +73,16 @@ export function CampaignMap(props: CampaignMapProps) {
   const [frameWidth, setFrameWidth] = useState(0);
   const [partyOverlay, setPartyOverlay] = useState(false);
   const svgRef = useRef<SVGSVGElement>(null);
-  const mapId = useId().replace(/:/g, "");
+  const mapId = useId().replaceAll(":", "");
   const { filter, races, selectedRace } = props;
   const sel = filter.regionId !== "ALL" ? filter.regionId : null;
+  const shardPath = sel ? geo?.regions[sel]?.shard : undefined;
+  const [detail, setDetail] = useState<{
+    path: string | undefined;
+    attempt: number;
+    data?: CampaignGeoShard | null;
+  }>({ path: shardPath, attempt: 0 });
+  if (detail.path !== shardPath) setDetail({ path: shardPath, attempt: 0 });
   const fitBox = useMemo(() => {
     const bb = geo && sel ? geo.regions[sel]?.bb : undefined;
     return bb ? { x0: bb[0], y0: bb[1], x1: bb[2], y1: bb[3] } : null;
@@ -114,6 +130,17 @@ export function CampaignMap(props: CampaignMapProps) {
     };
   }, [props.countryId, props.preset]);
 
+  useEffect(() => {
+    if (!shardPath) return;
+    let live = true;
+    void loadCampaignRegion(shardPath).then((data) => {
+      if (live) setDetail({ path: shardPath, attempt: detail.attempt, data });
+    });
+    return () => {
+      live = false;
+    };
+  }, [shardPath, detail.attempt]);
+
   // Races of the chosen type and stage, by region (search and region ignored:
   // the map always shows the whole picture).
   const byRegion = useMemo(() => {
@@ -153,18 +180,23 @@ export function CampaignMap(props: CampaignMapProps) {
     [geo, sel, fitted]
   );
 
+  const unitRegions = useMemo(
+    () => (shardPath && sel ? [sel] : visible),
+    [shardPath, sel, visible]
+  );
+
   // The race whose results draw a region's sub-units: the selected race in its
   // own region, else that region's first race of the chosen type and stage.
   const requests = useMemo<RegionUnitRequest[]>(() => {
     const out: RegionUnitRequest[] = [];
-    for (const region of visible) {
+    for (const region of unitRegions) {
       const race =
         selectedRace && selectedRace.regionId === region ? selectedRace : byRegion.get(region)?.[0];
       const source = race ? countySourceFor(race) : null;
       if (race && source) out.push({ regionId: region, electionId: race.electionId, source });
     }
     return out;
-  }, [visible, selectedRace, byRegion]);
+  }, [unitRegions, selectedRace, byRegion]);
   const unitData = useRegionUnits(requests, props.turn ?? 0);
   // US sub-units are not in the static asset: their shapes load on their own so
   // a race draws its counties before it has results to colour them.
@@ -199,8 +231,11 @@ export function CampaignMap(props: CampaignMapProps) {
   }
 
   const type = typeLabel(filter.type, props.countryId);
-  const layer = geo.unitLayers?.[geo.unitLayerByType?.[filter.type] ?? ""];
-  const staticUnits = geo.unitLayerByType ? layer?.units : geo.units;
+  const layerName = geo.unitLayerByType?.[filter.type];
+  const layer = layerName ? geo.unitLayers?.[layerName] : undefined;
+  const shardUnits = layerName ? detail.data?.unitsByLayer[layerName] : undefined;
+  const selectedPath = sel ? (detail.data?.d ?? geo.regions[sel]?.d) : undefined;
+  const clipId = geo.clipUnitsToRegions && detail.data ? `campaign-region-${mapId}-${sel}` : null;
   const regionLabel = (id: string) => filter.regionNames[id] ?? geo.regions[id]?.n ?? id;
   const regionShade = (id: string) => {
     const fill = regionFill(byRegion.get(id) ?? []);
@@ -212,7 +247,8 @@ export function CampaignMap(props: CampaignMapProps) {
   const unitsOf = (region: string) => {
     const rows = rowsByRegion[region];
     if (geo.unitSource === "static") {
-      return (staticUnits?.[region] ?? []).map((u) => ({
+      const units = shardPath ? shardUnits : geo.units?.[region];
+      return (units ?? []).map((u) => ({
         id: u.id,
         name: u.n,
         d: u.d,
@@ -336,6 +372,22 @@ export function CampaignMap(props: CampaignMapProps) {
           </button>
         ) : null}
       </nav>
+      {shardPath && !detail.data ? (
+        <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
+          <span role="status">
+            {t(detail.data === null ? "map.regionLoadError" : "map.regionLoading")}
+          </span>
+          {detail.data === null ? (
+            <button
+              type="button"
+              style={{ color: BLEND.accentInk, cursor: "pointer", textDecoration: "underline" }}
+              onClick={() => setDetail({ path: shardPath, attempt: detail.attempt + 1 })}
+            >
+              {t("map.retry")}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       <div
         ref={measure}
@@ -375,17 +427,11 @@ export function CampaignMap(props: CampaignMapProps) {
             userSelect: "none",
           }}
         >
-          {geo.clipUnitsToRegions ? (
+          {clipId ? (
             <defs>
-              {Object.entries(geo.regions).map(([id, region]) => (
-                <clipPath
-                  key={id}
-                  id={`campaign-region-${mapId}-${id}`}
-                  clipPathUnits="userSpaceOnUse"
-                >
-                  <path d={region.d} clipRule="evenodd" />
-                </clipPath>
-              ))}
+              <clipPath id={clipId} clipPathUnits="userSpaceOnUse">
+                <path d={selectedPath} clipRule="evenodd" />
+              </clipPath>
             </defs>
           ) : null}
           <g
@@ -425,7 +471,8 @@ export function CampaignMap(props: CampaignMapProps) {
               return (
                 <path
                   key={id}
-                  d={r.d}
+                  d={isSel ? selectedPath : r.d}
+                  fillRule={geo.clipUnitsToRegions ? "evenodd" : undefined}
                   role="button"
                   tabIndex={0}
                   aria-label={title}
@@ -454,18 +501,14 @@ export function CampaignMap(props: CampaignMapProps) {
             })}
             {sel ? (
               <g transform={`translate(0 ${geo.unitOffsetY})`}>
-                {visible.map((region) => {
+                {unitRegions.map((region) => {
                   const own = region === sel;
                   const isNb = geo.regions[sel]?.nb.includes(region);
                   return (
                     <g
                       key={region}
                       opacity={own ? 1 : isNb ? NEIGHBOUR_OPACITY : FAR_OPACITY}
-                      clipPath={
-                        geo.clipUnitsToRegions
-                          ? `url(#campaign-region-${mapId}-${region})`
-                          : undefined
-                      }
+                      clipPath={own && clipId ? `url(#${clipId})` : undefined}
                     >
                       {unitsOf(region).map((u) => {
                         const on = own && picked?.id === u.id;
@@ -505,7 +548,7 @@ export function CampaignMap(props: CampaignMapProps) {
                   );
                 })}
                 <path
-                  d={geo.regions[sel]?.d}
+                  d={selectedPath}
                   fill="none"
                   stroke={BLEND.ink}
                   strokeWidth={1.4}

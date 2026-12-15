@@ -210,6 +210,9 @@
         "loading": "Umfrageverlauf wird geladen."
       },
       "map": {
+        "regionLoading": "Lokale Grenzen werden geladen",
+        "regionLoadError": "Die lokalen Grenzen konnten nicht geladen werden.",
+        "retry": "Erneut versuchen",
         "legendScale": "Hell bis dunkel: offen, leicht, wahrscheinlich, sicher. Parteien im gewählten Rennen.",
         "legendScalePrimary": "Eine Vorwahl findet innerhalb einer Partei statt, daher wird nur ihre Farbe gezeigt. Hell bis dunkel: offen, leicht, wahrscheinlich, sicher für den führenden Kandidaten."
       }
