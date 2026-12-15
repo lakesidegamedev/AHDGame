@@ -288,7 +288,7 @@ export function CorpNoticesPanel({
     setAntitrustBusy(true);
     setAntitrustError("");
     try {
-      const res = await fetch(`/api/corporations/${corpId}/antitrust-case/comply`, {
+      const res = await fetch(`/api/corporations/${corpId}/antitrust-case`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ mode }),

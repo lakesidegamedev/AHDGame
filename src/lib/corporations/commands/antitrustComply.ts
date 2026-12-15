@@ -10,16 +10,20 @@
  *    independent NPP management, removing them from the parent's control group
  *    and clearing the order immediately.
  */
-import type { Db } from "mongodb";
+import type { AnyBulkWriteOperation, Db } from "mongodb";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
 import type { Corporation } from "@/lib/db/types/corporation";
 import type { CorporateSector } from "@/lib/db/types";
 import type { CountryId } from "@/lib/constants/countries";
 import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencies";
-import { DEFAULT_SHARE_PRICE, type OperatingSectorType } from "@/lib/constants/corporations";
+import {
+  CEO_INITIAL_SHARES,
+  DEFAULT_SHARE_PRICE,
+  type OperatingSectorType,
+} from "@/lib/constants/corporations";
 import { isCeoActor } from "@/lib/corporations/ceoActor";
-import { controlGroups } from "@/lib/mechanicalLaws/enforcementRules";
+import { controlGroups, type ControlRow } from "@/lib/mechanicalLaws/enforcementRules";
 import { getNextSequentialId } from "@/lib/db/sequentialId";
 import { getGameState } from "@/lib/gameState";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
@@ -31,6 +35,7 @@ import {
   generateTickerSymbol,
   insertCorporationWithTickerRetry,
 } from "@/lib/corporations/tickerSymbol";
+import { openCeoTenure } from "@/lib/corporations/ceoHistory";
 import { randomBrandColor } from "@/lib/corporations/brandColor";
 import { boardSeatCount, initialBoardSeats } from "@/lib/corporations/board/rules";
 import { getDefaultLegalStructureId } from "@/lib/corporations/legalStructure";
@@ -162,7 +167,11 @@ export async function complyWithAntitrustOrder(
       .toArray(),
     corporateSectorsCollection(db)
       .find(
-        { countryId: order.countryId, sectorType: order.sectorType, mothballed: { $ne: true } },
+        {
+          countryId: order.countryId as CountryId,
+          sectorType: order.sectorType,
+          mothballed: { $ne: true },
+        },
         {
           projection: {
             _id: 1,
@@ -178,18 +187,18 @@ export async function complyWithAntitrustOrder(
       .toArray(),
   ]);
 
-  const rows = allCorps.map((c) => {
+  const rows: ControlRow[] = allCorps.map((c) => {
     const total = c.totalShares ?? 0;
-    let controllingParentId: string | null = null;
+    let parentId: string | undefined;
     if (total > 0 && Array.isArray(c.shareholders)) {
       for (const sh of c.shareholders) {
         if (sh.corporationId && sh.shares / total > 0.5) {
-          controllingParentId = sh.corporationId.toString();
+          parentId = sh.corporationId.toString();
           break;
         }
       }
     }
-    return { corpId: c._id.toString(), countryId: c.countryId, controllingParentId };
+    return { id: c._id.toString(), countryId: c.countryId, ...(parentId ? { parentId } : {}) };
   });
   const { rootByCorpId } = controlGroups(rows);
   const myRootId = rootByCorpId.get(corporation._id.toString()) ?? corporation._id.toString();
@@ -241,7 +250,7 @@ export async function complyWithAntitrustOrder(
 
   if (mode === "list_for_sale") {
     const byId = new Map(selected.map((s) => [s.id, s]));
-    const ops = selectedIds.map((oid) => {
+    const ops: AnyBulkWriteOperation<CorporateSector>[] = selectedIds.map((oid) => {
       const row = byId.get(oid.toString())!;
       const priceAnchor = Math.max(1, Math.round(row.bookValueAnchor * 0.85));
       return {
@@ -251,6 +260,7 @@ export async function complyWithAntitrustOrder(
             $set: {
               forSale: {
                 priceAnchor,
+                npvAnchor: Math.round(row.bookValueAnchor),
                 listedTurn: turn,
                 listedAt: now,
               },
@@ -289,8 +299,8 @@ export async function complyWithAntitrustOrder(
   const hostCurrency = (COUNTRY_CURRENCY_MAP[hostCountry] ?? "USD") as CurrencyCode;
   const gameState = await getGameState(db);
   const preset = await getGameStatePresetOrDefault(db);
-  const year = resolveGameYear(gameState?.currentYear ?? STARTING_YEAR);
-  const totalShares = getEraFounderShares(preset);
+  const year = resolveGameYear(gameState ?? {}) ?? STARTING_YEAR;
+  const totalShares = getEraFounderShares(CEO_INITIAL_SHARES, preset);
   const govShares = Math.round(totalShares * (ANTITRUST_SPINOFF_LOCAL_GOV_STAKE_PCT / 100));
   const publicFloat = Math.max(1, totalShares - govShares);
 
@@ -298,17 +308,21 @@ export async function complyWithAntitrustOrder(
   const spunOffName = `${corporation.name} ${hostCountry} ${sectorLabel}`.slice(0, 60);
   const hqState =
     ownSectors.find((s) => s.id === selected[0]?.id)?.stateId ?? corporation.headquartersState;
-  const nppCeo = await pickOrCreateNppCeoForNewCorp(db, {
-    countryId: hostCountry,
-    sectorType: order.sectorType as OperatingSectorType,
-    turn,
-    now,
-  });
-  const sequentialId = await getNextSequentialId(db, "corporations");
-  const seatCount = boardSeatCount(false);
-  const ticker = generateTickerSymbol(spunOffName);
+  const nppCeoId = await pickOrCreateNppCeoForNewCorp(
+    db,
+    hostCountry,
+    hqState,
+    undefined,
+    order.sectorType as OperatingSectorType
+  );
+  const sequentialId = await getNextSequentialId(db, "corporation");
+  const seatCount = boardSeatCount(totalShares);
+  const ticker = await generateTickerSymbol(db, spunOffName);
+  const newCorpId = new ObjectId();
+  const baselineTechNodeIds = autoGrantedNodeIds(order.sectorType as OperatingSectorType, year);
 
-  const newCorpDoc: Record<string, unknown> = {
+  const newCorpDoc: Corporation = {
+    _id: newCorpId,
     sequentialId,
     name: spunOffName,
     tickerSymbol: ticker,
@@ -317,30 +331,39 @@ export async function complyWithAntitrustOrder(
     headquartersState: hqState,
     liquidCurrencyCode: hostCurrency,
     liquidCapital: 0,
-    revenue: 0,
     totalShares,
     publicFloat,
     sharePrice: DEFAULT_SHARE_PRICE,
     dividendRate: 0,
     marketingBudget: 0,
+    marketingStrength: 0,
     logisticsBudget: 0,
+    logisticsStrength: 0,
     rdBudget: 0,
+    rdScore: 0,
+    ceoSalary: 0,
     brandColor: randomBrandColor(),
-    legalStructureId: getDefaultLegalStructureId(hostCountry),
+    suspended: false,
+    hiddenFromExchange: false,
+    isPrivate: false,
+    legalStructure: getDefaultLegalStructureId(hostCountry, { isPrivate: false }),
     ceoType: "npp",
-    ceoId: nppCeo._id,
-    nppCeoId: nppCeo._id,
-    shareholders: [],
-    governmentStakePercent: ANTITRUST_SPINOFF_LOCAL_GOV_STAKE_PCT,
-    sovereignStakeCountryId: hostCountry,
-    boardSeats: initialBoardSeats(seatCount),
-    unlockedTechNodes: autoGrantedNodeIds(order.sectorType as OperatingSectorType, year),
+    ceoId: nppCeoId,
+    ceoVacant: false,
+    shareholders: [{ nppId: nppCeoId, shares: govShares }],
+    boardSeatCount: seatCount,
+    boardOfDirectors: initialBoardSeats(seatCount, turn),
+    isSpinOff: true,
+    spunOffFromCorpId: corporation._id,
+    spunOffAtTurn: turn,
+    foundedAtTurn: turn,
+    ...(baselineTechNodeIds.length > 0 ? { unlockedTechNodeIds: baselineTechNodeIds } : {}),
     createdAt: now,
     updatedAt: now,
   };
 
-  const inserted = await insertCorporationWithTickerRetry(db, newCorpDoc as unknown as Corporation);
-  const newCorpId = inserted._id;
+  await insertCorporationWithTickerRetry(db, newCorpDoc);
+  await openCeoTenure(db, newCorpId, { holderId: nppCeoId, ceoType: "npp", turn });
 
   await corporateSectorsCollection(db).updateMany(
     { _id: { $in: selectedIds }, corporationId: corporation._id },
