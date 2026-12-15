@@ -1,5 +1,6 @@
 import type { Db } from "mongodb";
 import type { IndexPlan } from "@/lib/migrations/indexPlans";
+import { DOWNSAMPLE_ARCHIVE_KEY } from "@/lib/retention/policy";
 import { ensureIndex } from "./helpers";
 
 export const WIRE_EVENTS_TTL_SECONDS = 48 * 60 * 60;
@@ -49,10 +50,29 @@ export const ACTION_LOG_RETENTION_INDEXES: readonly IndexPlan[] = [
   },
 ];
 
+const DOWNSAMPLE_RETENTION_KEYS = { [DOWNSAMPLE_ARCHIVE_KEY]: 1, turn: 1, _id: 1 } as const;
+export const DOWNSAMPLE_RETENTION_INDEXES: readonly IndexPlan[] = [
+  {
+    collection: "indexFundSnapshots",
+    keys: DOWNSAMPLE_RETENTION_KEYS,
+    options: { name: "indexFundSnapshots_retention_candidates" },
+  },
+  {
+    collection: "orgRegLedger",
+    keys: DOWNSAMPLE_RETENTION_KEYS,
+    options: { name: "orgRegLedger_retention_candidates" },
+  },
+  {
+    collection: "partyPoliticalStrengthLedger",
+    keys: DOWNSAMPLE_RETENTION_KEYS,
+    options: { name: "partyPoliticalStrengthLedger_retention_candidates" },
+  },
+];
+
 export async function seedRetentionIndexes(db: Db, log: (msg: string) => void) {
   const { collection, keys, options } = PRIMARY_SNAPSHOT_RETENTION_INDEX;
   await ensureIndex(db, collection, keys, options, log);
-  for (const index of ACTION_LOG_RETENTION_INDEXES) {
+  for (const index of [...ACTION_LOG_RETENTION_INDEXES, ...DOWNSAMPLE_RETENTION_INDEXES]) {
     await ensureIndex(db, index.collection, index.keys, index.options, log);
   }
   await ensureIndex(

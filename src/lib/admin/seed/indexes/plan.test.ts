@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Db } from "mongodb";
+import { RETENTION_POLICIES, RetentionMode } from "@/lib/retention/policy";
 import {
   collectSeedIndexPlan,
   findMissingSeedIndexes,
@@ -88,6 +89,19 @@ describe("collectSeedIndexPlan (#2699)", () => {
         expect.objectContaining({ collection: "turnLogs", key: { createdAt: 1, turn: 1 } }),
       ])
     );
+  });
+
+  it("indexes bounded downsample scans after a world reset", async () => {
+    const plan = await collectSeedIndexPlan();
+    for (const { collection, timeKey } of RETENTION_POLICIES.filter(
+      (policy) => policy.mode === RetentionMode.DOWNSAMPLE
+    )) {
+      expect(plan).toContainEqual({
+        collection,
+        key: { retentionArchiveKey: 1, [timeKey]: 1, _id: 1 },
+        options: { name: `${collection}_retention_candidates` },
+      });
+    }
   });
 
   it("captures the seed indexes without a database", async () => {
