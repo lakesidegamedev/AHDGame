@@ -323,8 +323,10 @@ export const GET = withNoStore(async function GET(_request: Request, { params }:
     const nppHolderMap = new Map(holderNpps.map((npp) => [npp._id.toString(), npp]));
 
     const totalUnits = Math.floor(bond.totalIssued / BOND_UNIT_FACE_VALUE);
-    const heldUnits =
-      bond.holders.reduce((sum, h) => sum + h.units, 0) + (bond.centralBankHoldings ?? 0);
+    const percentOfIssue = (units: number) => (totalUnits > 0 ? (units / totalUnits) * 100 : 0);
+    const centralBankUnits = bond.centralBankHoldings ?? 0;
+    const heldUnits = bond.holders.reduce((sum, h) => sum + h.units, 0) + centralBankUnits;
+    const unitDiscrepancy = totalUnits - heldUnits - bond.publicFloat;
 
     // Holder values are computed from BOND_UNIT_FACE_VALUE × marketPrice, both of
     // which are denominated in the bond's own currencyCode. Normalize to ₳ so
@@ -340,7 +342,8 @@ export const GET = withNoStore(async function GET(_request: Request, { params }:
           100
       ) / 100;
 
-    const holders: (ResolvedBondHolder | null)[] = bond.holders.map((h) => {
+    let unidentifiedUnits = 0;
+    const resolvedHolders = bond.holders.map<ResolvedBondHolder | null>((h) => {
       if (h.characterId) {
         const char = charMap.get(h.characterId.toString());
         return {
@@ -350,7 +353,7 @@ export const GET = withNoStore(async function GET(_request: Request, { params }:
           avatarUrl: char?.avatarUrl,
           sequentialId: char?.sequentialId,
           units: h.units,
-          percentage: totalUnits > 0 ? (h.units / totalUnits) * 100 : 0,
+          percentage: percentOfIssue(h.units),
           value: holderValueAnchor(h.units),
         };
       } else if (h.imperialCharacterId) {
@@ -362,7 +365,7 @@ export const GET = withNoStore(async function GET(_request: Request, { params }:
           avatarUrl: ic?.avatarUrl,
           sequentialId: ic?.sequentialId,
           units: h.units,
-          percentage: totalUnits > 0 ? (h.units / totalUnits) * 100 : 0,
+          percentage: percentOfIssue(h.units),
           value: holderValueAnchor(h.units),
         };
       } else if (h.corporationId) {
@@ -374,7 +377,7 @@ export const GET = withNoStore(async function GET(_request: Request, { params }:
           logoUrl: corp?.logoUrl,
           sequentialId: corp?.sequentialId,
           units: h.units,
-          percentage: totalUnits > 0 ? (h.units / totalUnits) * 100 : 0,
+          percentage: percentOfIssue(h.units),
           value: holderValueAnchor(h.units),
         };
       } else if (h.fundId) {
@@ -386,7 +389,7 @@ export const GET = withNoStore(async function GET(_request: Request, { params }:
           slug: fund?.slug,
           fundCountryId: fund?.countryId ?? null,
           units: h.units,
-          percentage: totalUnits > 0 ? (h.units / totalUnits) * 100 : 0,
+          percentage: percentOfIssue(h.units),
           value: holderValueAnchor(h.units),
         };
       } else if (h.nppId) {
@@ -398,28 +401,27 @@ export const GET = withNoStore(async function GET(_request: Request, { params }:
           avatarUrl: npp?.avatarUrl,
           sequentialId: npp?.sequentialId,
           units: h.units,
-          percentage: totalUnits > 0 ? (h.units / totalUnits) * 100 : 0,
+          percentage: percentOfIssue(h.units),
           value: holderValueAnchor(h.units),
         };
       } else {
-        // Defensive: holder with no identifiable owner — skip rendering
+        unidentifiedUnits += h.units;
         return null;
       }
     });
 
-    // Filter out null holders (defensive: entries with no owner ID) and sort by units descending
-    const validHolders = holders.filter((h): h is NonNullable<typeof h> => h !== null);
-    if ((bond.centralBankHoldings ?? 0) > 0) {
-      validHolders.push({
+    const holders = resolvedHolders.filter((holder) => holder !== null);
+    if (centralBankUnits !== 0) {
+      holders.push({
         type: "central_bank" as const,
         id: `central-bank:${bond.countryId ?? bond.currencyCode ?? "unknown"}`,
         name: "Central bank holdings",
-        units: bond.centralBankHoldings!,
-        percentage: totalUnits > 0 ? (bond.centralBankHoldings! / totalUnits) * 100 : 0,
-        value: holderValueAnchor(bond.centralBankHoldings!),
+        units: centralBankUnits,
+        percentage: percentOfIssue(centralBankUnits),
+        value: holderValueAnchor(centralBankUnits),
       });
     }
-    validHolders.sort((a, b) => b.units - a.units);
+    holders.sort((a, b) => b.units - a.units);
 
     // Get price history
     const priceHistory = await bondHistoryCollection(db)
@@ -482,7 +484,13 @@ export const GET = withNoStore(async function GET(_request: Request, { params }:
         totalUnits,
         publicFloat: bond.publicFloat,
         heldUnits,
-        publicFloatPercentage: totalUnits > 0 ? (bond.publicFloat / totalUnits) * 100 : 0,
+        publicFloatPercentage: percentOfIssue(bond.publicFloat),
+        ownership: {
+          unidentifiedUnits,
+          unitDiscrepancy,
+          unidentifiedValue: holderValueAnchor(unidentifiedUnits),
+          publicFloatValue: holderValueAnchor(bond.publicFloat),
+        },
         // The market pool's live quote. Buys settle at the ask, sells at the
         // bid, and the pool can only buy `marketDepthUnits` right now.
         bidPricePerUnit: quote.bidPerUnit,
@@ -505,7 +513,7 @@ export const GET = withNoStore(async function GET(_request: Request, { params }:
           turnsRemaining
         ),
       },
-      holders: validHolders,
+      holders,
       priceHistory,
       user: {
         isCeo,

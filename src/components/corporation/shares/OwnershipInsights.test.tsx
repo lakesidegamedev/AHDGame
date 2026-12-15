@@ -11,6 +11,7 @@ const corporation = {
   _id: "corp",
   totalShares: 1000,
   publicFloat: 500,
+  shareOwnership: { listedShares: 0, reservedSellShares: 0, unidentifiedShares: 0, discrepancy: 0 },
   superShareMultiplier: 10,
   shareholders: [{ characterId: "one", name: "Founder", shares: 500, superShares: 500 }],
 } as CorporationDetail;
@@ -56,14 +57,51 @@ describe("ownership insights", () => {
     expect(screen.getByRole("img", { name: "Current ownership split" })).toBeTruthy();
   });
 
-  it("does not label escrow or IPO inventory as public float", () => {
+  it("reconciles register shares, IPO inventory and debited reservations", () => {
     render(
-      <OwnershipOverview corporation={{ ...corporation, publicFloat: 0, pendingIpoShares: 500 }} />,
+      <OwnershipOverview
+        corporation={{
+          ...corporation,
+          publicFloat: 250,
+          pendingIpoShares: 200,
+          shareholders: [
+            ...corporation.shareholders,
+            { name: "Parent", corporationId: "parent", shares: 150, registeredShares: 50 },
+          ],
+          shareOwnership: {
+            listedShares: 100,
+            reservedSellShares: 100,
+            unidentifiedShares: 0,
+            discrepancy: 0,
+          },
+        }}
+      />,
       { wrapper }
     );
-    expect(screen.getByText("Unassigned / escrow")).toBeTruthy();
-    expect(screen.queryByText("Public float")).toBeNull();
-    expect(screen.getByText("100.0%")).toBeTruthy();
+    expect(screen.getByText("1,000 issued shares")).toBeTruthy();
+    expect(
+      screen.getByRole("img", { name: "Current ownership split" }).querySelector("title")
+        ?.textContent
+    ).toBe(
+      "Founder: 50.0%, Parent: 5.0%, Public float: 5.0%, Unplaced IPO shares: 20.0%, Shares in private listings: 10.0%, Shares reserved in sell orders: 10.0%"
+    );
+    expect(screen.getByText("2.8%")).toBeTruthy();
+  });
+
+  it("displays signed register drift without an ownership chart", () => {
+    render(
+      <OwnershipOverview
+        corporation={{
+          ...corporation,
+          totalShares: 950,
+          shareOwnership: { ...corporation.shareOwnership!, discrepancy: -50 },
+        }}
+      />,
+      { wrapper }
+    );
+    expect(screen.getByText("Share discrepancy")).toBeTruthy();
+    expect(screen.getByText("-50")).toBeTruthy();
+    expect(screen.queryByRole("img", { name: "Current ownership split" })).toBeNull();
   });
 
   it("selects exited holders, inspects missing turns and requests the chosen range", async () => {

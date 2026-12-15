@@ -1,6 +1,13 @@
 import type { SovereignRiskDisclosure } from "@/lib/bonds/sovereignRiskDisclosure";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 
+export interface BondOwnershipBalance {
+  unidentifiedUnits: number;
+  unitDiscrepancy: number;
+  unidentifiedValue: number;
+  publicFloatValue: number;
+}
+
 export interface BondDetail {
   _id: string;
   issuerType?: "corporation" | "sovereign";
@@ -28,6 +35,7 @@ export interface BondDetail {
   publicFloat: number;
   heldUnits: number;
   publicFloatPercentage: number;
+  ownership?: BondOwnershipBalance;
   /** Pool bid / ask per unit (LOCAL); absent on older responses. */
   bidPricePerUnit?: number;
   askPricePerUnit?: number;

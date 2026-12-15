@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
-import type { Corporation } from "@/lib/db/types/corporation";
+import type { Corporation, ShareOrder } from "@/lib/db/types/corporation";
+import type { ShareListing } from "@/lib/db/types/shareListings";
 import { buildShareholderList, type ShareholderContext } from "./shareholders";
 import { purchasedHoldingTerms } from "@/lib/corporations/rules/holdingTerms";
 describe("holding-term disclosure", () => {
@@ -45,7 +46,7 @@ describe("holding-term disclosure", () => {
       totalShares: 30,
       currentTurn: 58,
     };
-    const rows = buildShareholderList({ ...input, viewerUserId: "owner" });
+    const { shareholders: rows } = buildShareholderList({ ...input, viewerUserId: "owner" });
     expect(rows.find((row) => row.characterId === own.toHexString())!.holdingTerms).toEqual({
       longTermShares: 10,
       longTermCostBasisAnchor: 30,
@@ -58,6 +59,87 @@ describe("holding-term disclosure", () => {
       rows.find((row) => row.characterId === other.toHexString())!.holdingTerms
     ).toBeUndefined();
     expect(JSON.stringify(rows)).not.toContain("userId");
-    expect(buildShareholderList(input).every((row) => row.holdingTerms === undefined)).toBe(true);
+    expect(
+      buildShareholderList(input).shareholders.every((row) => row.holdingTerms === undefined)
+    ).toBe(true);
+  });
+});
+
+describe("ownership reconciliation", () => {
+  it.each([5, -5])("keeps a discrepancy of %s shares separate from holders", (discrepancy) => {
+    const corporationId = new ObjectId();
+    const ceoId = new ObjectId();
+    const parentId = new ObjectId();
+    const totalShares = 100 + discrepancy;
+    const corporation = {
+      _id: corporationId,
+      ceoId,
+      totalShares,
+      publicFloat: 10,
+      shareholders: [
+        { characterId: ceoId, shares: 35, superShares: 5 },
+        { corporationId: parentId, shares: 20 },
+        { shares: 5 },
+      ],
+    } as Corporation;
+    const { shareholders, shareOwnership } = buildShareholderList({
+      corporation,
+      corporationForControl: {
+        ...corporation,
+        shareholders: [
+          corporation.shareholders[0],
+          { corporationId: parentId, shares: 35 },
+          corporation.shareholders[2],
+        ],
+      },
+      shareholderCtx: {
+        isImperialCeo: false,
+        isNppCeo: false,
+        ceo: null,
+        shareholderNameMap: new Map(),
+        corporationShareholderNameMap: new Map([
+          [parentId.toString(), { name: "Parent", sequentialId: undefined, logoUrl: undefined }],
+        ]),
+        nppShareholderNameMap: new Map(),
+        fundShareholderNameMap: new Map(),
+        corpBorderMap: new Map(),
+      },
+      openListingsForInvariant: [
+        { corporationId, status: "open", sharesRemaining: 15, sellerCorporationId: parentId },
+      ] as ShareListing[],
+      openSellOrdersForInvariant: [
+        {
+          corporationId,
+          status: "open",
+          type: "sell",
+          sharesRemaining: 15,
+          sharesDebitedAtCreation: true,
+        },
+      ] as ShareOrder[],
+      totalShares,
+    });
+
+    expect(shareholders).toMatchObject([
+      { characterId: ceoId.toString(), shares: 35, superShares: 5 },
+      { corporationId: parentId.toString(), shares: 35, registeredShares: 20 },
+    ]);
+    expect(shareOwnership).toEqual({
+      listedShares: 15,
+      reservedSellShares: 15,
+      unidentifiedShares: 5,
+      discrepancy,
+    });
+    const shown = shareholders.reduce(
+      (sum, holder) => sum + (holder.registeredShares ?? holder.shares),
+      0
+    );
+    expect(
+      shown +
+        (corporation.publicFloat ?? 0) +
+        shareOwnership.listedShares +
+        shareOwnership.reservedSellShares +
+        shareOwnership.unidentifiedShares +
+        shareOwnership.discrepancy
+    ).toBe(totalShares);
   });
 });
