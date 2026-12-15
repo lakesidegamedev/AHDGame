@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
+import { getSubNationalLegislatureKey } from "@/lib/constants/countries";
 import { createAsyncIterableCursor, createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
 const mockCanManageOffice = vi.fn();
@@ -45,20 +46,29 @@ describe("processGovernorLegislationQueue — NPP-office officer authority", () 
     db.collection("governorLegislationQueue").find.mockReturnValue({
       toArray: vi.fn().mockResolvedValue([pendingEntry()]),
     });
-    // NPP still eligible.
-    db.collection("npps").findOne.mockResolvedValue({
-      _id: NPP_ID,
-      party: "3",
-      retiredAt: null,
-      name: "Reform NPP",
-    });
+    // NPP still eligible (batched preload).
+    db.collection("npps").find.mockReturnValue(
+      createAsyncIterableCursor([
+        {
+          _id: NPP_ID,
+          party: "3",
+          retiredAt: null,
+        },
+      ])
+    );
     // electedOfficials: the regional executive seat is held by an NPP (so a
     // by-characterId lookup of the QUEUER returns null), but the NPP holds a
-    // sub-national seat (nppId lookup returns a seat).
-    db.collection("electedOfficials").findOne.mockImplementation((q: Record<string, unknown>) => {
-      if (q.nppId) return Promise.resolve({ nppId: NPP_ID, seatsHeld: 1 });
-      return Promise.resolve(null);
-    });
+    // sub-national seat.
+    db.collection("electedOfficials").find.mockReturnValue(
+      createAsyncIterableCursor([
+        {
+          nppId: NPP_ID,
+          officeType: getSubNationalLegislatureKey("US"),
+          state: "TX",
+          seatsHeld: 1,
+        },
+      ])
+    );
     // No active bill already in flight for this NPP.
     db.collection("stateBills").findOne.mockResolvedValue(null);
   });
@@ -74,13 +84,16 @@ describe("processGovernorLegislationQueue — NPP-office officer authority", () 
     expect(db.collection("stateBills").insertOne).toHaveBeenCalledWith(
       expect.objectContaining({ proposalPayerId: QUEUER })
     );
-    expect(db.collection("npps").findOne).toHaveBeenCalledWith(
-      { _id: NPP_ID },
-      { projection: { _id: 0, party: 1, retiredAt: 1 } }
+    expect(db.collection("npps").find).toHaveBeenCalledWith(
+      { _id: { $in: [NPP_ID] } },
+      { projection: { party: 1, retiredAt: 1 } }
     );
-    expect(db.collection("electedOfficials").findOne).toHaveBeenCalledWith(
-      expect.objectContaining({ nppId: NPP_ID, state: "TX" }),
-      { projection: { _id: 0, seatsHeld: 1 } }
+    expect(db.collection("electedOfficials").find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        nppId: { $in: [NPP_ID] },
+        state: { $in: ["TX"] },
+      }),
+      { projection: { _id: 0, nppId: 1, officeType: 1, state: 1, seatsHeld: 1 } }
     );
     expect(mockCancelQueue).not.toHaveBeenCalled();
     // Authorization was resolved via the shared office-access helper.
