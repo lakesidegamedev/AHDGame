@@ -5,7 +5,6 @@ import { COMMODITY_HERO_SLUGS, COMMODITY_HERO_ALTS } from "@/lib/constants/commo
 import type { CommodityType } from "@/lib/constants/commoditiesCore";
 import { formatCurrencyPrecise } from "@/lib/utils/formatters";
 import BackButton from "@/components/BackButton";
-import { formatUnits } from "../lib/helpers";
 import { formatWholeUnits } from "../lib/marketRows";
 import type { CommodityDetail } from "../types";
 import { type CountryId } from "@/lib/constants/countriesCore";
@@ -18,8 +17,8 @@ import {
   getCommodityDisplayCurrency,
 } from "@/lib/commodity-map/commodityPriceDisplay";
 import { postImportBalance } from "@/lib/trade/postImportGap";
-import { fundedCountryTradeTotals } from "@/lib/market/producerMarket/fundedCountryViewRules";
-import type { CommodityMarketScope } from "../lib/marketScope";
+import { PER_TURN } from "@/lib/commodities/perTurnUnits";
+import { fundedCountryDisplay, type CommodityMarketScope } from "../lib/marketScope";
 import { useMemo } from "react";
 import { atPriceCap } from "@/lib/market/overviewPreview";
 import { priceCapBasisText } from "@/lib/market/priceCapBasis";
@@ -92,17 +91,22 @@ export default function HeroPanel({
     : t("priceBasisWorld");
 
   const funded = marketScope.fundedMarket;
-  const trade = funded ? fundedCountryTradeTotals(funded) : null;
-  const importsKnown = marketScope.imports !== null;
-  const gap = importsKnown
-    ? postImportBalance(marketScope.supply, marketScope.demand, marketScope.imports).balance
-    : marketScope.balance;
-  const soldShare =
-    trade?.sold != null && funded && funded.supply > 0 ? trade.sold / funded.supply : null;
-  const carriedStock = Math.max(0, Math.min(funded?.carriedStock ?? 0, marketScope.supply));
-  const supplyTooltip = activeCountry
-    ? `${t("supplyIncludesStock")}. ${t("supplyOfferedExplanation")}`
-    : `${t("supplyWorldIncludes")}. ${t("supplyIncludesStock")}. ${t("supplyOfferedExplanation")}`;
+  const countryTrade = activeCountry && funded ? fundedCountryDisplay(funded) : null;
+  const supply = countryTrade?.domestic.supply ?? Math.round(marketScope.supply);
+  const demand = countryTrade?.domestic.demand ?? Math.round(marketScope.demand);
+  const modeledImports = Math.round(marketScope.imports ?? 0);
+  const gap = countryTrade?.balance ?? postImportBalance(supply, demand, modeledImports).balance;
+  const amount = (units: number) => formatWholeUnits(units, data.unit);
+  const carriedStock = countryTrade?.carriedStock ?? Math.min(funded?.carriedStock ?? 0, supply);
+  const supplyTooltip = funded
+    ? [
+        !activeCountry && t("supplyWorldIncludes"),
+        t("supplyIncludesStock"),
+        t("supplyOfferedExplanation"),
+      ]
+        .filter(Boolean)
+        .join(". ")
+    : undefined;
 
   return (
     <header className="relative overflow-hidden rounded-2xl border border-card-border bg-card shadow-lg mb-4">
@@ -164,7 +168,8 @@ export default function HeroPanel({
             </span>
             <div className="min-w-0">
               <p className="text-body-sm text-white/70 drop-shadow italic mb-0.5">
-                Base: {basePriceDisplay}/{data.unit.replace(/s$/, "")}
+                Base: {basePriceDisplay}/
+                {data.unit.endsWith("s") ? data.unit.slice(0, -1) : data.unit}
               </p>
               <h1 className="text-heading font-bold tracking-tight text-white drop-shadow-md sm:text-display">
                 {data.label}
@@ -240,19 +245,28 @@ export default function HeroPanel({
 
         <div className="flex flex-col px-5 py-3" title={supplyTooltip}>
           <span className="text-body-sm font-medium text-muted">
-            {activeCountry ? "National supply" : "Global supply"}
+            {countryTrade
+              ? "Local offers"
+              : activeCountry
+                ? marketScope.activeState
+                  ? "Estimated regional supply"
+                  : "Estimated domestic supply"
+                : funded
+                  ? "World offers"
+                  : "Estimated world supply"}
           </span>
-          <span className="text-body-lg font-bold tabular-nums text-success">
-            {formatWholeUnits(marketScope.supply, data.unit)}
-          </span>
+          <span className="text-body-lg font-bold tabular-nums text-success">{amount(supply)}</span>
           <span className="text-body-sm text-muted tabular-nums">
             {carriedStock >= 0.5
-              ? `incl. ${formatWholeUnits(carriedStock, data.unit)} old stock`
-              : t("supplyOfferedPerDay")}
+              ? `${PER_TURN}, incl. ${amount(carriedStock)} old stock`
+              : funded
+                ? t("supplyOfferedPerDay")
+                : PER_TURN}
           </span>
-          {funded && funded.imports > 0 && (
-            <span className="text-body-sm text-muted tabular-nums">
-              plus {formatUnits(funded.imports, data.unit)} imported
+          {countryTrade && <TradeSummary volume={countryTrade.supply} unit={data.unit} />}
+          {!countryTrade && modeledImports > 0 && (
+            <span className="text-body-sm text-muted">
+              Imports {amount(modeledImports)} {PER_TURN}
             </span>
           )}
         </div>
@@ -260,60 +274,62 @@ export default function HeroPanel({
         <div
           className="flex flex-col px-5 py-3"
           title={
-            marketScope.spilloverRequested > 0
-              ? `${t("substitutionOrders", { units: formatUnits(marketScope.spilloverRequested, data.unit) })}. ${t("substitutionOrdersExplanation")}`
-              : undefined
+            marketScope.spilloverRequested > 0 ? t("substitutionOrdersExplanation") : undefined
           }
         >
           <span className="text-body-sm font-medium text-muted">
-            {activeCountry ? "National demand" : "Global demand"}
+            {countryTrade
+              ? "Domestic first-choice orders"
+              : activeCountry
+                ? marketScope.activeState
+                  ? "Estimated regional demand"
+                  : "Estimated domestic demand"
+                : funded
+                  ? "World first-choice orders"
+                  : "Estimated world demand"}
           </span>
-          <span className="text-body-lg font-bold tabular-nums text-error">
-            {formatWholeUnits(marketScope.demand, data.unit)}
-          </span>
+          <span className="text-body-lg font-bold tabular-nums text-error">{amount(demand)}</span>
           <span className="text-body-sm text-muted tabular-nums">
             {marketScope.filled !== null
-              ? `${formatUnits(marketScope.filled, data.unit)} received`
-              : marketScope.demandBasis === "funded_orders"
-                ? "ordered per turn"
-                : "per turn"}
+              ? `${amount(marketScope.filled)} received ${PER_TURN}`
+              : PER_TURN}
           </span>
-          {funded && funded.exports > 0 && (
-            <span className="text-body-sm text-muted tabular-nums">
-              plus {formatUnits(funded.exports, data.unit)} exported
-            </span>
-          )}
+          {countryTrade && <TradeSummary volume={countryTrade.demand} unit={data.unit} />}
         </div>
 
-        {activeCountry && trade?.sold != null && soldShare != null ? (
+        {countryTrade?.sold != null && countryTrade.soldShare != null ? (
           <div className="flex flex-col px-5 py-3" data-testid="hero-sold">
             <span className="text-body-sm font-medium text-muted">Local producers sold</span>
             <span className="text-body-lg font-bold tabular-nums text-foreground">
-              {formatUnits(trade.sold, data.unit)}
+              {amount(countryTrade.sold)} {PER_TURN}
             </span>
             <span className="text-body-sm text-muted">
-              {Math.round(soldShare * 100)}% of offers
+              {Math.round(countryTrade.soldShare * 100)}% of offers
             </span>
           </div>
         ) : (
           <div className="flex flex-col px-5 py-3" data-testid="hero-gap">
-            <span className="text-body-sm font-medium text-muted">Balance</span>
+            <span className="text-body-sm font-medium text-muted">
+              {countryTrade
+                ? "Trade-inclusive balance"
+                : modeledImports > 0
+                  ? "Balance with imports"
+                  : "Balance"}
+            </span>
             <span
               className={`text-body-lg font-bold tabular-nums ${
                 gap < 0 ? "text-error" : gap > 0 ? "text-success" : "text-foreground"
               }`}
             >
-              {gap === 0
-                ? "Even"
-                : `${gap > 0 ? "+" : "-"}${formatUnits(Math.abs(gap), data.unit)}`}
+              {gap === 0 ? "Even" : `${gap > 0 ? "+" : "-"}${amount(Math.abs(gap))} ${PER_TURN}`}
             </span>
             <span className="text-body-sm text-muted">
               {gap > 0
-                ? importsKnown
+                ? modeledImports > 0 && !countryTrade
                   ? "more offered, counting imports"
                   : "more offered than ordered"
                 : gap < 0
-                  ? importsKnown
+                  ? modeledImports > 0 && !countryTrade
                     ? "more ordered, counting imports"
                     : "more ordered than offered"
                   : "offers matched orders"}
@@ -322,5 +338,30 @@ export default function HeroPanel({
         )}
       </div>
     </header>
+  );
+}
+
+function TradeSummary({
+  volume,
+  unit,
+}: {
+  volume: ReturnType<typeof fundedCountryDisplay>["supply"];
+  unit: string;
+}) {
+  return (
+    <dl className="mt-1 border-t border-card-border pt-1 text-body-sm tabular-nums">
+      {volume.trade.map((part) => (
+        <div key={part.label} className="flex flex-wrap justify-between gap-x-1 text-muted">
+          <dt>{part.label}</dt>
+          <dd>{formatWholeUnits(part.units, unit)}</dd>
+        </div>
+      ))}
+      <div>
+        <dt>{volume.label}</dt>
+        <dd className="font-semibold">
+          {formatWholeUnits(volume.total, unit)} {PER_TURN}
+        </dd>
+      </div>
+    </dl>
   );
 }
