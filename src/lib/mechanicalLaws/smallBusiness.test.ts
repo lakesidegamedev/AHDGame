@@ -36,8 +36,6 @@ function makeBankSnapshot(primeRate = 5): BankingSnapshot {
       interbankDebt: 0,
       propBookMarkValue: 0,
       sovereignTreasuryMarkValue: 0,
-      capitalStanding: "healthy",
-      warningBand: "none",
       requireApproval: false,
     },
     corporationLiquidCapital: 100_000_000,
