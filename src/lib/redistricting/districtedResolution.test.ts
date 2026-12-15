@@ -62,11 +62,7 @@ describe("computePartySeatQuotas — proportional, no sweep (ticket 926)", () =>
       DSA: 140109, // 2.4%
     };
     const q = computePartySeatQuotas(baselines, 31, HOUSE_MIN_SHARE);
-    // The anti-sweep property #926 exists for: the 36.5% plurality takes 16 of
-    // 31, not all 31. Since #1190 aligned the eligibility gate with
-    // `allocateSeats`, the sub-20% parties (DEM 17.0 / REP 11.7 / DSA 2.4) are
-    // no longer re-admitted — the same result the statewide resolver has
-    // produced for these tallies since #1032.
+    // Plurality-only 36.5% takes 16 of 31 seats rather than sweeping; sub-20% parties are excluded.
     expect(q).toEqual({ AIP: 16, RFP: 15, DEM: 0, REP: 0, DSA: 0 });
     expect(q.AIP).toBeLessThan(31);
     expect(Object.values(q).reduce((a, b) => a + b, 0)).toBe(31);
@@ -82,22 +78,15 @@ describe("computePartySeatQuotas — proportional, no sweep (ticket 926)", () =>
       COM: 1375553, // 13.7%
     };
     const q = computePartySeatQuotas(baselines, 55, HOUSE_MIN_SHARE);
-    // RFP clears the 20% floor on its own, so #926's concern still holds after
-    // the #1190 gate alignment. COM (13.7%) does not, and is now dropped rather
-    // than re-admitted by the old min-pool rule.
+    // RFP clears the 20% floor; COM (13.7%) does not and is dropped without min-pool re-admission.
     expect(q).toEqual({ REP: 21, DEM: 20, RFP: 14, COM: 0 });
     expect(q.RFP).toBeGreaterThan(0); // Reform is represented, not swept out
     expect(Object.values(q).reduce((a, b) => a + b, 0)).toBe(55);
   });
 
   it("drops a sub-threshold party whenever anyone clears the floor (#1190)", () => {
-    // DEM 60 / REP 30 / MINOR 10 over 10 seats. Only DEM+REP clear 20%, so only
-    // they are seated. This used to re-admit MINOR: the pool had to hold
-    // min(seats, parties)=3, and multi-seat states nearly always have more seats
-    // than parties, so the gate fired almost never and a 10% party collected a
-    // largest-remainder seat. `allocateSeats` and `computeSeatEstimates` both
-    // dropped that rule in #1032; this path had been left behind, which is why
-    // the districted projection disagreed with both of them.
+    // DEM 60 / REP 30 / MINOR 10 over 10 seats: only DEM+REP clear 20%, matching `allocateSeats`
+    // and `computeSeatEstimates` without a min-pool re-admission rule.
     const q = computePartySeatQuotas({ DEM: 60, REP: 30, MINOR: 10 }, 10, HOUSE_MIN_SHARE);
     expect(q).toEqual({ DEM: 7, REP: 3, MINOR: 0 });
     expect(Object.values(q).reduce((a, b) => a + b, 0)).toBe(10);
@@ -112,10 +101,7 @@ describe("computePartySeatQuotas — proportional, no sweep (ticket 926)", () =>
   });
 
   it("gives a dominant party the whole delegation when no rival clears the floor", () => {
-    // Live AL tally behind ticket #1190: 89.0% / 7.3% / 3.8% over 8 districts.
-    // The old rule re-admitted both sub-threshold parties and handed the 7.3%
-    // one a largest-remainder seat, so a candidate polling 89% was projected
-    // 7 of 8 while `allocateSeats` would have seated all 8.
+    // Dominant 89.0% party takes all 8 districts when no rival clears the 20% floor.
     const q = computePartySeatQuotas({ CUP: 48862, NPP: 3983, IND: 2085 }, 8, HOUSE_MIN_SHARE);
     expect(q).toEqual({ CUP: 8, NPP: 0, IND: 0 });
   });

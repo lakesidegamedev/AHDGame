@@ -51,33 +51,15 @@ export const FPTP_SPOILER_RATE = 0.04;
 export const PRESIDENTIAL_SPOILER_RATE = 0.02;
 
 /**
- * Primary-only multiplier strength for the party-fit penalty.
- * Candidate weight is scaled by
- *   `partyFit = 1 - WEIGHT * (1 - rawFit)`
- * where `rawFit = max(0, 1 - manhattan(candidate, party) / 6)`.
- *
- * The `/6` normalizer reflects typical within-party Manhattan spreads on the
- * (-4,+4) grid. At WEIGHT = 0.3: rawFit 1.0 -> 1.00, rawFit 0.5 -> 0.85,
- * rawFit 0.0 -> 0.70.
- *
- * Calibrated against the eight-way primary sim: higher over-concentrates.
- * Increase for a stronger party-fit filter; decrease to admit more centrists.
+ * Primary-only party-fit penalty strength: `1 - WEIGHT * (1 - rawFit)` where
+ * `rawFit = max(0, 1 - manhattan(candidate, party) / 6)`.
  */
 export const PRIMARY_PARTY_FIT_WEIGHT = 0.3;
 
 // ─── NPP handicap constants ───────────────────────────────────────────────────
-//
-// NPPs (Non-Player Politicians) are intentionally weaker than human players in
-// contested races.  Two separate multipliers apply:
-//
-//  PRIMARY_SCORE: Applied to the score NPPs carry into primaries when at least
-//    one human player is in their party's primary.  A substantial penalty because
-//    NPPs in primaries were winning far too frequently relative to players.
-//
-//  GENERAL_WEIGHT: Applied to each NPP's per-group vote weight in general
-//    elections when at least one human player is in the same race.  A moderate
-//    penalty — NPPs should still be competitive but lose their structural
-//    advantage over players.
+// NPPs are intentionally weaker than human players in contested races:
+// PRIMARY_SCORE scales NPP primary score when a player competes;
+// GENERAL_WEIGHT scales NPP per-group vote weight in contested general races.
 
 /** Multiplier applied to an NPP's primary score when a player is in the same party primary. */
 export const NPP_PRIMARY_SCORE_MULTIPLIER = 0.5;
@@ -174,35 +156,13 @@ export const PRIMARY_VOTE_SUPPRESSION_COST_ACTIONS = 5;
  */
 export const PRIMARY_VOTE_SUPPRESSION_FLOOR = 0.85;
 
-/*
- * Turnout suppression was the third state attack and is not shipped. It took
- * points off one group's turnout in a state for every candidate there, the
- * buyer included, so it only ever paid when aimed at a group a rival depended
- * on disproportionately. Simulation says no group is that concentrated: across
- * 2- to 5-candidate fields it moved the leader's delegate share by 0.00pp at
- * 1.5, 4 and 8 points, and reached -0.03pp only at 15 points in a field already
- * decided. It was a 50,000-and-4-action purchase a player could not detect.
- *
- * The premise is sound and the fix is not a bigger number — it is a sharper
- * per-state demographic spread, without which the cut is symmetric by
- * construction. Left out rather than left in doing nothing.
- */
+// Note: turnout suppression was left unshipped because per-state demographic
+// spread made a group-wide turnout cut practically undetectable to buyers.
 
 /**
- * Vote multiplier the live vote-suppression rows impose on one candidate in one
- * state.
- *
- * Shared by the stagger phase, which decides the real result, and the projection
- * that displays it, so the board cannot promise what the wave will not deliver.
- *
- * Returns exactly 1 for a candidate with no live rows against them in this
- * state, so the vote path is byte-identical for everyone not under attack.
- * `localFavorability` rows are ignored here on purpose: `campaignTurn` already
- * applies those against favourability, and applying them again against votes
- * would charge one purchase to two mechanics.
- *
- * The shield is the one stamped on each row at purchase, not the defender's
- * current tree: an action already paid for keeps the terms it was bought under.
+ * Vote multiplier from live vote-suppression rows on one candidate in a state.
+ * Shared by stagger resolution and projection; ignores `localFavorability`
+ * rows (handled in `campaignTurn`) and keeps each row's purchase-time shield.
  */
 /**
  * Points of favourability the live local attacks take off one candidate in one
@@ -278,17 +238,9 @@ export function stateAttackMultiplier(input: {
 }
 
 /**
- * Vote multiplier a live home-state surge gives a candidate in one state.
- *
- * Shared by the stagger phase, which decides the real result, and the
- * projection that displays it. They apply the same multiplier from the same
- * function so the board cannot promise a lift the wave does not deliver.
- *
- * Gated on `surgeUsed` rather than on the stored rate: primary resolution
- * clears `primarySurgeUsed` at the end of the cycle and leaves
- * `primarySurgeBoost` behind, so keying off the rate would boost for ever. The
- * rate itself comes from the candidate row when present, so a surge already
- * bought keeps the rate it was bought at if this constant is ever retuned.
+ * Vote multiplier from a live home-state surge (shared by stagger and projection).
+ * Keyed on `surgeUsed` so expired surges do not re-trigger next cycle, and uses
+ * the stored `surgeBoostPct` so active surges keep purchase-time tuning.
  */
 export function homeStateSurgeMultiplier(input: {
   surgeUsed?: boolean;
@@ -332,17 +284,8 @@ export const PRIMARY_MOMENTUM_UPSET_BONUS = 2;
 // _GENERAL; the engine selects the cap via `options.isGeneralElection`.
 
 /**
- * Maximum per-state multiplier in the PRIMARY path from a fully-built state
- * organization. Applied in presidential primary waves: bonus = (level / 10) × MAX.
- *   level=5  → +12.5% in-state
- *   level=10 → +25% in-state (cap)
- *
- * Pairs with MAX_STATE_ORG_BONUS_GENERAL (smaller) which the same engine code
- * selects when options.isGeneralElection is true.
- *
- * Calibration: P5 dominance scenario (level-10 vs level-0, identical stats)
- * fails the ≥ 55% threshold at 0.20 (lands at 54.5%). 0.25 produces a clean
- * dominance margin and keeps P6/P7 (which test other levers) passing.
+ * Max primary per-state multiplier from state org (`(level / 10) * MAX`, cap +25%
+ * at L10; pairs with `MAX_STATE_ORG_BONUS_GENERAL` in general elections).
  */
 export const MAX_STATE_ORG_BONUS_PRIMARY = 0.25;
 
@@ -357,42 +300,15 @@ export const MAX_STATE_ORG_BONUS_PRIMARY = 0.25;
 export const HOME_STATE_BONUS_PRIMARY = 0.2;
 
 /**
- * Multiplicative party-influence bonus per reference scale of party influence in
- * the presidential-primary state-by-state vote weight. Applied only when
- * `presidentialPrimaryNationalReach` is set (the presidential primary path).
- * Since `normalizePartyInfluencePresidentialPrimary` is now linear + uncapped
- * (normalized = partyInfluence / 150), this is the bonus at the reference scale
- * (partyInfluence == 150) and it scales linearly beyond it — it is NOT a ceiling:
- *   partyInfluence=0   → 1.00×
- *   partyInfluence=75  → 1.20×
- *   partyInfluence=150 → 1.40× (reference scale)
- *   partyInfluence=300 → 1.80×  (uncapped: keeps scaling)
- *
- * Raised 0.2 → 0.4 (2026-07-18) to make party standing a decisive primary lever
- * — a candidate with substantially higher accumulated party influence can now
- * overcome a modest ideological disadvantage. NOTE: because many GOP primary
- * states are winner-take-all, this lever is non-linear near the 50% per-state
- * threshold — small changes here can swing delegate totals sharply. Uses the
- * same linear normalization as the snapshot score
- * (`normalizePartyInfluencePresidentialPrimary`).
+ * Linear party-influence multiplier at the reference scale (`partyInfluence == 150`,
+ * uncapped above 150) for presidential-primary state vote weights; winner-take-all
+ * primaries amplify sensitivity near 50%.
  */
 export const MAX_PARTY_INFLUENCE_BONUS_PRIMARY = 0.4;
 
 /**
- * Maximum per-state multiplier in the GENERAL path. Smaller than the primary
- * cap so multi-cycle investment carries forward without dominating state-lean
- * × party-position (the main driver of general-election results).
- *
- *   level=5  → +7.5% in-state
- *   level=10 → +15% in-state (cap)
- *
- * 0.15 is 60% of the primary's 0.25 cap: per-group share normalization with
- * polarized Dem/Rep group appeals dampens weight multipliers much more in the
- * general path than in primaries, so this lands at roughly a 2.5pp in-state
- * share lift at level 10, clearly weaker than primary but visible.
- *
- * Combined with HOME_STATE_BONUS_GENERAL at home: 1.15 × 1.05 = 1.2075×,
- * about half the primary's 1.25 × 1.10 = 1.375×.
+ * Max general-election per-state multiplier from state org (+15% cap at L10),
+ * kept smaller than primary so party/state lean still dominates.
  */
 export const MAX_STATE_ORG_BONUS_GENERAL = 0.15;
 
@@ -404,14 +320,7 @@ export const MAX_STATE_ORG_BONUS_GENERAL = 0.15;
  */
 export const HOME_STATE_BONUS_GENERAL = 0.05;
 
-/**
- * Campaign-action cost per +1 Campaign Presence level.
- *
- * Spent from the CAMPAIGN's action pool, not the player's personal one (moved
- * 2026-08-19). Building presence is campaign work and should compete with the
- * media / ground-game / opposition-research trees for the same budget, rather
- * than being funded out of a player's personal turn allowance.
- */
+/** Campaign-action cost per +1 Campaign Presence level (spent from the campaign pool). */
 export const STATE_ORG_COST_ACTIONS = 3;
 
 /**
@@ -458,13 +367,8 @@ export function stateOrgLevelCost(currentLevel: number): number {
 export const STATE_ORG_PER_STATE_TURN_CAP = 1;
 
 /**
- * Reference level for the Campaign Presence bonus curve.
- *
- * NOT a cap — the level ladder is unbounded (2026-08-19). This is the level at
- * which the curve reaches {@link STATE_ORG_REFERENCE_FRACTION} of the maximum
- * bonus, i.e. the old "maxed" feel is preserved at the level players already
- * knew. Retained under the old name so the many UI and engine call sites that
- * used it as a normaliser keep working.
+ * Reference level where Campaign Presence reaches {@link STATE_ORG_REFERENCE_FRACTION}
+ * of max bonus (unbounded ladder; retains legacy name for callers).
  */
 export const STATE_ORG_MAX_LEVEL = 10;
 
@@ -476,24 +380,8 @@ export const STATE_ORG_MAX_LEVEL = 10;
 export const STATE_ORG_REFERENCE_FRACTION = 0.75;
 
 /**
- * Campaign Presence bonus as a fraction of the applicable maximum
- * (`MAX_STATE_ORG_BONUS_PRIMARY` / `..._GENERAL`), for an unbounded level.
- *
- * Exponential approach to 1.0, never reaching it, so vote weight cannot grow
- * without limit as level rises (a linear ratio would). Given live treasuries
- * span $271.8M (DEM) to $80K (MCPUS), unbounded growth would make the minor
- * party lockout dramatically worse.
- *
- * Curve: `1 − (1 − f)^(level / L)` with `f = STATE_ORG_REFERENCE_FRACTION`
- * and `L = STATE_ORG_MAX_LEVEL`.
- *
- *   L0 → 0%      L5 → 50%     L10 → 75%    L15 → 87.5%
- *   L20 → 93.8%  L30 → 98.4%  L40 → 99.6%
- *
- * Every level still helps, so investment is never wasted and there is no wall
- * to hit. But the 20th level buys ~1/12th of what the 2nd did, while
- * {@link STATE_ORG_COST_GROWTH} makes it ~15x more expensive, so the ladder
- * self-limits on value rather than on a rule.
+ * Bounded exponential bonus fraction for unbounded Campaign Presence levels:
+ * `1 - (1 - f)^(level / L)` (asymptotically approaches 1.0).
  */
 export function stateOrgBonusFraction(level: number): number {
   const safeLevel = Math.max(0, level);

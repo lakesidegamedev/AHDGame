@@ -40,10 +40,7 @@ describe("generateCountryOwnedSeedData", () => {
     }
   });
 
-  // Regression for #3288: the USSR is a command economy with no player
-  // corporations, so unless the state owns producing sectors it is an economic
-  // ghost (0 corps / 0 sectors → no commodity supply). It must seed a primary
-  // National Corporation that OWNS producing sectors across its regions.
+  // USSR (RU) command economy has no private corps and must seed producing sectors under a primary NatCorp.
   describe("USSR (RU) state enterprise — issue #3288", () => {
     const ruStates = [
       { id: "CEN", population: 30_000_000, gdp: 400_000, countryId: "RU" },
@@ -133,11 +130,7 @@ describe("generateCountryOwnedSeedData", () => {
     });
   });
 
-  // Command Economy v2 (#3496): CN gets the same per-sector SOE split as RU, but
-  // ONLY in its fully-command era (First-Five-Year-Plan, marketization < 30) —
-  // because CN, unlike the player-less USSR, is a market-capable country whose
-  // dual-track / market eras get their producing supply from player + market
-  // corps. The command-era split must not double-count or clobber that.
+  // CN command-era multi-SOE split applies only below marketization 30 so dual-track/market eras keep private supply.
   describe("CN command-era multi-SOE (v2, #3496)", () => {
     const cnStates = [
       { id: "DB", population: 110_000_000, gdp: 300_000, countryId: "CN" },
@@ -257,7 +250,7 @@ describe("generateCountryOwnedSeedData", () => {
       expect(cn[0].corporation.isPrimaryNationalCorporation).toBe(true);
       expect(cn[0].sectors).toHaveLength(0);
 
-      // Identical to the pre-#3496 default call shape (no preset/flag args).
+      // Default call shape (no preset/flag args).
       const legacy = generateCountryOwnedSeedData(cnStates, "2019-default").filter(
         (e) => e.corporation.countryOwnerId === "CN"
       );
@@ -267,16 +260,8 @@ describe("generateCountryOwnedSeedData", () => {
     });
   });
 
-  // Command-economy seed-gap fix: DD/PL/HU/CS/BG/RO are Warsaw-Pact command
-  // economies through 1953/1979 (MARKETIZATION_SCHEDULE, all under
-  // COMMAND_CEILING), but previously had NO producing corporate objects — DD's
-  // only "corporation" was its bare bond-issuer shell, and the other five had
-  // no country-owned corp at all. Their actual output existed only as
-  // `unownedSectors` documents: no corporations, no CEO seats, nothing a
-  // player could run/nationalize/privatize. This regression-guards the fix:
-  // each of the six now resolves a non-empty SOE sector set AND the seed path
-  // (`generateCountryOwnedSeedData`, the function every per-country budget
-  // seeder calls) builds real corporations + owned `corporateSectors` for them.
+  // Warsaw-Pact command economies (DD/PL/HU/CS/BG/RO) must build owned `corporateSectors`
+  // rather than leaving output only in `unownedSectors`.
   describe("Warsaw-Pact satellite SOEs (command-economy seed-gap fix)", () => {
     const WARSAW_PACT_STATES: Record<string, { id: string; population: number; gdp: number }[]> = {
       DD: [
@@ -419,12 +404,7 @@ describe("generateCountryOwnedSeedData", () => {
     });
   });
 
-  // Reunification coverage (ticket #1271): when DD absorbs the FRG, the
-  // acceded Laender arrive with live owner DD but geology still keyed under
-  // DE. The extraction SOE must cover them through the previous owner's key —
-  // otherwise the Nationalized Org owns extraction only in the east while the
-  // reconcile drains the west's unowned twin, and western mining belongs to
-  // nobody.
+  // Absorbed FRG Laender under DD retain DE:* deposit keys so extraction SOEs must resolve via prior owner.
   describe("absorbed-region extraction coverage (ticket #1271)", () => {
     const ddStates = [
       { id: "SN", population: 4_000_000, gdp: 30_000, countryId: "DD" },
@@ -467,15 +447,7 @@ describe("generateCountryOwnedSeedData", () => {
     });
   });
 
-  // Market-economy state enterprises (corporate-sector seed-gap fix): FR/IT/
-  // SE/TR/GR/AT/FI are market democracies promoted from the abstract
-  // sphere-macro tier to full-autonomous (seedEconTierRosters.ts /
-  // ECON_TIER_ROSTER_COUNTRIES, #3253) but never given a matching corporate
-  // seed — a 646-turn 1953 sandbox world showed FR at 5, IT at 1, and
-  // SE/TR/GR/AT/FI at exactly 0 `corporateSectors` rows. ES is deliberately
-  // excluded here (2026-07-28 owner decision demoted it to sphere-macro for
-  // 1953-default — see the "Spain (ES)" describe block below and
-  // DORMANT_MARKET_STATE_ENTERPRISE_SPECS in ./budgets.ts).
+  // 1953 market economies (FR/IT/SE/TR/GR/AT/FI) seed grounded state enterprises (ES excluded as sphere-macro).
   describe("market-economy state enterprises (corporate-sector seed-gap fix)", () => {
     const MARKET_STATES: Record<string, { id: string; population: number; gdp: number }[]> = {
       FR: [
@@ -545,14 +517,8 @@ describe("generateCountryOwnedSeedData", () => {
     }
   });
 
-  // Spain (ES): demoted from full-autonomous to sphere-macro for 1953-default
-  // ONLY (owner decision, 2026-07-28) — Franco's dictatorship never holds a
-  // legislative election in this preset (see worldEntityManifest.ts).
-  // seedMacroCountries.ts's own invariant is that sphere-macro entities seed
-  // ZERO corporations/corporateSectors, so unlike its former FR/IT/SE/TR/GR/
-  // AT/FI siblings above, ES must NOT get a state-enterprise corp seeded for
-  // 1953-default even though its authored INI spec still exists (dormant —
-  // see DORMANT_MARKET_STATE_ENTERPRISE_SPECS in ./budgets.ts).
+  // ES is sphere-macro in 1953-default and must seed zero corporations/corporateSectors
+  // even though dormant specs exist in ./budgets.ts.
   describe("Spain (ES): sphere-macro for 1953 — no state enterprise seeded", () => {
     const esStates = [
       { id: "ES_MAD", population: 2_000_000, gdp: 22_000, countryId: "ES" },

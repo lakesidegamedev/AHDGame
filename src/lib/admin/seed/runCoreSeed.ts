@@ -55,47 +55,11 @@ import { formulaGrantsCollection } from "@/lib/db/repositories/formulaGrants";
 import { policiesCollection } from "@/lib/db/repositories/policies";
 
 /**
- * What `runSeed`'s reset branch deletes, and how far.
- *
- * `runSeed` is the UNITED STATES pack. It seeds the US states bundle and US
- * reference data; every other country is seeded by its own `seedXX*` module,
- * each of which scopes its own reset with `deleteMany({ countryId: "XX" })`
- * (3-7 per country). So a global drop here is redundant on the bootstrap path —
- * and destructive on the two standalone ones.
- *
- * `POST /api/seed?reset=true` (SEED_SECRET, i.e. reachable from CI) and
- * `scripts/seed.ts --reset` call `runSeed` directly and never reach
- * `seedAllCountryData`. With a global drop those endpoints deleted 21
- * collections outright and re-seeded only the US: MEASURED at **1,995 documents
- * lost, `states` 24 countries -> 1**, with `statePartyOrg` 591 -> 100,
- * `politicalParties` 71 -> 2 and `politicalMetrics` 188 -> 51. Worse, the
- * region-keyed collections SURVIVED at full count (`congressionalDistricts` 435, `unions` 408), leaving them pointing at a
- * 51-row `states` — dangling references, not clean loss.
- *
- * Each entry below therefore says how it is scoped:
- *
- *  - `countryId` — `deleteMany({ countryId: "US" })`.
- *  - `stateIds`  — the collection keys on the region id in `_id`, so it is
- *                  scoped to the preset's US bundle.
- *  - `global`    — genuinely not country-scoped; the whole collection is
- *                  reference data `runSeed` owns and fully rebuilds.
- *
- * ⚠️ `gameConfig` is deliberately ABSENT and must stay absent. It is a singleton
- * whose ~113 fields are roughly ten seeded reference defaults and a hundred
- * pieces of live operational state — maintenance mode, the Discord webhook URLs,
- * and every admin feature gate (`marketSystemMode`,
- * `moneySupplyEnabled`, …). Dropping it re-seeded the ten and
- * silently discarded the hundred. Per-world markers are cleared explicitly via
- * {@link STALE_PER_WORLD_GAME_CONFIG_UNSET} instead.
- *
- * ⚠️ `stateRegistrationPool` is ALSO absent, for a different reason: `runSeed`
- * cannot rebuild it. Its only seeder, `seedRegistrationLanes`, lives in
- * `bootstrapGameWorld`. Dropping it here measured **51 -> 0** on the standalone
- * path with nothing to restore it. (The old drop-list comment claimed it was
- * "re-seeded below (seedRegistrationLanes / …)" — that function is not in this
- * file, and never was.) Scoping would not have helped: the US is who loses the
- * rows. Not dropping it is safe because the US region set is stable across
- * presets, so it cannot strand orphans the way a re-districted country would.
+ * Collections cleared by `runSeed`'s reset branch, scoped explicitly to US rows
+ * (`countryId` / `stateIds`) or US reference data (`global`) so other countries'
+ * packs stay intact. Excludes `gameConfig` (cleared per-field via
+ * {@link STALE_PER_WORLD_GAME_CONFIG_UNSET}) and `stateRegistrationPool` (only
+ * populated by `seedRegistrationLanes` in `bootstrapGameWorld`).
  */
 /** `runSeed` is the US pack; every other country has its own seeder. */
 const US_COUNTRY_ID = "US";
@@ -168,45 +132,16 @@ export {
 export type RunSeedOptions = {
   db: Db;
   reset?: boolean;
-  /**
-   * Reset-preset id (e.g. `"2019-default"`, `"1991-default"`). Selects the
-   * presidential-margin baseline used to calibrate initial US state-party
-   * caps + Org. REQUIRED: it used to default to `"2019-default"`, so a caller
-   * that omitted it silently seeded a modern world over a historical one.
-   */
+  /** Required reset-preset id (e.g. `"2019-default"`): calibrates US party caps/Org. */
   preset: string;
   /**
-   * Run the seeders that read `states` for their roster (see
-   * {@link runRegionDerivedStage}). Default TRUE so the standalone callers keep
-   * their existing contract.
-   *
-   * `seedAllCountryData` passes FALSE: `runSeed` seeds only the US bundle, and
-   * the other 23 countries' regions arrive after it returns, so running the
-   * stage here covered the US and nothing else — MEASURED as militaryUnits 13
-   * docs across 1 country on a world with 226 states across 24.
+   * Run seeders that read `states` ({@link runRegionDerivedStage}); defaults true for
+   * standalone callers, while `seedAllCountryData` passes false to defer until all countries seed.
    */
   includeRegionDerived?: boolean;
   /**
-   * Seed the US budget bundle (federal budget, US enacted laws, US state
-   * budgets, the US country-owned corporation, formula grants). Default TRUE so
-   * `POST /api/seed` and `scripts/seed.ts` — which never reach
-   * `bootstrapGameWorld` — keep rebuilding it.
-   *
-   * `seedAllCountryData` passes FALSE. `bootstrapGameWorld` calls `seedBudgets`
-   * again as the US member of its per-country budget block, AFTER the
-   * `commandEconomyEnabled` gate write those seeders read, so on that path this
-   * call was a complete duplicate: same preset, same reset flag, and the late
-   * call is the last word on every collection it touches.
-   *
-   * Safe because NOTHING between the two calls reads US budget data — checked
-   * across `federalBudget`, `stateBudgets`, `formulaGrants` and US
-   * `enactedLaws`. The in-window seeders (the UK/JP/DE/BR packs, the
-   * Warsaw-Pact block) scope every budget write to their own `countryId`, and
-   * the diagnostic, sovereign-bond and fiscal-year readers all run later.
-   *
-   * ⚠️ The already-seeded gate near the top of `runSeed` reads all three budget
-   * collections. It is unaffected: it runs before either call and reports the
-   * PREVIOUS run's state, which the late call still populates.
+   * Seed the US budget bundle (defaults true for standalone callers; `seedAllCountryData`
+   * passes false because `bootstrapGameWorld` invokes `seedBudgets` after writing config gates).
    */
   includeBudgets?: boolean;
   log?: (msg: string) => void;
@@ -311,11 +246,7 @@ export async function runSeed(
     }
   }
 
-  // States — preset-aware. 2019-default uses 2020-Census population +
-  // current GDP; 1991-default uses 1990 Census + 1991 nominal GSP.
-  // Era map shared with the targeted admin "states" reseed (refs #3242).
-  // Declared before the reset block because the scoped delete keys on its ids —
-  // the same bundle the upsert below uses, so a drop and its re-seed cannot drift.
+  // Preset-aware US states bundle (declared before reset so delete keys match seed ids).
   const statesBundle = selectStatesBundleForPreset(preset);
 
   if (reset) {
@@ -387,37 +318,9 @@ export async function runSeed(
   const era = strictEraForPreset(preset);
   const seededDemographicsCount = await seedDemographics(db, reset, log, preset);
 
-  // Game config — persist seedYear so landing/login can read the active era
-  // without a separate admin step. era is already in scope from strictEraForPreset(preset).
-  //
-  // D14 PROTECTION — on a NON-reset seed, `marketSystemMode` is deliberately
-  // excluded from the `$set` and moved to `$setOnInsert`.
-  //
-  // The reference config is stamped over the live gameConfig with `$set` on
-  // every core seed, and a core seed is NOT always a world reset: a seed run
-  // WITHOUT reset — a preset top-up, a partial re-seed, any of the admin seed
-  // steps that route through here — updates the existing doc in place. Under
-  // the old blanket `$set` that silently rolled a world's market tier back to
-  // the reference default and wiped the who/when/which-turn stamps with it.
-  //
-  // For every other tier that was a shrug. For `plants` it is not: the tier is
-  // not a display toggle, it is an economy identity. Dropping a soaking world
-  // from plants to capital mid-flight hands capital mode a plants-derived
-  // nameplate to resume compounding from — the exact silent rebase that
-  // `legacyRevenueShadow` and the D13 restore script exist to prevent — except
-  // here it happens with no operator in the loop, no dry-run, and no adminLog
-  // entry naming a human. A tier change must be an explicit act through the
-  // admin route (which stamps `marketSystemModeUpdatedBy/At/Turn`), never a
-  // side effect of a seed.
-  //
-  // A RESET is the exception to that exception. `gameConfig` is not dropped
-  // (see RESET_DROP_COLLECTIONS), so under `$setOnInsert` alone the document
-  // always already exists and every reset world inherits the DEAD world's tier
-  // — permanently, because the next reset inherits it again. That is how prod
-  // came back from a fresh 1953 reset still on "ledger" two raises of the
-  // reference default later. A reset world has no economy to migrate and no
-  // operator intent to protect, so it takes the reference tier, and the stamps
-  // naming whoever chose the old world's tier go with it.
+  // Persist seedYear alongside gameConfig; non-reset runs preserve marketSystemMode
+  // via `$setOnInsert` so partial seeds never downgrade a running world, whereas
+  // reset runs overwrite it to the reference tier (`coreGameConfigUpdate`).
   const seedYear = parseInt(era, 10);
   await gameConfigCollection(db).updateOne(
     { _id: gameConfig._id },
@@ -644,29 +547,8 @@ export async function runSeed(
 }
 
 /**
- * The seeders that read the `states` collection to decide what to create.
- *
- * They must not run until EVERY country has its regions. `runSeed` seeds only
- * the US states bundle; the other 23 countries arrive later, from
- * `seedAllCountryData`'s per-country packs and the Warsaw-Pact block. Called
- * from inside `runSeed`, four of these therefore produced a US-only world —
- * MEASURED on a fresh 1953 bootstrap with 226 states across 24 countries:
- *
- *     militaryUnits    13 docs /  1 country
- *     energyPlants      7 docs /  1 country
- *     infraProjects     5 docs /  1 country
- *     cabinetEstates   65 docs /  6 countries (partial)
- *
- * The four that were noticed grew catch-up re-runs instead — `runSeed` +
- * `bootstrapGameWorld` + a bloc-specific pass — so `seedStateResourceCapacity`
- * ran three times per bootstrap to reach the coverage one correctly-placed call
- * gives. The four that were NOT noticed grew a `scripts/backfill-*.ts` each.
- * Both are gone now: one call site, after every region exists.
- *
- * ⚠️ Runs AFTER `reconcileStateGdpWithNationalSeeds`. None of these eight reads
- * `state.gdp` (checked), so the barrier is not a correctness requirement for
- * them — but sitting after it means they can never be the reason a future
- * gdp-reading seeder is placed too early.
+ * Seeders reading `states` for their roster: must run once after all 24 countries'
+ * regions exist (and after `reconcileStateGdpWithNationalSeeds` so GDP ordering holds).
  */
 export async function runRegionDerivedStage(
   db: Db,
