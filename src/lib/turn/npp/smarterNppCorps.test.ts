@@ -162,7 +162,9 @@ describe("smarter NPP corporation behavior", () => {
 
     pushNppWageUpdates({
       corp: { countryId: "US" },
-      sectorProfits: [{ sector, margin: 22, marginCategory: "healthy", income: 1000 }],
+      sectorProfits: [
+        { sector, margin: 22, marginCategory: "healthy", income: 1000, isProfitable: true },
+      ],
       divestedSectorIds: [],
       // Country average is flat (1.0), but TX itself is in shortage (1.35)
       priceRatioOf: () => 1.0,
