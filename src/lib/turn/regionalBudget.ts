@@ -284,7 +284,25 @@ export async function processRegionalBudgets(
   const allLegTypeIds = [...new Set(allRegionalPolicies.map((p) => p.legislationTypeId))];
 
   const legTypes = await legislationTypesCollection(db)
-    .find({ _id: { $in: allLegTypeIds } })
+    .find(
+      { _id: { $in: allLegTypeIds } },
+      {
+        projection: {
+          administration: 1,
+          allowedScope: 1,
+          budgetCategory: 1,
+          countryScope: 1,
+          effectTarget: 1,
+          effectTargets: 1,
+          effectTargetsWeighted: 1,
+          isGrant: 1,
+          policyDomain: 1,
+          policyOptions: 1,
+          subCategory: 1,
+          taxRateChange: 1,
+        },
+      }
+    )
     .toArray();
   const materializedLegTypes = regionalFinanceEnabled ? withLawAdministration(legTypes) : legTypes;
   const legTypeMap = new Map(materializedLegTypes.map((lt) => [lt._id, lt]));

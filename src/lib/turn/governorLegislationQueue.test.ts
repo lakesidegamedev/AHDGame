@@ -74,6 +74,14 @@ describe("processGovernorLegislationQueue — NPP-office officer authority", () 
     expect(db.collection("stateBills").insertOne).toHaveBeenCalledWith(
       expect.objectContaining({ proposalPayerId: QUEUER })
     );
+    expect(db.collection("npps").findOne).toHaveBeenCalledWith(
+      { _id: NPP_ID },
+      { projection: { _id: 0, party: 1, retiredAt: 1 } }
+    );
+    expect(db.collection("electedOfficials").findOne).toHaveBeenCalledWith(
+      expect.objectContaining({ nppId: NPP_ID, state: "TX" }),
+      { projection: { _id: 0, seatsHeld: 1 } }
+    );
     expect(mockCancelQueue).not.toHaveBeenCalled();
     // Authorization was resolved via the shared office-access helper.
     expect(mockCanManageOffice).toHaveBeenCalledWith(expect.anything(), "US", "TX", QUEUER);

@@ -98,7 +98,10 @@ export async function processGovernorLegislationQueue(
     }
 
     // 2. NPP still eligible?
-    const npp = await nppsCollection(db).findOne({ _id: q.targetNppId });
+    const npp = await nppsCollection(db).findOne<Pick<NPP, "party" | "retiredAt">>(
+      { _id: q.targetNppId },
+      { projection: { _id: 0, party: 1, retiredAt: 1 } }
+    );
     if (!npp || npp.retiredAt != null) {
       await cancelQueue(db, q._id, "npp_retired");
       cancelled++;
@@ -109,11 +112,14 @@ export async function processGovernorLegislationQueue(
       cancelled++;
       continue;
     }
-    const seat = await electedOfficialsCollection(db).findOne({
-      nppId: q.targetNppId,
-      officeType: getSubNationalLegislatureKey(q.countryId),
-      state: q.stateId.toUpperCase(),
-    });
+    const seat = await electedOfficialsCollection(db).findOne<Pick<ElectedOfficial, "seatsHeld">>(
+      {
+        nppId: q.targetNppId,
+        officeType: getSubNationalLegislatureKey(q.countryId),
+        state: q.stateId.toUpperCase(),
+      },
+      { projection: { _id: 0, seatsHeld: 1 } }
+    );
     if (!seat) {
       await cancelQueue(db, q._id, "npp_lost_seat");
       cancelled++;
