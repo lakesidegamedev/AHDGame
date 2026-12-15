@@ -176,6 +176,7 @@ export const NOTIFICATION_TYPES = [
   "ask_watch",
   "board_election_resolved",
   "board_recall_resolved",
+  "board_chair_elected",
   "board_agenda_resolved",
   "shareholder_proposal_resolved",
 ] as const;
