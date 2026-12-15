@@ -118,8 +118,11 @@
         "headlineUnfilled": "Einige bezahlte Aufträge blieben unerfüllt. Der gemessene Bedarf reicht für keine ganze neue Anlage.",
         "chipPartialRoom": "Einige Käufer warten",
         "detailPartialRoom": "{unmet} unerfüllt, der Bedarf reicht für weniger als eine volle Einheit vom Typ {facility}",
+        "orderedFilled": "Pro Tag {ordered} bestellt und {filled} geliefert",
         "nationalMarket": "(nationaler Markt einschließlich dieser Region)",
         "regionalUnmet": "In dieser Region offen · {units} pro Tag",
+        "barLabel": "Pro Tag {filled} von {ordered} bestellten Einheiten geliefert",
+        "detailWaiting": "{unmet} offen, genug für etwa {count, plural, one {# {facility}} other {# {facilities}}}",
         "sidebarUnfilled": "Unerfüllte bezahlte Aufträge",
         "sidebarCapped": "Keine unerfüllten bezahlten Aufträge. Die Preise liegen an der Obergrenze.",
         "capNote": "Die Preise liegen hier an der Obergrenze. Bedarf über den bezahlten Aufträgen wird nicht gezählt."

@@ -2,6 +2,7 @@
 import { render } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { expect, it } from "vitest";
+import german from "../../../messages/de/corporations.json";
 import messages from "../../../messages/en/corporations.json";
 import { fundedBuildDemand, type BuildDemandRow } from "@/lib/corporations/rules/fundedBuildDemand";
 import { sizeBuildDemand } from "@/lib/corporations/rules/buildDemandCapacity";
@@ -25,8 +26,11 @@ const regional: BuildDemandRow = {
   construction: { dailyOutput: 20, completionTurn: 40 },
 };
 
-function constructionOrders(regions?: Parameters<typeof fundedBuildDemand>[0]["regions"]) {
-  const market = { stateId: "DB", countryId: "CN", supply: { construction_services: 1 } };
+function constructionOrders(
+  regions?: Parameters<typeof fundedBuildDemand>[0]["regions"],
+  stateId = "DB"
+) {
+  const market = { stateId, countryId: "CN", supply: { construction_services: 1 } };
   const rows = fundedBuildDemand({
     ...market,
     regionalUnitScale: 24,
@@ -67,6 +71,42 @@ it("keeps national advice when an older receipt has no regional measurement", ()
 
 it("distinguishes a measured zero from missing regional data", () => {
   expect(readout(constructionOrders([]))).toContain("Unfilled in this region · 0 units a day");
+});
+
+it("uses German numbers throughout the national row as the selected region changes", () => {
+  const marketReadout = {
+    ...messages.corporations.sectorInvestment.marketReadout,
+    ...german.corporations.sectorInvestment.marketReadout,
+  };
+  const regions = [
+    { stateId: "DB", commodity: "construction_services", funded: 753.7955, filled: 586.424 },
+    { stateId: "HZ", commodity: "construction_services", funded: 100, filled: 100 },
+  ];
+  const view = (rows: BuildDemandRow[]) => (
+    <NextIntlClientProvider
+      locale="de"
+      messages={{ corporations: { sectorInvestment: { marketReadout } } }}
+      timeZone="UTC"
+    >
+      <BuildMarketReadout rows={rows} unitsPerFacility={10} site="Werk" sites="Werke" />
+    </NextIntlClientProvider>
+  );
+  const { container, rerender, getByRole } = render(view(constructionOrders(regions)));
+  const national = "18.522 offen, genug für etwa 1.852 Werke";
+  expect(container.textContent).toContain("Pro Tag 74.754 bestellt und 56.231 geliefert");
+  expect(getByRole("img").getAttribute("aria-label")).toBe(
+    "Pro Tag 56.231 von 74.754 bestellten Einheiten geliefert"
+  );
+  expect(container.textContent).toContain("nationaler Markt einschließlich dieser Region");
+  expect(container.textContent).toContain(national);
+  expect(container.textContent).toContain("In dieser Region offen · 4.017 Einheiten pro Tag");
+  rerender(view(constructionOrders(regions, "HZ")));
+  expect(container.textContent).toContain("In dieser Region offen · 0 Einheiten pro Tag");
+  expect(container.textContent).not.toContain("4.017");
+  expect(container.textContent).toContain(national);
+  rerender(view(constructionOrders()));
+  expect(container.textContent).not.toContain("In dieser Region offen");
+  expect(container.textContent).toContain(national);
 });
 
 it("shows only the national queue when it includes regional capacity", () => {

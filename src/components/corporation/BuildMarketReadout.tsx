@@ -1,6 +1,6 @@
 import { buildRoomVerdict } from "@/lib/corporations/rules/buildRoomVerdict";
 import { COMMODITY_LABELS } from "@/lib/constants/commoditiesCore";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import type { BuildDemandRow } from "@/lib/corporations/rules/fundedBuildDemand";
 import {
   buildMarketReadout,
@@ -108,7 +108,8 @@ function ProductRow({
   sites: string;
 }) {
   const t = useTranslations("corporations.sectorInvestment.marketReadout");
-  const units = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 0 });
+  const format = useFormatter();
+  const units = (n: number) => format.number(n, { maximumFractionDigits: 0 });
   const queue = product.construction;
   const quantity = (n: number) =>
     n > 0 && n < 1 ? t("belowOne") : t("queuedUnits", { count: Math.round(n) });
