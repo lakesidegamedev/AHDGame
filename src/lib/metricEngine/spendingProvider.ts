@@ -123,7 +123,7 @@ export async function spendingProvider(
     stateBudgets?: PreloadedMetricInput<readonly StateSupplyBudget[]>;
     regionalBudgets?: PreloadedMetricInput<readonly RegionalSupplyBudget[]>;
     turn?: number;
-    politicalEconomyV2Enabled?: boolean;
+    politicalEconomyV2Enabled?: PreloadedMetricInput<boolean>;
   }
 ): Promise<SpendingRollup> {
   const turn = preloaded?.turn ?? 0;
@@ -157,7 +157,7 @@ export async function spendingProvider(
           .toArray(),
       preloaded?.regionalBudgets ?? loadRegionalSupplyBudgets(db, turn, start),
       preloaded?.politicalEconomyV2Enabled !== undefined
-        ? Promise.resolve(preloaded.politicalEconomyV2Enabled)
+        ? preloaded.politicalEconomyV2Enabled
         : isPoliticalEconomyV2Enabled(db),
     ]);
 

@@ -586,12 +586,18 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
   const subsidyBudget = subsidyV2
     ? lookups.federalBudgets.find((b) => String(b.countryId) === sectorCountryId)
     : undefined;
-  const subsidyFillRatio = subsidyV2
-    ? capSubsidyCostToGdp({
-        rawAnnualCost: subsidyBudget?.spending?.byCategory?.[SECTOR_SUBSIDIES_SPENDING_KEY] ?? 0,
-        jurisdictionGdp: subsidyBudget?.gdp ?? 0,
-      }).budgetFillRatio
-    : 1;
+  const subsidyFillRatio =
+    subsidyV2 &&
+    typeof subsidyBudget?.subsidyBudgetFillRatio === "number" &&
+    Number.isFinite(subsidyBudget.subsidyBudgetFillRatio)
+      ? Math.max(0, Math.min(1, subsidyBudget.subsidyBudgetFillRatio))
+      : subsidyV2
+        ? capSubsidyCostToGdp({
+            rawAnnualCost:
+              subsidyBudget?.spending?.byCategory?.[SECTOR_SUBSIDIES_SPENDING_KEY] ?? 0,
+            jurisdictionGdp: subsidyBudget?.gdp ?? 0,
+          }).budgetFillRatio
+        : 1;
   const subsidyMod =
     !needsRevenueMargin || subsidies.length === 0
       ? 0

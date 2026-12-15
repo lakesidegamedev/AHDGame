@@ -372,7 +372,23 @@ export async function calculateFederalRevenue(
   } else {
     tariffs = bases.importValue * (normalizedTaxRates.tariffs / 100);
   }
-  const salesTax = bases.taxableSales * (normalizedTaxRates.salesTax / 100);
+  const salesTax = (() => {
+    const bucket = federalBudget?.retailSalesTaxReceiptsLocal;
+    if (!bucket || !(bucket.receiptsLocal > 0 || bucket.coveredBaseLocal > 0)) {
+      return bases.taxableSales * (normalizedTaxRates.salesTax / 100);
+    }
+    const annualizedRealReceiptsLocal = Math.max(0, bucket.receiptsLocal) * TURNS_PER_YEAR;
+    const annualizedCoveredBaseLocal = Math.max(0, bucket.coveredBaseLocal) * TURNS_PER_YEAR;
+    if (!Number.isFinite(normalizedTaxRates.salesTax) || normalizedTaxRates.salesTax <= 0) {
+      return annualizedRealReceiptsLocal;
+    }
+    return nettedUniversalTaxRevenue({
+      proxyBaseLocal: bases.taxableSales,
+      ratePct: normalizedTaxRates.salesTax,
+      annualizedRealReceiptsLocal,
+      annualizedCoveredBaseLocal,
+    }).totalReceiptsLocal;
+  })();
   const budgetCountryId = netTariffCountryId;
   const gdpLocal = federalBudget?.gdp ?? 0;
 
@@ -840,7 +856,23 @@ export async function calculateStateRevenue(
     normalizedTaxRates,
     stateBudget?.incomeTaxShares
   );
-  const salesTax = bases.taxableSales * (normalizedTaxRates.salesTax / 100);
+  const salesTax = (() => {
+    const bucket = stateBudget?.retailSalesTaxReceiptsLocal;
+    if (!bucket || !(bucket.receiptsLocal > 0 || bucket.coveredBaseLocal > 0)) {
+      return bases.taxableSales * (normalizedTaxRates.salesTax / 100);
+    }
+    const annualizedRealReceiptsLocal = Math.max(0, bucket.receiptsLocal) * TURNS_PER_YEAR;
+    const annualizedCoveredBaseLocal = Math.max(0, bucket.coveredBaseLocal) * TURNS_PER_YEAR;
+    if (!Number.isFinite(normalizedTaxRates.salesTax) || normalizedTaxRates.salesTax <= 0) {
+      return annualizedRealReceiptsLocal;
+    }
+    return nettedUniversalTaxRevenue({
+      proxyBaseLocal: bases.taxableSales,
+      ratePct: normalizedTaxRates.salesTax,
+      annualizedRealReceiptsLocal,
+      annualizedCoveredBaseLocal,
+    }).totalReceiptsLocal;
+  })();
   const domesticCorporateTax =
     bases.domesticCorporateProfits * (normalizedTaxRates.domesticCorporateTax / 100);
   const foreignCorporateTax =

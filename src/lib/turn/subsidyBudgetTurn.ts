@@ -13,8 +13,8 @@
  * added without removing the loader's.
  */
 
-import type { Db } from "mongodb";
-import type { StateBudget } from "@/lib/db/types";
+import type { AnyBulkWriteOperation, Db } from "mongodb";
+import type { FederalBudget, StateBudget } from "@/lib/db/types/budget";
 import {
   normalizeFederalSpending,
   normalizeStateSpending,
@@ -57,13 +57,16 @@ export async function processSubsidyBudget(db: Db): Promise<number> {
   const now = new Date();
   let updatedCount = 0;
   const writes: Promise<unknown>[] = [];
+  const fedBulkOps: AnyBulkWriteOperation<FederalBudget>[] = [];
+  const stateBulkOps: AnyBulkWriteOperation<StateBudget>[] = [];
 
   for (const budget of federalBudgets) {
     const rawCost = nationalCostByBudgetId.get(budget._id) ?? 0;
-    const cost = politicalEconomyV2Enabled
+    const cap = politicalEconomyV2Enabled
       ? capSubsidyCostToGdp({ rawAnnualCost: rawCost, jurisdictionGdp: budget.gdp ?? 0 })
-          .cappedAnnualCost
-      : rawCost;
+      : null;
+    const cost = cap ? cap.cappedAnnualCost : rawCost;
+    const fillRatio = cap ? cap.budgetFillRatio : 1;
     const spending = normalizeFederalSpending({
       ...budget.spending,
       byCategory: {
@@ -73,29 +76,44 @@ export async function processSubsidyBudget(db: Db): Promise<number> {
     });
     const surplus = budget.revenue.total - spending.total;
     const currentCost = budget.spending?.byCategory?.[SECTOR_SUBSIDIES_SPENDING_KEY] ?? 0;
+    const fillChanged =
+      politicalEconomyV2Enabled && (budget.subsidyBudgetFillRatio ?? 1) !== fillRatio;
     if (
       currentCost === spending.byCategory[SECTOR_SUBSIDIES_SPENDING_KEY] &&
       budget.spending?.total === spending.total &&
-      budget.surplus === surplus
+      budget.surplus === surplus &&
+      !fillChanged
     ) {
       continue;
     }
 
-    writes.push(
-      federalBudgetCollection(db)
-        .updateOne({ _id: budget._id }, { $set: { spending, surplus, updatedAt: now } })
-        .then(() => {
-          updatedCount++;
-        })
-    );
+    if (politicalEconomyV2Enabled) {
+      fedBulkOps.push({
+        updateOne: {
+          filter: { _id: budget._id },
+          update: {
+            $set: { spending, surplus, subsidyBudgetFillRatio: fillRatio, updatedAt: now },
+          },
+        },
+      });
+    } else {
+      writes.push(
+        federalBudgetCollection(db)
+          .updateOne({ _id: budget._id }, { $set: { spending, surplus, updatedAt: now } })
+          .then(() => {
+            updatedCount++;
+          })
+      );
+    }
   }
 
   for (const budget of stateBudgets) {
     const rawCost = stateCostByStateId.get(budget._id) ?? 0;
-    const cost = politicalEconomyV2Enabled
+    const cap = politicalEconomyV2Enabled
       ? capSubsidyCostToGdp({ rawAnnualCost: rawCost, jurisdictionGdp: budget.stateGdp ?? 0 })
-          .cappedAnnualCost
-      : rawCost;
+      : null;
+    const cost = cap ? cap.cappedAnnualCost : rawCost;
+    const fillRatio = cap ? cap.budgetFillRatio : 1;
     const spending = normalizeStateSpending({
       ...budget.spending,
       byCategory: {
@@ -108,19 +126,52 @@ export async function processSubsidyBudget(db: Db): Promise<number> {
     // borrow (or bank) a whole year's deficit every turn.
     const surplus = budget.revenue.total - spending.total;
     const currentCost = budget.spending?.byCategory?.[SECTOR_SUBSIDIES_SPENDING_KEY] ?? 0;
+    const fillChanged =
+      politicalEconomyV2Enabled && (budget.subsidyBudgetFillRatio ?? 1) !== fillRatio;
     if (
       currentCost === spending.byCategory[SECTOR_SUBSIDIES_SPENDING_KEY] &&
       budget.spending?.total === spending.total &&
-      budget.surplus === surplus
+      budget.surplus === surplus &&
+      !fillChanged
     ) {
       continue;
     }
 
+    if (politicalEconomyV2Enabled) {
+      stateBulkOps.push({
+        updateOne: {
+          filter: { _id: budget._id },
+          update: {
+            $set: { spending, surplus, subsidyBudgetFillRatio: fillRatio, updatedAt: now },
+          },
+        },
+      });
+    } else {
+      writes.push(
+        stateBudgetsCollection(db)
+          .updateOne({ _id: budget._id }, { $set: { spending, surplus, updatedAt: now } })
+          .then(() => {
+            updatedCount++;
+          })
+      );
+    }
+  }
+
+  if (fedBulkOps.length > 0) {
+    writes.push(
+      federalBudgetCollection(db)
+        .bulkWrite(fedBulkOps, { ordered: false })
+        .then(() => {
+          updatedCount += fedBulkOps.length;
+        })
+    );
+  }
+  if (stateBulkOps.length > 0) {
     writes.push(
       stateBudgetsCollection(db)
-        .updateOne({ _id: budget._id }, { $set: { spending, surplus, updatedAt: now } })
+        .bulkWrite(stateBulkOps, { ordered: false })
         .then(() => {
-          updatedCount++;
+          updatedCount += stateBulkOps.length;
         })
     );
   }

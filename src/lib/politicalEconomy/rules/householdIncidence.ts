@@ -6,6 +6,15 @@
 const EFFECTIVE_INCOME_PASS_THROUGH = 0.55;
 const EMPLOYEE_PAYROLL_SHARE = 0.5;
 const MAX_COMBINED_WITHHOLDING_RATE = 0.65;
+/**
+ * Combined effective household withholding rate already baked into baseline
+ * economy demand calibration (~20%: e.g. ~22% federal income, ~4% state income,
+ * ~12% payroll). Taxes near 20% stay demand-neutral; punitive hikes contract
+ * demand and cuts below baseline stimulate spending power.
+ */
+export const BASELINE_NEUTRAL_HOUSEHOLD_TAX_RATE = 0.2;
+const MIN_AFTER_TAX_DEMAND_MULTIPLIER = 0.45;
+const MAX_AFTER_TAX_DEMAND_MULTIPLIER = 1.15;
 
 export interface HouseholdTaxWithholdingInput {
   grossWages: number;
@@ -78,17 +87,27 @@ export function computeHouseholdTaxWithholding(
 }
 
 /**
- * Scales synthetic spending-power top-ups by the household's realized after-tax
- * wage retention so tax hikes genuinely reduce total spendable cash instead of
- * being cancelled 1-for-1 by minted top-ups.
+ * Relative household spendable-cash multiplier versus the 20% baseline tax wedge.
+ * Equals 1.0 at baseline, rises smoothly up to 1.15x on tax cuts, and contracts
+ * down to 0.45x under punitive personal/payroll tax rates.
+ */
+export function householdAfterTaxDemandMultiplier(effectiveTaxRate: number): number {
+  const rate = Number.isFinite(effectiveTaxRate)
+    ? Math.max(0, Math.min(MAX_COMBINED_WITHHOLDING_RATE, effectiveTaxRate))
+    : BASELINE_NEUTRAL_HOUSEHOLD_TAX_RATE;
+  const raw = (1 - rate) / (1 - BASELINE_NEUTRAL_HOUSEHOLD_TAX_RATE);
+  return Math.max(MIN_AFTER_TAX_DEMAND_MULTIPLIER, Math.min(MAX_AFTER_TAX_DEMAND_MULTIPLIER, raw));
+}
+
+/**
+ * Scales synthetic spending-power top-ups relative to the 20% baseline tax wedge
+ * so punitive tax hikes genuinely reduce total spendable cash and tax cuts below
+ * baseline provide a bounded demand stimulus without a Turn-1 cliff at normal rates.
  */
 export function scaleSpendingPowerTopUpForTaxes(
   rawTopUp: number,
   effectiveTaxRate: number
 ): number {
   if (!Number.isFinite(rawTopUp) || rawTopUp <= 0) return 0;
-  const rate = Number.isFinite(effectiveTaxRate)
-    ? Math.max(0, Math.min(MAX_COMBINED_WITHHOLDING_RATE, effectiveTaxRate))
-    : 0;
-  return rawTopUp * (1 - rate);
+  return rawTopUp * householdAfterTaxDemandMultiplier(effectiveTaxRate);
 }

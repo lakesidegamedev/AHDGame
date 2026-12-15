@@ -553,6 +553,7 @@ export function loadCorporationFederalBudgets(db: Db, politicalMediaMarketEnable
           // outlay by category, converted from the budget's own currency.
           currencyCode: 1,
           "spending.byCategory": 1,
+          subsidyBudgetFillRatio: 1,
           ...(appropriationsStartTurn() !== null
             ? {
                 legislativeSupply: 1,

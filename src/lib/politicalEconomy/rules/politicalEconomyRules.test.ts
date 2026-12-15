@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  BASELINE_NEUTRAL_HOUSEHOLD_TAX_RATE,
   computeHouseholdTaxWithholding,
+  householdAfterTaxDemandMultiplier,
   scaleSpendingPowerTopUpForTaxes,
 } from "./householdIncidence";
+import {
+  computePolicyCostPassThroughFactor,
+  computeWageCostElasticityMultiplier,
+} from "./policyPassThrough";
 import { lawFundingEffectiveness, resolveRegionalScopeFactor } from "./lawFunding";
 import { capSubsidyCostToGdp, computeConditionedSubsidyModifier } from "./subsidyReform";
 import {
@@ -43,10 +49,47 @@ describe("householdIncidence rules", () => {
     expect(extreme.netWages + extreme.totalWithheld).toBeCloseTo(500, 9);
   });
 
-  it("scales spending-power top-ups by after-tax retention so tax hikes bind", () => {
-    expect(scaleSpendingPowerTopUpForTaxes(100, 0)).toBe(100);
-    expect(scaleSpendingPowerTopUpForTaxes(100, 0.4)).toBeCloseTo(60, 9);
-    expect(scaleSpendingPowerTopUpForTaxes(100, 0.9)).toBeCloseTo(35, 9);
+  it("scales spending-power top-ups baseline-neutrally around 20% effective tax", () => {
+    expect(householdAfterTaxDemandMultiplier(BASELINE_NEUTRAL_HOUSEHOLD_TAX_RATE)).toBeCloseTo(
+      1,
+      9
+    );
+    expect(scaleSpendingPowerTopUpForTaxes(100, BASELINE_NEUTRAL_HOUSEHOLD_TAX_RATE)).toBeCloseTo(
+      100,
+      9
+    );
+    // Tax cuts below baseline stimulate up to +15%; punitive taxes contract down to 0.45x.
+    expect(scaleSpendingPowerTopUpForTaxes(100, 0)).toBeCloseTo(115, 9);
+    expect(scaleSpendingPowerTopUpForTaxes(100, 0.4)).toBeCloseTo(75, 9);
+    expect(scaleSpendingPowerTopUpForTaxes(100, 0.9)).toBeCloseTo(45, 9);
+  });
+});
+
+describe("policyPassThrough rules", () => {
+  it("stays neutral at baseline tariffs and lifts cost pass-through under tariff/excise walls", () => {
+    expect(
+      computePolicyCostPassThroughFactor([
+        { gdpAnchor: 20_000, tariffRatePct: 5, exciseDutyRatePct: 0, carbonTaxRatePct: 0 },
+      ])
+    ).toBe(1);
+    const highTariff = computePolicyCostPassThroughFactor([
+      { gdpAnchor: 20_000, tariffRatePct: 45, exciseDutyRatePct: 10, carbonTaxRatePct: 5 },
+    ]);
+    expect(highTariff).toBeGreaterThan(1.15);
+    expect(highTariff).toBeLessThanOrEqual(1.35);
+    const extreme = computePolicyCostPassThroughFactor([
+      { gdpAnchor: 20_000, tariffRatePct: 200, exciseDutyRatePct: 100, carbonTaxRatePct: 100 },
+    ]);
+    expect(extreme).toBe(1.35);
+  });
+
+  it("keeps headcount neutral up to 1.15x wage multiplier and trims smoothly above it", () => {
+    expect(computeWageCostElasticityMultiplier(1.0)).toBe(1);
+    expect(computeWageCostElasticityMultiplier(1.15)).toBe(1);
+    const elevated = computeWageCostElasticityMultiplier(1.6);
+    expect(elevated).toBeLessThan(1);
+    expect(elevated).toBeGreaterThan(0.8);
+    expect(computeWageCostElasticityMultiplier(10)).toBe(0.65);
   });
 });
 

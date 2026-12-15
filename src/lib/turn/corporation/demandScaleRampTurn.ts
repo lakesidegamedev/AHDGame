@@ -10,7 +10,10 @@ import { getBankId } from "@/lib/centralBank/helpers";
 import { gdpToAnchor } from "@/lib/currency/gdpAnchorRate";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
-import { scaleSpendingPowerTopUpForTaxes } from "@/lib/politicalEconomy/rules/householdIncidence";
+import {
+  BASELINE_NEUTRAL_HOUSEHOLD_TAX_RATE,
+  scaleSpendingPowerTopUpForTaxes,
+} from "@/lib/politicalEconomy/rules/householdIncidence";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { producerEconomyAccountsCollection } from "@/lib/db/repositories/producerEconomyAccounts";
 import { producerHouseholdSourceCollection } from "@/lib/db/repositories/producerHouseholdSource";
@@ -610,13 +613,14 @@ export function applyHouseholdSpendingPowerAndRamp(input: {
           share: input.env.householdSpendingPowerShare,
           ...(input.plan?.active ? { shareByCountry: input.plan.spendingPowerShareByCountry } : {}),
         }).map((r) => {
-          const taxRate =
-            input.lookups.politicalEconomyV2Enabled === true
-              ? (input.effectiveTaxRateByWallet?.get(r.walletId) ?? 0)
-              : 0;
+          const v2Enabled = input.lookups.politicalEconomyV2Enabled === true;
+          const taxRate = v2Enabled
+            ? (input.effectiveTaxRateByWallet?.get(r.walletId) ??
+              BASELINE_NEUTRAL_HOUSEHOLD_TAX_RATE)
+            : BASELINE_NEUTRAL_HOUSEHOLD_TAX_RATE;
           return {
             ...r,
-            amount: taxRate > 0 ? scaleSpendingPowerTopUpForTaxes(r.amount, taxRate) : r.amount,
+            amount: v2Enabled ? scaleSpendingPowerTopUpForTaxes(r.amount, taxRate) : r.amount,
             source: "spendingPower" as const,
             share: 0,
           };

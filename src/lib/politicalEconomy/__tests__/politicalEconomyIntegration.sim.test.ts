@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Db } from "mongodb";
 import { createMockDb } from "@/lib/test-utils/mockDb";
+import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
+import { processSubsidyBudget, SUBSIDY_COST_MULTIPLIER } from "@/lib/turn/subsidyBudgetTurn";
 
 vi.mock("@/lib/appropriations/config", () => ({
   appropriationsStartTurn: vi.fn(() => 1),
@@ -29,7 +31,15 @@ import {
 import { lawTargets } from "@/lib/politicalLegislation/dynamics";
 import { householdTransferFunding } from "@/lib/market/producerMarket/publicBuyerRules";
 import { costPassThroughMultiplier } from "@/lib/market/costPassThrough";
-import { sectorReferenceWorkers } from "@/lib/turn/corporation/sectorLabour";
+import {
+  resolveSectorWageCostElasticityMultiplier,
+  sectorReferenceWorkers,
+} from "@/lib/turn/corporation/sectorLabour";
+import { computePolicyCostPassThroughFactor } from "@/lib/politicalEconomy/rules/policyPassThrough";
+import { calculateFederalRevenue, calculateStateRevenue } from "@/lib/budget/revenue";
+import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
+import { ObjectId } from "mongodb";
+import type { CorporateSector } from "@/lib/db/types";
 import { applyStockRetailTurn } from "@/lib/stores/rules/stock/liveAdapter";
 import type { StoreGood } from "@/lib/stores/rules/stock/types";
 import { channelRowReconciles } from "@/lib/stores/rules/stock/channelLedger";
@@ -83,12 +93,41 @@ describe("Political Economy V2 end-to-end cross-system integration scenarios", (
       stateWeightsByCountry: stateWeights,
     });
 
-    // Net wages drop materially under 60% federal + 10% state + 15% payroll taxes.
+    // Net wages drop materially under 60% federal + 10% state + 15% payroll taxes (effRate = 46%).
+    // Relative to the 20% baseline tax wedge, demand contracts ~32.5% (0.675x).
     const effRate = effectiveTaxRateByWallet.get("hh:CA") ?? 0;
     expect(effRate).toBeGreaterThan(0.4);
-    expect(openingV2.get("hh:CA")!).toBeLessThan(6_000);
-    // Synthetic spending-power top-up is scaled by after-tax retention, not wiping out the tax hike.
-    expect(scaleSpendingPowerTopUpForTaxes(4_000, effRate)).toBeLessThan(2_400);
+    expect(openingV2.get("hh:CA")!).toBeLessThan(7_000);
+    expect(openingV2.get("hh:CA")!).toBeGreaterThan(6_000);
+    // Synthetic spending-power top-up contracts proportionally instead of wiping out the tax hike.
+    expect(scaleSpendingPowerTopUpForTaxes(4_000, effRate)).toBeLessThan(2_800);
+
+    // Normal-tax country (~20% effective rate) avoids a Turn-1 demand cliff.
+    const normalOpening = new Map([["hh:LON", 10_000]]);
+    const normalIncome = new Map([["hh:LON", 10_000]]);
+    applyHouseholdTaxAndPensionWiring({
+      politicalEconomyV2Enabled: true,
+      federalBudgets: [
+        {
+          _id: "UK",
+          countryId: "UK",
+          taxRates: { incomeTax: 22, incomeTaxMiddle: 22, payrollTax: 14 },
+        } as unknown as FederalBudget,
+      ],
+      politicalEconomyInputs: {
+        stateBudgets: [],
+        stateIncomeTaxByState: new Map(),
+        pensionPayoutByCountryAnchor: new Map(),
+      },
+      householdWallets: new Map([
+        ["hh:LON", { accountId: "hh:LON", stateId: "LON", countryId: "UK" }],
+      ]),
+      wageBillByWallet: new Map([["hh:LON", 10_000]]),
+      householdOpening: normalOpening,
+      householdIncome: normalIncome,
+      stateWeightsByCountry: new Map([["UK", new Map([["LON", 1]])]]),
+    });
+    expect(normalOpening.get("hh:LON")!).toBe(10_000);
 
     // Stacked subsidies totaling 18.9% of GDP are hard-capped at 4% of GDP with reconciled pro-rata fill ratio.
     const cap = capSubsidyCostToGdp({
@@ -700,5 +739,207 @@ describe("Political Economy V2 end-to-end cross-system integration scenarios", (
       politicalEconomyV2Enabled: false,
     });
     expect(tfpV1).toBe(0.2);
+  });
+
+  it("Scenario 7 (Wiring reconciliation): Retail V2 sales-tax netting, subsidyBudgetFillRatio persistence, policyCostFactor, and wage-cost headcount elasticity", async () => {
+    // 1. Retail V2 sales-tax receipts net cleanly against taxableSales with zero double-counting.
+    const { db, memory } = createTransactionalMemoryDb();
+    const corpId = new ObjectId();
+    memory.seed("gameConfig", [{ _id: "default", politicalEconomyV2Enabled: true }]);
+    memory.seed("countryGameStates", [{ _id: "US", status: "active" }]);
+    memory.seed("exchangeRates", [{ _id: "USD", currencyCode: "USD", rate: 1 }]);
+    memory.seed("enactedLaws", []);
+    memory.seed("federalBudget", [
+      {
+        _id: "federal",
+        countryId: "US",
+        gdp: 10_000,
+        taxRates: {
+          incomeTax: 20,
+          domesticCorporateTax: 20,
+          foreignCorporateTax: 20,
+          payrollTax: 10,
+          tariffs: 5,
+          salesTax: 10,
+        },
+        taxBases: {
+          taxableIncome: 5_000,
+          domesticCorporateProfits: 1_000,
+          foreignCorporateProfits: 500,
+          wagesAndSalaries: 4_000,
+          importValue: 1_000,
+          taxableSales: 4_800,
+        },
+        retailSalesTaxReceiptsLocal: {
+          receiptsLocal: 12,
+          coveredBaseLocal: 100,
+          taxableBaseLocal: 100,
+          turn: 20,
+        },
+        revenue: { total: 5_000, other: 0 },
+        spending: { byCategory: {}, total: 0 },
+        surplus: 5_000,
+      },
+    ]);
+    memory.seed("stateBudgets", [
+      {
+        _id: "CA",
+        stateId: "CA",
+        countryId: "US",
+        stateGdp: 2_000,
+        taxRates: {
+          incomeTax: 5,
+          salesTax: 6,
+          domesticCorporateTax: 5,
+          foreignCorporateTax: 5,
+          propertyTax: 1,
+        },
+        taxBases: {
+          taxableIncome: 1_000,
+          taxableSales: 1_000,
+          domesticCorporateProfits: 200,
+          foreignCorporateProfits: 100,
+          propertyValue: 500,
+        },
+        retailSalesTaxReceiptsLocal: {
+          receiptsLocal: 2,
+          coveredBaseLocal: 10,
+          taxableBaseLocal: 10,
+          turn: 20,
+        },
+        revenue: { total: 1_000, other: 0 },
+        spending: { byCategory: {}, total: 0 },
+        surplus: 1_000,
+      },
+    ]);
+    const fedRev = await calculateFederalRevenue(
+      db,
+      {
+        incomeTax: 20,
+        domesticCorporateTax: 20,
+        foreignCorporateTax: 20,
+        payrollTax: 10,
+        tariffs: 5,
+        salesTax: 10,
+      },
+      "federal"
+    );
+    // Annualized covered base = 100 * TURNS_PER_YEAR = 4,800 (entire proxy base covered),
+    // so salesTax equals exact annualized real Retail V2 receipts = 12 * TURNS_PER_YEAR.
+    expect(fedRev.salesTax).toBeCloseTo(12 * TURNS_PER_YEAR, 6);
+
+    const stateRev = await calculateStateRevenue(
+      db,
+      "CA",
+      "US",
+      {
+        incomeTax: 5,
+        salesTax: 6,
+        domesticCorporateTax: 5,
+        foreignCorporateTax: 5,
+        propertyTax: 1,
+      },
+      0
+    );
+    // Annualized state covered base = 10 * 48 = 480; remaining proxy = 520 * 6% = 31.2; real = 2 * 48 = 96.
+    expect(stateRev.salesTax).toBeCloseTo(
+      (1_000 - 10 * TURNS_PER_YEAR) * 0.06 + 2 * TURNS_PER_YEAR,
+      6
+    );
+
+    // 2. processSubsidyBudget caps raw subsidy outlays at 4% of GDP AND persists the true
+    // pre-cap subsidyBudgetFillRatio so marginStack does not double-cap back to 1.0.
+    memory.seed("subsidies", [
+      {
+        _id: new ObjectId(),
+        countryId: "US",
+        scope: "national",
+        scopeType: "economy_wide",
+        domesticOnly: false,
+        active: true,
+      },
+    ]);
+    memory.seed("corporations", [{ _id: corpId, countryId: "US", headquartersState: "CA" }]);
+    memory.seed("corporateSectors", [
+      {
+        _id: new ObjectId(),
+        corporationId: corpId,
+        countryId: "US",
+        stateId: "CA",
+        sectorType: "technology",
+        // Raw annual subsidy cost = revenue * TURNS_PER_YEAR * SUBSIDY_COST_MULTIPLIER
+        // Set revenue so raw annual cost = 2,000 (20% of 10,000 GDP) -> cap = 400 (4% GDP), fill = 0.2.
+        revenue: 2_000 / (TURNS_PER_YEAR * SUBSIDY_COST_MULTIPLIER),
+      },
+    ]);
+    const updatedBudgets = await processSubsidyBudget(db);
+    expect(updatedBudgets).toBeGreaterThanOrEqual(1);
+    const updatedFed = await db
+      .collection<FederalBudget>("federalBudget")
+      .findOne({ _id: "federal" });
+    expect(updatedFed?.spending?.byCategory?.sectorSubsidies).toBeCloseTo(400, 4);
+    expect(updatedFed?.subsidyBudgetFillRatio).toBeCloseTo(0.2, 4);
+
+    // 3. High tariffs/excises raise global policyCostFactor and lift commodity pass-through multiplier.
+    const baselinePolicyFactor = computePolicyCostPassThroughFactor([
+      { gdpAnchor: 50_000, tariffRatePct: 5, exciseDutyRatePct: 0, carbonTaxRatePct: 0 },
+    ]);
+    const tariffWallFactor = computePolicyCostPassThroughFactor([
+      { gdpAnchor: 50_000, tariffRatePct: 45, exciseDutyRatePct: 12, carbonTaxRatePct: 8 },
+    ]);
+    expect(baselinePolicyFactor).toBe(1);
+    expect(costPassThroughMultiplier("vehicles", new Map(), tariffWallFactor)).toBeGreaterThan(
+      costPassThroughMultiplier("vehicles", new Map(), baselinePolicyFactor)
+    );
+
+    // 3. Wage-cost elasticity lowers desired headcount under high wage/union cost only when V2 is on.
+    const mockSector = {
+      _id: new ObjectId(),
+      sectorType: "manufacturing",
+      stateId: "CA",
+      wageLevel: 1.5,
+      unionization: 80,
+    } as unknown as CorporateSector;
+    const labourCtx = {
+      wagesEnabled: true,
+      unionsEnabled: true,
+      fullEnabled: true,
+      minWageRatioByCountry: new Map([["US", 0.7]]),
+    };
+    const v1Mult = resolveSectorWageCostElasticityMultiplier({
+      politicalEconomyV2Enabled: false,
+      labour: labourCtx,
+      sector: mockSector,
+      sectorCountryId: "US",
+      techLaborCostMultiplier: 1,
+      employerWageCostMultiplier: 1,
+    });
+    const v2Mult = resolveSectorWageCostElasticityMultiplier({
+      politicalEconomyV2Enabled: true,
+      labour: labourCtx,
+      sector: mockSector,
+      sectorCountryId: "US",
+      techLaborCostMultiplier: 1,
+      employerWageCostMultiplier: 1,
+    });
+    expect(v1Mult).toBe(1);
+    expect(v2Mult).toBeLessThan(0.95);
+    expect(
+      sectorReferenceWorkers({
+        revenue: 1_000_000,
+        stateId: "CA",
+        rawWorkforceSkillByState: new Map([["CA", 60]]),
+        politicalBoard: undefined,
+        wageCostElasticityMultiplier: v2Mult,
+      })
+    ).toBeLessThan(
+      sectorReferenceWorkers({
+        revenue: 1_000_000,
+        stateId: "CA",
+        rawWorkforceSkillByState: new Map([["CA", 60]]),
+        politicalBoard: undefined,
+        wageCostElasticityMultiplier: v1Mult,
+      })
+    );
   });
 });

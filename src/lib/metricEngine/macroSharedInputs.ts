@@ -17,7 +17,12 @@ import { spendingProvider } from "./spendingProvider";
 
 export type MacroSharedInputs = Awaited<ReturnType<typeof loadMacroSharedInputs>>;
 
-export async function loadMacroSharedInputs(db: Db, forPoliticalDynamics = false, turn?: number) {
+export async function loadMacroSharedInputs(
+  db: Db,
+  forPoliticalDynamics = false,
+  turn?: number,
+  politicalEconomyV2Enabled?: boolean | Promise<boolean>
+) {
   const supplyStart = appropriationsStartTurn();
   const supplyTurn = turn ?? 0;
   const supplyActive = supplyStart !== null && turn !== undefined && turn >= supplyStart;
@@ -108,6 +113,7 @@ export async function loadMacroSharedInputs(db: Db, forPoliticalDynamics = false
         stateBudgets,
         regionalBudgets,
         turn,
+        politicalEconomyV2Enabled,
       }),
       governmentApprovalProvider(db),
     ]);
