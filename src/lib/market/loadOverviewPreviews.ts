@@ -17,7 +17,6 @@ import {
 
 export async function loadOverviewPreviews() {
   const db = await getDb();
-  const capBasis = await loadPriceCapBasis(db).catch(() => null);
   const [stocks, commodities] = await Promise.all([
     stockExchangeSnapshotsCollection(db)
       .findOne({ _id: "global" }, { projection: { listings: 1 } })
@@ -34,22 +33,25 @@ export async function loadOverviewPreviews() {
         }))
       )
       .catch(() => null),
-    commodityPricesCollection(db)
-      .find(
-        {},
-        {
-          projection: {
-            commodity: 1,
-            basePrice: 1,
-            globalPrice: 1,
-            globalSupply: 1,
-            globalDemand: 1,
-            priceAttribution: 1,
-          },
-        }
-      )
-      .toArray()
-      .then((prices) => {
+    Promise.all([
+      loadPriceCapBasis(db).catch(() => null),
+      commodityPricesCollection(db)
+        .find(
+          {},
+          {
+            projection: {
+              commodity: 1,
+              basePrice: 1,
+              globalPrice: 1,
+              globalSupply: 1,
+              globalDemand: 1,
+              priceAttribution: 1,
+            },
+          }
+        )
+        .toArray(),
+    ])
+      .then(([capBasis, prices]) => {
         const byCommodity = new Map(prices.map((price) => [price.commodity, price]));
         return commodityOverview(
           COMMODITY_TYPES.map((commodity): CommodityMover => {

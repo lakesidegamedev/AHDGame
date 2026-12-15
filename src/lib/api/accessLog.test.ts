@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getDb } from "@/lib/mongodb";
+import { flushApiAccessLog, logApiAccess } from "./accessLog";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 
@@ -10,50 +12,96 @@ function makeRequest(url = "https://ahd.example/api/public/v1/elections?country=
 }
 
 describe("logApiAccess", () => {
-  let insertOne: ReturnType<typeof vi.fn>;
+  const insertMany = vi.fn();
 
-  beforeEach(async () => {
-    vi.clearAllMocks();
-    insertOne = vi.fn().mockResolvedValue({ insertedId: "x" });
-    const { getDb } = await import("@/lib/mongodb");
-    vi.mocked(getDb).mockResolvedValue({
-      collection: () => ({ insertOne }),
-    } as never);
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.mocked(getDb).mockReset();
+    insertMany.mockReset().mockResolvedValue({ insertedCount: 1 });
+    vi.mocked(getDb).mockResolvedValue({ collection: () => ({ insertMany }) } as never);
   });
 
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(async () => {
+    await flushApiAccessLog();
+    vi.useRealTimers();
+  });
 
-  it("records path, method, client ip, user agent and provided fields", async () => {
-    const { logApiAccess } = await import("./accessLog");
+  it("coalesces requests and retains their fields and synthetic run attribution", async () => {
     logApiAccess(makeRequest(), {
       bucket: "elections",
       authType: "user-key",
       userId: "u1",
+      keyId: "k1",
       status: 200,
     });
+    logApiAccess(makeRequest(), { authType: "synthetic", syntheticRunId: "run-42" });
 
-    // Fire-and-forget: let the microtask flush.
-    await new Promise((r) => setTimeout(r, 0));
+    expect(insertMany).not.toHaveBeenCalled();
+    await vi.runAllTimersAsync();
 
-    expect(insertOne).toHaveBeenCalledTimes(1);
-    const entry = insertOne.mock.calls[0][0];
-    expect(entry.path).toBe("/api/public/v1/elections");
-    expect(entry.method).toBe("GET");
-    expect(entry.ip).toBe("203.0.113.7"); // first hop of x-forwarded-for
-    expect(entry.userAgent).toBe("scraper/1.0");
-    expect(entry.bucket).toBe("elections");
-    expect(entry.authType).toBe("user-key");
-    expect(entry.userId).toBe("u1");
-    expect(entry.status).toBe(200);
-    expect(entry.timestamp).toBeInstanceOf(Date);
+    expect(insertMany).toHaveBeenCalledTimes(1);
+    expect(insertMany).toHaveBeenCalledWith(
+      [
+        {
+          path: "/api/public/v1/elections",
+          method: "GET",
+          ip: "203.0.113.7",
+          userAgent: "scraper/1.0",
+          bucket: "elections",
+          authType: "user-key",
+          userId: "u1",
+          keyId: "k1",
+          status: 200,
+          timestamp: expect.any(Date),
+        },
+        expect.objectContaining({ authType: "synthetic", syntheticRunId: "run-42" }),
+      ],
+      { ordered: false }
+    );
   });
 
-  it("never throws when the DB write fails", async () => {
-    const { getDb } = await import("@/lib/mongodb");
-    vi.mocked(getDb).mockRejectedValue(new Error("db down"));
-    const { logApiAccess } = await import("./accessLog");
+  it("bounds buffered rows and serializes batches while a write is stalled", async () => {
+    const sink = Promise.withResolvers<void>();
+    const started = Promise.withResolvers<void>();
+    insertMany.mockImplementationOnce(() => {
+      started.resolve();
+      return sink.promise;
+    });
+    const request = makeRequest();
 
-    expect(() => logApiAccess(makeRequest(), { bucket: "elections" })).not.toThrow();
-    await new Promise((r) => setTimeout(r, 0));
+    for (let i = 0; i < 64; i++) logApiAccess(request, { userId: String(i) });
+    try {
+      await started.promise;
+      expect(insertMany).toHaveBeenCalledTimes(1);
+      for (let i = 64; i < 1_064; i++) logApiAccess(request, { userId: String(i) });
+      const flush = flushApiAccessLog();
+      expect(flushApiAccessLog()).toBe(flush);
+      await vi.runAllTimersAsync();
+      expect(insertMany).toHaveBeenCalledTimes(1);
+    } finally {
+      sink.resolve();
+    }
+    await flushApiAccessLog();
+
+    expect(insertMany).toHaveBeenCalledTimes(9);
+    const batches = insertMany.mock.calls.map(([batch]) => batch);
+    expect(batches.map((batch) => batch.length)).toEqual(Array(9).fill(64));
+    expect(batches.flat().map((entry) => entry.userId)).toEqual(
+      Array.from({ length: 576 }, (_, i) => String(i))
+    );
+  });
+
+  it("isolates rejected writes and connection failures from later batches", async () => {
+    vi.mocked(getDb).mockRejectedValueOnce(new Error("db down"));
+    insertMany.mockRejectedValueOnce(new Error("partial write"));
+    const request = makeRequest();
+    for (let i = 0; i < 129; i++) logApiAccess(request, { userId: String(i) });
+
+    await flushApiAccessLog();
+
+    expect(insertMany).toHaveBeenCalledTimes(2);
+    expect(insertMany).toHaveBeenLastCalledWith([expect.objectContaining({ userId: "128" })], {
+      ordered: false,
+    });
   });
 });
