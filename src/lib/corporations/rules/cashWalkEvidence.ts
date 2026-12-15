@@ -8,6 +8,11 @@ function validDate(value: Date | undefined): value is Date {
   return value instanceof Date && Number.isFinite(value.getTime());
 }
 
+export interface CashWalkFilter {
+  turn?: { $gte: number; $lte: number } | number;
+  createdAt?: { $gt: Date; $lte: Date };
+}
+
 /**
  * Turns the snapshot window can span: the previous turn through one turn past
  * the latest. The window's own dates stay authoritative; the band only lets the
@@ -21,7 +26,7 @@ function turnBand(latestTurn: number, previousTurn?: number) {
 export function cashWalkEvidence(
   latest: CashSnapshotTime & { turn: number },
   previous: CashSnapshotTime | null
-) {
+): { boundary: "recorded" | "estimated" | "turn"; filter: CashWalkFilter } {
   const recorded = validDate(latest.cashSnapshotAt) && validDate(previous?.cashSnapshotAt);
   const end = latest.cashSnapshotAt ?? latest.createdAt;
   const start = previous?.cashSnapshotAt ?? previous?.createdAt;
