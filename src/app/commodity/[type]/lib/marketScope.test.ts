@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { CommodityDetail } from "../types";
+import {
+  commodityDetailPerTurn,
+  commodityListRowPerTurn,
+  withModeledNationalBuckets,
+} from "@/lib/commodities/perTurnUnits";
+import { TURNS_PER_DAY } from "@/lib/constants/corporationsClient";
+import { countryCommodityViewBalance } from "@/lib/market/producerMarket/fundedCountryViewRules";
 import { buildCommodityMarketScope } from "./marketScope";
 
 function makeCommodityDetail(overrides: Partial<CommodityDetail> = {}): CommodityDetail {
@@ -110,7 +117,7 @@ describe("buildCommodityMarketScope", () => {
           spilloverRequested: 25,
           filled: 180,
           funded: 500,
-          imports: 0,
+          imports: 30,
           exports: 20,
         },
       },
@@ -123,9 +130,10 @@ describe("buildCommodityMarketScope", () => {
     expect(scope.balance).toBe(-400);
     expect(scope.demandBasis).toBe("funded_orders");
     expect(scope.filled).toBe(180);
+    expect(scope.imports).toBe(30);
     expect(scope.spilloverRequested).toBe(25);
     expect(scope.marketCaption).toBe(
-      "Filtered to Germany. Supply and demand are last turn's market orders."
+      "Filtered to Germany. Local offers and first-choice orders are from the last turn."
     );
   });
 
@@ -147,6 +155,31 @@ describe("buildCommodityMarketScope", () => {
 
     expect(scope.demandBasis).toBe("stored");
     expect(scope.filled).toBeNull();
+  });
+
+  it("reconciles an exchange, its map bucket and the detail view before rounding per turn", () => {
+    const data = makeCommodityDetail({
+      nationalBalanceSource: "modelled",
+      nationalSupply: undefined,
+      nationalDemand: { US: 90 * TURNS_PER_DAY },
+      stateSupply: { BRE: 0.254 * TURNS_PER_DAY, BAY: 0.254 * TURNS_PER_DAY },
+      stateDemand: { CA: 3 * TURNS_PER_DAY, BAY: 5 * TURNS_PER_DAY },
+    });
+    const countries = new Map(Object.entries(data.stateCountryMap));
+    const domestic = countryCommodityViewBalance(data, "DE", countries);
+    const list = commodityListRowPerTurn({
+      ...data,
+      ...withModeledNationalBuckets(data, countries),
+      exchangeSupply: domestic.supply,
+      exchangeDemand: domestic.demand,
+    });
+    const detail = commodityDetailPerTurn(data);
+    expect(list.exchangeSupply).toBe(0.51);
+    expect(list.exchangeDemand).toBe(5);
+    expect(list.nationalSupply.DE).toBe(list.exchangeSupply);
+    expect(list.nationalDemand.DE).toBe(list.exchangeDemand);
+    expect(buildCommodityMarketScope(detail, "DE")).toMatchObject({ supply: 0.51, demand: 5 });
+    expect(buildCommodityMarketScope(detail, "US")).toMatchObject({ supply: 0, demand: 90 });
   });
 
   it("passing a null activeState keeps prior Global behavior unchanged", () => {

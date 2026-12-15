@@ -49,22 +49,22 @@ describe("commodity country card", () => {
   it("totals local and traded volumes without confusing orders with sales", () => {
     renderCard(market);
 
-    expect(screen.getAllByText("Total supply")).toHaveLength(2);
+    expect(screen.getAllByText("Supply with imports")).toHaveLength(2);
     expect(screen.getAllByText("170,500 units per turn")).toHaveLength(2);
     expect(screen.getAllByText("Local offers")).toHaveLength(2);
     expect(screen.getAllByText("164,700 units")).toHaveLength(2);
     expect(screen.getAllByText("Imports")).toHaveLength(2);
     expect(screen.getAllByText("5,800 units")).toHaveLength(2);
-    expect(screen.getAllByText("Total demand")).toHaveLength(2);
+    expect(screen.getAllByText("Demand with substitution and exports")).toHaveLength(2);
     expect(screen.getAllByText("167,700 units per turn")).toHaveLength(2);
-    expect(screen.getAllByText("Local orders")).toHaveLength(2);
+    expect(screen.getAllByText("Domestic first-choice orders")).toHaveLength(2);
     expect(screen.getAllByText("74,700 units")).toHaveLength(2);
     // Substitution orders are their own row; the rows still add up to total demand.
     expect(screen.getAllByText("Substitution orders")).toHaveLength(2);
     expect(screen.getAllByText("1,500 units")).toHaveLength(2);
     expect(screen.getAllByText("Exports")).toHaveLength(2);
     expect(screen.getAllByText("91,500 units")).toHaveLength(2);
-    expect(screen.getAllByText("161.9K units per turn")).toHaveLength(2);
+    expect(screen.getAllByText("161,900 units per turn")).toHaveLength(2);
     expect(screen.getAllByText("98% of local offers sold")).toHaveLength(2);
     expect(screen.getAllByText(/most local offers sold/i)).toHaveLength(2);
     expect(screen.queryByText(/surplus/i)).toBeNull();

@@ -91,6 +91,7 @@ describe("CommoditiesPanel balance", () => {
         globalDemand: 100,
         carriedStock: 10,
         backgroundEconomy: { sold: 5, bought: 4 },
+        nationalBalanceSource: "funded_book",
       }),
     ]);
     expect(screen.getByText("Surplus")).toBeTruthy();
@@ -101,7 +102,10 @@ describe("CommoditiesPanel balance", () => {
     expect(screen.getByText("135")).toBeTruthy();
     expect(screen.getByText("Old stock carried")).toBeTruthy();
     expect(screen.getByText("10")).toBeTruthy();
-    expect(screen.getByText("Background economy sold")).toBeTruthy();
+    expect(screen.getByText("Background economy supply")).toBeTruthy();
+    expect(screen.getByText("World offers")).toBeTruthy();
+    expect(screen.getByText("World first-choice orders")).toBeTruthy();
+    expect(screen.getByText("u per turn")).toBeTruthy();
     expect(screen.getByText("5")).toBeTruthy();
     expect(screen.getByText("Active buyers")).toBeTruthy();
     expect(screen.getByText("96")).toBeTruthy();

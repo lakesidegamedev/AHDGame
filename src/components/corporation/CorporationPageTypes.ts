@@ -1033,6 +1033,8 @@ export interface BalanceSheet {
     bankNPV?: number;
     /** Sector NPV plus bank NPV. */
     totalOperatingNPV?: number;
+    /** Aggregated assets whose individual values are withheld from the public estimate. */
+    otherAssetValue?: number;
     bondHoldingsValue: number;
     stockHoldingsValue: number;
     fundHoldingsValue?: number;

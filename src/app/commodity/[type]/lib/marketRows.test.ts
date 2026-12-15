@@ -10,6 +10,7 @@ import type { FundedCountryBookRow } from "@/lib/market/producerMarket/fundedBoo
 import { commodityDetailPerTurn, marketPerTurn } from "@/lib/commodities/perTurnUnits";
 import { flowsFromWorldMarket, worldSupplyFigures } from "@/lib/commodities/worldSupplyRules";
 import { buildScarcityBreakdown, premiumTrendSentence } from "@/lib/market/priceBreakdownRules";
+import { fundedCountryDisplay } from "./marketScope";
 import {
   balanceParts,
   buildRankedConsumers,
@@ -87,8 +88,8 @@ describe("market rows add up to the totals shown", () => {
     const us = display(markets.US!);
     const parts = balanceParts({ supply: us.supply, demand: us.demand, market: us, world: false });
     const trade = fundedCountryTradeTotals(us);
-    expect(sum(parts.supplyParts)).toBeCloseTo(trade.supply, 2);
-    expect(sum(parts.demandParts)).toBeCloseTo(trade.demand, 2);
+    expect(sum(parts.supplyParts)).toBeCloseTo(trade.tradeInclusive.supply, 2);
+    expect(sum(parts.demandParts)).toBeCloseTo(trade.tradeInclusive.demand, 2);
     expect(sum(parts.receivedParts!)).toBeCloseTo(us.filled!, 2);
     expect(parts.supplyParts.map((p) => p.label)).toEqual([
       "Player and AI companies",
@@ -102,6 +103,27 @@ describe("market rows add up to the totals shown", () => {
       "Substitution orders",
       "Exports",
     ]);
+  });
+
+  it("adds displayed trade legs to the same whole domestic subtotals", () => {
+    const view = fundedCountryDisplay({
+      ...display(markets.US!),
+      supply: 10.49,
+      supplyBy: { company: 9.7, wideEconomy: 0.8 },
+      carriedStock: 1.49,
+      demand: 8.49,
+      demandBy: { company: 4.24, households: 4.24 },
+      imports: 0.49,
+      spilloverRequested: 0.4,
+      exports: 0.7,
+    });
+    expect(view.domestic).toEqual({ supply: 10, demand: 8 });
+    expect(sum(view.supply.local)).toBe(view.domestic.supply);
+    expect(sum(view.demand.local)).toBe(view.domestic.demand);
+    expect(view.supply.total).toBe(11);
+    expect(view.demand.total).toBe(10);
+    expect(view.domestic.supply + sum(view.supply.trade)).toBe(view.supply.total);
+    expect(view.domestic.demand + sum(view.demand.trade)).toBe(view.demand.total);
   });
 
   it("the world view: country books add up, and trade between countries nets out", () => {
@@ -219,7 +241,7 @@ describe("market rows add up to the totals shown", () => {
         breakdown.maxMovePerTurn,
         breakdown.pricingLeavesOutBackground
       )
-    ).toMatch(/^The premium reads supply without what the background economy sold\. Demand/);
+    ).toContain("The premium reads supply without what the background economy sold. Demand");
   });
 
   it("old stock: the company row splits into new output and stock, and still adds up", () => {

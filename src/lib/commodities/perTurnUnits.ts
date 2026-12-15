@@ -9,6 +9,8 @@
  * back to per turn for display only; nothing stored or traded changes.
  */
 import { TURNS_PER_DAY } from "@/lib/constants/corporationsClient";
+import { getNationalCommodityBalance } from "@/lib/commodity-map/nationalBalances";
+import type { NationalBalanceSource } from "@/lib/market/producerMarket/fundedCountryViewRules";
 
 type Units = Record<string, number>;
 type Split = Partial<Record<string, number>>;
@@ -63,6 +65,8 @@ interface BookFields extends PricingFields {
   stateDemand: Units;
   nationalSupply?: Units;
   nationalDemand?: Units;
+  nationalBalanceSource?: NationalBalanceSource;
+  stateCountryMap?: Record<string, string>;
   fundedCountryBooks?: Record<string, MarketFields>;
   worldMarket?: MarketFields;
   reachableBooks?: Record<
@@ -122,6 +126,27 @@ export function recordPerTurn(
   return Object.fromEntries(Object.entries(values).map(([k, v]) => [k, bookPerTurn(v)]));
 }
 
+/** Resolve missing national buckets before converting and rounding regional quantities. */
+export function withModeledNationalBuckets(
+  price: Pick<BookFields, "stateSupply" | "stateDemand" | "nationalSupply" | "nationalDemand">,
+  stateCountryMap: ReadonlyMap<string, string>
+) {
+  const nationalSupply = { ...price.nationalSupply };
+  const nationalDemand = { ...price.nationalDemand };
+  const statesByCountry = new Map<string, Map<string, string>>();
+  for (const [stateId, countryId] of stateCountryMap) {
+    const states = statesByCountry.get(countryId) ?? new Map<string, string>();
+    states.set(stateId, countryId);
+    statesByCountry.set(countryId, states);
+  }
+  for (const [countryId, states] of statesByCountry) {
+    const balance = getNationalCommodityBalance(price, countryId, states);
+    nationalSupply[countryId] = balance.supply;
+    nationalDemand[countryId] = balance.demand;
+  }
+  return { nationalSupply, nationalDemand };
+}
+
 function mapValues<T, U>(
   values: Readonly<Record<string, T>> | undefined,
   map: (value: T) => U
@@ -136,6 +161,10 @@ function mapValues<T, U>(
  * and prices and ratios do not depend on the unit.
  */
 export function commodityDetailPerTurn<T extends BookFields>(detail: T): T {
+  const national =
+    detail.nationalBalanceSource !== "funded_book" && detail.stateCountryMap
+      ? withModeledNationalBuckets(detail, new Map(Object.entries(detail.stateCountryMap)))
+      : detail;
   return {
     ...detail,
     globalSupply: bookPerTurn(detail.globalSupply),
@@ -143,8 +172,8 @@ export function commodityDetailPerTurn<T extends BookFields>(detail: T): T {
     ...pricingPerTurn(detail),
     stateSupply: recordPerTurn(detail.stateSupply) ?? {},
     stateDemand: recordPerTurn(detail.stateDemand) ?? {},
-    ...(detail.nationalSupply ? { nationalSupply: recordPerTurn(detail.nationalSupply) } : {}),
-    ...(detail.nationalDemand ? { nationalDemand: recordPerTurn(detail.nationalDemand) } : {}),
+    ...(national.nationalSupply ? { nationalSupply: recordPerTurn(national.nationalSupply) } : {}),
+    ...(national.nationalDemand ? { nationalDemand: recordPerTurn(national.nationalDemand) } : {}),
     ...(detail.fundedCountryBooks
       ? { fundedCountryBooks: mapValues(detail.fundedCountryBooks, marketPerTurn) }
       : {}),

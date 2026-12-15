@@ -1,6 +1,8 @@
 "use client";
 
-import { balanceParts, wholeUnitRows } from "../lib/marketRows";
+import { formatWholeUnits } from "../lib/marketRows";
+import { fundedCountryDisplay } from "../lib/marketScope";
+import { PER_TURN } from "@/lib/commodities/perTurnUnits";
 import { useEffect, useRef } from "react";
 import type { CountryCommodityData } from "@/lib/commodity-map/commodityAggregation";
 import { COUNTRIES_WITH_REGION_MAPS } from "@/lib/commodity-map/commodityRegionMappings";
@@ -13,10 +15,8 @@ import {
   getCommodityDisplayCurrency,
 } from "@/lib/commodity-map/commodityPriceDisplay";
 import type { MapMode } from "./CommodityMapModeToggle";
-import { formatUnits } from "../lib/helpers";
 import {
   countryBuildOutlook,
-  fundedCountryTradeTotals,
   type FundedCountryMarket,
 } from "@/lib/market/producerMarket/fundedCountryViewRules";
 
@@ -65,7 +65,7 @@ export default function CommodityCountryStatCard({
   const config = COUNTRY_CLIENT_CONFIGS[countryId];
   const currencyCode = getCommodityDisplayCurrency(countryId);
   const hasRegionMap = COUNTRIES_WITH_REGION_MAPS.has(countryId);
-  // Close on click outside — check both desktop overlay and mobile sheet refs
+  // Check both desktop overlay and mobile sheet refs on outside clicks.
   useEffect(() => {
     const handler = (e: MouseEvent) => {
       const inDesktop = desktopRef.current?.contains(e.target as Node);
@@ -209,20 +209,14 @@ function CardContent({
   onViewCountryPage: () => void;
   onViewCountryMap: () => void;
 }) {
-  const trade = market ? fundedCountryTradeTotals(market) : null;
+  const trade = market ? fundedCountryDisplay(market) : null;
   const sold = trade?.sold ?? null;
   const percentSold =
-    market && market.supply > 0 && sold !== null
-      ? `${((100 * sold) / market.supply).toFixed(0)}% of local offers sold`
+    trade?.soldShare != null
+      ? `${Math.round(100 * trade.soldShare)}% of local offers sold`
       : undefined;
   const activePrice = data.avgPrice ?? null;
 
-  // Rows as whole units that add up exactly to the totals shown.
-  const parts = market
-    ? balanceParts({ supply: market.supply, demand: market.demand, market, world: false })
-    : null;
-  const supplyRows = parts ? wholeUnitRows(parts.supplyParts, unit) : null;
-  const demandRows = parts && trade ? wholeUnitRows(parts.demandParts, unit) : null;
   return (
     <div className="rounded-xl border border-card-border bg-card shadow-2xl overflow-hidden">
       {/* Header */}
@@ -253,16 +247,18 @@ function CardContent({
 
       <div className="grid grid-cols-2 gap-2 px-3 pt-3">
         <TradeTotal
-          label={trade ? "Total supply" : "Estimated local supply"}
-          value={`${supplyRows?.total ?? formatUnits(trade?.supply ?? data.supply, unit)} per turn`}
+          label={trade?.supply.label ?? "Estimated domestic supply"}
+          value={trade?.supply.total ?? data.supply}
+          unit={unit}
           tone="supply"
-          parts={supplyRows?.rows}
+          parts={trade && [...trade.supply.local, ...trade.supply.trade]}
         />
         <TradeTotal
-          label={trade ? "Total demand" : "Estimated domestic demand"}
-          value={`${demandRows?.total ?? formatUnits(trade?.demand ?? data.demand, unit)} per turn`}
+          label={trade?.demand.label ?? "Estimated domestic demand"}
+          value={trade?.demand.total ?? data.demand}
+          unit={unit}
           tone="demand"
-          parts={demandRows?.rows}
+          parts={trade && [...trade.demand.local, ...trade.demand.trade]}
         />
       </div>
 
@@ -276,7 +272,7 @@ function CardContent({
         )}
         <StatRow
           label="Local producer sales"
-          value={sold !== null ? `${formatUnits(sold, unit)} per turn` : "Unavailable"}
+          value={sold !== null ? `${formatWholeUnits(sold, unit)} ${PER_TURN}` : "Unavailable"}
           color={sold !== null ? "text-success" : "text-muted"}
           sub={percentSold}
         />
@@ -375,13 +371,15 @@ function CardContent({
 function TradeTotal({
   label,
   value,
+  unit,
   tone,
   parts,
 }: {
   label: string;
-  value: string;
+  value: number;
+  unit: string;
   tone: "supply" | "demand";
-  parts?: { label: string; value: string }[];
+  parts: { label: string; units: number }[] | null;
 }) {
   const accent =
     tone === "supply"
@@ -390,13 +388,17 @@ function TradeTotal({
   return (
     <div className={`rounded-lg border px-2.5 py-2.5 ${accent}`}>
       <div className="text-body-sm font-semibold">{label}</div>
-      <div className="mt-0.5 text-body font-bold tabular-nums text-foreground">{value}</div>
-      {parts && (
+      <div className="mt-0.5 text-body font-bold tabular-nums text-foreground">
+        {formatWholeUnits(value, unit)} {PER_TURN}
+      </div>
+      {parts && parts.length > 0 && (
         <dl className="mt-2 grid grid-cols-[1fr_auto] gap-x-1 gap-y-1 border-t border-card-border pt-1.5 text-body-sm leading-tight">
           {parts.map((part) => (
             <div key={part.label} className="contents">
               <dt className="text-muted">{part.label}</dt>
-              <dd className="text-right tabular-nums text-foreground">{part.value}</dd>
+              <dd className="text-right tabular-nums text-foreground">
+                {formatWholeUnits(part.units, unit)}
+              </dd>
             </div>
           ))}
         </dl>

@@ -992,8 +992,6 @@ export default function FinancialsTab({
           lastQ={lastQ}
           creditRating={creditRating}
           creditScore={creditScore}
-          fmt={fmt}
-          fmtSigned={fmtSigned}
           fmtRaw={money.fmt}
         />
       )}
