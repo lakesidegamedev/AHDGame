@@ -9,16 +9,31 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
+import { createMockDb as baseMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { RUSSIAN_COUNCIL_SUBJECTS_1993 } from "@/lib/countries/ru/data/councilSubjects1993";
 import { BG_1990_CONSTITUENCIES } from "@/lib/countries/bg/data/foundingDistricts1990";
 import { buildBgFoundingSlates } from "@/lib/countries/bg/rules/foundingSlates1990";
 import { projectBgFoundingBallots } from "@/lib/countries/bg/rules/foundingBallots1990";
 import { countBgFoundingElection } from "@/lib/countries/bg/rules/foundingCount1990";
+import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
+import { createInitialCampaign } from "@/lib/campaigns/createInitialCampaign";
+import { isCampaignEligibleElection } from "@/lib/campaigns/isCampaignEligible";
 
-vi.mock("@/lib/db/runRequiredTransaction", () => ({
-  runRequiredTransaction: vi.fn(async (body) => body({ inTransaction: () => true })),
-}));
+vi.mock("@/lib/db/runRequiredTransaction", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/db/runRequiredTransaction")>();
+  return {
+    ...actual,
+    runRequiredTransaction: vi.fn(
+      (
+        body: Parameters<typeof actual.runRequiredTransaction>[0],
+        options?: Parameters<typeof actual.runRequiredTransaction>[1]
+      ) =>
+        options?.client?.startSession
+          ? actual.runRequiredTransaction(body, options)
+          : body({ inTransaction: () => true } as never)
+    ),
+  };
+});
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireAuthWithCharacter: vi.fn() }));
@@ -59,6 +74,10 @@ import { POST } from "./route";
 import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { resolveElectionRouteParam } from "@/lib/elections/electionParamResolution";
+
+function createMockDb() {
+  return Object.assign(baseMockDb(), { client: {} });
+}
 
 function makeReq(): Request {
   return new Request("http://test/route", { method: "POST" });
@@ -568,7 +587,8 @@ describe("Bound first-Duma filing", () => {
         countryId: "RU",
         characterId: characterOid,
         russianDumaNomination: { registrationOrder: 1000, nominationOrder: 1000, capacity: 1 },
-      })
+      }),
+      expect.anything()
     );
   });
   it.each(["list", "constituency"] as const)(
@@ -636,7 +656,8 @@ describe("Bound first-Duma filing", () => {
       );
       if (reason === "eligible")
         expect(db.collectionMocks.electionCandidates.insertOne).toHaveBeenCalledExactlyOnceWith(
-          expect.objectContaining({ characterId: characterOid })
+          expect.objectContaining({ characterId: characterOid }),
+          expect.anything()
         );
       else {
         expect(db.collectionMocks.electionCandidates.insertOne).not.toHaveBeenCalled();
@@ -1496,7 +1517,8 @@ describe("Japan mixed Shugiin filing route", () => {
         constituencyId: district.id,
         japanShugiinListOrder: 2,
         countryId: "JP",
-      })
+      }),
+      expect.anything()
     );
   });
 
@@ -1633,4 +1655,76 @@ describe("Japan mixed Shugiin filing route", () => {
       error: "Your party already has a candidate in that Shugiin ballot position.",
     });
   });
+});
+
+describe("atomic player filing", () => {
+  it.each([false, true])(
+    "commits candidate, slate, and campaign together (failure=%s)",
+    async (fail) => {
+      setupScenario({
+        electionCountry: "US",
+        characterCountry: "US",
+        characterParty: "1",
+        partyDocReturn: null,
+      });
+      const { db, memory } = createTransactionalMemoryDb();
+      vi.mocked(getDb).mockResolvedValue(db);
+      const candidates = memory.collection("electionCandidates");
+      const slate = memory.collection("slateCandidates");
+      const campaigns = memory.collection("campaigns");
+      await slate.insertOne({
+        _id: new ObjectId(),
+        electionId: electionOid,
+        candidateId: characterOid,
+        candidateType: "character",
+        status: "accepted",
+        filedAt: null,
+      });
+      vi.mocked(isCampaignEligibleElection).mockReturnValueOnce(true);
+      const actual = await vi.importActual<typeof import("@/lib/campaigns/createInitialCampaign")>(
+        "@/lib/campaigns/createInitialCampaign"
+      );
+      vi.mocked(createInitialCampaign).mockImplementationOnce(actual.createInitialCampaign);
+      const insert = vi.spyOn(candidates, "insertOne");
+      const updateSlate = vi.spyOn(slate, "updateOne");
+      const writeCampaign = vi.spyOn(campaigns, "updateOne");
+      if (fail) {
+        writeCampaign.mockRejectedValueOnce(new Error("Campaign write failed"));
+      }
+
+      const response = await POST(makeReq(), {
+        params: Promise.resolve({ id: electionOid.toHexString() }),
+      });
+
+      expect(response.status).toBe(fail ? 500 : 200);
+      const session = vi.mocked(createInitialCampaign).mock.lastCall?.[0].session;
+      expect(session).toBeDefined();
+      expect(insert).toHaveBeenCalledWith(
+        expect.objectContaining({ electionId: electionOid, characterId: characterOid }),
+        { session }
+      );
+      expect(updateSlate).toHaveBeenCalledWith(expect.anything(), expect.anything(), { session });
+      expect(writeCampaign).toHaveBeenCalledWith(expect.anything(), expect.anything(), {
+        upsert: true,
+        session,
+      });
+      expect(await slate.findOne({ candidateId: characterOid })).toMatchObject({
+        status: fail ? "accepted" : "filed",
+      });
+      if (fail) {
+        expect(await candidates.findOne({ characterId: characterOid })).toBeNull();
+        expect(await campaigns.findOne({ candidateId: characterOid })).toBeNull();
+      } else {
+        expect(await candidates.findOne({ characterId: characterOid })).toMatchObject({
+          status: "active",
+        });
+        expect(await campaigns.findOne({ candidateId: characterOid })).toMatchObject({
+          status: "active",
+          party: "1",
+          funds: 0,
+          groundGameLevel: 0,
+        });
+      }
+    }
+  );
 });

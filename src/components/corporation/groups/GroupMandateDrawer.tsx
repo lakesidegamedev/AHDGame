@@ -13,6 +13,7 @@ import type {
   CorpOperatorPermission,
 } from "@/lib/db/types/corporation";
 import type { GroupObjective } from "@/lib/corporations/groups/managementTypes";
+import { clampKpiTargetValue } from "@/lib/corporations/rules/subsidiaryGovernance";
 import type { GroupManagementView, useGroupManagement } from "./useGroupManagement";
 import {
   CompensationTierPicker,
@@ -107,13 +108,14 @@ export function GroupMandateDrawer({
   }));
   const [kpiDraft, setKpiDraft] = useState<KpiDraftState>(() => {
     const kpi = m.direction?.kpi;
+    const clampedTarget = kpi ? clampKpiTargetValue(kpi.kind, kpi.targetValue) : 15;
     return {
       enabled: Boolean(kpi),
       kind: kpi?.kind ?? "margin",
-      targetValue: String(kpi?.targetValue ?? 15),
+      targetValue: String(clampedTarget),
       durationTurns: kpi && kpi.endTurn - kpi.startTurn >= 48 ? 48 : 24,
       bonusSharePct: String(kpi?.bonusSharePct ?? 3),
-      dirty: false,
+      dirty: kpi != null && clampedTarget !== kpi.targetValue,
     };
   });
   const [policyDirty, setPolicyDirty] = useState(false);
@@ -218,7 +220,7 @@ export function GroupMandateDrawer({
         ? kpiDraft.enabled
           ? {
               kind: kpiDraft.kind,
-              targetValue: Math.max(0, Math.min(500, Number(kpiDraft.targetValue) || 0)),
+              targetValue: clampKpiTargetValue(kpiDraft.kind, Number(kpiDraft.targetValue) || 0),
               durationTurns: kpiDraft.durationTurns,
               ...(payPolicy.compensationTier === "incentive"
                 ? {

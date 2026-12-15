@@ -70,6 +70,112 @@ function looksLikeMoney(field: string): boolean {
   return MONEY_HINTS.some((hint) => lower.includes(hint));
 }
 
+function isObjectIdLike(value: unknown): value is ObjectId {
+  return (
+    value instanceof ObjectId ||
+    (typeof value === "object" &&
+      value !== null &&
+      (value as { _bsontype?: string })._bsontype === "ObjectId")
+  );
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    !(value instanceof Date) &&
+    !isObjectIdLike(value)
+  );
+}
+
+function isValidOidString(raw: unknown): raw is string {
+  return (
+    typeof raw === "string" &&
+    raw.length === 24 &&
+    ObjectId.isValid(raw) &&
+    new ObjectId(raw).toHexString() === raw.toLowerCase()
+  );
+}
+
+function findOidProblems(value: unknown, path: string, problems: SpecProblem[]): void {
+  if (Array.isArray(value)) {
+    value.forEach((item, index) => findOidProblems(item, `${path}[${index}]`, problems));
+    return;
+  }
+  if (!isPlainObject(value)) return;
+  if (Object.prototype.hasOwnProperty.call(value, "$oid")) {
+    if (Object.keys(value).length !== 1) {
+      problems.push({ field: path, detail: "$oid wrapper must contain only the $oid key" });
+    } else if (!isValidOidString(value.$oid)) {
+      problems.push({
+        field: path,
+        detail: "$oid value must be a 24-character hex ObjectId string",
+      });
+    }
+    return;
+  }
+  for (const [key, nested] of Object.entries(value)) {
+    findOidProblems(nested, `${path}.${key}`, problems);
+  }
+}
+
+function hydrateExtendedJson(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map((item) => hydrateExtendedJson(item));
+  }
+  if (!isPlainObject(value)) return value;
+  if (
+    Object.prototype.hasOwnProperty.call(value, "$oid") &&
+    Object.keys(value).length === 1 &&
+    isValidOidString(value.$oid)
+  ) {
+    return new ObjectId(value.$oid);
+  }
+  const out: Record<string, unknown> = {};
+  for (const [key, nested] of Object.entries(value)) {
+    out[key] = hydrateExtendedJson(nested);
+  }
+  return out;
+}
+
+function valuesEqual(actual: unknown, expected: unknown): boolean {
+  if (isObjectIdLike(actual) || isObjectIdLike(expected)) {
+    return (
+      isObjectIdLike(actual) &&
+      isObjectIdLike(expected) &&
+      actual.toHexString() === expected.toHexString()
+    );
+  }
+  if (actual instanceof Date || expected instanceof Date) {
+    return (
+      actual instanceof Date && expected instanceof Date && actual.getTime() === expected.getTime()
+    );
+  }
+  if (Array.isArray(actual) || Array.isArray(expected)) {
+    return (
+      Array.isArray(actual) &&
+      Array.isArray(expected) &&
+      actual.length === expected.length &&
+      actual.every((item, idx) => valuesEqual(item, expected[idx]))
+    );
+  }
+  if (isPlainObject(actual) || isPlainObject(expected)) {
+    if (!isPlainObject(actual) || !isPlainObject(expected)) return false;
+    const actualKeys = Object.keys(actual);
+    const expectedKeys = Object.keys(expected);
+    return (
+      actualKeys.length === expectedKeys.length &&
+      expectedKeys.every(
+        (key) =>
+          Object.prototype.hasOwnProperty.call(actual, key) &&
+          valuesEqual(actual[key], expected[key])
+      )
+    );
+  }
+  return Object.is(actual, expected);
+}
+
 /** Fields the spec's action would write, including dotted paths. */
 function writtenFields(spec: AdhocSpec): string[] {
   if (spec.action.kind === "set") return Object.keys(spec.action.set);
@@ -151,6 +257,11 @@ export function validateAdhocSpec(spec: AdhocSpec): SpecProblem[] {
     });
   }
 
+  findOidProblems(spec.filter, "filter", problems);
+  if (spec.action.kind === "set") {
+    findOidProblems(spec.action.set, "action.set", problems);
+  }
+
   return problems;
 }
 
@@ -169,10 +280,10 @@ function idCandidates(id: string): unknown[] {
   return candidates;
 }
 
-async function matchIds(db: Db, spec: AdhocSpec): Promise<string[]> {
+async function matchIds(db: Db, collection: string, filter: Filter<Document>): Promise<string[]> {
   const docs = await db
-    .collection(spec.collection)
-    .find(spec.filter as Filter<Document>, { projection: { _id: 1 } })
+    .collection(collection)
+    .find(filter, { projection: { _id: 1 } })
     .toArray();
   return docs.map((doc) => String(doc._id));
 }
@@ -189,6 +300,12 @@ export function compileAdhocDefect(spec: AdhocSpec): Defect {
     );
   }
 
+  const filter = hydrateExtendedJson(spec.filter) as Filter<Document>;
+  const setValues =
+    spec.action.kind === "set"
+      ? (hydrateExtendedJson(spec.action.set) as Record<string, unknown>)
+      : undefined;
+
   const id = adhocId(spec);
   const verb =
     spec.action.kind === "delete"
@@ -198,12 +315,8 @@ export function compileAdhocDefect(spec: AdhocSpec): Defect {
         : `unset ${spec.action.unset.join(", ")} on`;
 
   const detect = async (db: Db): Promise<DetectResult> => {
-    const ids = await matchIds(db, spec);
-    const sample = await db
-      .collection(spec.collection)
-      .find(spec.filter as Filter<Document>)
-      .limit(10)
-      .toArray();
+    const ids = await matchIds(db, spec.collection, filter);
+    const sample = await db.collection(spec.collection).find(filter).limit(10).toArray();
     return {
       affected: ids.length,
       sample,
@@ -212,7 +325,7 @@ export function compileAdhocDefect(spec: AdhocSpec): Defect {
   };
 
   const plan = async (db: Db): Promise<HealPlan> => {
-    const ids = await matchIds(db, spec);
+    const ids = await matchIds(db, spec.collection, filter);
     return {
       affected: ids.length,
       touched: [{ collection: spec.collection, ids }],
@@ -238,7 +351,7 @@ export function compileAdhocDefect(spec: AdhocSpec): Defect {
     // Restrict to the approved ids AND re-assert the original filter, so a
     // document that stopped matching between plan and apply is left alone.
     const scoped = {
-      $and: [spec.filter, { _id: { $in: approved.flatMap(idCandidates) } }],
+      $and: [filter, { _id: { $in: approved.flatMap(idCandidates) } }],
     } as unknown as Filter<Document>;
 
     if (spec.action.kind === "delete") {
@@ -250,7 +363,7 @@ export function compileAdhocDefect(spec: AdhocSpec): Defect {
     }
     const update =
       spec.action.kind === "set"
-        ? { $set: spec.action.set }
+        ? { $set: setValues! }
         : { $unset: Object.fromEntries(spec.action.unset.map((f) => [f, ""])) };
     const res = await db.collection(spec.collection).updateMany(scoped, update);
     return {
@@ -266,9 +379,7 @@ export function compileAdhocDefect(spec: AdhocSpec): Defect {
    */
   const verify = async (db: Db): Promise<VerifyResult> => {
     if (spec.action.kind === "delete") {
-      const left = await db
-        .collection(spec.collection)
-        .countDocuments(spec.filter as Filter<Document>);
+      const left = await db.collection(spec.collection).countDocuments(filter);
       return {
         ok: left === 0,
         remaining: left,
@@ -276,16 +387,12 @@ export function compileAdhocDefect(spec: AdhocSpec): Defect {
       };
     }
 
-    const stillMatching = await db
-      .collection(spec.collection)
-      .find(spec.filter as Filter<Document>)
-      .limit(500)
-      .toArray();
+    const stillMatching = await db.collection(spec.collection).find(filter).limit(500).toArray();
 
     const unapplied = stillMatching.filter((doc) => {
-      if (spec.action.kind === "set") {
-        return Object.entries(spec.action.set).some(
-          ([field, value]) => JSON.stringify(readPath(doc, field)) !== JSON.stringify(value)
+      if (setValues) {
+        return Object.entries(setValues).some(
+          ([field, value]) => !valuesEqual(readPath(doc, field), value)
         );
       }
       if (spec.action.kind === "unset") {

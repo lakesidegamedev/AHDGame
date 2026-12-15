@@ -26,6 +26,7 @@ import { useToast } from "@/contexts/ToastContext";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { TURNS_PER_DAY } from "@/lib/constants/corporationsClient";
 import { useSectorPageState } from "./useSectorPageState";
+import { submitSectorPurchase } from "./lib/sectorBuyQuote";
 import HeroCard from "./components/HeroCard";
 import FinancialVisibilityNotice from "./components/FinancialVisibilityNotice";
 import AdminViewLabel from "@/components/corporation/AdminViewLabel";
@@ -712,26 +713,24 @@ function SectorDetail({ corpId, sectorId }: { corpId: string; sectorId: string }
     dispatch({ type: "SET_FOR_SALE_MESSAGE", value: null });
     try {
       trackAction("corporation.sector-buy", { corpId, sectorId });
-      const res = await fetch(`/api/corporations/${corpId}/sectors/${sectorId}/buy`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          buyerCorporationId: forSaleInfo.viewerCorporationId,
-          expectedPriceAnchor,
-          expectedConversion: forSaleInfo.conversion
-            ? { ...forSaleInfo.conversion.terms, totalLocal: forSaleInfo.priceInViewerCapital }
-            : undefined,
-        }),
+      const outcome = await submitSectorPurchase({
+        corpId,
+        sectorId,
+        forSaleInfo,
+        expectedPriceAnchor,
       });
-      const result = await res.json();
-      if (res.ok) {
+      if (outcome.ok) {
         // Sector ownership changed, redirect to the buyer's corp page so the
         // viewer lands on a page that still exists for them.
         router.push(`/corporation/${forSaleInfo.viewerCorporationId}?tab=sectors`);
       } else {
+        if (outcome.refreshed) {
+          dispatch({ type: "SET_SECTOR", value: outcome.refreshed.sector });
+          dispatch({ type: "SET_FOR_SALE_INFO", value: outcome.refreshed.forSaleInfo });
+        }
         dispatch({
           type: "SET_FOR_SALE_MESSAGE",
-          value: { type: "error", text: apiErrorText(result, "Purchase failed") },
+          value: { type: "error", text: outcome.errorText ?? "Purchase failed" },
         });
       }
     } catch {

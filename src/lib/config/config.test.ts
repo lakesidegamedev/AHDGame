@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { authConfig, runtimeConfig, servicesConfig } from "./index";
+import { authConfig } from "./auth";
+import { runtimeConfig } from "./runtime";
+import { servicesConfig } from "./services";
 
 afterEach(() => {
   vi.unstubAllEnvs();

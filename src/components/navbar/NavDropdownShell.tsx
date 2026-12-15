@@ -2,7 +2,7 @@
 
 import { useState, useRef, useCallback, type ReactNode } from "react";
 import { useClickOutside } from "@/hooks/useClickOutside";
-import { DROPDOWN_PANEL_CLASS } from "@/components/navbar/dropdownStyles";
+import { AnchoredDropdownPanel } from "@/components/navbar/AnchoredDropdownPanel";
 
 interface NavDropdownShellProps {
   label: ReactNode;
@@ -23,13 +23,21 @@ export function NavDropdownShell({
 }: NavDropdownShellProps) {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
 
   const closeDropdown = useCallback(() => setIsOpen(false), []);
-  useClickOutside(dropdownRef, isOpen, closeDropdown, { closeOnEscape: true });
+  // The panel is portaled to body, so its clicks must be named explicitly or
+  // every interaction inside it would read as a click-outside.
+  useClickOutside(dropdownRef, isOpen, closeDropdown, {
+    closeOnEscape: true,
+    alsoInside: panelRef,
+  });
 
   return (
     <div className="relative" ref={dropdownRef}>
       <button
+        ref={triggerRef}
         onClick={() => setIsOpen(!isOpen)}
         onPointerEnter={onPreload}
         onFocus={onPreload}
@@ -49,12 +57,15 @@ export function NavDropdownShell({
       </button>
 
       {isOpen && (
-        <div
-          role={panelRole}
-          className={`absolute right-0 z-50 mt-2 ${panelWidthClass} rounded-xl border border-card-border bg-card shadow-modal ${DROPDOWN_PANEL_CLASS}`}
+        <AnchoredDropdownPanel
+          anchorRef={triggerRef}
+          panelRef={panelRef}
+          align="right"
+          width={panelWidthClass}
+          padded={false}
         >
-          {renderPanel(closeDropdown)}
-        </div>
+          <div role={panelRole}>{renderPanel(closeDropdown)}</div>
+        </AnchoredDropdownPanel>
       )}
     </div>
   );

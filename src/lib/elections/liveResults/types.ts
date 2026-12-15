@@ -194,6 +194,12 @@ export interface NationalResults {
   regionsDeclared: number;
   totalRegions: number;
   parties: NationalParty[];
+  /** Older frozen snapshots may omit this breakdown. */
+  seatBalance?: {
+    vacantSeats: number;
+    unallocatedSeats: number;
+    discrepancy: number;
+  };
   regions: NationalRegion[];
   projection: NationalProjection;
 }

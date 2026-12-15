@@ -18,6 +18,9 @@ export const BOARD_MAX_SEATS = 9;
 /** Default director term length in turns. */
 export const BOARD_TERM_TURNS = 48;
 
+/** Board chair term length in turns: half a director term. */
+export const BOARD_CHAIR_TERM_TURNS = BOARD_TERM_TURNS / 2;
+
 /** Number of seats up for election per election cycle. */
 export const BOARD_SEATS_PER_ELECTION = 2;
 
@@ -138,6 +141,40 @@ export function candidateElectionWeight(
   const hasSuper = superShareMultiplier >= 2;
   if (!hasSuper) return shares;
   return shares + effectiveSuper * (superShareMultiplier - 1);
+}
+
+/** A chair term with no end turn or a passed end turn is over. */
+export function chairTermExpired(
+  termEndTurn: number | null | undefined,
+  currentTurn: number
+): boolean {
+  return termEndTurn == null || termEndTurn <= currentTurn;
+}
+
+/** Tally chair votes from seated directors for currently seated seats. */
+export function tallyChairVotes(opts: {
+  votes: Record<string, number>;
+  board: Array<{ seat: number; directorCharacterId?: unknown }>;
+}): { winnerSeat: number | null; counts: Record<string, number> } {
+  const seatedSeats = new Map<number, string>();
+  for (const seat of opts.board) {
+    if (seat.directorCharacterId != null && String(seat.directorCharacterId) !== "") {
+      seatedSeats.set(seat.seat, String(seat.directorCharacterId));
+    }
+  }
+  const seatedIds = new Set(seatedSeats.values());
+  const counts: Record<string, number> = {};
+  for (const [voterId, seatRaw] of Object.entries(opts.votes ?? {})) {
+    if (!seatedIds.has(voterId)) continue;
+    const seat = Number(seatRaw);
+    if (!Number.isInteger(seat) || !seatedSeats.has(seat)) continue;
+    counts[String(seat)] = (counts[String(seat)] ?? 0) + 1;
+  }
+  const ranked = [...seatedSeats.keys()]
+    .map((seat) => ({ seat, votes: counts[String(seat)] ?? 0 }))
+    .filter((row) => row.votes > 0)
+    .sort((a, b) => b.votes - a.votes || a.seat - b.seat);
+  return { winnerSeat: ranked.length > 0 ? ranked[0].seat : null, counts };
 }
 
 /**

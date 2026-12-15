@@ -47,9 +47,8 @@ import {
   type ElectionResultSnapshot,
 } from "@/lib/db/types/electionResultSnapshot";
 import type { CountryId } from "@/lib/constants/countries";
-import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { Election } from "@/lib/db/types/election";
 import type { GameState } from "@/lib/db/types/gameState";
-import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { MS_PER_TURN } from "@/lib/constants/turnTime";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -152,15 +151,14 @@ export async function buildResultsPayload(
   const currentTurn = gameState?.currentTurn ?? 0;
   const isEnded = ENDED_STATUSES.has(election.status);
   const windowMs = gameState?.fastMode ? MS_PER_TURN / 2 : MS_PER_TURN;
+  const clock = {
+    currentTurn,
+    nextScheduledTurn: gameState?.nextScheduledTurn ?? null,
+    pausedAt: gameState?.pausedAt ?? null,
+    now,
+  };
   const finalHour = computeFinalHour(
-    {
-      status: election.status,
-      currentTurn,
-      endTurn: election.endTurn,
-      nextScheduledTurn: gameState?.nextScheduledTurn ?? null,
-      pausedAt: gameState?.pausedAt ?? null,
-      now,
-    },
+    { ...clock, status: election.status, endTurn: election.endTurn },
     windowMs
   );
   const baselineReportingPct = computeBaselineReportingPct({
@@ -369,13 +367,7 @@ export async function buildResultsPayload(
   ].sort((a, b) => b.totalVotes - a.totalVotes);
 
   // ── National seat aggregation ─────────────────────────────────────────
-  const national = await buildNationalElectionNight(
-    db,
-    election,
-    partyMap,
-    finalHour?.progress ?? null,
-    isEnded
-  );
+  const national = await buildNationalElectionNight(db, election, partyMap, { ...clock, windowMs });
 
   // ── Summary ───────────────────────────────────────────────────────────
   const unitsCalled = units.filter((u) => u.called).length;

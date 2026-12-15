@@ -23,6 +23,7 @@ function fixture(overrides: Record<string, unknown> = {}) {
     ...overrides,
   };
   const previous = {
+    turn: 9,
     liquidCapital: 1000000,
     currencyCode: "USD",
     cashSnapshotAt: new Date("2030-01-01T10:12:00Z"),
@@ -77,6 +78,22 @@ describe("last-turn evidence loader", () => {
     expect(r?.cash.unitemised).toBe(0);
     const match = aggregate.mock.calls[0][0][0].$match;
     expect(match.createdAt.$lte).toEqual(new Date("2030-01-01T11:12:00Z"));
+  });
+  it("bounds the ledger aggregate to the snapshot window's turns", async () => {
+    const { id, db, aggregate } = fixture();
+    await loadLastTurnReconciliation(db, { _id: id });
+    const match = aggregate.mock.calls[0][0][0].$match;
+    expect(match.turn).toEqual({ $gte: 9, $lte: 11 });
+    expect(aggregate.mock.calls[0][1].maxTimeMS).toBe(2500);
+  });
+  it("drops the cash walk instead of failing the page when the ledger read times out", async () => {
+    const { id, db, aggregate } = fixture();
+    aggregate.mockReturnValue({
+      toArray: async () => {
+        throw Object.assign(new Error("operation exceeded time limit"), { code: 50 });
+      },
+    });
+    await expect(loadLastTurnReconciliation(db, { _id: id })).resolves.toBeNull();
   });
   it("retains a visible evidence warning for unknown conversion", async () => {
     const { id, db, aggregate } = fixture();

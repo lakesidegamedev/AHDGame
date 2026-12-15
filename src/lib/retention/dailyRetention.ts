@@ -25,15 +25,23 @@ export async function runDailyRetention(): Promise<void> {
     alertOps(message, { level: "fatal", tags });
   }
 
+  let retentionFailure: Error | undefined;
   try {
-    const summary = await runRetention({ dryRun, compact: !dryRun });
+    const summary = await runRetention({ dryRun });
+    const failures: Error[] = [];
     for (const result of summary.results) {
-      if (result.error) {
-        logger.error("Cron", "History retention pass failed", new Error(result.error), {
-          job: "retention",
-          collection: result.collection,
-        });
-      }
+      if (result.error === undefined) continue;
+      const error = new Error(`${result.collection}: ${result.error}`);
+      failures.push(error);
+      logger.error("Cron", "History retention pass failed", error, {
+        job: "retention",
+        collection: result.collection,
+        archivedCount: result.archivedCount,
+        deletedCount: result.deletedCount,
+      });
+    }
+    if (failures.length) {
+      throw new AggregateError(failures, failures.map((error) => error.message).join("\n"));
     }
     logger.info("Cron", "Retention pass completed", {
       dryRun,
@@ -44,6 +52,7 @@ export async function runDailyRetention(): Promise<void> {
         summary.results.find((row) => row.collection === "actionLogs")?.reclaimedBytes ?? 0,
     });
   } catch (error) {
+    retentionFailure = error instanceof Error ? error : new Error(String(error));
     logger.error("Cron", "Retention pass failed", error, { job: "retention" });
   }
 
@@ -76,4 +85,6 @@ export async function runDailyRetention(): Promise<void> {
   } catch (error) {
     logger.error("Cron", "Storage digest failed", error, { job: "storage-digest" });
   }
+
+  if (retentionFailure) throw retentionFailure;
 }

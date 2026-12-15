@@ -2,7 +2,7 @@
  * @vitest-environment happy-dom
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, fireEvent, cleanup, within } from "@testing-library/react";
+import { act, render, screen, waitFor, fireEvent, cleanup, within } from "@testing-library/react";
 import { clearMarketJsonCache } from "./useMarketJson";
 
 vi.mock("@/contexts/AuthDataContext", () => ({
@@ -201,10 +201,89 @@ describe("MarketHub", () => {
   });
 
   it("syncs the tab to the url", () => {
-    search = "";
+    search = "exchange=UK&view=recent";
     render(<MarketHub />);
     fireEvent.click(screen.getByRole("tab", { name: "Bonds" }));
-    expect(replace).toHaveBeenCalledWith("/market?tab=bonds", { scroll: false });
+    expect(replace).toHaveBeenCalledWith("/market?exchange=UK&view=recent&tab=bonds", {
+      scroll: false,
+    });
+  });
+
+  it("links each tab to its panel and exposes only the selected panel", () => {
+    search = "tab=commodities";
+    render(<MarketHub />);
+
+    const tablist = screen.getByRole("tablist", { name: "Market sections" });
+    const activePanel = screen.getByRole("tabpanel", { name: "Commodities" });
+    expect(screen.getAllByRole("tabpanel")).toEqual([activePanel]);
+    for (const tab of within(tablist).getAllByRole("tab")) {
+      const panel = document.getElementById(tab.getAttribute("aria-controls")!);
+      expect(panel?.getAttribute("role")).toBe("tabpanel");
+      expect(panel?.getAttribute("aria-labelledby")).toBe(tab.id);
+      expect(panel?.hidden).toBe(panel !== activePanel);
+      expect(tab.tabIndex).toBe(panel === activePanel ? 0 : -1);
+      if (panel !== activePanel) expect(panel?.childElementCount).toBe(0);
+    }
+  });
+
+  it("moves and scrolls keyboard focus without changing the selected tab or fetching other panels", async () => {
+    search = "tab=commodities";
+    render(<MarketHub />);
+    await screen.findByText("oil", {}, { timeout: 5000 });
+
+    const commodities = screen.getByRole("tab", { name: "Commodities" });
+    const overview = screen.getByRole("tab", { name: "Overview" });
+    const currencies = screen.getByRole("tab", { name: "Currencies" });
+    const bonds = screen.getByRole("tab", { name: "Bonds" });
+    const stocks = screen.getByRole("tab", { name: "Stocks" });
+    const scroll = vi.spyOn(currencies, "scrollIntoView");
+    act(() => commodities.focus());
+
+    const moves = [
+      [commodities, "Home", overview],
+      [overview, "ArrowLeft", currencies],
+      [currencies, "ArrowRight", overview],
+      [overview, "ArrowRight", stocks],
+      [stocks, "ArrowRight", bonds],
+      [bonds, "End", currencies],
+    ] as const;
+    for (const [from, key, to] of moves) {
+      fireEvent.keyDown(from, { key });
+      expect(document.activeElement).toBe(to);
+      expect(screen.getAllByRole("tab").filter((tab) => tab.tabIndex === 0)).toEqual([to]);
+      expect(commodities.getAttribute("aria-selected")).toBe("true");
+    }
+
+    const panel = screen.getByRole("tabpanel", { name: "Commodities" });
+    act(() => panel.focus());
+    expect(commodities.tabIndex).toBe(0);
+    expect(currencies.tabIndex).toBe(-1);
+    expect(scroll).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
+    expect(replace).not.toHaveBeenCalled();
+    expect(calls.some((url) => url.startsWith("/api/bonds"))).toBe(false);
+  });
+
+  it.each(["Enter", " "])("activates the focused tab with key %j", async (key) => {
+    search = "tab=stocks&exchange=UK&view=recent";
+    const { rerender } = render(<MarketHub />);
+    const stocks = screen.getByRole("tab", { name: "Stocks" });
+    const bonds = screen.getByRole("tab", { name: "Bonds" });
+    const bondsPanelId = bonds.getAttribute("aria-controls");
+    act(() => stocks.focus());
+    fireEvent.keyDown(stocks, { key: "ArrowRight" });
+
+    expect(document.activeElement).toBe(bonds);
+    expect(replace).not.toHaveBeenCalled();
+    expect(fireEvent.keyDown(bonds, { key })).toBe(false);
+    expect(replace).toHaveBeenCalledExactlyOnceWith("/market?tab=bonds&exchange=UK&view=recent", {
+      scroll: false,
+    });
+
+    search = "tab=bonds&exchange=UK&view=recent";
+    rerender(<MarketHub />);
+    expect(bonds.getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tabpanel", { name: "Bonds" }).id).toBe(bondsPanelId);
+    await waitFor(() => expect(calls.some((url) => url.startsWith("/api/bonds"))).toBe(true));
   });
 
   it("restores exchange selection on the chart and writes the selected venue to the URL", async () => {

@@ -503,16 +503,14 @@ export function forEachProducerTradeFlowIndexed(
   const filterAccountIdx = accountId != null ? (accountIdxById.get(accountId) ?? -2) : -1;
   const orderBookIdArr = new Int32Array(orderCount);
   const orderRestrictedArr = new Uint8Array(orderCount);
-  const orderEligibleMasks: Array<Uint8Array | null> = new Array(orderCount);
+  const orderEligibleMasks: Array<Uint8Array | null | undefined> = new Array(orderCount);
   const orderFallbackSets: Array<Uint8Array | null> = new Array(orderCount);
-  const orderMasksReady = contractBookIds ? new Uint8Array(orderCount) : undefined;
+
   const eligibleMaskCache = new Map<ReadonlySet<string>, Uint8Array>();
   const fallbackMaskCache = new Map<readonly string[], Uint8Array>();
   const loadOrderMasks = (i: number): void => {
-    if (orderMasksReady) {
-      if (orderMasksReady[i]) return;
-      orderMasksReady[i] = 1;
-    }
+    // Undefined until the first fill. Null records an unrestricted order.
+    if (orderEligibleMasks[i] !== undefined) return;
     const o = ordersArr[i]!;
     const elig = eligibleSetOf(o);
     if (elig) {
@@ -550,7 +548,6 @@ export function forEachProducerTradeFlowIndexed(
     orderBookIdArr[i] = bookIdByKey.get(`${o.commodity}\0${o.book}`) ?? -1;
     const pairExempt = exemptCommodities ? exemptCommodities.has(o.commodity) : false;
     orderRestrictedArr[i] = !pairExempt && restrictedAccounts.has(o.accountId) ? 1 : 0;
-    if (!contractBookIds) loadOrderMasks(i);
   }
 
   const seenEpoch = new Int32Array(offerCount);

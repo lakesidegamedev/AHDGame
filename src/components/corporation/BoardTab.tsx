@@ -50,7 +50,7 @@ export default function BoardTab({ corporation, corpId, myCharacterId, onRefresh
   const [activeSubTab, setActiveSubTab] = useState<BoardSubTab>("seats");
   const [runningFor, setRunningFor] = useState<number | null>(null);
   const [votingFor, setVotingFor] = useState<string | null>(null);
-  const [electingChair, setElectingChair] = useState(false);
+  const [votingChair, setVotingChair] = useState(false);
 
   const form = useBoardFormState();
   const {
@@ -216,11 +216,11 @@ export default function BoardTab({ corporation, corpId, myCharacterId, onRefresh
     setSubmittingDividend(false);
   }
 
-  async function handleElectChair(seat: number) {
-    if (electingChair || boardData?.boardChairSeat === seat) return;
-    setElectingChair(true);
+  async function handleVoteChair(seat: number) {
+    if (votingChair) return;
+    setVotingChair(true);
     await postBoardAction({ action: "elect_chair", seat });
-    setElectingChair(false);
+    setVotingChair(false);
   }
 
   async function handleProposeResolution() {
@@ -324,7 +324,15 @@ export default function BoardTab({ corporation, corpId, myCharacterId, onRefresh
   const myShareholder = corporation.shareholders.find((sh) => sh.characterId === myCharacterId);
   const canVote = boardData.canVote === true;
   const isShareholder = (!!myShareholder && myShareholder.shares > 0) || canVote;
-  const isDirector = boardData.board.some((s) => s.directorCharacterId === myCharacterId);
+  const isDirector =
+    myCharacterId != null && boardData.board.some((s) => s.directorCharacterId === myCharacterId);
+  const isBoardChair =
+    isDirector &&
+    myCharacterId != null &&
+    boardData.boardChairSeat != null &&
+    boardData.board.some(
+      (s) => s.seat === boardData.boardChairSeat && s.directorCharacterId === myCharacterId
+    );
 
   const filledSeats = boardData.board.filter((s) => Boolean(s.directorName)).length;
   const ballots = boardData.ballots ?? [];
@@ -344,7 +352,7 @@ export default function BoardTab({ corporation, corpId, myCharacterId, onRefresh
           : t("riskCritical");
 
   const currentTab: BoardSubTab =
-    activeSubTab === "director" && !isDirector ? "seats" : activeSubTab;
+    activeSubTab === "director" && !isBoardChair ? "seats" : activeSubTab;
   const ratingTone = TEXT_TONE[gradeTone(boardData.governanceRating)];
   const priceTone =
     boardData.sharePriceInfluence > 1.0005
@@ -360,7 +368,7 @@ export default function BoardTab({ corporation, corpId, myCharacterId, onRefresh
     { id: "seats", label: t("tabSeats"), count: declaredCandidates || undefined },
     { id: "agenda", label: t("tabAgenda"), count: pendingItems || undefined },
     { id: "audit", label: t("tabAudit") },
-    ...(isDirector ? [{ id: "director" as const, label: t("tabDirector") }] : []),
+    ...(isBoardChair ? [{ id: "director" as const, label: t("tabDirector") }] : []),
   ];
 
   return (
@@ -476,6 +484,12 @@ export default function BoardTab({ corporation, corpId, myCharacterId, onRefresh
             upForElection={boardData.upForElection}
             ballots={ballots}
             boardChairSeat={boardData.boardChairSeat}
+            boardChairTermEndTurn={boardData.boardChairTermEndTurn ?? null}
+            chairVoteTally={boardData.chairVoteTally ?? {}}
+            myChairVote={boardData.myChairVote ?? null}
+            canVoteChair={boardData.canVoteChair === true}
+            votingChair={votingChair}
+            onVoteChair={(seat) => void handleVoteChair(seat)}
             canVote={canVote}
             isShareholder={isShareholder}
             myCharacterId={myCharacterId}
@@ -542,7 +556,7 @@ export default function BoardTab({ corporation, corpId, myCharacterId, onRefresh
         />
       )}
 
-      {currentTab === "director" && isDirector && (
+      {currentTab === "director" && isBoardChair && (
         <BoardControlsSection
           boardData={boardData}
           currentDividendRate={currentDividendRate}
@@ -552,8 +566,6 @@ export default function BoardTab({ corporation, corpId, myCharacterId, onRefresh
           setDividendRate={setDividendRate}
           submittingDividend={submittingDividend}
           onApproveDividend={() => void handleApproveDividend()}
-          electingChair={electingChair}
-          onElectChair={(seat) => void handleElectChair(seat)}
           ceoSalary={ceoSalary}
           setCeoSalary={setCeoSalary}
           submittingCeoComp={submittingCeoComp}

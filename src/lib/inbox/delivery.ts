@@ -22,6 +22,7 @@ export const DELIVERY_OF: Record<NotificationType, NotificationDelivery> = {
   ask_watch: "inbox",
   board_election_resolved: "inbox",
   board_recall_resolved: "inbox",
+  board_chair_elected: "inbox",
   board_agenda_resolved: "inbox",
   shareholder_proposal_resolved: "inbox",
   crisis: "inbox",

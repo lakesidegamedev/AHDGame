@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import http from "node:http";
@@ -14,6 +15,21 @@ fs.mkdirSync(archive, { recursive: true });
 import * as esbuild from "esbuild";
 import { chromium } from "playwright";
 import * as tw from "tailwindcss";
+import ts from "typescript";
+
+function collectClasses(file, classes) {
+  const source = ts.createSourceFile(file, fs.readFileSync(file, "utf8"), ts.ScriptTarget.Latest);
+  function visit(node) {
+    if (ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node)) {
+      for (const token of node.text.replaceAll("\n", " ").replaceAll("\t", " ").split(" ")) {
+        if (token) classes.add(token.trim());
+      }
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+}
+
 (async () => {
   const snapshot = JSON.parse(fs.readFileSync(process.argv[3]));
   const classes = new Set();
@@ -22,66 +38,85 @@ import * as tw from "tailwindcss";
     "components/MapSVGContent.tsx",
     "components/MapControls.tsx",
     "components/BackgroundMacroInspector.tsx",
-    "components/MapTooltip.tsx",
+    "components/WorldMapTooltip.tsx",
+    "components/GlobeMetricPanel.tsx",
   ]) {
-    const source = fs.readFileSync(path.join(taskRoot, "src/app/world", file), "utf8");
-    for (const match of source.matchAll(/(?:"|`)([^"`\n]*)(?:"|`)/g))
-      for (const token of match[1].split(/\s+/)) classes.add(token);
+    collectClasses(path.join(taskRoot, "src/app/world", file), classes);
   }
   const theme = fs.readFileSync(new URL(import.meta.resolve("tailwindcss/theme.css")), "utf8");
   const globals = fs.readFileSync(path.join(taskRoot, "src/app/globals.css"), "utf8");
-  const inlineTheme = globals.match(/@theme inline \{[\s\S]*?\n\}/)[0];
+  const themeStart = globals.indexOf("@theme inline {");
+  const themeEnd = globals.indexOf("\n}", themeStart);
+  assert(themeStart >= 0 && themeEnd > themeStart, "Missing inline Tailwind theme");
+  const inlineTheme = globals.slice(themeStart, themeEnd + 2);
   const compiler = await tw.compile(theme + "\n" + inlineTheme + "\n@tailwind utilities;");
   const preflight = fs.readFileSync(
     new URL(import.meta.resolve("tailwindcss/preflight.css")),
     "utf8"
   );
   const css = preflight + "\n" + compiler.build([...classes]);
-  const result = await esbuild.build({
-    stdin: {
-      contents: `import React from 'react'; import {createRoot} from 'react-dom/client'; import WorldMapSVG from '@/app/world/components/WorldMapSVG';
-      window.__navigations=[]; const snapshot=${JSON.stringify(snapshot)};
-      createRoot(document.getElementById('app')).render(<WorldMapSVG countryAccess={{US:{enabledForPlayers:true,status:'active',economyPreview:false,registered:true,econOnly:false}}} worldEntities={snapshot} blocMapData={{membership:{},customBlocs:[]}} />);`,
-      loader: "tsx",
-      resolveDir: taskRoot,
-    },
-    bundle: true,
-    write: false,
-    platform: "browser",
-    format: "iife",
-    jsx: "automatic",
-    alias: { "@": path.join(taskRoot, "src") },
-    define: { "process.env.NODE_ENV": '"development"' },
-    banner: { js: 'var process={env:{NODE_ENV:"development"},browser:true};' },
-    plugins: [
-      {
-        name: "fixture-host-context",
-        setup(build) {
-          build.onResolve(
-            {
-              filter:
-                /^(next\/navigation)$|RegisteredCountriesContext|WorldMetricFilterContext|GlobeMetricPanel$/,
-            },
-            (args) => ({ path: args.path, namespace: "host-context" })
-          );
-          build.onLoad({ filter: /.*/, namespace: "host-context" }, (args) => {
-            let contents;
-            if (args.path.includes("navigation"))
-              contents =
-                "export const useRouter=()=>({push:(path)=>window.__navigations.push(path)});";
-            else if (args.path.includes("RegisteredCountries"))
-              contents =
-                'export const useActivePreset=()=>"1991-default"; export const useCountryDisplayName=()=>id=>id;';
-            else if (args.path.includes("WorldMetricFilter"))
-              contents =
-                'const value={metricFilter:{type:"none"},setMetricFilter:()=>{},worldMetrics:null,partyData:{},corpsData:null,countryIdToIso:id=>({US:"840",UK:"826",RU:"643"})[id]};export const useWorldMetricFilter=()=>value;';
-            else contents = "export default function GlobeMetricPanel(){return null;}";
-            return { contents, loader: "js" };
-          });
-        },
+  const fixtureDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "background-map-fixture-"));
+  const navigation = path.join(fixtureDirectory, "navigation.js");
+  const telemetry = path.join(fixtureDirectory, "telemetry.js");
+  fs.writeFileSync(
+    navigation,
+    "export const useRouter = () => ({ push: (href) => window.__navigations.push(href) });"
+  );
+  fs.writeFileSync(
+    telemetry,
+    `export const init = () => {};
+     export const addBreadcrumb = () => {};
+     export const captureException = () => {};
+     export const captureMessage = () => {};
+     export const captureRouterTransitionStart = () => {};`
+  );
+  const result = await esbuild
+    .build({
+      stdin: {
+        contents: `
+        import {useLayoutEffect} from 'react';
+        import {createRoot} from 'react-dom/client';
+        import {RegisteredCountriesProvider} from '@/contexts/RegisteredCountriesContext';
+        import {WorldMetricFilterProvider, useWorldMetricFilter} from '@/app/world/WorldMetricFilterContext';
+        import WorldMapSVG from '@/app/world/components/WorldMapSVG';
+
+        window.__navigations = [];
+        const snapshot = ${JSON.stringify(snapshot)};
+        const countrySets = { registered: ['US'], enabled: ['US'], preset: '1991-default', nameOverrides: {} };
+
+        function FixtureMap() {
+          const { setMetricFilter } = useWorldMetricFilter();
+          useLayoutEffect(() => setMetricFilter({ type: 'none' }), [setMetricFilter]);
+          return <WorldMapSVG
+            countryAccess={{US:{enabledForPlayers:true,status:'active',economyPreview:false,registered:true,econOnly:false}}}
+            worldEntities={snapshot}
+            blocMapData={{membership:{},customBlocs:[]}}
+          />;
+        }
+
+        createRoot(document.getElementById('app')).render(
+          <RegisteredCountriesProvider value={countrySets}>
+            <WorldMetricFilterProvider><FixtureMap /></WorldMetricFilterProvider>
+          </RegisteredCountriesProvider>
+        );
+      `,
+        loader: "tsx",
+        resolveDir: taskRoot,
       },
-    ],
-  });
+      bundle: true,
+      write: false,
+      platform: "browser",
+      format: "iife",
+      jsx: "automatic",
+      alias: {
+        "@": path.join(taskRoot, "src"),
+        "next/navigation": navigation,
+        "@sentry/nextjs": telemetry,
+      },
+      define: { "process.env.NODE_ENV": '"development"' },
+      banner: { js: 'var process={env:{NODE_ENV:"development"},browser:true};' },
+    })
+    .finally(() => fs.rmSync(fixtureDirectory, { recursive: true, force: true }));
   const script = result.outputFiles[0].text;
   const html = `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}\n:root{--background:#111827;--foreground:#f8fafc;--card:#1f2937;--card-elevated:#28354a;--card-border:#475569;--primary:#60a5fa;--primary-dark:#1e3a8a;--muted-foreground:#cbd5e1;--success:#4ade80;--success-muted:#166534;--warning:#fbbf24;--warning-muted:#713f12;--border:#475569;--popover:#1f2937;--popover-foreground:#f8fafc}body{margin:0;padding:16px;background:var(--background);color:var(--foreground);font:15px system-ui}*{box-sizing:border-box}button,select{font:inherit;color:inherit}button{cursor:pointer}#app{max-width:1200px;margin:auto}select{max-width:100%}</style><div id="app"></div><script src="/fixture.js"></script>`;
   const server = http.createServer((req, res) => {
@@ -110,6 +145,7 @@ import * as tw from "tailwindcss";
       });
       await page.route("**/*", async (route) => {
         const url = new URL(route.request().url());
+        if (url.pathname.startsWith("/api/world/")) return route.fulfill({ json: null });
         if (url.pathname.includes("countries-110m"))
           return route.fulfill({
             contentType: "application/json",
@@ -184,18 +220,34 @@ import * as tw from "tailwindcss";
           }
         throw Error("No visible Canada interior click point");
       });
-      if (size.width < 500) await page.touchscreen.tap(clickPoint.x, clickPoint.y);
-      else await page.mouse.click(clickPoint.x, clickPoint.y);
+      if (size.width < 500) {
+        await page.touchscreen.tap(clickPoint.x, clickPoint.y);
+      } else {
+        await page.mouse.move(clickPoint.x, clickPoint.y);
+        const tooltip = page.locator(".absolute.pointer-events-none").filter({
+          has: page.getByText("Background macro simulation", { exact: true }),
+        });
+        await tooltip.waitFor();
+        assert(await tooltip.getByText("Canada", { exact: true }).isVisible());
+        assert.deepEqual(
+          await tooltip.evaluate((element) => {
+            const style = getComputedStyle(element);
+            return {
+              position: style.position,
+              pointerEvents: style.pointerEvents,
+              minWidth: style.minWidth,
+              maxWidth: style.maxWidth,
+            };
+          }),
+          { position: "absolute", pointerEvents: "none", minWidth: "160px", maxWidth: "240px" }
+        );
+        await page.mouse.click(clickPoint.x, clickPoint.y);
+      }
       await page.getByRole("complementary", { name: "Canada macro summary" }).waitFor();
-      assert.match(
-        await page.getByRole("complementary").innerText(),
-        /Background macro simulation/
-      );
-      assert.match(
-        await page.getByRole("complementary").innerText(),
-        /Political play is unavailable/
-      );
-      assert.match(await page.getByRole("complementary").innerText(), /not historical statistics/);
+      const summary = await page.getByRole("complementary").innerText();
+      assert(summary.includes("Background macro simulation"));
+      assert(summary.includes("Political play is unavailable"));
+      assert(summary.includes("not historical statistics"));
       assert.deepEqual(await page.evaluate(() => window.__navigations), []);
       await page.getByRole("combobox").selectOption("IN");
       await page.getByRole("complementary", { name: "India macro summary" }).waitFor();
@@ -311,6 +363,7 @@ import * as tw from "tailwindcss";
         mapClickOrTap: true,
         countryPickerCount: 155,
         keyboardInspection: true,
+        backgroundHoverTooltip: size.width >= 500 ? true : null,
         pickerPreservesGlobeGeometry: true,
         summaryAndProvenance: true,
         noPoliticalNavigation: true,

@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { scaleMoney } from "@/lib/constants/moneyTimescale";
 import { formatCount, formatScore } from "@/lib/ui/numbers";
+import { resolveCorpDisplayCurrency } from "@/lib/corporations/resolveCorpDisplayCurrency";
 import type {
   BalanceSheet,
   BondInfo,
@@ -36,8 +37,6 @@ export interface BalanceSheetViewProps {
   lastQ: FinancialFogMeta["lastQuarterly"] | undefined;
   creditRating?: string;
   creditScore?: number;
-  fmt: (local: number) => string;
-  fmtSigned: (local: number) => string;
   fmtRaw: (local: number) => string;
 }
 
@@ -51,14 +50,22 @@ export function BalanceSheetView({
   lastQ,
   creditRating,
   creditScore,
-  fmt,
-  fmtSigned,
   fmtRaw,
 }: BalanceSheetViewProps) {
   const [npvPage, setNpvPage] = useState(0);
   const npvRows = balanceSheet.assets.sectorNPVs ?? [];
   const npvPages = Math.max(1, Math.ceil(npvRows.length / NPV_PAGE_SIZE));
   const npvSlice = npvRows.slice(npvPage * NPV_PAGE_SIZE, (npvPage + 1) * NPV_PAGE_SIZE);
+  const currency = resolveCorpDisplayCurrency(corporation) ?? "₳";
+  const fmt = (amount: number) => `${fogged ? "~" : ""}${formatCount(amount)} ${currency}`;
+  const escrow = corporation.shareEscrowBalance ?? 0;
+  const bankEquity = balanceSheet.assets.bankEquity;
+  const funds = balanceSheet.assets.heldFunds ?? [];
+  const signedRows =
+    balanceSheet.assets.cashOnHand < 0 ||
+    (balanceSheet.assets.bankValuation ?? 0) < 0 ||
+    (balanceSheet.assets.otherAssetValue ?? 0) < 0 ||
+    balanceSheet.equity.bookValue < 0;
 
   return (
     <div className="grid gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -75,8 +82,11 @@ export function BalanceSheetView({
           ) : undefined
         }
       >
-        <BalanceSheetRings sheet={balanceSheet} fmt={fmt} />
-        <details className="group mt-5 border-t border-card-border pt-3">
+        {!signedRows && <BalanceSheetRings sheet={balanceSheet} fmt={fmt} />}
+        <details
+          open={signedRows || undefined}
+          className="group mt-5 border-t border-card-border pt-3"
+        >
           <summary className="cursor-pointer list-none text-body-sm font-semibold text-muted hover:text-foreground [&::-webkit-details-marker]:hidden">
             <span className="group-open:hidden">Every line</span>
             <span className="hidden group-open:inline">Hide lines</span>
@@ -90,40 +100,25 @@ export function BalanceSheetView({
                 amount={fmt(balanceSheet.assets.cashOnHand)}
                 note={
                   fogged && lastQ?.liquidCapital != null
-                    ? `last report ${fmtRaw(lastQ.liquidCapital)}`
+                    ? `last report ${formatCount(lastQ.liquidCapital)} ${currency}`
                     : undefined
                 }
               />
-              {(corporation.shareEscrowBalance ?? 0) > 0 && (
+              {balanceSheet.assets.bankValuation != null && (
                 <StatementLine
                   indent
-                  label="Share buyback escrow"
-                  amount={fmtRaw(corporation.shareEscrowBalance ?? 0)}
-                  note="funds sell-backs, not spendable"
+                  label="Bank valuation"
+                  amount={fmt(balanceSheet.assets.bankValuation)}
+                  note="75% of book equity"
+                  title="The corporate valuation recognizes 75% of the bank's residual equity. Deposits belong to the bank."
                 />
               )}
-              {balanceSheet.assets.bankEquity != null && (
-                <>
-                  <StatementLine
-                    indent
-                    label="Bank valuation"
-                    amount={fmtSigned(balanceSheet.assets.bankValuation ?? 0)}
-                    note="75% of book equity"
-                    title="The ring-fenced bank's residual equity at the same 75% haircut the share-price model uses. Deposits belong to the bank."
-                  />
-                  <StatementLine
-                    indent
-                    label="Bank book equity"
-                    amount={fmtSigned(balanceSheet.assets.bankEquity)}
-                  />
-                  {(balanceSheet.assets.bankNPV ?? 0) !== 0 && (
-                    <StatementLine
-                      indent
-                      label="Banking NPV"
-                      amount={fmt(balanceSheet.assets.bankNPV ?? 0)}
-                    />
-                  )}
-                </>
+              {(balanceSheet.assets.bankNPV ?? 0) !== 0 && (
+                <StatementLine
+                  indent
+                  label="Banking NPV"
+                  amount={fmt(balanceSheet.assets.bankNPV ?? 0)}
+                />
               )}
               <StatementLine
                 indent
@@ -155,25 +150,6 @@ export function BalanceSheetView({
                   note="at current fund NAV"
                 />
               )}
-              {(balanceSheet.assets.heldFunds ?? []).map((holding) => (
-                <StatementLine
-                  key={holding.fundId}
-                  indent
-                  label={
-                    holding.slug ? (
-                      <Link
-                        href={`/stockmarket/global/fund/${holding.slug}`}
-                        className="text-primary hover:underline"
-                      >
-                        {holding.name}
-                      </Link>
-                    ) : (
-                      holding.name
-                    )
-                  }
-                  amount={`${formatCount(holding.units)} units`}
-                />
-              ))}
               {(balanceSheet.assets.imfFacilityReceivablesValue ?? 0) > 0 && (
                 <StatementLine
                   indent
@@ -189,6 +165,14 @@ export function BalanceSheetView({
                   note="unlocked tech nodes, older decades discounted"
                 />
               )}
+              {balanceSheet.assets.otherAssetValue != null &&
+                balanceSheet.assets.otherAssetValue !== 0 && (
+                  <StatementLine
+                    indent
+                    label="Other estimated assets"
+                    amount={fmt(balanceSheet.assets.otherAssetValue)}
+                  />
+                )}
               <StatementLine
                 strong
                 label="Total assets"
@@ -198,9 +182,16 @@ export function BalanceSheetView({
               <StatementGroup>Liabilities</StatementGroup>
               {balanceSheet.liabilities.totalDebt > 0 ? (
                 <>
+                  {!balanceSheet.liabilities.debtBreakdown &&
+                    balanceSheet.liabilities.bondCount === 0 && (
+                      <StatementLine
+                        indent
+                        label="Outstanding debt"
+                        amount={fmt(balanceSheet.liabilities.totalDebt)}
+                      />
+                    )}
                   {(balanceSheet.liabilities.bondCount > 0 ||
-                    (balanceSheet.liabilities.debtBreakdown?.bonds ?? 0) > 0 ||
-                    !balanceSheet.liabilities.debtBreakdown) && (
+                    (balanceSheet.liabilities.debtBreakdown?.bonds ?? 0) > 0) && (
                     <StatementLine
                       indent
                       label={`Bond debt, ${balanceSheet.liabilities.bondCount} issue${balanceSheet.liabilities.bondCount === 1 ? "" : "s"}`}
@@ -208,7 +199,7 @@ export function BalanceSheetView({
                         balanceSheet.liabilities.debtBreakdown?.bonds ??
                           balanceSheet.liabilities.totalDebt
                       )}
-                      note={`interest ${fmtRaw(scaleMoney(balanceSheet.liabilities.dailyInterestCost, "turn"))} a turn`}
+                      note={`interest ${fmt(scaleMoney(balanceSheet.liabilities.dailyInterestCost, "turn"))} a turn`}
                     />
                   )}
                   {Object.entries(balanceSheet.liabilities.debtBreakdown ?? {})
@@ -236,7 +227,7 @@ export function BalanceSheetView({
                           amount={fmt(value)}
                           note={
                             key === "loans" && loanTurnPayment > 0
-                              ? `payment ${fmtRaw(Math.round(loanTurnPayment))} a turn (P+I)`
+                              ? `payment ${fmt(loanTurnPayment)} a turn (P+I)`
                               : undefined
                           }
                         />
@@ -249,7 +240,7 @@ export function BalanceSheetView({
                   />
                 </>
               ) : (
-                <StatementLine indent label="No outstanding debt" amount={fmtRaw(0)} />
+                <StatementLine indent label="No outstanding debt" amount={fmt(0)} />
               )}
 
               <StatementGroup>Equity</StatementGroup>
@@ -260,6 +251,49 @@ export function BalanceSheetView({
                 title="Assets minus liabilities: the net worth attributable to shareholders."
               />
             </StatementTable>
+            {(escrow !== 0 || bankEquity != null || funds.length > 0) && (
+              <div className="mt-4 border-t border-card-border pt-3">
+                <h3 className="text-body-lg font-semibold">Disclosures</h3>
+                <KVList>
+                  {escrow !== 0 && (
+                    <KVRow
+                      label="Restricted share buyback escrow"
+                      value={fmt(escrow)}
+                      hint={
+                        escrow > 0
+                          ? "Reserved for shareholder sell-backs."
+                          : "Buyback escrow deficit."
+                      }
+                    />
+                  )}
+                  {bankEquity != null && (
+                    <KVRow
+                      label="Bank book equity"
+                      value={fmt(bankEquity)}
+                      hint="Input to the bank valuation on the asset statement."
+                    />
+                  )}
+                  {funds.map((holding) => (
+                    <KVRow
+                      key={holding.fundId}
+                      label={
+                        holding.slug ? (
+                          <Link
+                            href={`/stockmarket/global/fund/${holding.slug}`}
+                            className="text-primary hover:underline"
+                          >
+                            {holding.name}
+                          </Link>
+                        ) : (
+                          holding.name
+                        )
+                      }
+                      value={`${formatCount(holding.units)} units`}
+                    />
+                  ))}
+                </KVList>
+              </div>
+            )}
           </div>
         </details>
       </DenseSection>

@@ -1,27 +1,13 @@
 /**
- * Country market views read from the funded country book.
- *
- * `commodityPrices.nationalDemand` is rolled up by the buyer's STATE, but
- * public, military and investment buyers order from a national wallet with no
- * state: their orders reach the world total and the funded book but never a
- * country's `nationalDemand`. A country whose demand is mostly public then read
- * as a glut while its funded book was short.
- *
- * When the funded market published a book for the turn, a country view reads
- * it: supply is what the country's producers offered, demand is what its
- * buyers requested (the reservation and its public fallback counted once), and
- * the fill is what they received. Household spillover orders (placed after a
- * first choice sold out) are not first-choice demand: excluded from `demand`,
- * reported as `spilloverRequested`, but their units count in `filled`. World
- * totals are unchanged. Countries absent from the book read as empty. Without
- * a book for the turn, stored national fields stand.
- *
- * Pure: rows in, view out. No DB.
+ * The funded country book includes buyers without a state, such as national governments.
+ * See fundedCountryTradeTotals for domestic offers and first-choice orders, plus supply
+ * and demand with imports, substitution orders, and exports.
  */
 import type { UnitsByKind } from "./marketAttributionRules";
 import type { ReachableBookEntry } from "@/lib/trade/reachableBook";
 import { reachableDemandUnits } from "@/lib/market/tradePartition";
 import type { FundedCountryBookRow } from "./fundedBookRules";
+import { getNationalCommodityBalance } from "@/lib/commodity-map/nationalBalances";
 
 /** Where a country view's supply and demand came from. */
 export type NationalBalanceSource = "funded_book" | "modelled";
@@ -134,12 +120,27 @@ export function worldFundedMarket(
   };
 }
 
+export const EMPTY_FUNDED_COUNTRY_MARKET: FundedCountryMarket = {
+  supply: 0,
+  demand: 0,
+  spilloverRequested: 0,
+  filled: null,
+  funded: null,
+  imports: 0,
+  exports: 0,
+};
+
+/** Figures on the input book's unit basis. Domestic demand counts first-choice orders. */
 export function fundedCountryTradeTotals(market: FundedCountryMarket) {
-  const domesticOrders = market.demand + market.spilloverRequested;
+  const domestic = { supply: market.supply, demand: market.demand };
+  const domesticOrders = domestic.demand + market.spilloverRequested;
   return {
+    domestic,
     domesticOrders,
-    supply: market.supply + market.imports,
-    demand: domesticOrders + market.exports,
+    tradeInclusive: {
+      supply: domestic.supply + market.imports,
+      demand: domesticOrders + market.exports,
+    },
     sold:
       market.filled === null ? null : Math.max(0, market.filled - market.imports + market.exports),
   };
@@ -174,6 +175,24 @@ type NationalFields = {
   nationalSupply?: Record<string, number>;
   nationalDemand?: Record<string, number>;
 };
+
+/** The domestic balance used by country views, on the same unit basis as the input. */
+export function countryCommodityViewBalance(
+  price: Pick<NationalFields, "nationalSupply" | "nationalDemand"> & {
+    stateSupply: Record<string, number>;
+    stateDemand: Record<string, number>;
+    nationalBalanceSource?: NationalBalanceSource;
+    fundedCountryBooks?: Record<string, FundedCountryMarket>;
+  },
+  countryId: string,
+  stateCountryMap: ReadonlyMap<string, string>
+) {
+  if (price.nationalBalanceSource === "funded_book") {
+    const market = price.fundedCountryBooks?.[countryId] ?? EMPTY_FUNDED_COUNTRY_MARKET;
+    return fundedCountryTradeTotals(market).domestic;
+  }
+  return getNationalCommodityBalance(price, countryId, stateCountryMap);
+}
 
 export type WithNationalBalanceSource<T> = T & {
   nationalBalanceSource: NationalBalanceSource;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Db } from "mongodb";
+import { ObjectId, type Db } from "mongodb";
 import { createMockDb } from "@/lib/test-utils/mockDb";
 import type { CrisisTemplate } from "@/lib/db/types/crisis";
 import { createCrisisFromTemplate } from "./createCrisisFromTemplate";
@@ -42,5 +42,47 @@ describe("authored global response duration", () => {
       const inserted = db.collectionMocks.crises.insertOne.mock.calls[0][0];
       expect(inserted.durationTurns).toBe(shared ? 12 : 24);
     }
+  );
+});
+
+it("creates the first interaction and its deadline after inserting the crisis", async () => {
+  const db = createMockDb();
+  const crisisId = new ObjectId();
+  const insertCrisis = db.collection("crises").insertOne;
+  const insertInteraction = db.collection("crisisInteractions").insertOne;
+  insertCrisis.mockResolvedValueOnce({ insertedId: crisisId });
+
+  const result = await createCrisisFromTemplate(db as unknown as Db, {
+    template: {
+      ...template,
+      interactionDefinition: {
+        autoResolveOnExpiry: true,
+        decisionTree: [
+          {
+            nodeId: "response",
+            type: "choice",
+            title: "Respond",
+            description: "Choose a response",
+            requiredRoles: ["headOfState"],
+            timeLimitMinutes: 45,
+            options: [],
+          },
+        ],
+      },
+    },
+    scope: "country",
+    countryIds: ["US"],
+    regionIds: [],
+    currentTurn: 48,
+  });
+
+  expect(result).toBe(crisisId);
+  expect(insertCrisis).toHaveBeenCalledBefore(insertInteraction);
+  expect(insertInteraction).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ crisisId, currentNodeId: "response", autoResolveOnExpiry: true })
+  );
+  const interaction = insertInteraction.mock.calls[0][0];
+  expect(interaction.decisionDeadline.getTime() - interaction.createdAt.getTime()).toBe(
+    45 * 60_000
   );
 });

@@ -1,4 +1,5 @@
 import { consolidatedTaxScale } from "@/lib/corporations/rules/sectorTaxes";
+import { roundStatementRows } from "@/lib/corporations/rules/balanceSheetRounding";
 import { operatingMethodId } from "@/lib/corporations/rules/methodAdoption";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 import type { OperatingSectorType } from "@/lib/constants/corporationsTables";
@@ -674,84 +675,82 @@ export async function computeIncomeStatement(
     };
   });
   const totalSectorNPV = sectorNPVs.reduce((sum, s) => sum + s.npv, 0);
-  const totalOperatingNPV = totalSectorNPV + bankNpvLocal;
   const currentSharePrice = Math.round((corporation.sharePrice ?? MIN_SHARE_PRICE) * 100) / 100;
-  const totalPortfolioAnchor =
-    totalStockHoldingsValue +
-    totalBondHoldingsValue +
-    (portfolio.totalFundHoldingsValue ?? 0) +
-    imfReceivablesPrincipal;
-  const totalPortfolioValue = anchorToCorpCapital(totalPortfolioAnchor, corpCurrency, corpFxRate);
-  const techAssetValueLocal = anchorToCorpCapital(
-    computeTechAssetValueAnchor(corporation, gameState?.currentYear),
-    corpCurrency,
-    corpFxRate
-  );
-  const totalAssets =
+  const toLocal = (anchor: number) => anchorToCorpCapital(anchor, corpCurrency, corpFxRate);
+  const assetBasis = {
+    bankValuation: bankValuationLocal,
+    bankNPV: bankNpvLocal,
+    bondHoldingsValue: toLocal(totalBondHoldingsValue),
+    stockHoldingsValue: toLocal(totalStockHoldingsValue),
+    fundHoldingsValue: toLocal(portfolio.totalFundHoldingsValue ?? 0),
+    imfFacilityReceivablesValue: toLocal(imfReceivablesPrincipal),
+    techAssetValue: toLocal(computeTechAssetValueAnchor(corporation, gameState?.currentYear)),
+  };
+  const totalAssets = Math.round(
     corporation.liquidCapital +
-    totalOperatingNPV +
-    bankValuationLocal +
-    totalPortfolioValue +
-    techAssetValueLocal;
-  const bookValue = totalAssets - totalDebtLocal;
-  const bondHoldingsValueLocal = anchorToCorpCapital(
-    totalBondHoldingsValue,
-    corpCurrency,
-    corpFxRate
+      totalSectorNPV +
+      Object.values(assetBasis).reduce((sum, value) => sum + value, 0)
   );
-  const stockHoldingsValueLocal = anchorToCorpCapital(
-    totalStockHoldingsValue,
-    corpCurrency,
-    corpFxRate
+  // Cash keeps the same rounding as the live balance in the cash flow bridge.
+  const cashOnHand = Math.round(corporation.liquidCapital);
+  const assets = roundStatementRows(assetBasis, totalAssets - cashOnHand - totalSectorNPV);
+  const totalDebt = Math.round(totalDebtLocal);
+  const localDebtRows = Object.fromEntries(
+    Object.entries(portfolio.debtBreakdownAnchor ?? {}).map(([key, value]) => [key, toLocal(value)])
   );
-  const imfReceivablesPrincipalLocal = anchorToCorpCapital(
-    imfReceivablesPrincipal,
-    corpCurrency,
-    corpFxRate
+  const debtBreakdown =
+    Object.keys(localDebtRows).length > 0
+      ? roundStatementRows(localDebtRows, totalDebt)
+      : undefined;
+  const totalPortfolioValue =
+    assets.bondHoldingsValue +
+    assets.stockHoldingsValue +
+    assets.fundHoldingsValue +
+    assets.imfFacilityReceivablesValue;
+  const imfReceivableAmounts = roundStatementRows(
+    Object.fromEntries(imfReceivableRows.map((row, i) => [i, toLocal(row.principalOutstanding)])),
+    assets.imfFacilityReceivablesValue
+  );
+  const portfolioValueForAlternateEquity = toLocal(
+    totalStockHoldingsValue +
+      totalBondHoldingsValue +
+      (portfolio.totalFundHoldingsValue ?? 0) +
+      imfReceivablesPrincipal
   );
 
   const balanceSheet: IncomeStatementResult["balanceSheet"] = {
     assets: {
-      cashOnHand: Math.round(corporation.liquidCapital),
+      cashOnHand,
       sectorNPVs,
       totalSectorNPV,
-      totalOperatingNPV: Math.round(totalOperatingNPV),
+      totalOperatingNPV: totalSectorNPV + assets.bankNPV,
       ...(activeBankCharter
         ? {
             bankEquity: Math.round(bankBookEquityLocal),
-            bankValuation: Math.round(bankValuationLocal),
-            bankNPV: Math.round(bankNpvLocal),
+            bankValuation: assets.bankValuation,
+            bankNPV: assets.bankNPV,
           }
         : {}),
-      bondHoldingsValue: Math.round(bondHoldingsValueLocal),
-      stockHoldingsValue: Math.round(stockHoldingsValueLocal),
-      fundHoldingsValue: Math.round(
-        anchorToCorpCapital(portfolio.totalFundHoldingsValue ?? 0, corpCurrency, corpFxRate)
-      ),
+      bondHoldingsValue: assets.bondHoldingsValue,
+      stockHoldingsValue: assets.stockHoldingsValue,
+      fundHoldingsValue: assets.fundHoldingsValue,
       heldFunds: portfolio.heldFunds ?? [],
-      imfFacilityReceivablesValue: Math.round(imfReceivablesPrincipalLocal),
-      imfFacilityReceivables: imfReceivableRows.map((r) => ({
+      imfFacilityReceivablesValue: assets.imfFacilityReceivablesValue,
+      imfFacilityReceivables: imfReceivableRows.map((r, i) => ({
         borrowerCorporationId: r.borrowerCorporationId,
         borrowerName: r.borrowerName,
         sequentialId: r.sequentialId,
-        principalOutstanding: Math.round(
-          anchorToCorpCapital(r.principalOutstanding, corpCurrency, corpFxRate)
-        ),
+        principalOutstanding: imfReceivableAmounts[i]!,
       })),
-      totalPortfolioValue: Math.round(totalPortfolioValue),
+      totalPortfolioValue,
       heldBonds: heldBondsSummary,
-      techAssetValue: Math.round(techAssetValueLocal),
-      totalAssets: Math.round(totalAssets),
+      techAssetValue: assets.techAssetValue,
+      totalAssets,
     },
     liabilities: {
       dailyCosts: Math.round(operatingCosts),
-      totalDebt: Math.round(totalDebtLocal),
-      debtBreakdown: Object.fromEntries(
-        Object.entries(portfolio.debtBreakdownAnchor ?? {}).map(([key, value]) => [
-          key,
-          anchorToCorpCapital(value, corpCurrency, corpFxRate),
-        ])
-      ),
+      totalDebt,
+      ...(debtBreakdown ? { debtBreakdown } : {}),
       dailyInterestCost: Math.round(dailyInterestLocal),
       dailyBankLoanInterestCost: Math.round(dailyBankLoanInterestLocal),
       dailyBankLoanPrincipalCost: Math.round(dailyBankLoanPrincipalLocal),
@@ -762,10 +761,10 @@ export async function computeIncomeStatement(
       totalEquity:
         corporation.liquidCapital +
         totalSectorNPV +
-        Math.round(totalPortfolioValue) +
-        Math.round(techAssetValueLocal) -
-        (corporation.countryOwnerId ? 0 : Math.round(totalDebtLocal)),
-      bookValue: Math.round(bookValue),
+        Math.round(portfolioValueForAlternateEquity) +
+        Math.round(assetBasis.techAssetValue) -
+        (isNatcorp ? 0 : totalDebt),
+      bookValue: totalAssets - totalDebt,
       marketCapitalization: Math.round(marketCapitalization),
     },
   };

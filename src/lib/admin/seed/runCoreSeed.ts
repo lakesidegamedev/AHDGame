@@ -1,47 +1,18 @@
-import { seedDemographics } from "./seedDemographics";
-import { isPartyValidForPreset } from "@/lib/seeds/ensureDefaultParties";
-import { ensureUSMinorPartyOrgs } from "@/lib/countries/us/seedMinorPartyOrgs";
-import { statePopulationUpdate } from "./rules/statePopulationUpdate";
-import { ObjectId, type Db } from "mongodb";
+import {
+  MongoBulkWriteError,
+  ObjectId,
+  type AnyBulkWriteOperation,
+  type Db,
+  type Document,
+} from "mongodb";
 import { assertKnownSeedPreset, strictEraForPreset } from "@/lib/seeds/presetSelector";
 import { selectStatesBundleForPreset } from "./seedStates";
-import { policies } from "@/lib/seeds/reference/policies";
-import { gameConfig } from "@/lib/seeds/reference/gameConfig";
-import { STALE_PER_WORLD_GAME_CONFIG_UNSET, coreGameConfigUpdate } from "./coreGameConfigUpdate";
-import { politicalParties } from "@/lib/seeds/reference/politicalParties";
-import { resolveSeedPartyTier } from "@/lib/seeds/defaultPartyTiers";
-import { generateStatePartyOrg } from "@/lib/countries/us/data/usStatePartyOrg";
-import { stateBaselines } from "@/lib/countries/us/data/usStateBaselines";
-import { legislationTypes } from "@/lib/seeds/reference/legislationTypes";
-import { adminLegislationTypes } from "@/lib/seeds/reference/legislationTypes.admin";
-import { getAchievementDocsForSeed } from "@/lib/seeds/achievements";
-import { getNextSequentialId, resetPartyCounters } from "@/lib/db/sequentialId";
-import { seedBudgets } from "./seedBudgets";
-import { seedRegionMetrics } from "./seedRegionMetrics";
-import { seedStateResourceCapacity } from "./seedStateResourceCapacity";
-import { seedStateSectorSpecializations } from "./seedStateSectorSpecializations";
-import { seedInternationalOrganizations } from "./seedInternationalOrganizations";
-import { seedTradeLanes } from "./seedTradeLanes";
-import { seedCountryAlignments } from "@/lib/alignment/seedAlignment";
-import { COUNTRY_ORDER } from "@/lib/constants/countries";
-import { getPresetById } from "@/lib/seats/rules/historicalSeats";
-import { seedStrategicSectors } from "./seedStrategicSectors";
-import { seedMilitaryUnits } from "./seedMilitaryUnits";
-import {
-  captureSeedRosterUpkeepPin,
-  clearSeedRosterUpkeepPinCache,
-} from "@/lib/military/seedRosterUpkeepPin";
-import { seedNationalManpower } from "./seedNationalManpower";
-import { seedCabinetEstates } from "./seedCabinetEstates";
-import { seedEnergyPlants } from "./seedEnergyPlants";
-import { seedInfraProjects } from "./seedInfraProjects";
-import { seedCongressionalDistricts } from "@/lib/redistricting/seedDistricts";
-import type { Achievement } from "@/lib/db/types/achievement";
+import { formulaGrants } from "@/lib/seeds/reference/formulaGrants";
+import type { CharacterAchievement } from "@/lib/db/types/achievement";
 import type { PoliticalParty } from "@/lib/db/types/party";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
-import type { Document } from "mongodb";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
@@ -53,6 +24,7 @@ import { achievementsCollection } from "@/lib/db/repositories/achievements";
 import { characterAchievementsCollection } from "@/lib/db/repositories/characterAchievements";
 import { formulaGrantsCollection } from "@/lib/db/repositories/formulaGrants";
 import { policiesCollection } from "@/lib/db/repositories/policies";
+import { STALE_PER_WORLD_GAME_CONFIG_UNSET, coreGameConfigUpdate } from "./coreGameConfigUpdate";
 
 /**
  * Collections cleared by `runSeed`'s reset branch, scoped explicitly to US rows
@@ -66,11 +38,7 @@ const US_COUNTRY_ID = "US";
 
 export type ResetDropScope = "countryId" | "stateIds" | "global";
 
-export const RESET_DROP_COLLECTIONS: ReadonlyArray<{
-  name: string;
-  scope: ResetDropScope;
-  note?: string;
-}> = [
+const resetDropCollections = [
   { name: "states", scope: "countryId" },
   { name: "stateDemographics", scope: "countryId" },
   { name: "demographicDefaults", scope: "countryId" },
@@ -122,7 +90,13 @@ export const RESET_DROP_COLLECTIONS: ReadonlyArray<{
     scope: "global",
     note: "US-only by construction — seedBudgets drops and rebuilds it.",
   },
-];
+] as const satisfies ReadonlyArray<{ name: string; scope: ResetDropScope; note?: string }>;
+
+export const RESET_DROP_COLLECTIONS: ReadonlyArray<{
+  name: (typeof resetDropCollections)[number]["name"];
+  scope: ResetDropScope;
+  note?: string;
+}> = resetDropCollections;
 
 export {
   STALE_MARKET_MODE_STAMP_UNSET,
@@ -147,14 +121,115 @@ export type RunSeedOptions = {
   log?: (msg: string) => void;
 };
 
-/**
- * US reference data seed used by CLI (`scripts/seed.ts`), token `/api/seed`, auto-seed,
- * and `bootstrapGameWorld` (first step). Owns achievements, states, parties, legislation types, etc.
- *
- * Callers must supply a connected `db` (CLI uses `connectDb()` in `scripts/seed.ts`).
- */
+const GRANT_BATCH_SIZE = 100;
+
+export async function getMissingCoreSeedCollections(db: Db, preset: string): Promise<string[]> {
+  const stateIds = selectStatesBundleForPreset(preset).map(({ _id }) => _id);
+  const stateFilter = { _id: { $in: stateIds }, countryId: US_COUNTRY_ID } as const;
+  const idOnly = { projection: { _id: 1 } };
+  const programIds = formulaGrants.map(({ programId }) => programId);
+  const [states, federalBudget, stateBudgets, programs, config] = await Promise.all([
+    statesCollection(db).find(stateFilter, idOnly).toArray(),
+    federalBudgetCollection(db).findOne({ _id: "federal", countryId: US_COUNTRY_ID }, idOnly),
+    stateBudgetsCollection(db).find(stateFilter, idOnly).toArray(),
+    formulaGrantsCollection(db).distinct("programId", { programId: { $in: programIds } }),
+    gameConfigCollection(db).findOne({ _id: "default" }, idOnly),
+  ]);
+  const missing: string[] = [];
+  if (states.length !== stateIds.length) missing.push("states");
+  if (!federalBudget) missing.push("federalBudget");
+  if (stateBudgets.length !== stateIds.length) missing.push("stateBudgets");
+  if (programs.length !== programIds.length) missing.push("formulaGrants");
+  if (!config) missing.push("gameConfig");
+  return missing;
+}
+
+function isDuplicateGrantError(error: unknown): boolean {
+  if (error == null || typeof error !== "object" || !("code" in error) || error.code !== 11000)
+    return false;
+  return (
+    !(error instanceof MongoBulkWriteError) ||
+    (!error.err &&
+      !error.result.getWriteConcernError() &&
+      error.result.getWriteErrors().every(({ code }) => code === 11000))
+  );
+}
+
+export async function backfillAdminAchievementGrants(db: Db): Promise<number> {
+  const grants = characterAchievementsCollection(db);
+  let batch: AnyBulkWriteOperation<CharacterAchievement>[] = [];
+  const earnedAt = new Date();
+  let inserted = 0;
+  let indexEnsured = false;
+  const flush = async () => {
+    if (!indexEnsured) {
+      await grants.createIndex({ characterId: 1, achievementId: 1 }, { unique: true });
+      indexEnsured = true;
+    }
+    try {
+      inserted += (await grants.bulkWrite(batch, { ordered: false })).upsertedCount;
+    } catch (error) {
+      if (!isDuplicateGrantError(error)) throw error;
+      if (error instanceof MongoBulkWriteError) inserted += error.result.upsertedCount;
+    }
+    batch = [];
+  };
+  const adminUsers = usersCollection(db).find(
+    { $or: [{ isAdmin: true }, { role: "admin" }] },
+    { projection: { _id: 1 }, batchSize: GRANT_BATCH_SIZE }
+  );
+  for await (const user of adminUsers) {
+    const characters = charactersCollection(db).find(
+      { userId: user._id },
+      { projection: { _id: 1 }, batchSize: GRANT_BATCH_SIZE }
+    );
+    for await (const character of characters) {
+      const definitions = achievementsCollection(db).find(
+        {},
+        { projection: { _id: 1 }, batchSize: GRANT_BATCH_SIZE }
+      );
+      for await (const definition of definitions) {
+        const filter = { characterId: character._id, achievementId: definition._id };
+        batch.push({
+          updateOne: {
+            filter,
+            update: { $set: { userId: user._id }, $setOnInsert: { earnedAt } },
+            upsert: true,
+          },
+        });
+        if (batch.length === GRANT_BATCH_SIZE) await flush();
+      }
+    }
+  }
+  if (batch.length > 0) await flush();
+  return inserted;
+}
+
+export async function runStartupSeed({
+  db,
+  preset,
+  log = console.log,
+}: Pick<RunSeedOptions, "db" | "preset" | "log">): Promise<{ seeded: boolean; message: string }> {
+  const missing = await getMissingCoreSeedCollections(db, preset);
+  if (missing.length === 0) return { seeded: false, message: `Core seed is ready (${preset}).` };
+  log(`Repairing missing core seed data for ${preset}: ${missing.join(", ")}`);
+  const result = await seedCore({ db, preset, log }, true);
+  const remaining = await getMissingCoreSeedCollections(db, preset);
+  if (remaining.length > 0)
+    throw new Error(`Core seed is incomplete for ${preset}: ${remaining.join(", ")}`);
+  return result;
+}
+
+/** US reference data seed used by the CLI, admin API, and world bootstrap. */
 export async function runSeed(
   options: RunSeedOptions
+): Promise<{ seeded: boolean; message: string }> {
+  return seedCore(options, false);
+}
+
+async function seedCore(
+  options: RunSeedOptions,
+  startupRepair: boolean
 ): Promise<{ seeded: boolean; message: string }> {
   const {
     db,
@@ -167,71 +242,21 @@ export async function runSeed(
 
   assertKnownSeedPreset(preset);
 
-  // Build US state-party-org rows scaled to the preset's presidential-margin
-  // baseline (2019 → 2020 results, 1991 → 1988 results). `seedRegistrationLanes`
-  // later overwrites `.organization` per the preset's lane templates; the
-  // cap contributions computed here remain the starting point.
-  const statePartyOrg = generateStatePartyOrg(preset);
-
-  // Seed achievements if empty (runs regardless of main seed status)
-  const achievementCount = await achievementsCollection<Document>(db).countDocuments();
-  let achievementDocs: Array<Achievement & { _id: ObjectId }>;
-  if (achievementCount === 0) {
-    achievementDocs = getAchievementDocsForSeed();
-    await achievementsCollection(db).insertMany(achievementDocs);
-    await achievementsCollection<Document>(db)
-      .createIndex({ slug: 1 }, { unique: true })
-      .catch(() => {});
-    await characterAchievementsCollection<Document>(db)
-      .createIndex({ characterId: 1, achievementId: 1 }, { unique: true })
-      .catch(() => {});
-    await characterAchievementsCollection<Document>(db)
-      .createIndex({ achievementId: 1 })
-      .catch(() => {});
+  const achievements = achievementsCollection(db);
+  if (!(await achievements.findOne({}, { projection: { _id: 1 } }))) {
+    const { getAchievementDocsForSeed } = await import("@/lib/seeds/achievements");
+    const achievementDocs = getAchievementDocsForSeed();
+    await achievements.createIndex({ slug: 1 }, { unique: true });
+    const grants = characterAchievementsCollection(db);
+    await grants.createIndex({ characterId: 1, achievementId: 1 }, { unique: true });
+    await grants.createIndex({ achievementId: 1 });
+    await achievements.insertMany(achievementDocs);
     log(`Seeded ${achievementDocs.length} achievements`);
-  } else {
-    achievementDocs = (await achievementsCollection(db).find({}).toArray()) as Array<
-      Achievement & { _id: ObjectId }
-    >;
   }
+  const inserted = await backfillAdminAchievementGrants(db);
+  if (inserted > 0) log(`Granted ${inserted} achievements to admin characters`);
 
-  // Grant all achievements to admin characters (runs every seed)
-  if (achievementDocs.length > 0) {
-    const adminUsers = await usersCollection(db)
-      .find({ $or: [{ isAdmin: true }, { role: "admin" }] })
-      .toArray();
-    const adminUserIds = adminUsers.map((u) => u._id);
-    const adminCharacters =
-      adminUserIds.length > 0
-        ? await charactersCollection(db)
-            .find({ userId: { $in: adminUserIds } })
-            .toArray()
-        : [];
-    let adminGrants = 0;
-    for (const char of adminCharacters) {
-      for (const a of achievementDocs) {
-        try {
-          await characterAchievementsCollection<Document>(db).insertOne({
-            _id: new ObjectId(),
-            characterId: char._id,
-            achievementId: a._id,
-            earnedAt: new Date(),
-          });
-          adminGrants++;
-        } catch {
-          // Ignore duplicate (already has achievement)
-        }
-      }
-    }
-    if (adminGrants > 0) {
-      log(
-        `Granted all achievements to ${adminCharacters.length} admin character(s) (${adminGrants} total grants)`
-      );
-    }
-  }
-
-  // Check if already seeded (states collection has data and reset not requested)
-  if (!reset) {
+  if (!reset && !startupRepair) {
     const stateCount = await statesCollection<Document>(db).countDocuments();
     const nationalBudgetCount = await federalBudgetCollection(db).countDocuments();
     const stateBudgetCount = await stateBudgetsCollection<Document>(db).countDocuments();
@@ -246,7 +271,8 @@ export async function runSeed(
     }
   }
 
-  // Preset-aware US states bundle (declared before reset so delete keys match seed ids).
+  const { gameConfig } = await import("@/lib/seeds/reference/gameConfig");
+  const { statePopulationUpdate } = await import("./rules/statePopulationUpdate");
   const statesBundle = selectStatesBundleForPreset(preset);
 
   if (reset) {
@@ -287,6 +313,7 @@ export async function runSeed(
     // ids on re-insert. Scoped: the other 23 countries' parties are untouched by
     // this function, so wiping their counters would hand the next insert a
     // colliding seqId.
+    const { resetPartyCounters } = await import("@/lib/db/sequentialId");
     await resetPartyCounters(db, [US_COUNTRY_ID]);
     log(
       `RESET mode: cleared ${deleted} US row(s) across ${RESET_DROP_COLLECTIONS.length} collections`
@@ -308,6 +335,7 @@ export async function runSeed(
     `Seeded countryState: created=${countryStateResult.created}, skipped=${countryStateResult.skipped}`
   );
 
+  const { policies } = await import("@/lib/seeds/reference/policies");
   // Policies
   for (const policy of policies) {
     await policiesCollection(db).updateOne({ _id: policy._id }, { $set: policy }, { upsert: true });
@@ -315,6 +343,7 @@ export async function runSeed(
   log(`Seeded ${policies.length} policies`);
 
   const is1991 = preset === "1991-default";
+  const { seedDemographics } = await import("./seedDemographics");
   const era = strictEraForPreset(preset);
   const seededDemographicsCount = await seedDemographics(db, reset, log, preset);
 
@@ -328,6 +357,11 @@ export async function runSeed(
     { upsert: true }
   );
   log("Seeded game config");
+
+  const { politicalParties } = await import("@/lib/seeds/reference/politicalParties");
+  const { isPartyValidForPreset } = await import("@/lib/seeds/ensureDefaultParties");
+  const { resolveSeedPartyTier } = await import("@/lib/seeds/defaultPartyTiers");
+  const { getNextSequentialId } = await import("@/lib/db/sequentialId");
 
   // Political parties — sort by seedOrder to guarantee deterministic sequentialId assignment
   const now = new Date();
@@ -364,6 +398,8 @@ export async function runSeed(
   }
   log(`Seeded ${sortedParties.length} political parties`);
 
+  const { generateStatePartyOrg } = await import("@/lib/countries/us/data/usStatePartyOrg");
+  const statePartyOrg = generateStatePartyOrg(preset);
   // State party org
   for (const org of statePartyOrg) {
     await statePartyOrgCollection(db).updateOne(
@@ -373,12 +409,14 @@ export async function runSeed(
     );
   }
   log(`Seeded ${statePartyOrg.length} state party org entries`);
+  const { ensureUSMinorPartyOrgs } = await import("@/lib/countries/us/seedMinorPartyOrgs");
   await ensureUSMinorPartyOrgs(db, preset);
 
   // Congressional districts (US House redistricting model). Seeded after states
   // + parties + state-party-org so apportionment (state.houseDistricts) and
   // registration pools are available. Idempotent; cosmetic until the
   // redistrictingEnabled flag is turned on.
+  const { seedCongressionalDistricts } = await import("@/lib/redistricting/seedDistricts");
   const districtResult = await seedCongressionalDistricts(db, { now, log, preset });
   log(`Seeded ${districtResult.seeded} congressional districts`);
 
@@ -386,6 +424,7 @@ export async function runSeed(
   // uses `stateMetrics1991` (derived via `applyEra1991Adjustments`).
   // `reset: false` here — `runCoreSeed` already dropped `stateMetrics` above
   // in the RESET branch, so `seedRegionMetrics`'s own drop would double up.
+  const { seedRegionMetrics } = await import("./seedRegionMetrics");
   await seedRegionMetrics(db, false, log, preset);
 
   // Seed year for the projected political legislation catalog below.
@@ -416,6 +455,7 @@ export async function runSeed(
     : { applyEra1979BaselineAdjustments: <T>(x: T): T => x };
   const { getRegionMetricPresets, applyMetricPresetToBaseline } =
     await import("@/lib/seeds/metricPresets");
+  const { stateBaselines } = await import("@/lib/countries/us/data/usStateBaselines");
   for (const raw of stateBaselines) {
     const adjusted = is1991
       ? applyEra1991BaselineAdjustments(raw)
@@ -449,6 +489,8 @@ export async function runSeed(
   }
 
   const { getProjectedPoliticalLegislationTypes } = await import("./seedPoliticalLegislation");
+  const { legislationTypes } = await import("@/lib/seeds/reference/legislationTypes");
+  const { adminLegislationTypes } = await import("@/lib/seeds/reference/legislationTypes.admin");
   const allLegislationTypes = [
     ...legislationTypes.map((lt) => ({ ...lt, source: "seed" as const })),
     ...getProjectedPoliticalLegislationTypes(politicalSeedYear).map((lt) => ({
@@ -484,26 +526,33 @@ export async function runSeed(
   // Skipped entirely on the orchestrated path, where that re-call makes this a
   // duplicate pass — see `includeBudgets`.
   if (includeBudgets) {
+    const { seedBudgets } = await import("./seedBudgets");
     await seedBudgets(db, reset, log, preset);
   }
 
   // International organizations: founding members + vacant leadership rows.
   // Pass preset so era-gated membership is correct (e.g. DE not in NATO pre-1955).
+  const { seedInternationalOrganizations } = await import("./seedInternationalOrganizations");
   await seedInternationalOrganizations(db, log, preset);
 
   // Era trade walls (1953 only): the iron curtain as durable embargo lanes,
   // consumed by the trade graph and the partitioned clearing books. No-op on
   // modern presets. Runs after orgs so COMECON/NATO memberships exist first.
+  const { seedTradeLanes } = await import("./seedTradeLanes");
   await seedTradeLanes(db, log, preset);
 
   // Opening alignments between the era's blocs, for the countries this preset
   // contains. Idempotent: an existing row is never clobbered.
+  const { seedCountryAlignments } = await import("@/lib/alignment/seedAlignment");
+  const { COUNTRY_ORDER } = await import("@/lib/constants/countries");
+  const { getPresetById } = await import("@/lib/seats/rules/historicalSeats");
   const alignmentCountries = getPresetById(preset)?.countries ?? COUNTRY_ORDER;
   const alignmentsSeeded = await seedCountryAlignments(db, preset, alignmentCountries);
   log(`Country alignments seeded: ${alignmentsSeeded}`);
 
   // Default strategic-sector designations per country.
   // Idempotent — upserts on (countryId, sectorType); safe to re-run.
+  const { seedStrategicSectors } = await import("./seedStrategicSectors");
   await seedStrategicSectors(db, log);
 
   // Region-derived seeders (military, estates, energy, infra, manpower,
@@ -557,7 +606,9 @@ export async function runRegionDerivedStage(
   const { preset, log, reset = false } = options;
 
   // Preset-aware for era gating; must follow the states seed.
+  const { seedStateResourceCapacity } = await import("./seedStateResourceCapacity");
   await seedStateResourceCapacity(db, reset, log, preset);
+  const { seedStateSectorSpecializations } = await import("./seedStateSectorSpecializations");
   await seedStateSectorSpecializations(db, reset, log);
 
   // Per-region political board for the playable + board-country set. Gated on
@@ -569,6 +620,7 @@ export async function runRegionDerivedStage(
 
   // Defense order-of-battle. Era-gated per country via `getBranches`, so a 1953
   // world gives DE nothing (its branches carry establishedYear 1955).
+  const { seedMilitaryUnits } = await import("./seedMilitaryUnits");
   await seedMilitaryUnits(db, preset);
 
   // Pin THIS world's upkeep denominators, from the code that just seeded it.
@@ -577,6 +629,8 @@ export async function runRegionDerivedStage(
   // `reference` so teardown does not sweep it, and a pin left from the previous world
   // would otherwise hold this one to the old world's numbers, which is a worse version
   // of the bug the pin exists to fix. See `seedRosterUpkeepPin.ts`.
+  const { captureSeedRosterUpkeepPin, clearSeedRosterUpkeepPinCache } =
+    await import("@/lib/military/seedRosterUpkeepPin");
   await gameConfigCollection(db).updateOne(
     { _id: "default" },
     { $set: { seedRosterUpkeep: captureSeedRosterUpkeepPin(preset) } },
@@ -587,16 +641,20 @@ export async function runRegionDerivedStage(
   // Replacement-manpower pool at 25% of each nation's ceiling. Population is
   // read from `states`; running earlier silently wrote zeros — which is why the
   // seeder defers a country rather than writing a zero row.
+  const { seedNationalManpower } = await import("./seedNationalManpower");
   await seedNationalManpower(db, log);
 
   // Cabinet estates per in-scope (country, seat). Only six countries have estate
   // seats, and all six already had their foreign-portfolio rows — the gain here
   // is region-sited estates, not new countries.
+  const { seedCabinetEstates } = await import("./seedCabinetEstates");
   await seedCabinetEstates(db);
 
   // Energy fleet + infrastructure pipeline per owning seat. Both are gated on a
   // per-country position map (six countries each), not on region existence.
+  const { seedEnergyPlants } = await import("./seedEnergyPlants");
   await seedEnergyPlants(db, preset);
+  const { seedInfraProjects } = await import("./seedInfraProjects");
   await seedInfraProjects(db, preset);
 
   // Historical nuclear programmes for the capable powers, era-aware by seed
