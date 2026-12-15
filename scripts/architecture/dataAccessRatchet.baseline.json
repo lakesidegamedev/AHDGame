@@ -427,14 +427,6 @@
       "dynamic": 3,
       "untyped": 3
     },
-    "src/lib/remediation/defects/AHD-1124-brl-forced-maturity-restitution.ts": {
-      "dynamic": 1,
-      "untyped": 1
-    },
-    "src/lib/remediation/defects/AHD-1266-tr-repudiation-restitution.ts": {
-      "dynamic": 1,
-      "untyped": 1
-    },
     "src/lib/remediation/defects/AHD-command-economy-private-sector-ownership.ts": {
       "dynamic": 2,
       "untyped": 2
