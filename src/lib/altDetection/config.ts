@@ -61,9 +61,8 @@ export const DEFAULT_ALT_SCORING_WEIGHTS: AltSignalWeights = {
   // clears but is shared by unrelated users, so it is corroboration only.
   cf_tls_fingerprint: 0.25,
   // forensics-v2 Wave 3 additions (behavior tracking, src/lib/altDetection/behavior.ts):
-  session_handoff: 0.45, // tight session alternation with zero concurrent online time —
-  // strong for a behavior-only signal (it defeats device/IP hygiene), but not
-  // definitive: shift-working housemates on one machine can produce it.
+  session_handoff: 0.25, // corroboration only: tight session alternation with zero
+  // concurrent online time. Too noisy in an hourly-turn game to carry a link alone.
   activity_rhythm: 0.25, // deliberately weak — a matching schedule corroborates,
   // it never carries a link on its own. Guarded to concentrated profiles only.
 };

@@ -166,6 +166,7 @@ export async function POST(request: Request) {
     try {
       gateDecision = await assertRegistrationAllowed(db, {
         clientIp,
+        email,
         fingerprint,
         trackingId: existingTrack,
         deviceKey,
