@@ -1,5 +1,5 @@
 import { DEMAND_CURVE_PRICE_SENSITIVITY } from "@/lib/market/producerMarket/demandCurveRules";
-import { competitionPreferences } from "./rules/competitionTrial";
+import { competitionPreferences, keepPricesForTrial } from "./rules/competitionTrial";
 import { expect, it } from "vitest";
 import { settleProducerMarket } from "@/lib/market/producerMarket/rules";
 import { replayEqualPrices } from "./equalPriceReplay";
@@ -193,4 +193,55 @@ it("preserves existing preferences and does not reward a shell under a large own
   expect(limited.b).toBeCloseTo(1 / 1.1);
   expect(limited.c).toBe(0.9);
   expect(original.c).toBe(0.9);
+});
+
+it("exposes lost sales when a weight splits a price and tests a shared cutoff", () => {
+  const shares = new Map([
+    ["large", 0.08],
+    ["small", 0.00005],
+  ]);
+  const offers = [
+    { id: "a", accountId: "a", units: 99999, unitPrice: 2 },
+    { id: "c", accountId: "c", units: 1, unitPrice: 2 },
+  ].map((offer) => ({ ...offer, book: "world", commodity: "steel", countryId: "US" }));
+  const settle = (strength: number, price = 2) =>
+    settleProducerMarket({
+      turn: 1,
+      accounts: [...groups.keys()].map((id) => ({ id, cash: id === "buyer" ? 100000 : 0 })),
+      offers: [offers[0], { ...offers[1], unitPrice: price }],
+      orders: [
+        {
+          id: "order",
+          accountId: "buyer",
+          book: "world",
+          commodity: "steel",
+          units: 50000,
+          maximumUnitPrice: 2,
+          fairShare: true,
+        },
+      ],
+      demandCurve: {
+        priceSensitivity: DEMAND_CURVE_PRICE_SENSITIVITY,
+        preferenceByAccount: competitionPreferences(groups, shares, {}, strength, "reduceLarge"),
+      },
+    }).offers.find((o) => o.id === "c")!.soldUnits;
+  expect(settle(0)).toBeCloseTo(0.5);
+  expect(settle(0.1)).toBe(0);
+  expect(settle(0, 1.99)).toBe(0);
+  const small = 50000 / (99999 / 1.1 + 1);
+  expect(small).toBeGreaterThan(0.5);
+  const units = [50000 - small, small];
+  const cutoff = 50000 * 0.0001;
+  expect(keepPricesForTrial([0, 1], offers, units, cutoff, "samePrice")).toEqual([0, 1]);
+  expect(
+    keepPricesForTrial([0, 1], [offers[0], { unitPrice: 2.01 }], units, cutoff, "samePrice")
+  ).toEqual([0]);
+  expect(keepPricesForTrial([1], offers, units, cutoff, "samePrice")).toEqual([]);
+  const lower = [offers[0], { unitPrice: 1.99 }];
+  expect(keepPricesForTrial([0, 1], lower, units, cutoff, "samePrice")).toEqual([0]);
+  expect(keepPricesForTrial([0, 1], lower, units, cutoff, "includeCheaper")).toEqual([0, 1]);
+  expect(
+    keepPricesForTrial([0, 1], [offers[0], { unitPrice: 2.01 }], units, cutoff, "includeCheaper")
+  ).toEqual([0]);
+  expect(keepPricesForTrial([1], lower, units, cutoff, "includeCheaper")).toEqual([]);
 });

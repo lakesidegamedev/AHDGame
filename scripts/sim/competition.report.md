@@ -1,6 +1,6 @@
 # Can smaller producers win more orders?
 
-**The strongest candidate is a small, gradual reduction in the advantage of large suppliers.** Use the existing automatic market. Keep price cuts useful, count subsidiaries together and give players no extra chores. The effect was modest and needs a longer test before adoption.
+**Keep cheaper offers eligible when a higher price qualifies.** This gave 34 of 93 previously unsold small and midsize cases a sale. The same firms gained access without any size adjustment. Gradually reducing the advantage of large suppliers changed how much business smaller rivals won. Both effects were modest in money terms.
 
 These are offline experiments. The game still uses its existing priorities and payments. No player needs to bid, choose suppliers or log in at a particular time.
 
@@ -28,6 +28,37 @@ In 497 regional product markets, we tested the same hypothetical purchase agains
 Reducing large suppliers' weight increased the average midsize share by 0.11 percentage points. Boosting smaller suppliers reduced it by 0.03 points. With the reduction, the total buyer bill changed by −0.0021%, although a single market could cost up to 0.43% more. These are controlled comparisons, not observed changes in player income.
 
 To reproduce, group positive offers by country, region and product. Of 504 markets with both a top-four group and a rival, omit seven with nonpositive quotes. Use one unrestricted, fully funded buyer per market requesting half the offered units with a price limit at the highest quote. Run the normal fair-share order with price sensitivity 7. For each alternative use `competitionPreferences` with strength 0.1. Multiply existing preferences by 1 plus 0.1 times the challenger weight, or divide by 1 plus 0.1 times the large group weight. Treat changes below 0.000001 percentage points as unchanged. This isolates buyer choice without the original buyers' route and contract restrictions.
+
+## Did any small suppliers lose their whole order?
+
+Yes. The gradual rule on its own split sellers at one price into groups with different weights. The game skips very small shares when other suppliers can fill the order. The new split put some sellers below that cutoff. Four small and 12 midsize player-led group and market combinations went from a sale to zero at half demand. These were nine distinct ownership groups.
+
+In a test with 100,000 units offered at the same price, a supplier offering one unit originally sold 0.50. Lowering its rival's weight entitled it to about 0.55, but the cutoff was five units. It sold zero. Counting both offers together for the cutoff kept the small sale. The price and quantity split still used the normal weights.
+
+We reran all 497 markets with this change. Each cell below counts markets where the indicated player-led firms gained, lost or kept the same share. The comparison is against the original market without size adjustments.
+
+| Share of supply requested | Small groups gained / lost / unchanged | Midsize groups gained / lost / unchanged |  Average midsize change | Total buyer bill change |
+| ------------------------- | -------------------------------------: | ---------------------------------------: | ----------------------: | ----------------------: |
+| 25%                       |                           146 / 0 / 52 |                             205 / 0 / 49 | +0.13 percentage points |                −0.0021% |
+| 50%                       |                           135 / 0 / 63 |                             179 / 0 / 75 | +0.11 percentage points |                −0.0020% |
+| 90%                       |                           104 / 0 / 94 |                            145 / 0 / 109 | +0.05 percentage points |                +0.0004% |
+
+**Keeping a sale and winning a first sale are different problems.** At half demand all 16 lost sales returned. Among the 735 small and midsize group and market combinations, 93 originally sold nothing. Only one of those 93 gained a sale. The four largest groups lost an average 0.39 percentage points of share. A single buyer could still pay up to 0.43% more. These tests use one hypothetical order per market. They cannot explain why a particular historical order went unfilled.
+
+## Can a tiny supplier win business by cutting its price?
+
+In the one-unit example, a price cut from 2 to 1.99 dropped sales from 0.50 to zero under the existing rules. The lower price put the seller in a separate group below the cutoff. The shared cutoff alone also lost that sale. We tried keeping any cheaper offer in the calculation whenever a higher price cleared the cutoff. With the gradual size adjustment the price cut then raised sales from 0.55 to 0.57.
+
+At half demand, 16 of 45 unsold small cases and 18 of 48 unsold midsize cases gained a sale across 19 distinct player-led groups. **The same 34 gained a sale with or without the size adjustment.** With both changes, the median new sale was 1,728 in market currency. Four were worth less than one. The total was 267,496 out of 87.54 billion in baseline purchases. A sale here is one group selling in one regional product market in the experiment. It does not establish that a new company could turn a profit.
+
+| Half of supply requested            | Small markets gained / lost | Midsize markets gained / lost | Mean midsize share change | Mean top four share change |
+| ----------------------------------- | --------------------------: | ----------------------------: | ------------------------: | -------------------------: |
+| Keep cheaper offers                 |                     16 / 20 |                       19 / 25 | +0.0002 percentage points |  −0.0015 percentage points |
+| Also reduce large suppliers' weight |                     144 / 2 |                       188 / 4 | +0.1124 percentage points |  −0.3959 percentage points |
+
+At 25% demand the combined change gave 31 of 99 unsold cases a sale. At 90% it reached 46 of 89. At half demand the overall buyer bill fell 0.0029%, while a single market could still cost 0.43% more. No small or midsize group lost its entire sale in those three runs. Some received smaller orders. Carry the cheaper-offer rule forward as a separate test. Check the extra trades, turn time and profits after costs before adopting either change.
+
+For the cutoff experiments use an isolated copy of the market code. In `allocatePreferenceGroups` replace only the line selecting `kept` with `const kept = keepPricesForTrial(live, groups, units, cutoff, mode);` using the helper from `scripts/sim/rules/competitionTrial.ts`. Preserve the existing supply and cash checks. Use `"samePrice"` for the first cutoff trial and `"includeCheaper"` for the second. Run with and without the size adjustment. Without the adjustment, the same-price copy matched the original quantities within 0.00000001 units per group in every market. Treat quantities below 0.000000001 as zero for the entry counts. Historical orders can have different route restrictions, brand preferences and stock available at the time of sale.
 
 ## Why a tie bonus looked promising at first
 

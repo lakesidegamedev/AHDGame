@@ -166,3 +166,28 @@ export function compareCompetitionCredits(
     })),
   };
 }
+
+/** Offline alternative for the tiny-fill check in allocatePreferenceGroups.
+ * Keep a quoted price together when size adjustments split it into several weights.
+ * The caller still checks supply and budget before removing any price. */
+export function keepPricesForTrial(
+  live: readonly number[],
+  groups: readonly { unitPrice: number }[],
+  units: readonly number[],
+  cutoff: number,
+  mode: "samePrice" | "includeCheaper"
+): number[] {
+  const totals = new Map<number, number>();
+  for (const i of live) {
+    const price = groups[i].unitPrice;
+    totals.set(price, (totals.get(price) ?? 0) + units[i]);
+  }
+  if (mode === "samePrice") {
+    return live.filter((i) => (totals.get(groups[i].unitPrice) ?? 0) >= cutoff);
+  }
+  let ceiling = -Infinity;
+  for (const [price, total] of totals) {
+    if (total >= cutoff && price > ceiling) ceiling = price;
+  }
+  return live.filter((i) => groups[i].unitPrice <= ceiling);
+}
