@@ -8,7 +8,12 @@ import { buildStockStoreLedgerView } from "./rules/stock/liveAdapter";
 import type { RetailSectorStockState } from "./rules/stock/sectorConfig";
 import { runStockRetailTurnFromFundedSettlement } from "./stockRetailTurn";
 
-it("keeps the last complete preview per country until a failed store write succeeds on retry", async () => {
+it.each(["store", "metrics"] as const)(
+  "keeps the last complete preview per country until a failed %s write succeeds on retry",
+  checkRetry
+);
+
+async function checkRetry(failure: "store" | "metrics") {
   const producer = new ObjectId();
   const supplier = new ObjectId();
   const stores = ["CA", "ON", "ON"].map((stateId) => ({
@@ -79,12 +84,13 @@ it("keeps the last complete preview per country until a failed store write succe
       })),
       { _id: producer, corporationId: supplier, countryId: "US", sectorType: "agriculture" },
     ]);
+    const metrics = memory.seed("macroMetrics", [{ _id: "CA" }, { _id: "ON" }]);
     const run = (turn: number) =>
       runStockRetailTurnFromFundedSettlement({
         db,
         turn,
         worldEpoch: "world",
-        config: { retailV2Enabled: true },
+        config: { retailV2Enabled: true, politicalEconomyV2Enabled: failure === "metrics" },
         storeSales,
         tradeReceipt: { ...receipt, turn },
         clearingPrices: { food: 2 },
@@ -96,7 +102,7 @@ it("keeps the last complete preview per country until a failed store write succe
       stocks().map(({ turn, lastLedger }) =>
         buildStockStoreLedgerView({ turn, ledger: lastLedger!, turnsPerDay: 24 })
       );
-    return { sectors, run, stocks, previews };
+    return { sectors, metrics, run, stocks, previews };
   }
 
   const clean = scenario();
@@ -110,17 +116,19 @@ it("keeps the last complete preview per country until a failed store write succe
   expect(expected.byCountry.CA.channels.find((c) => c.good === "food")?.budget).toBeCloseTo(56);
   expect(clean.previews().every((p) => p.unitsSoldDaily > 0)).toBe(true);
 
-  const update = interrupted.sectors.updateOne.bind(interrupted.sectors);
-  const fault = vi
-    .spyOn(interrupted.sectors, "updateOne")
-    .mockImplementation(async (filter, ...rest) => {
-      if (String(filter._id) === stores[2].storeId) throw new Error("interrupted store write");
-      return update(filter, ...rest);
-    });
-  await expect(interrupted.run(9)).rejects.toThrow("interrupted store write");
-  expect(fault).toHaveBeenCalledTimes(3);
+  const previousMetrics = structuredClone(interrupted.metrics.docs);
+  const target = failure === "metrics" ? interrupted.metrics : interrupted.sectors;
+  const update = target.updateOne.bind(target);
+  const fault = vi.spyOn(target, "updateOne").mockImplementation(async (filter, ...rest) => {
+    if (String(filter._id) === (failure === "metrics" ? "ON" : stores[2].storeId))
+      throw new Error(`interrupted ${failure} write`);
+    return update(filter, ...rest);
+  });
+  await expect(interrupted.run(9)).rejects.toThrow(`interrupted ${failure} write`);
+  expect(fault).toHaveBeenCalledTimes(failure === "metrics" ? 2 : 3);
   fault.mockRestore();
 
+  expect(interrupted.metrics.docs).toEqual([clean.metrics.docs[0], previousMetrics[1]]);
   expect(interrupted.stocks()[0]).toEqual(clean.stocks()[0]);
   expect(interrupted.stocks().slice(1)).toEqual(opening.slice(1));
   expect(interrupted.previews()).toEqual([clean.previews()[0], previous[1], previous[2]]);
@@ -131,5 +139,14 @@ it("keeps the last complete preview per country until a failed store write succe
   expect(interrupted.previews()).toEqual(clean.previews());
   expect(await interrupted.run(9)).toEqual({ byCountry: {}, updatedSectors: 0 });
   expect(interrupted.stocks()).toEqual(clean.stocks());
+  expect(interrupted.metrics.docs).toEqual(clean.metrics.docs);
+  if (failure === "metrics") {
+    expect(interrupted.metrics.docs.map((d) => d.retailAffordability)).toMatchObject([
+      { turn: 9 },
+      { turn: 9 },
+    ]);
+  } else {
+    expect(interrupted.metrics.docs).toEqual([{ _id: "CA" }, { _id: "ON" }]);
+  }
   expect(storeSales).toEqual(booked);
-});
+}
