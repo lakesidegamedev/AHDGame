@@ -1,5 +1,5 @@
 /**
- * Shared election-night helpers — Commons, US House, Bundestag, Shūgiin, etc.
+ * Shared election-night helpers for the Commons, US House, Bundestag, and other chambers.
  *
  * Single entry point for:
  *  - which race types get a national board
@@ -13,7 +13,6 @@
  */
 import type { Db } from "mongodb";
 import type { Election } from "@/lib/db/types/election";
-import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { resolveOfficeKeyForElectionType } from "@/lib/elections/officeResolution";
 import { computeSeatEstimates } from "@/lib/elections/buildPollingData";
@@ -21,8 +20,11 @@ import { resolvedSeatsEstimate } from "@/lib/elections/resolvedSeatsEstimate";
 import {
   CHAMBER_LABELS,
   NATIONAL_AGGREGATION_TYPES,
+  computeFinalHour,
   computeNationalProjection,
+  seatAllocationGap,
   unitRevealOffset,
+  type FinalHourInput,
 } from "./computeResults";
 import { electionNightStyle, majorityThreshold } from "./electionNightChrome";
 import type { NationalParty, NationalRegion, NationalResults } from "./types";
@@ -52,7 +54,6 @@ export {
   type ElectionNightBoardState,
 } from "./electionNightChrome";
 
-const ENDED_STATUSES = new Set(["completed", "resolved", "cancelled"]);
 const INDEPENDENT_COLOR = "#9CA3AF";
 
 export interface ElectionNightPartyInfo {
@@ -93,15 +94,14 @@ export async function buildNationalElectionNight(
   db: Db,
   election: Election,
   partyMap: Map<string, ElectionNightPartyInfo>,
-  finalHourProgress: number | null,
-  isEnded: boolean
+  clock: Omit<FinalHourInput, "status" | "endTurn"> & { windowMs?: number }
 ): Promise<NationalResults | null> {
   const electionType = election.electionType;
   if (!NATIONAL_AGGREGATION_TYPES.has(electionType)) return null;
   // JP Sangiin elects half the chamber per night: the other class shares the cycle but is not tonight.
   const chamberClass = election.chamberClass;
 
-  const siblings = (await electionsCollection(db)
+  const siblings = await electionsCollection(db)
     .find(
       {
         countryId: election.countryId,
@@ -110,9 +110,19 @@ export async function buildNationalElectionNight(
         status: { $in: ["active", "upcoming", "completed", "resolved"] },
         ...(chamberClass ? { chamberClass } : {}),
       },
-      { projection: { state: 1, totalSeats: 1, status: 1, allocationMethod: 1 } }
+      {
+        projection: {
+          state: 1,
+          totalSeats: 1,
+          status: 1,
+          allocationMethod: 1,
+          startTurn: 1,
+          primaryEndTurn: 1,
+          endTurn: 1,
+        },
+      }
     )
-    .toArray()) as Pick<Election, "_id" | "state" | "totalSeats" | "status" | "allocationMethod">[];
+    .toArray();
   if (siblings.length < 2) return null;
 
   const tallies = await electionVoteTalliesCollection(db)
@@ -147,6 +157,7 @@ export async function buildNationalElectionNight(
   const regions: NationalRegion[] = [];
   let regionsDeclared = 0;
   let totalSeats = 0;
+  const seatBalance = { vacantSeats: 0, unallocatedSeats: 0, discrepancy: 0 };
 
   for (const sibling of siblings) {
     const sid = sibling._id.toString();
@@ -154,25 +165,24 @@ export async function buildNationalElectionNight(
     const seats = sibling.totalSeats ?? 0;
     totalSeats += seats;
 
+    const hasStarted =
+      sibling.status !== "upcoming" &&
+      (sibling.status !== "active" ||
+        clock.currentTurn >= Math.max(sibling.startTurn ?? 0, sibling.primaryEndTurn ?? 0));
     const seatsByParty: Record<string, number> = {};
-    if (tally) {
+    if (tally && hasStarted) {
       const activeIds = new Set(Object.keys(tally.totalVotes ?? {}));
-      // #1277: a finalized tally's allocation is authoritative; anything
-      // earlier is a projection. `tally.seatsEstimate ?? compute(...)` was
-      // wrong in the same way the detail page was, because
-      // `accumulateVoteTurn` rewrites that field every turn of the count.
       const estimate =
-        resolvedSeatsEstimate(
-          tally,
-          computeSeatEstimates(
-            electionType,
-            seats,
-            tally as unknown as ElectionVoteTally,
-            activeIds,
-            election.countryId ?? "US",
-            sibling.allocationMethod
-          )
-        ) ?? {};
+        resolvedSeatsEstimate(tally, null) ??
+        computeSeatEstimates(
+          electionType,
+          seats,
+          tally as ElectionVoteTally,
+          activeIds,
+          election.countryId ?? "US",
+          sibling.allocationMethod
+        ) ??
+        {};
       for (const [cid, seatCount] of Object.entries(estimate)) {
         if (seatCount <= 0) continue;
         const party = tally.candidateParties?.[cid] ?? "independent";
@@ -180,11 +190,19 @@ export async function buildNationalElectionNight(
       }
     }
 
-    const siblingEnded = ENDED_STATUSES.has(sibling.status);
+    const allocatedSeats = Object.values(seatsByParty).reduce((sum, count) => sum + count, 0);
+    const gap = seatAllocationGap(seats, allocatedSeats);
+    seatBalance.unallocatedSeats += gap.unallocatedSeats;
+    seatBalance.discrepancy += gap.discrepancy;
+    const finalHour = computeFinalHour(
+      { ...clock, status: sibling.status, endTurn: sibling.endTurn },
+      clock.windowMs
+    );
     const declared =
-      isEnded ||
-      siblingEnded ||
-      (finalHourProgress != null && finalHourProgress >= unitRevealOffset(sid, sibling.state));
+      allocatedSeats > 0 &&
+      (sibling.status === "resolved" ||
+        (sibling.status === "completed" && tally?.finalized === true) ||
+        (finalHour !== null && finalHour.progress >= unitRevealOffset(sid, sibling.state)));
     if (declared) regionsDeclared++;
 
     for (const [party, seatCount] of Object.entries(seatsByParty)) {
@@ -221,7 +239,10 @@ export async function buildNationalElectionNight(
       const seats = o.seatsHeld ?? 1;
       totalSeats += seats;
       // A vacant seat counts towards the chamber but for no party.
-      if (o.characterId == null && !o.party) continue;
+      if (o.characterId == null && !o.party) {
+        seatBalance.vacantSeats += seats;
+        continue;
+      }
       const party = o.party ?? "independent";
       projectedByParty[party] = (projectedByParty[party] ?? 0) + seats;
       declaredByParty[party] = (declaredByParty[party] ?? 0) + seats;
@@ -254,6 +275,7 @@ export async function buildNationalElectionNight(
     regionsDeclared,
     totalRegions: regions.length,
     parties,
+    seatBalance,
     regions,
     projection: computeNationalProjection(parties, threshold, style),
   };

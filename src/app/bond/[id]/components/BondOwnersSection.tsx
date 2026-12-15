@@ -5,7 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
-import type { Holder } from "./bondTypes";
+import type { BondOwnershipBalance, Holder } from "./bondTypes";
 import { getBondHolderPresentation } from "./bondHolderPresentation";
 
 const HOLDER_COLORS = [
@@ -29,32 +29,55 @@ export function BondOwnersSection({
   holders,
   publicFloat,
   totalUnits,
-  marketPrice,
+  ownership,
 }: {
   holders: Holder[];
   publicFloat: number;
   totalUnits: number;
-  marketPrice: number;
+  ownership?: BondOwnershipBalance;
 }) {
   const { formatAmount } = useCurrency();
   const [hovered, setHovered] = useState<number | null>(null);
   const [page, setPage] = useState(0);
 
-  type Slice = { label: string; units: number; color: string; pct: number };
-  const slices: Slice[] = holders.map((h, i) => ({
-    label: h.name,
-    units: h.units,
-    color: HOLDER_COLORS[i % HOLDER_COLORS.length],
-    pct: h.percentage,
-  }));
-  if (publicFloat > 0) {
-    slices.push({
+  const percentOfIssue = (units: number) => (totalUnits > 0 ? (units / totalUnits) * 100 : 0);
+  const otherSources = [
+    {
+      key: "float",
       label: "Public float",
       units: publicFloat,
+      value: ownership?.publicFloatValue,
       color: PUBLIC_FLOAT_COLOR,
-      pct: totalUnits > 0 ? (publicFloat / totalUnits) * 100 : 0,
-    });
-  }
+    },
+    {
+      key: "unidentified",
+      label: "Unidentified holders",
+      units: ownership?.unidentifiedUnits ?? 0,
+      value: ownership?.unidentifiedValue,
+      color: "var(--muted)",
+    },
+    {
+      key: "discrepancy",
+      label: "Unit discrepancy",
+      units: ownership?.unitDiscrepancy ?? 0,
+      value: undefined,
+      color: "var(--muted)",
+    },
+  ].filter((source) => source.units !== 0);
+  const allRows = [
+    ...holders.map((holder, i) => ({
+      key: `${holder.type}:${holder.id}`,
+      label: holder.name,
+      units: holder.units,
+      color: HOLDER_COLORS[i % HOLDER_COLORS.length],
+      value: holder.value,
+      holder,
+    })),
+    ...otherSources.map((source) => ({ ...source, holder: null })),
+  ];
+  const chartValid =
+    totalUnits > 0 && ownership?.unitDiscrepancy === 0 && allRows.every((row) => row.units >= 0);
+  const slices = chartValid ? allRows.filter((row) => row.units > 0) : [];
 
   // ── Donut ──────────────────────────────────────────────────────────────────
   const size = 200;
@@ -62,11 +85,9 @@ export function BondOwnersSection({
   const cy = size / 2;
   const R = 82;
   const r = 50;
-  const total = slices.reduce((s, sl) => s + sl.units, 0);
-
   const sliceAngles = slices.reduce<{ start: number; end: number }[]>((acc, slice) => {
     const prevEnd = acc.length > 0 ? acc[acc.length - 1].end : -Math.PI / 2;
-    const angle = total > 0 ? (slice.units / total) * 2 * Math.PI : 0;
+    const angle = (slice.units / totalUnits) * 2 * Math.PI;
     return [...acc, { start: prevEnd, end: prevEnd + angle }];
   }, []);
 
@@ -77,9 +98,9 @@ export function BondOwnersSection({
     const isHovered = hovered === idx;
     const isDimmed = hovered !== null && !isHovered;
 
-    if (angle >= 2 * Math.PI - 0.001) {
+    if (slice.units === totalUnits) {
       return (
-        <g key={slice.label}>
+        <g key={slice.key}>
           <circle
             cx={cx}
             cy={cy}
@@ -114,7 +135,7 @@ export function BondOwnersSection({
 
     return (
       <path
-        key={slice.label}
+        key={slice.key}
         d={d}
         fill={slice.color}
         stroke="var(--color-card)"
@@ -131,12 +152,11 @@ export function BondOwnersSection({
   const truncate = (s: string, max = 14) => (s.length > max ? s.slice(0, max - 1) + "…" : s);
 
   // ── Pagination ─────────────────────────────────────────────────────────────
-  const allRows = [
-    ...holders.map((h, i) => ({ h, colorIdx: i, isFloat: false })),
-    ...(publicFloat > 0 ? [{ h: null as Holder | null, colorIdx: -1, isFloat: true }] : []),
+  const totalPages = Math.ceil(holders.length / ITEMS_PER_PAGE);
+  const pageRows = [
+    ...allRows.slice(page * ITEMS_PER_PAGE, Math.min((page + 1) * ITEMS_PER_PAGE, holders.length)),
+    ...allRows.slice(holders.length),
   ];
-  const totalPages = Math.ceil(allRows.length / ITEMS_PER_PAGE);
-  const pageRows = allRows.slice(page * ITEMS_PER_PAGE, (page + 1) * ITEMS_PER_PAGE);
 
   return (
     <div className="rounded-xl border border-card-border bg-card overflow-hidden">
@@ -151,66 +171,72 @@ export function BondOwnersSection({
         <div className="flex flex-col lg:flex-row gap-8">
           {/* Donut + legend */}
           <div className="flex flex-col sm:flex-row lg:flex-col items-center gap-5 shrink-0">
-            <svg
-              viewBox={`0 0 ${size} ${size}`}
-              className="w-44 h-44 shrink-0"
-              onMouseLeave={() => setHovered(null)}
-            >
-              {segments}
-              {hoveredSlice ? (
-                <>
-                  <text
-                    x={cx}
-                    y={cy - 7}
-                    textAnchor="middle"
-                    dominantBaseline="middle"
-                    fontSize="13"
-                    fontWeight="700"
-                    fill="var(--color-foreground)"
-                  >
-                    {hoveredSlice.pct.toFixed(1)}%
-                  </text>
-                  <text
-                    x={cx}
-                    y={cy + 10}
-                    textAnchor="middle"
-                    dominantBaseline="middle"
-                    fontSize="8.5"
-                    fill="var(--color-muted)"
-                  >
-                    {truncate(hoveredSlice.label)}
-                  </text>
-                </>
-              ) : (
-                <>
-                  <text
-                    x={cx}
-                    y={cy - 7}
-                    textAnchor="middle"
-                    dominantBaseline="middle"
-                    fontSize="11"
-                    fontWeight="600"
-                    fill="var(--color-foreground)"
-                  >
-                    {total.toLocaleString("en-US")}
-                  </text>
-                  <text
-                    x={cx}
-                    y={cy + 10}
-                    textAnchor="middle"
-                    dominantBaseline="middle"
-                    fontSize="8.5"
-                    fill="var(--color-muted)"
-                  >
-                    total units
-                  </text>
-                </>
-              )}
-            </svg>
+            {chartValid ? (
+              <svg
+                viewBox={`0 0 ${size} ${size}`}
+                className="w-44 h-44 shrink-0"
+                onMouseLeave={() => setHovered(null)}
+                role="img"
+                aria-label="Bond ownership split"
+              >
+                {segments}
+                {hoveredSlice ? (
+                  <>
+                    <text
+                      x={cx}
+                      y={cy - 7}
+                      textAnchor="middle"
+                      dominantBaseline="middle"
+                      fontSize="13"
+                      fontWeight="700"
+                      fill="var(--color-foreground)"
+                    >
+                      {percentOfIssue(hoveredSlice.units).toFixed(1)}%
+                    </text>
+                    <text
+                      x={cx}
+                      y={cy + 10}
+                      textAnchor="middle"
+                      dominantBaseline="middle"
+                      fontSize="8.5"
+                      fill="var(--color-muted)"
+                    >
+                      {truncate(hoveredSlice.label)}
+                    </text>
+                  </>
+                ) : (
+                  <>
+                    <text
+                      x={cx}
+                      y={cy - 7}
+                      textAnchor="middle"
+                      dominantBaseline="middle"
+                      fontSize="11"
+                      fontWeight="600"
+                      fill="var(--color-foreground)"
+                    >
+                      {totalUnits.toLocaleString("en-US")}
+                    </text>
+                    <text
+                      x={cx}
+                      y={cy + 10}
+                      textAnchor="middle"
+                      dominantBaseline="middle"
+                      fontSize="8.5"
+                      fill="var(--color-muted)"
+                    >
+                      total units
+                    </text>
+                  </>
+                )}
+              </svg>
+            ) : (
+              <p className="text-body-sm text-muted">Ownership chart unavailable</p>
+            )}
             <div className="flex flex-wrap gap-x-4 gap-y-2 text-body max-w-xs">
               {slices.map((slice, idx) => (
                 <button
-                  key={slice.label}
+                  key={slice.key}
                   type="button"
                   onMouseEnter={() => setHovered(idx)}
                   onMouseLeave={() => setHovered(null)}
@@ -223,7 +249,9 @@ export function BondOwnersSection({
                     style={{ backgroundColor: slice.color }}
                   />
                   <span className="text-foreground">{slice.label}</span>
-                  <span className="text-muted tabular-nums">{slice.pct.toFixed(1)}%</span>
+                  <span className="text-muted tabular-nums">
+                    {percentOfIssue(slice.units).toFixed(1)}%
+                  </span>
                 </button>
               ))}
             </div>
@@ -245,60 +273,47 @@ export function BondOwnersSection({
                 </tr>
               </thead>
               <tbody className="divide-y divide-card-border">
-                {pageRows.map(({ h, colorIdx, isFloat }, _rowIdx) => {
-                  if (isFloat) {
+                {pageRows.map(({ holder, key, label, units, color, value }) => {
+                  if (!holder) {
+                    const signed = key === "discrepancy";
+                    const signDisplay = signed ? "always" : "auto";
                     return (
-                      <tr key="float">
+                      <tr key={key}>
                         <td className="py-2.5 pr-4">
                           <div className="flex items-center gap-2.5">
                             <span
                               className="inline-block h-2.5 w-2.5 rounded-sm shrink-0"
-                              style={{ backgroundColor: PUBLIC_FLOAT_COLOR }}
+                              style={{ backgroundColor: color }}
                             />
-                            <div className="h-7 w-7 rounded-full bg-card-elevated border border-card-border flex items-center justify-center text-muted shrink-0">
-                              <svg
-                                width="12"
-                                height="12"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="2"
-                              >
-                                <circle cx="12" cy="12" r="10" />
-                                <line x1="12" y1="8" x2="12" y2="16" />
-                                <line x1="8" y1="12" x2="16" y2="12" />
-                              </svg>
-                            </div>
-                            <div>
-                              <span className="font-medium text-foreground">Public float</span>
-                              <span className="block text-body-sm font-medium text-muted">
-                                Available
-                              </span>
-                            </div>
+                            <span className="font-medium text-foreground">{label}</span>
                           </div>
                         </td>
                         <td className="py-2.5 text-right tabular-nums font-medium text-foreground">
-                          {publicFloat.toLocaleString("en-US")}
+                          {units.toLocaleString("en-US", { signDisplay })}
                         </td>
                         <td className="py-2.5 text-right tabular-nums text-muted">
-                          {totalUnits > 0 ? ((publicFloat / totalUnits) * 100).toFixed(1) : "0.0"}%
+                          {percentOfIssue(units).toLocaleString("en-US", {
+                            signDisplay,
+                            minimumFractionDigits: 1,
+                            maximumFractionDigits: 1,
+                          })}
+                          %
                         </td>
                         <td className="py-2.5 text-right tabular-nums text-foreground">
-                          {formatAmount(publicFloat * marketPrice)}
+                          {value === undefined ? "N/A" : formatAmount(value)}
                         </td>
                       </tr>
                     );
                   }
-                  const holder = h!;
                   const { href, imageUrl: imgSrc, typeLabel } = getBondHolderPresentation(holder);
                   return (
-                    <tr key={holder.id}>
+                    <tr key={key}>
                       <td className="py-2.5 pr-4">
                         <div className="flex items-center gap-2.5 min-w-0">
                           <span
                             className="inline-block h-2.5 w-2.5 rounded-sm shrink-0"
                             style={{
-                              backgroundColor: HOLDER_COLORS[colorIdx % HOLDER_COLORS.length],
+                              backgroundColor: color,
                             }}
                           />
                           <div className="h-7 w-7 rounded-full overflow-hidden bg-card-elevated border border-card-border shrink-0 flex items-center justify-center text-muted">
@@ -346,7 +361,7 @@ export function BondOwnersSection({
                         {holder.units.toLocaleString("en-US")}
                       </td>
                       <td className="py-2.5 text-right tabular-nums text-muted">
-                        {holder.percentage.toFixed(1)}%
+                        {percentOfIssue(holder.units).toFixed(1)}%
                       </td>
                       <td className="py-2.5 text-right tabular-nums text-foreground">
                         {formatAmount(holder.value)}
@@ -360,8 +375,8 @@ export function BondOwnersSection({
             {totalPages > 1 && (
               <div className="flex items-center justify-between mt-4 pt-3 border-t border-card-border">
                 <span className="text-body-sm text-muted">
-                  {page * ITEMS_PER_PAGE + 1}–
-                  {Math.min((page + 1) * ITEMS_PER_PAGE, allRows.length)} of {allRows.length}
+                  {page * ITEMS_PER_PAGE + 1} to{" "}
+                  {Math.min((page + 1) * ITEMS_PER_PAGE, holders.length)} of {holders.length}
                 </span>
                 <div className="flex items-center gap-1">
                   <button

@@ -67,7 +67,7 @@ function snapshotDoc(over: Record<string, unknown> = {}) {
 
 function seedDb(
   db: MockDb,
-  opts: { status?: string; snapshot?: Record<string, unknown> | null } = {}
+  opts: { status?: string; electionType?: string; snapshot?: Record<string, unknown> | null } = {}
 ) {
   for (const name of [
     "gameState",
@@ -91,7 +91,7 @@ function seedDb(
   db.collectionMocks.elections!.findOne.mockResolvedValue({
     _id: electionId,
     countryId: "US",
-    electionType: "president",
+    electionType: opts.electionType ?? "president",
     state: "US",
     cycle: 3,
     electionYear: 1960,
@@ -152,11 +152,13 @@ describe("GET /api/elections/[id]/results — frozen snapshots", () => {
     vi.mocked(getAuthUser).mockResolvedValue(null);
   });
 
-  const call = async () => {
+  const call = async (etag?: string) => {
     const { GET } = await import("./route");
     const id = electionId.toString();
     return (GET as (req: Request, ctx: { params: Promise<{ id: string }> }) => Promise<Response>)(
-      new Request(`http://test/api/elections/${id}/results`),
+      new Request(`http://test/api/elections/${id}/results`, {
+        headers: etag ? { "If-None-Match": etag } : {},
+      }),
       { params: Promise.resolve({ id }) }
     );
   };
@@ -181,6 +183,35 @@ describe("GET /api/elections/[id]/results — frozen snapshots", () => {
     expect(body.lastUpdated).toBe("2026-03-03T00:00:00.000Z");
     expect(body.election.finalHour).toBeNull();
   });
+
+  it.each([undefined, { vacantSeats: 2, unallocatedSeats: 1, discrepancy: 0 }])(
+    "replays frozen chamber results with seat balance %j",
+    async (seatBalance) => {
+      const national = {
+        style: "westminster",
+        chamberLabel: "House of Commons",
+        totalSeats: 12,
+        majorityThreshold: 7,
+        regionsDeclared: 1,
+        totalRegions: 2,
+        parties: [{ party: "1", name: "Unity As It Was", projectedSeats: 9, declaredSeats: 5 }],
+        regions: [{ electionId: electionId.toString(), declared: true, seatsByParty: { "1": 5 } }],
+        projection: { kind: "majority", partyId: "1" },
+        ...(seatBalance ? { seatBalance } : {}),
+      };
+      seedDb(db, {
+        electionType: "commons",
+        snapshot: snapshotDoc({ electionType: "commons", totalSeats: 5, national }),
+      });
+      const res = await call();
+      const body = await res.json();
+      expect(body.national).toEqual(national);
+      expect(db.collectionMocks.elections!.find).not.toHaveBeenCalled();
+      const etag = res.headers.get("etag");
+      expect(etag).toBeTruthy();
+      expect((await call(etag!)).status).toBe(304);
+    }
+  );
 
   it("ignores a snapshot on a race still running and computes live", async () => {
     // A stale snapshot must never freeze a race that is still taking votes.

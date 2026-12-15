@@ -303,7 +303,7 @@ export async function loadCorporationDetailView(args: {
     realizedGrowthRate,
   });
 
-  const shareholders = buildShareholderList({
+  const { shareholders, shareOwnership } = buildShareholderList({
     viewerUserId:
       gameState?.stockHoldingTaxStartTurn !== undefined &&
       currentTurn >= gameState.stockHoldingTaxStartTurn
@@ -431,6 +431,7 @@ export async function loadCorporationDetailView(args: {
       publicFloat: corporation.publicFloat ?? 0,
       pendingIpoShares: unplacedIpoShares(corporation),
       shareholders,
+      shareOwnership,
       superShareMultiplier: corporation.superShareMultiplier ?? undefined,
       superSharesAdoptedAtTurn: corporation.superSharesAdoptedAtTurn ?? undefined,
       dividendRate: corporation.dividendRate ?? 0,

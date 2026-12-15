@@ -152,12 +152,12 @@ export default function BondDetailPage({ params }: { params: Promise<{ id: strin
         </div>
 
         {/* ─── Ownership Distribution ──────────────────────────────────── */}
-        {(holders.length > 0 || bond.publicFloat > 0) && (
+        {(bond.totalUnits > 0 || bond.heldUnits !== 0 || bond.publicFloat !== 0) && (
           <BondOwnersSection
             holders={holders}
             publicFloat={bond.publicFloat}
             totalUnits={bond.totalUnits}
-            marketPrice={bond.pricePerUnit}
+            ownership={bond.ownership}
           />
         )}
 
