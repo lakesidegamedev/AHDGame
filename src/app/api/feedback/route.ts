@@ -34,7 +34,11 @@ export async function POST(request: Request) {
   const path = new URL(request.url).pathname;
   try {
     const clientIp = await getClientIp();
-    const limit = checkRateLimit(clientIp, FEEDBACK_LIMITS.maxRequests, FEEDBACK_LIMITS.windowMs);
+    const limit = checkRateLimit(
+      `feedback:${clientIp}`,
+      FEEDBACK_LIMITS.maxRequests,
+      FEEDBACK_LIMITS.windowMs
+    );
     if (!limit.ok) {
       logRequest("POST", path, 429, Date.now() - start);
       return rateLimitResponse(limit.retryAfter);
