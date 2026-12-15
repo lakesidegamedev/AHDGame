@@ -2,19 +2,7 @@
 import { regionUrl } from "@/lib/urls";
 
 import { useEffect, useState } from "react";
-import {
-  PieChart,
-  Pie,
-  Cell,
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  Legend,
-} from "recharts";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -39,6 +27,10 @@ import {
 import { apiErrorText } from "@/lib/errors/catalog";
 import type { DefenceBoardPostingView } from "@/lib/cabinet/defenceBoardView";
 import { RequirementsBoardPanel } from "./RequirementsBoardPanel";
+
+const ContractorShareChart = dynamic(() => import("./ContractorShareChart"));
+const AwardedValueChart = dynamic(() => import("./AwardedValueChart"));
+
 interface Listing {
   total: number;
   page: number;
@@ -57,13 +49,6 @@ async function readJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   if (!res.ok) throw new Error(apiErrorText(data, "Government contracts could not be loaded."));
   return data as T;
 }
-function formatCompactContractValue(value: number): string {
-  const abs = Math.abs(value);
-  if (abs >= 1_000_000_000) return `${(value / 1_000_000_000).toFixed(1)}B`;
-  if (abs >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
-  return value.toLocaleString();
-}
-
 export function GovernmentContractsBoard({
   countryId,
   countryName,
@@ -464,60 +449,8 @@ function AwardedSummary({ summary }: { summary: AwardedBoardSummary }) {
       )}
       {showCharts && contractors.length > 0 && (
         <div className="grid gap-4 md:grid-cols-2">
-          <div className="rounded-xl border border-card-border bg-card p-4">
-            <h3 className="mb-2 font-semibold text-foreground">Contractor share (pie)</h3>
-            <ResponsiveContainer width="100%" height={260}>
-              <PieChart>
-                <Pie
-                  data={contractors}
-                  dataKey="value"
-                  nameKey="name"
-                  cx="50%"
-                  cy="50%"
-                  outerRadius={90}
-                  label={(props: { value?: number }) =>
-                    formatCompactContractValue(props.value ?? 0)
-                  }
-                >
-                  {contractors.map((_, i) => (
-                    <Cell
-                      key={i}
-                      fill={
-                        [
-                          "#3b82f6",
-                          "#10b981",
-                          "#f59e0b",
-                          "#ef4444",
-                          "#8b5cf6",
-                          "#ec4899",
-                          "#14b8a6",
-                          "#f97316",
-                          "#6366f1",
-                          "#84cc16",
-                        ][i % 10]
-                      }
-                    />
-                  ))}
-                </Pie>
-                <Tooltip
-                  formatter={(value: unknown) => formatCompactContractValue(Number(value))}
-                />
-                <Legend />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-          <div className="rounded-xl border border-card-border bg-card p-4">
-            <h3 className="mb-2 font-semibold text-foreground">Awarded value over time (line)</h3>
-            <ResponsiveContainer width="100%" height={260}>
-              <LineChart data={awards}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="turn" />
-                <YAxis />
-                <Tooltip />
-                <Line type="monotone" dataKey="value" stroke="#3b82f6" />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
+          <ContractorShareChart contractors={contractors} />
+          <AwardedValueChart awards={awards} />
         </div>
       )}
     </div>
@@ -561,44 +494,7 @@ function ContractorsSummary({ summary }: { summary: AwardedBoardSummary }) {
           ))}
         </ol>
       </section>
-      <div className="rounded-xl border border-card-border bg-card p-4">
-        <h3 className="mb-2 font-semibold text-foreground">Contractor share (pie)</h3>
-        <ResponsiveContainer width="100%" height={260}>
-          <PieChart>
-            <Pie
-              data={contractors}
-              dataKey="value"
-              nameKey="name"
-              cx="50%"
-              cy="50%"
-              outerRadius={90}
-              label={(props: { value?: number }) => formatCompactContractValue(props.value ?? 0)}
-            >
-              {contractors.map((_, i) => (
-                <Cell
-                  key={i}
-                  fill={
-                    [
-                      "#3b82f6",
-                      "#10b981",
-                      "#f59e0b",
-                      "#ef4444",
-                      "#8b5cf6",
-                      "#ec4899",
-                      "#14b8a6",
-                      "#f97316",
-                      "#6366f1",
-                      "#84cc16",
-                    ][i % 10]
-                  }
-                />
-              ))}
-            </Pie>
-            <Tooltip formatter={(value: unknown) => formatCompactContractValue(Number(value))} />
-            <Legend />
-          </PieChart>
-        </ResponsiveContainer>
-      </div>
+      <ContractorShareChart contractors={contractors} />
     </div>
   );
 }
