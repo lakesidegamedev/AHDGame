@@ -9,7 +9,8 @@ import {
 } from "./marketAttributionRules";
 import { markStateServiceSpill } from "./stateServiceSpillRules";
 import { closingProducerCash, ProducerCashChanges } from "./cashChangesRules";
-import { settleProducerMarket, type ProducerOffer, type PurchaseOrder } from "./rules";
+import type { ProducerOffer, PurchaseOrder } from "./rules";
+import { settleProducerMarketOnHost } from "./settleProducerMarketHost";
 import { settlePriorProducerPayables } from "./payablesRules";
 import { creditRunShare, producerCreditHeadroom } from "./producerCreditRules";
 import { COMMODITY_SPOILAGE_PER_TURN } from "../inventory";
@@ -798,12 +799,12 @@ export function advanceProducerEconomy(
       const ready = preparedFor(buyerOrders);
       return ready
         ? ready.settleFullPass({ trackCountryBooks: track, omitReceiptFills })
-        : settleProducerMarket(buildTrialInput(track, buyerOrders, omitReceiptFills));
+        : settleProducerMarketOnHost(buildTrialInput(track, buyerOrders, omitReceiptFills));
     };
     const cutCredit = planningCreditCutter(inputCredit, dirtyCreditIds);
     const finalCutCredit = planningCreditCutter(inputCredit, dirtyCreditIds, 0);
     const settleWithinCredit = <
-      Result extends Pick<ReturnType<typeof settleProducerMarket>, "accounts">,
+      Result extends Pick<ReturnType<typeof settleProducerMarketOnHost>, "accounts">,
     >(
       fullTrial: () => Result,
       creditLikelyClean: boolean
@@ -912,7 +913,7 @@ export function advanceProducerEconomy(
         }
         dirtyPlanIds.clear();
         trialRuns++;
-        return settleProducerMarket({
+        return settleProducerMarketOnHost({
           ...market,
           credit: Object.keys(inputCredit).length > 0 ? inputCredit : undefined,
         });
@@ -1164,7 +1165,7 @@ export function advanceProducerEconomy(
       reuseStorePass = false
     ) => {
       spilloverUnits = new Map();
-      let fullMarket: ReturnType<typeof settleProducerMarket> | undefined;
+      let fullMarket: ReturnType<typeof settleProducerMarketOnHost> | undefined;
       const clear = (preview: boolean, clean: boolean, seeded = false) =>
         preview ? previewClearing(seeded, clean) : (fullMarket = fullClearing(track, clean));
       const trialsBeforeFinal = trialRuns;

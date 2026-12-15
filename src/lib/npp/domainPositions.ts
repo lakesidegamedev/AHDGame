@@ -14,7 +14,18 @@
  * sign matches the NPP's alignment with that direction.
  */
 
-import type { LegislationType } from "@/lib/db/types/legislation";
+import type { LegislationPolicyOption, LegislationType } from "@/lib/db/types/legislation";
+
+export interface DomainStanceLegislationType extends Pick<LegislationType, "_id"> {
+  policyOptions?: readonly Pick<LegislationPolicyOption, "stance" | "economic" | "social">[];
+}
+
+interface DomainStanceAxis {
+  id: string;
+  econ: number;
+  social: number;
+  magnitude: number;
+}
 
 /** Random integer-friendly number in [min, max). Pure interface so callers can inject seeds. */
 type RandomFn = () => number;
@@ -33,40 +44,32 @@ function clampStance(n: number): number {
  * Returns null if the type has no useful axis (no options, no left options, or
  * all options have zero economic/social scores).
  */
-function leftwardAxisFor(
-  type: LegislationType
-): { econ: number; social: number; magnitude: number } | null {
-  const options = type.policyOptions ?? [];
-  if (options.length === 0) return null;
-
-  const leftOpts = options.filter((o) => o.stance === "left");
-  if (leftOpts.length === 0) return null;
-
+function leftwardAxisFor(type: DomainStanceLegislationType): DomainStanceAxis | null {
+  if (!type.policyOptions?.length) return null;
+  let count = 0;
   let econSum = 0;
   let socSum = 0;
-  for (const o of leftOpts) {
+  for (const o of type.policyOptions) {
+    if (o.stance !== "left") continue;
+    count++;
     econSum += o.economic ?? 0;
     socSum += o.social ?? 0;
   }
-  const econ = econSum / leftOpts.length;
-  const social = socSum / leftOpts.length;
+  if (count === 0) return null;
+  const econ = econSum / count;
+  const social = socSum / count;
   const magnitude = Math.hypot(econ, social);
   if (magnitude === 0) return null;
 
-  return { econ, social, magnitude };
+  return { id: type._id, econ, social, magnitude };
 }
 
 /**
  * Derive an NPP's stance toward a single legislation type's leftward direction.
  * Returns undefined when the legislation type carries no usable axis encoding.
- *
- * Math: dot product of (economic, social) with the type's leftward-axis unit
- * vector × 5/√2 — chosen so an NPP perfectly aligned with the type's axis at
- * (±5, ±5) lands at ±5 (clamped) and a partially aligned NPP at e.g. (-3, 0)
- * on a pure-economic axis lands at +3.
  */
 export function deriveDomainStance(
-  type: LegislationType,
+  type: DomainStanceLegislationType,
   economic: number, // -5..+5
   social: number, // -5..+5
   rng: RandomFn = Math.random,
@@ -74,17 +77,41 @@ export function deriveDomainStance(
 ): number | undefined {
   const axis = leftwardAxisFor(type);
   if (!axis) return undefined;
+  return stanceFromAxis(axis, economic, social, rng, noise);
+}
 
-  // Normalize axis to unit vector, then dot with NPP position.
+function stanceFromAxis(
+  axis: DomainStanceAxis,
+  economic: number,
+  social: number,
+  rng: RandomFn,
+  noise: number
+): number {
   const dot = (economic * axis.econ + social * axis.social) / axis.magnitude;
-  // Negate: leftward axis components are typically negative (e.g. avgLeftEcon ≈ -3),
-  // so a left-aligned NPP (negative economic) produces a positive dot. That's
-  // already the correct sign for "supports leftward direction" (positive stance).
-  // The above dot already has the right sign since:
-  //   economic = -5 (left), axis.econ = -3 → dot = +5 → positive stance ✓
-  //   economic = +5 (right), axis.econ = -3 → dot = -5 → negative stance ✓
   const jitter = (rng() * 2 - 1) * noise;
   return clampStance(dot + jitter);
+}
+
+export function compileDomainPositions(legislationTypes: readonly DomainStanceLegislationType[]) {
+  const axes: DomainStanceAxis[] = [];
+  for (const type of legislationTypes) {
+    const axis = leftwardAxisFor(type);
+    if (axis) axes.push(axis);
+  }
+
+  return (
+    economic: number,
+    social: number,
+    rng: RandomFn = Math.random,
+    noise: number = DEFAULT_NOISE
+  ): Record<string, number> => {
+    const out: Record<string, number> = {};
+    for (const axis of axes) {
+      const stance = stanceFromAxis(axis, economic, social, rng, noise);
+      out[axis.id] = Math.round(stance * 10) / 10;
+    }
+    return out;
+  };
 }
 
 /**
@@ -92,18 +119,11 @@ export function deriveDomainStance(
  * legislation types. Skips types with no usable axis encoding.
  */
 export function deriveDomainPositions(
-  legislationTypes: LegislationType[],
+  legislationTypes: readonly DomainStanceLegislationType[],
   economic: number,
   social: number,
   rng: RandomFn = Math.random,
   noise: number = DEFAULT_NOISE
 ): Record<string, number> {
-  const out: Record<string, number> = {};
-  for (const type of legislationTypes) {
-    const stance = deriveDomainStance(type, economic, social, rng, noise);
-    if (typeof stance === "number") {
-      out[type._id] = Math.round(stance * 10) / 10; // 1-decimal precision matches policies.economic/social
-    }
-  }
-  return out;
+  return compileDomainPositions(legislationTypes)(economic, social, rng, noise);
 }

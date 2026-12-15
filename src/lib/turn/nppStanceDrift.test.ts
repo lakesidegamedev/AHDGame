@@ -100,4 +100,52 @@ describe("processNppStanceDrift phase (#101)", () => {
     expect(res.drifted).toBe(0);
     expect(db.collectionMocks.npps.bulkWrite).not.toHaveBeenCalled();
   });
+
+  it("projects the axis inputs and compiles each axis once for the batch", async () => {
+    seedOneNpp(0);
+    const nppCursor = db.collectionMocks.npps.find();
+    const [npp] = await nppCursor.toArray();
+    const otherNppId = new ObjectId("0123456789abcdef01234568");
+    db.collectionMocks.npps.find.mockReturnValue(cursor([npp, { ...npp, _id: otherNppId }]));
+    const economic = vi.fn(() => -3);
+    db.collectionMocks.legislationTypes.find.mockReturnValue(
+      cursor([
+        {
+          _id: "tax",
+          policyOptions: [
+            {
+              stance: "left",
+              get economic() {
+                return economic();
+              },
+              social: 0,
+            },
+          ],
+        },
+      ])
+    );
+
+    expect(await processNppStanceDrift(db as unknown as Db, NPP_STANCE_DRIFT_INTERVAL)).toEqual({
+      drifted: 2,
+    });
+    expect(economic).toHaveBeenCalledTimes(1);
+    expect(db.collectionMocks.legislationTypes.find).toHaveBeenCalledExactlyOnceWith(
+      {},
+      {
+        projection: {
+          _id: 1,
+          "policyOptions.stance": 1,
+          "policyOptions.economic": 1,
+          "policyOptions.social": 1,
+        },
+      }
+    );
+    const [updates] = db.collectionMocks.npps.bulkWrite.mock.calls[0];
+    expect(updates).toHaveLength(2);
+    for (const { updateOne } of updates) {
+      expect(updateOne.update.$set["policies.domainPositions"]).toStrictEqual({
+        tax: -updateOne.update.$set["policies.economic"],
+      });
+    }
+  });
 });
