@@ -24,6 +24,19 @@ export type SuggestionGameSystem =
 export type SuggestionStatus =
   "not_reviewed" | "planned" | "in_progress" | "completed" | "not_implementing";
 
+export type SuggestionUpdateStage = "testing" | "live";
+
+export interface SuggestionHistoryEntry {
+  status: string;
+  at: Date;
+  by?: string;
+  source?: string;
+  note?: string;
+  event?: "update" | "merged";
+  publicUpdate?: string;
+  publicUpdateStage?: SuggestionUpdateStage;
+}
+
 export interface SuggestionContext {
   pathname: string;
   url: string;
@@ -88,7 +101,7 @@ export interface Suggestion {
   /** Discord message ID of the "Implemented" post. */
   completionDiscordMessageId?: string;
   /** Status changes recorded by support tooling, newest last. */
-  statusHistory?: Array<{ status: string; at: Date; by?: string; source?: string; note?: string }>;
+  statusHistory?: SuggestionHistoryEntry[];
   createdAt: Date;
   updatedAt: Date;
 }

@@ -7,6 +7,7 @@ import { parseBoundedIntParam } from "@/lib/api/validate";
 import { getSuggestionsCollection } from "@/lib/db/collections/suggestions";
 import { computeUnreadCommentCounts, loadReadMapForSuggestions } from "@/lib/suggestions/readState";
 import { loadReporterDisplayMap } from "@/lib/suggestions/reporterDisplay";
+import { suggestionReview } from "@/lib/suggestions/timeline";
 import {
   discordSubmitHandleForChip,
   discordSubmitPrimaryLabel,
@@ -74,6 +75,7 @@ export const GET = withAdminAuth(async (auth, request: Request) => {
         gameSystem: f.gameSystem,
         title: f.title,
         status: f.status,
+        review: suggestionReview(f),
         priority: f.priority,
         screenshotUrl: f.screenshotUrl,
         commentCount: f.commentCount ?? 0,
