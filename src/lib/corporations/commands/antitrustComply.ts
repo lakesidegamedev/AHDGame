@@ -350,6 +350,7 @@ export async function complyWithAntitrustOrder(
     ceoType: "npp",
     ceoId: nppCeoId,
     ceoVacant: false,
+    userId: null,
     shareholders: [{ nppId: nppCeoId, shares: govShares }],
     boardSeatCount: seatCount,
     boardOfDirectors: initialBoardSeats(seatCount, turn),
