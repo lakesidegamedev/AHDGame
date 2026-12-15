@@ -21,7 +21,7 @@ import {
   resolveRetailSectorConfig,
   type RetailSectorConfig,
 } from "@/lib/stores/rules/stock/sectorConfig";
-import { STORE_GOODS, type StoreGood } from "@/lib/stores/rules/stock/types";
+import { STORE_GOODS } from "@/lib/stores/rules/stock/types";
 
 interface RouteParams {
   params: Promise<{ id: string; sectorId: string }>;
@@ -34,7 +34,7 @@ export const retailSiteConfigSchema = z.object({
   pricingMode: z.enum(["auto", "volume_leader", "manual"]).optional(),
   basis: z.enum(["average_cost", "replacement_cost"]).optional(),
   blanketMarkup: z.number().finite().min(-0.5).max(3).optional(),
-  overrides: z.record(storeGoodEnum, z.number().finite().min(-0.5).max(3)).optional(),
+  overrides: z.partialRecord(storeGoodEnum, z.number().finite().min(-0.5).max(3)).optional(),
   lossLeader: z
     .object({
       good: storeGoodEnum,
@@ -45,7 +45,7 @@ export const retailSiteConfigSchema = z.object({
     .optional(),
   autoInventory: z.boolean().optional(),
   targetCoverTurns: z.number().finite().min(1).max(16).optional(),
-  targetCoverByGood: z.record(storeGoodEnum, z.number().finite().min(1).max(16)).optional(),
+  targetCoverByGood: z.partialRecord(storeGoodEnum, z.number().finite().min(1).max(16)).optional(),
   opportunisticBuying: z.boolean().optional(),
 });
 
@@ -175,9 +175,6 @@ export async function updateRetailSiteConfig(request: Request, { params }: Route
     const merged: RetailSectorConfig = {
       ...(sector.retailConfig ?? {}),
       ...parsed.data,
-      overrides: parsed.data.overrides as Partial<Record<StoreGood, number>> | undefined,
-      targetCoverByGood: parsed.data.targetCoverByGood as
-        Partial<Record<StoreGood, number>> | undefined,
     };
     const normalized = resolveRetailSectorConfig(sector.strategyId, merged);
     const toStore: RetailSectorConfig = {

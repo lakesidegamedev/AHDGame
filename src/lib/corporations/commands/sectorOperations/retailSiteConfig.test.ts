@@ -147,3 +147,64 @@ describe("retailSiteConfig commands", () => {
     expect(db.collectionMocks.corporateSectors.updateOne).not.toHaveBeenCalled();
   });
 });
+
+describe("independent store controls", () => {
+  async function save(change: object) {
+    db.collectionMocks.corporateSectors.findOne.mockResolvedValue({
+      _id: sectorId,
+      corporationId: corpId,
+      sectorType: "retail",
+      strategyId: "brick_mortar",
+      retailConfig: {
+        range: ["food", "electronics"],
+        pricingMode: "manual",
+        overrides: { electronics: 0.21 },
+        autoInventory: false,
+        targetCoverByGood: { food: 2 },
+      },
+    });
+    const { updateRetailSiteConfig } = await import("./retailSiteConfig");
+    return updateRetailSiteConfig(
+      new Request("http://localhost/api/test?scope=retail-config", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(change),
+      }),
+      { params: Promise.resolve({ id: corpId.toString(), sectorId: sectorId.toString() }) }
+    );
+  }
+
+  it("preserves existing exceptions when changing an unrelated setting", async () => {
+    const res = await save({ blanketMarkup: 0.3 });
+    expect(res.status).toBe(200);
+    const { config } = await res.json();
+    expect(config).toMatchObject({
+      overrides: { electronics: 0.21 },
+      targetCoverByGood: { food: 2 },
+    });
+    expect(
+      db.collectionMocks.corporateSectors.updateOne.mock.calls[0][1].$set.retailConfig
+    ).toMatchObject({
+      overrides: { electronics: 0.21 },
+      targetCoverByGood: { food: 2 },
+    });
+  });
+  it("accepts a single price exception and an explicit stock reset", async () => {
+    const res = await save({ overrides: { food: 0.1 }, targetCoverByGood: {} });
+    expect(res.status).toBe(200);
+    const { config } = await res.json();
+    expect(config.overrides).toEqual({ food: 0.1 });
+    expect(config.targetCoverByGood).toBeUndefined();
+  });
+  it("accepts a single stock target and clears prices explicitly", async () => {
+    const res = await save({ overrides: {}, targetCoverByGood: { electronics: 2 } });
+    expect(res.status).toBe(200);
+    const { config } = await res.json();
+    expect(config.overrides).toEqual({});
+    expect(config.targetCoverByGood).toEqual({ electronics: 2 });
+  });
+  it("rejects products that stores cannot carry", async () => {
+    expect((await save({ overrides: { steel: 0.1 } })).status).toBe(400);
+    expect(db.collectionMocks.corporateSectors.updateOne).not.toHaveBeenCalled();
+  });
+});
