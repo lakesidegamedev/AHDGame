@@ -1,4 +1,5 @@
 import type { Db, WithId } from "mongodb";
+import { settlesThroughSecuredSale } from "@/lib/corporations/sectorSalePurchaseQuote";
 import { corpCanProspect } from "@/lib/constants/prospecting";
 import { OPERATING_SECTOR_TYPE_LABELS, calculateWorkers } from "@/lib/constants/corporations";
 import { plannedEconomyMediaSupplyFactor } from "@/lib/constants/sectorStrategies";
@@ -149,7 +150,7 @@ export async function buildSectorDetailIdentity({
         ? {
             listedAt: sector.forSale.listedAt,
             foreclosed: sector.forSale.foreclosed,
-            pledged: sector.forSale.pledged,
+            pledged: settlesThroughSecuredSale(sector.constructionFinancing),
             priceAnchor: sector.forSale.priceAnchor,
             npvAnchor: sector.forSale.npvAnchor,
           }

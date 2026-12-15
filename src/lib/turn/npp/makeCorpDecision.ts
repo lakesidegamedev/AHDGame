@@ -484,6 +484,7 @@ export function makeNppCorpDecision(
               forSale: {
                 listedAt: now,
                 listedTurn: ctx.turn,
+                pledged: sector.constructionFinancing?.loanFunded === true,
                 priceAnchor: exit.priceAnchor,
                 suggestedPriceAnchor: exit.priceAnchor,
                 npvAnchor: exit.npvAnchor,

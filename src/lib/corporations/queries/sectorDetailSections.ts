@@ -3,6 +3,10 @@ import { hasProtectedConstructionProperty } from "@/lib/corporations/securedCons
 import { sectorSalePriceRefusal } from "@/lib/corporations/sectorSaleRelatedParty";
 import { buildSecuredLoanInfo } from "./securedSaleLoanInfo";
 import { quotePurchaseConversion } from "@/lib/corporations/commands/sectorOperations/purchaseConversion";
+import {
+  securedSaleBuyerCostLocal,
+  settlesThroughSecuredSale,
+} from "@/lib/corporations/sectorSalePurchaseQuote";
 import { securedSaleMergeRefusal } from "@/lib/banking/constructionSaleMerge";
 /**
  * Payload-section builders for the sector detail query: apportioned taxes,
@@ -266,19 +270,21 @@ export async function buildSectorForSaleInfo(
     buildSecuredLoanInfo(db, sector, listing, args.sellerFxRate),
   ]);
   const buyerCurrency = resolveCorpLiquidCurrencyCode(viewerCorporation);
-  const pledged = listing.pledged && sector.constructionFinancing;
+  const securedSale = settlesThroughSecuredSale(sector.constructionFinancing);
   const spread = sectorFxSpreadBetween(
     buyerCurrency,
-    pledged ? (pledged.currency as CurrencyCode) : (sellerCurrency ?? buyerCurrency),
+    securedSale
+      ? (sector.constructionFinancing!.currency as CurrencyCode)
+      : (sellerCurrency ?? buyerCurrency),
     listing.priceAnchor
   ).spreadAnchor;
-  const baseLocal = anchorToCorpLiquidCapital(
-    listing.priceAnchor,
-    viewerCorporation,
-    viewerCorpFxRate
-  );
-  const purchaseLocal = pledged
-    ? baseLocal + Math.round(spread * viewerCorpFxRate)
+  const purchaseLocal = securedSale
+    ? securedSaleBuyerCostLocal({
+        priceAnchor: listing.priceAnchor,
+        buyerCurrency,
+        securedCurrency: sector.constructionFinancing!.currency as CurrencyCode,
+        buyerRate: viewerCorpFxRate,
+      })
     : Math.round(
         anchorToCorpLiquidCapital(listing.priceAnchor + spread, viewerCorporation, viewerCorpFxRate)
       );
@@ -300,7 +306,7 @@ export async function buildSectorForSaleInfo(
   // off the lender; any other listing needs the buyer's site free of secured debt.
   const mergeBlocked =
     !!conflict &&
-    (listing.pledged
+    (securedSale
       ? securedSaleMergeRefusal(conflict) !== null
       : hasProtectedConstructionProperty(conflict));
   const constructionBlocked =

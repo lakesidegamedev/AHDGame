@@ -51,6 +51,7 @@ import { createNotification } from "@/lib/notifications";
 import { isCorporateSectorDuplicateKey } from "@/lib/corporations/sectorLocation";
 import { mergeSectorPlantFields } from "@/lib/corporations/sectorTransferCapex";
 import { quotePurchaseConversion, applyPurchaseConversion } from "./purchaseConversion";
+import { settlesThroughSecuredSale } from "@/lib/corporations/sectorSalePurchaseQuote";
 import { getMarketSystemModeForDb, marketAtLeast } from "@/lib/market/featureFlag";
 import { clampProductionPolicy } from "@/lib/utils/productionPolicy";
 import { buySecuredConstructionProperty } from "@/lib/banking/constructionSale";
@@ -205,10 +206,7 @@ export async function buyListedSector(request: Request, { params }: RouteParams)
           return errorResponse(409, "The sites changed. Refresh the purchase quote.");
       }
 
-      if (
-        saleRetry ||
-        (securedClaim?.loanFunded && ["building", "released"].includes(securedClaim.status))
-      ) {
+      if (saleRetry || settlesThroughSecuredSale(securedClaim)) {
         if (
           !saleRetry &&
           (await isPrivateEnterpriseBlocked(db, sector.countryId ?? seller.countryId))
