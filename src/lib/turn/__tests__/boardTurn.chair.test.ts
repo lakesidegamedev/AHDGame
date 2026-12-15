@@ -56,7 +56,7 @@ describe("board chair term turn resolution", () => {
   });
 
   it("elects the chair for half a board term when a vote resolves", async () => {
-    const corp = makeCorp({
+    const corp: Record<string, unknown> = makeCorp({
       boardChairSeat: null,
       boardChairTermEndTurn: null,
       boardChairVotes: {},
