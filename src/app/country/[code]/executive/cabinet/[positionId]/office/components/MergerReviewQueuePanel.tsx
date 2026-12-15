@@ -32,6 +32,8 @@ export function MergerReviewQueuePanel({ data, onDecided, canAct }: Props) {
   const compLevel = data.lawLevels?.competition ?? (data.enforcementLive ? 1 : 0);
   const subLevel = data.lawLevels?.subsidiaryLimits ?? 0;
   const fiLevel = data.lawLevels?.foreignInvestment ?? 0;
+  const sbTaxLevel = data.lawLevels?.smallBusinessTax ?? 0;
+  const sbLoanLevel = data.lawLevels?.smallBusinessLending ?? 0;
   const watchlist = data.concentrationWatchlist ?? [];
 
   const powers = [
@@ -58,6 +60,12 @@ export function MergerReviewQueuePanel({ data, onDecided, canAct }: Props) {
       unlocked: subLevel >= 1 || fiLevel >= 1,
       activeText: `Subsidiaries L${subLevel} · Foreign Inv. L${fiLevel}`,
       lockedText: "Open · Pass Subsidiary Limits or Foreign Investment Act",
+    },
+    {
+      title: "Small business tax & credit support",
+      unlocked: sbTaxLevel >= 1 || sbLoanLevel >= 1,
+      activeText: `Tax Relief L${sbTaxLevel} · Credit Program L${sbLoanLevel}`,
+      lockedText: "Inactive · Pass Small Business Tax Relief or Credit Program Act",
     },
   ];
 

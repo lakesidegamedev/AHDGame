@@ -63,13 +63,15 @@ describe("mechanicalLegislationTypes", () => {
 });
 
 describe("MECHANICAL_RETAINED_IDS", () => {
-  it("names exactly the subsidiary and foreign investment laws of the law book countries", () => {
+  it("names the non-competition mechanical laws of the law book countries", () => {
     const expected = NEW_GENERATION_SCOPES.flatMap((scope) => [
       `${scope}_subsidiary_limits_law`,
       `${scope}_foreign_investment_law`,
+      `${scope}_small_business_tax_law`,
+      `${scope}_small_business_lending_law`,
     ]);
     expect([...MECHANICAL_RETAINED_IDS].sort()).toEqual(expected.sort());
-    expect(MECHANICAL_RETAINED_IDS).toHaveLength(14);
+    expect(MECHANICAL_RETAINED_IDS).toHaveLength(28);
   });
 });
 

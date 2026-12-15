@@ -19,6 +19,8 @@ export const MECHANICAL_LAW_BASELINE: Record<MechanicalLawKey, MechanicalLawLeve
   competition: 2,
   subsidiaryLimits: 0,
   foreignInvestment: 0,
+  smallBusinessTax: 0,
+  smallBusinessLending: 0,
 };
 
 const PREFIX_BY_SCOPE = new Map(BANKING_SEPARATION_SPECS.map((s) => [s.scope, s.prefix]));
