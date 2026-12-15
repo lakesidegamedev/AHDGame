@@ -12,7 +12,11 @@ import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { SupplyAgreement } from "@/lib/db/types/supplyAgreement";
 import type { ProducerTradeReceipt } from "@/lib/market/producerMarket/producerQuotes";
 import { outputOfferId } from "@/lib/market/producerMarket/productionInputOrders";
-import { traceStoreDeliveries, type PreviewDeliveries } from "./rules/stock/paidDeliveries";
+import {
+  backgroundStoreOffers,
+  traceStoreDeliveries,
+  type PreviewDeliveries,
+} from "./rules/stock/paidDeliveries";
 import type { StoreSales } from "@/lib/market/producerMarket/storeSalesRules";
 import {
   applyStockRetailTurn,
@@ -42,6 +46,7 @@ export async function runStockRetailTurn(input: {
   config: LiveRetailSwitchConfig;
   scopeByCorp?: ReadonlyMap<string, ConglomerateScopeEffect>;
   deliveriesByCountry: ReadonlyMap<string, PreviewDeliveries>;
+  backgroundOffers?: ReadonlyMap<string, StoreGood>;
   budgetsByCountry: Readonly<Record<string, StateBudgets>>;
   wholesaleByCountry: Readonly<Record<string, Readonly<Record<StoreGood, number>>>>;
   inputPricesByCountry: Readonly<Record<string, Readonly<Partial<Record<CommodityType, number>>>>>;
@@ -174,7 +179,22 @@ export async function runStockRetailTurn(input: {
     const supplierIdsByCorpGood = new Map<string, string[]>();
     for (const [offerId, units] of deliveries?.storeUnitsByOffer ?? []) {
       const source = producerByOffer.get(offerId);
-      if (!source) continue;
+      if (!source) {
+        const good = input.backgroundOffers?.get(offerId);
+        if (!good) continue;
+        // A paid import can supply the open pool. It has no company owner,
+        // captive outlets or supply agreements. No simulated producer margin.
+        suppliers.push({
+          id: offerId,
+          name: "Background imports",
+          good,
+          outputUnits: units,
+          askPrice: wholesale[good],
+          unitCost: wholesale[good],
+          sellToRetailPool: true,
+        });
+        continue;
+      }
       const { site: p, good } = source;
       const supId = `${p._id.toString()}:${good}`;
       const price = wholesale[good];
@@ -361,6 +381,7 @@ export async function runStockRetailTurnFromFundedSettlement(input: {
     config: input.config,
     scopeByCorp: input.scopeByCorp,
     deliveriesByCountry,
+    backgroundOffers: backgroundStoreOffers(input.tradeReceipt),
     budgetsByCountry,
     wholesaleByCountry,
     inputPricesByCountry,

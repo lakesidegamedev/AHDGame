@@ -1,13 +1,34 @@
+import { backgroundOfferId } from "@/lib/market/producerMarket/backgroundTradeRules";
+import { fundedBuyerKind } from "@/lib/market/producerMarket/fundedBuyerDemandRules";
 import {
   forEachProducerTradeFlowIndexed,
   type ProducerTradeReceipt,
 } from "@/lib/market/producerMarket/producerQuotes";
 import type { StoreSales } from "@/lib/market/producerMarket/storeSalesRules";
-import { STORE_GOODS, type GoodMap } from "./types";
+import { STORE_GOODS, type GoodMap, type StoreGood } from "./types";
 
 export interface PreviewDeliveries {
   storeUnitsByOffer: Map<string, number>;
   directUnits: GoodMap<number>;
+}
+
+/** Background countries post world offers without a corporate site. This
+ * index identifies them only. Quantities must come from paid store fills. */
+export function backgroundStoreOffers(
+  receipt: ProducerTradeReceipt
+): ReadonlyMap<string, StoreGood> {
+  const goods = new Map<string, StoreGood>();
+  for (const offer of receipt.offers) {
+    if (offer.book !== "world" || !offer.countryId) continue;
+    const good = STORE_GOODS.find((g) => g === offer.commodity);
+    if (
+      good &&
+      offer.id === backgroundOfferId(offer.countryId, good) &&
+      fundedBuyerKind(offer.accountId) === "backgroundEconomy"
+    )
+      goods.set(offer.id, good);
+  }
+  return goods;
 }
 
 const close = (a: number, b: number) => Math.abs(a - b) <= 1e-7 + Math.abs(b) * 1e-9;

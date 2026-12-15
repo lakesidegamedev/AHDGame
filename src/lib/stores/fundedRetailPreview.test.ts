@@ -1,6 +1,11 @@
 import { ObjectId, type Db } from "mongodb";
 import { describe, expect, it, vi } from "vitest";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
+import { backgroundOfferId } from "@/lib/market/producerMarket/backgroundTradeRules";
+import {
+  wideEconomyFillBook,
+  wideEconomyOfferId,
+} from "@/lib/market/producerMarket/wideEconomyRules";
 import { outputOfferId } from "@/lib/market/producerMarket/productionInputOrders";
 import type { ProducerTradeReceipt } from "@/lib/market/producerMarket/producerQuotes";
 import { settleStoreSales } from "@/lib/market/producerMarket/storeSalesRules";
@@ -135,10 +140,69 @@ describe("paid deliveries in the retail preview", () => {
     expect({ receipt, storeSales }).toEqual(before);
     expect((await run()).updatedSectors).toBe(0);
   });
+  it("keeps the paid fractional background share in the destination pool without a company site", async () => {
+    const { run, receipt, storeSales } = fixture();
+    const id = backgroundOfferId("CA", "food");
+    // Only 12 of the 80 offered units went through stores. The other orders
+    // and unused supply must not become stock.
+    receipt.offers[0].units = 15;
+    Object.assign(receipt.offers[1], {
+      id,
+      accountId: JSON.stringify(["world", "backgroundEconomy", "CA", null, "CAD"]),
+      units: 65,
+    });
+    const booked = structuredClone(storeSales);
+    const { byCountry } = await run();
+    const market = byCountry.US;
+    const background = market.suppliers.find((s) => s.supplierId === id);
+    expect(background).toMatchObject({
+      outputUnits: 9.75,
+      captiveUnits: 0,
+      contractedUnits: 0,
+    });
+    expect(background!.openPoolUnits).toBeGreaterThan(0);
+    expect(market.suppliers.reduce((n, s) => n + s.outputUnits, 0)).toBe(16);
+    const bought = Object.values(market.ledgerBySectorId).reduce(
+      (n, l) => n + (l.unitsBought.food ?? 0),
+      0
+    );
+    expect(bought).toBeCloseTo(
+      market.suppliers.reduce((n, s) => n + s.openPoolUnits, 0),
+      10
+    );
+    expect(bought).toBeLessThanOrEqual(12);
+    expect(market.reconciled).toBe(true);
+    expect(storeSales).toEqual(booked);
+    expect((await run()).updatedSectors).toBe(0);
+  });
+
+  it("does not turn a missing corporate site into a background seller", async () => {
+    const { run, receipt } = fixture();
+    receipt.offers[1].id = backgroundOfferId("CA", "food");
+    const market = (await run()).byCountry.US;
+    expect(market.suppliers.map((s) => s.outputUnits)).toEqual([3, 4]);
+  });
+
   it("keeps a direct purchase out of restocking even if the shop wants that good", async () => {
     const { run, storeSales, receipt } = fixture();
     receipt.fills.shift();
+    const spillBook = wideEconomyFillBook("world");
+    const direct = receipt.orders[1];
+    const units = 3.375;
+    const price = 2;
+    const fallback = {
+      ...receipt.offers[0],
+      id: wideEconomyOfferId("US", "food", "world"),
+      book: spillBook,
+      units,
+      accountId: JSON.stringify(["world", "wideEconomy", "US", null, "USD"]),
+    };
+    receipt.offers = [...receipt.offers, fallback];
+    direct.eligibleOfferIds = [receipt.offers[0].id];
+    Object.assign(receipt.fills[0], { units, spillBook, sellerCountry: "US", buyerCountry: "US" });
     const channel = storeSales.channels[0];
+    channel.directUnits = units;
+    channel.directValue = units * price;
     channel.storeUnits = 0;
     channel.storeValue = 0;
     for (const s of storeSales.stores) {
@@ -149,7 +213,7 @@ describe("paid deliveries in the retail preview", () => {
     storeSales.transfers = [];
     const result = await run();
     expect(result.byCountry.US.suppliers).toMatchObject([
-      { outputUnits: 4, openPoolUnits: 0, captiveUnits: 0, contractedUnits: 0 },
+      { outputUnits: units, openPoolUnits: 0, captiveUnits: 0, contractedUnits: 0 },
     ]);
     for (const ledger of Object.values(result.byCountry.US.ledgerBySectorId))
       expect(ledger.unitsBought.food ?? 0).toBe(0);
