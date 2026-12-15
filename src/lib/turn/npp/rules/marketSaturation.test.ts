@@ -52,9 +52,9 @@ describe("marketSaturationOf", () => {
       plant({ stateId: "WY", sectorType: "financial", capitalStock: 50, mothballed: true }),
     ]);
     expect(marketSaturationOf(index, { stateId: "WY", sectorType: "financial" })).toBeNull();
-    expect(isMarketSaturated(marketSaturationOf(index, { stateId: "WY", sectorType: "financial" }))).toBe(
-      false
-    );
+    expect(
+      isMarketSaturated(marketSaturationOf(index, { stateId: "WY", sectorType: "financial" }))
+    ).toBe(false);
   });
 
   it("has no evidence without capacity carrying a reading", () => {
@@ -155,9 +155,9 @@ describe("foundingUnmetSizing", () => {
       sizeCap: 100,
       blocksEntry: false,
     });
-    expect(foundingUnmetSizing({ unmetUnits: 80, starterUnits: 100, uncovered: true }).blocksEntry).toBe(
-      true
-    );
+    expect(
+      foundingUnmetSizing({ unmetUnits: 80, starterUnits: 100, uncovered: true }).blocksEntry
+    ).toBe(true);
   });
   it("never caps or blocks without a reading", () => {
     expect(foundingUnmetSizing({ unmetUnits: null, starterUnits: 100 })).toEqual({
