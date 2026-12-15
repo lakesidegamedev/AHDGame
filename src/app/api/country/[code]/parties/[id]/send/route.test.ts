@@ -36,6 +36,10 @@ vi.mock("@/lib/api/requirePlayerTransfers", () => ({
 }));
 vi.mock("@/lib/currency/featureFlag", () => ({ isForexEnabled: vi.fn(async () => false) }));
 vi.mock("@/lib/time/gameTime", () => ({ getGameTime: vi.fn(async () => ({ currentTurn: 100 })) }));
+import { POST } from "./route";
+import { getDb, getMongoClient } from "@/lib/mongodb";
+import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
+import { findPartyBySequentialId } from "@/lib/db/partyLookup";
 
 function makeRequest(body: Record<string, unknown>) {
   return new Request("http://localhost/api/country/us/parties/1/send", {
@@ -53,8 +57,7 @@ describe("POST /api/country/[code]/parties/[id]/send", () => {
   const partyId = "1";
   const partyOid = new ObjectId();
 
-  beforeEach(async () => {
-    vi.resetModules();
+  beforeEach(() => {
     vi.clearAllMocks();
     db = createMockDb();
     db.collection("politicalParties");
@@ -70,10 +73,8 @@ describe("POST /api/country/[code]/parties/[id]/send", () => {
     });
     db.collectionMocks["nationalPartyElections"]!.countDocuments.mockResolvedValue(0);
 
-    const { getDb } = await import("@/lib/mongodb");
     vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
 
-    const { requireAuthWithCharacter } = await import("@/lib/api/requireAuth");
     vi.mocked(requireAuthWithCharacter).mockResolvedValue({
       ok: true,
       user: {
@@ -87,7 +88,6 @@ describe("POST /api/country/[code]/parties/[id]/send", () => {
       },
     } as never);
 
-    const { findPartyBySequentialId } = await import("@/lib/db/partyLookup");
     vi.mocked(findPartyBySequentialId).mockResolvedValue({
       _id: partyOid,
       sequentialId: Number(partyId),
@@ -110,7 +110,6 @@ describe("POST /api/country/[code]/parties/[id]/send", () => {
   });
 
   it("queues a send above its own limit in single mode without moving money", async () => {
-    const { findPartyBySequentialId } = await import("@/lib/db/partyLookup");
     vi.mocked(findPartyBySequentialId).mockResolvedValue({
       _id: partyOid,
       sequentialId: 1,
@@ -124,7 +123,6 @@ describe("POST /api/country/[code]/parties/[id]/send", () => {
       fundsApprovalPolicies: { send: { threshold: 4_999, method: "leadership" } },
     } as never);
     db.collection("pendingTreasuryTransactions");
-    const { POST } = await import("./route");
     const response = await POST(
       makeRequest({ characterId: targetCharacterId.toString(), amount: 5_000 }),
       { params: Promise.resolve({ code: "us", id: partyId }) }
@@ -144,7 +142,6 @@ describe("POST /api/country/[code]/parties/[id]/send", () => {
       modifiedCount: 0,
     });
 
-    const { POST } = await import("./route");
     const response = await POST(
       makeRequest({ characterId: targetCharacterId.toString(), amount: 5_000 }),
       {
@@ -167,7 +164,6 @@ describe("POST /api/country/[code]/parties/[id]/send", () => {
   });
 
   it("aborts the transaction path with 404 when the recipient disappears on replica-set Mongo", async () => {
-    const { getMongoClient } = await import("@/lib/mongodb");
     vi.mocked(getMongoClient).mockResolvedValue({
       startSession: () => ({
         withTransaction: vi.fn(async (callback: () => Promise<unknown>) => callback()),
@@ -180,7 +176,6 @@ describe("POST /api/country/[code]/parties/[id]/send", () => {
       modifiedCount: 0,
     });
 
-    const { POST } = await import("./route");
     const response = await POST(
       makeRequest({ characterId: targetCharacterId.toString(), amount: 5_000 }),
       {
@@ -199,7 +194,6 @@ describe("POST /api/country/[code]/parties/[id]/send", () => {
 
   /** Rich party, so the cap is what bites rather than the balance. */
   async function richParty() {
-    const { findPartyBySequentialId } = await import("@/lib/db/partyLookup");
     vi.mocked(findPartyBySequentialId).mockResolvedValue({
       _id: partyOid,
       sequentialId: Number(partyId),
@@ -212,15 +206,12 @@ describe("POST /api/country/[code]/parties/[id]/send", () => {
   }
 
   function send(amount: number) {
-    return import("./route").then(({ POST }) =>
-      POST(makeRequest({ characterId: targetCharacterId.toString(), amount }), {
-        params: Promise.resolve({ code: "us", id: partyId }),
-      })
-    );
+    return POST(makeRequest({ characterId: targetCharacterId.toString(), amount }), {
+      params: Promise.resolve({ code: "us", id: partyId }),
+    });
   }
 
   async function asAdmin() {
-    const { requireAuthWithCharacter } = await import("@/lib/api/requireAuth");
     vi.mocked(requireAuthWithCharacter).mockResolvedValue({
       ok: true,
       user: {
@@ -261,7 +252,6 @@ describe("POST /api/country/[code]/parties/[id]/send", () => {
     // A seated Treasurer is a second pair of eyes on the ledger and buys
     // the party a larger single payment.
     await richParty();
-    const { findPartyBySequentialId } = await import("@/lib/db/partyLookup");
     vi.mocked(findPartyBySequentialId).mockResolvedValue({
       _id: partyOid,
       sequentialId: Number(partyId),
