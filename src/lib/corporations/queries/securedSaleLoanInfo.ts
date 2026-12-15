@@ -2,6 +2,7 @@ import { ObjectId, type Db } from "mongodb";
 import type { BankLoan } from "@/lib/db/types/bank";
 import type { CorporateSector } from "@/lib/db/types/corporation";
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
+import { settlesThroughSecuredSale } from "@/lib/corporations/sectorSalePurchaseQuote";
 
 /**
  * What a buyer's price does to a pledged site's secured loan, in ₳. The lender
@@ -11,11 +12,16 @@ import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 export async function buildSecuredLoanInfo(
   db: Db,
   sector: Pick<CorporateSector, "constructionFinancing">,
-  listing: { pledged?: boolean; priceAnchor: number },
+  listing: { priceAnchor: number },
   sellerFxRate?: number
 ) {
   const loanId = sector.constructionFinancing?.loanId;
-  if (!listing.pledged || !loanId || !ObjectId.isValid(loanId)) return null;
+  if (
+    !settlesThroughSecuredSale(sector.constructionFinancing) ||
+    !loanId ||
+    !ObjectId.isValid(loanId)
+  )
+    return null;
   const loan = await bankLoansCollection(db).findOne(
     { _id: new ObjectId(loanId) },
     { projection: { outstanding: 1, status: 1 } }
