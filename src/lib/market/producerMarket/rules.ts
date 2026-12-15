@@ -38,11 +38,6 @@ import { ProducerSupplyPool } from "./supplyPoolRules";
 import { allocateDemandCurve, type DemandCurveInput } from "./demandCurveRules";
 import { bookKey } from "./bookKey";
 import type { FundedCountryBookRow } from "./fundedBookRules";
-import {
-  diffProducerMarketResults,
-  runRustSettleProducerMarket,
-  rustProducerMarketMode,
-} from "./rustBridge";
 
 /**
  * Every producer sells delivered units at its posted price. Manual, cost-plus
@@ -1326,26 +1321,9 @@ export type SettleProducerMarketStageContext = Extract<
 >["context"];
 
 export function settleProducerMarket(
-  ...args: Parameters<typeof prepareSettleProducerMarket>
+  input: Parameters<typeof prepareSettleProducerMarket>[0]
 ): ProducerMarketResult {
-  const mode = rustProducerMarketMode();
-  if (mode === "on") {
-    const rustResult = runRustSettleProducerMarket(args[0]);
-    if (rustResult) return rustResult;
-  }
-  const prepared = prepareSettleProducerMarket(...args);
-  const tsResult = settleProducerOrders(prepared.context);
-  if (mode === "shadow") {
-    const rustResult = runRustSettleProducerMarket(args[0]);
-    if (rustResult) {
-      const diffs = diffProducerMarketResults(tsResult, rustResult);
-      if (diffs.length > 0) {
-        // Shadow diff captured for offline comparison without polluting stdout.
-        void diffs;
-      }
-    }
-  }
-  return tsResult;
+  return settleProducerOrders(prepareSettleProducerMarket(input).context);
 }
 
 /**
