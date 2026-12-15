@@ -458,3 +458,46 @@ describe("actorMayCancelShareOrder", () => {
     ).toBe(false);
   });
 });
+
+describe("parent-scoped cancellation", () => {
+  const corporationId = new ObjectId();
+  const order = {
+    _id: new ObjectId(),
+    corporationId,
+    type: "sell",
+    status: "open",
+    sharesRemaining: 3,
+    escrowAmount: 0,
+  };
+
+  it("refuses an order from another corporation without claiming it", async () => {
+    const orders = db.collection("shareOrders");
+    const result = await cancelShareOrderAndRefund(db as never, order as never, new ObjectId());
+    expect(result).toEqual({ ok: false, error: "Order not found" });
+    expect(orders.updateOne).not.toHaveBeenCalled();
+  });
+
+  it("requires the parent in both the transactional lookup and claim", async () => {
+    const orders = db.collection("shareOrders");
+    orders.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce({ _id: order._id });
+    orders.updateOne.mockResolvedValueOnce({ matchedCount: 1 });
+
+    expect(await cancelShareOrderAndRefund(db as never, order as never, corporationId)).toEqual({
+      ok: false,
+      error: "Order not found",
+    });
+    expect(orders.updateOne).not.toHaveBeenCalled();
+
+    expect(await cancelShareOrderAndRefund(db as never, order as never, corporationId)).toEqual({
+      ok: true,
+    });
+    expect(orders.findOne).toHaveBeenLastCalledWith(
+      { _id: order._id, corporationId },
+      { projection: { _id: 1 } }
+    );
+    expect(orders.updateOne).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ _id: order._id, corporationId, status: "open" }),
+      expect.objectContaining({ $set: { status: "cancelled", updatedAt: expect.any(Date) } })
+    );
+  });
+});
