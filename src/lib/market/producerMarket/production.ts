@@ -666,6 +666,7 @@ export function advanceProducerEconomy(
   if (usePrepared) prepareBuyerOrders(consumerOrders);
   setupClock.lap("setupGateWideSortMs");
   const hasExcludedBuyers = excludedBuyers.size > 0;
+  let initialInputs = filteredInputMeta ? undefined : preparedSeedInputs;
   const buildTrialInput = (
     track: boolean,
     buyerOrders: readonly PurchaseOrder[],
@@ -687,7 +688,8 @@ export function advanceProducerEconomy(
     const preparedBuyers = residualTemplates?.length
       ? mergeTrialOrders(buyers, prepareBuyerOrders(residualTemplates), compareTrialOrders)
       : buyers;
-    const rawInputs = inputOrders();
+    const rawInputs = inputOrders(initialInputs);
+    initialInputs = undefined;
     const sortedInputs: PurchaseOrder[] = [];
     for (const index of sortedInputIndices) {
       const o = rawInputs[index];
@@ -864,7 +866,7 @@ export function advanceProducerEconomy(
       storeSites,
       storeCapacityByState,
     });
-    const { planPlanningInputs, orderIdsForInput } = tables;
+    const { planPlanningInputs } = tables;
     const planningSiteCache = createPlanningSiteCache(tables);
     setupClock.lap("setupPlanningTablesMs");
     clock.lap("economySetupMs");
@@ -1287,7 +1289,6 @@ export function advanceProducerEconomy(
     const wideSales =
       wideSellers.length > 0 ? wideEconomySales(market, wideSellers, offerResults) : [];
     const orderResults = indexById(market.orders);
-    let finalInputs: PurchaseOrder[] | undefined;
     const attribution = market.countryBooks
       ? attributeCountryBooks({
           orders: market.tradeReceipt.orders,
@@ -1322,7 +1323,7 @@ export function advanceProducerEconomy(
       storeResale: storeResaleRunUnits((id) => orderResults.get(id)?.cost),
       orderResults,
       buyerById,
-      orderIdsForInput,
+      planPlanningInputs,
       payments,
       salesAdvance,
       plannedById,
@@ -1427,12 +1428,9 @@ export function advanceProducerEconomy(
       ...(wideSales.length > 0 ? { wideEconomySales: wideSales } : {}),
       ...(storeSales ? { storeSales } : {}),
       orderOutcomes: productionOrderOutcomes(
-        hasExcludedBuyers
-          ? [...consumerOrders, ...(finalInputs ?? inputOrders())]
-          : market.tradeReceipt.orders,
+        hasExcludedBuyers ? [...consumerOrders, ...seedInputOrders] : buyerById,
         market.orders,
-        spilloverUnits,
-        hasExcludedBuyers
+        spilloverUnits
       ),
     };
   } finally {

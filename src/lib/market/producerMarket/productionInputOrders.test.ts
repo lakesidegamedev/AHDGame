@@ -220,6 +220,25 @@ describe("production input order stock indexes", () => {
     }
   });
 
+  it("reuses unchanged routed groups only for the first trial and rebuilds changed shortfalls", () => {
+    const maker = plan("maker", { inputs: [recipe("iron", "world", 1)] });
+    const result = setup([maker], 2);
+    const seed = result.inputOrders();
+    seed[0].fallbackOfferIds = ["fallback"];
+    const first = result.inputOrders(seed);
+    expect(first[0]).toBe(seed[0]);
+    expect(first[1]).toBe(seed[1]);
+    const oldLimit = seed[0].quantityGroup!.maximumUnits;
+    const updated = oldLimit === 0 ? 2 : 0;
+    result.plannedById.set(maker.id, updated);
+    const changed = result.inputOrders(seed);
+    expect(changed).toStrictEqual(result.inputOrders());
+    expect(changed[0].quantityGroup).toBe(changed[1].quantityGroup);
+    expect(changed[1].units).toBe(Math.min(1.5, updated));
+    expect(seed[0].quantityGroup!.maximumUnits).toBe(oldLimit);
+    expect(result.inputOrders()[0]).not.toBe(changed[0]);
+  });
+
   it("appends more than 150,000 input orders without overflowing the JS argument stack", () => {
     const maker = plan("maker", { inputs: [recipe("iron", "world", 1)] });
     const count = 150_000;
