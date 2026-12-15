@@ -1,10 +1,16 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import * as Sentry from "@sentry/nextjs";
 
+import { logger } from "./logger";
 import { initSentryClient } from "./initSentryClient";
 import { dropSentryLog, SENTRY_DATA_COLLECTION, SENTRY_TRACE_LIFECYCLE } from "./sentryPrivacy";
 
-vi.mock("@sentry/nextjs", () => ({ init: vi.fn(), captureRouterTransitionStart: vi.fn() }));
+vi.mock("@sentry/nextjs", () => ({
+  init: vi.fn(),
+  captureRouterTransitionStart: vi.fn(),
+  captureException: vi.fn(),
+  addBreadcrumb: vi.fn(),
+}));
 
 type InitOptions = NonNullable<Parameters<typeof Sentry.init>[0]>;
 
@@ -84,6 +90,68 @@ describe("Sentry v11 privacy baseline", () => {
     for (const runtime of ["server", "browser"]) {
       expect(runtimes[runtime].ignoreTransactions).toContain("GET /api/events");
       expect(runtimes[runtime].beforeSendTransaction).toBeTypeOf("function");
+    }
+  });
+});
+
+describe("console log privacy", () => {
+  it("redacts paths and URI fields from all levels while reporting the original exception once", () => {
+    const error = Object.assign(new Error("Could not open /srv/private path/config.json"), {
+      path: "/srv/private path/config.json",
+      cause: new Error("mongodb+srv://test-user:test-password@private.example/game"),
+    });
+    const data = {
+      requestId: "diagnostic-1",
+      metadata: {
+        connectionString: "mongodb+srv://test-user:test-password@private.example/game",
+        driver: { errorResponse: { errmsg: "Private database message" }, durationMs: 35 },
+        windowsPath: "C:\\private dir\\code.ts",
+        error,
+      },
+    };
+    const spies = [vi.spyOn(console, "log"), vi.spyOn(console, "warn"), vi.spyOn(console, "error")];
+    for (const spy of spies) spy.mockImplementation(() => {});
+    vi.mocked(Sentry.captureException).mockClear();
+
+    try {
+      logger.info("turn", "Read state", data);
+      logger.warn("turn", "State unavailable", data);
+      logger.error("turn", "Read failed", error, data);
+
+      for (const spy of spies) {
+        const output = JSON.stringify(spy.mock.calls);
+        expect(output).toContain("diagnostic-1");
+        expect(output).toContain("durationMs");
+        expect(output).toContain("[redacted]");
+        expect(output).not.toContain("private");
+        expect(output).not.toContain("Private database message");
+        expect(output).not.toContain("test-password");
+      }
+      expect(Sentry.captureException).toHaveBeenCalledExactlyOnceWith(
+        error,
+        expect.objectContaining({ tags: { component: "turn" } })
+      );
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+  });
+
+  it("prints a driver error summary without its payload", () => {
+    const driverError = Object.assign(new Error("Internal database host with query payload"), {
+      name: "MongoServerError",
+      code: 11000,
+      keyValue: { privateValue: "example" },
+    });
+    const output = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      logger.fatal("db", "Write failed", driverError);
+      expect(output).toHaveBeenCalledExactlyOnceWith(
+        "[db] FATAL: Write failed",
+        { name: "MongoServerError", message: "[redacted]", code: 11000 },
+        ""
+      );
+    } finally {
+      output.mockRestore();
     }
   });
 });

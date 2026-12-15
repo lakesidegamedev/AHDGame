@@ -20,8 +20,15 @@ export interface CrashCaptureDeps {
   process?: NodeJS.Process;
 }
 
+const crashCaptureKey = Symbol.for("ahd.crashCapture.installed");
+const crashCaptureState = globalThis as typeof globalThis & {
+  [crashCaptureKey]?: WeakSet<NodeJS.Process>;
+};
+
 export function installCrashCapture(deps: CrashCaptureDeps = {}): void {
   const proc = deps.process ?? process;
+  const installed = (crashCaptureState[crashCaptureKey] ??= new WeakSet<NodeJS.Process>());
+  if (installed.has(proc)) return;
 
   proc.on("unhandledRejection", async (reason) => {
     try {
@@ -42,4 +49,5 @@ export function installCrashCapture(deps: CrashCaptureDeps = {}): void {
     }
     proc.exit(1);
   });
+  installed.add(proc);
 }
