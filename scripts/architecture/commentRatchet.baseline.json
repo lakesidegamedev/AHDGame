@@ -7301,10 +7301,6 @@
       "longBlocks": 1,
       "narrativeLines": null
     },
-    "src/lib/db/types/stateMetrics.ts": {
-      "longBlocks": null,
-      "narrativeLines": 11
-    },
     "src/lib/db/types/stockExchangeSnapshot.ts": {
       "longBlocks": null,
       "narrativeLines": 1
