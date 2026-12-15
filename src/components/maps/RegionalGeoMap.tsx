@@ -8,6 +8,7 @@ import {
   Annotation,
   ZoomableGroup,
 } from "react-simple-maps";
+import { useTranslations } from "next-intl";
 import { fetchJson } from "@/lib/observability/fetchJson";
 
 export interface RegionCell {
@@ -345,7 +346,30 @@ export function featureCentroid(geo: GeoFeature): [number, number] {
  * Opt-in, default-off extensions: `projection`/`projectionConfig`,
  * `splitMode`/`splitData`, and `zoomable`.
  */
-export function RegionalGeoMap({
+export function RegionalGeoMap(props: RegionalGeoMapProps) {
+  const { features, sourceUrl } = props;
+  return <RegionalGeoMapContent key={features ? undefined : sourceUrl} {...props} />;
+}
+
+function GeometryLoadError({ onRetry }: { onRetry: () => void }) {
+  const t = useTranslations("elections.atlas");
+  return (
+    <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center">
+      <p role="alert" className="text-body-sm text-muted">
+        {t("geometryLoadError")}
+      </p>
+      <button
+        type="button"
+        className="rounded-lg border border-card-border bg-card px-4 py-2 text-body-sm"
+        onClick={onRetry}
+      >
+        {t("retry")}
+      </button>
+    </div>
+  );
+}
+
+function RegionalGeoMapContent({
   sourceUrl,
   features,
   regionCodes,
@@ -381,7 +405,8 @@ export function RegionalGeoMap({
   const containerRef = useRef<HTMLDivElement>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
   const [tooltipHeight, setTooltipHeight] = useState(300);
-  const [geojson, setGeojson] = useState<GeoFC | null>(null);
+  const [geometry, setGeometry] = useState<GeoFC | "error" | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [hovered, setHovered] = useState<string | null>(null);
   const [tooltipContent, setTooltipContent] = useState<string[]>([]);
   const [tooltipPos, setTooltipPos] = useState<{
@@ -396,16 +421,22 @@ export function RegionalGeoMap({
   >({});
 
   useEffect(() => {
-    // Pre-merged features supplied (multi-shard) or no URL → nothing to fetch.
     if (features || !sourceUrl) return;
-    let alive = true;
-    fetchJson<GeoFC>(sourceUrl, { feature: "regional-geo-map" })
-      .then((d) => alive && setGeojson(d))
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [sourceUrl, features]);
+    const controller = new AbortController();
+    fetchJson<GeoFC>(sourceUrl, { feature: "regional-geo-map", signal: controller.signal })
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        if (data?.type !== "FeatureCollection" || !Array.isArray(data.features)) {
+          setGeometry("error");
+        } else {
+          setGeometry(data);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setGeometry("error");
+      });
+    return () => controller.abort();
+  }, [sourceUrl, features, attempt]);
 
   const highlightedSet = Array.isArray(highlightedRegions)
     ? new Set(highlightedRegions)
@@ -414,7 +445,7 @@ export function RegionalGeoMap({
   // Memoize the rendered subset + fitted projection so react-simple-maps doesn't
   // re-parse geometry every render (the roster prop is rebuilt by the parent).
   const rosterKey = regionCodes.join(",");
-  const sourceFeatures = features ?? geojson?.features;
+  const sourceFeatures = features ?? (geometry === "error" ? undefined : geometry?.features);
   const shown = useMemo<GeoFC>(() => {
     const codeSet = new Set(rosterKey ? rosterKey.split(",") : []);
     return {
@@ -722,6 +753,14 @@ export function RegionalGeoMap({
           geoLayers
         )}
       </ComposableMap>
+      {geometry === "error" && (
+        <GeometryLoadError
+          onRetry={() => {
+            setGeometry(null);
+            setAttempt((n) => n + 1);
+          }}
+        />
+      )}
 
       {hovered && tooltipPos && (renderTooltip || tooltipContent.length > 0) && (
         <div

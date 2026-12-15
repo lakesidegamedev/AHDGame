@@ -13,6 +13,12 @@ describe("startup mode", () => {
   it("keeps hosted background services enabled in production", () => {
     expect(shouldStartHostedBackgroundServices({})).toBe(true);
   });
+
+  it("honors the background opt-out for a configured worker", () => {
+    expect(
+      shouldStartHostedBackgroundServices({ CRON_OWNER: "worker", DISABLE_DEV_BACKGROUND: "1" })
+    ).toBe(false);
+  });
 });
 
 describe("cron ownership", () => {

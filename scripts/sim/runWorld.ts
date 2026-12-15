@@ -1,35 +1,14 @@
 /**
- * Headless seeded-balance sim harness.
- *
- * Bootstraps a fresh world on an ISOLATED sandbox MongoDB, forces full NPP
- * autonomy everywhere (src/lib/sim/forceFullAutonomy.ts), and advances the
- * real turn engine (processTurn(), src/lib/turnSystem.ts) N turns headlessly
- * — so a seed/preset can be balance-audited before going LIVE. See
- * HANDOFF.md / the npp-autonomy-v3 project memory for full background.
- *
- * Isolation mechanism: src/lib/mongodb.ts's getDb() is a global singleton
- * that selects its database from MONGODB_URI/MONGODB_DB at first use. This
- * script sets those env vars (plus NODE_ENV=test, to skip the strict env
- * schema in src/lib/env.ts which requires auth/admin secrets this harness
- * has no use for) BEFORE dynamically importing anything that touches Mongo,
- * so every getDb() call anywhere in the engine — including ones buried
- * inside bootstrapGameWorld's own callees — resolves to the sandbox.
- *
- * NEVER point SIM_MONGODB_URI at the production database. This agent
- * environment IS the production host; there is no accidental-safety
- * net here beyond this script's own guardrails.
+ * Headless seeded-balance sim harness. Sets sandbox `MONGODB_URI`/`MONGODB_DB`
+ * before dynamic engine imports so `getDb()` binds to the isolated sandbox
+ * rather than production. Never point `SIM_MONGODB_URI` at the live DB.
  *
  * Usage:
  *   SIM_MONGODB_URI=mongodb://127.0.0.1:27018 \
  *     npx tsx scripts/sim/runWorld.ts --seed=run1 --preset=2019-default --turns=500
  *
- * Add --profile-queries for per-phase Mongo command counts. Diagnostic runs
- * incur driver reply-decoding overhead and should not be used as clean timings.
- *
- * Re-running the same --seed/--db against a DB that already has a
- * bootstrapped world SKIPS bootstrap and CONTINUES from the current turn —
- * safe to re-run after a crash, and how you extend a run past its original
- * --turns cap.
+ * Re-running the same `--seed`/`--db` skips bootstrap and continues from the
+ * current turn. Add `--profile-queries` for per-phase Mongo command counts.
  */
 
 // Type-only import — erased at compile time, does not trigger module evaluation,
@@ -83,8 +62,7 @@ interface SimRunDoc {
   lastWarnings?: string[];
   health?: GameHealthSummary | null;
   openingLedgerSnapshot?: import("./openingLedgerSnapshot").OpeningLedgerSnapshot;
-  /** Pinned-source identity (#1966): requested pin plus the exact code that
-   * executed this run. Proves the SHA in the experiment report. */
+  /** Pinned-source identity: requested pin plus the commit that executed this run. */
   source?: {
     worktree?: string | null;
     requestedCommit?: string | null;
@@ -108,7 +86,7 @@ interface SimRunDoc {
   frontierEntryExperimentEnabled?: boolean;
   nppForeignPolicyMode?: NppForeignPolicyMode;
   nppForeignPolicyStage?: NppForeignPolicyStage;
-  /** Simulation actor mode (#1993): pure NPP autonomy vs synthetic actors. */
+  /** Simulation actor mode: pure NPP autonomy vs synthetic actors. */
   actorMode?: SimActorMode;
   /** Durable seven-family 1991-to-2027 telemetry interval for qualification runs. */
   crisisHorizonTelemetry?: {
@@ -131,7 +109,7 @@ interface SimRunDoc {
   /** Autonomy tier and local-world difficulty the run was configured with. */
   autonomyLevel?: string;
   difficulty?: string;
-  /** Fresh-bootstrap seed conformance summary (#1992). */
+  /** Fresh-bootstrap seed conformance summary. */
   bootstrapConformance?: {
     status: "reported" | "skipped-existing" | "diagnostic-error";
     summary: string;
@@ -175,10 +153,8 @@ function scalarConfig(
 }
 
 /**
- * Autonomy tier the run forces. Defaults to v6 (NPP engine 6), the default for
- * new simulation worlds since 2026-10-14; it was v3 before. Comparison runs
- * must name both levels explicitly (`--autonomy=v5` against `--autonomy=v6`),
- * so a default change never moves a baseline under an A/B.
+ * Autonomy tier forced for the run (defaults to v6; name levels explicitly in
+ * A/B runs so default updates do not shift baselines).
  */
 const AUTONOMY_LEVEL = (arg("autonomy") ?? "v6") as "v3" | "v4" | "v5" | "v6";
 if (!(["v3", "v4", "v5", "v6"] as const).includes(AUTONOMY_LEVEL)) {
@@ -244,14 +220,12 @@ const nppFundRedemptionEnabled = parseOptionalBoolean(
   arg("npp-fund-redemption"),
   "npp-fund-redemption"
 );
-// #1001 controlled comparison: seeds the gated tranche-consolidation flag on
-// the sandbox gameConfig. Absent keeps the scheduler default (off).
+// Experiment flag: sovereign tranche consolidation (absent keeps scheduler default).
 const sovereignIssuanceConsolidationEnabled = parseOptionalBoolean(
   arg("sovereign-issuance-consolidation"),
   "sovereign-issuance-consolidation"
 );
-// #1001 controlled comparison: seeds the gated domestic-coverage flag on the
-// sandbox gameConfig. Absent keeps the scheduler default (off).
+// Experiment flag: domestic sovereign bond coverage (absent keeps scheduler default).
 const domesticSovereignBondCoverageEnabled = parseOptionalBoolean(
   arg("domestic-sovereign-bond-coverage"),
   "domestic-sovereign-bond-coverage"
@@ -267,17 +241,11 @@ const nppFragileMarketSupplyEnabled = parseOptionalBoolean(
   arg("npp-fragile-market-supply"),
   "npp-fragile-market-supply"
 );
-// Frontier-entry experiment gate (issue #991): gameState flag, not gameConfig.
-// Explicit true arms the capped trial, explicit false pins the control arm;
-// absent leaves the sandbox default untouched.
+// Frontier-entry experiment gate on gameState (absent leaves sandbox default untouched).
 const frontierEntryExperimentEnabled = parseFrontierEntryExperimentArg(
   arg("frontier-entry-experiment")
 );
-// Clone mode: the sandbox DB was pre-loaded with a restore of the LIVE world
-// (mongorestore), so skip bootstrap AND the "real world" users guardrail, and
-// instead autonomize the human players' corporations so the whole economy runs
-// AI-driven. Used to soak-test a market tier against today's actual price
-// state rather than a fresh preset bootstrap.
+// Clone mode: sandbox pre-loaded from live snapshot; skip bootstrap and autonomize player corps.
 const cloneMode = hasFlag("clone-mode");
 const preserveLiveConfig = hasFlag("preserve-live-config");
 if (preserveLiveConfig && !cloneMode)
@@ -332,9 +300,7 @@ if (modeRaw && !SIM_TURN_PHASE_MODES.includes(modeRaw)) {
 }
 const simTurnPhaseMode = modeRaw as
   "full" | "elections-only" | "economy-only" | "macro-only" | undefined;
-// Simulation actor mode (#1993). Omitted means pure NPP autonomy —
-// byte-identical to every harness run before this flag existed. Explicit
-// selection is validated here so a typo fails fast before any sandbox work.
+// Omitted means pure NPP autonomy; explicit values fail fast before sandbox setup.
 const actorMode = parseSimActorMode(arg("actors"));
 const electionsOnly = simTurnPhaseMode === "elections-only";
 const economyOnly = simTurnPhaseMode === "economy-only";
@@ -355,31 +321,14 @@ const electionScope: Set<string> | null = countriesRaw
     )
   : null;
 
-// Country scope: for non-Cold-War presets, restrict seat-backfill and
-// corp-spawning to an ALLOWLIST of countries with genuinely complete, era-
-// appropriate seed data (US/UK/DE/JP/CN/BR/NG/IE — the same 8 the production
-// admin corp-spawn route already curates, see NPP_CAPITAL_STATES usage below).
-// Everything else falls into one of two buckets, both wrong to populate here:
-// (1) Cold-War-only entities (USSR, East Germany, Yugoslavia, Czechoslovakia,
-// Poland, Romania, Hungary, Bulgaria, Belarus, the Baltics) — historically
-// dissolved/nonexistent by 1990-93, seeded ONLY under the 1953/1979 preset
-// maps (src/lib/admin/seed/seedCountryGameStates.ts's PRESET_ENABLEMENT,
-// where every one is tier "NPP", never player-enabled in any preset) —
-// populating them in a 1991/2019-default run is a real anachronism, not a
-// scope preference; (2) France/Italy/Spain/Sweden/Turkey — historically
-// fine but "coming-soon" for a different reason (incomplete build-out, not
-// nonexistence), still not ready to carry a 500-turn balance audit.
-// UNLESS the preset is explicitly 1953/1979-default, where the Cold-War
-// entities have real dedicated seed data (huSeed.ts, plSeed.ts, yuSeed.ts,
-// csSeed.ts, bgSeed.ts, bySeed.ts, balSeed.ts, seedDD.ts, seedRU.ts) and the
-// allowlist restriction is lifted entirely (ALL_COUNTRY_IDS, unfiltered).
+// Non-Cold-War presets restrict backfill/corp-spawning to fully seeded countries;
+// Cold-War presets (1953/1979) enable all country seeds without this filter.
 const SIM_HARNESS_COUNTRIES = new Set(["US", "UK", "DE", "JP", "CN", "BR", "NG", "IE"]);
 const isColdWarPreset = preset === "1953-default" || preset === "1979-default";
 const inSimScope = (countryId: string) =>
   (isColdWarPreset || SIM_HARNESS_COUNTRIES.has(countryId)) &&
   (!electionScope || electionScope.has(countryId));
-/** Pinned source requested by the worker (#1966). The child re-checks HEAD
- * itself and fails closed on mismatch, so the report proves executed code. */
+/** Pinned source requested by the worker; child re-checks HEAD and fails closed on mismatch. */
 const sourceWorktree = arg("source-worktree");
 const sourceCommit = arg("source-commit");
 if ((sourceWorktree === undefined) !== (sourceCommit === undefined)) {
@@ -476,10 +425,7 @@ async function main() {
     ? preservedAutonomyLevel(preservedState?.nppAutonomyLevel)
     : requestedAutonomyLevel;
 
-  // Executed source identity (#1966): this process's own cwd + git HEAD.
-  // Best-effort SHA, but fails closed when a pin was requested and disagrees,
-  // so the report always proves the exact code that ran. Stamped into simRuns
-  // on every upsert below.
+  // Executed source identity; fail closed if a pinned SHA disagrees with HEAD.
   const { execFileSync } = await import("child_process");
   const executedPath = process.cwd();
   let executedCommit: string | null = null;
@@ -557,21 +503,8 @@ async function main() {
     await initializeGameState();
     await stampInitialGameClock(db, preset);
 
-    // Pre-iteration founding phase: stamp the SAME `gameState.preIteration`
-    // flag the admin path's resetGameWorld() sets - bootstrapGameWorld()'s own
-    // `preIteration` option (passed below) only controls SEEDING (priors-mode
-    // officials, the founding spawn sweep, skipping the JP inline bootstrap).
-    // It does NOT write this flag. Every canonical-cycle spawner
-    // (pickNextCanonicalCycle) and the turn loop's founding-phase suppression
-    // (turnPhaseRegistry.ts) read `preIteration.active` FRESH FROM gameState
-    // via cycleAnchorContextFromGameState - so without this stamp, spawned
-    // elections silently fall back to their ordinary multi-year schedule
-    // instead of the unified 24h-primary + 24h-general cycle-0 race, and the
-    // calendar/cycle counters are never pinned. Must land before
-    // bootstrapGameWorld() runs its ensure*Elections battery below. Verified
-    // live: a fresh 1953 sandbox bootstrapped without this stamp produced a
-    // ordinary cycle-1 UK Commons election (240-turn window), zero cycle-0
-    // races anywhere, and no `preIteration` field on gameState at all.
+    // Stamp gameState.preIteration directly before bootstrapGameWorld's ensure*Elections calls:
+    // the bootstrap option only controls seeding and does not write this gameState flag.
     if (preIteration) {
       await db
         .collection<GameState>("gameState")
@@ -602,10 +535,7 @@ async function main() {
     );
     await bootstrapGameWorld({ db, mode: "historical", preset, log, preIteration });
 
-    // #1992: persist fresh-bootstrap seed conformance BEFORE sim-only state
-    // mutation (the tier patches, autonomy, backfill, and corp spawn below)
-    // or the first turn can obscure seed provenance. Findings never abort the
-    // run; a diagnostic throw is recorded on the sim manifest, not rethrown.
+    // Persist fresh-bootstrap seed conformance before sim-only state mutations below.
     const { runWorldsimBootstrapConformance, buildWorldsimFeatureManifest } =
       await import("@/lib/sim/worldsimBootstrapConformance");
     const bootstrapConformance = await runWorldsimBootstrapConformance(db, {
@@ -722,19 +652,8 @@ async function main() {
       );
     }
 
-    // Some countries' authored historical seat data (historicalSeats.ts) falls
-    // short of that country's own configured legislature size — found via this
-    // harness: Nigeria's ENTIRE 1991 legislature (360 House + 109 Senate seats)
-    // was unseeded beyond the presidency, UK Commons was short 14/665. Backfill
-    // with synthetic (not fabricated-historical) NPPs so the sim starts fully
-    // populated. Sim-only — never touches the live game's bootstrap/reset path.
-    //
-    // NOT under --pre-iteration: the founding cycle is DEFINED by chambers
-    // seeding vacant so the cycle-0 races are what seats them. Backfilling
-    // here would hand every founding race a full slate of synthetic
-    // incumbents, whose Phase-1 incumbent-defense filing then supplies the
-    // candidates and whose incumbency advantage drives the vote model — i.e.
-    // the harness would be measuring a re-election, not a founding.
+    // Backfill chambers short of their configured seat count with synthetic NPPs.
+    // Skipped under --pre-iteration so founding cycle-0 races start with vacant chambers.
     if (preIteration) {
       log("Skipping seat backfill — --pre-iteration requires chambers to start VACANT");
     } else {
@@ -753,22 +672,8 @@ async function main() {
     }
     log(`Backfill complete: ${seatsBackfilled} seats filled across all countries`);
 
-    // Some presets seed no tradeable corporations; others seed historical
-    // producers or finance NPPs. This sim-only augmentation fills the missing
-    // three-per-type producer slots without replacing those existing actors.
-    // Corporation creation has always been player-driven (found-a-corp
-    // action) or admin-batch-seeded (batchSpawnNppCorporations, used by
-    // /api/admin/corporations/spawn-npp-all in production) — never automatic
-    // during turn processing. Mirror that same admin tool here, once, so a
-    // pure-NPP sim world actually has a corporate sector for NPPs to invest
-    // in. Three corps per sector (15 sectors) per country, NPP CEO + 49%
-    // public float each, for real intra-sector competition — market-share
-    // dynamics ratio all competing corps against a shared, bounded market
-    // (marketShare.ts), so this models competition rather than inflating
-    // aggregate output. Sim-only, never touches the live game's bootstrap
-    // /reset path.
-    // elections-only freezes the economy (corporationTurn is skipped), so NPP
-    // corporations would just sit idle — skip the (slow) spawn to speed seeding.
+    // Augment missing producer corporations (3 per sector) for intra-sector sim
+    // competition without altering live bootstrap; skipped when economy is frozen.
     let corporationBootstrap: SimRunDoc["corporationBootstrap"];
     if (electionsOnly) {
       log("elections-only: skipping NPP corporation spawn (economy is frozen this run)");
@@ -841,10 +746,7 @@ async function main() {
     );
   }
 
-  // Shadow ledger: ON in the sim harness (OFF in prod seeds). The headless sim
-  // on a known-clean world is the reconciler's acceptance test — every turn
-  // mirrors financialTxLog into ledgerEntries, snapshots balances, and runs the
-  // per-turn reconciler. See docs/plans/2026-07-05-shadow-ledger-plan.md §3.
+  // Shadow ledger runs in the headless sim (OFF in prod) to exercise the per-turn reconciler.
   const economicExperiment = {
     canonicalFreightBillingEnabled,
     shortageResponsiveSourcingEnabled,
@@ -879,11 +781,7 @@ async function main() {
     log(`Campaign era price-level override: ${String(campaignEraPriceLevelEnabled)}`);
   }
 
-  // Frontier-entry experiment gate (issue #991). gameState, not gameConfig:
-  // the turn path reads it from gameState. Explicit true AND explicit false
-  // are both written, so the on arm and the off control are distinguishable
-  // in the report; absent leaves the sandbox default (disabled) untouched.
-  // Runs for fresh, resumed, and clone worlds alike, mirroring the block above.
+  // Frontier-entry experiment gate lives on gameState (apply for fresh, resumed, and clone worlds).
   if (frontierEntryExperimentEnabled !== undefined) {
     await db
       .collection<GameState>("gameState")
@@ -1074,15 +972,8 @@ async function main() {
     }
   );
 
-  // Actor-coverage manifest (#1993): in synthetic mode, materialize the
-  // deterministic population FIRST (idempotent sandbox upserts, before any
-  // turn advances), then evaluate every known actor-gated mechanic from the
-  // PERSISTED sandbox counts — never from the intended plan. Pure NPP runs
-  // skip seeding entirely and honestly report vacancies; synthetic mode
-  // without materialized synthetic characters degrades to unreachable
-  // (see SYNTHETIC_UNSEEDED_REASON) instead of claiming coverage from a flag.
-  // This pre-turn stamp proves the population exists; the manifest is
-  // re-stamped after the turn loop so reports carry executed evidence.
+  // In synthetic mode, materialize deterministic actors first, then evaluate coverage
+  // from persisted sandbox counts (re-stamped after the turn loop for executed evidence).
   {
     if (actorMode === "synthetic") {
       const { materializeSyntheticActors } = await import("@/lib/sim/materializeSyntheticActors");
@@ -1115,9 +1006,7 @@ async function main() {
     for (const warning of actorCoverageWarnings(manifest)) log(warning);
   }
 
-  // Candidate-supply guard (#3253): some seeds (FR/IT/ES/SE/TR) ship no NPPs, so
-  // their elections resolve empty. Flag scoped countries with no NPP supply so
-  // the election report can distinguish "no candidates" from "uncontested".
+  // Flag scoped countries with zero active NPPs so empty elections are explicit.
   {
     const scopeToCheck: string[] = electionScope
       ? [...electionScope]
@@ -1325,9 +1214,7 @@ async function main() {
       await snapshotParliamentSeats(db, lastTurn);
       await snapshotCorporationsByCountry(db, lastTurn);
 
-      // Synthetic-actor per-turn driver (#1993): crisis decisions, DD survey,
-      // and Fed-chair acceptance through the production seams. Synthetic mode
-      // only, bounded, and never throwing — a driver skip never fails a turn.
+      // Drive bounded synthetic-actor actions per turn without failing on skips.
       if (actorMode === "synthetic") {
         const { driveSyntheticActors } = await import("@/lib/sim/driveSyntheticActors");
         await driveSyntheticActors(db, { seed, turn: lastTurn, now: new Date() });
@@ -1347,9 +1234,7 @@ async function main() {
             (result.warnings.length ? ` — ${result.warnings.length} warning(s)` : "")
         );
       }
-      // Persist every completed turn. Console checkpoints may stay sparse,
-      // but the worker status mirror must never attach a fresh heartbeat to
-      // progress that is up to `checkpointEvery` turns old (#2074).
+      // Persist every completed turn so the status mirror never reports stale turn progress.
       const progressUpdatedAt = new Date();
       await simRuns.updateOne(
         { _id: runId },
@@ -1359,10 +1244,7 @@ async function main() {
       );
     }
 
-    // Final actor-coverage re-stamp (#1993): the pre-turn manifest proves the
-    // population was materialized, but only this post-turn read proves which
-    // paths actually executed (crisis decisions, wealth rows, founded corps).
-    // Reports must never claim a covered path whose evidence counter is zero.
+    // Re-stamp actor coverage post-loop from persisted execution counts.
     {
       const { readActorPopulation } = await import("@/lib/sim/materializeSyntheticActors");
       const snapshot = await readActorPopulation(db, { mode: actorMode, preset });

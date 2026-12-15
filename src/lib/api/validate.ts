@@ -4,16 +4,38 @@ import { HEX_OBJECT_ID_REGEX } from "@/lib/utils/objectIdHex";
 /** Default request-body size cap (bytes) enforced by {@link parseJsonBody}. */
 export const DEFAULT_MAX_BODY_BYTES = 256 * 1024;
 
-/**
- * Parse and validate JSON request body with Zod.
- * Returns { success: true, data } or { success: false, error, status }.
- *
- * Enforces a body-size cap (default {@link DEFAULT_MAX_BODY_BYTES}) so a
- * hostile client can't buffer an unbounded payload into memory: bodies with a
- * declared Content-Length over the cap are rejected before reading, and
- * chunked/undeclared bodies are checked against the cap after buffering the
- * text but before JSON.parse. Override per-call via `options.maxBytes`.
- */
+/** Read at most maxBytes of UTF-8 text. A null result means the body exceeded the cap. */
+export async function readBoundedBody(request: Request, maxBytes: number): Promise<string | null> {
+  const declaredLength = Number(request.headers?.get("content-length"));
+  if (declaredLength > maxBytes) return null;
+
+  if (!request.body) {
+    const text = (await request.text?.()) ?? "";
+    return new TextEncoder().encode(text).byteLength > maxBytes ? null : text;
+  }
+
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return text + decoder.decode();
+      bytes += value.byteLength;
+      if (bytes > maxBytes) {
+        // A slow or failed cancellation should still produce the size error.
+        void reader.cancel().catch(() => undefined);
+        return null;
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+/** Read capped JSON and validate it with Zod. */
 export async function parseJsonBody<S extends z.ZodType>(
   request: Request,
   schema: S,
@@ -21,21 +43,10 @@ export async function parseJsonBody<S extends z.ZodType>(
 ): Promise<
   { success: true; data: z.output<S> } | { success: false; error: string; status: number }
 > {
-  const maxBytes = options?.maxBytes ?? DEFAULT_MAX_BODY_BYTES;
-
-  // Fast path: reject on the declared Content-Length before buffering anything.
-  const declaredLength = parseInt(request.headers.get("content-length") ?? "", 10);
-  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
-    return { success: false, error: "Request body too large", status: 413 };
-  }
-
   let raw: unknown;
   try {
-    const text = await request.text();
-    // Chunked bodies carry no Content-Length; cap the buffered text before
-    // JSON.parse. (UTF-16 code units lower-bound the UTF-8 byte count, so this
-    // never rejects a body that is actually under the cap.)
-    if (text.length > maxBytes) {
+    const text = await readBoundedBody(request, options?.maxBytes ?? DEFAULT_MAX_BODY_BYTES);
+    if (text === null) {
       return { success: false, error: "Request body too large", status: 413 };
     }
     raw = options?.allowEmpty && text.trim() === "" ? {} : JSON.parse(text);
@@ -57,11 +68,7 @@ export async function parseJsonBody<S extends z.ZodType>(
 /**
  * Safely parse a multipart/form-data request body.
  *
- * `request.formData()` throws `TypeError: Failed to parse body as FormData`
- * when a client sends a malformed, truncated, or aborted multipart upload —
- * a client-side bad request, not a server fault. Calling it unguarded turns
- * those into 500s plus noisy error events. This wrapper converts the
- * parse failure into a clean 400 the caller can return directly.
+ * Malformed, truncated, or aborted multipart uploads return a 400.
  */
 export async function parseFormData(
   request: Request

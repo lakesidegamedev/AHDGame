@@ -425,7 +425,8 @@ export async function initializeCronJobs(): Promise<boolean> {
           );
         }
 
-        const shouldFire = await shouldFireBackupTurn(new Date(), currentState);
+        const now = new Date();
+        const shouldFire = await shouldFireBackupTurn(now, currentState);
         if (!shouldFire) {
           logger.info("Cron", "Backup turn skipped; primary already processed this hour");
           // The hour's turn ran, so the half hour carries the half tick
@@ -433,7 +434,9 @@ export async function initializeCronJobs(): Promise<boolean> {
           // inflation and exchange-rate step, then the market tick. Race
           // deadlines, campaign money and production stay on the hour.
           try {
-            const tick = await trackCheckpoint("half-hour", () => runHalfHourTick());
+            const tick = await trackCheckpoint("half-hour", () =>
+              runHalfHourTick(now, undefined, currentState)
+            );
             if (tick) logger.info("Cron", "Half-hour tick ran", { ...tick });
           } catch (error) {
             logCronJobError("halfHourTick", "Half-hour tick failed", error);

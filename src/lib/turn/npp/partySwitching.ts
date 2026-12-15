@@ -90,7 +90,22 @@ export async function processNppPartySwitches(
         const ids = plan.map(({ person }) => new ObjectId(person.id));
         const countries = [...new Set(plan.map(({ person }) => person.countryId as CountryId))];
         const currentNpps = await nppsCollection(tx)
-          .find({ _id: { $in: ids } })
+          .find(
+            { _id: { $in: ids } },
+            {
+              projection: {
+                currentOffice: 1,
+                retiredAt: 1,
+                party: 1,
+                countryId: 1,
+                homeState: 1,
+                "personality.loyalty": 1,
+                "policies.economic": 1,
+                "policies.social": 1,
+                lastPartySwitchTurn: 1,
+              },
+            }
+          )
           .toArray();
         const officials = await electedOfficialsCollection(tx)
           .find({ nppId: { $in: ids } })

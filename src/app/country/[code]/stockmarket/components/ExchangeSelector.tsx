@@ -21,6 +21,7 @@ interface ExchangeSelectorProps {
   compareLoading?: boolean;
   compareOpen?: boolean;
   onToggleCompare?: () => void;
+  onRetryCompare?: () => void;
 }
 
 /**
@@ -39,11 +40,13 @@ export function ExchangeSelector({
   compareLoading,
   compareOpen,
   onToggleCompare,
+  onRetryCompare,
 }: ExchangeSelectorProps) {
   const entries = Object.entries(exchangeMeta);
   const currentEntry = exchangeMeta[exchangeFilter] ?? exchangeMeta.global;
   const currentLabel = exchangeFilter === "global" ? "Global" : (currentEntry?.title ?? "Global");
   const { formatAmount } = useCurrency();
+  const compareUnavailable = !compareLoading && entries.some(([key]) => !compareData?.[key]);
 
   return (
     <div className="flex max-w-full min-w-0 flex-col items-end gap-2">
@@ -95,35 +98,57 @@ export function ExchangeSelector({
       </div>
 
       {compareOpen && (
-        <div className="w-full min-w-64 rounded-lg border border-card-border bg-card shadow-xl py-1">
+        <div
+          role="group"
+          aria-label="Exchange comparison"
+          className="w-full min-w-64 rounded-lg border border-card-border bg-card shadow-xl py-1"
+        >
           {compareLoading && (
-            <p className="px-3 py-2 text-body-sm text-muted">Loading exchange sizes…</p>
+            <p role="status" className="px-3 py-2 text-body-sm text-muted">
+              Loading exchange sizes…
+            </p>
           )}
-          {!compareLoading &&
-            entries.map(([key, val]) => {
-              const label = key === "global" ? "Global" : val.title;
-              const row = compareData?.[key];
-              const active = exchangeFilter === key;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => onSelect(key)}
-                  className={`w-full flex items-center justify-between gap-4 px-3 py-2 text-body-sm transition-colors ${
-                    active
-                      ? "bg-card-elevated text-foreground"
-                      : "text-muted hover:bg-card-elevated hover:text-foreground"
-                  }`}
-                >
-                  <span className="font-bold uppercase tracking-wider">{label}</span>
-                  <span className="tabular-nums text-muted">
-                    {row
-                      ? `${row.listings.toLocaleString("en-US")} · ${formatAmount(row.marketCap)}`
-                      : "—"}
-                  </span>
-                </button>
-              );
-            })}
+          {entries.map(([key, val]) => {
+            const label = key === "global" ? "Global" : val.title;
+            const row = compareData?.[key];
+            const active = exchangeFilter === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={active}
+                onClick={() => onSelect(key)}
+                className={`w-full flex items-center justify-between gap-4 px-3 py-2 text-body-sm transition-colors ${
+                  active
+                    ? "bg-card-elevated text-foreground"
+                    : "text-muted hover:bg-card-elevated hover:text-foreground"
+                }`}
+              >
+                <span className="font-bold uppercase tracking-wider">{label}</span>
+                <span className="tabular-nums text-muted">
+                  {row
+                    ? `${row.listings.toLocaleString("en-US")} · ${formatAmount(row.marketCap)}`
+                    : compareLoading
+                      ? "Loading"
+                      : "Unavailable"}
+                </span>
+              </button>
+            );
+          })}
+          {compareUnavailable && onRetryCompare && (
+            <div className="border-t border-card-border px-3 py-2 text-body-sm">
+              <p role="alert" className="text-error">
+                Could not load every exchange size.
+              </p>
+              <button
+                type="button"
+                className="mt-1 text-primary underline"
+                onClick={onRetryCompare}
+              >
+                Retry unavailable exchanges
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

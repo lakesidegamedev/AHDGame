@@ -86,6 +86,7 @@ export function planFreshGameState({
     producerOpening: "",
     economyReset: "",
     lastMarketTickAt: "",
+    subhourTickAttempts: "",
   };
   if (!preIteration) unset.preIteration = "";
 

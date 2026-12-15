@@ -1,11 +1,10 @@
 import type { Db } from "mongodb";
-import { getDb } from "@/lib/mongodb";
-import type { GameState } from "@/lib/db/types/gameState";
 import { applyPriceMultipliers } from "@/lib/corporations/applyPriceMultipliers";
 import { recomputeSharePricesAfterBondTurn } from "@/lib/turn/corporation/recomputeSharePrices";
 import { generateStockExchangeSnapshots } from "@/lib/turn/stockExchangeSnapshot";
 import { runInAuditContext } from "@/lib/observability/context";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { withSubhourAdmission, type SubhourAdmission } from "./admission";
 
 export interface MarketTickResult {
   turn: number;
@@ -32,42 +31,35 @@ export async function runMarketTick(
   now: Date = new Date(),
   db?: Db
 ): Promise<MarketTickResult | null> {
-  const database = db ?? (await getDb());
-  const started = Date.now();
-  const state = await gameStateCollection(database).findOne(
-    { _id: "current" },
-    {
-      projection: {
-        currentTurn: 1,
-        isActive: 1,
-        isProcessing: 1,
-        processingHeartbeatAt: 1,
-        processingStartedAt: 1,
-        processingPhase: 1,
-        processingTargetTurn: 1,
-        processingAbandonedAt: 1,
-        updatedAt: 1,
-      },
-    }
-  );
-  if (!state?.isActive) return null;
-  // A stale heartbeat does not prove the previous writer has stopped.
-  // Lock recovery belongs to the turn processor.
-  if (state.isProcessing) return null;
+  return withSubhourAdmission("market", now, db, priceMarket);
+}
 
-  const turn = state.currentTurn;
+export async function runMarketTickUnderLock(
+  admission: SubhourAdmission
+): Promise<MarketTickResult | null> {
+  return (await admission.claimChildSlot("market")) ? priceMarket(admission) : null;
+}
+
+async function priceMarket({
+  db,
+  now,
+  currentTurn: turn,
+  fence,
+  assertOwned,
+}: SubhourAdmission): Promise<MarketTickResult> {
+  const started = Date.now();
   return runInAuditContext(`market-tick:${turn}:${now.toISOString()}`, async () => {
-    const { corpsRepriced, corpsSkipped } = await recomputeSharePricesAfterBondTurn(
-      turn,
-      database,
-      { intraHour: true }
-    );
-    const { updated, pulseCount } = await applyPriceMultipliers(database);
-    await generateStockExchangeSnapshots(turn, database);
-    await gameStateCollection(database).updateOne(
-      { _id: "current" },
-      { $set: { lastMarketTickAt: now } }
-    );
+    const { corpsRepriced, corpsSkipped } = await recomputeSharePricesAfterBondTurn(turn, db, {
+      intraHour: true,
+    });
+    await assertOwned();
+    const { updated, pulseCount } = await applyPriceMultipliers(db);
+    await assertOwned();
+    await generateStockExchangeSnapshots(turn, db);
+    const stamp = await gameStateCollection(db).updateOne(fence, {
+      $set: { lastMarketTickAt: now },
+    });
+    if (stamp.matchedCount !== 1) throw new Error("Market tick lost its processing lock");
     return {
       turn,
       corpsRepriced,
