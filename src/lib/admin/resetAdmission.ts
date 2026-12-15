@@ -6,6 +6,11 @@ export interface WorldResetReservation {
   readonly id: string;
 }
 
+export const resetAdmissionAvailable = {
+  isProcessing: { $ne: true },
+  resetAdmissionId: null,
+} as const;
+
 /** Reserve an idle world before teardown; turn acquisition checks the same document. */
 export async function withWorldResetAdmission<T>(
   db: Db,
@@ -30,13 +35,12 @@ export async function withWorldResetAdmission<T>(
     const claim = await gameStateCollection(db).updateOne(
       {
         _id: "current",
-        isProcessing: { $ne: true },
-        resetAdmissionId: null,
+        ...resetAdmissionAvailable,
         processingKind: { $nin: ["economyReset", "stockTaxMigration"] },
       },
       { $set: { isActive: false, resetAdmissionId: id, updatedAt: new Date() } }
     );
-    if (claim.matchedCount !== 1)
+    if (claim.matchedCount !== 1 || claim.modifiedCount !== 1)
       throw new Error(
         "A turn, migration or reset is processing. Finish its recovery before resetting the world."
       );

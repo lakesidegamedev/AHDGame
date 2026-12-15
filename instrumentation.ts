@@ -53,32 +53,31 @@ export async function register() {
 
     assertCronOwner(process.env);
 
-    // Auto-seed on startup if the database is empty
+    // Check core seed readiness before starting hosted services.
     if (hostedBackgroundEnabled)
       try {
         const { getDb } = await import("@/lib/mongodb");
         logBootHeap("after mongodb import");
-        const { runSeed } = await import("@/lib/admin/seed/runCoreSeed");
         // Keep modules that reach MongoDB inside the Node runtime guard.
         const { getGameStatePresetOrDefault } = await import("@/lib/db/collections/gameState");
         const db = await getDb();
         logBootHeap("after getDb (mongo connection ready)");
-        const result = await runSeed({ db, preset: await getGameStatePresetOrDefault(db) });
+        const { runStartupSeed } = await import("@/lib/admin/seed/runCoreSeed");
+        const result = await runStartupSeed({
+          db,
+          preset: await getGameStatePresetOrDefault(db),
+          log: (message) => logger.info("auto-seed", message),
+        });
         if (result.seeded) {
           logger.info("auto-seed", result.message);
         }
-        logBootHeap("after runSeed");
+        logBootHeap("after core seed readiness check");
       } catch (err) {
-        logger.warn("auto-seed", "Seed skipped", {
-          error: err instanceof Error ? err.message : err,
-        });
+        logger.error("auto-seed", "Core seed readiness failed", err);
+        throw err;
       }
 
-    // Apply the small audited set of data repairs that must ship atomically
-    // with their runtime code. This is deliberately separate from auto-seed:
-    // an already-populated world returns early from runSeed, and a seed error
-    // must not silently prevent a required repair. The full migration registry
-    // remains an explicit operator action (`npm run migrate`).
+    // Required migrations also run on an already seeded world.
     if (hostedBackgroundEnabled) {
       try {
         const { getDb } = await import("@/lib/mongodb");
