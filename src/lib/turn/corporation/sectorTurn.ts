@@ -67,6 +67,7 @@ import {
   fundedPayrollShare,
   resolveSectorLabourEconomics,
   resolveSectorLabourProductionEffects,
+  resolveSectorWageCostElasticityMultiplier,
 } from "./sectorLabour";
 
 import type { SectorUpdateOp } from "./types";
@@ -945,6 +946,16 @@ function prepareProcessSector(
     politicalBoard,
     labourPerUnitFactor,
     econWorkerScale: lookups.econWorkerScaleByCountry?.get(sectorCountryId),
+    wageCostElasticityMultiplier: resolveSectorWageCostElasticityMultiplier({
+      politicalEconomyV2Enabled: lookups.politicalEconomyV2Enabled === true,
+      labour: explicitPlantCostsEnabled ? turnCache.labourWithWages : labour,
+      payrollRates: sharedCache?.payrollRates,
+      sector,
+      sectorId,
+      sectorCountryId,
+      techLaborCostMultiplier: techEffects.laborCostMultiplier,
+      employerWageCostMultiplier: automation.wageCost,
+    }),
   };
   const {
     desiredWorkers,
@@ -1026,6 +1037,7 @@ function prepareProcessSector(
     computedWorkers,
     techLaborCostMultiplier: techEffects.laborCostMultiplier,
     employerWageCostMultiplier: automation.wageCost,
+    politicalEconomyV2Enabled: lookups.politicalEconomyV2Enabled === true,
     costOfLivingIndex: sectorMetrics?.economic?.costOfLiving?.value,
     unemploymentRate: sectorMetrics?.economic?.unemploymentRate?.value,
     wageIndexByState,

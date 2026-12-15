@@ -732,6 +732,12 @@ export interface FederalBudget {
    * merged with financial-sector receipts and netted against the banking liabilities proxy.
    */
   bankLevyCharterReceiptsLocal?: import("@/lib/budget/rules/universalTaxes").UniversalTaxReceiptBucket;
+  /** Latest single-turn Retail V2 sales-tax collections (local currency), netted against taxableSales under V2. */
+  retailSalesTaxReceiptsLocal?: import("@/lib/budget/rules/universalTaxes").UniversalTaxReceiptBucket & {
+    turn?: number;
+  };
+  /** Realized subsidy budget fill ratio in [0, 1] after the V2 GDP ceiling cap (1 when uncapped). */
+  subsidyBudgetFillRatio?: number;
   /**
    * Real money per unit of book money for this country, measured each turn
    * while `gameConfig.fiscalScaleStage` is 1 or more. See

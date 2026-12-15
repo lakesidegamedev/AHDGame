@@ -13,7 +13,10 @@ import {
 } from "@/lib/market/producerMarket/publicBuyerRules";
 import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
 import { financialTxLogCollection } from "@/lib/db/repositories/financialTxLog";
-import { computeHouseholdTaxWithholding } from "./rules/householdIncidence";
+import {
+  computeHouseholdTaxWithholding,
+  householdAfterTaxDemandMultiplier,
+} from "./rules/householdIncidence";
 
 export interface PoliticalEconomyDemandInputs {
   stateBudgets: Pick<
@@ -294,17 +297,20 @@ export function applyHouseholdTaxAndPensionWiring(input: {
       stateIncomeTaxRatePct: stateIncomePct,
       payrollTaxRatePct: fed.payrollTaxPct,
     });
-    if (withheld.effectiveTaxRate > 0) {
-      effectiveTaxRateByWallet.set(wallet.accountId, withheld.effectiveTaxRate);
-    }
-    if (withheld.totalWithheld > 0) {
+    effectiveTaxRateByWallet.set(wallet.accountId, withheld.effectiveTaxRate);
+    // Withdraw only tax burden above the 20% baseline wedge from paid wages so normal-tax
+    // countries avoid a Turn-1 demand cliff while punitive taxes contract spendable cash;
+    // tax cuts below baseline stimulate through conserved spending-power top-ups.
+    const demandMultiplier = householdAfterTaxDemandMultiplier(withheld.effectiveTaxRate);
+    const excessWithheld = grossWages * Math.max(0, 1 - demandMultiplier);
+    if (excessWithheld > 0) {
       input.householdOpening.set(
         wallet.accountId,
-        Math.max(0, (input.householdOpening.get(wallet.accountId) ?? 0) - withheld.totalWithheld)
+        Math.max(0, (input.householdOpening.get(wallet.accountId) ?? 0) - excessWithheld)
       );
       input.householdIncome.set(
         wallet.accountId,
-        Math.max(0, (input.householdIncome.get(wallet.accountId) ?? 0) - withheld.totalWithheld)
+        Math.max(0, (input.householdIncome.get(wallet.accountId) ?? 0) - excessWithheld)
       );
     }
   }

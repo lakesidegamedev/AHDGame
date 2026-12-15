@@ -61,6 +61,7 @@ import {
   priceCommodity,
   type CommodityPricingContext,
 } from "@/lib/turn/commodity/pricing";
+import { computePolicyCostPassThroughFactor } from "@/lib/politicalEconomy/rules/policyPassThrough";
 import { buildBlocsByCountry, buildCurtainedCountries } from "@/lib/turn/commodity/tradeContext";
 import { runFreightSettlementPhase } from "@/lib/turn/commodity/sourcingSettlement";
 import {
@@ -585,6 +586,22 @@ export async function settleCommodityPrices(
       context.producerPath === "funded"
         ? 0
         : normalizeMarketRecoveryStage(context.fixStageCfg?.marketRecoveryStage),
+    ...(marketFlagsConfig?.politicalEconomyV2Enabled === true
+      ? {
+          policyCostFactor: computePolicyCostPassThroughFactor(
+            context.federalBudgets.map((b) => {
+              const rate = context.fxRateForCountry(b.countryId);
+              const gdpLocal = b.gdpSmoothed ?? b.gdp ?? 0;
+              return {
+                gdpAnchor: rate > 0 ? gdpLocal / rate : gdpLocal,
+                tariffRatePct: b.taxRates?.tariffs,
+                exciseDutyRatePct: b.taxRates?.exciseDuty,
+                carbonTaxRatePct: b.taxRates?.carbonTax,
+              };
+            })
+          ),
+        }
+      : {}),
     commandEconomyEnabled,
     priceCurrentYear,
     freightRampFraction,

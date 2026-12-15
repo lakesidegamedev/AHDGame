@@ -276,16 +276,6 @@ async function prepareRunMetricEngine(
     ...Object.fromEntries(FISCAL_MIRROR_METRICS.map((m) => [`${m.id}.value`, 1] as const)),
   } as Record<string, 1>;
 
-  const shared = macroSharedInputs ?? loadMacroSharedInputs(db, false, turn);
-  const statesPromise = shared.then((inputs) => inputs.states);
-  const federalBudgetsPromise = shared.then((inputs) => inputs.federalBudgets);
-  const stateBudgetsPromise = shared.then((inputs) => inputs.stateBudgets);
-  const realStatesPromise = statesPromise.then((states) =>
-    states.filter((state) => !NATIONAL_SCOPE_IDS.has(state._id))
-  );
-  const exchangeRatesPromise = exchangeRatesCollection(db)
-    .find({}, { projection: { countryId: 1, currencyCode: 1, rate: 1, baseRate: 1 } })
-    .toArray();
   const gameConfigPromise = gameConfigCollection(db)
     .findOne(
       { _id: "default" },
@@ -303,6 +293,23 @@ async function prepareRunMetricEngine(
       }
     )
     .catch(() => null);
+  const shared =
+    macroSharedInputs ??
+    loadMacroSharedInputs(
+      db,
+      false,
+      turn,
+      gameConfigPromise.then((config) => config?.politicalEconomyV2Enabled === true)
+    );
+  const statesPromise = shared.then((inputs) => inputs.states);
+  const federalBudgetsPromise = shared.then((inputs) => inputs.federalBudgets);
+  const stateBudgetsPromise = shared.then((inputs) => inputs.stateBudgets);
+  const realStatesPromise = statesPromise.then((states) =>
+    states.filter((state) => !NATIONAL_SCOPE_IDS.has(state._id))
+  );
+  const exchangeRatesPromise = exchangeRatesCollection(db)
+    .find({}, { projection: { countryId: 1, currencyCode: 1, rate: 1, baseRate: 1 } })
+    .toArray();
   const gameStatePromise = gameStateCollection(db).findOne(
     { _id: "current" },
     {

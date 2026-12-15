@@ -5,9 +5,14 @@
  */
 import type { Db, ObjectId, AnyBulkWriteOperation } from "mongodb";
 import type { CommodityType } from "@/lib/constants/commodities";
+import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
+import type { CurrencyCode } from "@/lib/constants/currencies";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
+import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
 import { supplyAgreementsCollection } from "@/lib/db/repositories/supplyAgreements";
+import type { FederalBudget, StateBudget } from "@/lib/db/types/budget";
 import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { MacroMetricsDoc } from "@/lib/db/types/macroMetrics";
 import type { SupplyAgreement } from "@/lib/db/types/supplyAgreement";
@@ -47,6 +52,7 @@ export async function runStockRetailTurn(input: {
     Record<string, Readonly<Partial<Record<CommodityType, number>>>>
   >;
   policyByCountry?: Readonly<Record<string, RetailPolicyInputs>>;
+  fxRateByCountry?: Readonly<Record<string, number>>;
 }): Promise<StockRetailTurnRunResult> {
   if (input.config.retailV2Enabled !== true) {
     return { byCountry: {}, updatedSectors: 0 };
@@ -147,6 +153,8 @@ export async function runStockRetailTurn(input: {
   const byCountry: Record<string, LiveStockRetailTurnResult> = {};
   const bulkOps: AnyBulkWriteOperation<CorporateSector>[] = [];
   const macroOps: AnyBulkWriteOperation<MacroMetricsDoc>[] = [];
+  const fedBudgetOps: AnyBulkWriteOperation<FederalBudget>[] = [];
+  const stateBudgetOps: AnyBulkWriteOperation<StateBudget>[] = [];
   const v2Enabled = input.config.politicalEconomyV2Enabled === true;
 
   for (const [countryId, countryRetail] of retailByCountry) {
@@ -254,6 +262,11 @@ export async function runStockRetailTurn(input: {
     byCountry[countryId] = result;
 
     if (v2Enabled) {
+      const fxRaw = input.fxRateByCountry?.[countryId];
+      const fxRate = typeof fxRaw === "number" && Number.isFinite(fxRaw) && fxRaw > 0 ? fxRaw : 1;
+      const fedSalesRate = Math.max(0, policy?.defaultSalesTaxRate ?? 0);
+      let countryFedTaxAnchor = 0;
+      let countryRetailSpendAnchor = 0;
       for (const summary of Object.values(result.affordabilityByState)) {
         macroOps.push({
           updateOne: {
@@ -268,6 +281,52 @@ export async function runStockRetailTurn(input: {
                   taxCollected: summary.taxCollected,
                   retailSpend: summary.retailSpend,
                   retailCostOfLivingIndex: summary.retailCostOfLivingIndex,
+                },
+              },
+            },
+          },
+        });
+        const stateCombinedRate = Math.max(
+          fedSalesRate,
+          policy?.salesTaxRateByState?.[summary.stateId] ?? fedSalesRate
+        );
+        const stateOnlyRate = Math.max(0, stateCombinedRate - fedSalesRate);
+        const fedTaxAnchor = Math.min(summary.taxCollected, summary.retailSpend * fedSalesRate);
+        const stateTaxAnchor = Math.min(
+          Math.max(0, summary.taxCollected - fedTaxAnchor),
+          summary.retailSpend * stateOnlyRate
+        );
+        countryFedTaxAnchor += fedTaxAnchor;
+        countryRetailSpendAnchor += summary.retailSpend;
+        if (summary.retailSpend > 0 || stateTaxAnchor > 0) {
+          stateBudgetOps.push({
+            updateOne: {
+              filter: { _id: summary.stateId, countryId: countryId as CountryId },
+              update: {
+                $set: {
+                  retailSalesTaxReceiptsLocal: {
+                    receiptsLocal: stateTaxAnchor * fxRate,
+                    coveredBaseLocal: summary.retailSpend * fxRate,
+                    taxableBaseLocal: summary.retailSpend * fxRate,
+                    turn: input.turn,
+                  },
+                },
+              },
+            },
+          });
+        }
+      }
+      if (countryRetailSpendAnchor > 0 || countryFedTaxAnchor > 0) {
+        fedBudgetOps.push({
+          updateOne: {
+            filter: { _id: countryId === COUNTRY_CONFIGS.US.id ? "federal" : countryId },
+            update: {
+              $set: {
+                retailSalesTaxReceiptsLocal: {
+                  receiptsLocal: countryFedTaxAnchor * fxRate,
+                  coveredBaseLocal: countryRetailSpendAnchor * fxRate,
+                  taxableBaseLocal: countryRetailSpendAnchor * fxRate,
+                  turn: input.turn,
                 },
               },
             },
@@ -296,6 +355,16 @@ export async function runStockRetailTurn(input: {
       .bulkWrite(macroOps, { ordered: false })
       .catch(() => undefined);
   }
+  if (fedBudgetOps.length > 0) {
+    await federalBudgetCollection(input.db)
+      .bulkWrite(fedBudgetOps, { ordered: false })
+      .catch(() => undefined);
+  }
+  if (stateBudgetOps.length > 0) {
+    await stateBudgetsCollection(input.db)
+      .bulkWrite(stateBudgetOps, { ordered: false })
+      .catch(() => undefined);
+  }
 
   return { byCountry, updatedSectors: bulkOps.length };
 }
@@ -313,6 +382,7 @@ export async function runStockRetailTurnFromFundedSettlement(input: {
   storeSales?: StoreSales;
   clearingPrices: Readonly<Record<string, number>>;
   stateCountryByStateId: ReadonlyMap<string, string>;
+  exchangeRatesByCurrency?: ReadonlyMap<CurrencyCode, number>;
 }): Promise<StockRetailTurnRunResult> {
   if (input.config.retailV2Enabled !== true) {
     return { byCountry: {}, updatedSectors: 0 };
@@ -357,11 +427,17 @@ export async function runStockRetailTurnFromFundedSettlement(input: {
     input.config.politicalEconomyV2Enabled === true
       ? await loadRetailPolicyByCountry(input.db, countryIds)
       : null;
+  const fxRateByCountry: Record<string, number> = {};
   for (const countryId of countryIds) {
     wholesaleByCountry[countryId] = wholesale;
     inputPricesByCountry[countryId] = inputPrices;
     inputAvailabilityByCountry[countryId] =
       policyBundle?.logisticsAvailabilityByCountry[countryId] ?? {};
+    const code = COUNTRY_CONFIGS[countryId as CountryId]?.currencyCode;
+    const rate = code ? input.exchangeRatesByCurrency?.get(code) : undefined;
+    if (typeof rate === "number" && Number.isFinite(rate) && rate > 0) {
+      fxRateByCountry[countryId] = rate;
+    }
   }
 
   return runStockRetailTurn({
@@ -374,5 +450,6 @@ export async function runStockRetailTurnFromFundedSettlement(input: {
     inputPricesByCountry,
     inputAvailabilityByCountry,
     policyByCountry: policyBundle?.policyByCountry,
+    fxRateByCountry,
   });
 }

@@ -1318,6 +1318,7 @@ async function completeFundedPublication(
           storeSales: settled.result.storeSales,
           clearingPrices,
           stateCountryByStateId,
+          exchangeRatesByCurrency: context.lookups.exchangeRatesByCurrency,
         })
       )
     );
