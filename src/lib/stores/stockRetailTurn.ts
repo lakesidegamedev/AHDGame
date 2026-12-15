@@ -7,6 +7,7 @@ import type { Db, ObjectId, AnyBulkWriteOperation } from "mongodb";
 import { logger } from "@/lib/observability/logger";
 import type { CommodityType } from "@/lib/constants/commodities";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+import { withSessionDb } from "@/lib/db/sessionDb";
 import { supplyAgreementsCollection } from "@/lib/db/repositories/supplyAgreements";
 import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { SupplyAgreement } from "@/lib/db/types/supplyAgreement";
@@ -37,7 +38,7 @@ export interface StockRetailTurnRunResult {
 
 /**
  * Executes the stock-holding retail turn across all countries with retail sites
- * using projected batch reads and a single bulkWrite for updated shelf state.
+ * using projected batch reads and one atomic batch of shelf updates per country.
  */
 export async function runStockRetailTurn(input: {
   db: Db;
@@ -133,7 +134,7 @@ export async function runStockRetailTurn(input: {
   }
 
   const byCountry: Record<string, LiveStockRetailTurnResult> = {};
-  const bulkOps: AnyBulkWriteOperation<CorporateSector>[] = [];
+  let updatedSectors = 0;
 
   for (const [countryId, countryRetail] of retailByCountry) {
     const alreadySettled = (s: CorporateSector) =>
@@ -275,11 +276,10 @@ export async function runStockRetailTurn(input: {
       });
       continue;
     }
-    byCountry[countryId] = result;
-
+    const bulkOps: AnyBulkWriteOperation<CorporateSector>[] = [];
     for (const s of countryRetail) {
       const nextState = result.stockStateBySectorId[s._id.toString()];
-      if (!nextState) continue;
+      if (!nextState) throw new Error("Missing store in retail preview");
       bulkOps.push({
         updateOne: {
           filter: {
@@ -291,14 +291,24 @@ export async function runStockRetailTurn(input: {
         },
       });
     }
+    // The budget is shared across the country. A failed write must leave every
+    // store on the previous turn so the same receipt can be retried as a unit.
+    const saveCountry = async (db: Db) => {
+      const writes = await corporateSectorsCollection<CorporateSector>(db).bulkWrite(bulkOps, {
+        ordered: false,
+      });
+      if (writes.matchedCount !== bulkOps.length) {
+        throw new Error("Retail inventory changed during settlement");
+      }
+      return writes.modifiedCount;
+    };
+    updatedSectors +=
+      bulkOps.length === 1
+        ? await saveCountry(input.db)
+        : await withSessionDb(input.db, saveCountry);
+    byCountry[countryId] = result;
   }
-
-  if (!bulkOps.length) return { byCountry, updatedSectors: 0 };
-  const writes = await sectorsCol.bulkWrite(bulkOps, { ordered: false });
-  if (writes.matchedCount !== bulkOps.length) {
-    throw new Error("Retail inventory changed during settlement");
-  }
-  return { byCountry, updatedSectors: writes.modifiedCount };
+  return { byCountry, updatedSectors };
 }
 
 /**

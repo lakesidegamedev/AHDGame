@@ -1,6 +1,6 @@
-import { ObjectId, type Db } from "mongodb";
+import { ObjectId } from "mongodb";
 import { describe, expect, it, vi } from "vitest";
-import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
+import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { backgroundOfferId } from "@/lib/market/producerMarket/backgroundTradeRules";
 import {
   wideEconomyFillBook,
@@ -17,7 +17,7 @@ import { runStockRetailTurnFromFundedSettlement } from "./stockRetailTurn";
 
 // Reduced from the observed paths. No individual seller is recorded on the pooled fill.
 function fixture(capacities = [1, 3]) {
-  const memory = createInMemoryDb();
+  const { db, memory } = createTransactionalMemoryDb();
   const household = JSON.stringify(["world", "households", "US", "CA", "USD"]);
   const product = { commodity: "food", book: "world" };
   const producers = [100, undefined, 900].map((units, i) => ({
@@ -107,7 +107,7 @@ function fixture(capacities = [1, 3]) {
     });
     const run = (retailV2Enabled = true) =>
       runStockRetailTurnFromFundedSettlement({
-        db: memory as unknown as Db,
+        db,
         worldEpoch: "world",
         turn,
         config: { retailV2Enabled },

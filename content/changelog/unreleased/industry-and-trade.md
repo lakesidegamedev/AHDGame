@@ -21,4 +21,5 @@ areas: [fullstack]
 - Enabling stock-holding retail leaves industry cost adjustments under their own setting.
 - Store owners can save individual price or stock settings without losing unrelated choices. Actual earnings stay visible above the separate stock preview.
 - In worlds testing stock-holding retail, removing a product keeps unsold stock on the books. Retrying a completed turn no longer sells or spoils it twice.
+- If a stock preview fails to save, stores in that country keep their last complete preview until the retry succeeds. Completed countries keep their results.
 - The stock preview counts paid deliveries to the receiving market, including imports from countries without company sites. Direct purchases stay off the shelves. If store receipts disagree with deliveries, the previous preview stays visible.
