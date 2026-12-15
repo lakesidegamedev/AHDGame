@@ -118,7 +118,7 @@ export async function processGovernorLegislationQueue(
       if (npp._id) nppById.set(npp._id.toString(), npp);
     }
     for (const seat of seats) {
-      if (seat.nppId) {
+      if (seat.nppId && seat.officeType && seat.state) {
         seatByKey.set(seatKey(seat.nppId.toString(), seat.officeType, seat.state), seat);
       }
     }
