@@ -1,13 +1,13 @@
 import { describe, it, expect } from "vitest";
 import {
   computeAllMarginModifiers,
+  getLogisticsSupportedSectorCount,
+  getSprawlModifier,
   isSprawlExemptSectorType,
+  sprawlScaleForSectorType,
   type CorporationType,
   type StateMetricValues,
 } from "./corporations";
-
-// Logistics sectors never pay the sprawl penalty on their own
-// margin, but they still count toward the corporation's sector total.
 
 const NEUTRAL_METRICS: StateMetricValues = {
   fullMetrics: null,
@@ -22,7 +22,7 @@ const NEUTRAL_METRICS: StateMetricValues = {
   costOfLiving: null,
 };
 
-function sprawlFor(sectorType: CorporationType, totalSectors: number) {
+function sprawlFor(sectorType: CorporationType, totalSectors: number, logisticsStrength = 0) {
   return computeAllMarginModifiers(
     sectorType,
     30,
@@ -32,22 +32,30 @@ function sprawlFor(sectorType: CorporationType, totalSectors: number) {
     "logistics",
     totalSectors,
     undefined,
-    0,
+    logisticsStrength,
     null
   ).sprawlModifier;
 }
 
-describe("logistics sector sprawl exemption (ticket 1401)", () => {
-  it("only the logistics sector type is exempt", () => {
-    expect(isSprawlExemptSectorType("logistics")).toBe(true);
-    expect(isSprawlExemptSectorType("energy")).toBe(false);
+describe("logistics sector sprawl and logistics cap", () => {
+  it("gives logistics depots a 50% sprawl scale instead of a full exemption", () => {
+    expect(isSprawlExemptSectorType("logistics")).toBe(false);
+    expect(sprawlScaleForSectorType("logistics")).toBe(0.5);
+    expect(sprawlScaleForSectorType("energy")).toBe(1);
   });
 
-  it("a logistics sector carries no sprawl at any sector count", () => {
-    expect(sprawlFor("logistics", 51)).toBe(0);
+  it("charges zero sprawl up to 15 sectors (and up to 25 with max logistics)", () => {
+    expect(sprawlFor("logistics", 15, 0)).toBe(0);
+    expect(sprawlFor("energy", 15, 0)).toBe(0);
+    expect(getLogisticsSupportedSectorCount(200)).toBe(25);
+    expect(getLogisticsSupportedSectorCount(600)).toBe(25);
+    expect(sprawlFor("logistics", 25, 200)).toBe(0);
   });
 
-  it("other sectors in the same corp keep the full penalty, counting depots", () => {
-    expect(sprawlFor("energy", 51)).toBe(-9);
+  it("applies half the normal sprawl penalty to logistics depots above the threshold", () => {
+    // 55 sectors at LS 0 -> 20 excess pairs * -0.75 = -15 for energy, -7.5 for logistics
+    expect(getSprawlModifier(55, 0, false)).toBe(-15);
+    expect(sprawlFor("energy", 55, 0)).toBe(-15);
+    expect(sprawlFor("logistics", 55, 0)).toBe(-7.5);
   });
 });

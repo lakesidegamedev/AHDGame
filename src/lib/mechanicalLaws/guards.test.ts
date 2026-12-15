@@ -230,7 +230,13 @@ describe("assertSubsidiaryWithinCap", () => {
 describe("assertHorizontalCrossOwnershipAllowed", () => {
   function fakeCrossDb(
     corps: readonly Corporation[],
-    sectors: readonly { corporationId: ObjectId; countryId: string; sectorType: string }[]
+    sectors: readonly {
+      corporationId: ObjectId;
+      countryId: string;
+      sectorType: string;
+      realizedRevenue?: number;
+      revenue?: number;
+    }[]
   ) {
     const collection = vi.fn((name: string) => ({
       find: vi.fn(() => ({
@@ -240,16 +246,54 @@ describe("assertHorizontalCrossOwnershipAllowed", () => {
     return { db: { collection } as unknown as Db, collection };
   }
 
-  it("allows any stake when Competition Act is below level 3 without querying corporations", async () => {
+  it("allows any stake when Competition Act is level 0 without querying corporations", async () => {
     const buyer = makeCorporation({ countryId: "US", totalShares: 1000 });
     const target = makeCorporation({ countryId: "US", totalShares: 1000 });
     const { db, collection } = fakeCrossDb([buyer, target], []);
-    mockedLevels.mockResolvedValue({ competition: 2, subsidiaryLimits: 0, foreignInvestment: 0 });
+    mockedLevels.mockResolvedValue({ competition: 0, subsidiaryLimits: 0, foreignInvestment: 0 });
 
     const rejection = await assertHorizontalCrossOwnershipAllowed(db, buyer, target, 400);
 
     expect(rejection).toBeNull();
     expect(collection).not.toHaveBeenCalled();
+  });
+
+  it("blocks an over-concentrated group (>=25% share) from buying >10% of a same-sector rival even at level 1", async () => {
+    const buyer = makeCorporation({ countryId: "US", totalShares: 1000 });
+    const target = makeCorporation({ countryId: "US", totalShares: 1000 });
+    const { db } = fakeCrossDb(
+      [buyer, target],
+      [
+        { corporationId: buyer._id, countryId: "US", sectorType: "retail", realizedRevenue: 400 },
+        { corporationId: target._id, countryId: "US", sectorType: "retail", realizedRevenue: 600 },
+      ]
+    );
+    mockedLevels.mockResolvedValue({ competition: 1, subsidiaryLimits: 0, foreignInvestment: 0 });
+
+    expect(await assertHorizontalCrossOwnershipAllowed(db, buyer, target, 100)).toBeNull();
+    const rejection = await assertHorizontalCrossOwnershipAllowed(db, buyer, target, 110);
+    expect(rejection?.status).toBe(400);
+    expect(rejection?.error).toContain("retail");
+    expect(rejection?.error).toContain("10%");
+  });
+
+  it("allows a small firm (<25% share) to buy 30% of another small rival at level 2", async () => {
+    const buyer = makeCorporation({ countryId: "US", totalShares: 1000 });
+    const target = makeCorporation({ countryId: "US", totalShares: 1000 });
+    const giant = makeCorporation({ countryId: "US", totalShares: 1000 });
+    const { db } = fakeCrossDb(
+      [buyer, target, giant],
+      [
+        { corporationId: buyer._id, countryId: "US", sectorType: "retail", realizedRevenue: 50 },
+        { corporationId: target._id, countryId: "US", sectorType: "retail", realizedRevenue: 50 },
+        { corporationId: giant._id, countryId: "US", sectorType: "retail", realizedRevenue: 900 },
+      ]
+    );
+    mockedLevels.mockResolvedValue({ competition: 2, subsidiaryLimits: 0, foreignInvestment: 0 });
+
+    const rejection = await assertHorizontalCrossOwnershipAllowed(db, buyer, target, 300);
+
+    expect(rejection).toBeNull();
   });
 
   it("blocks buying >25% of a same-sector competitor at Competition Act level 3", async () => {

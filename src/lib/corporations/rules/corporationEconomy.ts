@@ -83,6 +83,9 @@ import {
   TYPE_SWITCH_MARGIN_PENALTY,
   SPRAWL_SECTOR_THRESHOLD,
   SPRAWL_PENALTY_PER_PAIR,
+  LOGISTICS_SECTOR_SPRAWL_SCALE,
+  LOGISTICS_SPRAWL_MAX_THRESHOLD_BONUS,
+  LOGISTICS_SPRAWL_MAX_SLOPE_RELIEF,
   LOGISTICS_DECAY_RATE,
   LOGISTICS_GROWTH_SCALE,
   LOGISTICS_BUDGET_DENOM,
@@ -689,8 +692,8 @@ export function getDeficitToGdpMarginModifier(
  * the corporation invests in logistics.
  */
 export function getLogisticsSupportedSectorCount(logisticsStrength?: number): number {
-  const lsFraction = Math.max(0, logisticsStrength ?? 0) / LOGISTICS_MAX_SPRAWL_EFFECT;
-  return Math.floor(SPRAWL_SECTOR_THRESHOLD * (1 + lsFraction));
+  const lsFraction = Math.min(1, Math.max(0, logisticsStrength ?? 0) / LOGISTICS_MAX_SPRAWL_EFFECT);
+  return Math.floor(SPRAWL_SECTOR_THRESHOLD + LOGISTICS_SPRAWL_MAX_THRESHOLD_BONUS * lsFraction);
 }
 
 /**
@@ -792,15 +795,16 @@ export function getSprawlModifier(
   logisticsStrength?: number,
   hasSecondaryType?: boolean
 ): number {
-  const lsFraction = Math.max(0, logisticsStrength ?? 0) / LOGISTICS_MAX_SPRAWL_EFFECT;
+  const lsFraction = Math.min(1, Math.max(0, logisticsStrength ?? 0) / LOGISTICS_MAX_SPRAWL_EFFECT);
 
   // Base penalty is doubled when secondary type is active
   const basePenalty = hasSecondaryType ? SPRAWL_PENALTY_PER_PAIR * 2 : SPRAWL_PENALTY_PER_PAIR;
 
-  // Threshold scales linearly with logistics — no upper bound
-  const effectiveThreshold = SPRAWL_SECTOR_THRESHOLD + SPRAWL_SECTOR_THRESHOLD * lsFraction;
-  // Penalty reduction is clamped at 50% so high scores cannot invert the penalty
-  const effectivePenalty = basePenalty * Math.max(0.5, 1 - 0.5 * lsFraction);
+  // Threshold scales with logistics up to +10 extra sectors (15 -> 25 at LS 200)
+  const effectiveThreshold =
+    SPRAWL_SECTOR_THRESHOLD + LOGISTICS_SPRAWL_MAX_THRESHOLD_BONUS * lsFraction;
+  // Slope relief caps at 35% so mega-conglomerates still feel sprawl drag
+  const effectivePenalty = basePenalty * (1 - LOGISTICS_SPRAWL_MAX_SLOPE_RELIEF * lsFraction);
 
   if (totalSectors <= effectiveThreshold) return 0;
   const excess = totalSectors - effectiveThreshold;
@@ -828,8 +832,13 @@ export function getLogisticsShippingMultiplier(logisticsStrength?: number | null
  * the sprawl penalty on their own margin. They still count toward the
  * corporation's sector total, so every other sector's penalty is unchanged.
  */
-export function isSprawlExemptSectorType(sectorType: string): boolean {
-  return sectorType === "logistics";
+export function isSprawlExemptSectorType(_sectorType: string): boolean {
+  return false;
+}
+
+/** Multiplier applied to sprawl for a given sector type (logistics depots pay 50%). */
+export function sprawlScaleForSectorType(sectorType: string): number {
+  return sectorType === "logistics" ? LOGISTICS_SECTOR_SPRAWL_SCALE : 1;
 }
 
 /**
@@ -930,7 +939,8 @@ export function computeAllMarginModifiers(
       ? sprawlMarginOverride
       : stateOwned || totalSectors == null || isSprawlExemptSectorType(sectorType)
         ? 0
-        : getSprawlModifier(totalSectors, logisticsStrength, !!secondaryType);
+        : getSprawlModifier(totalSectors, logisticsStrength, !!secondaryType) *
+          sprawlScaleForSectorType(sectorType);
 
   // National-level macroeconomic modifiers
   const inflationMod = macroEcon ? getInflationMarginModifier(macroEcon.inflationRate) : 0;
