@@ -8,6 +8,13 @@ vi.mock("@/lib/api/requireAuth", () => ({
   requireAuthWithCharacter: vi.fn(),
 }));
 vi.mock("@/lib/api/corporations/resolveQuery", () => ({ resolveCorporation: vi.fn() }));
+vi.mock("@/lib/corporations/ceoSalaryVote", () => ({
+  evaluateCeoSalaryVote: vi.fn(),
+  openCeoSalaryVote: vi.fn(),
+}));
+vi.mock("@/lib/corporations/validateOperatingBudgets", () => ({
+  validateOperatingBudgets: vi.fn(),
+}));
 vi.mock("@/lib/gameState", () => ({
   getGameState: vi.fn().mockResolvedValue({ currentTurn: 532 }),
 }));
