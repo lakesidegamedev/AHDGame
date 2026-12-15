@@ -507,7 +507,7 @@ describe("buildCapacity — build", () => {
     { currency: "CAD", rate: 1.5, spread: 0.005 },
     { currency: "USD", rate: 1.37, spread: 0 },
   ])(
-    "reconciles the $currency construction preview and debit at $rate per anchor",
+    "reconciles a $currency expansion and cancellation on an existing site at $rate per anchor",
     async ({ currency, rate, spread }) => {
       const { safeDistributeConversionSpread } = await import("@/lib/currency/marketMaker");
       const { logEconomicAction } = await import("@/lib/corporations/economicActionLog");
@@ -576,6 +576,10 @@ describe("buildCapacity — build", () => {
         currencyCode: currency,
         amount: expect.closeTo(-base * rate, 8),
         anchorAmount: -base,
+        meta: expect.objectContaining({
+          sectorId: SECTOR_ID.toHexString(),
+          spreadAnchor: expect.closeTo(fee, 8),
+        }),
       });
       if (spread) {
         expect(rows[1]).toMatchObject({
@@ -639,6 +643,9 @@ describe("buildCapacity — build", () => {
       const refundAnchor = base * CAPACITY_BUILD_CANCEL_REFUND;
       const refund = Math.round(refundAnchor * rate);
       expect((await cancel.json()).refunded).toBe(refund);
+      expect(
+        db.collectionMocks.corporateSectors.updateOne.mock.calls[1][1].$set.buildQueue
+      ).toEqual([active]);
       expect(db.collectionMocks.corporations.updateOne.mock.calls[1][1].$inc.liquidCapital).toBe(
         refund
       );
