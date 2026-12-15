@@ -11,6 +11,8 @@ import {
   stampActionHistoryDeleted,
 } from "@/lib/db/repositories/actionHistory";
 import { actionArchiveKey, archiveOldActionLogs, decodeActionArchive } from "./actionLogs";
+import { gunzipSync } from "node:zlib";
+import { EJSON } from "bson";
 import { Double, MongoClient, ObjectId, type Db } from "mongodb";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/lib/mongodb";
@@ -20,6 +22,7 @@ import {
   hasRetentionCommitWitness,
 } from "@/lib/r2";
 import { readStorageHealth } from "@/lib/observability/storageHealth";
+import { DOWNSAMPLE_RETENTION_INDEXES } from "@/lib/admin/seed/indexes/retention";
 import {
   REAL_MONGO_ENABLED,
   sleep,
@@ -123,6 +126,68 @@ describe.skipIf(!REAL_MONGO_ENABLED && !federationUri)(
         expect(await col.countDocuments({})).toBe(3);
       }
     );
+
+    it("replays an interrupted downsample without re-archiving verified survivors", async () => {
+      const state = db.collection<{ _id: string; currentTurn: number }>("gameState");
+      const col = db.collection("indexFundSnapshots");
+      const opts = { dryRun: false, collections: ["indexFundSnapshots"] };
+      const legacy = [6, 12, 18, 24, 30, 31];
+      const { keys, options } = DOWNSAMPLE_RETENTION_INDEXES.find(
+        (index) => index.collection === "indexFundSnapshots"
+      )!;
+      await col.createIndex(keys, options);
+      const originalState = await state.findOne({ _id: "current" });
+      if (!originalState) throw new Error("Missing test world state");
+      await state.updateOne({ _id: "current" }, { $set: { currentTurn: 108 } });
+      try {
+        const detail = "a".repeat(2_100_000);
+        await col.insertMany([
+          ...legacy.map((turn) => ({ turn })),
+          { turn: 36, nav: new Double(1), detail },
+          { turn: 37, nav: new Double(1), detail },
+          { turn: 38 },
+        ]);
+        const transition = await runRetention(opts);
+        expect(transition.results[0]).toMatchObject({ protectedBeforeTurn: 36, matchCount: 0 });
+        await state.updateOne({ _id: "current" }, { $set: { currentTurn: 110 } });
+
+        let interruptedKey: string | undefined;
+        vi.mocked(uploadVerifiedArchive)
+          .mockImplementationOnce(async (_key, payload) => {
+            const archived = EJSON.parse(gunzipSync(payload).toString("utf8"), { relaxed: false });
+            expect(archived.nav).toBeInstanceOf(Double);
+            expect(Number(archived.turn)).toBe(36);
+          })
+          .mockImplementationOnce(async (key) => {
+            interruptedKey = key;
+            throw new Error("Second part verification interrupted");
+          });
+        const failed = await runRetention(opts);
+        expect(failed.results[0]).toMatchObject({
+          archivedCount: 1,
+          deletedCount: 0,
+          error: "Second part verification interrupted",
+        });
+        const [verifiedKey] = failed.results[0].archiveKeys ?? [];
+        expect(verifiedKey).toContain("sha256-");
+        expect((await col.findOne({ turn: 36 }))?.retentionArchiveKey).toBe(verifiedKey);
+        expect(await col.countDocuments({})).toBe(legacy.length + 3);
+
+        const retry = await runRetention(opts);
+        expect(retry.results[0]).toMatchObject({
+          archivedCount: 1,
+          deletedCount: 1,
+          archiveKeys: [interruptedKey],
+        });
+        expect(retry.results[0].error).toBeUndefined();
+        expect((await col.distinct("turn")).sort((a, b) => a - b)).toEqual([...legacy, 36, 38]);
+      } finally {
+        await state.updateOne(
+          { _id: "current" },
+          { $set: { currentTurn: originalState.currentTurn } }
+        );
+      }
+    });
 
     it("moves active action rows to one verified archive and preserves exact historical queries", async () => {
       const col = db.collection("actionLogs");

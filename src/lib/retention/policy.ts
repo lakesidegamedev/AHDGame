@@ -36,7 +36,7 @@ interface RetentionPolicyOptions {
   mode: RetentionMode;
   /** For *_GUARD modes: the row to protect per group. */
   guard?: { groupField: string; kind: GuardKind };
-  /** For DOWNSAMPLE: keep ~1/keepEveryK of rows older than the window. */
+  /** For DOWNSAMPLE: keep every Kth turn from the persisted transition cutoff. */
   keepEveryK?: number;
   /**
    * When the timeKey is frequently null, also treat a row as old if it has no
@@ -53,9 +53,10 @@ type RetentionWindow =
 
 export const DEFAULT_KEEP_EVERY_K = 6;
 export const BOUNDED_RETENTION_ROWS_PER_PASS = 20_000;
+export const DOWNSAMPLE_ARCHIVE_KEY = "retentionArchiveKey";
 
 const policies = [
-  // ── Money / audit LOGS — no chart or display reads these ──────────────────
+  // Money and audit logs
   {
     collection: "financialTxLog",
     timeKey: "turn",
@@ -86,7 +87,7 @@ const policies = [
     createdAtFallback: "ts",
     note: "Unified forensics/alt-detection audit spine. TTL backstop on expiresAt; archive-before-delete.",
   },
-  // ── Research telemetry panels (#2331, #2332): export window + 1 day ───────
+  // Research telemetry panels
   {
     collection: "countryTurnTelemetry",
     timeKey: "turn",
@@ -102,14 +103,14 @@ const policies = [
     mode: RetentionMode.ARCHIVE_DELETE,
     note: "Research whole-market securities rows (about 600 B per security). Same window as the country panel.",
   },
-  // ── Archive + delete WITH a protected guard row ───────────────────────────
+  // Guard a row used by live balance calculations.
   {
     collection: "corporationHistory",
     timeKey: "turn",
     windowTurns: 168,
     mode: RetentionMode.ARCHIVE_DELETE_GUARD,
     guard: { groupField: "corporationId", kind: "MAX_PER_GROUP" },
-    note: "Per-corp latest row feeds live IMF-cap/dividend/tax math — never delete it.",
+    note: "Per-corp latest row feeds live IMF-cap, dividend and tax math.",
   },
   {
     collection: "portfolioHistory",
@@ -157,7 +158,8 @@ const policies = [
     windowTurns: 72,
     mode: RetentionMode.DOWNSAMPLE,
     keepEveryK: DEFAULT_KEEP_EVERY_K,
-    note: "NAV time-series (navChange1/24/48 within window); snapshot is output not input.",
+    batchLimit: BOUNDED_RETENTION_ROWS_PER_PASS,
+    note: "NAV time series. The window covers navChange1/24/48.",
   },
   {
     collection: "orgRegLedger",
@@ -165,6 +167,7 @@ const policies = [
     windowTurns: 72,
     mode: RetentionMode.DOWNSAMPLE,
     keepEveryK: DEFAULT_KEEP_EVERY_K,
+    batchLimit: BOUNDED_RETENTION_ROWS_PER_PASS,
     note: "Only a 24-turn sparkline is read; current Reg lives on statePartyOrg.",
   },
   {
@@ -173,6 +176,7 @@ const policies = [
     windowTurns: 72,
     mode: RetentionMode.DOWNSAMPLE,
     keepEveryK: DEFAULT_KEEP_EVERY_K,
+    batchLimit: BOUNDED_RETENTION_ROWS_PER_PASS,
     note: "Audit-redundant; PS balance lives on politicalParties.politicalStrength.",
   },
   {
