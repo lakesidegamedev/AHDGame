@@ -25,6 +25,8 @@ interface PendingResponse {
   currentTurn: number;
   treasuryReserve: number;
   currencyCode: string;
+  treasuryCashLocal: number | null;
+  treasuryCashCurrencyCode: string;
   pending: Pending[];
 }
 
@@ -86,23 +88,32 @@ export default function NationalizationSurfacePage() {
           {(() => {
             const balance = pendingData?.treasuryReserve ?? 0;
             const inDebt = balance < 0;
+            const cash = pendingData?.treasuryCashLocal;
+            const currency =
+              pendingData?.treasuryCashCurrencyCode ?? pendingData?.currencyCode ?? "USD";
             return (
-              <div className="rounded-xl border border-gold/30 bg-gold/5 p-4">
-                <div className="text-body-sm font-medium text-muted">National treasury balance</div>
-                <div
-                  className={`text-heading font-semibold ${inDebt ? "text-error" : "text-success"}`}
-                >
-                  {natMoney(balance, pendingData?.currencyCode ?? "USD")}
-                  <span className="ml-2 text-body-sm font-normal text-muted">
-                    {inDebt ? "national debt" : "surplus"}
-                  </span>
+              <dl className="grid gap-4 rounded-xl border border-gold/30 bg-gold/5 p-4 sm:grid-cols-2">
+                <div>
+                  <dt className="text-body-sm font-medium text-muted">Spendable Treasury cash</dt>
+                  <dd className="text-heading font-semibold">
+                    {cash == null ? "Unavailable" : natMoney(cash, currency)}
+                  </dd>
+                  <dd className="text-body-sm text-muted">
+                    Cash available for funded compensation.
+                  </dd>
                 </div>
-                <div className="text-body-sm text-muted">
-                  The country&apos;s running cash position — it pays nationalization compensation,
-                  funds CEO treasury draws, and receives privatization proceeds. A negative balance
-                  is national debt.
+                <div>
+                  <dt className="text-body-sm font-medium text-muted">Signed fiscal balance</dt>
+                  <dd
+                    className={`text-heading font-semibold ${inDebt ? "text-error" : "text-success"}`}
+                  >
+                    {natMoney(balance, currency)}
+                    <span className="ml-2 text-body-sm font-normal text-muted">
+                      {inDebt ? "national debt" : balance > 0 ? "surplus" : "balanced"}
+                    </span>
+                  </dd>
                 </div>
-              </div>
+              </dl>
             );
           })()}
           <AuctionsSection

@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
+import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
+import { getDb } from "@/lib/mongodb";
+import { GET } from "@/app/api/country/[code]/pending-nationalizations/route";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/notifications", () => ({ createNotification: vi.fn() }));
@@ -14,6 +17,44 @@ vi.mock("./strategicSectors", () => ({
   corpHasStrategicSector: vi.fn().mockReturnValue(false),
 }));
 vi.mock("./monopolyTrigger", () => ({ getTopMarketSharePercent: vi.fn().mockResolvedValue(0) }));
+
+describe("pending nationalizations Treasury display", () => {
+  it.each([
+    { cash: 450, enabled: true, displayedCash: 450 },
+    { cash: 0, enabled: true, displayedCash: 0 },
+    { cash: undefined, enabled: true, displayedCash: null },
+    { cash: 450, enabled: false, displayedCash: null },
+  ])(
+    "exposes $displayedCash in funded cash when cash is $cash and funding is $enabled",
+    async ({ cash, enabled, displayedCash }) => {
+      const db = createInMemoryDb();
+      db.seed("gameState", [{ _id: "current", currentTurn: 100 }]);
+      db.seed("gameConfig", [{ _id: "default", treasuryCashLedgerEnabled: enabled }]);
+      db.seed("federalBudget", [
+        {
+          _id: "CA",
+          countryId: "CA",
+          currencyCode: "GBP",
+          treasuryBalance: -900,
+          treasuryCashLocal: cash,
+        },
+      ]);
+      vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
+
+      const response = await GET(new Request("http://localhost"), {
+        params: Promise.resolve({ code: "ca" }),
+      });
+
+      expect(await response.json()).toMatchObject({
+        currentTurn: 100,
+        treasuryReserve: -900,
+        currencyCode: "CAD",
+        treasuryCashLocal: displayedCash,
+        treasuryCashCurrencyCode: "GBP",
+      });
+    }
+  );
+});
 
 function cursor<T>(rows: T[]) {
   return {
