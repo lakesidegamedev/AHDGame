@@ -29,6 +29,8 @@ export interface CorporationLookups {
   passThroughOwnerTaxStartTurn?: number;
   /** National top personal income tax rate (percent) by country. */
   personalTopIncomeTaxRateByCountry?: Map<string, number>;
+  /** Small Business Tax Relief Act federal tax reduction (%) by country (0..50). */
+  smallBusinessTaxReductionPctByCountry?: Map<string, number>;
   /** State top personal income tax rate (percent) by state id. */
   personalTopIncomeTaxRateByState?: Map<string, number>;
   /** See GameState.nppCeoPayStartTurn. */

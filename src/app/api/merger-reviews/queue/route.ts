@@ -10,10 +10,8 @@ import { resolveMergerAuthority } from "@/lib/corporations/mergerReview/authorit
 import { getGameState } from "@/lib/gameState";
 import { getEnactedLevel } from "@/lib/politicalLegislation/enactedLevels";
 import { getMechanicalLawLevels } from "@/lib/mechanicalLaws/levels";
-import {
-  INDUSTRY_CONCENTRATION_HISTORY,
-  type IndustryConcentrationSnapshot,
-} from "@/lib/mechanicalLaws/concentrationHistory";
+import type { IndustryConcentrationSnapshot } from "@/lib/mechanicalLaws/concentrationHistory";
+import { industryConcentrationHistoryCollection } from "@/lib/db/repositories/industryConcentrationHistory";
 import { carriedLawIdFor } from "@/lib/politicalLegislation/carriedLaw";
 import type { LawCountryId } from "@/lib/politicalLegislation/types";
 import { loadCommandEconomyBlockedCountries } from "@/lib/economy/queries/commandEconomyMarketGate";
@@ -109,7 +107,7 @@ async function handleGET() {
 
     // Load latest two concentration snapshot turns for this country so the
     // authority can track HHI / Cross-Own MHHI over time.
-    const histCol = db.collection<IndustryConcentrationSnapshot>(INDUSTRY_CONCENTRATION_HISTORY);
+    const histCol = industryConcentrationHistoryCollection<IndustryConcentrationSnapshot>(db);
     const latestDoc = await histCol.findOne(
       { countryId: authority.countryId },
       { sort: { turn: -1 }, projection: { turn: 1 } }

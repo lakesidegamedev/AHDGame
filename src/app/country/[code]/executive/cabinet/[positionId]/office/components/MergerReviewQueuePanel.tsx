@@ -94,9 +94,9 @@ export function MergerReviewQueuePanel({ data, onDecided, canAct }: Props) {
         Competition authority &amp; antitrust
       </h3>
       <p className="mt-1 text-body-sm text-muted">
-        Powers and referrals for the {data.seatName}. Locked controls activate automatically once
-        the legislature raises the relevant Competition, Subsidiary Limits, or Foreign Investment
-        Act.
+        Mergers referred to the {data.seatName}, plus national competition powers. Locked controls
+        activate automatically once the legislature raises the relevant Competition, Subsidiary
+        Limits, Foreign Investment, or Small Business Act.
       </p>
 
       <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -114,14 +114,16 @@ export function MergerReviewQueuePanel({ data, onDecided, canAct }: Props) {
               <span
                 className={
                   p.unlocked
-                    ? "rounded px-1.5 py-0.5 text-xs font-semibold text-success"
-                    : "rounded px-1.5 py-0.5 text-xs font-medium text-muted"
+                    ? "rounded px-1.5 py-0.5 text-body-sm font-semibold text-success"
+                    : "rounded px-1.5 py-0.5 text-body-sm font-medium text-muted"
                 }
               >
                 {p.unlocked ? "Active" : "Locked"}
               </span>
             </div>
-            <p className="mt-1 text-xs text-muted">{p.unlocked ? p.activeText : p.lockedText}</p>
+            <p className="mt-1 text-body-sm text-muted">
+              {p.unlocked ? p.activeText : p.lockedText}
+            </p>
           </div>
         ))}
       </div>
@@ -132,7 +134,7 @@ export function MergerReviewQueuePanel({ data, onDecided, canAct }: Props) {
             Concentrated industries watchlist (Turn {watchlist[0]?.turn})
           </h4>
           <div className="mt-2 overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full text-left text-body-sm">
               <thead>
                 <tr className="border-b border-card-border text-muted">
                   <th className="py-1.5 pr-3">Sector</th>

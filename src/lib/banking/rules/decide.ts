@@ -31,6 +31,7 @@ import {
   namedLoanPrincipalCap,
 } from "@/lib/banking/rules/lendingMath";
 import { namedLoanAvailableCash, namedLoanHeadroom } from "@/lib/banking/rules/loans";
+import { SMALL_BUSINESS_MIN_LOAN_RATE_PERCENT } from "@/lib/mechanicalLaws/rules";
 import { corporateLoanSpreadPp } from "@/lib/banking/rules/corporateUnderwriting";
 import { lifecycleRefusal, type LifecycleAction } from "@/lib/banking/rules/lifecycle";
 import {
@@ -612,10 +613,15 @@ export function decideBankCommand(
         );
       }
       const rates = effectiveBankRatesFromPrime(active!, snapshot.primeRate);
+      const rawCorporateRate =
+        rates.lendingRatePercent + corporateLoanSpreadPp(command.borrower.creditRating);
+      const sbSubsidyPp = Math.max(0, command.borrower.smallBusinessRateSubsidyPp ?? 0);
       const ratePercent =
         command.borrower.type === "character"
           ? rates.lendingRatePercent + CHARACTER_LOAN_SPREAD_PP
-          : rates.lendingRatePercent + corporateLoanSpreadPp(command.borrower.creditRating);
+          : sbSubsidyPp > 0
+            ? Math.max(SMALL_BUSINESS_MIN_LOAN_RATE_PERCENT, rawCorporateRate - sbSubsidyPp)
+            : rawCorporateRate;
       const cashReserves = namedLoanAvailableCash(
         active!,
         snapshot.reserveRatio,
@@ -631,18 +637,23 @@ export function decideBankCommand(
         namedLoanHeadroom(active!, snapshot.reserveRatio, sheetOptions(snapshot)),
         active!.supervisoryOrder
       );
-      const incomeCap = maxPrincipalFromIncome({
+      const rawIncomeCap = maxPrincipalFromIncome({
         incomePerTurn: command.borrower.incomePerTurn,
         ratePercent,
         termTurns: command.termTurns,
         committedPaymentPerTurn: command.borrower.committedPaymentPerTurn,
       });
+      const sbCreditMultiplier =
+        command.borrower.type === "corporation"
+          ? Math.max(1, command.borrower.smallBusinessCreditMultiplier ?? 1)
+          : 1;
+      const incomeCap = rawIncomeCap * sbCreditMultiplier;
       const capInput = {
         bankCashReserves: cashReserves,
         lendableHeadroom: headroom,
         incomeCap,
         ...(command.borrower.equityCap !== undefined
-          ? { equityCap: command.borrower.equityCap }
+          ? { equityCap: command.borrower.equityCap * sbCreditMultiplier }
           : {}),
       };
       const maxPrincipal = namedLoanPrincipalCap(capInput);
