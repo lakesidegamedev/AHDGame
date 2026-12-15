@@ -91,6 +91,20 @@ it("measures paid outside output and keeps related, investment and unused supply
   expect(receipt).toEqual(snapshot);
 });
 
+it("compares savings on outside deliveries at the ownership group level", () => {
+  const snapshot = structuredClone(companies);
+  const run = (priorRevenue: number) =>
+    replayCompetition(receipt, companies, [
+      { ...finances[0], priorRevenue },
+      { ...finances[1], priorRevenue: 1000000 - priorRevenue },
+    ]).efficiency[0];
+  // The specialist sold 30% of its offer outside the group. The sales cap binds.
+  expect(run(50)).toEqual({ id: "parent", fullCents: 120, taperedCents: 120 });
+  expect(run(50000)).toEqual({ id: "parent", fullCents: 120, taperedCents: 0 });
+  expect(run(0)).toEqual({ id: "parent", fullCents: 0, taperedCents: 0 });
+  expect(companies).toEqual(snapshot);
+});
+
 it("leaves a diversified firm's outside sales intact without the specialist supplement", () => {
   const result = replayCompetition(
     receipt,
@@ -149,6 +163,7 @@ it("removes a circular purchase across three unrelated groups in the net compari
     ids.map((id) => ({ ...finances[0], id }))
   );
   expect(result.business).toBeCloseTo(60);
+  expect(result.efficiency.every((r) => r.fullCents === 0)).toBe(true);
   for (const g of result.inputs) {
     expect(g.outsideSales).toBeCloseTo(20);
     expect(g.outsideSales - g.outsidePurchases).toBeCloseTo(0);

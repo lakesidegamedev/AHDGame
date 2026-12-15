@@ -2,7 +2,7 @@
 
 **Keep cheaper offers eligible when a higher price qualifies.** This gave 34 of 93 previously unsold small and midsize cases a sale. The same firms gained access without any size adjustment. Gradually reducing the advantage of large suppliers changed how much business smaller rivals won. Both effects were modest in money terms.
 
-These are offline experiments. The game still uses its existing priorities and payments. No player needs to bid, choose suppliers or log in at a particular time.
+The draft includes the cheaper-offer rule in automatic settlement. Only this correction is in the game code. The adjustments for company size, operating costs and credits remain offline experiments. The live game has not changed. No player needs to place a bid or choose suppliers.
 
 ## What happens when a rival keeps building?
 
@@ -58,7 +58,22 @@ At half demand, 16 of 45 unsold small cases and 18 of 48 unsold midsize cases ga
 
 At 25% demand the combined change gave 31 of 99 unsold cases a sale. At 90% it reached 46 of 89. At half demand the overall buyer bill fell 0.0029%, while a single market could still cost 0.43% more. No small or midsize group lost its entire sale in those three runs. Some received smaller orders. Carry the cheaper-offer rule forward as a separate test. Check the extra trades, turn time and profits after costs before adopting either change.
 
-For the cutoff experiments use an isolated copy of the market code. In `allocatePreferenceGroups` replace only the line selecting `kept` with `const kept = keepPricesForTrial(live, groups, units, cutoff, mode);` using the helper from `scripts/sim/rules/competitionTrial.ts`. Preserve the existing supply and cash checks. Use `"samePrice"` for the first cutoff trial and `"includeCheaper"` for the second. Run with and without the size adjustment. Without the adjustment, the same-price copy matched the original quantities within 0.00000001 units per group in every market. Treat quantities below 0.000000001 as zero for the entry counts. Historical orders can have different route restrictions, brand preferences and stock available at the time of sale.
+### Reproducing the comparison
+
+Use the original settlement at commit `7a2e5195c0` for the baseline. Its `keepPricesForTrial` helper provides the same-price comparison. In an isolated copy, use `keepPricesForTrial(live, groups, units, cutoff, "samePrice")` for the retained indices in `allocatePreferenceGroups`. Use the draft's normal settlement for the cheaper-offer test. Keep supply and budget limits in every run and treat quantities below 0.000000001 as zero for the entry counts. The draft matched all 11,658 ownership group and market combinations at each demand level, with and without size weights, against the saved cheaper-offer trial. Historical buyers can have different route restrictions, brand preferences and stock available at the time of sale.
+
+## Who would save money from specialization?
+
+A flat specialist discount would mostly benefit large groups. Six large player-led groups would take **98.5%** of the savings in the turn 657 sample. A conglomerate can own a subsidiary that operates in only one industry.
+
+| Trial                               | Total cost savings | Small player-led groups | Midsize player-led groups | Large player-led groups |
+| ----------------------------------- | -----------------: | ----------------------: | ------------------------: | ----------------------: |
+| Apply to every eligible specialist  |       3,541,979.76 |                9,951.05 |                         0 |            3,490,031.99 |
+| Reduce the discount with group size |          50,800.60 |                9,951.05 |                         0 |                       0 |
+
+Totals include other eligible groups. Both tests reached 14 small player-led groups and no midsize ones. The second version removes the advantage of splitting up a large group, but it does little for midsize firms. Keep both versions off. Neither creates a cash payment.
+
+For this comparison only, use active sites and subtract idle upkeep from paid non-wage operating costs at each site, with a floor of zero. Pass these costs to `replayCompetition`. Count a single-industry firm's costs in proportion to output sold outside its ownership group. The 12% saving cannot exceed 2% of qualifying sales, with household and government sales protected and business purchases deducted from business sales. Require a positive historical revenue share. The second trial multiplies savings by the same small-company weight used for order allocation. Report the two alternatives separately from the credits below.
 
 ## Why a tie bonus looked promising at first
 

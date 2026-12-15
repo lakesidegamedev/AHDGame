@@ -1,5 +1,5 @@
 import { DEMAND_CURVE_PRICE_SENSITIVITY } from "@/lib/market/producerMarket/demandCurveRules";
-import { competitionPreferences, keepPricesForTrial } from "./rules/competitionTrial";
+import { competitionPreferences } from "./rules/competitionTrial";
 import { expect, it } from "vitest";
 import { settleProducerMarket } from "@/lib/market/producerMarket/rules";
 import { replayEqualPrices } from "./equalPriceReplay";
@@ -195,7 +195,7 @@ it("preserves existing preferences and does not reward a shell under a large own
   expect(original.c).toBe(0.9);
 });
 
-it("exposes lost sales when a weight splits a price and tests a shared cutoff", () => {
+it("keeps tiny suppliers in the order when their price matches or beats the main supplier", () => {
   const shares = new Map([
     ["large", 0.08],
     ["small", 0.00005],
@@ -226,22 +226,7 @@ it("exposes lost sales when a weight splits a price and tests a shared cutoff", 
       },
     }).offers.find((o) => o.id === "c")!.soldUnits;
   expect(settle(0)).toBeCloseTo(0.5);
-  expect(settle(0.1)).toBe(0);
-  expect(settle(0, 1.99)).toBe(0);
-  const small = 50000 / (99999 / 1.1 + 1);
-  expect(small).toBeGreaterThan(0.5);
-  const units = [50000 - small, small];
-  const cutoff = 50000 * 0.0001;
-  expect(keepPricesForTrial([0, 1], offers, units, cutoff, "samePrice")).toEqual([0, 1]);
-  expect(
-    keepPricesForTrial([0, 1], [offers[0], { unitPrice: 2.01 }], units, cutoff, "samePrice")
-  ).toEqual([0]);
-  expect(keepPricesForTrial([1], offers, units, cutoff, "samePrice")).toEqual([]);
-  const lower = [offers[0], { unitPrice: 1.99 }];
-  expect(keepPricesForTrial([0, 1], lower, units, cutoff, "samePrice")).toEqual([0]);
-  expect(keepPricesForTrial([0, 1], lower, units, cutoff, "includeCheaper")).toEqual([0, 1]);
-  expect(
-    keepPricesForTrial([0, 1], [offers[0], { unitPrice: 2.01 }], units, cutoff, "includeCheaper")
-  ).toEqual([0]);
-  expect(keepPricesForTrial([1], lower, units, cutoff, "includeCheaper")).toEqual([]);
+  expect(settle(0, 1.99)).toBeCloseTo(0.5179, 4);
+  expect(settle(0.1)).toBeCloseTo(0.55, 4);
+  expect(settle(0.1, 1.99)).toBeCloseTo(0.5696, 4);
 });

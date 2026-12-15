@@ -1,4 +1,5 @@
 use indexmap::IndexMap;
+use rustc_hash::FxHashMap;
 use serde::Deserialize;
 
 #[derive(Clone, Debug, Deserialize)]
@@ -29,6 +30,32 @@ pub struct PreferenceGroup {
     pub unit_price: f64,
     pub factor: f64,
     pub remaining: f64,
+}
+
+// Keep lower offers even when splitting by preference puts them below the cutoff.
+pub(crate) fn highest_qualifying_price(
+    live: &[usize],
+    groups: &[PreferenceGroup],
+    units: &[f64],
+    cutoff: f64,
+) -> f64 {
+    let mut ceiling = f64::NEG_INFINITY;
+    let mut partial = FxHashMap::<u64, f64>::default();
+    for &i in live {
+        let price = groups[i].unit_price;
+        if price <= ceiling {
+            continue;
+        }
+        if units[i] < cutoff {
+            let total = partial.entry(price.to_bits()).or_default();
+            *total += units[i];
+            if *total < cutoff {
+                continue;
+            }
+        }
+        ceiling = price;
+    }
+    ceiling
 }
 
 /// Exact port of `allocatePreferenceGroups` in `demandCurveRules.ts`.
@@ -137,10 +164,11 @@ pub fn allocate_preference_groups(
     let allocated_total: f64 = live.iter().map(|&i| units[i]).sum();
     if live.len() >= 2 && (wanted < supply || allocated_total < supply * (1.0 - 1e-12)) {
         let cutoff = (allocated_total * 1e-4).max((allocated_total * 1e-2).min(1e-2));
+        let ceiling = highest_qualifying_price(&live, groups, &units, cutoff);
         let kept: Vec<usize> = live
             .iter()
             .copied()
-            .filter(|&i| units[i] >= cutoff)
+            .filter(|&i| groups[i].unit_price <= ceiling)
             .collect();
         let kept_supply: f64 = kept.iter().map(|&i| groups[i].remaining).sum();
         let kept_spend: f64 = kept
@@ -154,7 +182,7 @@ pub fn allocate_preference_groups(
             let kept_order: Vec<usize> = by_cap_ratio
                 .iter()
                 .copied()
-                .filter(|&i| units[i] >= cutoff)
+                .filter(|&i| groups[i].unit_price <= ceiling)
                 .collect();
             units.fill(0.0);
             water_fill(&kept, &kept_order, target_free, cash_cap, &mut units);

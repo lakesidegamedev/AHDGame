@@ -53,6 +53,26 @@ export function competitionPreferences(
   return Object.fromEntries(factors);
 }
 
+/** Standalone running-cost experiment. Never add these savings to a credit payment. */
+export function specialistEfficiency(
+  group: CompetitionGroup & { finalSales: number },
+  share: number
+) {
+  const netSales = Math.max(group.finalSales, group.outsideSales - group.outsidePurchases);
+  const saving =
+    group.eligible && share > 0
+      ? Math.min(
+          PURE_SPECIALIST_COST_DISCOUNT * group.specialistCosts,
+          0.02 * Math.min(netSales, group.revenue)
+        )
+      : 0;
+  return {
+    id: group.id,
+    fullCents: cents(saving),
+    taperedCents: cents(saving * competitionWeights(share).challenger),
+  };
+}
+
 function limits(group: CompetitionGroup, worldRevenue: number, deductInputs: boolean) {
   const share = worldRevenue > 0 ? group.priorRevenue / worldRevenue : 0;
   const weights = competitionWeights(share);
@@ -165,29 +185,4 @@ export function compareCompetitionCredits(
       salesWithFocusCents: salesWithFocus[i],
     })),
   };
-}
-
-/** Offline alternative for the tiny-fill check in allocatePreferenceGroups.
- * Keep a quoted price together when size adjustments split it into several weights.
- * The caller still checks supply and budget before removing any price. */
-export function keepPricesForTrial(
-  live: readonly number[],
-  groups: readonly { unitPrice: number }[],
-  units: readonly number[],
-  cutoff: number,
-  mode: "samePrice" | "includeCheaper"
-): number[] {
-  const totals = new Map<number, number>();
-  for (const i of live) {
-    const price = groups[i].unitPrice;
-    totals.set(price, (totals.get(price) ?? 0) + units[i]);
-  }
-  if (mode === "samePrice") {
-    return live.filter((i) => (totals.get(groups[i].unitPrice) ?? 0) >= cutoff);
-  }
-  let ceiling = -Infinity;
-  for (const [price, total] of totals) {
-    if (total >= cutoff && price > ceiling) ceiling = price;
-  }
-  return live.filter((i) => groups[i].unitPrice <= ceiling);
 }

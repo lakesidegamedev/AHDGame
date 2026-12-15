@@ -3,7 +3,7 @@ mod lane_cache;
 
 #[cfg(test)]
 use crate::demand_curve::allocate_preference_groups;
-use crate::demand_curve::PreferenceGroup;
+use crate::demand_curve::{highest_qualifying_price, PreferenceGroup};
 use indexmap::IndexMap;
 #[cfg(feature = "parallel")]
 use lane_cache::FairCache;
@@ -1326,11 +1326,12 @@ fn allocate_fair_curve_into(
         if scratch.live.len() >= 2 && (wanted < supply || allocated_total < supply * (1.0 - 1e-12))
         {
             let cutoff = (allocated_total * 1e-4).max((allocated_total * 1e-2).min(1e-2));
+            let ceiling = highest_qualifying_price(&scratch.live, groups, &scratch.units, cutoff);
             let mut kept_count = 0usize;
             let mut kept_supply = 0.0_f64;
             let mut kept_spend = 0.0_f64;
             for &index in &scratch.live {
-                if scratch.units[index] >= cutoff {
+                if groups[index].unit_price <= ceiling {
                     kept_count += 1;
                     kept_supply += groups[index].remaining;
                     kept_spend += groups[index].remaining * groups[index].unit_price;
@@ -1342,19 +1343,19 @@ fn allocate_fair_curve_into(
             {
                 scratch
                     .by_cap
-                    .retain(|&(index, _)| scratch.units[index] >= cutoff);
+                    .retain(|&(index, _)| groups[index].unit_price <= ceiling);
                 let mut open_units_kept: f64 = scratch
                     .live
                     .iter()
                     .copied()
-                    .filter(|&index| scratch.units[index] >= cutoff)
+                    .filter(|&index| groups[index].unit_price <= ceiling)
                     .map(|index| scratch.weights[index])
                     .sum();
                 let mut open_spend_kept: f64 = scratch
                     .live
                     .iter()
                     .copied()
-                    .filter(|&index| scratch.units[index] >= cutoff)
+                    .filter(|&index| groups[index].unit_price <= ceiling)
                     .map(|index| scratch.weights[index] * groups[index].unit_price)
                     .sum();
                 scratch.units.fill(0.0);
@@ -8140,6 +8141,44 @@ impl PreparedBinMarketCore {
 #[cfg(test)]
 mod prepared_tests {
     use super::*;
+
+    #[test]
+    fn cheaper_supplier_keeps_a_sale_in_both_allocators() {
+        let mut scratch = FairCurveAllocScratch::default();
+        for (price, expected) in [(2.0, 0.5), (1.99, 0.51785513)] {
+            let groups = [
+                PreferenceGroup {
+                    unit_price: 2.0,
+                    factor: 1.0,
+                    remaining: 99999.0,
+                },
+                PreferenceGroup {
+                    unit_price: price,
+                    factor: 1.0,
+                    remaining: 1.0,
+                },
+                PreferenceGroup {
+                    unit_price: 20.0,
+                    factor: 1.0,
+                    remaining: 1.0,
+                },
+            ];
+            let result = allocate_preference_groups(&groups, 50000.0, 100000.0, 7.0).unwrap();
+            assert!(allocate_fair_curve_into(
+                &groups,
+                50000.0,
+                100000.0,
+                7.0,
+                &mut scratch,
+                None
+            ));
+            for units in [&result, &scratch.units] {
+                assert!((units[1] - expected).abs() < 1e-7);
+                assert_eq!(units[2], 0.0);
+                assert!((units[0] + units[1] - 50000.0).abs() < 1e-7);
+            }
+        }
+    }
 
     #[test]
     fn reused_curve_allocator_matches_original_bits() {

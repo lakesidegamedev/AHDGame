@@ -1,7 +1,11 @@
 import { controlGroupRootByCorpId } from "@/lib/corporations/groups/controlGroups";
 import { shareholderVotingPower, totalVotingPower } from "@/lib/corporations/superShares";
 import type { Corporation } from "@/lib/db/types/corporation";
-import { compareCompetitionCredits, type CompetitionGroup } from "./rules/competitionTrial";
+import {
+  compareCompetitionCredits,
+  specialistEfficiency,
+  type CompetitionGroup,
+} from "./rules/competitionTrial";
 import { marketAccountKind } from "@/lib/market/producerMarket/marketAttributionRules";
 import {
   forEachProducerTradeFlowIndexed,
@@ -150,6 +154,7 @@ export function replayCompetition(
       firm.paidRunningCosts * Math.min(1, firm.outside / firm.offered);
   }
   const rows = [...groups.values()];
+  const priorRevenue = rows.reduce((total, row) => total + row.priorRevenue, 0);
   return {
     turn: receipt.turn,
     paid,
@@ -163,6 +168,9 @@ export function replayCompetition(
     specialists,
     noOutsideSales,
     inputs: rows,
+    efficiency: rows.map((g) =>
+      specialistEfficiency(g, priorRevenue > 0 ? g.priorRevenue / priorRevenue : 0)
+    ),
     gross: compareCompetitionCredits(rows, false),
     net: compareCompetitionCredits(rows),
     protectFinalSales: compareCompetitionCredits(

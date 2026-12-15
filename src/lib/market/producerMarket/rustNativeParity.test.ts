@@ -541,6 +541,49 @@ describe("producer market native parity", () => {
     }
   );
 
+  it.runIf(addonPresent)("keeps cheaper suppliers eligible across all three engines", () => {
+    const book = { commodity: "steel", book: "world", countryId: "US" };
+    const offers = [
+      { id: "tiny", accountId: "tiny", unitPrice: 1.99, units: 1 },
+      { id: "main", accountId: "main", unitPrice: 2, units: 99999 },
+      { id: "dear", accountId: "dear", unitPrice: 20, units: 1 },
+    ].map((o) => ({ ...book, ...o }));
+    const accounts = ["tiny", "main", "dear", "buyer"].map((id) => ({
+      id,
+      cash: id === "buyer" ? 100000 : 0,
+    }));
+    const order = { ...book, id: "buy", accountId: "buyer", units: 50000, maximumUnitPrice: 20 };
+    for (const [mode, overrides] of [
+      ["open", {}],
+      ["shared", { fairShare: true }],
+      ["restricted", { fairShare: true, eligibleOfferIds: ["main", "dear"] }],
+      ["contract", { supplierOfferId: "main", contractUnitPrice: 2 }],
+    ] as const) {
+      const input: RustMarketInput = {
+        turn: 1,
+        accounts,
+        offers,
+        orders: [{ ...order, ...overrides }],
+        demandCurve: { priceSensitivity: 7, preferenceByAccount: {} },
+      };
+      vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "off");
+      const js = settleProducerMarket(input);
+      const tiny = js.offers.find((o) => o.id === "tiny")!;
+      expect(tiny.soldUnits).toBeCloseTo(mode === "open" || mode === "shared" ? 0.517855 : 0, 5);
+      expect(js.offers.find((o) => o.id === "dear")!.soldUnits).toBe(0);
+      expect(js.offers.reduce((sum, o) => sum + o.soldUnits, 0)).toBeCloseTo(50000, 6);
+      expect(js.accounts.reduce((sum, a) => sum + a.cash, 0)).toBeCloseTo(100000, 6);
+      expect(js.accounts.every((a) => a.cash >= 0)).toBe(true);
+      vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "on");
+      for (const backend of ["wasm", "napi"] as const) {
+        selectBackend(backend);
+        expect(diffProducerMarketResults(runRustSettleProducerMarket(input)!, js), mode).toEqual(
+          []
+        );
+      }
+    }
+  });
+
   it.runIf(addonPresent)(
     "prunes floating-point dust and overpriced tail fills with JS/WASM/N-API parity",
     () => {
