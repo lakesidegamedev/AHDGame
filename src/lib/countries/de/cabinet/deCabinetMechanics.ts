@@ -357,7 +357,7 @@ export const DE_CABINET_MECHANICS: Record<string, CabinetPositionMechanics> = {
         metricId: "airQuality",
         label: "Air Quality",
         format: "index",
-        higherIsBetter: true,
+        higherIsBetter: false,
       },
       {
         category: "environment",
@@ -380,7 +380,7 @@ export const DE_CABINET_MECHANICS: Record<string, CabinetPositionMechanics> = {
         metricId: "airQuality",
         label: "Air Quality",
         format: "index",
-        higherIsBetter: true,
+        higherIsBetter: false,
       },
       {
         category: "environment",
