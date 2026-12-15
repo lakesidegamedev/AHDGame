@@ -84,6 +84,10 @@ async function loadUs(): Promise<CampaignGeo> {
   };
 }
 
+function warnUnavailable(label: string, err: unknown): void {
+  console.warn(`Campaign Manager: ${label}`, err);
+}
+
 async function loadStatic(url: string, countryId: string): Promise<CampaignGeo | null> {
   try {
     const g = await fetchJson<Omit<CampaignGeo, "unitSource" | "unitOffsetY">>(url, {
@@ -91,7 +95,7 @@ async function loadStatic(url: string, countryId: string): Promise<CampaignGeo |
     });
     return { ...g, unitSource: "static", unitOffsetY: 0 };
   } catch (err) {
-    console.warn(`Campaign Manager: ${countryId} map unavailable`, err);
+    warnUnavailable(`${countryId} map unavailable`, err);
     return null;
   }
 }
@@ -104,7 +108,7 @@ const LOADERS: Record<
   US: {
     load: () =>
       loadUs().catch((err: unknown) => {
-        console.warn("Campaign Manager: US map unavailable", err);
+        warnUnavailable("US map unavailable", err);
         return null;
       }),
   },
@@ -166,7 +170,7 @@ export function loadCampaignRegion(path: string): Promise<CampaignGeoShard | nul
     })
     .catch((err: unknown) => {
       shardCache.delete(path);
-      console.warn(`Campaign Manager: regional map unavailable for ${path}`, err);
+      warnUnavailable(`regional map unavailable for ${path}`, err);
       return null;
     });
   shardCache.set(path, request);
