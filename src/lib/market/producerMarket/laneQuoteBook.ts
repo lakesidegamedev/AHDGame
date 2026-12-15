@@ -301,6 +301,16 @@ function prepareLaneQuote({
       : 0;
   const minAskFloor = Math.max(postureFloor, costFloor);
   const ceiling = Math.max(undercut, minAskFloor);
+  const positiveFloorOnly = minAskFloor === 0 && ceiling > 0;
+  const effectiveFloor = positiveFloorOnly ? Number.MIN_VALUE : minAskFloor;
+  const noSaleProfit = 0 - variable * units - fixed;
+  if (units === 0)
+    return {
+      unitPrice: ceiling,
+      breakEvenUnitPrice: breakEven,
+      expectedSoldUnits: 0,
+      expectedProfit: noSaleProfit,
+    };
   const candidates = book.laneCandidates;
   const { demandAfter } = laneDemandExcept(book, sellerAccountId);
   const lookup = (price: number) => {
@@ -319,9 +329,15 @@ function prepareLaneQuote({
       book.supplyAfter[s],
     ] as const;
   };
-  const floorVolumes = lookup(minAskFloor);
+  const floorVolumes = lookup(effectiveFloor);
   const floorReach = floorVolumes[0];
-  const noSaleProfit = 0 - variable * units - fixed;
+  if (positiveFloorOnly && floorReach === 0)
+    return {
+      unitPrice: ceiling,
+      breakEvenUnitPrice: breakEven,
+      expectedSoldUnits: 0,
+      expectedProfit: noSaleProfit,
+    };
   const canResolveZeroSales =
     input.priceOnly === true &&
     Number.isFinite(ceiling) &&
@@ -334,13 +350,12 @@ function prepareLaneQuote({
     expectedProfit: noSaleProfit,
   });
   // Reach cannot increase above the floor, so zero sales favor the floor on both tie-breaks.
-  if (canResolveZeroSales && (floorReach === 0 || (units === 0 && Number.isFinite(floorReach))))
-    return noSaleQuote();
+  if (canResolveZeroSales && floorReach === 0) return noSaleQuote();
   let lo = 0;
   let hi = candidates.length;
   while (lo < hi) {
     const mid = (lo + hi) >>> 1;
-    if (candidates[mid] < minAskFloor) lo = mid + 1;
+    if (candidates[mid] < effectiveFloor) lo = mid + 1;
     else hi = mid;
   }
   let bound = lo;
@@ -362,8 +377,8 @@ function prepareLaneQuote({
     return exact();
   const visitAnchors = (score: Score) => {
     for (const price of [reference, anchor, minAskFloor, ceiling]) {
-      if (price >= minAskFloor && price <= ceiling)
-        score(price, ...(price === minAskFloor ? floorVolumes : lookup(price)));
+      if (price >= effectiveFloor && price <= ceiling)
+        score(price, ...(price === effectiveFloor ? floorVolumes : lookup(price)));
     }
   };
   const visitCandidates = (score: Score) => {

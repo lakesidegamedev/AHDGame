@@ -11,12 +11,12 @@
     "skipped": 0,
     "prices": 15,
     "nextPrices": 27,
-    "householdSpend": 741468.1348313419,
-    "publicSpend": 121.05122162199761,
+    "householdSpend": 1048908.1690341453,
+    "publicSpend": 420.12519481229333,
     "accounts": 70,
     "carriedPlants": 420,
     "payables": 0,
-    "sha256": "49480f13fe0c8d59920bdbee0c8c8da8d3feab7aefb8cbc205cb47b151736678"
+    "sha256": "e24b969e4773e1524b9e51bd86273e0f2ba70980cb16e4ab28feb91bce5ebb58"
   },
   "clearing": {
     "sectorsWithClearing": 382,
@@ -43,11 +43,11 @@
     "skipped": 0,
     "prices": 15,
     "nextPrices": 27,
-    "householdSpend": 741468.1348313418,
-    "publicSpend": 121.05122162195777,
+    "householdSpend": 1048908.1690341453,
+    "publicSpend": 420.1251948122535,
     "accounts": 70,
     "carriedPlants": 420,
     "payables": 0,
-    "sha256": "98149efabf1a76e5e773f0719da4023d5c0305b2f11955864bed660da859060a"
+    "sha256": "8682ccec8bd9cb667e7e31fb38c94e65da6e3ce489f2698ac4eaeda79cd87b6f"
   }
 }
