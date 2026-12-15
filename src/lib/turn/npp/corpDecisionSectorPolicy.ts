@@ -331,6 +331,7 @@ export function applyNppSectorPolicies({
     sectorProfits,
     divestedSectorIds,
     priceRatioOf,
+    statePriceRatioOf: placementSignals?.statePriceRatioOf,
     now,
     sectorUpdates,
     soldShareWorld,
@@ -360,7 +361,9 @@ export function applyNppSectorPolicies({
       const inputPressure = sectorInputPressure(
         sp.sector.sectorType,
         sectorCountryId,
-        priceRatioOf
+        (commodity, cid) =>
+          placementSignals?.statePriceRatioOf?.(commodity, sp.sector.stateId) ??
+          priceRatioOf(commodity, cid)
       );
       const pricing = decideNppSectorPricing({
         sectorType: sp.sector.sectorType,
