@@ -1,4 +1,5 @@
 import type { CabinetPositionMechanics } from "@/lib/constants/cabinetMechanicsTypes";
+import { ENVIRONMENT_CABINET_METRICS } from "@/lib/constants/sharedCabinetMetrics";
 
 export const DE_CABINET_MECHANICS: Record<string, CabinetPositionMechanics> = {
   finance_minister: {
@@ -351,44 +352,7 @@ export const DE_CABINET_MECHANICS: Record<string, CabinetPositionMechanics> = {
   environment_minister: {
     positionId: "environment_minister",
     department: "Federal Ministry for the Environment",
-    nationalMetrics: [
-      {
-        category: "environment",
-        metricId: "airQuality",
-        label: "Air Quality",
-        format: "index",
-        higherIsBetter: false,
-      },
-      {
-        category: "environment",
-        metricId: "renewableEnergy",
-        label: "Renewable Energy",
-        format: "percent",
-        higherIsBetter: true,
-      },
-      {
-        category: "environment",
-        metricId: "carbonEmissions",
-        label: "Carbon Emissions",
-        format: "number",
-        higherIsBetter: false,
-      },
-    ],
-    regionalMetrics: [
-      {
-        category: "environment",
-        metricId: "airQuality",
-        label: "Air Quality",
-        format: "index",
-        higherIsBetter: false,
-      },
-      {
-        category: "environment",
-        metricId: "renewableEnergy",
-        label: "Renewable Energy",
-        format: "percent",
-        higherIsBetter: true,
-      },
-    ],
+    nationalMetrics: ENVIRONMENT_CABINET_METRICS.nationalMetrics,
+    regionalMetrics: ENVIRONMENT_CABINET_METRICS.regionalMetrics,
   },
 };

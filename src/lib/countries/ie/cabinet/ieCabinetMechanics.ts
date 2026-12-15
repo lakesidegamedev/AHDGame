@@ -1,4 +1,5 @@
 import type { CabinetPositionMechanics } from "@/lib/constants/cabinetMechanicsTypes";
+import { ENVIRONMENT_CABINET_METRICS } from "@/lib/constants/sharedCabinetMetrics";
 
 /**
  * Ireland Cabinet position mechanics — per-minister metric panels driven by
@@ -533,45 +534,8 @@ export const IE_CABINET_MECHANICS: Record<string, CabinetPositionMechanics> = {
   minister_for_environment_climate: {
     positionId: "minister_for_environment_climate",
     department: "Department of the Environment, Climate and Communications",
-    nationalMetrics: [
-      {
-        category: "environment",
-        metricId: "airQuality",
-        label: "Air Quality",
-        format: "index",
-        higherIsBetter: false,
-      },
-      {
-        category: "environment",
-        metricId: "renewableEnergy",
-        label: "Renewable Energy",
-        format: "percent",
-        higherIsBetter: true,
-      },
-      {
-        category: "environment",
-        metricId: "carbonEmissions",
-        label: "Carbon Emissions",
-        format: "number",
-        higherIsBetter: false,
-      },
-    ],
-    regionalMetrics: [
-      {
-        category: "environment",
-        metricId: "airQuality",
-        label: "Air Quality",
-        format: "index",
-        higherIsBetter: false,
-      },
-      {
-        category: "environment",
-        metricId: "renewableEnergy",
-        label: "Renewable Energy",
-        format: "percent",
-        higherIsBetter: true,
-      },
-    ],
+    nationalMetrics: ENVIRONMENT_CABINET_METRICS.nationalMetrics,
+    regionalMetrics: ENVIRONMENT_CABINET_METRICS.regionalMetrics,
   },
 
   // ── 15. Minister for Agriculture, Food and the Marine ───────────────────────
