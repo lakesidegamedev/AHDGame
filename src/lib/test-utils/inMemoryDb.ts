@@ -163,6 +163,84 @@ function orderedCompare(
   return false;
 }
 
+function scalarIdKey(value: unknown): string | null {
+  if (value === null) return "null";
+  if (typeof value === "string") return `s:${value}`;
+  if (typeof value === "number" && !Number.isNaN(value)) return `n:${value}`;
+  if (typeof value === "boolean") return `b:${value}`;
+  if (value instanceof Date) return `d:${value.getTime()}`;
+  if (value instanceof ObjectId) return `o:${value.toHexString()}`;
+  return null;
+}
+
+function candidateIdKeys(value: unknown): string[] | null {
+  if (value === null || value === undefined) return ["null"];
+  if (value instanceof ObjectId) {
+    const hex = value.toHexString();
+    return [`o:${hex}`, `s:${hex}`];
+  }
+  if (typeof value === "string") {
+    return value.length === 24 ? [`s:${value}`, `o:${value}`] : [`s:${value}`];
+  }
+  if (typeof value === "number" && !Number.isNaN(value)) return [`n:${value}`];
+  if (typeof value === "boolean") return [`b:${value}`];
+  if (value instanceof Date) return [`d:${value.getTime()}`];
+  return null;
+}
+
+interface CompiledInLookup {
+  keys: Set<string>;
+  fallback: unknown[];
+}
+
+let activeInLookupCache: Map<readonly unknown[], CompiledInLookup> | null = null;
+
+function buildInLookup(operands: readonly unknown[]): CompiledInLookup {
+  const keys = new Set<string>();
+  const fallback: unknown[] = [];
+  for (const operand of operands) {
+    const key = scalarIdKey(operand);
+    if (key !== null) keys.add(key);
+    else fallback.push(operand);
+  }
+  return { keys, fallback };
+}
+
+function matchesInList(value: unknown, operands: readonly unknown[]): boolean {
+  if (operands.length < 4) {
+    return operands.some((o) => equalsAny(value, o));
+  }
+  let compiled = activeInLookupCache?.get(operands);
+  if (!compiled) {
+    compiled = buildInLookup(operands);
+    activeInLookupCache?.set(operands, compiled);
+  }
+  const { keys, fallback } = compiled;
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const itemKeys = candidateIdKeys(item);
+      if (itemKeys !== null) {
+        if (itemKeys.some((k) => keys.has(k))) return true;
+      }
+      if (fallback.some((o) => !Array.isArray(o) && sameValue(item, o))) return true;
+    }
+    return fallback.some((o) => Array.isArray(o) && sameValue(value, o));
+  }
+  const valueKeys = candidateIdKeys(value);
+  if (valueKeys !== null && valueKeys.some((k) => keys.has(k))) return true;
+  return fallback.some((o) => sameValue(value, o));
+}
+
+function withQueryCache<T>(fn: () => T): T {
+  if (activeInLookupCache !== null) return fn();
+  activeInLookupCache = new Map();
+  try {
+    return fn();
+  } finally {
+    activeInLookupCache = null;
+  }
+}
+
 function matchesCondition(value: unknown, condition: unknown): boolean {
   if (isPlainObject(condition)) {
     const keys = Object.keys(condition);
@@ -183,14 +261,14 @@ function matchesCondition(value: unknown, condition: unknown): boolean {
           case "$lt":
             return orderedCompare(value, operand, (a, b) => a < b);
           case "$in":
-            return (operand as unknown[]).some((o) => equalsAny(value, o));
+            return matchesInList(value, operand as unknown[]);
           case "$elemMatch":
             return (
               Array.isArray(value) &&
               value.some((item) => isPlainObject(item) && matchesFilter(item, operand as Doc))
             );
           case "$nin":
-            return !(operand as unknown[]).some((o) => equalsAny(value, o));
+            return !matchesInList(value, operand as unknown[]);
           case "$exists":
             return (value !== undefined) === Boolean(operand);
           case "$size":
@@ -697,33 +775,562 @@ function clone<T>(value: T): T {
   return value;
 }
 
+function unsetPathRecursive(cur: unknown, parts: string[], index: number): void {
+  if (index >= parts.length || !isContainer(cur)) return;
+  const part = parts[index]!;
+  if (Array.isArray(cur)) {
+    if (isIndexSegment(part)) {
+      const idx = Number(part);
+      if (index === parts.length - 1) cur[idx] = null;
+      else unsetPathRecursive(cur[idx], parts, index + 1);
+      return;
+    }
+    for (const item of cur) unsetPathRecursive(item, parts, index);
+    return;
+  }
+  if (index === parts.length - 1) {
+    delete cur[part];
+    return;
+  }
+  unsetPathRecursive(cur[part], parts, index + 1);
+}
+
+function isIndexSegment(part: string): boolean {
+  if (part.length === 0) return false;
+  for (let i = 0; i < part.length; i++) {
+    const code = part.charCodeAt(i);
+    if (code < 48 || code > 57) return false;
+  }
+  return true;
+}
+
+const DROPPED_SLOT = Symbol("droppedProjectionSlot");
+
+function compactProjectedArrays(value: unknown): void {
+  if (Array.isArray(value)) {
+    let write = 0;
+    for (let i = 0; i < value.length; i++) {
+      const item = value[i];
+      if (item === DROPPED_SLOT) continue;
+      compactProjectedArrays(item);
+      value[write++] = item;
+    }
+    value.length = write;
+    return;
+  }
+  if (isPlainObject(value)) {
+    for (const key of Object.keys(value)) {
+      compactProjectedArrays(value[key]);
+    }
+  }
+}
+
+type SliceSpec = number | [number, number];
+
+function getSliceSpec(value: unknown): SliceSpec | null {
+  if (!isPlainObject(value) || !("$slice" in value)) return null;
+  const spec = value.$slice;
+  if (typeof spec === "number" && Number.isFinite(spec)) return spec;
+  if (
+    Array.isArray(spec) &&
+    spec.length === 2 &&
+    typeof spec[0] === "number" &&
+    typeof spec[1] === "number"
+  ) {
+    return [spec[0], spec[1]];
+  }
+  return null;
+}
+
+function sliceArray(arr: unknown[], spec: SliceSpec): unknown[] {
+  if (typeof spec === "number") {
+    if (spec === 0) return [];
+    return spec > 0 ? arr.slice(0, spec) : arr.slice(spec);
+  }
+  const [skip, limit] = spec;
+  const boundedLimit = Math.max(0, limit);
+  const start = skip >= 0 ? skip : Math.max(0, arr.length + skip);
+  return arr.slice(start, start + boundedLimit);
+}
+
+function copyProjectedPath(
+  source: Doc,
+  target: Doc,
+  parts: string[],
+  index: number,
+  sliceSpec: SliceSpec | null = null
+): boolean {
+  const key = parts[index]!;
+  if (!(key in source) || source[key] === undefined) return false;
+  const val = source[key];
+  if (index === parts.length - 1) {
+    target[key] =
+      sliceSpec !== null && Array.isArray(val) ? clone(sliceArray(val, sliceSpec)) : clone(val);
+    return true;
+  }
+  if (Array.isArray(val)) {
+    const existingArr = target[key];
+    const arr: unknown[] = Array.isArray(existingArr)
+      ? existingArr
+      : val.map((item) => (isPlainObject(item) ? {} : Array.isArray(item) ? [] : DROPPED_SLOT));
+    if (!Array.isArray(existingArr)) target[key] = arr;
+    for (let i = 0; i < val.length; i++) {
+      const item = val[i];
+      const slot = arr[i];
+      if (isPlainObject(item) && isPlainObject(slot)) {
+        copyProjectedPath(item, slot, parts, index + 1, sliceSpec);
+      } else if (Array.isArray(item) && Array.isArray(slot)) {
+        copyProjectedPathIntoArray(item, slot, parts, index + 1, sliceSpec);
+      }
+    }
+    return true;
+  }
+  if (!isPlainObject(val)) return false;
+  const existing = target[key];
+  if (isPlainObject(existing)) {
+    return copyProjectedPath(val, existing, parts, index + 1, sliceSpec);
+  }
+  const sub: Doc = {};
+  if (!copyProjectedPath(val, sub, parts, index + 1, sliceSpec)) return false;
+  target[key] = sub;
+  return true;
+}
+
+function copyProjectedPathIntoArray(
+  sourceArr: unknown[],
+  targetArr: unknown[],
+  parts: string[],
+  index: number,
+  sliceSpec: SliceSpec | null = null
+): void {
+  if (targetArr.length === 0 && sourceArr.length > 0) {
+    for (const item of sourceArr) {
+      targetArr.push(isPlainObject(item) ? {} : Array.isArray(item) ? [] : DROPPED_SLOT);
+    }
+  }
+  for (let i = 0; i < sourceArr.length; i++) {
+    const item = sourceArr[i];
+    const slot = targetArr[i];
+    if (isPlainObject(item) && isPlainObject(slot)) {
+      copyProjectedPath(item, slot, parts, index, sliceSpec);
+    } else if (Array.isArray(item) && Array.isArray(slot)) {
+      copyProjectedPathIntoArray(item, slot, parts, index, sliceSpec);
+    }
+  }
+}
+
+function applySliceInPlace(doc: Doc, path: string, spec: SliceSpec): void {
+  if (!path.includes(".")) {
+    const current = doc[path];
+    if (Array.isArray(current)) doc[path] = sliceArray(current, spec);
+    return;
+  }
+  const current = getPath(doc, path);
+  if (Array.isArray(current)) setPath(doc, path, sliceArray(current, spec));
+}
+
+function materializeRow(doc: Doc, projection?: Doc): Doc {
+  if (!projection) return clone(doc);
+  const entries = Object.entries(projection);
+  if (entries.length === 0) return clone(doc);
+  const isInclusion = entries.some(([, v]) => v === 1 || v === true);
+  if (!isInclusion) {
+    const onlyIdToggle = entries.every(([k]) => k === "_id");
+    if (!onlyIdToggle) {
+      const out = clone(doc);
+      for (const [k, v] of entries) {
+        if (v === 0 || v === false) {
+          if (!k.includes(".")) unsetPath(out, k);
+          else unsetPathRecursive(out, safePathParts(k), 0);
+        } else {
+          const sliceSpec = getSliceSpec(v);
+          if (sliceSpec !== null) applySliceInPlace(out, k, sliceSpec);
+        }
+      }
+      return out;
+    }
+    if (projection._id === 0 || projection._id === false) {
+      const out = clone(doc);
+      delete out._id;
+      return out;
+    }
+    return clone(doc);
+  }
+  const out: Doc = {};
+  if (projection._id !== 0 && projection._id !== false && doc._id !== undefined) {
+    out._id = clone(doc._id);
+  }
+  let hasDotted = false;
+  for (const [k, v] of entries) {
+    if (k === "_id") continue;
+    const sliceSpec = getSliceSpec(v);
+    if (v !== 1 && v !== true && sliceSpec === null) continue;
+    if (!k.includes(".")) {
+      if (k in doc && doc[k] !== undefined) {
+        const val = doc[k];
+        out[k] =
+          sliceSpec !== null && Array.isArray(val) ? clone(sliceArray(val, sliceSpec)) : clone(val);
+      }
+    } else {
+      hasDotted = true;
+      copyProjectedPath(doc, out, safePathParts(k), 0, sliceSpec);
+    }
+  }
+  if (hasDotted) compactProjectedArrays(out);
+  return out;
+}
+
 class InMemoryCollection {
   private indexDescriptions: Doc[] = [];
-
   docs: Doc[] = [];
+  private idIndex = new Map<string, number | number[]>();
+  private nonScalarIdIndices: number[] = [];
+  private fieldIndexes = new Map<string, Map<string, number[]>>();
+  private idIndexValid = true;
+  private indexedDocsRef: Doc[] | null = null;
+  private indexedLength = 0;
+  private indexedFirstDoc: Doc | undefined = undefined;
+  private indexedLastDoc: Doc | undefined = undefined;
 
   constructor(
     public name: string,
     /** Owning database, for stages that read another collection ($unionWith). */
     private readonly owner?: InMemoryDb
-  ) {}
+  ) {
+    this.indexedDocsRef = this.docs;
+  }
+
+  invalidateIdIndex(): void {
+    this.idIndexValid = false;
+    this.fieldIndexes.clear();
+  }
+
+  private syncIndexMarkers(): void {
+    this.indexedDocsRef = this.docs;
+    this.indexedLength = this.docs.length;
+    this.indexedFirstDoc = this.docs[0];
+    this.indexedLastDoc = this.docs.length > 0 ? this.docs[this.docs.length - 1] : undefined;
+  }
+
+  private addDocToIdIndex(doc: Doc, index: number): void {
+    const id = doc._id;
+    const key = Array.isArray(id) ? null : scalarIdKey(id);
+    if (key === null) {
+      this.nonScalarIdIndices.push(index);
+      return;
+    }
+    const existing = this.idIndex.get(key);
+    if (existing === undefined) {
+      this.idIndex.set(key, index);
+    } else if (typeof existing === "number") {
+      this.idIndex.set(key, [existing, index]);
+    } else {
+      existing.push(index);
+    }
+  }
+
+  private addFieldEntry(map: Map<string, number[]>, value: unknown, index: number): void {
+    if (Array.isArray(value)) {
+      if (value.length === 0) return;
+      for (const item of value) {
+        const key = scalarIdKey(item === undefined ? null : item);
+        if (key === null) continue;
+        const list = map.get(key);
+        if (!list) map.set(key, [index]);
+        else if (list[list.length - 1] !== index) list.push(index);
+      }
+      return;
+    }
+    const key = scalarIdKey(value === undefined ? null : value);
+    if (key === null) return;
+    const list = map.get(key);
+    if (!list) map.set(key, [index]);
+    else list.push(index);
+  }
+
+  private getOrBuildFieldIndex(field: string): Map<string, number[]> {
+    this.ensureIdIndex();
+    let map = this.fieldIndexes.get(field);
+    if (map) return map;
+    map = new Map<string, number[]>();
+    for (let i = 0; i < this.docs.length; i++) {
+      this.addFieldEntry(map, this.docs[i]![field], i);
+    }
+    this.fieldIndexes.set(field, map);
+    return map;
+  }
+
+  private isIndexFresh(): boolean {
+    if (!this.idIndexValid) return false;
+    if (this.docs !== this.indexedDocsRef || this.docs.length !== this.indexedLength) return false;
+    if (this.docs.length > 0) {
+      if (this.docs[0] !== this.indexedFirstDoc) return false;
+      if (this.docs[this.docs.length - 1] !== this.indexedLastDoc) return false;
+    }
+    return true;
+  }
+
+  private ensureIdIndex(): void {
+    if (this.isIndexFresh()) return;
+    this.idIndex.clear();
+    this.nonScalarIdIndices = [];
+    this.fieldIndexes.clear();
+    for (let i = 0; i < this.docs.length; i++) {
+      this.addDocToIdIndex(this.docs[i]!, i);
+    }
+    this.idIndexValid = true;
+    this.syncIndexMarkers();
+  }
+
+  private pushDoc(doc: Doc): void {
+    const index = this.docs.length;
+    const indexWasFresh = this.isIndexFresh();
+    this.docs.push(doc);
+    if (indexWasFresh) {
+      this.addDocToIdIndex(doc, index);
+      for (const [field, map] of this.fieldIndexes) {
+        this.addFieldEntry(map, doc[field], index);
+      }
+      this.syncIndexMarkers();
+    } else {
+      this.idIndexValid = false;
+      this.fieldIndexes.clear();
+    }
+  }
+
+  private snapshotIndexedFields(doc: Doc): Array<[string, unknown]> | null {
+    if (this.fieldIndexes.size === 0) return null;
+    const snap: Array<[string, unknown]> = [];
+    for (const field of this.fieldIndexes.keys()) {
+      snap.push([field, doc[field]]);
+    }
+    return snap;
+  }
+
+  private reconcileIndexedFieldsAfterUpdate(doc: Doc, snap: Array<[string, unknown]> | null): void {
+    if (!snap) return;
+    for (const [field, prevVal] of snap) {
+      const nextVal = doc[field];
+      if (prevVal === nextVal && !Array.isArray(prevVal) && !isPlainObject(prevVal)) continue;
+      if (!Array.isArray(prevVal) && !Array.isArray(nextVal) && sameValue(prevVal, nextVal)) {
+        continue;
+      }
+      this.fieldIndexes.delete(field);
+    }
+  }
+
+  private hasIdValue(id: unknown): boolean {
+    this.ensureIdIndex();
+    const keys = Array.isArray(id) ? null : candidateIdKeys(id);
+    if (keys !== null) {
+      for (const key of keys) {
+        if (this.idIndex.has(key)) return true;
+      }
+      for (const idx of this.nonScalarIdIndices) {
+        if (sameValue(this.docs[idx]?._id, id)) return true;
+      }
+      return false;
+    }
+    return this.docs.some((d) => sameValue(d._id, id));
+  }
+
+  private lookupIndicesByIdScalar(id: unknown): number[] {
+    const keys = candidateIdKeys(id);
+    if (keys === null) return [];
+    const seen = new Set<number>();
+    for (const key of keys) {
+      const hit = this.idIndex.get(key);
+      if (typeof hit === "number") {
+        seen.add(hit);
+      } else if (hit !== undefined) {
+        for (const idx of hit) seen.add(idx);
+      }
+    }
+    for (const idx of this.nonScalarIdIndices) {
+      if (sameValue(this.docs[idx]?._id, id)) seen.add(idx);
+    }
+    return [...seen];
+  }
+
+  private extractScalarTargets(cond: unknown): unknown[] | null {
+    if (!isPlainObject(cond)) {
+      if (Array.isArray(cond) || cond === undefined) return null;
+      return candidateIdKeys(cond) !== null ? [cond] : null;
+    }
+    const condKeys = Object.keys(cond);
+    if (condKeys.length === 1 && condKeys[0] === "$eq") {
+      const eqVal = cond.$eq;
+      if (Array.isArray(eqVal) || eqVal === undefined) return null;
+      return candidateIdKeys(eqVal) !== null ? [eqVal] : null;
+    }
+    if (condKeys.length === 1 && condKeys[0] === "$in" && Array.isArray(cond.$in)) {
+      const list = cond.$in as unknown[];
+      if (
+        list.every(
+          (item) => !Array.isArray(item) && item !== undefined && candidateIdKeys(item) !== null
+        )
+      ) {
+        return list;
+      }
+    }
+    return null;
+  }
+
+  private lookupFieldIndices(map: Map<string, number[]>, targets: unknown[]): number[] {
+    if (targets.length === 0) return [];
+    if (targets.length === 1) {
+      const keys = candidateIdKeys(targets[0]);
+      if (keys === null) return [];
+      if (keys.length === 1) return map.get(keys[0]!) ?? [];
+      const seen = new Set<number>();
+      for (const k of keys) {
+        for (const idx of map.get(k) ?? []) seen.add(idx);
+      }
+      return [...seen].sort((a, b) => a - b);
+    }
+    const seen = new Set<number>();
+    for (const val of targets) {
+      const keys = candidateIdKeys(val);
+      if (keys === null) continue;
+      for (const k of keys) {
+        for (const idx of map.get(k) ?? []) seen.add(idx);
+      }
+    }
+    return [...seen].sort((a, b) => a - b);
+  }
+
+  private candidateIndicesForFilter(filter: Doc): number[] | null {
+    if (Object.prototype.hasOwnProperty.call(filter, "_id")) {
+      const cond = filter._id;
+      let targetValues: unknown[] | null = null;
+      if (!isPlainObject(cond)) {
+        if (!Array.isArray(cond) && candidateIdKeys(cond) !== null) targetValues = [cond];
+      } else {
+        const condKeys = Object.keys(cond);
+        if (condKeys.length === 1 && condKeys[0] === "$eq") {
+          const eqVal = cond.$eq;
+          if (!Array.isArray(eqVal) && candidateIdKeys(eqVal) !== null) targetValues = [eqVal];
+        } else if (condKeys.length === 1 && condKeys[0] === "$in" && Array.isArray(cond.$in)) {
+          const list = cond.$in as unknown[];
+          if (list.every((item) => !Array.isArray(item) && candidateIdKeys(item) !== null)) {
+            targetValues = list;
+          }
+        }
+      }
+      if (targetValues !== null) {
+        this.ensureIdIndex();
+        if (targetValues.length === 0) return [];
+        if (targetValues.length === 1) {
+          const hits = this.lookupIndicesByIdScalar(targetValues[0]);
+          if (hits.length > 1) hits.sort((a, b) => a - b);
+          return hits;
+        }
+        const seen = new Set<number>();
+        for (const value of targetValues) {
+          for (const idx of this.lookupIndicesByIdScalar(value)) {
+            seen.add(idx);
+          }
+        }
+        return [...seen].sort((a, b) => a - b);
+      }
+    }
+
+    if (this.docs.length < 24) return null;
+
+    const fieldCandidates: Array<{ field: string; targets: unknown[] }> = [];
+    for (const [key, cond] of Object.entries(filter)) {
+      if (key === "_id" || key.startsWith("$") || key.includes(".")) continue;
+      const targets = this.extractScalarTargets(cond);
+      if (targets !== null) fieldCandidates.push({ field: key, targets });
+    }
+    if (fieldCandidates.length === 0) return null;
+
+    this.ensureIdIndex();
+    const lists: number[][] = [];
+    let indexedCount = 0;
+    for (const entry of fieldCandidates) {
+      if (this.fieldIndexes.has(entry.field)) {
+        lists.push(this.lookupFieldIndices(this.fieldIndexes.get(entry.field)!, entry.targets));
+        indexedCount++;
+      }
+    }
+    if (indexedCount === 0) {
+      // Prefer non-boolean, non-null targets first since they are far more selective.
+      const selective = fieldCandidates.filter(
+        (entry) => !entry.targets.every((v) => typeof v === "boolean" || v === null)
+      );
+      const chosen = (selective.length > 0 ? selective : fieldCandidates).slice(0, 2);
+      for (const entry of chosen) {
+        const map = this.getOrBuildFieldIndex(entry.field);
+        lists.push(this.lookupFieldIndices(map, entry.targets));
+      }
+    } else if (lists.length === 1 && lists[0]!.length > 16 && fieldCandidates.length > 1) {
+      for (const entry of fieldCandidates) {
+        if (this.fieldIndexes.has(entry.field)) continue;
+        if (entry.targets.every((v) => typeof v === "boolean" || v === null)) continue;
+        const map = this.getOrBuildFieldIndex(entry.field);
+        lists.push(this.lookupFieldIndices(map, entry.targets));
+        break;
+      }
+    }
+
+    if (lists.length === 0) return null;
+    lists.sort((a, b) => a.length - b.length);
+    let result = lists[0]!;
+    if (result.length === 0) return [];
+    if (lists.length > 1 && result.length > 4) {
+      const secondSet = new Set(lists[1]!);
+      result = result.filter((idx) => secondSet.has(idx));
+    }
+    return result;
+  }
 
   /** Reference resets remove both documents and secondary indexes. */
   async drop(): Promise<boolean> {
     this.docs = [];
+    this.idIndex.clear();
+    this.nonScalarIdIndices = [];
+    this.fieldIndexes.clear();
+    this.idIndexValid = true;
+    this.syncIndexMarkers();
     this.indexDescriptions = [];
     return true;
   }
 
-  async findOne(filter: Doc = {}): Promise<Doc | null> {
-    const found = this.docs.find((d) => matchesFilter(d, filter));
-    return found ? clone(found) : null;
+  async findOne(filter: Doc = {}, options?: { projection?: Doc }): Promise<Doc | null> {
+    return withQueryCache(() => {
+      const candidates = this.candidateIndicesForFilter(filter);
+      if (candidates !== null) {
+        for (const idx of candidates) {
+          const doc = this.docs[idx]!;
+          if (matchesFilter(doc, filter)) return materializeRow(doc, options?.projection);
+        }
+        return null;
+      }
+      const found = this.docs.find((d) => matchesFilter(d, filter));
+      return found ? materializeRow(found, options?.projection) : null;
+    });
   }
 
-  find(filter: Doc = {}) {
-    let rows = this.docs.filter((d) => matchesFilter(d, filter)).map(clone);
+  find(filter: Doc = {}, options?: { projection?: Doc }) {
+    let rows = withQueryCache(() => {
+      const candidates = this.candidateIndicesForFilter(filter);
+      if (candidates !== null) {
+        const matched: Doc[] = [];
+        for (const idx of candidates) {
+          const doc = this.docs[idx]!;
+          if (matchesFilter(doc, filter)) matched.push(doc);
+        }
+        return matched;
+      }
+      return this.docs.filter((d) => matchesFilter(d, filter));
+    });
+    let activeProjection = options?.projection;
     const cursor = {
-      project: () => cursor,
+      project: (spec?: Doc) => {
+        activeProjection = spec;
+        return cursor;
+      },
       sort: (spec: Record<string, number>) => {
         rows.sort((a, b) => {
           for (const [field, direction] of Object.entries(spec)) {
@@ -749,16 +1356,22 @@ class InMemoryCollection {
         rows = rows.slice(0, n);
         return cursor;
       },
-      skip: () => cursor,
+      skip: (n: number) => {
+        rows = rows.slice(n);
+        return cursor;
+      },
       batchSize: () => cursor,
-      next: async () => rows.shift() ?? null,
-      toArray: async () => rows,
+      next: async () => {
+        const nextRow = rows.shift();
+        return nextRow ? materializeRow(nextRow, activeProjection) : null;
+      },
+      toArray: async () => rows.map((row) => materializeRow(row, activeProjection)),
       // Driver cursors are async-iterable, and seed code streams large
       // collections with `for await (const doc of col.find(...))` rather than
       // materialising them. Read `rows` lazily so a `.limit()` chained after
       // this still applies.
       async *[Symbol.asyncIterator]() {
-        for (const row of rows) yield row;
+        for (const row of rows) yield materializeRow(row, activeProjection);
       },
     };
     return cursor;
@@ -766,12 +1379,12 @@ class InMemoryCollection {
 
   async insertOne(doc: Doc): Promise<{ insertedId: unknown }> {
     const id = doc._id ?? new ObjectId();
-    if (this.docs.some((d) => sameValue(d._id, id))) {
+    if (this.hasIdValue(id)) {
       const err = new Error("E11000 duplicate key error") as Error & { code: number };
       err.code = 11000;
       throw err;
     }
-    this.docs.push(clone({ ...doc, _id: id }));
+    this.pushDoc(clone({ ...doc, _id: id }));
     return { insertedId: id };
   }
 
@@ -796,9 +1409,94 @@ class InMemoryCollection {
     upsertedCount: number;
     upsertedId?: unknown;
   }> {
-    const target = this.docs.find((d) => matchesFilter(d, filter));
-    if (!target) {
-      if (options.upsert) {
+    return withQueryCache(() => {
+      let target: Doc | undefined;
+      const candidates = this.candidateIndicesForFilter(filter);
+      if (candidates !== null) {
+        for (const idx of candidates) {
+          const doc = this.docs[idx]!;
+          if (matchesFilter(doc, filter)) {
+            target = doc;
+            break;
+          }
+        }
+      } else {
+        target = this.docs.find((d) => matchesFilter(d, filter));
+      }
+      if (!target) {
+        if (options.upsert) {
+          const seed = seedFromFilter(filter);
+          applyUpdate(
+            seed,
+            Array.isArray(update)
+              ? update
+              : {
+                  ...update,
+                  ...((update.$setOnInsert as Doc)
+                    ? { $set: { ...(update.$set as Doc), ...(update.$setOnInsert as Doc) } }
+                    : {}),
+                }
+          );
+          this.pushDoc(seed);
+          return { matchedCount: 0, modifiedCount: 0, upsertedCount: 1, upsertedId: seed._id };
+        }
+        return { matchedCount: 0, modifiedCount: 0, upsertedCount: 0 };
+      }
+      const prevId = target._id;
+      const snap = this.snapshotIndexedFields(target);
+      applyUpdate(target, resolvePositional(target, update, filter));
+      if (!sameValue(prevId, target._id)) this.invalidateIdIndex();
+      else this.reconcileIndexedFieldsAfterUpdate(target, snap);
+      return { matchedCount: 1, modifiedCount: 1, upsertedCount: 0 };
+    });
+  }
+
+  async updateMany(
+    filter: Doc,
+    update: Update
+  ): Promise<{ matchedCount: number; modifiedCount: number }> {
+    return withQueryCache(() => {
+      const candidates = this.candidateIndicesForFilter(filter);
+      const targets =
+        candidates !== null
+          ? candidates.map((idx) => this.docs[idx]!).filter((d) => matchesFilter(d, filter))
+          : this.docs.filter((d) => matchesFilter(d, filter));
+      for (const doc of targets) {
+        const prevId = doc._id;
+        const snap = this.snapshotIndexedFields(doc);
+        applyUpdate(doc, resolvePositional(doc, update, filter));
+        if (!sameValue(prevId, doc._id)) this.invalidateIdIndex();
+        else this.reconcileIndexedFieldsAfterUpdate(doc, snap);
+      }
+      return { matchedCount: targets.length, modifiedCount: targets.length };
+    });
+  }
+
+  async findOneAndUpdate(
+    filter: Doc,
+    update: Update,
+    options: { returnDocument?: "before" | "after"; upsert?: boolean } = {}
+  ): Promise<Doc | null> {
+    return withQueryCache(() => {
+      let target: Doc | undefined;
+      const candidates = this.candidateIndicesForFilter(filter);
+      if (candidates !== null) {
+        for (const idx of candidates) {
+          const doc = this.docs[idx]!;
+          if (matchesFilter(doc, filter)) {
+            target = doc;
+            break;
+          }
+        }
+      } else {
+        target = this.docs.find((d) => matchesFilter(d, filter));
+      }
+      if (!target) {
+        // Without upsert this is the ONLY path `getNextSequentialId` can take on a
+        // fresh world — it calls with `{ upsert: true }` against an empty
+        // `counters` collection, gets null back, and throws. That made a real
+        // `bootstrapGameWorld` impossible to run here.
+        if (!options.upsert) return null;
         const seed = seedFromFilter(filter);
         applyUpdate(
           seed,
@@ -811,55 +1509,18 @@ class InMemoryCollection {
                   : {}),
               }
         );
-        this.docs.push(seed);
-        return { matchedCount: 0, modifiedCount: 0, upsertedCount: 1, upsertedId: seed._id };
+        this.pushDoc(seed);
+        // Mongo returns null for `before` on an upsert: there was no prior doc.
+        return options.returnDocument === "before" ? null : clone(seed);
       }
-      return { matchedCount: 0, modifiedCount: 0, upsertedCount: 0 };
-    }
-    applyUpdate(target, resolvePositional(target, update, filter));
-    return { matchedCount: 1, modifiedCount: 1, upsertedCount: 0 };
-  }
-
-  async updateMany(
-    filter: Doc,
-    update: Update
-  ): Promise<{ matchedCount: number; modifiedCount: number }> {
-    const targets = this.docs.filter((d) => matchesFilter(d, filter));
-    for (const doc of targets) applyUpdate(doc, resolvePositional(doc, update, filter));
-    return { matchedCount: targets.length, modifiedCount: targets.length };
-  }
-
-  async findOneAndUpdate(
-    filter: Doc,
-    update: Update,
-    options: { returnDocument?: "before" | "after"; upsert?: boolean } = {}
-  ): Promise<Doc | null> {
-    const target = this.docs.find((d) => matchesFilter(d, filter));
-    if (!target) {
-      // Without upsert this is the ONLY path `getNextSequentialId` can take on a
-      // fresh world — it calls with `{ upsert: true }` against an empty
-      // `counters` collection, gets null back, and throws. That made a real
-      // `bootstrapGameWorld` impossible to run here.
-      if (!options.upsert) return null;
-      const seed = seedFromFilter(filter);
-      applyUpdate(
-        seed,
-        Array.isArray(update)
-          ? update
-          : {
-              ...update,
-              ...((update.$setOnInsert as Doc)
-                ? { $set: { ...(update.$set as Doc), ...(update.$setOnInsert as Doc) } }
-                : {}),
-            }
-      );
-      this.docs.push(seed);
-      // Mongo returns null for `before` on an upsert: there was no prior doc.
-      return options.returnDocument === "before" ? null : clone(seed);
-    }
-    const before = clone(target);
-    applyUpdate(target, resolvePositional(target, update, filter));
-    return options.returnDocument === "before" ? before : clone(target);
+      const before = clone(target);
+      const prevId = target._id;
+      const snap = this.snapshotIndexedFields(target);
+      applyUpdate(target, resolvePositional(target, update, filter));
+      if (!sameValue(prevId, target._id)) this.invalidateIdIndex();
+      else this.reconcileIndexedFieldsAfterUpdate(target, snap);
+      return options.returnDocument === "before" ? before : clone(target);
+    });
   }
 
   async replaceOne(
@@ -872,30 +1533,57 @@ class InMemoryCollection {
     upsertedCount: number;
     upsertedId?: unknown;
   }> {
-    const index = this.docs.findIndex((d) => matchesFilter(d, filter));
-    if (index < 0) {
-      if (!options.upsert) return { matchedCount: 0, modifiedCount: 0, upsertedCount: 0 };
-      const inserted = { ...seedFromFilter(filter), ...clone(replacement) };
-      this.docs.push(inserted);
-      return { matchedCount: 0, modifiedCount: 0, upsertedCount: 1, upsertedId: inserted._id };
-    }
-    // A replace keeps `_id` and discards every other previous field — unlike
-    // `$set`, which merges.
-    const id = this.docs[index]!._id;
-    this.docs[index] = { ...clone(replacement), _id: id };
-    return { matchedCount: 1, modifiedCount: 1, upsertedCount: 0 };
+    return withQueryCache(() => {
+      let index = -1;
+      const candidates = this.candidateIndicesForFilter(filter);
+      if (candidates !== null) {
+        for (const idx of candidates) {
+          if (matchesFilter(this.docs[idx]!, filter)) {
+            index = idx;
+            break;
+          }
+        }
+      } else {
+        index = this.docs.findIndex((d) => matchesFilter(d, filter));
+      }
+      if (index < 0) {
+        if (!options.upsert) return { matchedCount: 0, modifiedCount: 0, upsertedCount: 0 };
+        const inserted = { ...seedFromFilter(filter), ...clone(replacement) };
+        this.pushDoc(inserted);
+        return { matchedCount: 0, modifiedCount: 0, upsertedCount: 1, upsertedId: inserted._id };
+      }
+      // A replace keeps `_id` and discards every other previous field — unlike
+      // `$set`, which merges.
+      const existing = this.docs[index]!;
+      const id = existing._id;
+      const snap = this.snapshotIndexedFields(existing);
+      const replaced = { ...clone(replacement), _id: id };
+      const indexWasFresh = this.isIndexFresh();
+      this.docs[index] = replaced;
+      if (indexWasFresh) {
+        this.reconcileIndexedFieldsAfterUpdate(replaced, snap);
+        this.syncIndexMarkers();
+      } else {
+        this.invalidateIdIndex();
+      }
+      return { matchedCount: 1, modifiedCount: 1, upsertedCount: 0 };
+    });
   }
 
   async distinct(field: string, filter: Doc = {}): Promise<unknown[]> {
-    const seen = new Set<unknown>();
-    for (const doc of this.docs) {
-      if (!matchesFilter(doc, filter)) continue;
-      const value = getPath(doc, field);
-      // Mongo flattens array values into the distinct set.
-      if (Array.isArray(value)) value.forEach((v) => seen.add(v));
-      else if (value !== undefined) seen.add(value);
-    }
-    return [...seen];
+    return withQueryCache(() => {
+      const seen = new Set<unknown>();
+      const candidates = this.candidateIndicesForFilter(filter);
+      const source = candidates !== null ? candidates.map((idx) => this.docs[idx]!) : this.docs;
+      for (const doc of source) {
+        if (!matchesFilter(doc, filter)) continue;
+        const value = getPath(doc, field);
+        // Mongo flattens array values into the distinct set.
+        if (Array.isArray(value)) value.forEach((v) => seen.add(v));
+        else if (value !== undefined) seen.add(value);
+      }
+      return [...seen];
+    });
   }
 
   /** Whatever `createIndex` has recorded; empty until something creates one. */
@@ -904,20 +1592,60 @@ class InMemoryCollection {
   }
 
   async deleteOne(filter: Doc): Promise<{ deletedCount: number }> {
-    const index = this.docs.findIndex((d) => matchesFilter(d, filter));
-    if (index < 0) return { deletedCount: 0 };
-    this.docs.splice(index, 1);
-    return { deletedCount: 1 };
+    return withQueryCache(() => {
+      let index = -1;
+      const candidates = this.candidateIndicesForFilter(filter);
+      if (candidates !== null) {
+        for (const idx of candidates) {
+          if (matchesFilter(this.docs[idx]!, filter)) {
+            index = idx;
+            break;
+          }
+        }
+      } else {
+        index = this.docs.findIndex((d) => matchesFilter(d, filter));
+      }
+      if (index < 0) return { deletedCount: 0 };
+      this.docs.splice(index, 1);
+      this.invalidateIdIndex();
+      return { deletedCount: 1 };
+    });
   }
 
   async deleteMany(filter: Doc): Promise<{ deletedCount: number }> {
-    const before = this.docs.length;
-    this.docs = this.docs.filter((d) => !matchesFilter(d, filter));
-    return { deletedCount: before - this.docs.length };
+    return withQueryCache(() => {
+      const candidates = this.candidateIndicesForFilter(filter);
+      if (candidates !== null) {
+        const toDelete = new Set<number>();
+        for (const idx of candidates) {
+          if (matchesFilter(this.docs[idx]!, filter)) toDelete.add(idx);
+        }
+        if (toDelete.size === 0) return { deletedCount: 0 };
+        this.docs = this.docs.filter((_, idx) => !toDelete.has(idx));
+        this.invalidateIdIndex();
+        return { deletedCount: toDelete.size };
+      }
+      const before = this.docs.length;
+      this.docs = this.docs.filter((d) => !matchesFilter(d, filter));
+      if (this.docs.length !== before) {
+        this.invalidateIdIndex();
+      }
+      return { deletedCount: before - this.docs.length };
+    });
   }
 
   async countDocuments(filter: Doc = {}): Promise<number> {
-    return this.docs.filter((d) => matchesFilter(d, filter)).length;
+    return withQueryCache(() => {
+      const candidates = this.candidateIndicesForFilter(filter);
+      if (candidates !== null) {
+        let count = 0;
+        for (const idx of candidates) {
+          if (matchesFilter(this.docs[idx]!, filter)) count++;
+        }
+        return count;
+      }
+      return this.docs.filter((d) => matchesFilter(d, filter)).length;
+    });
   }
 
   async bulkWrite(ops: Doc[]): Promise<{
@@ -1003,7 +1731,7 @@ class InMemoryCollection {
 
   /** Synchronous pipeline evaluation shared by `aggregate` and `$unionWith`. */
   runPipeline(pipeline: Doc[] = []): Doc[] {
-    const run = (): Doc[] => {
+    return withQueryCache(() => {
       let rows: Doc[] = this.docs.map((d) => ({ ...d }));
       for (const stage of pipeline) {
         const [op] = Object.keys(stage);
@@ -1174,8 +1902,7 @@ class InMemoryCollection {
         }
       }
       return rows;
-    };
-    return run();
+    });
   }
 
   /**
@@ -1242,7 +1969,7 @@ export class InMemoryDb {
   /** Seed documents into a collection. Returns the collection for chaining. */
   seed(name: string, docs: Doc[]): InMemoryCollection {
     const col = this.collection(name);
-    col.docs.push(...docs.map(clone));
+    for (const doc of docs) col.docs.push(clone(doc));
     return col;
   }
 }

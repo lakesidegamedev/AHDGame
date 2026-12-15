@@ -626,3 +626,132 @@ it("round-trips object entries without changing negative numbers or null", async
     ]);
   expect(db.collection("objects").docs[0].copy).toEqual({ negative: -5, nullable: null });
 });
+
+describe("inMemoryDb indexed lookups and projections", () => {
+  it("applies inclusion, exclusion, dotted, and _id projections on find and findOne", async () => {
+    const db = createInMemoryDb();
+    db.seed("profiles", [
+      { _id: "p1", name: "Ada", secret: "x", nested: { keep: 1, drop: 2 } },
+      { _id: "p2", name: "Grace", secret: "y", nested: { keep: 3, drop: 4 } },
+    ]);
+
+    expect(
+      await db
+        .collection("profiles")
+        .find({ _id: "p1" })
+        .project({ name: 1, "nested.keep": 1 })
+        .toArray()
+    ).toEqual([{ _id: "p1", name: "Ada", nested: { keep: 1 } }]);
+
+    expect(
+      await db
+        .collection("profiles")
+        .findOne({ _id: "p2" }, { projection: { _id: 0, secret: 0, "nested.drop": 0 } })
+    ).toEqual({ name: "Grace", nested: { keep: 3 } });
+
+    db.seed("journals", [
+      {
+        _id: "j-1",
+        status: "partial",
+        legs: [
+          { applied: true, refusal: null, extra: "drop" },
+          { applied: false, refusal: "shortfall", extra: "drop" },
+        ],
+        projections: [],
+      },
+    ]);
+    expect(
+      await db.collection("journals").findOne(
+        { _id: "j-1" },
+        {
+          projection: {
+            status: 1,
+            "legs.applied": 1,
+            "legs.refusal": 1,
+            "projections.applied": 1,
+          },
+        }
+      )
+    ).toEqual({
+      _id: "j-1",
+      status: "partial",
+      legs: [
+        { applied: true, refusal: null },
+        { applied: false, refusal: "shortfall" },
+      ],
+      projections: [],
+    });
+
+    expect(
+      await db.collection("journals").findOne(
+        { _id: "j-1" },
+        {
+          projection: {
+            status: 1,
+            legs: { $slice: [1, 1] },
+          },
+        }
+      )
+    ).toEqual({
+      _id: "j-1",
+      status: "partial",
+      legs: [{ applied: false, refusal: "shortfall", extra: "drop" }],
+    });
+
+    expect(
+      await db
+        .collection("journals")
+        .findOne({ _id: "j-1" }, { projection: { legs: { $slice: -1 } } })
+    ).toEqual({
+      _id: "j-1",
+      status: "partial",
+      legs: [{ applied: false, refusal: "shortfall", extra: "drop" }],
+      projections: [],
+    });
+  });
+
+  it("matches ObjectId and 24-hex string ids and invalidates field indexes on writes", async () => {
+    const { ObjectId } = await import("mongodb");
+    const oid = new ObjectId();
+    const hex = oid.toHexString();
+    const db = createInMemoryDb();
+    const rows = Array.from({ length: 30 }, (_, i) => ({
+      _id: i === 0 ? oid : `id-${i}`,
+      group: i % 3 === 0 ? "alpha" : "beta",
+      retiredAt: i % 2 === 0 ? null : new Date(1000),
+    }));
+    db.seed("items", rows);
+
+    expect(await db.collection("items").findOne({ _id: hex })).toMatchObject({ group: "alpha" });
+    expect(
+      (
+        await db
+          .collection("items")
+          .find({ _id: { $in: [hex, "id-1", "id-2", "id-3"] } })
+          .toArray()
+      ).map((d) => d._id).length
+    ).toBe(4);
+
+    // Trigger field indexes, then mutate an indexed field and verify freshness.
+    expect(await db.collection("items").countDocuments({ group: "alpha", retiredAt: null })).toBe(
+      5
+    );
+    await db.collection("items").updateOne({ _id: "id-6" }, { $set: { group: "gamma" } });
+    expect(await db.collection("items").countDocuments({ group: "alpha", retiredAt: null })).toBe(
+      4
+    );
+
+    // Direct docs array mutation must invalidate indexes.
+    db.collection("items").docs.push({ _id: "id-extra", group: "alpha", retiredAt: null });
+    expect(await db.collection("items").countDocuments({ group: "alpha", retiredAt: null })).toBe(
+      5
+    );
+    expect(await db.collection("items").findOne({ _id: "id-extra" })).toMatchObject({
+      group: "alpha",
+    });
+
+    // Deleting a row keeps indexes consistent.
+    await db.collection("items").deleteOne({ _id: "id-extra" });
+    expect(await db.collection("items").findOne({ _id: "id-extra" })).toBeNull();
+  });
+});
