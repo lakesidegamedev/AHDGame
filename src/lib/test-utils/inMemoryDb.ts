@@ -8,20 +8,16 @@
  */
 
 import { BSON, MongoServerError, ObjectId } from "mongodb";
+import {
+  CollectionIndex,
+  isPlainObject,
+  matchesInList,
+  withQueryCache,
+  type Doc,
+} from "./inMemoryDbIndex";
 
-type Doc = Record<string, unknown>;
 type Update = Doc | Doc[];
 const REMOVE_FIELD = Symbol("Mongo $REMOVE");
-
-function isPlainObject(value: unknown): value is Doc {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    !Array.isArray(value) &&
-    !(value instanceof Date) &&
-    !(value instanceof ObjectId)
-  );
-}
 
 const UNSAFE_PATH_PARTS = new Set(["__proto__", "prototype", "constructor"]);
 
@@ -183,14 +179,14 @@ function matchesCondition(value: unknown, condition: unknown): boolean {
           case "$lt":
             return orderedCompare(value, operand, (a, b) => a < b);
           case "$in":
-            return (operand as unknown[]).some((o) => equalsAny(value, o));
+            return matchesInList(value, operand as unknown[], equalsAny, sameValue);
           case "$elemMatch":
             return (
               Array.isArray(value) &&
               value.some((item) => isPlainObject(item) && matchesFilter(item, operand as Doc))
             );
           case "$nin":
-            return !(operand as unknown[]).some((o) => equalsAny(value, o));
+            return !matchesInList(value, operand as unknown[], equalsAny, sameValue);
           case "$exists":
             return (value !== undefined) === Boolean(operand);
           case "$size":
@@ -699,8 +695,8 @@ function clone<T>(value: T): T {
 
 class InMemoryCollection {
   private indexDescriptions: Doc[] = [];
-
   docs: Doc[] = [];
+  private readonly idx = new CollectionIndex(sameValue);
 
   constructor(
     public name: string,
@@ -708,22 +704,53 @@ class InMemoryCollection {
     private readonly owner?: InMemoryDb
   ) {}
 
+  invalidateIdIndex(): void {
+    this.idx.invalidate();
+  }
+
+  private pushDoc(doc: Doc): void {
+    this.docs.push(doc);
+    this.idx.onPush(this.docs, doc);
+  }
+
   /** Reference resets remove both documents and secondary indexes. */
   async drop(): Promise<boolean> {
     this.docs = [];
+    this.idx.invalidate();
     this.indexDescriptions = [];
     return true;
   }
 
-  async findOne(filter: Doc = {}): Promise<Doc | null> {
-    const found = this.docs.find((d) => matchesFilter(d, filter));
-    return found ? clone(found) : null;
+  async findOne(filter: Doc = {}, _options?: { projection?: Doc }): Promise<Doc | null> {
+    return withQueryCache(() => {
+      const candidates = this.idx.candidateIndicesForFilter(this.docs, filter);
+      if (candidates !== null) {
+        for (const idx of candidates) {
+          const doc = this.docs[idx]!;
+          if (matchesFilter(doc, filter)) return clone(doc);
+        }
+        return null;
+      }
+      const found = this.docs.find((d) => matchesFilter(d, filter));
+      return found ? clone(found) : null;
+    });
   }
 
-  find(filter: Doc = {}) {
-    let rows = this.docs.filter((d) => matchesFilter(d, filter)).map(clone);
+  find(filter: Doc = {}, _options?: { projection?: Doc }) {
+    let rows = withQueryCache(() => {
+      const candidates = this.idx.candidateIndicesForFilter(this.docs, filter);
+      if (candidates !== null) {
+        const matched: Doc[] = [];
+        for (const idx of candidates) {
+          const doc = this.docs[idx]!;
+          if (matchesFilter(doc, filter)) matched.push(doc);
+        }
+        return matched;
+      }
+      return this.docs.filter((d) => matchesFilter(d, filter));
+    });
     const cursor = {
-      project: () => cursor,
+      project: (_spec?: Doc) => cursor,
       sort: (spec: Record<string, number>) => {
         rows.sort((a, b) => {
           for (const [field, direction] of Object.entries(spec)) {
@@ -749,16 +776,22 @@ class InMemoryCollection {
         rows = rows.slice(0, n);
         return cursor;
       },
-      skip: () => cursor,
+      skip: (n: number) => {
+        rows = rows.slice(n);
+        return cursor;
+      },
       batchSize: () => cursor,
-      next: async () => rows.shift() ?? null,
-      toArray: async () => rows,
+      next: async () => {
+        const nextRow = rows.shift();
+        return nextRow ? clone(nextRow) : null;
+      },
+      toArray: async () => rows.map((row) => clone(row)),
       // Driver cursors are async-iterable, and seed code streams large
       // collections with `for await (const doc of col.find(...))` rather than
       // materialising them. Read `rows` lazily so a `.limit()` chained after
       // this still applies.
       async *[Symbol.asyncIterator]() {
-        for (const row of rows) yield row;
+        for (const row of rows) yield clone(row);
       },
     };
     return cursor;
@@ -766,12 +799,12 @@ class InMemoryCollection {
 
   async insertOne(doc: Doc): Promise<{ insertedId: unknown }> {
     const id = doc._id ?? new ObjectId();
-    if (this.docs.some((d) => sameValue(d._id, id))) {
+    if (this.idx.hasIdValue(this.docs, id)) {
       const err = new Error("E11000 duplicate key error") as Error & { code: number };
       err.code = 11000;
       throw err;
     }
-    this.docs.push(clone({ ...doc, _id: id }));
+    this.pushDoc(clone({ ...doc, _id: id }));
     return { insertedId: id };
   }
 
@@ -796,9 +829,94 @@ class InMemoryCollection {
     upsertedCount: number;
     upsertedId?: unknown;
   }> {
-    const target = this.docs.find((d) => matchesFilter(d, filter));
-    if (!target) {
-      if (options.upsert) {
+    return withQueryCache(() => {
+      let target: Doc | undefined;
+      const candidates = this.idx.candidateIndicesForFilter(this.docs, filter);
+      if (candidates !== null) {
+        for (const idx of candidates) {
+          const doc = this.docs[idx]!;
+          if (matchesFilter(doc, filter)) {
+            target = doc;
+            break;
+          }
+        }
+      } else {
+        target = this.docs.find((d) => matchesFilter(d, filter));
+      }
+      if (!target) {
+        if (options.upsert) {
+          const seed = seedFromFilter(filter);
+          applyUpdate(
+            seed,
+            Array.isArray(update)
+              ? update
+              : {
+                  ...update,
+                  ...((update.$setOnInsert as Doc)
+                    ? { $set: { ...(update.$set as Doc), ...(update.$setOnInsert as Doc) } }
+                    : {}),
+                }
+          );
+          this.pushDoc(seed);
+          return { matchedCount: 0, modifiedCount: 0, upsertedCount: 1, upsertedId: seed._id };
+        }
+        return { matchedCount: 0, modifiedCount: 0, upsertedCount: 0 };
+      }
+      const prevId = target._id;
+      const snap = this.idx.snapshotFields(target);
+      applyUpdate(target, resolvePositional(target, update, filter));
+      if (!sameValue(prevId, target._id)) this.invalidateIdIndex();
+      else this.idx.reconcileUpdate(target, snap);
+      return { matchedCount: 1, modifiedCount: 1, upsertedCount: 0 };
+    });
+  }
+
+  async updateMany(
+    filter: Doc,
+    update: Update
+  ): Promise<{ matchedCount: number; modifiedCount: number }> {
+    return withQueryCache(() => {
+      const candidates = this.idx.candidateIndicesForFilter(this.docs, filter);
+      const targets =
+        candidates !== null
+          ? candidates.map((idx) => this.docs[idx]!).filter((d) => matchesFilter(d, filter))
+          : this.docs.filter((d) => matchesFilter(d, filter));
+      for (const doc of targets) {
+        const prevId = doc._id;
+        const snap = this.idx.snapshotFields(doc);
+        applyUpdate(doc, resolvePositional(doc, update, filter));
+        if (!sameValue(prevId, doc._id)) this.invalidateIdIndex();
+        else this.idx.reconcileUpdate(doc, snap);
+      }
+      return { matchedCount: targets.length, modifiedCount: targets.length };
+    });
+  }
+
+  async findOneAndUpdate(
+    filter: Doc,
+    update: Update,
+    options: { returnDocument?: "before" | "after"; upsert?: boolean } = {}
+  ): Promise<Doc | null> {
+    return withQueryCache(() => {
+      let target: Doc | undefined;
+      const candidates = this.idx.candidateIndicesForFilter(this.docs, filter);
+      if (candidates !== null) {
+        for (const idx of candidates) {
+          const doc = this.docs[idx]!;
+          if (matchesFilter(doc, filter)) {
+            target = doc;
+            break;
+          }
+        }
+      } else {
+        target = this.docs.find((d) => matchesFilter(d, filter));
+      }
+      if (!target) {
+        // Without upsert this is the ONLY path `getNextSequentialId` can take on a
+        // fresh world — it calls with `{ upsert: true }` against an empty
+        // `counters` collection, gets null back, and throws. That made a real
+        // `bootstrapGameWorld` impossible to run here.
+        if (!options.upsert) return null;
         const seed = seedFromFilter(filter);
         applyUpdate(
           seed,
@@ -811,55 +929,18 @@ class InMemoryCollection {
                   : {}),
               }
         );
-        this.docs.push(seed);
-        return { matchedCount: 0, modifiedCount: 0, upsertedCount: 1, upsertedId: seed._id };
+        this.pushDoc(seed);
+        // Mongo returns null for `before` on an upsert: there was no prior doc.
+        return options.returnDocument === "before" ? null : clone(seed);
       }
-      return { matchedCount: 0, modifiedCount: 0, upsertedCount: 0 };
-    }
-    applyUpdate(target, resolvePositional(target, update, filter));
-    return { matchedCount: 1, modifiedCount: 1, upsertedCount: 0 };
-  }
-
-  async updateMany(
-    filter: Doc,
-    update: Update
-  ): Promise<{ matchedCount: number; modifiedCount: number }> {
-    const targets = this.docs.filter((d) => matchesFilter(d, filter));
-    for (const doc of targets) applyUpdate(doc, resolvePositional(doc, update, filter));
-    return { matchedCount: targets.length, modifiedCount: targets.length };
-  }
-
-  async findOneAndUpdate(
-    filter: Doc,
-    update: Update,
-    options: { returnDocument?: "before" | "after"; upsert?: boolean } = {}
-  ): Promise<Doc | null> {
-    const target = this.docs.find((d) => matchesFilter(d, filter));
-    if (!target) {
-      // Without upsert this is the ONLY path `getNextSequentialId` can take on a
-      // fresh world — it calls with `{ upsert: true }` against an empty
-      // `counters` collection, gets null back, and throws. That made a real
-      // `bootstrapGameWorld` impossible to run here.
-      if (!options.upsert) return null;
-      const seed = seedFromFilter(filter);
-      applyUpdate(
-        seed,
-        Array.isArray(update)
-          ? update
-          : {
-              ...update,
-              ...((update.$setOnInsert as Doc)
-                ? { $set: { ...(update.$set as Doc), ...(update.$setOnInsert as Doc) } }
-                : {}),
-            }
-      );
-      this.docs.push(seed);
-      // Mongo returns null for `before` on an upsert: there was no prior doc.
-      return options.returnDocument === "before" ? null : clone(seed);
-    }
-    const before = clone(target);
-    applyUpdate(target, resolvePositional(target, update, filter));
-    return options.returnDocument === "before" ? before : clone(target);
+      const before = clone(target);
+      const prevId = target._id;
+      const snap = this.idx.snapshotFields(target);
+      applyUpdate(target, resolvePositional(target, update, filter));
+      if (!sameValue(prevId, target._id)) this.invalidateIdIndex();
+      else this.idx.reconcileUpdate(target, snap);
+      return options.returnDocument === "before" ? before : clone(target);
+    });
   }
 
   async replaceOne(
@@ -872,30 +953,51 @@ class InMemoryCollection {
     upsertedCount: number;
     upsertedId?: unknown;
   }> {
-    const index = this.docs.findIndex((d) => matchesFilter(d, filter));
-    if (index < 0) {
-      if (!options.upsert) return { matchedCount: 0, modifiedCount: 0, upsertedCount: 0 };
-      const inserted = { ...seedFromFilter(filter), ...clone(replacement) };
-      this.docs.push(inserted);
-      return { matchedCount: 0, modifiedCount: 0, upsertedCount: 1, upsertedId: inserted._id };
-    }
-    // A replace keeps `_id` and discards every other previous field — unlike
-    // `$set`, which merges.
-    const id = this.docs[index]!._id;
-    this.docs[index] = { ...clone(replacement), _id: id };
-    return { matchedCount: 1, modifiedCount: 1, upsertedCount: 0 };
+    return withQueryCache(() => {
+      let index = -1;
+      const candidates = this.idx.candidateIndicesForFilter(this.docs, filter);
+      if (candidates !== null) {
+        for (const idx of candidates) {
+          if (matchesFilter(this.docs[idx]!, filter)) {
+            index = idx;
+            break;
+          }
+        }
+      } else {
+        index = this.docs.findIndex((d) => matchesFilter(d, filter));
+      }
+      if (index < 0) {
+        if (!options.upsert) return { matchedCount: 0, modifiedCount: 0, upsertedCount: 0 };
+        const inserted = { ...seedFromFilter(filter), ...clone(replacement) };
+        this.pushDoc(inserted);
+        return { matchedCount: 0, modifiedCount: 0, upsertedCount: 1, upsertedId: inserted._id };
+      }
+      // A replace keeps `_id` and discards every other previous field — unlike
+      // `$set`, which merges.
+      const existing = this.docs[index]!;
+      const id = existing._id;
+      const snap = this.idx.snapshotFields(existing);
+      const replaced = { ...clone(replacement), _id: id };
+      this.docs[index] = replaced;
+      this.idx.onReplace(this.docs, replaced, snap);
+      return { matchedCount: 1, modifiedCount: 1, upsertedCount: 0 };
+    });
   }
 
   async distinct(field: string, filter: Doc = {}): Promise<unknown[]> {
-    const seen = new Set<unknown>();
-    for (const doc of this.docs) {
-      if (!matchesFilter(doc, filter)) continue;
-      const value = getPath(doc, field);
-      // Mongo flattens array values into the distinct set.
-      if (Array.isArray(value)) value.forEach((v) => seen.add(v));
-      else if (value !== undefined) seen.add(value);
-    }
-    return [...seen];
+    return withQueryCache(() => {
+      const seen = new Set<unknown>();
+      const candidates = this.idx.candidateIndicesForFilter(this.docs, filter);
+      const source = candidates !== null ? candidates.map((idx) => this.docs[idx]!) : this.docs;
+      for (const doc of source) {
+        if (!matchesFilter(doc, filter)) continue;
+        const value = getPath(doc, field);
+        // Mongo flattens array values into the distinct set.
+        if (Array.isArray(value)) value.forEach((v) => seen.add(v));
+        else if (value !== undefined) seen.add(value);
+      }
+      return [...seen];
+    });
   }
 
   /** Whatever `createIndex` has recorded; empty until something creates one. */
@@ -904,20 +1006,60 @@ class InMemoryCollection {
   }
 
   async deleteOne(filter: Doc): Promise<{ deletedCount: number }> {
-    const index = this.docs.findIndex((d) => matchesFilter(d, filter));
-    if (index < 0) return { deletedCount: 0 };
-    this.docs.splice(index, 1);
-    return { deletedCount: 1 };
+    return withQueryCache(() => {
+      let index = -1;
+      const candidates = this.idx.candidateIndicesForFilter(this.docs, filter);
+      if (candidates !== null) {
+        for (const idx of candidates) {
+          if (matchesFilter(this.docs[idx]!, filter)) {
+            index = idx;
+            break;
+          }
+        }
+      } else {
+        index = this.docs.findIndex((d) => matchesFilter(d, filter));
+      }
+      if (index < 0) return { deletedCount: 0 };
+      this.docs.splice(index, 1);
+      this.invalidateIdIndex();
+      return { deletedCount: 1 };
+    });
   }
 
   async deleteMany(filter: Doc): Promise<{ deletedCount: number }> {
-    const before = this.docs.length;
-    this.docs = this.docs.filter((d) => !matchesFilter(d, filter));
-    return { deletedCount: before - this.docs.length };
+    return withQueryCache(() => {
+      const candidates = this.idx.candidateIndicesForFilter(this.docs, filter);
+      if (candidates !== null) {
+        const toDelete = new Set<number>();
+        for (const idx of candidates) {
+          if (matchesFilter(this.docs[idx]!, filter)) toDelete.add(idx);
+        }
+        if (toDelete.size === 0) return { deletedCount: 0 };
+        this.docs = this.docs.filter((_, idx) => !toDelete.has(idx));
+        this.invalidateIdIndex();
+        return { deletedCount: toDelete.size };
+      }
+      const before = this.docs.length;
+      this.docs = this.docs.filter((d) => !matchesFilter(d, filter));
+      if (this.docs.length !== before) {
+        this.invalidateIdIndex();
+      }
+      return { deletedCount: before - this.docs.length };
+    });
   }
 
   async countDocuments(filter: Doc = {}): Promise<number> {
-    return this.docs.filter((d) => matchesFilter(d, filter)).length;
+    return withQueryCache(() => {
+      const candidates = this.idx.candidateIndicesForFilter(this.docs, filter);
+      if (candidates !== null) {
+        let count = 0;
+        for (const idx of candidates) {
+          if (matchesFilter(this.docs[idx]!, filter)) count++;
+        }
+        return count;
+      }
+      return this.docs.filter((d) => matchesFilter(d, filter)).length;
+    });
   }
 
   async bulkWrite(ops: Doc[]): Promise<{
@@ -1003,7 +1145,7 @@ class InMemoryCollection {
 
   /** Synchronous pipeline evaluation shared by `aggregate` and `$unionWith`. */
   runPipeline(pipeline: Doc[] = []): Doc[] {
-    const run = (): Doc[] => {
+    return withQueryCache(() => {
       let rows: Doc[] = this.docs.map((d) => ({ ...d }));
       for (const stage of pipeline) {
         const [op] = Object.keys(stage);
@@ -1174,8 +1316,7 @@ class InMemoryCollection {
         }
       }
       return rows;
-    };
-    return run();
+    });
   }
 
   /**
@@ -1242,7 +1383,7 @@ export class InMemoryDb {
   /** Seed documents into a collection. Returns the collection for chaining. */
   seed(name: string, docs: Doc[]): InMemoryCollection {
     const col = this.collection(name);
-    col.docs.push(...docs.map(clone));
+    for (const doc of docs) col.docs.push(clone(doc));
     return col;
   }
 }

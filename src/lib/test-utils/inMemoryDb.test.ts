@@ -626,3 +626,74 @@ it("round-trips object entries without changing negative numbers or null", async
     ]);
   expect(db.collection("objects").docs[0].copy).toEqual({ negative: -5, nullable: null });
 });
+
+describe("inMemoryDb indexed lookups and lazy cursors", () => {
+  it("supports chaining project() with sort() and limit() lazily and handles small in-place _id mutations", async () => {
+    const db = createInMemoryDb();
+    db.seed("profiles", [
+      { _id: "p1", name: "Ada", order: 2 },
+      { _id: "p2", name: "Grace", order: 1 },
+    ]);
+
+    expect(
+      await db
+        .collection("profiles")
+        .find({})
+        .project({ name: 1 })
+        .sort({ order: 1 })
+        .limit(1)
+        .toArray()
+    ).toEqual([{ _id: "p2", name: "Grace", order: 1 }]);
+
+    // Direct in-place _id mutation on small collections must still resolve cleanly.
+    db.collection("profiles").docs[0]._id = "p1-rekeyed";
+    expect(await db.collection("profiles").findOne({ _id: "p1-rekeyed" })).toMatchObject({
+      name: "Ada",
+    });
+  });
+
+  it("matches ObjectId and 24-hex string ids and invalidates field indexes on writes", async () => {
+    const { ObjectId } = await import("mongodb");
+    const oid = new ObjectId();
+    const hex = oid.toHexString();
+    const db = createInMemoryDb();
+    const rows = Array.from({ length: 30 }, (_, i) => ({
+      _id: i === 0 ? oid : `id-${i}`,
+      group: i % 3 === 0 ? "alpha" : "beta",
+      retiredAt: i % 2 === 0 ? null : new Date(1000),
+    }));
+    db.seed("items", rows);
+
+    expect(await db.collection("items").findOne({ _id: hex })).toMatchObject({ group: "alpha" });
+    expect(
+      (
+        await db
+          .collection("items")
+          .find({ _id: { $in: [hex, "id-1", "id-2", "id-3"] } })
+          .toArray()
+      ).map((d) => d._id).length
+    ).toBe(4);
+
+    // Trigger field indexes, then mutate an indexed field and verify freshness.
+    expect(await db.collection("items").countDocuments({ group: "alpha", retiredAt: null })).toBe(
+      5
+    );
+    await db.collection("items").updateOne({ _id: "id-6" }, { $set: { group: "gamma" } });
+    expect(await db.collection("items").countDocuments({ group: "alpha", retiredAt: null })).toBe(
+      4
+    );
+
+    // Direct docs array mutation must invalidate indexes.
+    db.collection("items").docs.push({ _id: "id-extra", group: "alpha", retiredAt: null });
+    expect(await db.collection("items").countDocuments({ group: "alpha", retiredAt: null })).toBe(
+      5
+    );
+    expect(await db.collection("items").findOne({ _id: "id-extra" })).toMatchObject({
+      group: "alpha",
+    });
+
+    // Deleting a row keeps indexes consistent.
+    await db.collection("items").deleteOne({ _id: "id-extra" });
+    expect(await db.collection("items").findOne({ _id: "id-extra" })).toBeNull();
+  });
+});
