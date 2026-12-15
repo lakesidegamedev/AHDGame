@@ -13,15 +13,13 @@ import {
 } from "@/lib/market/producerMarket/publicBuyerRules";
 import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
 import { financialTxLogCollection } from "@/lib/db/repositories/financialTxLog";
-import {
-  computeHouseholdTaxWithholding,
-  householdAfterTaxDemandMultiplier,
-} from "./rules/householdIncidence";
+import { computeHouseholdTaxWithholding } from "./rules/householdIncidence";
 
 export interface PoliticalEconomyDemandInputs {
   stateBudgets: Pick<
     StateBudget,
     | "_id"
+    | "stateId"
     | "countryId"
     | "taxRates"
     | "spending"
@@ -30,12 +28,14 @@ export interface PoliticalEconomyDemandInputs {
     | "regionalProgramSettlements"
   >[];
   stateIncomeTaxByState: Map<string, number>;
+  stateBudgetIdByState?: Map<string, string>;
   pensionPayoutByCountryAnchor: Map<string, number>;
 }
 
 const EMPTY_INPUTS: PoliticalEconomyDemandInputs = {
   stateBudgets: [],
   stateIncomeTaxByState: new Map(),
+  stateBudgetIdByState: new Map(),
   pensionPayoutByCountryAnchor: new Map(),
 };
 
@@ -57,6 +57,7 @@ export async function loadPoliticalEconomyDemandInputs(
         {
           projection: {
             _id: 1,
+            stateId: 1,
             countryId: 1,
             "taxRates.incomeTax": 1,
             "spending.byCategory": 1,
@@ -83,10 +84,13 @@ export async function loadPoliticalEconomyDemandInputs(
   ]);
 
   const stateIncomeTaxByState = new Map<string, number>();
+  const stateBudgetIdByState = new Map<string, string>();
   for (const sb of stateBudgets) {
+    const stateKey = String(sb.stateId ?? sb._id);
+    stateBudgetIdByState.set(stateKey, String(sb._id));
     const rate = sb.taxRates?.incomeTax;
     if (typeof rate === "number" && Number.isFinite(rate) && rate > 0) {
-      stateIncomeTaxByState.set(String(sb._id), rate);
+      stateIncomeTaxByState.set(stateKey, rate);
     }
   }
 
@@ -102,7 +106,12 @@ export async function loadPoliticalEconomyDemandInputs(
     }
   }
 
-  return { stateBudgets, stateIncomeTaxByState, pensionPayoutByCountryAnchor };
+  return {
+    stateBudgets,
+    stateIncomeTaxByState,
+    stateBudgetIdByState,
+    pensionPayoutByCountryAnchor,
+  };
 }
 
 function toAnchorCategories(
@@ -298,18 +307,16 @@ export function applyHouseholdTaxAndPensionWiring(input: {
       payrollTaxRatePct: fed.payrollTaxPct,
     });
     effectiveTaxRateByWallet.set(wallet.accountId, withheld.effectiveTaxRate);
-    // These maps price demand from planned wages. Funded settlement reloads wallet cash
-    // separately. This adjustment is not a debit or a treasury receipt.
-    const demandMultiplier = householdAfterTaxDemandMultiplier(withheld.effectiveTaxRate);
-    const excessWithheld = grossWages * Math.max(0, 1 - demandMultiplier);
-    if (excessWithheld > 0) {
+    // Reserve the actual statutory wage withholding from planned spendable cash and income so
+    // households do not overspend their tax obligation before close settlement sweeps it to Treasury.
+    if (withheld.totalWithheld > 0) {
       input.householdOpening.set(
         wallet.accountId,
-        Math.max(0, (input.householdOpening.get(wallet.accountId) ?? 0) - excessWithheld)
+        Math.max(0, (input.householdOpening.get(wallet.accountId) ?? 0) - withheld.totalWithheld)
       );
       input.householdIncome.set(
         wallet.accountId,
-        Math.max(0, (input.householdIncome.get(wallet.accountId) ?? 0) - excessWithheld)
+        Math.max(0, (input.householdIncome.get(wallet.accountId) ?? 0) - withheld.totalWithheld)
       );
     }
   }

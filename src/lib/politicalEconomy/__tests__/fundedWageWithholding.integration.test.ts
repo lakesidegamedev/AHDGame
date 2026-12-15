@@ -1,0 +1,417 @@
+import { describe, expect, it, vi } from "vitest";
+import { ObjectId, type Db } from "mongodb";
+import { collectFiscalTaxes } from "@/lib/budget/fiscalScaleTurn";
+import { FISCAL_SCALE_STAGE } from "@/lib/budget/rules/fiscalScale";
+import { getBankId } from "@/lib/centralBank/helpers";
+import { COMMODITY_TYPES } from "@/lib/constants/commodities";
+import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
+import { initializeEmployment } from "@/lib/labour/rules/employment";
+import { CAPITAL_DEPRECIATION_PER_TURN } from "@/lib/market/capital";
+import {
+  PRODUCER_ACCOUNTS,
+  producerMoveLedgerLegs,
+} from "@/lib/market/producerMarket/liveFundingRules";
+import { makeCorporation } from "@/lib/test-utils/factories";
+import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
+import { runFundedProducerTurn } from "@/lib/turn/corporation/fundedProducerTurn";
+import type { ProducerPhysicalEnv } from "@/lib/turn/corporation/producerPhysicalPreparation";
+import { producerWalletId } from "@/lib/turn/corporation/producerWallets";
+import type { CorporationLookups } from "@/lib/turn/corporation/types";
+
+vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
+
+interface WageTaxRunOptions {
+  incomeTaxPct: number;
+  payrollTaxPct?: number;
+  stateIncomeTaxPct?: number;
+  politicalEconomyV2Enabled: boolean;
+  householdSpendingPowerStage?: number;
+}
+
+async function runWageTaxTurn(options: WageTaxRunOptions) {
+  const memory = createInMemoryDb();
+  const db = memory as unknown as Db;
+  const worldEpoch = "epoch-wage-tax-test";
+  const turn = 20;
+  const corpId = new ObjectId();
+  const sectorId = new ObjectId();
+  const centralBankId = getBankId("US");
+  const openingTreasuryCash = 500_000_000;
+  const openingStateBalance = 10_000_000;
+  const openingHouseholdCash = 150_000;
+
+  const corp = makeCorporation({
+    _id: corpId,
+    name: "Heartland Foods",
+    countryId: "US",
+    liquidCurrencyCode: "USD",
+    liquidCapital: 100_000_000,
+    totalShares: 1_000_000,
+    ceoType: "npp",
+    producerPayables: { worldEpoch, turn: turn - 1, claims: [] },
+  });
+  const sector = {
+    _id: sectorId,
+    corporationId: corpId,
+    sectorType: "agriculture" as const,
+    strategyId: "standard",
+    countryId: "US",
+    stateId: "US_CA",
+    capitalStock: (2_000_000 * TURNS_PER_DAY) / (1 - CAPITAL_DEPRECIATION_PER_TURN),
+    capacityBookAnchor: 2_000_000,
+    activeCapacityPercent: 100,
+    mothballed: false,
+    buildQueue: [],
+    realizedRevenue: 2_000_000 * TURNS_PER_DAY,
+    producerCapacity: { worldEpoch, turn: turn - 1 },
+    producerInventory: {
+      worldEpoch,
+      turn: turn - 1,
+      inputStock: COMMODITY_TYPES.map((commodity) => ({
+        commodity,
+        units: 100_000,
+        value: 100_000,
+      })),
+      outputStock: [],
+    },
+    producerSettlement: {
+      worldEpoch,
+      turn: turn - 1,
+      revenue: 2_000_000,
+      inputsConsumed: 500_000,
+      profit: 900_000,
+    },
+  };
+
+  memory.seed("gameState", [
+    {
+      _id: "current",
+      worldEpochId: worldEpoch,
+      isActive: true,
+      processingKind: "turn",
+      isProcessing: true,
+      processingTargetTurn: turn,
+    },
+  ]);
+  memory.seed("gameConfig", [
+    {
+      _id: "default",
+      politicalEconomyV2Enabled: options.politicalEconomyV2Enabled,
+    },
+  ]);
+  memory.seed("corporations", [{ ...corp }]);
+  memory.seed("corporateSectors", [sector]);
+  memory.seed("states", [
+    {
+      _id: "US_CA",
+      countryId: "US",
+      gdp: 4_000_000,
+      population: 40_000_000,
+      workingAgePopulation: 25_000_000,
+    },
+  ]);
+  memory.seed("federalBudget", [
+    {
+      _id: "US_FEDERAL",
+      countryId: "US",
+      currencyCode: "USD",
+      gdp: 4_000_000_000_000,
+      treasuryCashLocal: openingTreasuryCash,
+      taxRates: {
+        incomeTax: options.incomeTaxPct,
+        incomeTaxMiddle: options.incomeTaxPct,
+        payrollTax: options.payrollTaxPct ?? 0,
+        salesTax: 0,
+        tariffs: 0,
+      },
+      revenue: {
+        total: 1_200_000_000_000,
+        domesticCorporateTax: 200_000_000_000,
+        foreignCorporateTax: 0,
+      },
+      fiscalScale: {
+        turn: turn - 1,
+        scale: 0.0005,
+        rawScale: 0.0005,
+        capped: false,
+        source: "observed",
+        fundedOutputLocal: 40_000_000,
+        smoothedFundedOutputLocal: 40_000_000,
+        bookGdpPerTurnLocal: 4_000_000_000_000 / 48,
+        history: [],
+      },
+      spending: {
+        total: 630_000_000_000,
+        debtInterest: 0,
+        byCategory: {
+          healthcare: 300_000_000_000,
+          defense: 150_000_000_000,
+          socialSecurity: 100_000_000_000,
+          infrastructure: 80_000_000_000,
+        },
+      },
+    },
+  ]);
+  memory.seed("stateBudgets", [
+    {
+      _id: "US_CA_BUDGET",
+      stateId: "US_CA",
+      countryId: "US",
+      balance: openingStateBalance,
+      taxRates: {
+        incomeTax: options.stateIncomeTaxPct ?? 0,
+        salesTax: 0,
+      },
+      spending: { byCategory: {} },
+    },
+  ]);
+  memory.seed("statePolicies", []);
+  memory.seed("macroCountries", []);
+  memory.seed("centralBanks", [
+    {
+      _id: centralBankId,
+      countryId: "US",
+      externalBroadMoney: 50_000_000_000,
+    },
+  ]);
+  const walletId = producerWalletId(worldEpoch, {
+    kind: "households",
+    countryId: "US",
+    stateId: "US_CA",
+    currency: "USD",
+  });
+  memory.seed(PRODUCER_ACCOUNTS, [
+    {
+      _id: walletId,
+      worldEpoch,
+      kind: "households",
+      countryId: "US",
+      stateId: "US_CA",
+      currency: "USD",
+      cash: openingHouseholdCash,
+    },
+  ]);
+  memory.seed("producerMarketOutcomes", [
+    {
+      _id: `${worldEpoch}:${turn - 1}`,
+      worldEpoch,
+      turn: turn - 1,
+      books: [
+        {
+          countryId: "US",
+          commodity: "food",
+          supply: 1000,
+          demand: 950,
+          filled: 950,
+          imports: 0,
+          exports: 0,
+        },
+      ],
+    },
+  ]);
+
+  const lookups = {
+    preset: "2027-default",
+    eraYear: 2033,
+    eraUnitScale: 1,
+    gdpAnchorRate: 1,
+    politicalEconomyV2Enabled: options.politicalEconomyV2Enabled,
+    corporations: [corp],
+    sectorsByCorp: new Map([[corpId.toString(), [sector]]]),
+    corpById: new Map([[corpId.toString(), corp]]),
+    federalBudgets: memory.collection("federalBudget").docs,
+    exchangeRatesByCurrency: new Map([["USD", 1]]),
+    priceRatioByCommodity: new Map(COMMODITY_TYPES.map((c) => [c, 1] as const)),
+    statePriceRatioByState: new Map(),
+    stateMetricsByState: new Map([
+      [
+        "US_CA",
+        {
+          economic: { medianIncome: { value: 80_000 } },
+          labourEmployment: initializeEmployment(1_000, 10, 100, turn - 1),
+        },
+      ],
+    ]),
+    politicalBoardByState: new Map(),
+    stateTransportSpendingByState: new Map(),
+    statePopulationByState: new Map([["US_CA", 40_000_000]]),
+    stateIncomeSharesByState: new Map(),
+    stateGdpByState: new Map([["US_CA", 4_000_000]]),
+    countryGdpByCountry: new Map([["US", 4_000_000]]),
+    stateCountryMap: new Map([["US_CA", "US"]]),
+    primeRateByCountry: new Map([["US", 4.5]]),
+    labourTightnessByState: new Map([["US_CA", 0.1]]),
+    workforceSkillByState: new Map([["US_CA", 50]]),
+    rawWorkforceSkillByState: new Map([["US_CA", 50]]),
+    activeDisasterEffectsByState: new Map(),
+    stateResourceCapacityByState: new Map(),
+    extractionCapacityUtilBySector: new Map(),
+    marketShareBySectorId: new Map(),
+    stateSectorSpecializationByState: new Map(),
+    domesticCorpTaxRateByCountry: new Map(),
+    foreignCorpTaxRateByCountry: new Map(),
+    domesticStateCorpTaxRateByState: new Map(),
+    foreignStateCorpTaxRateByState: new Map(),
+    personalTopIncomeTaxRateByState: new Map(),
+    activeSubsidies: [],
+    subsidiesByKey: new Map(),
+    tariffsByKey: new Map(),
+    activeFtaPairs: new Set(),
+    embargoesByPair: new Map(),
+  } as unknown as CorporationLookups;
+
+  const env = {
+    lookups,
+    currentTurn: turn,
+    currentYear: 2033,
+    techTreesEnabled: false,
+    labour: {
+      wagesEnabled: false,
+      unionsEnabled: false,
+      fullEnabled: false,
+      noStrikeProtectedSectorIds: new Set<string>(),
+      wageFloorBySectorId: new Map<string, number>(),
+    },
+    wageIndexByState: new Map(),
+    automationIndexByState: new Map(),
+    labourDemandByState: new Map(),
+    labourDemandWageIndexByState: new Map(),
+    pendingStrikeEvents: [],
+    fiscalScaleStage: FISCAL_SCALE_STAGE.MEASURE,
+    fundedBookStage: 1,
+    householdSpendingPowerStage: options.householdSpendingPowerStage ?? 0,
+    householdSpendingPowerStartTurn: 1,
+    demandScaleRampStage: 0,
+  } as unknown as ProducerPhysicalEnv;
+
+  const result = await runFundedProducerTurn(db, {
+    turn,
+    worldEpoch,
+    firstFundedTurn: 1,
+    seedHouseholds: false,
+    lookups,
+    env,
+  });
+
+  const receipt = result.receiptsBySectorId.get(sectorId.toHexString())!;
+  const sectorDoc = memory
+    .collection("corporateSectors")
+    .docs.find((d) => String(d._id) === sectorId.toHexString())!;
+  const walletDoc = memory.collection(PRODUCER_ACCOUNTS).docs.find((d) => d._id === walletId)!;
+  const fedDoc = memory.collection("federalBudget").docs.find((d) => d._id === "US_FEDERAL")!;
+  const stateDoc = memory.collection("stateBudgets").docs.find((d) => d._id === "US_CA_BUDGET")!;
+  const moves = memory.collection("bankMoneyMoves").docs;
+  const settlementLabourPaid = (sectorDoc.producerSettlement as { labourPaid?: number } | undefined)
+    ?.labourPaid;
+
+  return {
+    db,
+    memory,
+    worldEpoch,
+    turn,
+    wagesPaid: settlementLabourPaid ?? receipt.labour ?? 0,
+    householdCash: walletDoc.cash as number,
+    treasuryCash: fedDoc.treasuryCashLocal as number,
+    treasuryCashDelta: (fedDoc.treasuryCashLocal as number) - openingTreasuryCash,
+    stateCashDelta: (stateDoc.balance as number) - openingStateBalance,
+    wageWithholdingReceiptsLocal: fedDoc.wageWithholdingReceiptsLocal as
+      { amountLocal: number; turn: number } | undefined,
+    moves,
+  };
+}
+
+describe("Political Economy V2 real funded wage withholding accounting", () => {
+  it("moves actual withheld income tax from household wallet cash to Treasury cash (0% vs 60% without spending support)", async () => {
+    const zeroTax = await runWageTaxTurn({
+      incomeTaxPct: 0,
+      politicalEconomyV2Enabled: true,
+      householdSpendingPowerStage: 0,
+    });
+    const highTax = await runWageTaxTurn({
+      incomeTaxPct: 60,
+      politicalEconomyV2Enabled: true,
+      householdSpendingPowerStage: 0,
+    });
+
+    // Employer pays the same gross wage bill.
+    expect(zeroTax.wagesPaid).toBeGreaterThan(0);
+    expect(highTax.wagesPaid).toBeCloseTo(zeroTax.wagesPaid, 6);
+
+    // At 0% income tax, zero wage withholding moves to Treasury.
+    expect(zeroTax.treasuryCashDelta).toBeCloseTo(0, 6);
+    expect(zeroTax.wageWithholdingReceiptsLocal).toBeUndefined();
+
+    // At 60% income tax (effective withholding = 0.55 * 60% = 33%), exact withholding moves
+    // out of the household wallet and into federalBudget.treasuryCashLocal.
+    const expectedWithheld = highTax.wagesPaid * 0.33;
+    expect(highTax.treasuryCashDelta).toBeCloseTo(expectedWithheld, 4);
+    expect(highTax.householdCash).toBeLessThan(zeroTax.householdCash);
+    expect(zeroTax.householdCash - highTax.householdCash).toBeCloseTo(expectedWithheld, 4);
+    expect(highTax.wageWithholdingReceiptsLocal).toEqual({
+      amountLocal: expect.closeTo(expectedWithheld, 4),
+      turn: highTax.turn,
+    });
+
+    // Every applied withholding MoneyMove produces balanced zero-sum ledger legs.
+    const withholdingMoves = highTax.moves.filter(
+      (m) => m.kind === "producer_wage_withholding_treasury"
+    );
+    expect(withholdingMoves).toHaveLength(1);
+    const legs = producerMoveLedgerLegs(withholdingMoves[0] as never);
+    expect(legs).not.toBeNull();
+    expect(legs!.reduce((sum, l) => sum + l.anchorAmount, 0)).toBeCloseTo(0, 9);
+  });
+
+  it("routes federal income+payroll withholding to federal Treasury and state income tax to stateBudgets.balance", async () => {
+    const run = await runWageTaxTurn({
+      incomeTaxPct: 40,
+      payrollTaxPct: 10,
+      stateIncomeTaxPct: 10,
+      politicalEconomyV2Enabled: true,
+      householdSpendingPowerStage: 0,
+    });
+    const expectedFederal = run.wagesPaid * (0.4 * 0.55 + 0.1 * 0.5);
+    const expectedState = run.wagesPaid * (0.1 * 0.55);
+    expect(run.treasuryCashDelta).toBeCloseTo(expectedFederal, 4);
+    expect(run.stateCashDelta).toBeCloseTo(expectedState, 4);
+  });
+
+  it("nets already-withheld wage taxes inside collectFiscalTaxes under fiscalScaleStage >= 2 (zero double taxation)", async () => {
+    const run = await runWageTaxTurn({
+      incomeTaxPct: 60,
+      politicalEconomyV2Enabled: true,
+      householdSpendingPowerStage: 0,
+    });
+    const withheldLocal = run.treasuryCashDelta;
+    expect(withheldLocal).toBeGreaterThan(0);
+
+    // Book non-corporate revenue per turn = $1T / 48 = $20.833B; scale = 0.0005 => gross due = $10,416,666.67.
+    // Set scale small enough that gross due is just above withheldLocal so we see exact netting.
+    const tinyScale = (withheldLocal + 5_000) / (1_000_000_000_000 / 48);
+    const budget = run.memory.collection("federalBudget").docs.find((d) => d._id === "US_FEDERAL")!;
+    const collected = await collectFiscalTaxes(run.db, {
+      turn: run.turn,
+      worldEpoch: run.worldEpoch,
+      budgets: [budget as never],
+      scaleByBudget: new Map([["US_FEDERAL", tinyScale]]),
+      rateByCurrency: new Map([["USD", 1]]),
+    });
+    // Only the $5,000 residual above already-withheld wage taxes is collected (not gross withheldLocal + $5,000).
+    expect(collected.get("US_FEDERAL")).toBeCloseTo(5_000, 2);
+  });
+
+  it("keeps strict flag-off parity when politicalEconomyV2Enabled is false", async () => {
+    const zeroV1 = await runWageTaxTurn({
+      incomeTaxPct: 0,
+      politicalEconomyV2Enabled: false,
+      householdSpendingPowerStage: 0,
+    });
+    const highV1 = await runWageTaxTurn({
+      incomeTaxPct: 60,
+      politicalEconomyV2Enabled: false,
+      householdSpendingPowerStage: 0,
+    });
+    expect(highV1.treasuryCashDelta).toBe(0);
+    expect(highV1.householdCash).toBeCloseTo(zeroV1.householdCash, 6);
+  });
+});

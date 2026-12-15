@@ -93,20 +93,21 @@ describe("Political Economy V2 end-to-end cross-system integration scenarios", (
       stateWeightsByCountry: stateWeights,
     });
 
-    // The projected rate and the demand adjustment have different bases.
-    // Relative to the 20% baseline tax wedge, demand contracts ~32.5% (0.675x).
+    // Net wages drop by actual statutory withholding (effRate = 46%) on planned spendable cash & income
+    // so households hold back their real tax liability for settlement close.
     const effRate = effectiveTaxRateByWallet.get("hh:CA") ?? 0;
-    expect(effRate).toBeCloseTo(0.46);
-    expect(openingV2.get("hh:CA")).toBeCloseTo(6_750);
-    expect(incomeV2.get("hh:CA")).toBeCloseTo(6_750);
+    expect(effRate).toBeCloseTo(0.46, 6);
+    expect(openingV2.get("hh:CA")).toBeCloseTo(5_400, 6);
+    expect(incomeV2.get("hh:CA")).toBeCloseTo(5_400, 6);
     expect(wageBill.get("hh:CA")).toBe(10_000);
-    // Synthetic spending-power top-up contracts proportionally instead of wiping out the tax hike.
+    // Synthetic spending-power top-up contracts proportionally relative to the 20% baseline wedge.
     expect(scaleSpendingPowerTopUpForTaxes(4_000, effRate)).toBeLessThan(2_800);
 
-    // Normal-tax country (~20% effective rate) avoids a Turn-1 demand cliff.
+    // Normal-tax country (~20% effective rate) keeps full 1.0x spending-power top-up support while
+    // reserving its actual statutory withholding for Treasury sweep at close.
     const normalOpening = new Map([["hh:LON", 10_000]]);
     const normalIncome = new Map([["hh:LON", 10_000]]);
-    applyHouseholdTaxAndPensionWiring({
+    const normalRes = applyHouseholdTaxAndPensionWiring({
       politicalEconomyV2Enabled: true,
       federalBudgets: [
         {
@@ -118,6 +119,7 @@ describe("Political Economy V2 end-to-end cross-system integration scenarios", (
       politicalEconomyInputs: {
         stateBudgets: [],
         stateIncomeTaxByState: new Map(),
+        stateBudgetIdByState: new Map(),
         pensionPayoutByCountryAnchor: new Map(),
       },
       householdWallets: new Map([
@@ -128,7 +130,12 @@ describe("Political Economy V2 end-to-end cross-system integration scenarios", (
       householdIncome: normalIncome,
       stateWeightsByCountry: new Map([["UK", new Map([["LON", 1]])]]),
     });
-    expect(normalOpening.get("hh:LON")!).toBe(10_000);
+    const ukEff = normalRes.effectiveTaxRateByWallet.get("hh:LON") ?? 0;
+    expect(normalOpening.get("hh:LON")!).toBeCloseTo(10_000 * (1 - ukEff), 6);
+    expect(scaleSpendingPowerTopUpForTaxes(4_000, ukEff)).toBeCloseTo(
+      4_000 * ((1 - ukEff) / 0.8),
+      4
+    );
 
     // Stacked subsidies totaling 18.9% of GDP are hard-capped at 4% of GDP with reconciled pro-rata fill ratio.
     const cap = capSubsidyCostToGdp({

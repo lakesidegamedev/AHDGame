@@ -92,6 +92,10 @@ import {
   tariffSweepMoves,
   type TariffClose,
 } from "@/lib/turn/corporation/fundedTariffs";
+import {
+  recordWageWithholdingReceipts,
+  type WageWithholdingMeta,
+} from "@/lib/politicalEconomy/fundedWageWithholding";
 
 import { capCarry, carryTotal, type LineCarry } from "@/lib/market/producerMarket/publicCarryRules";
 
@@ -455,6 +459,7 @@ export type FundedPublicationContext = Pick<
   > & {
     funding: { countryId: string }[];
     stateTransportFunding?: { countryId: string; stateId: string }[];
+    stateBudgetIdByState?: ReadonlyMap<string, string>;
     investmentFunding: { countryId: string }[];
     consumerMacroIncomeByState?: ReadonlyMap<string, number>;
     publicShareByCountry?: Record<string, { share: number }>;
@@ -1167,7 +1172,9 @@ async function completeFundedPublication(
       returnStatePublicWallets(),
     ]);
     markTail("walletReturns");
-    // Collected import tariffs go to each importer's Treasury cash.
+    // Collected import tariffs, levies, and V2 household wage withholding sweep into Treasury cash.
+    const wageWithholdingMeta = settled.result.close?.meta?.wageWithholding as
+      WageWithholdingMeta | undefined;
     const tariffSweep = tariffSweepMoves({
       resetTargets,
       worldEpoch: context.worldEpoch,
@@ -1181,12 +1188,23 @@ async function completeFundedPublication(
       budgetIdOf: (c) => context.budgetIdByCountry.get(c) ?? null,
       rateOf: context.rateOf,
       levyAnchorByCountry: tariffMeta?.automationLevy?.collectedByCountry,
+      federalWageWithholdingAnchorByCountry: wageWithholdingMeta?.federalByCountry,
+      stateWageWithholdingAnchorByCountryState: wageWithholdingMeta?.stateByCountryState,
+      stateBudgetIdByState: context.demand.stateBudgetIdByState,
     });
     const sweepWrites = Promise.allSettled([
-      ...sweepBatches(context.worldEpoch, context.turn, tariffSweep).map((batch) =>
-        (0, context.apply)(batch)
-      ),
+      (async () => {
+        for (const batch of sweepBatches(context.worldEpoch, context.turn, tariffSweep)) {
+          await (0, context.apply)(batch);
+        }
+      })(),
       recordLevyReceipts(context.db, tariffSweep, context.budgetIdByCountry),
+      recordWageWithholdingReceipts(
+        context.db,
+        context.turn,
+        tariffSweep,
+        context.budgetIdByCountry
+      ),
     ]);
     markTail("sweepBatchesAndLevyReceipts");
     const writes = await Promise.allSettled([

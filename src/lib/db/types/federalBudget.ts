@@ -722,6 +722,8 @@ export interface FederalBudget {
   treasuryCashLocal?: number;
   /** Automation levies swept into Treasury cash on the latest funded turn (local currency). */
   automationLevyReceiptsLocal?: number;
+  /** Real household wage withholding swept into Treasury cash on the latest funded turn (local currency). */
+  wageWithholdingReceiptsLocal?: { amountLocal: number; turn: number };
   /**
    * Latest single-turn real-economy universal corporate tax collections (local currency),
    * annualized and netted against GDP background proxies in `calculateFederalRevenue`.

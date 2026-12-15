@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   BASELINE_NEUTRAL_HOUSEHOLD_TAX_RATE,
   computeHouseholdTaxWithholding,
-  householdAfterTaxDemandMultiplier,
   scaleSpendingPowerTopUpForTaxes,
 } from "./householdIncidence";
 import {
@@ -50,10 +49,6 @@ describe("householdIncidence rules", () => {
   });
 
   it("scales spending-power top-ups baseline-neutrally around 20% effective tax", () => {
-    expect(householdAfterTaxDemandMultiplier(BASELINE_NEUTRAL_HOUSEHOLD_TAX_RATE)).toBeCloseTo(
-      1,
-      9
-    );
     expect(scaleSpendingPowerTopUpForTaxes(100, BASELINE_NEUTRAL_HOUSEHOLD_TAX_RATE)).toBeCloseTo(
       100,
       9

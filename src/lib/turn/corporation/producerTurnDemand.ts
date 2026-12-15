@@ -1338,6 +1338,8 @@ export async function buildProducerTurnDemand(
     householdWallets,
     households,
     wageBillByWallet,
+    stateIncomeTaxByState: politicalEconomyInputs.stateIncomeTaxByState,
+    stateBudgetIdByState: politicalEconomyInputs.stateBudgetIdByState,
     investmentBuyerOrders,
     investmentFunding,
     investmentFundingTotal,
