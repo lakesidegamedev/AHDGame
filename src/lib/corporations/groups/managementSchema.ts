@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { GROUP_SUPPLY_MAX_DISCOUNT } from "./rules/discounts";
+import { kpiTargetBounds } from "@/lib/corporations/rules/subsidiaryGovernance";
 import { OPERATING_SECTOR_TYPES } from "@/lib/constants/corporationsClient";
 
 const objectIdHex = z.string().regex(/^[a-f0-9]{24}$/i);
@@ -23,7 +24,17 @@ const mandateKpiInputSchema = z
     durationTurns: z.union([z.literal(24), z.literal(48)]).optional(),
     bonusSharePct: z.number().finite().min(0).max(5).optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((v, ctx) => {
+    const bounds = kpiTargetBounds(v.kind);
+    if (v.targetValue < bounds.min || v.targetValue > bounds.max) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["targetValue"],
+        message: `Target must be between ${bounds.min} and ${bounds.max} for ${v.kind} KPI`,
+      });
+    }
+  });
 
 const directionPayloadSchema = z
   .object({

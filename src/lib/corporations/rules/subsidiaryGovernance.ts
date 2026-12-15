@@ -31,6 +31,28 @@ export const COMPENSATION_TIER_PAY_MULT: Record<CeoCompensationTier, number> = {
   incentive: 1.25,
 };
 
+interface KpiTargetBounds {
+  min: number;
+  max: number;
+}
+
+/** Valid numeric bounds per KPI kind (`%` for margin/dividends/stability, `+plants` for growth). */
+const KPI_TARGET_BOUNDS: Record<MandateKpiKind, KpiTargetBounds> = {
+  margin: { min: 0, max: 100 },
+  growth: { min: 1, max: 500 },
+  dividends: { min: 0, max: 100 },
+  stability: { min: 0, max: 300 },
+};
+
+export function kpiTargetBounds(kind: MandateKpiKind): KpiTargetBounds {
+  return KPI_TARGET_BOUNDS[kind];
+}
+
+export function clampKpiTargetValue(kind: MandateKpiKind, value: number): number {
+  const { min, max } = KPI_TARGET_BOUNDS[kind];
+  return clamp(value, min, max);
+}
+
 function clamp(value: number, low: number, high: number): number {
   if (!Number.isFinite(value)) return low;
   return Math.min(high, Math.max(low, value));
@@ -394,24 +416,25 @@ export function evaluateMandateKpi(
   metrics: KpiEvaluationMetrics,
   turn: number
 ): KpiEvaluationResult {
+  const targetValue = clampKpiTargetValue(kpi.kind, kpi.targetValue);
   let actualValue = 0;
   let met = false;
 
   if (kpi.kind === "margin") {
     actualValue = Math.round(finiteOr(metrics.trailingMarginPct, 0) * 10) / 10;
-    met = actualValue >= kpi.targetValue;
+    met = actualValue >= targetValue;
   } else if (kpi.kind === "growth") {
     actualValue = Math.round(
       finiteOr(metrics.currentPlantCount, 0) - finiteOr(kpi.baselineValue, 0)
     );
-    met = actualValue >= kpi.targetValue;
+    met = actualValue >= targetValue;
   } else if (kpi.kind === "dividends") {
     actualValue = Math.round(finiteOr(metrics.dividendRatePct, 0) * 10) / 10;
-    met = actualValue >= kpi.targetValue && finiteOr(metrics.trailingProfitLocal, 0) > 0;
+    met = actualValue >= targetValue && finiteOr(metrics.trailingProfitLocal, 0) > 0;
   } else {
     // stability: keep debt ratio <= targetValue and remain solvent/non-negative cash.
     actualValue = Math.round(finiteOr(metrics.debtRatioPct, 0) * 10) / 10;
-    met = actualValue <= kpi.targetValue && finiteOr(metrics.excessCashLocal, 0) >= 0;
+    met = actualValue <= targetValue && finiteOr(metrics.excessCashLocal, 0) >= 0;
   }
 
   if (met) {
@@ -432,7 +455,7 @@ export function evaluateMandateKpi(
         id: kpi.id,
         kind: kpi.kind,
         status: "met",
-        targetValue: kpi.targetValue,
+        targetValue,
         actualValue,
         evaluatedTurn: turn,
         ...(bonusPaidLocal > 0 ? { bonusPaidLocal } : {}),
@@ -449,7 +472,7 @@ export function evaluateMandateKpi(
       id: kpi.id,
       kind: kpi.kind,
       status: "missed",
-      targetValue: kpi.targetValue,
+      targetValue,
       actualValue,
       evaluatedTurn: turn,
     },

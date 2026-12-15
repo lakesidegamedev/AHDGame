@@ -553,15 +553,10 @@ export function closeCorporationAccount(context: ProcessCorporationAccountStageC
           ...(participatesInMediaAdSettlement
             ? { advertisingMarketSettledTurnV1: context.context.currentTurn }
             : {}),
-          // `shouldClearDividends` already zeroes THIS turn's payout when net income
-          // dips negative; persisting `dividendRate: 0` would permanently overwrite the
-          // CEO's chosen policy after one bad turn. Only an active IMF bailout should
-          // force-clear the stored rate.
+          // Negative net income or tight cash already caps THIS turn's payout;
+          // only an active IMF bailout force-clears the stored dividend rate or salary.
           ...(context.imfBailoutActive
-            ? { dividendRate: 0, lastDividendChange: context.context.now }
-            : {}),
-          ...((context.shouldZeroCeoSalary && !context.cashPayables) || context.imfBailoutActive
-            ? { ceoSalary: 0 }
+            ? { dividendRate: 0, lastDividendChange: context.context.now, ceoSalary: 0 }
             : {}),
           ...(context.context.lossCarryforwardByCorpId.has(context.corpId)
             ? { taxLossCarryforward: context.context.lossCarryforwardByCorpId.get(context.corpId) }

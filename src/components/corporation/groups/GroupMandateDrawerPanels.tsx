@@ -9,6 +9,7 @@ import { FiguresGrid } from "../ledger/FiguresGrid";
 import { formatCount, formatScore } from "@/lib/ui/numbers";
 import type { CeoCompensationTier } from "@/lib/db/types/corporation";
 import type { MandateKpiKind } from "@/lib/corporations/groups/managementTypes";
+import { kpiTargetBounds } from "@/lib/corporations/rules/subsidiaryGovernance";
 import type { GroupManagementView, useGroupManagement } from "./useGroupManagement";
 import { formatCeoStyle } from "./mandatePresets";
 
@@ -195,11 +196,11 @@ export function MandateKpiSection({
 
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="block text-body-sm text-muted">
-              {t("mandate.kpiTargetLabel")}
+              {t("mandate.kpiTargetLabels." + draft.kind)}
               <input
                 type="number"
-                min={0}
-                max={500}
+                min={kpiTargetBounds(draft.kind).min}
+                max={kpiTargetBounds(draft.kind).max}
                 step={1}
                 value={draft.targetValue}
                 onChange={(e) => onChange({ ...draft, targetValue: e.target.value, dirty: true })}
