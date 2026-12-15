@@ -52,7 +52,7 @@ export default function BuildMarketReadout({
         ? capSignal
           ? t("headlineSomePaidOrdersWaiting", { waiting: names(unfilled) })
           : covered.some((p) => (p.unmet ?? 0) > 0)
-            ? t("headlineSomeRoom", { waiting: names(waiting), facilities: sites })
+            ? t("headlineSomeRoom", { waiting: names(waiting) })
             : t("headlineSomeWaiting", {
                 waiting: names(waiting),
                 covered: names(covered),

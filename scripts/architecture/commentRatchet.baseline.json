@@ -93,10 +93,6 @@
       "longBlocks": 1,
       "narrativeLines": 0
     },
-    "scripts/countries/verify-country-runtime.ts": {
-      "longBlocks": 10,
-      "narrativeLines": 0
-    },
     "scripts/debug/backfill-crisis-duration-reductions.mjs": {
       "longBlocks": 1,
       "narrativeLines": 2
@@ -677,10 +673,6 @@
       "longBlocks": 1,
       "narrativeLines": 0
     },
-    "scripts/sim/checkpointReport.ts": {
-      "longBlocks": 5,
-      "narrativeLines": 8
-    },
     "scripts/sim/childLogPrefix.test.ts": {
       "longBlocks": 0,
       "narrativeLines": 1
@@ -885,10 +877,6 @@
       "longBlocks": 0,
       "narrativeLines": 1
     },
-    "scripts/sim/runWorld.ts": {
-      "longBlocks": 5,
-      "narrativeLines": 19
-    },
     "scripts/sim/runWorldTierReleaseGate.ts": {
       "longBlocks": 1,
       "narrativeLines": 1
@@ -952,10 +940,6 @@
     "scripts/sim/warRoadDamage.ts": {
       "longBlocks": 1,
       "narrativeLines": 0
-    },
-    "scripts/sim/worker.ts": {
-      "longBlocks": 2,
-      "narrativeLines": 12
     },
     "scripts/singleplayer/launch.mjs": {
       "longBlocks": 2,
@@ -3097,10 +3081,6 @@
       "longBlocks": 1,
       "narrativeLines": 0
     },
-    "src/lib/admin/seed/runCoreSeed.ts": {
-      "longBlocks": 4,
-      "narrativeLines": 3
-    },
     "src/lib/admin/seed/runCoreSeedReset.test.ts": {
       "longBlocks": 1,
       "narrativeLines": 1
@@ -4490,8 +4470,8 @@
       "narrativeLines": 1
     },
     "src/lib/constants/commoditiesTables.ts": {
-      "longBlocks": 7,
-      "narrativeLines": 4
+      "longBlocks": 1,
+      "narrativeLines": 0
     },
     "src/lib/constants/commodityDemandCalibration.test.ts": {
       "longBlocks": 0,
@@ -4566,8 +4546,8 @@
       "narrativeLines": 0
     },
     "src/lib/constants/historicalSeatsTables.ts": {
-      "longBlocks": 4,
-      "narrativeLines": 3
+      "longBlocks": 0,
+      "narrativeLines": 1
     },
     "src/lib/constants/impeachment.ts": {
       "longBlocks": 0,
@@ -4723,10 +4703,6 @@
     },
     "src/lib/constants/settlementCrisis.test.ts": {
       "longBlocks": 1,
-      "narrativeLines": 0
-    },
-    "src/lib/constants/settlementCrisis.ts": {
-      "longBlocks": 9,
       "narrativeLines": 0
     },
     "src/lib/constants/stateAdjacency.ts": {
@@ -5041,10 +5017,6 @@
       "longBlocks": 1,
       "narrativeLines": 0
     },
-    "src/lib/corporations/physicalPnl.ts": {
-      "longBlocks": 8,
-      "narrativeLines": 0
-    },
     "src/lib/corporations/plantsPnlBasis.ts": {
       "longBlocks": 2,
       "narrativeLines": 0
@@ -5188,10 +5160,6 @@
     "src/lib/corporations/sectorProfitBasis.ts": {
       "longBlocks": 3,
       "narrativeLines": 1
-    },
-    "src/lib/corporations/sectorRevenueWriters.guard.test.ts": {
-      "longBlocks": 5,
-      "narrativeLines": 3
     },
     "src/lib/corporations/sectorTransferCapex.ts": {
       "longBlocks": 3,
@@ -6629,10 +6597,6 @@
       "longBlocks": 0,
       "narrativeLines": 2
     },
-    "src/lib/country/mergeCountry.ts": {
-      "longBlocks": 7,
-      "narrativeLines": 2
-    },
     "src/lib/country/mergeEconomicRegime.ts": {
       "longBlocks": 1,
       "narrativeLines": 0
@@ -7178,8 +7142,8 @@
       "narrativeLines": 0
     },
     "src/lib/db/types/legislation.ts": {
-      "longBlocks": 3,
-      "narrativeLines": 5
+      "longBlocks": 0,
+      "narrativeLines": 2
     },
     "src/lib/db/types/macroMetrics.ts": {
       "longBlocks": 1,
@@ -7252,10 +7216,6 @@
     "src/lib/db/types/shareTradeHistory.ts": {
       "longBlocks": 1,
       "narrativeLines": 0
-    },
-    "src/lib/db/types/stateMetrics.ts": {
-      "longBlocks": 0,
-      "narrativeLines": 11
     },
     "src/lib/db/types/stockExchangeSnapshot.ts": {
       "longBlocks": 0,
@@ -7332,10 +7292,6 @@
     "src/lib/demographics/durableRealignment.ts": {
       "longBlocks": 1,
       "narrativeLines": 1
-    },
-    "src/lib/demographics/eraCheckpoints.ts": {
-      "longBlocks": 5,
-      "narrativeLines": 3
     },
     "src/lib/demographics/granularCells.ts": {
       "longBlocks": 1,
@@ -7581,10 +7537,6 @@
       "longBlocks": 1,
       "narrativeLines": 0
     },
-    "src/lib/elections/engine/constants.ts": {
-      "longBlocks": 9,
-      "narrativeLines": 3
-    },
     "src/lib/elections/engine/economicReferendum.ts": {
       "longBlocks": 3,
       "narrativeLines": 0
@@ -7592,10 +7544,6 @@
     "src/lib/elections/engine/electionFormulaFactors.test.ts": {
       "longBlocks": 0,
       "narrativeLines": 2
-    },
-    "src/lib/elections/engine/electionFormulaFactors.ts": {
-      "longBlocks": 7,
-      "narrativeLines": 1
     },
     "src/lib/elections/engine/factorLedger.ts": {
       "longBlocks": 1,
@@ -9293,10 +9241,6 @@
       "longBlocks": 0,
       "narrativeLines": 5
     },
-    "src/lib/military/defenceLotEconomics.ts": {
-      "longBlocks": 5,
-      "narrativeLines": 4
-    },
     "src/lib/military/defenceMoneyConservation.test.ts": {
       "longBlocks": 1,
       "narrativeLines": 2
@@ -9768,10 +9712,6 @@
     "src/lib/nppAutonomy/__tests__/fiscalRatchet.integration.test.ts": {
       "longBlocks": 1,
       "narrativeLines": 0
-    },
-    "src/lib/nppAutonomy/__tests__/foreignPolicy.test.ts": {
-      "longBlocks": 1,
-      "narrativeLines": 7
     },
     "src/lib/nppAutonomy/__tests__/ministerialReshuffleTenure.test.ts": {
       "longBlocks": 0,
@@ -10493,10 +10433,6 @@
       "longBlocks": 1,
       "narrativeLines": 0
     },
-    "src/lib/redistricting/districtedResolution.test.ts": {
-      "longBlocks": 0,
-      "narrativeLines": 8
-    },
     "src/lib/redistricting/seedRedistrictingAuthority.ts": {
       "longBlocks": 1,
       "narrativeLines": 0
@@ -10948,10 +10884,6 @@
     "src/lib/seeds/reference/cohortAgeSources1991.ts": {
       "longBlocks": 1,
       "narrativeLines": 0
-    },
-    "src/lib/seeds/reference/countryOwnedSeedData.test.ts": {
-      "longBlocks": 0,
-      "narrativeLines": 8
     },
     "src/lib/seeds/reference/easternBlocSpending1953.test.ts": {
       "longBlocks": 1,
@@ -12004,10 +11936,6 @@
     "src/lib/turn/corporation/sectorBuildQueueTurn.ts": {
       "longBlocks": 1,
       "narrativeLines": 0
-    },
-    "src/lib/turn/corporation/sectorCalculations.test.ts": {
-      "longBlocks": 1,
-      "narrativeLines": 10
     },
     "src/lib/turn/corporation/sectorLabour.ts": {
       "longBlocks": 2,
@@ -13068,10 +12996,6 @@
     "src/lib/world/countryReadinessContract.test.ts": {
       "longBlocks": 0,
       "narrativeLines": 1
-    },
-    "src/lib/world/eraContract.test.ts": {
-      "longBlocks": 8,
-      "narrativeLines": 7
     },
     "src/lib/world/eraRoster.test.ts": {
       "longBlocks": 1,

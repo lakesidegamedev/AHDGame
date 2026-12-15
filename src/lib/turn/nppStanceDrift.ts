@@ -104,7 +104,18 @@ export async function processNppStanceDrift(
     .toArray();
   const partyByKey = new Map(parties.map((p) => [`${p.countryId}:${p.sequentialId}`, p]));
 
-  const legislationTypes = await legislationTypesCollection(db).find({}).toArray();
+  const legislationTypes = await legislationTypesCollection(db)
+    .find(
+      {},
+      {
+        projection: {
+          "policyOptions.stance": 1,
+          "policyOptions.economic": 1,
+          "policyOptions.social": 1,
+        },
+      }
+    )
+    .toArray();
 
   const now = new Date();
   const ops: AnyBulkWriteOperation<NPP>[] = [];

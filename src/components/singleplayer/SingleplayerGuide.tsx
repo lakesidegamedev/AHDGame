@@ -13,6 +13,7 @@ const POLL_MS = 8_000;
 
 /** Steps whose action is a page to open. End turn has its own button in the shell. */
 const LINK_STEPS = new Set(["character", "campaign", "party", "inbox"]);
+type GuideAction = "dismiss" | "inbox-opened";
 
 async function readGuide(init?: RequestInit): Promise<GuideState | null> {
   const res = await fetch("/api/singleplayer/guide", { credentials: "same-origin", ...init });
@@ -39,27 +40,43 @@ export function SingleplayerGuide() {
   const eligible = navData?.user?.singleplayerMode === "normal";
   const [guide, setGuide] = useState<GuideState | null>(null);
   const [folded, setFolded] = useState(false);
+  const [pendingAction, setPendingAction] = useState<GuideAction | null>(null);
+  const [failedAction, setFailedAction] = useState<GuideAction | null>(null);
+  const writeInFlight = useRef(false);
+  const writeRevision = useRef(0);
   const inboxSent = useRef(false);
 
   const refresh = useCallback(async () => {
+    if (writeInFlight.current) return;
+    const revision = writeRevision.current;
     try {
       const next = await readGuide();
-      if (next) setGuide(next);
+      if (next && revision === writeRevision.current) setGuide(next);
     } catch {
       /* the guide is optional garnish; try again on the next tick */
     }
   }, []);
 
-  const send = useCallback(async (action: "dismiss" | "inbox-opened") => {
+  const send = useCallback(async (action: GuideAction) => {
+    if (writeInFlight.current) return;
+    writeInFlight.current = true;
+    writeRevision.current++;
+    setPendingAction(action);
+    setFailedAction(null);
     try {
       const next = await readGuide({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action }),
       });
-      if (next) setGuide(next);
+      if (!next) throw new Error("Could not save guide action");
+      if (action === "inbox-opened") inboxSent.current = true;
+      setGuide(next);
     } catch {
-      /* a failed write is retried by the next trigger */
+      setFailedAction(action);
+    } finally {
+      writeInFlight.current = false;
+      setPendingAction(null);
     }
   }, []);
 
@@ -71,7 +88,13 @@ export function SingleplayerGuide() {
   const active = eligible && guide?.active !== false;
   useEffect(() => {
     if (!active) return;
-    void refresh();
+    let current = true;
+    queueMicrotask(() => {
+      if (current) void refresh();
+    });
+    return () => {
+      current = false;
+    };
   }, [active, pathname, refresh]);
   useEffect(() => {
     if (!active) return;
@@ -89,11 +112,16 @@ export function SingleplayerGuide() {
   // The inbox step is a page visit, recorded once on the world.
   const inboxDone = guide?.steps.find((s) => s.id === "inbox")?.done ?? true;
   useEffect(() => {
-    if (!guide?.active || inboxDone || inboxSent.current) return;
+    if (!active || inboxDone || inboxSent.current || pendingAction || failedAction) return;
     if (pathname !== "/notifications" && !pathname.startsWith("/notifications/")) return;
-    inboxSent.current = true;
-    void send("inbox-opened");
-  }, [guide?.active, inboxDone, pathname, send]);
+    let current = true;
+    queueMicrotask(() => {
+      if (current) void send("inbox-opened");
+    });
+    return () => {
+      current = false;
+    };
+  }, [active, inboxDone, pendingAction, failedAction, pathname, send]);
 
   if (!eligible || !guide?.active || guide.steps.length === 0) return null;
 
@@ -125,6 +153,21 @@ export function SingleplayerGuide() {
           {folded ? t("show") : t("hide")}
         </button>
       </div>
+
+      {failedAction && (
+        <div className="border-t border-card-border px-3 py-2 text-body-sm">
+          <p role="alert" className="text-error">
+            {t(failedAction === "dismiss" ? "dismissFailed" : "inboxFailed")}
+          </p>
+          <button
+            type="button"
+            className="mt-1 text-primary underline"
+            onClick={() => void send(failedAction)}
+          >
+            {t("retry")}
+          </button>
+        </div>
+      )}
 
       {folded ? null : (
         <div className="border-t border-card-border px-3 py-2">
@@ -183,7 +226,8 @@ export function SingleplayerGuide() {
             <button
               type="button"
               onClick={() => void send("dismiss")}
-              className="rounded border border-card-border px-2 py-1 text-body-sm text-muted transition hover:text-foreground"
+              disabled={pendingAction !== null}
+              className="rounded border border-card-border px-2 py-1 text-body-sm text-muted transition hover:text-foreground disabled:opacity-60"
             >
               {allDone ? t("close") : t("skip")}
             </button>

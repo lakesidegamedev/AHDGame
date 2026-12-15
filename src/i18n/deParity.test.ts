@@ -1,4 +1,7 @@
+import { parse, TYPE, type MessageFormatElement } from "@formatjs/icu-messageformat-parser";
 import { describe, expect, it } from "vitest";
+import authEn from "../../messages/en/auth.json";
+import authDe from "../../messages/de/auth.json";
 import corporationsEn from "../../messages/en/corporations.json";
 import corporationsDe from "../../messages/de/corporations.json";
 import electionsEn from "../../messages/en/elections.json";
@@ -27,7 +30,21 @@ function get(tree: Tree, path: string): string | undefined {
   return typeof node === "string" ? node : undefined;
 }
 
-const names = (s: string) => [...s.matchAll(/\{(\w+)/g)].map((m) => m[1]).sort();
+function argumentNames(message: string): string[] {
+  const names = new Set<string>();
+  function collect(elements: MessageFormatElement[]) {
+    for (const element of elements) {
+      if (element.type === TYPE.literal || element.type === TYPE.pound) continue;
+      names.add(element.value);
+      if (element.type === TYPE.select || element.type === TYPE.plural) {
+        Object.values(element.options).forEach(({ value }) => collect(value));
+      }
+      if (element.type === TYPE.tag) collect(element.children);
+    }
+  }
+  collect(parse(message));
+  return [...names].sort();
+}
 
 // Keys that must exist in German. Add new player-facing keys here as they land.
 const CORPORATIONS = [
@@ -51,6 +68,9 @@ const CORPORATIONS = [
   "corporations.sectorInvestment.marketReadout.nationalMarket",
   "corporations.sectorInvestment.marketReadout.sidebarCapped",
   "corporations.sectorInvestment.marketReadout.capNote",
+  "corporations.sectorInvestment.marketReadout.headlineSomeRoom",
+  "corporations.sectorInvestment.marketReadout.detailPartialRoom",
+  ...collectLeafKeys(corporationsEn.corporations.marketGroups, "corporations.marketGroups"),
   "corporations.runHold.stoppedByInput",
   "corporations.runHold.stoppedByInputHelp",
   "corporations.prospecting.loading",
@@ -113,6 +133,7 @@ const CORPORATIONS = [
 ];
 
 const ELECTIONS = [
+  ...collectLeafKeys(electionsEn.elections.atlas, "elections.atlas"),
   "elections.campaignTargeting.unitCost",
   "elections.campaignManager.finder.showUnopposed",
   "elections.campaignManager.finder.hideUnopposed",
@@ -194,6 +215,7 @@ const SETTINGS_PARTY_NOTIFICATIONS = [
 ];
 
 describe.each([
+  ["auth", ["auth.landing.metaDescription"], authEn, authDe],
   ["corporations", CORPORATIONS, corporationsEn, corporationsDe],
   ["elections", ELECTIONS, electionsEn, electionsDe],
   ["governmentConfidence", GOVERNMENT_CONFIDENCE, governmentConfidenceEn, governmentConfidenceDe],
@@ -208,6 +230,6 @@ describe.each([
     const german = get(de, key);
     expect(english, "English key exists").toBeDefined();
     expect(german, "German key exists").toBeDefined();
-    expect(names(german as string)).toEqual(names(english as string));
+    expect(argumentNames(german as string)).toEqual(argumentNames(english as string));
   });
 });
