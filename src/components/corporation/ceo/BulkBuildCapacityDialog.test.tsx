@@ -1,12 +1,15 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import BulkBuildCapacityDialog, {
   type BulkBuildRequestFn,
   type BulkBuildRow,
 } from "./BulkBuildCapacityDialog";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const sectors = [
   {
@@ -186,6 +189,88 @@ it("auto-quotes pre-selected sectors and supports High run preset including 100%
   // High run preset picks both Alabama (95% sold) and England (100% internal).
   fireEvent.click(screen.getByRole("button", { name: /High run/ }));
   expect(screen.getByRole("button", { name: "Quote 2 sectors" })).toBeTruthy();
+});
+
+it("ignores a late opening quote after switching regions and quoting the new selection", async () => {
+  const opening = Promise.withResolvers<Awaited<ReturnType<BulkBuildRequestFn>>>();
+  const onRequest = vi
+    .fn<BulkBuildRequestFn>()
+    .mockReturnValueOnce(opening.promise)
+    .mockResolvedValue({
+      ok: true,
+      data: {
+        mode: "preview",
+        readyCount: 1,
+        readyCostLocal: 200,
+        rows: [row("s2", "US-CA", "ready", 200)],
+      },
+    });
+  render(
+    <BulkBuildCapacityDialog
+      open
+      onClose={() => {}}
+      sectors={sectors}
+      initialSelectedIds={["s1"]}
+      homeCountry="US"
+      countryLabel={(c) => c}
+      fmt={(n) => `$${n}`}
+      cashLocal={500}
+      onRequest={onRequest}
+      onApplied={() => {}}
+    />
+  );
+  fireEvent.click(screen.getByLabelText("Select Alabama Energy"));
+  fireEvent.click(screen.getByLabelText("Select California Retail"));
+  fireEvent.click(screen.getByRole("button", { name: "Quote 1 sector" }));
+  await screen.findByText("Will build");
+  expect(onRequest.mock.calls[1][0].sectorIds).toEqual(["s2"]);
+  await act(async () => {
+    opening.resolve({
+      ok: true,
+      data: {
+        mode: "preview",
+        readyCount: 0,
+        rows: [row("s1", "US-AL", "over_budget", 600)],
+      },
+    });
+  });
+  expect(screen.queryByText("Not enough cash")).toBeNull();
+  expect(screen.getByRole("button", { name: "Build 1 sector" })).toBeTruthy();
+});
+
+it("clears the previous forecast until the new quote's sector data arrives", async () => {
+  const next = Promise.withResolvers<Response>();
+  const fetchSector = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ plants: { capacityUnits: 0 } }))
+    .mockReturnValueOnce(next.promise);
+  vi.stubGlobal("fetch", fetchSector);
+  const onRequest = vi.fn<BulkBuildRequestFn>().mockResolvedValue({
+    ok: true,
+    data: { mode: "preview", readyCount: 1, rows: [row("s1", "US-AL", "ready", 200)] },
+  });
+  render(
+    <BulkBuildCapacityDialog
+      open
+      corpId="example"
+      onClose={() => {}}
+      sectors={sectors}
+      initialSelectedIds={["s1"]}
+      homeCountry="US"
+      countryLabel={(c) => c}
+      fmt={String}
+      cashLocal={500}
+      onRequest={onRequest}
+      onApplied={() => {}}
+    />
+  );
+  await screen.findByText("No forecast yet: no plants running here");
+  fireEvent.change(screen.getByLabelText("Facilities per sector"), { target: { value: "2" } });
+  fireEvent.click(screen.getByRole("button", { name: "Quote 1 sector" }));
+  await waitFor(() => expect(fetchSector).toHaveBeenCalledTimes(2));
+  expect(screen.getByTestId("bulk-forecast-s1").textContent).toBe("Estimating");
+  await act(async () => next.resolve(Response.json({ plants: null })));
+  expect(screen.getByTestId("bulk-forecast-s1").textContent).toBe("Forecast unavailable");
 });
 
 it("drops a stale quote when the selection or rule changes and shows server errors", async () => {
