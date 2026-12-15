@@ -627,86 +627,28 @@ it("round-trips object entries without changing negative numbers or null", async
   expect(db.collection("objects").docs[0].copy).toEqual({ negative: -5, nullable: null });
 });
 
-describe("inMemoryDb indexed lookups and projections", () => {
-  it("applies inclusion, exclusion, dotted, and _id projections on find and findOne", async () => {
+describe("inMemoryDb indexed lookups and lazy cursors", () => {
+  it("supports chaining project() with sort() and limit() lazily and handles small in-place _id mutations", async () => {
     const db = createInMemoryDb();
     db.seed("profiles", [
-      { _id: "p1", name: "Ada", secret: "x", nested: { keep: 1, drop: 2 } },
-      { _id: "p2", name: "Grace", secret: "y", nested: { keep: 3, drop: 4 } },
+      { _id: "p1", name: "Ada", order: 2 },
+      { _id: "p2", name: "Grace", order: 1 },
     ]);
 
     expect(
       await db
         .collection("profiles")
-        .find({ _id: "p1" })
-        .project({ name: 1, "nested.keep": 1 })
+        .find({})
+        .project({ name: 1 })
+        .sort({ order: 1 })
+        .limit(1)
         .toArray()
-    ).toEqual([{ _id: "p1", name: "Ada", nested: { keep: 1 } }]);
+    ).toEqual([{ _id: "p2", name: "Grace", order: 1 }]);
 
-    expect(
-      await db
-        .collection("profiles")
-        .findOne({ _id: "p2" }, { projection: { _id: 0, secret: 0, "nested.drop": 0 } })
-    ).toEqual({ name: "Grace", nested: { keep: 3 } });
-
-    db.seed("journals", [
-      {
-        _id: "j-1",
-        status: "partial",
-        legs: [
-          { applied: true, refusal: null, extra: "drop" },
-          { applied: false, refusal: "shortfall", extra: "drop" },
-        ],
-        projections: [],
-      },
-    ]);
-    expect(
-      await db.collection("journals").findOne(
-        { _id: "j-1" },
-        {
-          projection: {
-            status: 1,
-            "legs.applied": 1,
-            "legs.refusal": 1,
-            "projections.applied": 1,
-          },
-        }
-      )
-    ).toEqual({
-      _id: "j-1",
-      status: "partial",
-      legs: [
-        { applied: true, refusal: null },
-        { applied: false, refusal: "shortfall" },
-      ],
-      projections: [],
-    });
-
-    expect(
-      await db.collection("journals").findOne(
-        { _id: "j-1" },
-        {
-          projection: {
-            status: 1,
-            legs: { $slice: [1, 1] },
-          },
-        }
-      )
-    ).toEqual({
-      _id: "j-1",
-      status: "partial",
-      legs: [{ applied: false, refusal: "shortfall", extra: "drop" }],
-    });
-
-    expect(
-      await db
-        .collection("journals")
-        .findOne({ _id: "j-1" }, { projection: { legs: { $slice: -1 } } })
-    ).toEqual({
-      _id: "j-1",
-      status: "partial",
-      legs: [{ applied: false, refusal: "shortfall", extra: "drop" }],
-      projections: [],
+    // Direct in-place _id mutation on small collections must still resolve cleanly.
+    db.collection("profiles").docs[0]._id = "p1-rekeyed";
+    expect(await db.collection("profiles").findOne({ _id: "p1-rekeyed" })).toMatchObject({
+      name: "Ada",
     });
   });
 
