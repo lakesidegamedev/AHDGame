@@ -77,7 +77,11 @@ function hashIp(ip: string): string | undefined {
 export async function POST(request: Request) {
   try {
     const clientIp = await getClientIp();
-    const limit = await durableRateLimit(clientIp, AUTH_LIMITS.maxRequests, AUTH_LIMITS.windowMs);
+    const limit = await durableRateLimit(
+      `login:${clientIp}`,
+      AUTH_LIMITS.maxRequests,
+      AUTH_LIMITS.windowMs
+    );
     if (!limit.ok) return rateLimitResponse(limit.retryAfter);
 
     const parsed = await parseJsonBody(request, loginBodySchema);

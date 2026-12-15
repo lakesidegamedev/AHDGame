@@ -5,6 +5,7 @@ import { getAuthUser } from "@/lib/auth";
 import { getDb } from "@/lib/mongodb";
 import { recordIdentitySignals } from "@/lib/identityHistory/recordObservation";
 import { parseJsonBody } from "@/lib/api/validate";
+import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { handleRouteError, internalError, unauthorized, errorResponse } from "@/lib/api/errors";
 import type { User } from "@/lib/db/types/user";
 import { recordAudit } from "@/lib/audit/recordAudit";
@@ -74,15 +75,17 @@ export function isWithinRegistrationBackfillWindow(
   return now.getTime() - createdAt.getTime() <= REGISTRATION_BACKFILL_WINDOW_MS;
 }
 
-// POST /api/auth/record-fingerprint — Advisory post-auth capture of fingerprint
-// components (used for the OAuth path, which cannot carry components through the
-// size-limited OAuth cookie). Never blocks; only backfills/updates component fields.
+// POST /api/auth/record-fingerprint captures fingerprint components after OAuth.
+// The OAuth cookie is too small to carry these components.
 // Auth: required
-// Errors: 400, 401
+// Errors: 400, 401, 429
 export async function POST(request: Request) {
   try {
     const authUser = await getAuthUser();
     if (!authUser) return handleRouteError(unauthorized("Authentication required"));
+
+    const limit = checkRateLimit(`api/auth/record-fingerprint:${authUser.userId}`, 10, 60_000);
+    if (!limit.ok) return rateLimitResponse(limit.retryAfter);
 
     const parsed = await parseJsonBody(request, bodySchema);
     if (!parsed.success) {

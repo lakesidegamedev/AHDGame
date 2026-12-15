@@ -22,6 +22,39 @@ describe("POST /api/auth/record-fingerprint", () => {
       })
     );
     expect(res.status).toBe(401);
+    const { getDb } = await import("@/lib/mongodb");
+    expect(getDb).not.toHaveBeenCalled();
+  });
+
+  it("rejects an exhausted account before accessing fingerprint storage", async () => {
+    const { ObjectId } = await import("mongodb");
+    const { getAuthUser } = await import("@/lib/auth");
+    const { getDb } = await import("@/lib/mongodb");
+    const { checkRateLimit } = await import("@/lib/api/rateLimit");
+    const { POST } = await import("./route");
+    const userId = new ObjectId().toHexString();
+    const limitKey = `api/auth/record-fingerprint:${userId}`;
+    for (let i = 0; i < 10; i++) checkRateLimit(limitKey, 10, 60_000);
+    vi.mocked(getAuthUser).mockResolvedValue({ userId } as never);
+    const request = () =>
+      new Request("http://localhost/api/auth/record-fingerprint", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fingerprint: "h", fingerprintComponents: {} }),
+      });
+
+    const blocked = await POST(request());
+    expect(blocked.status).toBe(429);
+    expect(Number(blocked.headers.get("Retry-After"))).toBeGreaterThan(0);
+    expect(getDb).not.toHaveBeenCalled();
+
+    vi.mocked(getAuthUser).mockResolvedValue({ userId: new ObjectId().toHexString() } as never);
+    const updateOne = vi.fn().mockResolvedValue({});
+    vi.mocked(getDb).mockResolvedValue({
+      collection: () => ({ findOne: vi.fn().mockResolvedValue({}), updateOne }),
+    } as never);
+    expect((await POST(request())).status).toBe(200);
+    expect(updateOne).toHaveBeenCalledOnce();
   });
 
   it("backfills registration components only when absent and always updates last", async () => {

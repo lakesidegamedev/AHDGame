@@ -169,17 +169,55 @@ describe("POST /api/country/[code]/budget", () => {
 
 describe("GET /api/country/[code]/budget", () => {
   const billId = new ObjectId();
+  const characterId = new ObjectId();
 
-  function dbWithBills(bills: unknown[]) {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    requireHumanSessionMock.mockResolvedValue({
+      ok: true,
+      user: { character: { _id: characterId } },
+    });
+    chancellorFindOneMock.mockResolvedValue(null);
+    governmentFindOneMock.mockResolvedValue(null);
+    getGameStateMock.mockResolvedValue({ currentTurn: 100, currentYear: 1953 });
+    getEnactedLevelsMock.mockResolvedValue(new Map());
+  });
+
+  function dbWithBills(bills: unknown[], storedBudget: unknown = null) {
     return {
       collection: (name: string) => {
         if (name === "bills") {
           return { find: () => ({ toArray: async () => bills }) };
         }
+        if (name === "federalBudget") return { findOne: async () => storedBudget };
         return { findOne: async () => null };
       },
     } as unknown as Db;
   }
+
+  it("identifies the stored authoring baseline and returns its booked figures", async () => {
+    getDbMock.mockResolvedValue(
+      dbWithBills([], {
+        revenue: { total: 70 },
+        spending: { total: 80 },
+        gdp: 500,
+        debt: { principal: 200 },
+        treasuryCashLocal: 35,
+      })
+    );
+    const response = await GET(new Request("http://localhost/api/country/uk/budget"), {
+      params: Promise.resolve({ code: "uk" }),
+    });
+    if (!response) throw new Error("route returned no response");
+    expect(response.status).toBe(200);
+    expect((await response.json()).currentFiscal).toEqual({
+      basis: "stored-federal-budget",
+      revenue: 70,
+      spending: 80,
+      gdp: 500,
+      debtPrincipal: 200,
+    });
+  });
 
   it("includes the fiscal year's vote-vehicle bill (ticket #1268)", async () => {
     getDbMock.mockResolvedValue(

@@ -173,6 +173,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
       })),
       currentFiscal: federalBudget
         ? {
+            basis: "stored-federal-budget",
             revenue: federalBudget.revenue.total,
             spending: federalBudget.spending.total,
             gdp: federalBudget.gdp,
