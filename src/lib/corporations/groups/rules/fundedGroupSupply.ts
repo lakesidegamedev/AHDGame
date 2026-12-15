@@ -118,6 +118,67 @@ function planOutputStockForLane(
   return total;
 }
 
+type SupplierIndex = ReturnType<typeof indexSuppliers>;
+type GroupSuppliers = { own?: SupplierIndex; sisters: SupplierIndex };
+
+function indexSuppliers(offers: IndexedGroupOffer[]) {
+  offers.sort((a, b) => b.estimatedUnits - a.estimatedUnits || a.offerId.localeCompare(b.offerId));
+  const byState = new Map<string, IndexedGroupOffer[]>();
+  const byCountry = new Map<string, IndexedGroupOffer[]>();
+  const add = (
+    index: Map<string, IndexedGroupOffer[]>,
+    id: string | undefined,
+    offer: IndexedGroupOffer
+  ) => {
+    if (!id) return;
+    const rows = index.get(id);
+    if (rows) rows.push(offer);
+    else index.set(id, [offer]);
+  };
+  for (const offer of offers) {
+    add(byState, offer.stateId, offer);
+    add(byCountry, offer.countryId, offer);
+  }
+  return { offers, byState, byCountry };
+}
+
+// Visit each distance tier in capacity order, stopping once the plant has enough suppliers.
+function nearbySuppliers(
+  index: SupplierIndex,
+  state: string | undefined,
+  country: string | undefined,
+  limit: number,
+  own: boolean
+) {
+  const ranked: { offer: IndexedGroupOffer; priority: number }[] = [];
+  if (state)
+    for (const offer of index.byState.get(state) ?? []) {
+      ranked.push({
+        offer,
+        priority: own ? OWN_SITE_SAME_STATE_PRIORITY : GROUP_SAME_STATE_PRIORITY,
+      });
+      if (ranked.length === limit) return ranked;
+    }
+  if (country)
+    for (const offer of index.byCountry.get(country) ?? []) {
+      if (state && state === offer.stateId) continue;
+      ranked.push({
+        offer,
+        priority: own ? OWN_SITE_SAME_COUNTRY_PRIORITY : GROUP_SAME_COUNTRY_PRIORITY,
+      });
+      if (ranked.length === limit) return ranked;
+    }
+  for (const offer of index.offers) {
+    if ((state && state === offer.stateId) || (country && country === offer.countryId)) continue;
+    ranked.push({
+      offer,
+      priority: own ? OWN_SITE_OTHER_COUNTRY_PRIORITY : GROUP_CROSS_BORDER_PRIORITY,
+    });
+    if (ranked.length === limit) return ranked;
+  }
+  return ranked.slice(0, limit);
+}
+
 export function buildFundedGroupSupplyReservations(
   input: BuildFundedGroupSupplyInput
 ): BuildFundedGroupSupplyOutput {
@@ -181,6 +242,97 @@ export function buildFundedGroupSupplyReservations(
     return { reservations, reservationMetaByOrderId, blockedLanesByRoot };
   }
 
+  const byBuyerLane = new Map<string, Map<readonly string[] | undefined, GroupSuppliers>>();
+  const eligibleSets = new WeakMap<readonly string[], Set<string>>();
+  const empty: GroupSuppliers = { sisters: indexSuppliers([]) };
+  const suppliersFor = (
+    groupOffers: IndexedGroupOffer[],
+    buyer: FundedGroupMember,
+    rootId: string,
+    accountId: string,
+    commodity: string,
+    rawEligible: readonly string[] | undefined
+  ): GroupSuppliers => {
+    const sisterOffers = groupOffers.filter((o) => o.accountId !== accountId);
+    if (sisterOffers.length === 0) return empty;
+
+    if (buyer.policy !== "members") {
+      const sample = sisterOffers.find((o) => o.sellerCanSupplyGroup);
+      if (sample) {
+        recordBlocked(rootId, {
+          supplierId: sample.accountId,
+          buyerId: buyer.id,
+          commodity,
+          reason: "policy_independent",
+        });
+      }
+      return empty;
+    }
+
+    if (!canReceiveGroupSupply(buyer, buyer.preference, "members", input.turn)) {
+      const sample = sisterOffers.find((o) => o.sellerCanSupplyGroup);
+      if (sample) {
+        recordBlocked(rootId, {
+          supplierId: sample.accountId,
+          buyerId: buyer.id,
+          commodity,
+          reason: "buyer_opted_out",
+        });
+      }
+      return empty;
+    }
+
+    let eligibleSet = rawEligible && eligibleSets.get(rawEligible);
+    if (rawEligible && !eligibleSet) {
+      eligibleSet = new Set(rawEligible);
+      eligibleSets.set(rawEligible, eligibleSet);
+    }
+    const sisters: IndexedGroupOffer[] = [];
+    for (const offer of sisterOffers) {
+      if (!offer.sellerCanSupplyGroup) {
+        recordBlocked(rootId, {
+          supplierId: offer.accountId,
+          buyerId: buyer.id,
+          commodity,
+          reason: "seller_player_managed",
+        });
+        continue;
+      }
+      const seller = input.members.get(offer.accountId);
+      if (pairBlocked(buyer, seller)) {
+        recordBlocked(rootId, {
+          supplierId: offer.accountId,
+          buyerId: buyer.id,
+          commodity,
+          reason: "trade_blocked",
+        });
+        continue;
+      }
+      if (eligibleSet && !eligibleSet.has(offer.offerId)) {
+        recordBlocked(rootId, {
+          supplierId: offer.accountId,
+          buyerId: buyer.id,
+          commodity,
+          reason: "different_book_or_route",
+        });
+        continue;
+      }
+
+      sisters.push(offer);
+    }
+    if (!sisters.length) return empty;
+    const own =
+      input.ownSitesFirst && !input.marketFirstAccounts?.has(accountId)
+        ? groupOffers.filter(
+            (o) =>
+              o.accountId === accountId &&
+              !o.sellOutsideFirst &&
+              (!eligibleSet || eligibleSet.has(o.offerId))
+          )
+        : [];
+    return { own: own.length ? indexSuppliers(own) : undefined, sisters: indexSuppliers(sisters) };
+  };
+
   let seq = 0;
   for (const plan of input.plans) {
     const rootId = input.rootByCorpId.get(plan.accountId);
@@ -201,117 +353,37 @@ export function buildFundedGroupSupplyReservations(
       const groupOffers = offersByGroupLane.get(laneKey);
       if (!groupOffers || groupOffers.length === 0) continue;
 
-      const sisterOffers = groupOffers.filter((o) => o.accountId !== plan.accountId);
-      if (sisterOffers.length === 0) continue;
-
-      if (buyer.policy !== "members") {
-        const sample = sisterOffers.find((o) => o.sellerCanSupplyGroup);
-        if (sample) {
-          recordBlocked(rootId, {
-            supplierId: sample.accountId,
-            buyerId: buyer.id,
-            commodity: recipe.commodity,
-            reason: "policy_independent",
-          });
-        }
-        continue;
-      }
-
-      if (!canReceiveGroupSupply(buyer, buyer.preference, "members", input.turn)) {
-        const sample = sisterOffers.find((o) => o.sellerCanSupplyGroup);
-        if (sample) {
-          recordBlocked(rootId, {
-            supplierId: sample.accountId,
-            buyerId: buyer.id,
-            commodity: recipe.commodity,
-            reason: "buyer_opted_out",
-          });
-        }
-        continue;
-      }
-
       const baseOrderId = inputOrderId(plan.id, recipe.commodity);
       const rawEligible = input.eligibleOffersByOrder?.[baseOrderId];
-      const eligibleSet = rawEligible ? new Set(rawEligible) : null;
 
-      const qualifiedSisters: Array<{ offer: IndexedGroupOffer; priority: number }> = [];
-      for (const offer of sisterOffers) {
-        if (!offer.sellerCanSupplyGroup) {
-          recordBlocked(rootId, {
-            supplierId: offer.accountId,
-            buyerId: buyer.id,
-            commodity: recipe.commodity,
-            reason: "seller_player_managed",
-          });
-          continue;
-        }
-        const seller = input.members.get(offer.accountId);
-        if (pairBlocked(buyer, seller)) {
-          recordBlocked(rootId, {
-            supplierId: offer.accountId,
-            buyerId: buyer.id,
-            commodity: recipe.commodity,
-            reason: "trade_blocked",
-          });
-          continue;
-        }
-        if (eligibleSet && !eligibleSet.has(offer.offerId)) {
-          recordBlocked(rootId, {
-            supplierId: offer.accountId,
-            buyerId: buyer.id,
-            commodity: recipe.commodity,
-            reason: "different_book_or_route",
-          });
-          continue;
-        }
-        const sameState = Boolean(plan.stateId && offer.stateId && plan.stateId === offer.stateId);
-        const sameCountry = Boolean(
-          buyerCountry && offer.countryId && buyerCountry === offer.countryId
+      // Eligibility and stock order are shared. Distance, units and price belong to the plant.
+      const key = `${laneKey}\0${plan.accountId}`;
+      let byRoute = byBuyerLane.get(key);
+      if (!byRoute) byBuyerLane.set(key, (byRoute = new Map()));
+      let suppliers = byRoute.get(rawEligible);
+      if (!suppliers) {
+        suppliers = suppliersFor(
+          groupOffers,
+          buyer,
+          rootId,
+          plan.accountId,
+          recipe.commodity,
+          rawEligible
         );
-        const priority = sameState
-          ? GROUP_SAME_STATE_PRIORITY
-          : sameCountry
-            ? GROUP_SAME_COUNTRY_PRIORITY
-            : GROUP_CROSS_BORDER_PRIORITY;
-        qualifiedSisters.push({ offer, priority });
+        byRoute.set(rawEligible, suppliers);
       }
-
-      if (qualifiedSisters.length === 0) continue;
-
+      if (!suppliers.sisters.offers.length) continue;
       const capUnits = Math.max(1, Math.ceil(maxRun * recipe.unitsPerOutput));
-
-      // Preserve Phase 0 own-site priority when adding a quantityGroup to this input.
-      if (input.ownSitesFirst && !input.marketFirstAccounts?.has(plan.accountId)) {
-        const ownOffers = groupOffers
-          .filter(
-            (o) =>
-              o.accountId === plan.accountId &&
-              !o.sellOutsideFirst &&
-              (!eligibleSet || eligibleSet.has(o.offerId))
-          )
-          .map((offer) => {
-            const sameState = Boolean(
-              plan.stateId && offer.stateId && plan.stateId === offer.stateId
-            );
-            const sameCountry = Boolean(
-              buyerCountry && offer.countryId && buyerCountry === offer.countryId
-            );
-            const priority = sameState
-              ? OWN_SITE_SAME_STATE_PRIORITY
-              : sameCountry
-                ? OWN_SITE_SAME_COUNTRY_PRIORITY
-                : OWN_SITE_OTHER_COUNTRY_PRIORITY;
-            return { offer, priority };
-          })
-          .sort(
-            (a, b) =>
-              b.priority - a.priority ||
-              b.offer.estimatedUnits - a.offer.estimatedUnits ||
-              a.offer.offerId.localeCompare(b.offer.offerId)
-          );
-
-        for (const { offer, priority } of ownOffers) {
-          const resId = `grp-own:${++seq}`;
+      const reserve = (index: SupplierIndex, channel: "own" | "group", limit: number) => {
+        const own = channel === "own";
+        for (const { offer, priority } of nearbySuppliers(
+          index,
+          plan.stateId,
+          buyerCountry,
+          limit,
+          own
+        )) {
+          const resId = own ? `grp-own:${++seq}` : `grp:${++seq}`;
           reservations.push({
             id: resId,
             producerId: plan.id,
@@ -327,38 +399,12 @@ export function buildFundedGroupSupplyReservations(
             supplierCorpId: offer.accountId,
             buyerCorpId: buyer.id,
             commodity: recipe.commodity,
-            channel: "own",
+            channel,
           });
         }
-      }
-
-      qualifiedSisters.sort(
-        (a, b) =>
-          b.priority - a.priority ||
-          b.offer.estimatedUnits - a.offer.estimatedUnits ||
-          a.offer.offerId.localeCompare(b.offer.offerId)
-      );
-
-      for (const { offer, priority } of qualifiedSisters.slice(0, maxSuppliers)) {
-        const resId = `grp:${++seq}`;
-        reservations.push({
-          id: resId,
-          producerId: plan.id,
-          commodity: recipe.commodity,
-          supplierOfferId: offer.offerId,
-          units: Math.min(capUnits, offer.estimatedUnits),
-          unitPrice: recipe.maximumUnitPrice,
-          priority,
-          useContractPrice: false,
-        });
-        reservationMetaByOrderId.set(inputReservationId(baseOrderId, resId), {
-          rootId,
-          supplierCorpId: offer.accountId,
-          buyerCorpId: buyer.id,
-          commodity: recipe.commodity,
-          channel: "group",
-        });
-      }
+      };
+      if (suppliers.own) reserve(suppliers.own, "own", suppliers.own.offers.length);
+      reserve(suppliers.sisters, "group", maxSuppliers);
     }
   }
 

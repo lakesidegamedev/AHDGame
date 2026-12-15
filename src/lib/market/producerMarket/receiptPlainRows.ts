@@ -26,6 +26,26 @@ export function markTrustedPlainObject(value: object, scope: WeakSet<object>): v
   scope.add(value);
 }
 
+// Both receipt writers must use the same fragment boundaries for stable chunk IDs.
+// Only split a fragment if it cannot fit in an empty chunk.
+export function encodeReceiptBatch(
+  start: number,
+  count: number,
+  chunkBytes: number,
+  serialize: (start: number, end: number) => string | undefined
+) {
+  let length = Math.min(MAX_INLINE_RECEIPT_ROWS, count - start);
+  while (length > 0) {
+    const body = serialize(start, start + length);
+    if (body === undefined) return undefined;
+    const bytes = Buffer.byteLength(body) + 1;
+    if (bytes + 2 <= chunkBytes) return { body, bytes, length };
+    if (length === 1) return undefined;
+    length = Math.ceil(length / 2);
+  }
+  return undefined;
+}
+
 export function serializePlainObjectRows(
   keys: readonly string[],
   values: readonly unknown[],
@@ -33,9 +53,9 @@ export function serializePlainObjectRows(
   end: number
 ): string {
   const parts: string[] = [];
-  for (let i = start; i < end; i += 128) {
+  for (let i = start; i < end; i += MAX_INLINE_RECEIPT_ROWS) {
     const fragment: Record<string, unknown> = Object.create(null);
-    const limit = Math.min(i + 128, end);
+    const limit = Math.min(i + MAX_INLINE_RECEIPT_ROWS, end);
     for (let j = i; j < limit; j++) fragment[keys[j]] = values[j];
     parts.push(JSON.stringify(fragment));
   }
@@ -124,29 +144,14 @@ export async function stageDirectRows(
   };
   for (let start = 0; start < count;) {
     checkBudget?.();
-    let length = Math.min(512, count - start);
-    for (;;) {
-      const end = start + length;
-      const body = serialize(start, end);
-      if (body === undefined) return undefined;
-      const bytes = Buffer.byteLength(body) + 1;
-      if (size + bytes > chunkBytes && length > 128) {
-        length = 128;
-        continue;
-      }
-      if (bytes + 2 > chunkBytes) {
-        if (length === 1) return undefined;
-        length = Math.ceil(length / 2);
-        continue;
-      }
-      if (size + bytes > chunkBytes) flush();
-      parts.push(body);
-      size += bytes;
-      rows += Math.ceil(length / 128);
-      start = end;
-      break;
-    }
-    sinceYield += length;
+    const batch = encodeReceiptBatch(start, count, chunkBytes, serialize);
+    if (!batch) return undefined;
+    if (size + batch.bytes > chunkBytes) flush();
+    parts.push(batch.body);
+    size += batch.bytes;
+    rows++;
+    start += batch.length;
+    sinceYield += batch.length;
     if (sinceYield >= 512) {
       sinceYield = 0;
       await setImmediate();

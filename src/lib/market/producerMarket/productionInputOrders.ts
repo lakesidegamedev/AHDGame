@@ -293,6 +293,7 @@ export function buildProducerInputOrders({
       plannedById.get(segment.plan.id)! + segment.units * feasible[j]
     );
   const proposedById = new Map(plannedById);
+  const reservedUnitsById = new Map<string, number>();
   const inputIdsByRecipe = new Map<string, string[]>();
   const orderIdsForInput = (producerId: string, commodity: string) => {
     const key = inputLookupKey(producerId, commodity);
@@ -337,6 +338,7 @@ export function buildProducerInputOrders({
       const reserved = (reservations.get(inputLookupKey(p.id, recipe.commodity)) ?? []).map(
         (reservation, index) => {
           const reservedId = ids[index + 1];
+          reservedUnitsById.set(reservedId, reservation.units);
           const baseReservedOrder: PurchaseOrder = {
             ...basePublicOrder,
             id: reservedId,
@@ -356,7 +358,7 @@ export function buildProducerInputOrders({
       return {
         planId: p.id,
         unitsPerOutput: recipe.unitsPerOutput,
-        id,
+        ids,
         stock: inputStockByCommodity.get(recipe.commodity) ?? 0,
         basePublicOrder,
         reserved,
@@ -372,7 +374,7 @@ export function buildProducerInputOrders({
       if (t.reserved.length === 0) {
         out[pos++] = { ...t.basePublicOrder, units };
       } else {
-        const quantityGroup = { id: t.id, maximumUnits: units };
+        const quantityGroup = { id: t.basePublicOrder.id, maximumUnits: units };
         out[pos++] = { ...t.basePublicOrder, units, quantityGroup };
         for (let j = 0; j < t.reserved.length; j++) {
           const r = t.reserved[j];
@@ -869,11 +871,12 @@ export function buildProducerInputOrders({
   return {
     inputOrders,
     orderIdsForInput,
+    reservedUnitsById,
     inputOrderRows: inputOrderTemplates.map((t) => ({
       planId: t.planId,
       commodity: t.basePublicOrder.commodity,
       stock: t.stock,
-      orderIds: [t.id, ...t.reserved.map((r) => r.baseReservedOrder.id)],
+      orderIds: t.ids,
     })),
     internalAccountingAccounts,
     minorByPlan,
