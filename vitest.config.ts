@@ -58,7 +58,7 @@ export default defineConfig({
       provider: "v8",
       reporter: ["text", "json-summary"],
       include: ["src/lib/**/*.{ts,tsx}"],
-      exclude: ["**/*.test.ts", "**/test-utils/**"],
+      exclude: ["**/*.test.ts", "**/*.test.tsx", "**/test-utils/**"],
     },
   },
   resolve: sharedResolve,

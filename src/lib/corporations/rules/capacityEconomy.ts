@@ -23,7 +23,8 @@ import {
 import { NEUTRAL_STAT } from "@/lib/stats/statsConstants";
 import { blendedLiveBomMultiplier } from "./capexBom";
 import { commodityDominanceMultiplier as commodityMultiplier } from "./commodityDominanceRamp";
-import { COMMODITY_BASE_PRICES, type CommodityType } from "@/lib/constants/commodities";
+import type { CommodityType } from "@/lib/constants/commoditiesCore";
+import { COMMODITY_BASE_PRICES } from "@/lib/constants/commoditiesTables";
 import { SECTOR_STRATEGIES, getStrategy } from "@/lib/constants/sectorStrategies";
 import { TECH_BUILD_TIME_PER_GROWTH_REDUCTION } from "@/lib/constants/techTree/effects";
 import { eraLaborMultiplier } from "@/lib/labour/laborCost";
