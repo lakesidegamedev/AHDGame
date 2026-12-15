@@ -107,6 +107,7 @@ const ELECTION_OPENED = note(
   "leadership_election_opened",
   "national_leadership_election_opened",
   "committee_election_opened",
+  "committee_leadership_vote_eligible",
   "caucus_chair_election_opened"
 );
 const ELECTION_DECIDED = note("primary_win", "primary_loss", "general_win", "general_loss");

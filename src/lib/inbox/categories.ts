@@ -58,6 +58,7 @@ export const CATEGORY_OF: Record<NotificationType, InboxCategory> = {
   national_leadership_candidacy: "election",
   committee_election_opened: "election",
   committee_candidacy: "election",
+  committee_leadership_vote_eligible: "election",
   caucus_chair_election_opened: "election",
   // party
   party_kicked: "party",

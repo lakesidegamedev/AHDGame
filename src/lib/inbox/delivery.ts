@@ -55,6 +55,7 @@ export const DELIVERY_OF: Record<NotificationType, NotificationDelivery> = {
   national_leadership_candidacy: "inbox",
   committee_election_opened: "inbox",
   committee_candidacy: "inbox",
+  committee_leadership_vote_eligible: "inbox",
   caucus_chair_election_opened: "inbox",
   party_kicked: "push",
   party_unbanned: "push",
