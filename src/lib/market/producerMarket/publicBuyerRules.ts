@@ -155,6 +155,7 @@ export function householdTransferAnnual(
 export function householdTransferFunding(
   budgets: ReadonlyArray<{
     countryId: string;
+    stateId?: string;
     byCategory: Parameters<typeof govtSpendForCategory>[0];
   }>,
   wallets: ReadonlyArray<{ accountId: string; countryId: string; stateId: string }>,
@@ -166,13 +167,23 @@ export function householdTransferFunding(
   if (!Number.isFinite(turnsPerYear) || turnsPerYear <= 0)
     throw new Error("Invalid turns per year");
   const out: { walletId: string; countryId: string; amount: number }[] = [];
-  for (const b of [...budgets].sort((a, c) => (a.countryId < c.countryId ? -1 : 1))) {
+  for (const b of [...budgets].sort((a, c) =>
+    a.countryId !== c.countryId
+      ? a.countryId < c.countryId
+        ? -1
+        : 1
+      : (a.stateId ?? "") < (c.stateId ?? "")
+        ? -1
+        : 1
+  )) {
     const share = plantShareByCountry.get(b.countryId) ?? 0;
     const perTurn =
       (householdTransferAnnual(b.byCategory, extraCategories) / turnsPerYear) *
       (Number.isFinite(share) ? Math.max(0, Math.min(1, share)) : 0);
     if (!(perTurn > 0)) continue;
-    const own = wallets.filter((w) => w.countryId === b.countryId);
+    const own = b.stateId
+      ? wallets.filter((w) => w.countryId === b.countryId && w.stateId === b.stateId)
+      : wallets.filter((w) => w.countryId === b.countryId);
     if (own.length === 0) continue;
     const weights = stateWeightsByCountry.get(b.countryId);
     const weightOf = (w: { stateId: string }) => {

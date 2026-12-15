@@ -220,6 +220,82 @@ describe("loadFederalBudgetDetail — fiscal year is preset-aware", () => {
     });
   }
 
+  it.each([
+    { enabled: true, start: 1, percent: 50, available: 24000, status: "funded" },
+    { enabled: true, start: 1, percent: 150, available: 72000, status: "funded" },
+    { enabled: true, start: 1, percent: null, available: 0, status: "shutdown" },
+    { enabled: false, start: 1, percent: 50, available: null, status: null },
+    { enabled: true, start: 120, percent: 50, available: null, status: null },
+  ])(
+    "shows annual authority separately for a $percent percent vote, policy $enabled from turn $start",
+    async ({ enabled, start, percent, available, status }) => {
+      db.collection("gameConfig").findOne.mockResolvedValue({ politicalEconomyV2Enabled: enabled });
+      db.collectionMocks.gameState!.findOne.mockResolvedValue({
+        _id: "current",
+        currentTurn: 99,
+        currentYear: 1993,
+        appropriationsEnabled: true,
+        appropriationsStartTurn: start,
+      });
+      db.collectionMocks.federalBudget!.findOne.mockResolvedValue({
+        _id: "IE",
+        countryId: "IE",
+        taxRates: {},
+        revenue: { total: 1000000 },
+        debt: { principal: 0, interestRate: 0 },
+        gdp: 34000000000,
+        currencyCode: "EUR",
+        spending: {
+          byCategory: { other: 48000, welfare: 24000 },
+          stateGrants: 0,
+          debtInterest: 0,
+          total: 72000,
+          supplyPrograms: [
+            {
+              category: "other",
+              deliveryCategory: "education",
+              programId: "schools",
+              annual: 48000,
+              protected: false,
+            },
+            { category: "welfare", programId: "benefits", annual: 24000, protected: true },
+          ],
+        },
+        legislativeSupply: {
+          revision: 1,
+          grants:
+            percent === null
+              ? []
+              : [
+                  {
+                    kind: "annual",
+                    billId: "act",
+                    effectiveTurn: 97,
+                    periodStart: 97,
+                    through: 144,
+                    lines: [{ programId: "schools", percent }],
+                  },
+                ],
+        },
+      });
+      const result = await loadIE();
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.body.budget.spending.total).toBe(72000);
+      const funding = "serviceFunding" in result.body ? result.body.serviceFunding : undefined;
+      if (available === null) expect(funding).toBeUndefined();
+      else
+        expect(funding).toEqual({
+          turn: 99,
+          status,
+          lines: [
+            { category: "education", planned: 48000, available },
+            { category: "welfare", planned: 24000, available: 24000 },
+          ],
+        });
+    }
+  );
+
   it("prefers the engine-maintained gameState.currentYear (1991 world at turn 99 -> FY1993)", async () => {
     db.collectionMocks.gameState!.findOne.mockResolvedValue({
       _id: "current",
@@ -267,92 +343,106 @@ describe("loadFederalBudgetDetail — fiscal year is preset-aware", () => {
     expect(calculateFederalRevenue).not.toHaveBeenCalled();
   });
 
-  it("reconciles signed annual outlays separately from recorded Treasury cash", async () => {
-    const { RESET_V2_SEED_REVISION } = await import("@/lib/resetVersions/rules");
-    db.collectionMocks.federalBudget!.findOne.mockResolvedValue({
-      _id: "CA",
-      countryId: "CA",
-      taxRates: {},
-      revenue: { total: 1_000_000 },
-      spending: {
-        byCategory: { health: 700, education: 200, [ANNUAL_APPROPRIATION_REDUCTION_LINE]: -150 },
-        stateGrants: 80,
-        debtInterest: 20,
-        total: 850,
-      },
-      debt: { principal: 3_280_000_000_000, interestRate: 0.03, ceiling: 3_167_000_000_000 },
-      treasuryCashLocal: 0,
-      gdp: 3_000_000_000_000,
-      currencyCode: "CAD",
-    });
-    db.collectionMocks.gameState!.findOne.mockResolvedValue({
-      _id: "current",
-      currentTurn: 606,
-      preset: "2027-default",
-      resetWorldId: "world-ca",
-      metricsSystemVersion: "v2",
-      cabinetSystemVersion: "v2",
-      resetVersionSeeds: {
-        metrics: {
-          worldId: "world-ca",
-          revision: RESET_V2_SEED_REVISION.metrics,
-          sourceTurn: 1,
-          completedAt: "done",
-          verificationHash: "verified",
-          countries: ["US", "UK", "JP", "CA"],
+  it.each([
+    { turn: 606, amountLocal: 24320, visible: true },
+    { turn: 606, amountLocal: 0, visible: true },
+    { turn: 605, amountLocal: 24320, visible: false },
+    { turn: 607, amountLocal: 24320, visible: false },
+    { turn: 606, amountLocal: -1, visible: false },
+  ])(
+    "keeps annual totals and cash separate from the wage receipt for $turn ($amountLocal)",
+    async ({ turn, amountLocal, visible }) => {
+      const { RESET_V2_SEED_REVISION } = await import("@/lib/resetVersions/rules");
+      db.collectionMocks.federalBudget!.findOne.mockResolvedValue({
+        _id: "CA",
+        countryId: "CA",
+        taxRates: {},
+        revenue: { total: 1_000_000 },
+        spending: {
+          byCategory: { health: 700, education: 200, [ANNUAL_APPROPRIATION_REDUCTION_LINE]: -150 },
+          stateGrants: 80,
+          debtInterest: 20,
+          total: 850,
         },
-        cabinet: {
-          worldId: "world-ca",
-          revision: RESET_V2_SEED_REVISION.cabinet,
-          sourceTurn: 1,
-          completedAt: "done",
-          verificationHash: "verified",
-          countries: ["US", "UK", "JP", "CA"],
+        debt: { principal: 3_280_000_000_000, interestRate: 0.03, ceiling: 3_167_000_000_000 },
+        wageWithholdingReceiptsLocal: { turn, amountLocal },
+        treasuryCashLocal: 0,
+        gdp: 3_000_000_000_000,
+        currencyCode: "CAD",
+      });
+      db.collectionMocks.gameState!.findOne.mockResolvedValue({
+        _id: "current",
+        currentTurn: 606,
+        preset: "2027-default",
+        resetWorldId: "world-ca",
+        metricsSystemVersion: "v2",
+        cabinetSystemVersion: "v2",
+        resetVersionSeeds: {
+          metrics: {
+            worldId: "world-ca",
+            revision: RESET_V2_SEED_REVISION.metrics,
+            sourceTurn: 1,
+            completedAt: "done",
+            verificationHash: "verified",
+            countries: ["US", "UK", "JP", "CA"],
+          },
+          cabinet: {
+            worldId: "world-ca",
+            revision: RESET_V2_SEED_REVISION.cabinet,
+            sourceTurn: 1,
+            completedAt: "done",
+            verificationHash: "verified",
+            countries: ["US", "UK", "JP", "CA"],
+          },
         },
-      },
-    });
-    const lastSettlement = {
-      turn: 606,
-      opening: 50,
-      revenue: 20,
-      authorityPaid: 10,
-      bondNet: 0,
-      financing: 0,
-      closing: 60,
-    };
-    db.collection("resetNationalTreasuries").find.mockReturnValue({
-      toArray: vi.fn(async () => [
-        {
-          _id: "CA",
-          countryId: "CA",
-          worldId: "world-ca",
-          lastSettlement,
-          cash: 6_523_000_000_000,
-        },
-      ]),
-    });
-    const { loadFederalBudgetDetail } = await import("./federalBudgetDetail");
-    const result = await loadFederalBudgetDetail({
-      db: db as unknown as Db,
-      countryId: "CA" as CountryId,
-      requestUrl: "http://localhost/api/country/ca/budget/federal",
-    });
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(db.collectionMocks.gameState!.findOne).toHaveBeenCalledWith(
-        { _id: "current" },
-        expect.objectContaining({ projection: expect.objectContaining({ preset: 1 }) })
-      );
-      expect(result.body).toMatchObject({ lastSettlement });
-      const { byCategory, stateGrants, debtInterest, total } = result.body.budget.spending;
-      expect(byCategory[ANNUAL_APPROPRIATION_REDUCTION_LINE]).toBe(-150);
-      const categories = Object.values(byCategory).reduce((sum, amount) => sum + amount, 0);
-      expect(categories + stateGrants + debtInterest).toBe(total);
-      expect(total).toBe(850);
-      expect("treasuryCashLocal" in result.body.budget).toBe(true);
-      if ("treasuryCashLocal" in result.body.budget) {
-        expect(result.body.budget.treasuryCashLocal).toBe(6_523_000_000_000);
+      });
+      const lastSettlement = {
+        turn: 606,
+        opening: 50,
+        revenue: 20,
+        authorityPaid: 10,
+        bondNet: 0,
+        financing: 0,
+        closing: 60,
+      };
+      db.collection("resetNationalTreasuries").find.mockReturnValue({
+        toArray: vi.fn(async () => [
+          {
+            _id: "CA",
+            countryId: "CA",
+            worldId: "world-ca",
+            lastSettlement,
+            cash: 6_523_000_000_000,
+          },
+        ]),
+      });
+      const { loadFederalBudgetDetail } = await import("./federalBudgetDetail");
+      const result = await loadFederalBudgetDetail({
+        db: db as unknown as Db,
+        countryId: "CA" as CountryId,
+        requestUrl: "http://localhost/api/country/ca/budget/federal",
+      });
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(db.collectionMocks.gameState!.findOne).toHaveBeenCalledWith(
+          { _id: "current" },
+          expect.objectContaining({ projection: expect.objectContaining({ preset: 1 }) })
+        );
+        expect(result.body).toMatchObject({ lastSettlement });
+        expect("wageTaxReceipt" in result.body ? result.body.wageTaxReceipt : undefined).toEqual(
+          visible ? { turn, amountLocal } : undefined
+        );
+        expect(result.body.budget.revenue.total).toBe(1_000_000);
+        const { byCategory, stateGrants, debtInterest, total } = result.body.budget.spending;
+        expect(byCategory[ANNUAL_APPROPRIATION_REDUCTION_LINE]).toBe(-150);
+        const categories = Object.values(byCategory).reduce((sum, amount) => sum + amount, 0);
+        expect(categories + stateGrants + debtInterest).toBe(total);
+        expect(total).toBe(850);
+        expect("treasuryCashLocal" in result.body.budget).toBe(true);
+        if ("treasuryCashLocal" in result.body.budget) {
+          expect(result.body.budget.treasuryCashLocal).toBe(6_523_000_000_000);
+        }
       }
     }
-  });
+  );
 });

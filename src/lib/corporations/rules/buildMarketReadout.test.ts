@@ -119,7 +119,25 @@ describe("buildMarketReadout", () => {
       10
     );
     expect(r.products.map((p) => p.verdict)).toEqual(["unknown", "no-orders"]);
-    expect(r.summary).toBe("none-waiting");
+    expect(r.summary).toBe("incomplete");
+  });
+
+  it("does not turn a nonfinite estimate into a confident verdict", () => {
+    const result = buildMarketReadout(
+      [
+        {
+          commodity: "food",
+          scope: "national",
+          funded: 5,
+          delivered: 1,
+          unmet: 4,
+          capacityUnits: NaN,
+        },
+      ],
+      1
+    );
+    expect(result.summary).toBe("unknown");
+    expect(result.fullMixFacilities).toBeNull();
   });
 
   it("is unknown when nothing is measured", () => {

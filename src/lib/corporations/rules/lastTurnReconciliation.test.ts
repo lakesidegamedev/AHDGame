@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { groupCashFlowLines, reconcileLastTurn } from "./lastTurnReconciliation";
+import { buildCashFlowBridge } from "./cashFlowBridge";
 import { realizedNetIncomePerTurn } from "./historyFinancials";
 
 const retainedWithBondFlows = (income: number, coupons: number, interest: number) =>
@@ -75,6 +76,51 @@ describe("reconcileLastTurn", () => {
     const total =
       r.cash.retained + r.cash.lines.reduce((s, l) => s + l.amount, 0) + (r.cash.unitemised ?? 0);
     expect(total).toBe(r.cash.change);
+  });
+
+  it("keeps a metadata-only construction fee unitemised when reading an older save", () => {
+    // At 1.50 CAD per anchor the balance includes a CA$140 fee absent from the log amounts.
+    const build = Object.freeze({
+      type: "corp_capacity_build",
+      currencyCode: "CAD",
+      amount: -28_000,
+      anchorAmount: -56_000 / 3,
+      meta: Object.freeze({ spreadAnchor: 280 / 3, units: 3, onlineTurn: 1039 }),
+    });
+    const snapshot = {
+      turn: 1000,
+      revenue: 0,
+      totalCosts: 0,
+      retained: 0,
+      dividendPaid: 0,
+      tax: 0,
+      cashBefore: 100_000,
+      cashAfter: 71_860,
+    };
+    const previous = reconcileLastTurn(snapshot, [build]);
+    expect(previous.cash.lines).toMatchObject([{ key: "construction", amount: -28_000 }]);
+    expect(previous.cash.unitemised).toBe(-140);
+    expect(buildCashFlowBridge(previous).summedFlows).toBe(-28_140);
+
+    // One more identical build has its own fee entry. Cancel only that build.
+    const current = { ...build };
+    const fee = { type: "corp_capacity_build_fx_fee", amount: -140 };
+    const refund = { type: "corp_capacity_build_refund", amount: 21_000 };
+    const mixed = reconcileLastTurn({ ...snapshot, cashAfter: 64_720 }, [
+      build,
+      current,
+      fee,
+      refund,
+    ]);
+    expect(mixed.cash.lines).toMatchObject([
+      { key: "construction", amount: -35_000 },
+      { key: "construction_fx_fee", amount: -140 },
+    ]);
+    expect(mixed.cash.unitemised).toBe(-140);
+    expect(buildCashFlowBridge(mixed)).toMatchObject({
+      investingTotal: -35_140,
+      summedFlows: -35_280,
+    });
   });
 
   it("surfaces whatever is left as an unitemised line", () => {

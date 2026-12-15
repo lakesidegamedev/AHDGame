@@ -47,24 +47,38 @@ export function sellableExpansionUnits(legs: readonly { weight: number; gap: num
  * their unused nameplate and undelivered queues, including parked plants.
  * This is conservative advice, not a reservation or a promise of sales.
  */
+export function expansionCapacityBreakdown(
+  gap: number | null,
+  producers: readonly { capacity: number; produced: number; queued: number; weight: number }[]
+) {
+  let idle = 0;
+  let queued = 0;
+  let reserved = 0;
+  for (const p of producers) {
+    const weight = Number.isFinite(p.weight) && p.weight >= 0 ? p.weight : NaN;
+    const unused =
+      p.capacity >= 0 && p.produced >= 0 && Number.isFinite(p.produced)
+        ? Math.max(0, p.capacity - p.produced)
+        : NaN;
+    const pending = p.queued >= 0 ? p.queued : NaN;
+    idle += unused * weight;
+    queued += pending * weight;
+    // Keep the existing summation order at whole-facility boundaries.
+    reserved += (unused + pending) * weight;
+  }
+  const remaining = gap == null ? NaN : gap - reserved;
+  return {
+    idle: Number.isFinite(idle) ? idle : null,
+    queued: Number.isFinite(queued) ? queued : null,
+    remaining: Number.isFinite(remaining) ? Math.max(0, remaining) : null,
+  };
+}
+
 export function expansionGapAfterExistingCapacity(
   gap: number,
-  producers: readonly { capacity: number; produced: number; queued: number; weight: number }[]
+  producers: Parameters<typeof expansionCapacityBreakdown>[1]
 ): number | null {
-  if (!Number.isFinite(gap)) return null;
-  let reserved = 0;
-  for (const producer of producers) {
-    if (
-      !Object.values(producer).every(Number.isFinite) ||
-      Object.values(producer).some((value) => value < 0)
-    )
-      return null;
-    reserved +=
-      (Math.max(0, producer.capacity - Math.max(0, producer.produced)) +
-        Math.max(0, producer.queued)) *
-      producer.weight;
-  }
-  return Math.max(0, gap - reserved);
+  return expansionCapacityBreakdown(gap, producers).remaining;
 }
 
 /** Gross expenses are reserved without relying on next turn's sales receipts. */

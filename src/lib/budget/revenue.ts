@@ -48,6 +48,7 @@ import { keepLatestActiveLawPerType } from "./keepLatestActiveLawPerType";
 import { countryFiscalBase } from "@/lib/politicalLegislation/fiscalBase";
 import { COST_INCOME_ANCHORS } from "@/lib/politicalLegislation/costAnchors";
 import { getEraContext, type EraContext } from "@/lib/era/context";
+import { isLegislationTypeActive } from "@/lib/era/legislationCatalog";
 import { loadFxRatesByCurrency } from "@/lib/currency/corporationCapital";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { SourcingNetworkDoc } from "@/lib/logistics/sourcingLedger";
@@ -371,7 +372,23 @@ export async function calculateFederalRevenue(
   } else {
     tariffs = bases.importValue * (normalizedTaxRates.tariffs / 100);
   }
-  const salesTax = bases.taxableSales * (normalizedTaxRates.salesTax / 100);
+  const salesTax = (() => {
+    const bucket = federalBudget?.retailSalesTaxReceiptsLocal;
+    if (!bucket || !(bucket.receiptsLocal > 0 || bucket.coveredBaseLocal > 0)) {
+      return bases.taxableSales * (normalizedTaxRates.salesTax / 100);
+    }
+    const annualizedRealReceiptsLocal = Math.max(0, bucket.receiptsLocal) * TURNS_PER_YEAR;
+    const annualizedCoveredBaseLocal = Math.max(0, bucket.coveredBaseLocal) * TURNS_PER_YEAR;
+    if (!Number.isFinite(normalizedTaxRates.salesTax) || normalizedTaxRates.salesTax <= 0) {
+      return annualizedRealReceiptsLocal;
+    }
+    return nettedUniversalTaxRevenue({
+      proxyBaseLocal: bases.taxableSales,
+      ratePct: normalizedTaxRates.salesTax,
+      annualizedRealReceiptsLocal,
+      annualizedCoveredBaseLocal,
+    }).totalReceiptsLocal;
+  })();
   const budgetCountryId = netTariffCountryId;
   const gdpLocal = federalBudget?.gdp ?? 0;
 
@@ -392,7 +409,6 @@ export async function calculateFederalRevenue(
       | "wealthTax",
     ratePct: number
   ): number => {
-    if (!Number.isFinite(ratePct) || ratePct <= 0) return 0;
     const corpBucket = universalBuckets?.[key];
     const charterReceipts = key === "bankLevy" ? (bankCharterBucket?.receiptsLocal ?? 0) : 0;
     const charterCovered = key === "bankLevy" ? (bankCharterBucket?.coveredBaseLocal ?? 0) : 0;
@@ -400,6 +416,9 @@ export async function calculateFederalRevenue(
       ((corpBucket?.receiptsLocal ?? 0) + charterReceipts) * TURNS_PER_YEAR;
     const annualizedCoveredBaseLocal =
       ((corpBucket?.coveredBaseLocal ?? 0) + charterCovered) * TURNS_PER_YEAR;
+    if (!Number.isFinite(ratePct) || ratePct <= 0) {
+      return annualizedRealReceiptsLocal > 0 ? annualizedRealReceiptsLocal : 0;
+    }
     return nettedUniversalTaxRevenue({
       proxyBaseLocal: universalTaxProxyBase(key, gdpLocal, budgetCountryId, ratePct),
       ratePct,
@@ -540,11 +559,15 @@ export async function calculateFederalRevenue(
     budgetCountryId in COST_INCOME_ANCHORS && lawRevenueDocs.some((law) => law.costModelV2)
       ? await countryFiscalBase(db, budgetCountryId)
       : undefined;
-  const lawRevenue = keepLatestActiveLawPerType(lawRevenueDocs).reduce((sum, law) => {
-    const fraction = law.costModelV2?.gdpRevenueFraction;
-    if (lawRevenueBase && fraction != null) return sum + fraction * lawRevenueBase.gdp;
-    return sum + (law.annualRevenueV2 ?? 0);
-  }, 0);
+  const lawRevenue = keepLatestActiveLawPerType(lawRevenueDocs)
+    .filter(
+      (law) => !law.legislationTypeId || isLegislationTypeActive(law.legislationTypeId, eraYear)
+    )
+    .reduce((sum, law) => {
+      const fraction = law.costModelV2?.gdpRevenueFraction;
+      if (lawRevenueBase && fraction != null) return sum + fraction * lawRevenueBase.gdp;
+      return sum + (law.annualRevenueV2 ?? 0);
+    }, 0);
 
   const taxLikeRevenue =
     incomeTax +
@@ -833,7 +856,23 @@ export async function calculateStateRevenue(
     normalizedTaxRates,
     stateBudget?.incomeTaxShares
   );
-  const salesTax = bases.taxableSales * (normalizedTaxRates.salesTax / 100);
+  const salesTax = (() => {
+    const bucket = stateBudget?.retailSalesTaxReceiptsLocal;
+    if (!bucket || !(bucket.receiptsLocal > 0 || bucket.coveredBaseLocal > 0)) {
+      return bases.taxableSales * (normalizedTaxRates.salesTax / 100);
+    }
+    const annualizedRealReceiptsLocal = Math.max(0, bucket.receiptsLocal) * TURNS_PER_YEAR;
+    const annualizedCoveredBaseLocal = Math.max(0, bucket.coveredBaseLocal) * TURNS_PER_YEAR;
+    if (!Number.isFinite(normalizedTaxRates.salesTax) || normalizedTaxRates.salesTax <= 0) {
+      return annualizedRealReceiptsLocal;
+    }
+    return nettedUniversalTaxRevenue({
+      proxyBaseLocal: bases.taxableSales,
+      ratePct: normalizedTaxRates.salesTax,
+      annualizedRealReceiptsLocal,
+      annualizedCoveredBaseLocal,
+    }).totalReceiptsLocal;
+  })();
   const domesticCorporateTax =
     bases.domesticCorporateProfits * (normalizedTaxRates.domesticCorporateTax / 100);
   const foreignCorporateTax =

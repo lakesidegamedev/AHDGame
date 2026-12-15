@@ -8,7 +8,7 @@ import type { CommodityType } from "@/lib/constants/commoditiesCore";
 import { COMMODITY_BASE_PRICES } from "@/lib/constants/commoditiesTables";
 import type { OperatingSectorType } from "@/lib/constants/corporationsClient";
 
-const DOMESTIC_CAPEX_SERVICES: ReadonlySet<CommodityType> = new Set([
+export const DOMESTIC_CAPEX_SERVICES: ReadonlySet<CommodityType> = new Set([
   "freight",
   "construction_services",
   "healthcare_services",

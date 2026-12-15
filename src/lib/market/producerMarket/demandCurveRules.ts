@@ -3,6 +3,7 @@
  * level taking everything, every eligible seller sells a share that falls
  * steeply with its price and, optionally, rises with its brand and quality.
  */
+import { highestQualifyingPrice } from "./rules/priceCutoff";
 import { SELLER_PRICE_PREFERENCE_EXPONENT } from "@/lib/constants/sellerPricePreference";
 
 /** How fast a seller's share falls as its price rises above the cheapest eligible seller. */
@@ -144,7 +145,8 @@ export function allocatePreferenceGroups(input: {
   for (const i of live) allocatedTotal += units[i];
   if (live.length >= 2 && (input.wanted < supply || allocatedTotal < supply * (1 - 1e-12))) {
     const cutoff = Math.max(allocatedTotal * 1e-4, Math.min(1e-2, allocatedTotal * 1e-2));
-    const kept = live.filter((i) => units[i] >= cutoff);
+    const ceiling = highestQualifyingPrice(live, groups, units, cutoff);
+    const kept = live.filter((i) => groups[i].unitPrice <= ceiling);
     if (kept.length > 0 && kept.length < live.length) {
       let keptSupply = 0;
       let keptSpend = 0;

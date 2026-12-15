@@ -75,6 +75,18 @@ describe("shadow ledger accepts the capex kinds", () => {
     expect(primary.anchorAmount + contra.anchorAmount).toBe(0);
   });
 
+  it("keeps the construction exchange fee out of the capitalized amount", () => {
+    const row = buildCapexTxEntry(
+      input({ direction: "fxFee", amountLocal: 12.5, anchorAmount: 6.25 })
+    );
+    expect(row.type).toBe("corp_capacity_build_fx_fee");
+    expect(row.amount).toBe(-12.5);
+    const entry = deriveLedgerEntry(row as never)!;
+    expect(entry.legs[0].anchorAmount).toBe(-6.25);
+    expect(entry.legs[1].account).toBe("sink:forex_conversion:GBP");
+    expect(finalizeLedgerEntry(entry).balanced).toBe(true);
+  });
+
   it("books a refund against the MINT side of the same bucket so the pair nets", () => {
     const entry = deriveLedgerEntry(buildCapexTxEntry(input({ direction: "refund" })) as never);
     expect(entry!.legs[1].account).toBe("mint:capacity_capex:GBP");

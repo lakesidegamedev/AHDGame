@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   baselineProvider,
+  consumerShortageGapProvider,
   bondYieldPressureProvider,
   growthGapProvider,
   policyRateGapProvider,
@@ -95,4 +96,25 @@ describe("crisis input providers", () => {
   it("supplies a constant baseline", async () => {
     expect((await baselineProvider.load(makeCtx({}))).get("US")).toBe(1);
   });
+});
+
+it("never triggers a consumer crisis from an estimate, an old save or another turn", async () => {
+  const row = { turn: 5, stockoutRate: 0.9, shortageKeptShare: 0.75, retailCostOfLivingIndex: 150 };
+  for (const test of [
+    row,
+    { ...row, source: "preview" },
+    { ...row, source: "settled", stockoutRate: null },
+    { ...row, source: "settled", turn: 4 },
+    { ...row, source: "settled", turn: 6 },
+  ]) {
+    const ctx = makeCtx({ macroMetrics: [{ _id: "tx", retailAffordability: test }] });
+    expect((await consumerShortageGapProvider.load(ctx)).has("US")).toBe(false);
+  }
+  const ctx = makeCtx({
+    macroMetrics: [
+      { _id: "tx", retailAffordability: { ...row, source: "settled" } },
+      { _id: "oh", retailAffordability: { ...row, source: "preview", stockoutRate: 0 } },
+    ],
+  });
+  expect((await consumerShortageGapProvider.load(ctx)).get("US")).toBe(100);
 });

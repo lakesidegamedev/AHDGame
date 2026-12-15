@@ -1071,12 +1071,18 @@ export async function buildSectorDetailPlantsTier({
     withRunReport(plants, sector.producerSettlement, currentTurn, governorConfig);
   }
 
+  // Pausing new loans does not release a site held by an existing request.
+  const claim = sector.constructionFinancing;
+  const pendingRequest =
+    claim?.status === "awaiting_approval" || claim?.status === "funding"
+      ? { claimId: claim.claimId, status: claim.status }
+      : undefined;
   if (
     plants &&
     isCeo &&
     governorConfig?.privateBankingEnabled === true &&
-    governorConfig.bankConstructionFinanceEnabled === true &&
     governorConfig.treasuryCashLedgerEnabled === true &&
+    (pendingRequest || governorConfig.bankConstructionFinanceEnabled === true) &&
     Number.isFinite(corporationFxRate) &&
     corporationFxRate > 0
   ) {
@@ -1086,15 +1092,7 @@ export async function buildSectorDetailPlantsTier({
         corporationId: String(corporation._id),
         currency,
         localPerAnchor: corporationFxRate,
-        ...(sector.constructionFinancing?.status === "awaiting_approval" ||
-        sector.constructionFinancing?.status === "funding"
-          ? {
-              pendingRequest: {
-                claimId: sector.constructionFinancing.claimId,
-                status: sector.constructionFinancing.status,
-              },
-            }
-          : {}),
+        ...(pendingRequest ? { pendingRequest } : {}),
       };
   }
 

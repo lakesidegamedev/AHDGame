@@ -53,12 +53,12 @@ export function fundedRegionalSpending(
   // A dedicated regional ledger owns both the program claims and their supply.
   for (const region of regionalBudgets) {
     const supply = fiscalSupply(region.countryId, region.legislativeSupply, turn, start);
-    if (!supply) continue;
+    if (!supply && byState.has(region._id)) continue;
     const lines = Object.values(region.programSettlements ?? {}).map(regionalSupplyLine);
     const authorized: Record<string, number> = {};
     for (const line of lines)
       authorized[line.category] = (authorized[line.category] ?? 0) + line.annual;
-    byState.set(region._id, suppliedCategories(authorized, lines, supply));
+    byState.set(region._id, supply ? suppliedCategories(authorized, lines, supply) : authorized);
   }
   return byState;
 }

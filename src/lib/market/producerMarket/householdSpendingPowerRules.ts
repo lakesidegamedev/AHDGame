@@ -128,6 +128,8 @@ export function spendingPowerTopUps(input: {
   cashByWallet?: ReadonlyMap<string, number>;
   /** Turns of target a wallet may hold before its top-up stops. */
   cashCapTurns?: number;
+  /** Tax multiplier, plus the amount already included in BOTH cash and income. */
+  adjustments?: ReadonlyMap<string, { multiplier: number; protectedPension?: number }>;
   turn: number;
   startTurn: number;
   rampTurns?: number;
@@ -161,7 +163,21 @@ export function spendingPowerTopUps(input: {
       (input.cashCapTurns ?? HOUSEHOLD_SPENDING_POWER_CASH_CAP_TURNS) * target -
         (Number.isFinite(cash) ? cash : 0)
     );
-    const amount = Math.min(wanted, room);
+    const adjustment = input.adjustments?.get(w.accountId);
+    const multiplier = adjustment?.multiplier ?? 1;
+    let amount = Math.min(wanted, room) * multiplier;
+    if (adjustment?.protectedPension !== undefined) {
+      // Apply the same ramp and savings ceiling with and without the paid benefit.
+      // Even at a low tax rate support may fall by at most the pension received.
+      const paid = adjustment.protectedPension;
+      const beforeWanted = Math.max(0, target - (income - paid)) * ramp;
+      const beforeRoom = Math.max(
+        0,
+        (input.cashCapTurns ?? HOUSEHOLD_SPENDING_POWER_CASH_CAP_TURNS) * target - (cash - paid)
+      );
+      const before = Math.min(beforeRoom, beforeWanted * multiplier);
+      amount = Math.min(room, Math.max(Math.min(wanted * multiplier, room), before - paid));
+    }
     if (amount > 0) out.push({ walletId: w.accountId, countryId: w.countryId, amount, target });
   }
   return out;

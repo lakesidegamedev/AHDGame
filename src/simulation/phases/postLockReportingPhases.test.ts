@@ -19,34 +19,52 @@ vi.mock("@/lib/utils/approvalSnapshotRun", () => ({ snapshotApprovalsForTurn: vi
 vi.mock("@/lib/metricHistory", () => ({ snapshotMetricHistory: vi.fn() }));
 
 describe("closing telemetry context", () => {
-  it("resolves once and passes the same context to approval and macro telemetry", async () => {
-    const telemetry = { worldId: "test-world" } as NonNullable<
-      Awaited<ReturnType<typeof resolveLongHorizonContext>>
-    >;
-    vi.mocked(resolveLongHorizonContext).mockResolvedValueOnce(telemetry);
-    vi.mocked(snapshotApprovalsForTurn).mockResolvedValueOnce({
-      countriesProcessed: 6,
-      guestsReleased: [],
-    });
-    vi.mocked(snapshotMetricHistory).mockResolvedValueOnce(12);
-    const context = { db: {}, newTurn: 4, phaseResults: {} };
-    const runtime = {
-      runPhase: async (name: string, run: () => Promise<unknown>) =>
-        name === "approvalSnapshot" || name === "metricHistory" ? run() : null,
-    };
+  it.each([
+    { config: undefined, flags: [] },
+    { config: { consumerInflationExpectationsEnabled: true }, flags: [true] },
+    { config: { politicalEconomyV2Enabled: true }, flags: [false, true] },
+    {
+      config: { consumerInflationExpectationsEnabled: true, politicalEconomyV2Enabled: true },
+      flags: [true, true],
+    },
+  ])(
+    "shares telemetry and forwards independent approval flags $flags",
+    async ({ config, flags }) => {
+      const telemetry = { worldId: "test-world" } as NonNullable<
+        Awaited<ReturnType<typeof resolveLongHorizonContext>>
+      >;
+      vi.mocked(resolveLongHorizonContext).mockResolvedValueOnce(telemetry);
+      vi.mocked(snapshotApprovalsForTurn).mockResolvedValueOnce({
+        countriesProcessed: 6,
+        guestsReleased: [],
+      });
+      vi.mocked(snapshotMetricHistory).mockResolvedValueOnce(12);
+      const context = { db: {}, newTurn: 4, phaseResults: {}, config };
+      const runtime = {
+        runPhase: async (name: string, run: () => Promise<unknown>) =>
+          name === "approvalSnapshot" || name === "metricHistory" ? run() : null,
+      };
 
-    const reports = postLockReportingSteps.find((step) => step.key === "closingReports")!;
-    await reports.execute(context as never, runtime as never);
+      const reports = postLockReportingSteps.find((step) => step.key === "closingReports")!;
+      await reports.execute(context as never, runtime as never);
 
-    expect(resolveLongHorizonContext).toHaveBeenCalledExactlyOnceWith(context.db, 4);
-    expect(snapshotApprovalsForTurn).toHaveBeenCalledWith(context.db, 4, telemetry, false, 0);
-    expect(snapshotMetricHistory).toHaveBeenCalledWith(context.db, 4);
-    expect(appendMacroTelemetry).toHaveBeenCalledWith(context.db, telemetry, 4);
-    expect(context.phaseResults).toMatchObject({
-      approvalSnapshot: { countriesProcessed: 6 },
-      metricHistory: { snapshotsTaken: 12 },
-    });
-  });
+      expect(resolveLongHorizonContext).toHaveBeenCalledExactlyOnceWith(context.db, 4);
+      expect(snapshotApprovalsForTurn).toHaveBeenCalledWith(
+        context.db,
+        4,
+        telemetry,
+        false,
+        0,
+        ...flags
+      );
+      expect(snapshotMetricHistory).toHaveBeenCalledWith(context.db, 4);
+      expect(appendMacroTelemetry).toHaveBeenCalledWith(context.db, telemetry, 4);
+      expect(context.phaseResults).toMatchObject({
+        approvalSnapshot: { countriesProcessed: 6 },
+        metricHistory: { snapshotsTaken: 12 },
+      });
+    }
+  );
 });
 
 describe("closing money supply", () => {

@@ -18,6 +18,7 @@ import {
   getSectorTypeMatchModifier,
   getSprawlModifier,
   isSprawlExemptSectorType,
+  sprawlScaleForSectorType,
   softCapEffectiveMargin,
   TYPE_SWITCH_MARGIN_PENALTY,
   TYPE_SWITCH_PENALTY_TURNS,
@@ -32,6 +33,8 @@ import {
   type getTariffBlendWeights,
 } from "@/lib/tariffs/tariffEffects";
 import { getSubsidyMarginModifier } from "@/lib/subsidies/subsidyEffects";
+import { capSubsidyCostToGdp } from "@/lib/politicalEconomy/rules/subsidyReform";
+import { SECTOR_SUBSIDIES_SPENDING_KEY } from "@/lib/budget/spending";
 import { politicalSoeInputs } from "@/lib/politicalLegislation/marginAdapter";
 import { computeExportPremium } from "@/lib/trade/exportPremium";
 import { applyExtractionResourceCapacityToSupply } from "@/lib/corporations/extractionResourceSupply";
@@ -88,7 +91,7 @@ export interface MarginStackInput {
     | "countryId"
     | "profitMargin"
     | "soeMandate"
-  >;
+  > & { soldFraction?: number };
   lookups: CorporationLookups;
   sectorId: string;
   corpId: string;
@@ -251,7 +254,8 @@ function sectorSizeMargins(input: MarginStackInput, stateOwned: boolean) {
     ? 0
     : stateOwned
       ? (lookups.soeSizeCostByCorpId?.get(corpId)?.sprawlPp ?? 0)
-      : getSprawlModifier(corpSectorCount, corp.logisticsStrength ?? 0, !!corp.secondaryType);
+      : getSprawlModifier(corpSectorCount, corp.logisticsStrength ?? 0, !!corp.secondaryType) *
+        sprawlScaleForSectorType(operatingSectorType);
   // Management overhead grows with total plant count (the whole control group's
   // once groupSizeCostsStage is on); SOEs are exempt like sprawl.
   const rawManagementOverheadMod = -(
@@ -578,20 +582,54 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
       : sectorCountryId === corpCountry
         ? tariffMarket.domesticMalus
         : 0;
-  // Subsidy bonus: +7.5pp of margin per qualifying active subsidy (federal and state stack freely)
+  // Subsidy bonus: +7.5pp of margin per qualifying active subsidy (conditioned under V2).
   const subsidies = input.subsidies ?? lookups.activeSubsidies;
+  const subsidyV2 = lookups.politicalEconomyV2Enabled === true;
+  const subsidyBudget = subsidyV2
+    ? lookups.federalBudgets.find((b) => String(b.countryId) === sectorCountryId)
+    : undefined;
+  const subsidyFillRatio =
+    subsidyV2 &&
+    typeof subsidyBudget?.subsidyBudgetFillRatio === "number" &&
+    Number.isFinite(subsidyBudget.subsidyBudgetFillRatio)
+      ? Math.max(0, Math.min(1, subsidyBudget.subsidyBudgetFillRatio))
+      : subsidyV2
+        ? capSubsidyCostToGdp({
+            rawAnnualCost:
+              subsidyBudget?.spending?.byCategory?.[SECTOR_SUBSIDIES_SPENDING_KEY] ?? 0,
+            jurisdictionGdp: subsidyBudget?.gdp ?? 0,
+          }).budgetFillRatio
+        : 1;
   const subsidyMod =
     !needsRevenueMargin || subsidies.length === 0
       ? 0
-      : getSubsidyMarginModifier(
-          subsidies,
-          corp.headquartersState,
-          operatingSectorType,
-          sector.stateId,
-          sector.strategyId,
-          sectorCountryId,
-          corpCountry
-        );
+      : subsidyV2
+        ? getSubsidyMarginModifier(
+            subsidies,
+            corp.headquartersState,
+            operatingSectorType,
+            sector.stateId,
+            sector.strategyId,
+            sectorCountryId,
+            corpCountry,
+            {
+              politicalEconomyV2Enabled: true,
+              utilizationRatio:
+                typeof sector.soldFraction === "number" && Number.isFinite(sector.soldFraction)
+                  ? sector.soldFraction
+                  : 1,
+              budgetFillRatio: subsidyFillRatio,
+            }
+          )
+        : getSubsidyMarginModifier(
+            subsidies,
+            corp.headquartersState,
+            operatingSectorType,
+            sector.stateId,
+            sector.strategyId,
+            sectorCountryId,
+            corpCountry
+          );
   const { globalWeight, nationalWeight, localWeight } = tariffMarket.weights;
   // Commodity shortage modifier: logarithmic penalty for input shortages.
   // The blended modifier uses `strategyRates` so it reflects what the sector

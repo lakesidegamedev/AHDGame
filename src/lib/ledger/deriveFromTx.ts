@@ -222,6 +222,7 @@ const REASON_BY_TX_TYPE: Partial<Record<FinancialTxLogEntry["type"], string>> = 
   // The row witnesses only the sold currency. The bought side has no row, so the
   // reason names the conversion instead of pooling it as unattributed.
   forex_trade: "forex_conversion",
+  corp_capacity_build_fx_fee: "forex_conversion",
   // Cash from the equity market pool, an unmodeled asset account.
   ipo_proceeds: "equity_issuance_proceeds",
   // Equity transfers whose contra is an unmodeled asset account (public float, fund holdings).

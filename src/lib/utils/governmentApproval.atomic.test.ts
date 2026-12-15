@@ -1,3 +1,6 @@
+import { initialNationalBudgets } from "@/lib/seeds/reference/budgets";
+import { runWithAppropriationsFlags } from "@/lib/appropriations/runtimeScope";
+import type { ActiveModifier } from "@/lib/approval/activeModifier";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 
@@ -165,6 +168,78 @@ describe("atomic approval snapshots", () => {
     expect(db.collection("governmentApprovals").docs[0].history).toHaveLength(1);
     for (const row of db.collection("stateApprovalHistory").docs)
       expect(row.history).toHaveLength(1);
+  });
+  it("counts consecutive shutdown snapshots once and resets after recovery or missing evidence", async () => {
+    const db = fixture();
+    const national = db.collection("governmentApprovals").docs[0];
+    const read = async (
+      turn: number,
+      mode: "shutdown" | "funded" | "unknown" | "disabled" | "continuation"
+    ) => {
+      const budget = {
+        ...initialNationalBudgets.find((row) => row.countryId === "US")!,
+        legislativeSupply: {
+          revision: 1,
+          grants:
+            mode === "funded" || mode === "continuation"
+              ? [
+                  {
+                    kind: mode === "funded" ? ("annual" as const) : ("continuation" as const),
+                    billId: "schools",
+                    periodStart: turn,
+                    effectiveTurn: turn,
+                    through: turn,
+                    lines: [],
+                  },
+                ]
+              : [],
+        },
+      };
+      const world: ApprovalSnapshotWorldReads = {
+        gameStateDoc: null,
+        statesByCountry: new Map([
+          [
+            "US",
+            [
+              { _id: "TX", population: 100 },
+              { _id: "CT", population: 100 },
+            ],
+          ],
+        ]),
+        metricsByCountry: new Map([
+          [
+            "US",
+            ["TX", "CT"].map((_id) => ({ _id, countryId: "US", economic: {} }) as StateMetrics),
+          ],
+        ]),
+        groupsByState: new Map(),
+        addressesByCountry: new Map(),
+        formationsByCountry: new Map(),
+        cabinetsByCountry: new Map(),
+        unionBudgetsByCountry: new Map([["US", mode === "unknown" ? [] : [budget]]]),
+        politicalEconomyV2Enabled: mode !== "disabled",
+        orgStatementModifiersByCountry: new Map(),
+      };
+      await runWithAppropriationsFlags(
+        { startTurn: 1, enforceAnnualAppropriations: true, universalTaxesEnabled: false },
+        () => snapshotApprovalHistory(db as never, "US", turn, undefined, [], [], world)
+      );
+      return (national.activeNationalModifiers as ActiveModifier[]).find((m) =>
+        m.id.startsWith("appropriations_")
+      );
+    };
+    expect((await read(60, "shutdown"))?.effect).toBe(-5);
+    expect((await read(61, "shutdown"))?.effect).toBe(-5.8);
+    expect((await read(61, "shutdown"))?.effect).toBe(-5.8);
+    expect(await read(62, "shutdown")).toMatchObject({ effect: -6.5, sinceTurn: 60 });
+    expect(await read(63, "funded")).toBeUndefined();
+    expect(await read(64, "shutdown")).toMatchObject({ effect: -5, sinceTurn: 64 });
+    expect(await read(65, "continuation")).toMatchObject({ effect: -1.5, sinceTurn: 65 });
+    expect(await read(66, "continuation")).toMatchObject({ effect: -1.8, sinceTurn: 65 });
+    expect(await read(67, "unknown")).toBeUndefined();
+    expect(await read(68, "disabled")).toBeUndefined();
+    expect(await read(69, "shutdown")).toMatchObject({ effect: -5, sinceTurn: 69 });
+    expect(await read(71, "shutdown")).toMatchObject({ effect: -5, sinceTurn: 71 });
   });
   it("excludes national metrics and retries stale preloaded snapshots idempotently", async () => {
     const db = fixture();

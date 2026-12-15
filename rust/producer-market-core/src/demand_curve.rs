@@ -31,6 +31,32 @@ pub struct PreferenceGroup {
     pub remaining: f64,
 }
 
+// Trim less than one cutoff across all expensive quotes. A small seller
+// breaking a tie must not lose its sale to two separate cutoff tests.
+pub(crate) fn highest_qualifying_price(
+    live: &[usize],
+    groups: &[PreferenceGroup],
+    units: &[f64],
+    cutoff: f64,
+) -> f64 {
+    let mut sorted;
+    let ordered = if live.is_sorted_by(|&a, &b| groups[a].unit_price <= groups[b].unit_price) {
+        live
+    } else {
+        sorted = live.to_vec();
+        sorted.sort_by(|&a, &b| groups[a].unit_price.total_cmp(&groups[b].unit_price));
+        &sorted
+    };
+    let mut tail = 0.0;
+    for &i in ordered.iter().rev() {
+        tail += units[i];
+        if tail >= cutoff {
+            return groups[i].unit_price;
+        }
+    }
+    f64::NEG_INFINITY
+}
+
 /// Exact port of `allocatePreferenceGroups` in `demandCurveRules.ts`.
 pub fn allocate_preference_groups(
     groups: &[PreferenceGroup],
@@ -137,10 +163,11 @@ pub fn allocate_preference_groups(
     let allocated_total: f64 = live.iter().map(|&i| units[i]).sum();
     if live.len() >= 2 && (wanted < supply || allocated_total < supply * (1.0 - 1e-12)) {
         let cutoff = (allocated_total * 1e-4).max((allocated_total * 1e-2).min(1e-2));
+        let ceiling = highest_qualifying_price(&live, groups, &units, cutoff);
         let kept: Vec<usize> = live
             .iter()
             .copied()
-            .filter(|&i| units[i] >= cutoff)
+            .filter(|&i| groups[i].unit_price <= ceiling)
             .collect();
         let kept_supply: f64 = kept.iter().map(|&i| groups[i].remaining).sum();
         let kept_spend: f64 = kept
@@ -154,7 +181,7 @@ pub fn allocate_preference_groups(
             let kept_order: Vec<usize> = by_cap_ratio
                 .iter()
                 .copied()
-                .filter(|&i| units[i] >= cutoff)
+                .filter(|&i| groups[i].unit_price <= ceiling)
                 .collect();
             units.fill(0.0);
             water_fill(&kept, &kept_order, target_free, cash_cap, &mut units);

@@ -72,6 +72,13 @@
       "newProgramsSlice": "Neue Programme",
       "subsidiesSlice": "Subventionen",
       "segments": {
+        "welfare": "Sozialhilfe",
+        "social": "Soziale Dienste",
+        "publicSafety": "Öffentliche Sicherheit",
+        "transport": "Verkehr",
+        "housing": "Wohnungswesen",
+        "other": "Sonstiges",
+        "sectorSubsidies": "Branchensubventionen",
         "healthcare": "Gesundheit",
         "defense": "Verteidigung",
         "economy": "Wirtschaft",
@@ -467,7 +474,15 @@
       "budgetReference": "Haushaltsreferenz:",
       "budgetReferenceDetail": "{amount} über {count} Konten."
     },
+    "serviceFunding": {
+      "title": "Öffentliche Leistungen in Runde {turn}",
+      "note": "Der Jahresplan und die aktuell bewilligten Ausgaben stehen hier im Vergleich. Die tatsächlichen Zahlungen sind im Kassenbericht aufgeführt.",
+      "service": "Bereich",
+      "planned": "Jahresplan",
+      "available": "Bewilligt"
+    },
     "budgetBreakdown": {
+      "wageTaxReceipt": "In Runde {turn} erhielt die Staatskasse {amount} an Steuern aus Lohnabzügen. Diese Zahlung ist im Kassenbestand bereits enthalten.",
       "capitalGainsTax": "Kapitalertragsteuer",
       "capitalGainsDescription": "Steuern auf realisierte Kapital- und Anlagegewinne über alle Einkommensklassen.",
       "banksAndFinancialCorps": "Privatbanken & Finanzunternehmen",

@@ -10,7 +10,10 @@ import {
 import { DEFAULT_REOPEN_COOLDOWN_TURNS } from "@/lib/crises/v2/types";
 import type { StreakRecord } from "@/lib/crises/v2/streak";
 import {
+  appropriationsLapseProvider,
   bankStressProvider,
+  consumerShortageGapProvider,
+  deficitGapProvider,
   deflationDepthProvider,
   energyPriceGapProvider,
   gdpGrowthProvider,
@@ -46,6 +49,31 @@ interface DetectorWorld {
 
 const worldCache = new WeakMap<Db, { turn: number; world: Promise<DetectorWorld> }>();
 const expectationsFlagCache = new WeakMap<Db, { turn: number; enabled: Promise<boolean> }>();
+const politicalEconomyFlagCache = new WeakMap<Db, { turn: number; enabled: Promise<boolean> }>();
+
+function loadPoliticalEconomyFlag(db: Db, turn: number): Promise<boolean> {
+  const cached = politicalEconomyFlagCache.get(db);
+  if (cached?.turn === turn) return cached.enabled;
+  const enabled = (async (): Promise<boolean> => {
+    const col = gameConfigCollection(db) as {
+      findOne?: typeof db.collection extends never
+        ? never
+        : (...args: unknown[]) => Promise<{ politicalEconomyV2Enabled?: boolean } | null>;
+    };
+    if (typeof col.findOne !== "function") return false;
+    try {
+      const doc = await col.findOne(
+        { _id: "default" },
+        { projection: { politicalEconomyV2Enabled: 1 } }
+      );
+      return doc?.politicalEconomyV2Enabled === true;
+    } catch {
+      return false;
+    }
+  })();
+  politicalEconomyFlagCache.set(db, { turn, enabled });
+  return enabled;
+}
 
 function loadConsumerExpectationsFlag(db: Db, turn: number): Promise<boolean> {
   const cached = expectationsFlagCache.get(db);
@@ -145,6 +173,15 @@ function expectationsGatedCountryReadings(provider: CrisisInputProvider) {
   const reader = countryReadings(provider);
   return async (world: DetectorWorld): Promise<DetectorReading[]> => {
     const enabled = await loadConsumerExpectationsFlag(world.inputs.db, world.inputs.turn);
+    if (!enabled) return [];
+    return reader(world);
+  };
+}
+
+function politicalEconomyGatedCountryReadings(provider: CrisisInputProvider) {
+  const reader = countryReadings(provider);
+  return async (world: DetectorWorld): Promise<DetectorReading[]> => {
+    const enabled = await loadPoliticalEconomyFlag(world.inputs.db, world.inputs.turn);
     if (!enabled) return [];
     return reader(world);
   };
@@ -274,6 +311,42 @@ export const DETECTOR_SOURCES: readonly DetectorSource[] = [
       priority: 6,
     },
     read: expectationsGatedCountryReadings(inflationExcessProvider),
+  },
+  {
+    spec: {
+      id: "detector-service-lapse",
+      definitionId: "emergent-service-lapse",
+      scope: "national",
+      comparator: "atLeast",
+      threshold: 1.0,
+      sustainedTurns: 3,
+      priority: 7,
+    },
+    read: politicalEconomyGatedCountryReadings(appropriationsLapseProvider),
+  },
+  {
+    spec: {
+      id: "detector-consumer-shortage",
+      definitionId: "emergent-consumer-shortage",
+      scope: "national",
+      comparator: "atLeast",
+      threshold: 25,
+      sustainedTurns: 4,
+      priority: 5,
+    },
+    read: politicalEconomyGatedCountryReadings(consumerShortageGapProvider),
+  },
+  {
+    spec: {
+      id: "detector-fiscal-crisis",
+      definitionId: "emergent-fiscal-crisis",
+      scope: "national",
+      comparator: "atLeast",
+      threshold: 6.0,
+      sustainedTurns: 8,
+      priority: 6,
+    },
+    read: politicalEconomyGatedCountryReadings(deficitGapProvider),
   },
 ];
 

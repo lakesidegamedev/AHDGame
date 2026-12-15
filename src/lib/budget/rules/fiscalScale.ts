@@ -428,8 +428,17 @@ export function fiscalTaxCollection(input: {
   bookRevenuePerTurn: number;
   scale: number | null | undefined;
   payers: readonly FiscalTaxPayer[];
+  /** Real household wage withholding already swept into Treasury cash this turn (local currency). */
+  alreadyCollectedLocal?: number;
 }): { dueLocal: number; collectedLocal: number; byPayer: { id: string; amount: number }[] } {
-  const dueLocal = scaledAmount(input.bookRevenuePerTurn, input.scale);
+  const grossDueLocal = scaledAmount(input.bookRevenuePerTurn, input.scale);
+  const alreadyCollected =
+    typeof input.alreadyCollectedLocal === "number" &&
+    Number.isFinite(input.alreadyCollectedLocal) &&
+    input.alreadyCollectedLocal > 0
+      ? input.alreadyCollectedLocal
+      : 0;
+  const dueLocal = Math.max(0, grossDueLocal - alreadyCollected);
   const payers = [...input.payers]
     .filter((p) => Number.isFinite(p.cash) && p.cash > 0)
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

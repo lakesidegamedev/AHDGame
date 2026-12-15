@@ -3,9 +3,10 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { useGameEvents } from "@/hooks/useGameEvents";
 import { TreasuryMasthead, type BudgetLens } from "@/components/budget/treasury/TreasuryMasthead";
+import { ServiceFunding } from "@/components/budget/treasury/ServiceFunding";
 import { TreasurySettlement } from "@/components/budget/treasury/TreasurySettlement";
 import { FiscalStatStrip } from "@/components/budget/treasury/FiscalStatStrip";
 import { displayRevenueEntries } from "@/components/budget/treasury/displayRevenue";
@@ -158,6 +159,7 @@ export function NationalBudgetClient({
   treasuryIdentity: TreasuryIdentity;
   executiveLabel: string;
 }) {
+  const format = useFormatter();
   const tBreakdown = useTranslations("appropriations.budgetBreakdown");
   const { loaded: worldFlagsLoaded } = useWorldFlags();
 
@@ -744,6 +746,30 @@ export function NationalBudgetClient({
             receipt={data.lastSettlement}
             cash={budget.treasuryCashLocal}
             sym={moneyPrefix}
+          />
+        )}
+
+        {isLive && data.wageTaxReceipt && (
+          <p className="rounded-xl border border-card-border bg-card p-4 text-body-sm tabular-nums">
+            {tBreakdown("wageTaxReceipt", {
+              turn: data.wageTaxReceipt.turn,
+              amount:
+                moneyPrefix +
+                currencySymbolSep(moneyPrefix) +
+                format.number(data.wageTaxReceipt.amountLocal, {
+                  maximumFractionDigits: 2,
+                }),
+            })}
+          </p>
+        )}
+
+        {isLive && data.serviceFunding && (
+          <ServiceFunding
+            funding={data.serviceFunding}
+            sym={moneyPrefix}
+            label={(key) =>
+              labels.spendingLabels[key as keyof typeof labels.spendingLabels] ?? humanizeKey(key)
+            }
           />
         )}
 

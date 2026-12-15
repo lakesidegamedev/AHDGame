@@ -335,6 +335,64 @@ describe("build advice lines", () => {
     );
   });
 
+  it.each(["inputsAnchor", "revenueAnchor", "labourAnchor", "upkeepAnchor"] as const)(
+    "withholds automatic sizing and returns when %s is missing from the response",
+    (field) => {
+      const pnl = { ...plants.pnl, [field]: null };
+      renderDialog(vi.fn(), { ...plants, pnl }, "construction");
+      expect(screen.getByTestId("build-forecast-reason").textContent).toContain("incomplete");
+      expect(screen.getByTestId("build-match-demand-line").textContent).toContain(
+        "needs current operating results"
+      );
+      expect(
+        (screen.getByRole("button", { name: "Match demand" }) as HTMLButtonElement).disabled
+      ).toBe(true);
+    }
+  );
+
+  it.each(["perUnitAnchor", "perUnitChargedAnchor"] as const)(
+    "shows a missing quote instead of a loss or a free build without %s",
+    (field) => {
+      const fetch = vi.fn();
+      vi.stubGlobal("fetch", fetch);
+      const buildQuote = {
+        ...plants.buildQuote,
+        [field]: null,
+        financing: { corporationId: "corp", currency: "USD" as const, localPerAnchor: 1 },
+      };
+      renderDialog(vi.fn(), { ...plants, buildQuote }, "construction");
+      expect(fetch).not.toHaveBeenCalled();
+      expect(screen.getByTestId("build-forecast-reason").textContent).toContain(
+        "price is unavailable"
+      );
+      expect(screen.getByTestId("build-match-demand-line").textContent).toContain(
+        "price is unavailable"
+      );
+      expect(
+        (screen.getByRole("button", { name: "Match demand" }) as HTMLButtonElement).disabled
+      ).toBe(true);
+      expect(
+        (screen.getByRole("button", { name: "Open 1 yard" }) as HTMLButtonElement).disabled
+      ).toBe(true);
+      expect(screen.queryByTestId("build-cash-after")).toBeNull();
+    }
+  );
+
+  it("keeps a measured zero distinct from a missing figure", () => {
+    renderDialog(
+      vi.fn(),
+      { ...plants, pnl: { ...plants.pnl, revenueAnchor: 0, labourAnchor: 100 } },
+      "construction"
+    );
+    expect(screen.getByTestId("build-match-demand-line").textContent).toContain(
+      "would not make money"
+    );
+    expect(screen.queryByTestId("build-forecast-reason")).toBeNull();
+    cleanup();
+    renderDialog(vi.fn(), plants, "construction");
+    expect(screen.getByTestId("build-match-demand-line").textContent).toContain("recommended");
+  });
+
   it("explains the cost-only forecast as a sales assumption", () => {
     renderDialog(vi.fn(), {
       ...plants,
@@ -455,6 +513,72 @@ describe("BuildCapacityDialog plant size", () => {
 });
 
 describe("BuildCapacityDialog count control", () => {
+  describe.each(["awaiting_approval", "funding"] as const)("existing request %s", (status) => {
+    it.each([
+      { quote: "missing base price", perUnitAnchor: null, perUnitChargedAnchor: 1 },
+      { quote: "missing charged price", perUnitAnchor: 1, perUnitChargedAnchor: null },
+      { quote: "both prices missing", perUnitAnchor: null, perUnitChargedAnchor: null },
+      { quote: "complete price", perUnitAnchor: 1, perUnitChargedAnchor: 1 },
+    ])("keeps the request accessible with $quote", ({ perUnitAnchor, perUnitChargedAnchor }) => {
+      const onSubmit = vi.fn();
+      const onWithdraw = vi.fn();
+      const fetch = vi.fn();
+      vi.stubGlobal("fetch", fetch);
+      // An incomplete quote can arrive with null prices in the sector payload.
+      const buildQuote = {
+        ...plants.buildQuote,
+        perUnitAnchor,
+        perUnitChargedAnchor,
+        financing: {
+          corporationId: "corp",
+          currency: "USD",
+          localPerAnchor: 1,
+          pendingRequest: { status, claimId: "original" },
+        },
+      } as PlantsData["buildQuote"];
+      render(
+        <BuildCapacityDialog
+          open
+          onClose={vi.fn()}
+          plants={{ ...plants, buildQuote }}
+          sectorType="construction"
+          sectorLabel="Construction"
+          submitting={false}
+          errorMessage=""
+          onSubmit={onSubmit}
+          onWithdrawFinancing={onWithdraw}
+        />
+      );
+      const submit = screen.getByRole("button", { name: "Open 1 yard" });
+      expect(submit.hasAttribute("disabled")).toBe(true);
+      fireEvent.click(submit);
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(fetch).not.toHaveBeenCalled();
+      expect(screen.queryByText((text) => text.startsWith("Match demand"))).toBeNull();
+      if (perUnitAnchor === null || perUnitChargedAnchor === null) {
+        expect(screen.getByTestId("build-forecast-reason").textContent).toContain(
+          "price is unavailable"
+        );
+      } else {
+        expect(screen.queryByTestId("build-match-demand-line")).toBeNull();
+      }
+      const message = screen.getByText(
+        status === "awaiting_approval"
+          ? "Construction is awaiting lender approval. No cash has moved and no capacity is queued."
+          : "Construction funding is settling. Further capacity changes are paused until it completes."
+      );
+      expect(message.closest("[hidden], details:not([open])")).toBeNull();
+      const withdrawal = { name: "Withdraw construction request" };
+      if (status === "awaiting_approval") {
+        fireEvent.click(screen.getByRole("button", withdrawal));
+        expect(onWithdraw).toHaveBeenCalledExactlyOnceWith("original");
+      } else {
+        expect(screen.queryByRole("button", withdrawal)).toBeNull();
+        expect(onWithdraw).not.toHaveBeenCalled();
+      }
+    });
+  });
+
   it("does not mount finance controls or query lenders without the gated payload", () => {
     const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);

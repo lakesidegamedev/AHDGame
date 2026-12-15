@@ -80,6 +80,8 @@ describe("assertMergerClearance", () => {
       competition: 2,
       subsidiaryLimits: 0,
       foreignInvestment: 0,
+      smallBusinessTax: 0,
+      smallBusinessLending: 0,
     });
     vi.mocked(resolveMergerAuthority).mockResolvedValue({
       seatId: "attorney_general",
@@ -174,6 +176,8 @@ describe("assertMergerClearance", () => {
       competition: 2,
       subsidiaryLimits: 0,
       foreignInvestment: 1,
+      smallBusinessTax: 0,
+      smallBusinessLending: 0,
     });
     vi.mocked(computeMergerConcentration).mockResolvedValue({
       overlaps: [],
@@ -197,6 +201,8 @@ describe("assertMergerClearance", () => {
       competition: 2,
       subsidiaryLimits: 0,
       foreignInvestment: 1,
+      smallBusinessTax: 0,
+      smallBusinessLending: 0,
     });
     vi.mocked(computeMergerConcentration).mockResolvedValue({
       overlaps: [],

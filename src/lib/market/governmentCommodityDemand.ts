@@ -167,9 +167,11 @@ export const GOVERNMENT_COMMODITY_DEMAND: ReadonlyArray<GovernmentDemandLine> = 
   },
 ];
 
-/** True when any government budget line buys this good. */
-export function governmentBuysCommodity(commodity: string): boolean {
-  return GOVERNMENT_COMMODITY_DEMAND.some((line) => line.commodity === commodity);
+/** True when any non-planned government budget line buys this good (or any line when includePlannedOnly is true). */
+export function governmentBuysCommodity(commodity: string, includePlannedOnly = false): boolean {
+  return GOVERNMENT_COMMODITY_DEMAND.some(
+    (line) => line.commodity === commodity && (includePlannedOnly || !line.plannedOnly)
+  );
 }
 
 /**

@@ -1,3 +1,6 @@
+import { runWithAppropriationsFlags } from "@/lib/appropriations/runtimeScope";
+import { spendingProvider } from "@/lib/metricEngine/spendingProvider";
+import { buildEffectivePublicDemand } from "@/lib/politicalEconomy/producerDemandWiring";
 import { buildOpeningMetricSnapshots1991 } from "@/lib/resetMetrics/seedOpening1991";
 import { RESET_V2_SEED_REVISION } from "@/lib/resetVersions/rules";
 import { evaluateResetApprovalModifiers } from "@/lib/resetMetrics/rules/approval";
@@ -127,6 +130,94 @@ describe("buildCorporationLookups : bond holdings", () => {
     const { getDb } = await import("@/lib/mongodb");
     vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
   });
+
+  it.each([
+    [false, undefined, false],
+    [true, undefined, false],
+    [true, 0, false],
+    [false, 1, true],
+    [true, 1, true],
+  ] as const)(
+    "keeps retail %s independent from industry costs at stage %s",
+    async (retailV2Enabled, conglomerateScopeStage, active) => {
+      db.collection("gameConfig").findOne.mockResolvedValue({
+        retailV2Enabled,
+        conglomerateScopeStage,
+      });
+      const { getDb } = await import("@/lib/mongodb");
+      const result = await buildCorporationLookups(await getDb());
+      expect(result.conglomerateScopeByCorpId !== undefined).toBe(active);
+    }
+  );
+
+  it.each([0, 50, 100, 150])(
+    "applies a %i percent vote once to public purchases and regional services",
+    async (percent) => {
+      const { getDb } = await import("@/lib/mongodb");
+      const database = await getDb();
+      const budget = {
+        _id: "UK",
+        countryId: "UK",
+        currencyCode: "GBP",
+        gdp: 0,
+        spending: { byCategory: { education: 48000 } },
+        legislativeSupply: {
+          revision: 1,
+          grants: [
+            {
+              kind: "annual" as const,
+              billId: "schools",
+              periodStart: 1,
+              effectiveTurn: 1,
+              through: 48,
+              lines: [{ programId: "education", percent }],
+            },
+          ],
+        },
+      };
+      db.collectionMocks.federalBudget.find.mockReturnValue(makeCursor([budget]));
+      await runWithAppropriationsFlags(
+        { startTurn: 1, enforceAnnualAppropriations: true, universalTaxesEnabled: false },
+        async () => {
+          const flags = { politicalEconomyV2Enabled: true };
+          const lookups = await buildCorporationLookups(database, { ...flags, productionTurn: 10 });
+          const demand = buildEffectivePublicDemand({
+            federalBudgets: lookups.federalBudgets,
+            politicalEconomyInputs: {
+              stateBudgets: [],
+              stateIncomeTaxByState: new Map(),
+              pensionPayoutByCountryAnchor: new Map(),
+            },
+            ...flags,
+            turn: 10,
+            turnsPerYear: 48,
+            eraYear: 2027,
+            exchangeRatesByCurrency: new Map([["GBP", 1]]),
+            resolveCountryCurrencyCode: () => "GBP",
+            stateWeightsByCountry: new Map(),
+            resolvePlantShare: () => 1,
+            governmentRows: [
+              { category: "education", commodity: "electronics", rate: 1, plantSliceFraction: 1 },
+            ],
+            shadowBook: (book) => book,
+          });
+          const services = await spendingProvider(database, {
+            ...flags,
+            turn: 10,
+            states: [{ _id: "London", countryId: "UK", population: 48 }],
+            federalBudgets: [budget],
+            stateBudgets: [],
+            regionalBudgets: [],
+          });
+          const expected = (1000 * percent) / 100;
+          expect(services.perCapitaByRegion.get("London")?.education).toBe(expected);
+          expect(demand.transferBudgets[0].byCategory.education).toBe(expected * 48);
+          expect(demand.baseFunding[0]?.lines[0]?.amountLocal ?? 0).toBe(expected);
+          expect(budget.spending.byCategory.education).toBe(48000);
+        }
+      );
+    }
+  );
 
   it("batches v2 condition boards and tolerates the active refresh window on retry", async () => {
     const boards = buildOpeningMetricSnapshots1991("lookup-test", 1).map((board) => ({

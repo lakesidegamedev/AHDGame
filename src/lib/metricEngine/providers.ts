@@ -439,6 +439,8 @@ export interface FiscalTradeInputs {
   targetInflation?: number;
   /** True when gameConfig.consumerInflationExpectationsEnabled is active. */
   consumerExpectationsEnabled?: boolean;
+  /** True when gameConfig.politicalEconomyV2Enabled is active. */
+  politicalEconomyV2Enabled?: boolean;
 }
 
 export async function fiscalTradeInputsProvider(
@@ -448,7 +450,7 @@ export async function fiscalTradeInputsProvider(
     exchangeRates?: PreloadedMetricInput<TradeRates>;
     gameConfig?: PreloadedMetricInput<Pick<
       GameConfig,
-      "consumerInflationExpectationsEnabled"
+      "consumerInflationExpectationsEnabled" | "politicalEconomyV2Enabled"
     > | null>;
     gameState?: PreloadedMetricInput<Pick<GameState, "currentYear"> | null>;
   }
@@ -507,6 +509,7 @@ export async function fiscalTradeInputsProvider(
   }
 
   const expectationsOn = gc?.consumerInflationExpectationsEnabled === true;
+  const politicalEconomyV2On = gc?.politicalEconomyV2Enabled === true;
   const currentYear = gs?.currentYear;
   const byCountry = new Map<string, FiscalTradeInputs>();
   for (const b of budgets) {
@@ -528,6 +531,7 @@ export async function fiscalTradeInputsProvider(
             consumerExpectationsEnabled: true,
           }
         : {}),
+      ...(politicalEconomyV2On ? { politicalEconomyV2Enabled: true } : {}),
     });
   }
   return byCountry;

@@ -408,7 +408,20 @@ export const costOfLivingNode: RegistryNode = {
   decimals: 2, // 2dp: cabinet effects (≤0.05/turn) are reabsorbed at a coarser grain — bug #0800
   compute: (ctx) => {
     const urbanization = ctx.current["population.urbanizationRate"] ?? 55;
-    return 100 + (urbanization - 55) * 0.3;
+    const urbanBase = 100 + (urbanization - 55) * 0.3;
+    const trade = ctx.providers["fiscalTradeInputs"] as FiscalTradeInputs | undefined;
+    if (trade?.politicalEconomyV2Enabled !== true) return urbanBase;
+    const retail = ctx.providers["retailAffordability"] as
+      { retailCostOfLivingIndex?: number } | undefined;
+    const retailIndex =
+      typeof retail?.retailCostOfLivingIndex === "number" &&
+      Number.isFinite(retail.retailCostOfLivingIndex)
+        ? retail.retailCostOfLivingIndex
+        : undefined;
+    const inflationPressure = Math.max(-8, Math.min(25, ((trade.inflationRate ?? 2) - 2) * 1.4));
+    const housingPressure = ((ctx.prev["social.housingPressure"] ?? 50) - 50) * 0.2;
+    const structural = urbanBase + inflationPressure + housingPressure;
+    return retailIndex !== undefined ? structural * 0.5 + retailIndex * 0.5 : structural;
   },
 };
 
@@ -440,15 +453,30 @@ const productivityGrowthNode: RegistryNode = {
   bounds: [-3, 12],
   inertia: 0.9,
   decimals: 2,
-  compute: (ctx) =>
-    tfpBasket({
+  compute: (ctx) => {
+    const trade = ctx.providers["fiscalTradeInputs"] as FiscalTradeInputs | undefined;
+    const v2 = trade?.politicalEconomyV2Enabled === true;
+    const board = v2
+      ? (ctx.providers["politicalBoard"] as Record<string, number> | undefined)
+      : undefined;
+    return tfpBasket({
       rdIntensity: ctx.current["economic.rdIntensity"],
       workforceSkill: ctx.current["education.workforceSkill"],
       transportEfficiency: ctx.current["infrastructure.transportEfficiency"],
       broadbandAccess: ctx.current["infrastructure.broadbandAccess"],
       powerGridReliability: ctx.current["infrastructure.powerGridReliability"],
       urbanizationRate: ctx.current["population.urbanizationRate"],
-    }),
+      ...(v2
+        ? {
+            politicalEconomyV2Enabled: true,
+            healthScore: board?.["health.universalCare"],
+            ruleOfLawScore: board?.["governance.ruleOfLaw"],
+            safetyScore: board?.["order.safety"],
+            inequalityScore: board?.["economy.inequality"],
+          }
+        : {}),
+    });
+  },
 };
 
 /**

@@ -1,4 +1,5 @@
 import { getCorporationsCollection } from "@/lib/db/collections/corporations";
+import { settledRetailAffordability } from "@/lib/politicalEconomy/settledRetail";
 import { getFederalBudgetCollection } from "@/lib/db/collections/federalBudget";
 import type { GovernmentApproval } from "@/lib/db/types/governmentApproval";
 import { getSovereignConfidencePremium } from "@/lib/budget/debt";
@@ -18,6 +19,14 @@ import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices
 import { governmentApprovalsCollection } from "@/lib/db/repositories/governmentApprovals";
 import { getInflationTarget } from "@/lib/budget/inflation";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
+import type { MacroMetricsDoc } from "@/lib/db/types/macroMetrics";
+import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import { supplyStatus } from "@/lib/appropriations/rules";
+import {
+  computeAppropriationsLapseSignal,
+  computeConsumerShortageGap,
+} from "@/lib/politicalEconomy/rules/politicalAccountability";
 
 function averageByCountry(
   stateIdsByCountry: ReadonlyMap<string, readonly string[]>,
@@ -413,6 +422,105 @@ export const negativeRealRateGapProvider: CrisisInputProvider = {
   },
 };
 
+/** Appropriations shutdown / lapse signal (0 funded, 0.5 partial, 1.5 shutdown). */
+export const appropriationsLapseProvider: CrisisInputProvider = {
+  input: "appropriationsLapse",
+  async load(ctx) {
+    const result = new Map<string, number>();
+    const start = appropriationsStartTurn();
+    if (start === null || ctx.turn < start || ctx.countryIds.size === 0) return result;
+    const docs = await (
+      await getFederalBudgetCollection(ctx.db)
+    )
+      .find(
+        {
+          $or: [
+            { countryId: { $in: [...ctx.countryIds] as CountryId[] } },
+            ...(ctx.countryIds.has("US") ? [{ _id: "federal" }] : []),
+          ],
+        },
+        { projection: { _id: 1, countryId: 1, legislativeSupply: 1 } }
+      )
+      .toArray();
+    for (const doc of docs) {
+      const cid = String(doc.countryId || (String(doc._id) === "federal" ? "US" : doc._id));
+      if (!ctx.countryIds.has(cid) || !(cid in COUNTRY_CONFIGS)) continue;
+      const statusInfo = supplyStatus(
+        doc.legislativeSupply,
+        ctx.turn,
+        start,
+        COUNTRY_CONFIGS[cid as CountryId].fiscalYearStartTurnInYear
+      );
+      result.set(cid, computeAppropriationsLapseSignal(statusInfo.status));
+    }
+    return result;
+  },
+};
+
+/** Retail V2 consumer stockout and shelf-price crunch signal (0..100). */
+export const consumerShortageGapProvider: CrisisInputProvider = {
+  input: "consumerShortageGap",
+  async load(ctx) {
+    const stateIds = [...ctx.countryIds].flatMap((id) => ctx.stateIdsByCountry.get(id) ?? []);
+    if (stateIds.length === 0) return new Map();
+    const docs = await macroMetricsCollection<MacroMetricsDoc>(ctx.db)
+      .find(
+        {
+          _id: { $in: stateIds },
+          "retailAffordability.source": "settled",
+          "retailAffordability.turn": ctx.turn,
+        },
+        { projection: { _id: 1, retailAffordability: 1 } }
+      )
+      .toArray();
+    const gapByState = new Map<string, number>();
+    for (const doc of docs) {
+      const aff = settledRetailAffordability(doc.retailAffordability, ctx.turn);
+      if (!aff) continue;
+      gapByState.set(
+        String(doc._id),
+        computeConsumerShortageGap({
+          stockoutRate: aff.stockoutRate,
+          shortageKeptShare: aff.shortageKeptShare,
+          retailCostOfLivingIndex: aff.retailCostOfLivingIndex,
+        })
+      );
+    }
+    return averageByCountry(ctx.stateIdsByCountry, ctx.countryIds, gapByState);
+  },
+};
+
+/** Annual primary+interest deficit as percent of GDP above 8% threshold (e.g. 14% deficit -> 6). */
+export const deficitGapProvider: CrisisInputProvider = {
+  input: "deficitGap",
+  async load(ctx) {
+    const result = new Map<string, number>();
+    if (ctx.countryIds.size === 0) return result;
+    const docs = await (
+      await getFederalBudgetCollection(ctx.db)
+    )
+      .find(
+        {
+          $or: [
+            { countryId: { $in: [...ctx.countryIds] as CountryId[] } },
+            ...(ctx.countryIds.has("US") ? [{ _id: "federal" }] : []),
+          ],
+        },
+        { projection: { _id: 1, countryId: 1, surplus: 1, gdp: 1, gdpSmoothed: 1 } }
+      )
+      .toArray();
+    for (const doc of docs) {
+      const cid = String(doc.countryId || (String(doc._id) === "federal" ? "US" : doc._id));
+      if (!ctx.countryIds.has(cid)) continue;
+      const gdp = resolveRatioGdp(doc);
+      if (!(gdp > 0) || typeof doc.surplus !== "number" || !Number.isFinite(doc.surplus)) continue;
+      const deficitPct = Math.max(0, (-doc.surplus / gdp) * 100);
+      result.set(cid, Math.max(0, deficitPct - 8));
+    }
+    return result;
+  },
+};
+
 export const BUILTIN_CRISIS_INPUT_PROVIDERS: readonly CrisisInputProvider[] = [
   unemploymentRateProvider,
   gdpGrowthProvider,
@@ -431,6 +539,9 @@ export const BUILTIN_CRISIS_INPUT_PROVIDERS: readonly CrisisInputProvider[] = [
   unrestGapProvider,
   energyPriceGapProvider,
   baselineProvider,
+  appropriationsLapseProvider,
+  consumerShortageGapProvider,
+  deficitGapProvider,
 ];
 
 /** Registers any missing built-in input. Safe to call every turn. */

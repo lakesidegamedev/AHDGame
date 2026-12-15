@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import type { LastTurnReconciliation as Reconciliation } from "@/lib/corporations/rules/lastTurnReconciliation";
 import { AnchorUnitNote } from "@/components/currency/AnchorUnit";
@@ -48,6 +49,7 @@ export function LastTurnReconciliation({
   actions,
 }: Props) {
   const { statement, cash } = data;
+  const t = useTranslations("corporations.cashLines");
   const fmt = (amount: number) =>
     data.reportingCurrency === undefined
       ? fallbackFormat(amount)
@@ -184,7 +186,11 @@ export function LastTurnReconciliation({
               <StatementLine
                 key={line.key}
                 indent
-                label={line.label}
+                label={
+                  line.key === "construction" || line.key === "construction_fx_fee"
+                    ? t(line.key)
+                    : line.label
+                }
                 amount={fmtSigned(round(line.amount))}
                 amountClass={signTone(line.amount)}
                 title="Cash that moved outside the income statement."

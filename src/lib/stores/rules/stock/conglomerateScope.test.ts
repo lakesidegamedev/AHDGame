@@ -1,11 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
   conglomerateScopeByCorp,
+  scopeCostsEnabled,
   conglomerateScopeEffect,
   MAX_SCOPE_SURCHARGE,
 } from "./conglomerateScope";
 
 describe("conglomerateScopeEffect", () => {
+  it("requires an explicit industry cost stage", () => {
+    for (const stage of [undefined, 0, -1, NaN, Infinity])
+      expect(scopeCostsEnabled(stage)).toBe(false);
+    expect(scopeCostsEnabled(1)).toBe(true);
+  });
+
   it("rewards a pure single-sector specialist and leaves a 2-sector focus neutral", () => {
     const single = conglomerateScopeEffect(1);
     const pair = conglomerateScopeEffect(2);

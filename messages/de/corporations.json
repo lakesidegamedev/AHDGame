@@ -1,5 +1,9 @@
 {
   "corporations": {
+    "cashLines": {
+      "construction": "Bauausgaben",
+      "construction_fx_fee": "Währungsumrechnungsgebühren für Bauvorhaben"
+    },
     "supplyAgreements": {
       "directDeskNote": "Sende direkte Liefervertragsanfragen über das CEO-Büro oder nutze oben den Button Vertrag vorschlagen.",
       "settlement": {
@@ -97,12 +101,32 @@
       "bomHeading": "Stückliste der Investitionsgüter",
       "bomHelp": "Güter, die der Bau dieses Sektors im Verlauf der Bauzeit am Markt nachfragt.",
       "buildRoomCapacity": "Platz für neue Kapazität von {units} {unit}",
+      "missingBuildPrice": "Der Baupreis ist nicht verfügbar. Aktualisiere das Angebot vor dem Bau.",
       "marketReadout": {
+        "headlineCapacityUnknown": "Einige bezahlte Aufträge blieben offen. Ohne vollständige Kapazitätsdaten lässt sich der Ausbaubedarf nicht schätzen.",
+        "chipCapacityUnknown": "Kapazität unbekannt",
+        "detailCapacityUnknown": "{unmet} offen",
+        "headlineIncomplete": "Für eine Gesamtschätzung fehlen Daten zu einzelnen Produkten. Die Angaben pro Produkt stehen unten.",
+        "idleOutput": "Freie Kapazitäten könnten täglich {units} zusätzlich liefern.",
+        "remainingOrders": "Dann blieben Aufträge für {units} pro Tag offen.",
+        "noRemainingOrders": "Damit könnten alle offenen Aufträge erfüllt werden.",
+        "chipIdle": "Lücke könnte sich schließen",
+        "detailIdle": "{unmet} unerfüllt. Freie Kapazitäten und laufende Bauprojekte könnten die Lücke schließen.",
+        "nationalQueue": "Landesweit könnten Bauprojekte {units} pro Tag hinzufügen.",
+        "regionalQueue": "In dieser Region könnten Bauprojekte {units} pro Tag hinzufügen.",
+        "belowOne": "weniger als eine Einheit",
+        "queuedUnits": "{count, plural, one {# Einheit} other {# Einheiten}}",
+        "uncertainTiming": "Der Abschluss ist zeitlich ungewiss.",
+        "scheduledCompletion": "Letzte geplante Fertigstellung in Runde {turn}.",
         "headlineSomeRoom": "Bei {waiting} gibt es die meisten unerfüllten bezahlten Aufträge, sofern die Angebote innerhalb der Preislimits der Käufer liegen. Die Aufträge und den Spielraum für neue Anlagen siehst du unten für jedes Produkt.",
         "headlineUnfilled": "Einige bezahlte Aufträge blieben unerfüllt. Der gemessene Bedarf reicht für keine ganze neue Anlage.",
         "chipPartialRoom": "Einige Käufer warten",
         "detailPartialRoom": "{unmet} unerfüllt, der Bedarf reicht für weniger als eine volle Einheit vom Typ {facility}",
-        "nationalMarket": "(nationaler Markt, keine Zahlen des Bundesstaats)",
+        "orderedFilled": "Pro Tag {ordered} bestellt und {filled} geliefert",
+        "nationalMarket": "(nationaler Markt einschließlich dieser Region)",
+        "regionalUnmet": "In dieser Region offen · {units} pro Tag",
+        "barLabel": "Pro Tag {filled} von {ordered} bestellten Einheiten geliefert",
+        "detailWaiting": "{unmet} offen, genug für etwa {count, plural, one {# {facility}} other {# {facilities}}}",
         "sidebarUnfilled": "Unerfüllte bezahlte Aufträge",
         "sidebarCapped": "Keine unerfüllten bezahlten Aufträge. Die Preise liegen an der Obergrenze.",
         "capNote": "Die Preise liegen hier an der Obergrenze. Bedarf über den bezahlten Aufträgen wird nicht gezählt."
@@ -944,7 +968,7 @@
       "targetCoverMax": "(max. {maxTurns} R.)",
       "opportunisticBuyingLabel": "Opportunistischer Einkauf bei niedrigen Großhandelspreisen",
       "saveStockPolicy": "Lagerpolitik speichern",
-      "scopeSummary": "Konzernbreite: {count} aktive Sektortypen (1 Sektor erhält -12% Fokusbonus, 2 Sektoren zahlen 0%, jeder weitere Sektor kostet +4,5% bis max. +45%). Mehrstaaten-Kettengröße: {states} {stateWord}.",
+      "scopeSummary": "Das Unternehmen ist in {count, plural, one {# Branche} other {# Branchen}} tätig. Die Kette ist in {states} {stateWord} vertreten.",
       "stateSingular": "Staat",
       "statePlural": "Staaten"
     },
@@ -1053,8 +1077,8 @@
       "memberSummary": "{revenue} Umsatz pro Runde, {count, plural, one {# direkte Tochtergesellschaft} other {# direkte Tochtergesellschaften}}"
     },
     "storeShelfLedger": {
-      "heading": "Laden-Regalabrechnung pro Runde",
-      "description": "Abgestimmte GuV des lagerhaltenden Einzelhandels. Alle sichtbaren Zeilen summieren sich direkt zum Betriebsergebnis.",
+      "heading": "Lagervorschau für Runde {turn}",
+      "description": "Diese Schätzung nutzt ein eigenes Lagermodell. Umsätze und Kosten der Vorschau fließen nicht in das Unternehmensergebnis ein.",
       "rowRevenue": "Regalumsatz",
       "rowLegacyMarkup": "Übergangs-Aufschlag (Durchlauf)",
       "rowCogs": "Wareneinsatz",
@@ -1066,6 +1090,8 @@
       "rowScopeCredit": "Einzelsektor-Fokusbonus",
       "rowScopeSurcharge": "Konzernbreiten-Zuschlag",
       "operatingProfit": "Betriebsergebnis",
+      "settledDescription": "Haushalte bezahlen Lieferanten und Laden mit einem Einkauf. Der Laden erhält den Aufschlag und deckt damit seine Betriebskosten. Der Einkaufspreis wird dem Laden nicht abgebucht.",
+      "stockCash": "Beim Kauf eigener Waren würden die Lieferungen in dieser Runde {purchases} kosten. Nach Abzug der Einkäufe blieben aus dem Regalverkauf vor Betriebskosten {cash}. Verderb mindert den Warenwert ohne weitere Zahlung.",
       "freightAndStockSummary": "Frachtbedarf: {local} lokal / {interstate} überregional pro Tag. Endbestandswert der Regale: {stockValue}."
     }
   }

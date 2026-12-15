@@ -145,7 +145,11 @@ function treasuryBudgetProjection(
     ...(treasuryCashLedgerEnabled ? { sovereignCouponFrozenThrough: 1 } : {}),
     ...(fiscalScaleStage >= FISCAL_SCALE_STAGE.MEASURE ? { fiscalScale: 1 } : {}),
     ...(fiscalScaleStage >= FISCAL_SCALE_STAGE.TAX_AND_SPEND
-      ? { "revenue.domesticCorporateTax": 1, "revenue.foreignCorporateTax": 1 }
+      ? {
+          "revenue.domesticCorporateTax": 1,
+          "revenue.foreignCorporateTax": 1,
+          wageWithholdingReceiptsLocal: 1,
+        }
       : {}),
   };
 }

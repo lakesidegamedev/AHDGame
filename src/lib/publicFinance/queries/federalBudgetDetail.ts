@@ -1,3 +1,5 @@
+import { nationalServiceFunding } from "@/lib/appropriations/rules/programFunding";
+import { resolveAppropriationsFlagsFromGameState } from "@/lib/appropriations/runtimeScope";
 import type { Db, ObjectId } from "mongodb";
 import type {
   FederalBudget,
@@ -363,6 +365,8 @@ export async function loadFederalBudgetDetail(params: {
       {
         projection: {
           currentTurn: 1,
+          appropriationsEnabled: 1,
+          appropriationsStartTurn: 1,
           currentYear: 1,
           startingYear: 1,
           preset: 1,
@@ -386,6 +390,7 @@ export async function loadFederalBudgetDetail(params: {
           commandEconomyEnabled: 1,
           interstateMoneyWiringEnabled: 1,
           treasuryCashLedgerEnabled: 1,
+          politicalEconomyV2Enabled: 1,
         },
       }
     ),
@@ -639,9 +644,30 @@ export async function loadFederalBudgetDetail(params: {
     }
   );
 
+  // This transfer is already in treasury cash. The annual plan stays separate.
+  const receipt = resolvedNationalBudget.wageWithholdingReceiptsLocal;
+  const wageTaxReceipt =
+    receipt &&
+    receipt.turn === gameState?.currentTurn &&
+    Number.isFinite(receipt.amountLocal) &&
+    receipt.amountLocal >= 0
+      ? { turn: receipt.turn, amountLocal: receipt.amountLocal }
+      : undefined;
+
   return {
     ok: true as const,
     body: {
+      wageTaxReceipt,
+      serviceFunding:
+        gameConfig?.politicalEconomyV2Enabled === true &&
+        !usingSeedFallback &&
+        gameState?.currentTurn != null
+          ? nationalServiceFunding(
+              { ...storedNationalBudget, countryId: budgetCountryId },
+              currentTurn,
+              resolveAppropriationsFlagsFromGameState(gameState).startTurn
+            )
+          : undefined,
       budget: resolvedNationalBudget,
       lastSettlement: resetTreasuryTarget?.lastSettlement,
       stateEnterpriseNet,

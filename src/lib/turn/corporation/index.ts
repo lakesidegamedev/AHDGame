@@ -333,6 +333,7 @@ async function processCorporationTurnWithProducts(
   const lookupsRead = buildCorporationLookups(db, {
     plantsEnabled: plantsEnabledForMarketShare,
     funded: fundedForLookups,
+    politicalEconomyV2Enabled: marketGovernorConfig?.politicalEconomyV2Enabled === true,
     explicitPlantCostsEnabled:
       plantsEnabledForMarketShare && marketGovernorConfig?.explicitPlantCostsEnabled === true,
     productionTurn: turn,
@@ -522,6 +523,7 @@ async function processCorporationTurnWithProducts(
   const treasuryCashLedgerEnabled = marketGovernorConfig?.treasuryCashLedgerEnabled === true;
   lookups.consumerInflationExpectationsEnabled =
     marketGovernorConfig?.consumerInflationExpectationsEnabled === true;
+  lookups.politicalEconomyV2Enabled = marketGovernorConfig?.politicalEconomyV2Enabled === true;
   mark("buildLookups+gameState");
 
   // Sector profit carves an explicit, per-sector/per-era labor cost out of
@@ -1035,6 +1037,7 @@ async function processCorporationTurnWithProducts(
     passThroughTaxedDividendPayments,
     corpDividendPaymentsAnchorByCorpId,
     corpDividendTaxedAtSourceAnchorByCorpId,
+    corpDividendTaxableInclusionAnchorByCorpId,
     corpDividendPaymentsAnchorByCorpCurrency,
     sectorFxSpreadFees,
     fundDividendAccruals,
@@ -1144,6 +1147,7 @@ async function processCorporationTurnWithProducts(
       corpDividendPaymentsAnchorByCorpId,
       corpDividendPaymentsAnchorByCorpCurrency,
       corpDividendTaxedAtSourceAnchorByCorpId,
+      corpDividendTaxableInclusionAnchorByCorpId,
       thresholds,
       supplyAgreementsEnabled,
       supplyProjectionsResumed,

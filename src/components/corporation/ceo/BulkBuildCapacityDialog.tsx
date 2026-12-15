@@ -217,6 +217,8 @@ export default function BulkBuildCapacityDialog({
 
   const { formatAmount } = useCurrency();
   const [forecasts, setForecasts] = useState<Record<string, BulkRowForecast>>({});
+  // The opening quote can still be in flight when the player edits the selection.
+  const quoteVersion = useRef(0);
 
   useEffect(() => {
     if (!corpId || !preview) return;
@@ -312,6 +314,8 @@ export default function BulkBuildCapacityDialog({
   }, [ruleKind, facilities, percent]);
 
   function invalidate() {
+    quoteVersion.current++;
+    setForecasts({});
     setPreview(null);
     setConfirming(false);
     setResult(null);
@@ -375,6 +379,7 @@ export default function BulkBuildCapacityDialog({
   async function runPreview(overrideIds?: string[]) {
     const ids = overrideIds ?? orderedSelected;
     if (!rule || ids.length === 0 || ids.length > BULK_BUILD_MAX_SECTORS) return;
+    const version = ++quoteVersion.current;
     setBusy(true);
     setError("");
     setResult(null);
@@ -388,6 +393,7 @@ export default function BulkBuildCapacityDialog({
       ...(overrideReserve ? { overrideOperatingReserve: true } : {}),
     });
     setBusy(false);
+    if (version !== quoteVersion.current) return;
     if (r.ok) setPreview(r.data);
     else {
       setPreview(null);
@@ -395,16 +401,15 @@ export default function BulkBuildCapacityDialog({
     }
   }
 
-  const autoQuotedRef = useRef(false);
   useEffect(() => {
-    if (!open || autoQuotedRef.current) return;
+    if (!open || quoteVersion.current !== 0) return;
     if (
       initialSelectedIds &&
       initialSelectedIds.length > 0 &&
       initialSelectedIds.length <= BULK_BUILD_MAX_SECTORS &&
       rule
     ) {
-      autoQuotedRef.current = true;
+      const version = ++quoteVersion.current;
       const ids = selectBulkBuildSectors(
         sectors.map((s) => ({
           sectorId: s._id,
@@ -423,7 +428,7 @@ export default function BulkBuildCapacityDialog({
         rule,
         mode: "preview",
       }).then((r) => {
-        if (cancelled) return;
+        if (cancelled || version !== quoteVersion.current) return;
         if (r.ok) setPreview(r.data);
         else setError(r.error);
       });

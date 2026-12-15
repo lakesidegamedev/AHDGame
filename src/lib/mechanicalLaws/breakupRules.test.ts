@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { findDominantGroups, type ControlRow, type IndustryRow } from "./enforcementRules";
+import {
+  findDominantGroups,
+  type ControlRow,
+  type CrossHoldingRow,
+  type IndustryRow,
+} from "./enforcementRules";
 import type { MechanicalLawLevel } from "./rules";
 
 const THRESHOLD_FIFTY = () => 50;
@@ -129,5 +134,62 @@ describe("findDominantGroups", () => {
         thresholdPercent: 50,
       },
     ]);
+  });
+
+  it("attributes proportional revenue from >=20% cross-holdings to the parent group", () => {
+    const rows: ControlRow[] = [
+      { id: "umbrella", countryId: "US" },
+      { id: "aldi", countryId: "US" },
+      { id: "fink", countryId: "US" },
+    ];
+    const industry: IndustryRow[] = [
+      { corpId: "umbrella", countryId: "US", sectorType: "retail", revenue: 10 },
+      { corpId: "aldi", countryId: "US", sectorType: "retail", revenue: 65 },
+      { corpId: "fink", countryId: "US", sectorType: "retail", revenue: 25 },
+    ];
+    const crossHoldings: CrossHoldingRow[] = [
+      { holderCorpId: "umbrella", targetCorpId: "aldi", pct: 40 }, // +26
+      { holderCorpId: "umbrella", targetCorpId: "fink", pct: 30 }, // +7.5 => total 43.5%
+    ];
+
+    const found = findDominantGroups({
+      rows,
+      industry,
+      crossHoldings,
+      competitionLevelByCountry: levels({ US: 4 }),
+      thresholdForCompetitionLevel: () => 40,
+    });
+
+    expect(found).toContainEqual({
+      rootId: "umbrella",
+      countryId: "US",
+      sectorType: "retail",
+      sharePercent: 43.5,
+      thresholdPercent: 40,
+    });
+  });
+
+  it("ignores passive cross-holdings below 20%", () => {
+    const rows: ControlRow[] = [
+      { id: "umbrella", countryId: "US" },
+      { id: "aldi", countryId: "US" },
+    ];
+    const industry: IndustryRow[] = [
+      { corpId: "umbrella", countryId: "US", sectorType: "retail", revenue: 30 },
+      { corpId: "aldi", countryId: "US", sectorType: "retail", revenue: 70 },
+    ];
+    const crossHoldings: CrossHoldingRow[] = [
+      { holderCorpId: "umbrella", targetCorpId: "aldi", pct: 19 },
+    ];
+
+    const found = findDominantGroups({
+      rows,
+      industry,
+      crossHoldings,
+      competitionLevelByCountry: levels({ US: 4 }),
+      thresholdForCompetitionLevel: () => 40,
+    });
+
+    expect(found.map((f) => f.rootId)).toEqual(["aldi"]);
   });
 });

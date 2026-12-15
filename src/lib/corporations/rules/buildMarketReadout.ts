@@ -23,13 +23,19 @@ export interface ProductReadout {
   ordered: number | null;
   filled: number | null;
   unmet: number | null;
+  /** Local context only. National sizing already includes this region's buyers. */
+  regionalUnmet?: number | null;
   /** New sites the unmet orders would keep busy for this product alone. */
   facilities: number | null;
+  idleDailyOutput?: number | null;
+  remainingDailyOrders?: number | null;
   capHiddenUnmet?: number;
+  construction?: BuildDemandRow["construction"];
   verdict: ProductVerdict;
 }
 
-export type ReadoutSummary = "all-waiting" | "some-waiting" | "none-waiting" | "unknown";
+export type ReadoutSummary =
+  "all-waiting" | "some-waiting" | "none-waiting" | "incomplete" | "unknown";
 
 export interface MarketReadout {
   products: ProductReadout[];
@@ -57,18 +63,27 @@ export function buildMarketReadout(
   unitsPerFacility: number
 ): MarketReadout {
   const primary = [...new Map(rows.map((row) => [row.commodity, row])).values()];
+  const regional = new Map(
+    rows.filter((row) => row.scope === "regional").map((row) => [row.commodity, row.unmet])
+  );
   const perFacility = unitsPerFacility > 0 ? unitsPerFacility : 1;
   const products = primary.map((row): ProductReadout => {
     const facilities =
-      row.capacityUnits == null ? null : Math.max(0, Math.floor(row.capacityUnits / perFacility));
+      row.capacityUnits == null || !Number.isFinite(row.capacityUnits)
+        ? null
+        : Math.max(0, Math.floor(row.capacityUnits / perFacility));
     return {
       commodity: row.commodity,
       scope: row.scope,
       ordered: row.funded,
       filled: row.delivered,
       unmet: row.unmet,
+      regionalUnmet: row.scope === "national" ? regional.get(row.commodity) : undefined,
       facilities,
+      idleDailyOutput: row.idleDailyOutput,
+      remainingDailyOrders: row.remainingDailyOrders,
       ...(row.capHiddenUnmet ? { capHiddenUnmet: row.capHiddenUnmet } : {}),
+      ...(row.construction ? { construction: row.construction } : {}),
       verdict: verdictFor(row, facilities),
     };
   });
@@ -77,11 +92,13 @@ export function buildMarketReadout(
   const summary: ReadoutSummary =
     known.length === 0
       ? "unknown"
-      : waiting === 0
-        ? "none-waiting"
-        : waiting === known.length
-          ? "all-waiting"
-          : "some-waiting";
+      : known.length < products.length
+        ? "incomplete"
+        : waiting === 0
+          ? "none-waiting"
+          : waiting === known.length
+            ? "all-waiting"
+            : "some-waiting";
   const fullMix = fullMixBuildRoom(rows);
   return {
     products,

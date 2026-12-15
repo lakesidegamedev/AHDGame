@@ -19,6 +19,8 @@ import { regionalBudgetsCollection } from "@/lib/db/repositories/regionalBudgets
 import { loadCountryTiers } from "@/lib/country/countryTier";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { settleRegionalDebt } from "./rules/regionalDebt";
+import { isPoliticalEconomyV2Enabled } from "@/lib/politicalEconomy/runtimeFlag";
+import { statesCollection } from "@/lib/db/repositories/states";
 
 async function loadPaidRegionalTransport(db: Db, worldEpoch: string, turn: number) {
   const ranges = ["funding", "return"].map((kind) => {
@@ -52,7 +54,7 @@ export async function processRegionalDebt(db: Db, turn: number, transportWorldEp
   const supplyStart = appropriationsStartTurn();
   const supplyProjection = supplyStart === null ? {} : { legislativeSupply: 1 };
   const filter = { countryId: { $in: countries } };
-  const [states, regions, paidTransport, sources] = await Promise.all([
+  const [states, regions, paidTransport, sources, politicalEconomyV2Enabled] = await Promise.all([
     stateBudgetsCollection(db)
       .find(
         countries.includes("US") ? { $or: [filter, { countryId: { $exists: false } }] } : filter,
@@ -60,6 +62,8 @@ export async function processRegionalDebt(db: Db, turn: number, transportWorldEp
           projection: {
             _id: 1,
             countryId: 1,
+            stateGdp: 1,
+            wageWithholdingReceiptsLocal: 1,
             revenue: 1,
             spending: 1,
             authorizedSpending: 1,
@@ -86,7 +90,19 @@ export async function processRegionalDebt(db: Db, turn: number, transportWorldEp
       .toArray(),
     transportWorldEpoch ? loadPaidRegionalTransport(db, transportWorldEpoch, turn) : null,
     loadSupplySources(db, "regional"),
+    isPoliticalEconomyV2Enabled(db),
   ]);
+  const regionGdpById = new Map<string, number>();
+  if (politicalEconomyV2Enabled && regions.length > 0) {
+    const stateDocs = await statesCollection(db)
+      .find({ _id: { $in: regions.map((r) => String(r._id)) } }, { projection: { _id: 1, gdp: 1 } })
+      .toArray();
+    for (const s of stateDocs) {
+      if (typeof s.gdp === "number" && Number.isFinite(s.gdp) && s.gdp > 0) {
+        regionGdpById.set(String(s._id), s.gdp * 1_000_000);
+      }
+    }
+  }
   const authoritativeRegions = new Set(regions.map((r) => `${r.countryId}:${r._id}`));
   const stateOps: AnyBulkWriteOperation<StateBudget>[] = [];
   const regionOps: AnyBulkWriteOperation<RegionalBudget>[] = [];
@@ -120,10 +136,17 @@ export async function processRegionalDebt(db: Db, turn: number, transportWorldEp
       previous: budget.financing,
       openingCash: budget.balance ?? 0,
       annualRevenue: budget.revenue.total,
+      annualIncomeTax: budget.revenue.incomeTax,
+      incomeTaxAlreadyPaid:
+        budget.wageWithholdingReceiptsLocal?.turn === turn
+          ? budget.wageWithholdingReceiptsLocal.amountLocal
+          : 0,
       annualPrimarySpending: spending.total - (spending.interestPayments ?? 0),
       primarySpendingAlreadyPaid: paidTransport?.get(`stateBudgets:${budget._id}`),
       turn,
       turnsPerYear: TURNS_PER_YEAR,
+      stateAnnualGdp: budget.stateGdp,
+      politicalEconomyV2Enabled,
     });
     const total = spending.total - (spending.interestPayments ?? 0) + financing.annualInterest;
     stateOps.push({
@@ -178,6 +201,8 @@ export async function processRegionalDebt(db: Db, turn: number, transportWorldEp
       primarySpendingAlreadyPaid: paidTransport?.get(`regionalBudgets:${budget._id}`),
       turn,
       turnsPerYear: TURNS_PER_YEAR,
+      stateAnnualGdp: regionGdpById.get(String(budget._id)),
+      politicalEconomyV2Enabled,
     });
     const surplus = budget.totalBudget - funded - financing.annualInterest;
     regionOps.push({

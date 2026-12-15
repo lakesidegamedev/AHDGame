@@ -1,10 +1,11 @@
 /** Convert current sector capacity into comparable output for build advice. */
-import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
+import type { Corporation, CorporateSector, SectorBuildOrder } from "@/lib/db/types/corporation";
 import { getEffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
 import { getSectorTechEffects } from "@/lib/techTree/rules/selectors";
 import type { LegacyTechContext } from "@/lib/techTree/rules/legacyTech";
 import type { CommodityType } from "@/lib/constants/commodities";
 import { deliveredFraction } from "../buildDelivery";
+import { isMaterialBuildOrder } from "./materialCapex";
 import { productionProductivityMultiplier } from "./productionProductivity";
 
 export function buildAdviceOutputMultiplier(input: {
@@ -34,6 +35,24 @@ export function buildAdviceOutputMultiplier(input: {
   });
 }
 
+/** Material orders have a planning date, but physical deliveries determine completion. */
+export function remainingBuildQueue(orders: readonly SectorBuildOrder[], turn: number) {
+  let units = 0;
+  let lastTurn: number | null = 0;
+  for (const order of orders) {
+    const remaining = order.unitsOrdered * (1 - deliveredFraction(order, turn));
+    units += remaining;
+    if (remaining <= 0 || lastTurn === null) continue;
+    lastTurn =
+      isMaterialBuildOrder(order) ||
+      !Number.isSafeInteger(order.onlineTurn) ||
+      order.onlineTurn <= turn
+        ? null
+        : Math.max(lastTurn, order.onlineTurn);
+  }
+  return { units, lastTurn: units > 0 ? lastTurn : null };
+}
+
 export function buildDemandProducer(input: {
   sector: CorporateSector;
   owner?: Corporation;
@@ -55,6 +74,7 @@ export function buildDemandProducer(input: {
     input.hardwareInputReliefStartTurn
   ).supply;
   const multiplier = buildAdviceOutputMultiplier({ ...input, supply });
+  const queue = remainingBuildQueue(sector.buildQueue ?? [], turn);
   const capacity = sector.operatingCapacityUnits ?? sector.capitalStock ?? NaN;
   return {
     stateId: sector.stateId,
@@ -62,10 +82,7 @@ export function buildDemandProducer(input: {
     supply,
     capacity: capacity * multiplier,
     produced: sector.producedUnits ?? (capacity === 0 ? 0 : undefined),
-    queued:
-      (sector.buildQueue ?? []).reduce(
-        (sum, order) => sum + order.unitsOrdered * (1 - deliveredFraction(order, turn)),
-        0
-      ) * multiplier,
+    queued: queue.units * multiplier,
+    queueCompletionTurn: queue.lastTurn,
   };
 }

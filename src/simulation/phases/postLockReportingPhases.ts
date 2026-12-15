@@ -169,13 +169,19 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
       await Promise.all([
         runtime.runPhase("approvalSnapshot", async () => {
           const longHorizonCtx = await getLongHorizonContext();
+          const expectationsEnabled = context.config?.consumerInflationExpectationsEnabled === true;
+          const politicalEconomyV2Enabled = context.config?.politicalEconomyV2Enabled === true;
           const result = await snapshotApprovalsForTurn(
             db,
             newTurn,
             longHorizonCtx ?? undefined,
             context.config?.privateBankingEnabled === true,
             context.config?.marketAdjustmentStage ?? 0,
-            ...(context.config?.consumerInflationExpectationsEnabled === true ? [true] : [])
+            ...(politicalEconomyV2Enabled
+              ? ([expectationsEnabled, true] as const)
+              : expectationsEnabled
+                ? ([true] as const)
+                : ([] as const))
           );
           phaseResults.approvalSnapshot = { countriesProcessed: result?.countriesProcessed ?? 0 };
         }),

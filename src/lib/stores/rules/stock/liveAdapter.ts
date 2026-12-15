@@ -10,7 +10,11 @@ import {
   householdChannelLedger,
   type HouseholdChannelLedgerRow,
 } from "./channelLedger";
-import { conglomerateScopeEffect } from "./conglomerateScope";
+import { storeScopeMultiplier, type ConglomerateScopeOverrides } from "./conglomerateScope";
+import {
+  computeRetailAffordabilityTelemetry,
+  type RetailAffordabilityStateSummary,
+} from "@/lib/politicalEconomy/rules/retailPolicyBridge";
 import {
   clearWholesaleWithSuppliers,
   type SupplierTurnOutcome,
@@ -38,7 +42,7 @@ import {
   transitionRestockFloors,
   type RetailTransitionPhase,
 } from "./transition";
-import { receiveRestock, runShelfTurn } from "./turn";
+import { receiveRestock, runShelfTurn, type RetailPolicyInputs } from "./turn";
 import {
   DEFAULT_RETAIL_PARAMS,
   STORE_GOODS,
@@ -65,6 +69,7 @@ export interface LiveRetailSectorInput {
 export interface LiveRetailSwitchConfig {
   retailV2Enabled?: boolean;
   legacyMarkup?: number;
+  politicalEconomyV2Enabled?: boolean;
 }
 
 export interface StockStoreLedgerDisplayRow {
@@ -90,6 +95,9 @@ export interface StockStoreLedgerView {
   operatingProfit: number;
   freightUnitsLocalDaily: number;
   freightUnitsInterstateDaily: number;
+  /** Turn amounts, already converted to the display currency. Omitted on older responses. */
+  stockPurchases?: number;
+  shelfCashBeforeCosts?: number;
   closingStockValue: number;
   unitsSoldDaily: number;
 }
@@ -110,13 +118,17 @@ export function buildStockedStoreFromSector(input: {
   wholesale: Readonly<Record<StoreGood, number>>;
   inputPrices: Readonly<Partial<Record<CommodityType, number>>>;
   params?: RetailParams;
+  scopePolicy?: ConglomerateScopeOverrides;
 }): { store: StockedStore; resolvedPricing: StorePricing } {
   const { sector, wholesale, inputPrices } = input;
   const params = input.params ?? DEFAULT_RETAIL_PARAMS;
   const cfg = resolveRetailSectorConfig(sector.strategyId, sector.retailConfig);
   const rules = strategyRules(cfg.strategyId);
   const assort = assortmentProfile(cfg.range.length);
-  const scope = conglomerateScopeEffect(sector.ownerDistinctSectorTypes ?? 2);
+  const scopeCostMultiplier = storeScopeMultiplier(
+    sector.ownerDistinctSectorTypes,
+    input.scopePolicy
+  );
   const prevState =
     sector.retailStockState?.worldEpoch === input.worldEpoch ? sector.retailStockState : null;
 
@@ -149,7 +161,7 @@ export function buildStockedStoreFromSector(input: {
       const spoilCarry =
         RETAIL_SPOILAGE_PER_TURN[g] * rules.spoilageMultiplier * assort.spoilageMultiplier * cover;
       variableCostRatioByGood[g] =
-        (varUnit * scope.runningCostMultiplier) / Math.max(1e-6, wholesale[g]) + spoilCarry;
+        (varUnit * scopeCostMultiplier) / Math.max(1e-6, wholesale[g]) + spoilCarry;
       shareByGood[g] = 0.28;
     }
     resolvedPricing = recommendedRetailPricing({
@@ -163,12 +175,13 @@ export function buildStockedStoreFromSector(input: {
     });
   }
 
-  const shelves: StockedStore["shelves"] = {};
+  // Goods removed from the range still occupy space and age at their original cost.
+  const shelves: StockedStore["shelves"] = { ...prevState?.shelves };
   const expectedSales: GoodMap<number> = {};
   const referenceWholesale: GoodMap<number> = {};
   const lastOrder: GoodMap<number> = {};
   for (const g of cfg.range) {
-    shelves[g] = prevState?.shelves[g] ?? { units: 0, averageCost: wholesale[g] };
+    shelves[g] ??= { units: 0, averageCost: wholesale[g] };
     expectedSales[g] = prevState?.expectedSales[g] ?? 0;
     referenceWholesale[g] = prevState?.referenceWholesale[g] ?? wholesale[g];
     lastOrder[g] = prevState?.lastOrder[g] ?? 0;
@@ -188,7 +201,7 @@ export function buildStockedStoreFromSector(input: {
       targetCoverByGood: cfg.targetCoverByGood,
       opportunisticBuying: cfg.opportunisticBuying,
       serviceBonus: sector.serviceBonus,
-      ownerDistinctSectorTypes: sector.ownerDistinctSectorTypes ?? 2,
+      ownerDistinctSectorTypes: sector.ownerDistinctSectorTypes,
       shelves,
       expectedSales,
       referenceWholesale,
@@ -207,6 +220,7 @@ export interface LiveStockRetailTurnResult {
   freightUnitsByState: Record<string, { localUnits: number; interstateUnits: number }>;
   channels: HouseholdChannelLedgerRow[];
   suppliers: SupplierTurnOutcome[];
+  affordabilityByState: Record<string, RetailAffordabilityStateSummary>;
   reconciled: boolean;
 }
 
@@ -224,6 +238,7 @@ export function applyStockRetailTurn(input: {
   contracts: readonly SupplyContract[];
   config?: LiveRetailSwitchConfig | null;
   params?: RetailParams;
+  policy?: RetailPolicyInputs;
 }): LiveStockRetailTurnResult {
   const params = input.params ?? DEFAULT_RETAIL_PARAMS;
   const phase =
@@ -236,6 +251,7 @@ export function applyStockRetailTurn(input: {
       wholesale: input.wholesale,
       inputPrices: input.inputPrices,
       params,
+      scopePolicy: input.policy?.scopePolicy,
     })
   );
   const stores = built.map((b) => b.store);
@@ -275,6 +291,7 @@ export function applyStockRetailTurn(input: {
     inputPrices: input.inputPrices,
     inputAvailability: input.inputAvailability,
     params,
+    policy: input.policy,
     transition:
       phase.active || phase.legacyShare > 0
         ? {
@@ -343,6 +360,7 @@ export function applyStockRetailTurn(input: {
           unitsByStore,
           inputPrices: input.inputPrices,
           idleFixedCostShare: phase.idleFixedCostShare,
+          scopePolicy: input.policy?.scopePolicy,
         };
       })()
     : undefined;
@@ -376,8 +394,9 @@ export function applyStockRetailTurn(input: {
   const ledgerBySectorId: Record<string, StoreTurnLedger> = {};
   let reconciled = channels.every((c) => channelRowReconciles(c));
 
+  const ledgers = new Map(closed.ledgers.map((ledger) => [ledger.storeId, ledger]));
   for (const store of closed.stores) {
-    const ledger = closed.ledgers.find((l) => l.storeId === store.id)!;
+    const ledger = ledgers.get(store.id)!;
     if (!stockValueReconciles(ledger) || !stockUnitsReconcile(ledger)) reconciled = false;
     ledgerBySectorId[store.id] = ledger;
     stockStateBySectorId[store.id] = {
@@ -393,6 +412,13 @@ export function applyStockRetailTurn(input: {
     };
   }
 
+  const affordabilityByState = computeRetailAffordabilityTelemetry({
+    sales: shelfTurn.sales,
+    prices: shelfTurn.prices,
+    channels,
+    wholesaleByGood: input.wholesale,
+  });
+
   return {
     phase,
     stockStateBySectorId,
@@ -401,6 +427,7 @@ export function applyStockRetailTurn(input: {
     freightUnitsByState,
     channels,
     suppliers: supplierOutcomes,
+    affordabilityByState,
     reconciled,
   };
 }
@@ -462,6 +489,8 @@ export function buildStockStoreLedgerView(input: {
     operatingProfit,
     freightUnitsLocalDaily: l.freightUnitsLocal * input.turnsPerDay,
     freightUnitsInterstateDaily: l.freightUnitsInterstate * input.turnsPerDay,
+    stockPurchases: l.purchases * rate,
+    shelfCashBeforeCosts: (l.salesRevenue - l.purchases) * rate,
     closingStockValue: l.closingStockValue * rate,
     unitsSoldDaily,
   };

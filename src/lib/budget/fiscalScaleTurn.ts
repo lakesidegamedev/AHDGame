@@ -211,6 +211,7 @@ interface TaxBudget {
   currencyCode?: string;
   revenue?: { total?: number; domesticCorporateTax?: number; foreignCorporateTax?: number };
   treasuryCashLocal?: number;
+  wageWithholdingReceiptsLocal?: { amountLocal?: number; turn?: number };
 }
 
 /**
@@ -282,12 +283,19 @@ export async function collectFiscalTaxes(
     const key = `fiscal-scale-tax:${worldEpoch}:${input.turn}:${countryId}`;
     const prior = priorById.get(key);
     if (!prior && !(typeof rate === "number" && Number.isFinite(rate) && rate > 0)) return [];
+    const alreadyWithheld =
+      budget.wageWithholdingReceiptsLocal?.turn === input.turn &&
+      typeof budget.wageWithholdingReceiptsLocal.amountLocal === "number" &&
+      budget.wageWithholdingReceiptsLocal.amountLocal > 0
+        ? budget.wageWithholdingReceiptsLocal.amountLocal
+        : 0;
     const tax = fiscalTaxCollection({
       bookRevenuePerTurn: bookNonCorporateRevenuePerTurn(budget.revenue),
       scale: input.scaleByBudget.get(budgetId),
       payers: (walletsByCountry.get(countryId) ?? [])
         .filter((w) => w.currency === currency)
         .map((w) => ({ id: w._id, cash: w.cash })),
+      alreadyCollectedLocal: alreadyWithheld,
     });
     const resetTarget = input.resetTreasuryTargets?.get(countryId);
     const move: MoneyMove | null = prior

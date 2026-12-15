@@ -17,6 +17,10 @@ export interface GameConfig extends ProducerGameConfig {
   productLinesV2Enabled?: boolean;
   /** Enables Retail V2 (stock-holding stores, format freight, scope surcharge, routed wholesale); absent remains off. */
   retailV2Enabled?: boolean;
+  /** Enables Political Economy V2 (appropriations-driven procurement/transfers/lawPoints, household tax incidence, Retail V2 policy/telemetry wiring, state budget coupling, and crisis accountability); absent remains off. */
+  politicalEconomyV2Enabled?: boolean;
+  /** Trial only with Political Economy V2. Limit the support lost to a paid pension. */
+  pensionSupportGuardEnabled?: boolean;
   /** Enables media product project reads and bounded quality/brand overlays; absent remains off. */
   mediaProductSlatesEnabled?: boolean;
   /** Shared nominal commodity price level. Scarcity remains in price/base ratios. */

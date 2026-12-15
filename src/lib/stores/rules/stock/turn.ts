@@ -18,7 +18,8 @@ import {
   type ShelfOffer,
   type ShelfSale,
 } from "./choice";
-import { conglomerateScopeEffect } from "./conglomerateScope";
+import { storeScopeMultiplier, type ConglomerateScopeOverrides } from "./conglomerateScope";
+import { computeRetailShrinkageRate } from "@/lib/politicalEconomy/rules/retailPolicyBridge";
 import { averageMarkup, shelfPrice } from "./pricing";
 import {
   bidCeiling,
@@ -48,6 +49,19 @@ import {
   type StoreGood,
 } from "./types";
 
+export interface RetailPolicyInputs {
+  /** Fallback national sales/VAT decimal rate when a state id has no entry in salesTaxRateByState. */
+  defaultSalesTaxRate?: number;
+  /** Combined national + regional sales/VAT tax rate per state (decimal, e.g. 0.08 = 8%). */
+  salesTaxRateByState?: Readonly<Record<string, number>>;
+  /** Per-good excise tax decimal rate (e.g. 0.05 = 5%). */
+  exciseRateByGood?: Readonly<Partial<Record<StoreGood, number>>>;
+  /** Regional order.safety score (0..100) driving additive retail shrinkage/theft loss. */
+  safetyScoreByState?: Readonly<Record<string, number>>;
+  /** Competition-law parameterized conglomerate scope surcharge policy. */
+  scopePolicy?: ConglomerateScopeOverrides;
+}
+
 export interface RetailTurnInput {
   stores: readonly StockedStore[];
   /** Every state of the country; country-wide formats offer in all of them. */
@@ -58,6 +72,8 @@ export interface RetailTurnInput {
   inputPrices: Readonly<Partial<Record<CommodityType, number>>>;
   inputAvailability: Readonly<Partial<Record<CommodityType, number>>>;
   params: RetailParams;
+  /** Optional political-economy policy wedges (taxes, safety shrinkage, antitrust scope). */
+  policy?: RetailPolicyInputs;
   /**
    * Optional phase-in adjustments: idle fixed cost share in [0, 1], legacy
    * pass-through markup and utilization per store, and a restock floor so
@@ -269,6 +285,10 @@ export function runShelfTurn(input: RetailTurnInput): RetailTurnResult {
           chain.brandServiceMultiplier *
           (outside ? rules.outsideStateService : 1) *
           (store.serviceBonus ?? 1);
+        const salesTax =
+          input.policy?.salesTaxRateByState?.[stateId] ?? input.policy?.defaultSalesTaxRate ?? 0;
+        const exciseTax = input.policy?.exciseRateByGood?.[good] ?? 0;
+        const taxRate = Math.max(0, salesTax + exciseTax);
         offers.push({
           storeId: store.id,
           stateId,
@@ -276,6 +296,7 @@ export function runShelfTurn(input: RetailTurnInput): RetailTurnResult {
           price: priceOf[good] ?? 0,
           appeal: service * goodwill * tripFactor,
           priceElasticity: params.choiceElasticity * assortment.elasticityMultiplier,
+          ...(taxRate > 0 ? { taxRate } : {}),
         });
       }
     }
@@ -401,12 +422,17 @@ export function runShelfTurn(input: RetailTurnInput): RetailTurnResult {
     }
     const assortment = assortmentProfile(store.range.length);
     let writeOff = 0;
-    // Spoil every held shelf line (including discontinued goods still occupying space).
+    // Spoil every held shelf line (including discontinued goods still occupying space),
+    // adding regional public-safety theft/shrinkage when safety telemetry is provided.
+    const shrinkageRate = computeRetailShrinkageRate(
+      input.policy?.safetyScoreByState?.[store.homeStateId]
+    );
     for (const good of STORE_GOODS) {
       if (!((shelves[good]?.units ?? 0) > 0)) continue;
       const spoiled = spoil(
         shelves[good],
-        RETAIL_SPOILAGE_PER_TURN[good] * rules.spoilageMultiplier * assortment.spoilageMultiplier
+        RETAIL_SPOILAGE_PER_TURN[good] * rules.spoilageMultiplier * assortment.spoilageMultiplier +
+          shrinkageRate
       );
       shelves[good] = spoiled.line;
       unitsSpoiled[good] = spoiled.spoiledUnits;
@@ -509,7 +535,10 @@ export function runShelfTurn(input: RetailTurnInput): RetailTurnResult {
     const legacyUnits = input.transition?.legacyUnitsByStore?.[store.id] ?? 0;
     const legacyUsedCap = input.transition?.legacyUsedCapacityByStore?.[store.id] ?? 0;
     const shelfUsedCap = rules.throughputPerUnit > 0 ? soldTotal / rules.throughputPerUnit : 0;
-    const scope = conglomerateScopeEffect(store.ownerDistinctSectorTypes ?? 2);
+    const scopeCostMultiplier = storeScopeMultiplier(
+      store.ownerDistinctSectorTypes,
+      input.policy?.scopePolicy
+    );
     const running = storeRunningCosts({
       rules,
       capacityUnits: store.capacityUnits,
@@ -520,7 +549,7 @@ export function runShelfTurn(input: RetailTurnInput): RetailTurnResult {
       usedCapacityUnits: shelfUsedCap + legacyUsedCap,
       complexityCostPerUnit: assortment.complexityCostPerUnit,
       fixedCostMultiplier: chain.fixedCostMultiplier,
-      scopeCostMultiplier: scope.runningCostMultiplier,
+      scopeCostMultiplier,
     });
     const freight = storeFreightUnits({
       rules,
@@ -582,6 +611,7 @@ export interface SettledLegacySettlement {
   unitsByStore: Readonly<Record<string, number>>;
   inputPrices: Readonly<Partial<Record<CommodityType, number>>>;
   idleFixedCostShare?: number;
+  scopePolicy?: ConglomerateScopeOverrides;
 }
 
 /** Puts the market's deliveries on the shelves and closes each store's ledger and delivered freight. */
@@ -647,7 +677,10 @@ export function receiveRestock(
       const rules = strategyRules(store.strategyId);
       const chain = chainScaleEffect(statesByOwner.get(store.ownerId)?.size ?? 1);
       const assortment = assortmentProfile(store.range.length);
-      const scope = conglomerateScopeEffect(store.ownerDistinctSectorTypes ?? 2);
+      const scopeCostMultiplier = storeScopeMultiplier(
+        store.ownerDistinctSectorTypes,
+        legacy.scopePolicy
+      );
       const deliveredUnits = soldTotal + actualLegacyUnits;
       const usedCap = rules.throughputPerUnit > 0 ? deliveredUnits / rules.throughputPerUnit : 0;
       const running = storeRunningCosts({
@@ -660,7 +693,7 @@ export function receiveRestock(
         usedCapacityUnits: usedCap,
         complexityCostPerUnit: assortment.complexityCostPerUnit,
         fixedCostMultiplier: chain.fixedCostMultiplier,
-        scopeCostMultiplier: scope.runningCostMultiplier,
+        scopeCostMultiplier,
       });
       const freight = storeFreightUnits({
         rules,

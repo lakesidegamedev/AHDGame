@@ -92,6 +92,26 @@ beforeEach(() => {
 });
 
 describe("snapshotApprovalsForTurn", () => {
+  it("keeps hypothetical and stale shortages out of government approval", async () => {
+    wire({ documented: ACTIVE });
+    const reading = {
+      turn: 554,
+      stockoutRate: 0.9,
+      shortageKeptShare: 0.75,
+      retailCostOfLivingIndex: 150,
+    };
+    db.collection("macroMetrics").find.mockReturnValue(
+      cursorOf([
+        { _id: "TX", retailAffordability: { ...reading, source: "preview" } },
+        { _id: "OH", retailAffordability: { ...reading, source: "settled", turn: 553 } },
+        { _id: "CA", retailAffordability: reading },
+        { _id: "PA", retailAffordability: { ...reading, source: "settled" } },
+      ])
+    );
+    await snapshotApprovalsForTurn(db as unknown as Db, 554, undefined, false, 0, false, true);
+    const world = vi.mocked(snapshotApprovalHistory).mock.calls.find((row) => row[1] === "US")?.[6];
+    expect([...world!.retailAffordabilityByState!.keys()]).toEqual(["PA"]);
+  });
   it("applies only the remaining sovereign penalty to the affected national government", async () => {
     wire({ documented: ACTIVE });
     const budgets = db.collection("federalBudget");
@@ -148,6 +168,27 @@ describe("snapshotApprovalsForTurn", () => {
     ]);
     expect(db.collection("bankFailurePoliticalEvents").find).toHaveBeenCalledTimes(1);
     expect(db.collection("gameConfig").findOne).not.toHaveBeenCalled();
+  });
+  it("retains the funding vote and tax rates on older national budgets", async () => {
+    wire({ documented: ACTIVE });
+    db.collection("federalBudget").find.mockReturnValue(
+      cursorOf([
+        {
+          _id: "federal",
+          taxRates: { incomeTax: 20 },
+          legislativeSupply: { revision: 1, grants: [] },
+        },
+        { _id: "CA", taxRates: { incomeTax: 35 } },
+      ])
+    );
+    await snapshotApprovalsForTurn(db as unknown as Db, 554, undefined, false, 0, false, true);
+    const world = vi.mocked(snapshotApprovalHistory).mock.calls.find((row) => row[1] === "US")?.[6];
+    expect(world?.unionBudgetsByCountry?.get("US")).toMatchObject([
+      { taxRates: { incomeTax: 20 }, legislativeSupply: { revision: 1 } },
+    ]);
+    expect(world?.unionBudgetsByCountry?.get("CA")).toMatchObject([
+      { taxRates: { incomeTax: 35 } },
+    ]);
   });
   it("loads approval inputs once and groups them for each country", async () => {
     wire({ documented: ["US"], seeded: ["US"], ratingsBefore: { US: 45 } });

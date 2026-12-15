@@ -217,6 +217,7 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
         producerExtractionRebalanceStage: 1,
         producerExtractionRebalanceStartTurn: 1,
         producerExtractionCapacityRebasedTurn: 1,
+        politicalEconomyV2Enabled: 1,
       },
     }
   );
@@ -392,6 +393,9 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
             currencyCode: 1,
             gdp: 1,
             gdpSmoothed: 1,
+            "taxRates.tariffs": 1,
+            "taxRates.exciseDuty": 1,
+            "taxRates.carbonTax": 1,
           },
         }
       )

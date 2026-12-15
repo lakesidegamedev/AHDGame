@@ -3,6 +3,17 @@
 import { useCallback, useEffect, useState } from "react";
 import type { MergerReviewSummary } from "@/components/mergerReview/MergerReviewCard";
 
+export interface ConcentrationWatchItem {
+  sectorType: string;
+  hhi: number;
+  mhhi: number;
+  mhhiDelta: number | null;
+  top1SharePct: number;
+  topGroupName: string;
+  groupCount: number;
+  turn: number;
+}
+
 export interface MergerReviewQueueData {
   /**
    * False when this country, in this era, has no competition seat, when the
@@ -15,6 +26,14 @@ export interface MergerReviewQueueData {
   countryId?: string;
   /** False when antitrust is at No Enforcement and only legacy referrals remain. */
   enforcementLive?: boolean;
+  lawLevels?: {
+    competition: number;
+    subsidiaryLimits: number;
+    foreignInvestment: number;
+    smallBusinessTax?: number;
+    smallBusinessLending?: number;
+  };
+  concentrationWatchlist?: ConcentrationWatchItem[];
   pending?: MergerReviewSummary[];
   decided?: MergerReviewSummary[];
 }

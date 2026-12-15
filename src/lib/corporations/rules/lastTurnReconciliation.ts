@@ -135,6 +135,10 @@ const IN_INCOME_STATEMENT = new Set<string>([
 
 const LINE_GROUPS: Record<string, { key: string; label: string }> = {
   corp_capacity_build: { key: "construction", label: "Construction spending" },
+  corp_capacity_build_fx_fee: {
+    key: "construction_fx_fee",
+    label: "Construction currency conversion fees",
+  },
   corp_capacity_build_refund: { key: "construction", label: "Construction spending" },
   corp_sector_founding: { key: "founding", label: "Founding a sector" },
   corp_sector_purchase: { key: "sector_purchase", label: "Sector purchases" },

@@ -19,7 +19,7 @@ interface PhaseReceipt<T> {
   createdAt: Date;
 }
 
-async function loadSettlementWorldId(db: Db): Promise<string> {
+export async function loadSettlementWorldId(db: Db): Promise<string> {
   const state = await gameStateCollection(db).findOne(
     { _id: "current" },
     { projection: { resetWorldId: 1, worldEpochId: 1 } }

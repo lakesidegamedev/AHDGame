@@ -98,6 +98,15 @@ import {
   computeNationalAveragesFromMetrics,
   computeStateApprovalBase,
 } from "./governmentApprovalBase";
+import { computeHouseholdTaxWithholding } from "@/lib/politicalEconomy/rules/householdIncidence";
+import {
+  computeRetailStressApprovalModifier,
+  computeShutdownApprovalModifier,
+  computeTaxBurdenApprovalModifier,
+} from "@/lib/politicalEconomy/rules/politicalAccountability";
+import { computePopulationWeightedAverage } from "@/lib/politicalEconomy/rules/stateFiscalRules";
+import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import { supplyStatus } from "@/lib/appropriations/rules";
 import { loadElectorateGroups, weightingFor } from "./governmentApprovalElectorate";
 
 export { IS_HIGHER_BETTER } from "./metricScoring";
@@ -519,7 +528,18 @@ export interface ApprovalSnapshotWorldReads {
   cabinetsByCountry?: ReadonlyMap<string, { acting?: boolean; positionId?: string }[]>;
   unionBudgetsByCountry?: ReadonlyMap<
     string,
-    Pick<FederalBudget, "unionsBanned" | "unionEnforcementPosture" | "economicFactors">[]
+    Pick<
+      FederalBudget,
+      | "unionsBanned"
+      | "unionEnforcementPosture"
+      | "economicFactors"
+      | "taxRates"
+      | "legislativeSupply"
+    >[]
+  >;
+  retailAffordabilityByState?: ReadonlyMap<
+    string,
+    { stockoutRate: number; shortageKeptShare: number; retailCostOfLivingIndex: number }
   >;
   regionalHistoryByCountry?: ReadonlyMap<string, StateApprovalHistory[]>;
   orgStatementModifiersByCountry?: ReadonlyMap<string, ActiveModifier[]>;
@@ -528,6 +548,7 @@ export interface ApprovalSnapshotWorldReads {
   headRefByCountry?: ReadonlyMap<CountryId, LeaderReference | null>;
   presidentElectedAtByKey?: ReadonlyMap<string, Date | undefined>;
   consumerInflationExpectationsEnabled?: boolean;
+  politicalEconomyV2Enabled?: boolean;
 }
 
 async function snapshotApprovalHistoryInSession(
@@ -639,7 +660,10 @@ async function snapshotApprovalHistoryInSession(
   }
 
   const statePopMap = new Map(allStates.map((s) => [s._id, s.population ?? 0]));
-  const nationalAverages = computeNationalAveragesFromMetrics(allMetrics);
+  const nationalAverages = computeNationalAveragesFromMetrics(
+    allMetrics,
+    world?.politicalEconomyV2Enabled === true ? statePopMap : undefined
+  );
   const regionalRows = world?.regionalHistoryByCountry
     ? (world.regionalHistoryByCountry.get(countryId) ?? [])
     : undefined;
@@ -839,6 +863,106 @@ async function snapshotApprovalHistoryInSession(
         })
       : null;
 
+  const politicalEconomyMods: ActiveModifier[] = [];
+  if (world?.politicalEconomyV2Enabled === true) {
+    const supplyStart = appropriationsStartTurn();
+    if (unionBudget && supplyStart !== null && turn >= supplyStart) {
+      const statusInfo = supplyStatus(
+        unionBudget?.legislativeSupply,
+        turn,
+        supplyStart,
+        countryConfig.fiscalYearStartTurnInYear
+      );
+      const previous =
+        approvalDoc?.lastSnapshotTurn === turn - 1
+          ? approvalDoc.activeNationalModifiers?.find(
+              (m) =>
+                m.id ===
+                (statusInfo.status === "shutdown"
+                  ? "appropriations_shutdown"
+                  : "appropriations_partial_lapse")
+            )
+          : undefined;
+      // Do not infer the length of a lapse from the fiscal calendar or a missing snapshot.
+      const priorStart = previous?.sinceTurn;
+      const sinceTurn =
+        priorStart !== undefined &&
+        Number.isSafeInteger(priorStart) &&
+        priorStart >= supplyStart &&
+        priorStart < turn
+          ? priorStart
+          : turn;
+      const shutdownMod = computeShutdownApprovalModifier({
+        supplyStatus: statusInfo.status,
+        turnsInLapse: turn - sinceTurn + 1,
+      });
+      if (shutdownMod) {
+        politicalEconomyMods.push({
+          id: shutdownMod.id,
+          sinceTurn,
+          label: shutdownMod.label,
+          effect: shutdownMod.effect,
+          marginEffect: 0,
+          source: "fiscal",
+          detail: "Appropriations lapse disrupting federal operations and public services.",
+        });
+      }
+    }
+    const fedIncomePct =
+      unionBudget?.taxRates?.incomeTaxMiddle ?? unionBudget?.taxRates?.incomeTax ?? 0;
+    const fedPayrollPct = unionBudget?.taxRates?.payrollTax ?? 0;
+    const fedSalesPct = unionBudget?.taxRates?.salesTax ?? 0;
+    const withholding = computeHouseholdTaxWithholding({
+      grossWages: 100,
+      federalIncomeTaxRatePct: fedIncomePct,
+      payrollTaxRatePct: fedPayrollPct,
+    });
+    const taxBurdenMod = computeTaxBurdenApprovalModifier({
+      effectiveHouseholdTaxRate: withholding.effectiveTaxRate,
+      salesTaxRatePct: fedSalesPct,
+    });
+    if (taxBurdenMod) {
+      politicalEconomyMods.push({
+        id: taxBurdenMod.id,
+        label: taxBurdenMod.label,
+        effect: taxBurdenMod.effect,
+        marginEffect: 0,
+        source: "fiscal",
+        detail: "High combined income, payroll, or sales taxes squeezing household take-home pay.",
+      });
+    }
+    if (world.retailAffordabilityByState && world.retailAffordabilityByState.size > 0) {
+      const stockoutRows: Array<{ value: number; population: number }> = [];
+      const colRows: Array<{ value: number; population: number }> = [];
+      const rationRows: Array<{ value: number; population: number }> = [];
+      for (const st of allStates) {
+        const aff = world.retailAffordabilityByState.get(String(st._id));
+        if (!aff) continue;
+        const pop = st.population ?? 0;
+        stockoutRows.push({ value: aff.stockoutRate, population: pop });
+        colRows.push({ value: aff.retailCostOfLivingIndex, population: pop });
+        rationRows.push({ value: aff.shortageKeptShare, population: pop });
+      }
+      if (stockoutRows.length > 0) {
+        const retailMod = computeRetailStressApprovalModifier({
+          stockoutRate: computePopulationWeightedAverage(stockoutRows),
+          retailCostOfLivingIndex: computePopulationWeightedAverage(colRows),
+          shortageKeptShare: computePopulationWeightedAverage(rationRows),
+        });
+        if (retailMod) {
+          politicalEconomyMods.push({
+            id: retailMod.id,
+            label: retailMod.label,
+            effect: retailMod.effect,
+            marginEffect: 0,
+            source: "market",
+            detail: "Retail stockouts and elevated checkout prices straining household budgets.",
+          });
+        }
+      }
+    }
+  }
+
   // The war block now contributes one modifier per term rather than one netted
   // total, so its positive terms compete for POSITIVE_MODIFIER_NET_CAP alongside
   // the address bump and any joint statements, where the netted block used to be
@@ -855,6 +979,7 @@ async function snapshotApprovalHistoryInSession(
     ...bankFailureMods,
     ...(unionEnforcementMod ? [unionEnforcementMod] : []),
     ...(priceStabilityMod ? [priceStabilityMod] : []),
+    ...politicalEconomyMods,
   ];
   const crisisApproval = nationalCrisisApprovalSnapshot(
     approvalDoc?.nationalCrisisApproval,

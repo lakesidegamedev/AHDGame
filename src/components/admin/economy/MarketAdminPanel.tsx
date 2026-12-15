@@ -60,7 +60,7 @@ const FEATURE_TOGGLES: Array<{
     key: "retailV2Enabled",
     label: "Retail V2",
     description:
-      "Stock-holding retail stores with 1-turn restock lag, format-differentiated inputs and freight pull, specialist vs generalist trade-offs, conglomerate scope surcharge, and routed wholesale supply contracts. Flag defaults off.",
+      "Sandbox preview only. Shelf estimates use incomplete supplier data and do not settle company payments. Industry costs have a separate setting. Defaults off.",
   },
   {
     key: "mediaOperatingModelsEnabled",

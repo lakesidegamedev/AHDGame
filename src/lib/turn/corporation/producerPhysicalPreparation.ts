@@ -123,6 +123,7 @@ import {
   resolveSectorHeadcount,
   createSectorPayrollRates,
   resolveSectorPayroll,
+  resolveSectorWageCostElasticityMultiplier,
   resolveSectorLabourProductionEffects,
 } from "./sectorLabour";
 import type { SectorTurnEnv } from "./sectorTurnTypes";
@@ -165,6 +166,7 @@ export type ProducerPhysicalEnv = Pick<
   newHouseholdIncomeStage?: number;
   /** gameConfig.householdSpendingPowerStage: >= 1 (absent = 1) households are topped up toward population times wage. */
   householdSpendingPowerStage?: number;
+  pensionSupportGuardEnabled?: boolean;
   householdSpendingPowerShare?: number;
   householdSpendingPowerRampTurns?: number;
   householdSpendingPowerStartTurn?: number;
@@ -332,7 +334,10 @@ export type ProducerPhysicalEnv = Pick<
     Partial<
       Pick<
         CorporationLookups,
-        "exchangeRatesByCurrency" | "econWorkerScaleByCountry" | "conglomerateScopeByCorpId"
+        | "exchangeRatesByCurrency"
+        | "econWorkerScaleByCountry"
+        | "conglomerateScopeByCorpId"
+        | "politicalEconomyV2Enabled"
       >
     >;
 };
@@ -1127,6 +1132,11 @@ export function prepareProducerPhysicalSector(input: {
     currentTurn,
     presetUsesSocietyPressures(lookups.preset)
   );
+  const wagesLabour =
+    input.wagesEnabledLabour ??
+    (env.labour.wagesEnabled ? env.labour : { ...env.labour, wagesEnabled: true });
+  const employerWageCostMultiplier =
+    automation?.wageCost ?? lawWageCostMultiplier(lookups.automationPolicyByCountry, countryId);
   const headcount = resolveSectorHeadcount({
     revenue: nominalDaily * runningFraction,
     stateId: sector.stateId,
@@ -1140,15 +1150,23 @@ export function prepareProducerPhysicalSector(input: {
       ? retainedLabourFactor(crewFactor, automation.crewRetention)
       : lawAdjustedLabourFactor(crewFactor, lookups.automationPolicyByCountry, countryId),
     econWorkerScale: lookups.econWorkerScaleByCountry?.get(countryId),
+    wageCostElasticityMultiplier: resolveSectorWageCostElasticityMultiplier({
+      politicalEconomyV2Enabled: lookups.politicalEconomyV2Enabled === true,
+      labour: wagesLabour,
+      payrollRates: sharedCache?.payrollRates ?? scratch?.payrollRates,
+      sector,
+      sectorId,
+      sectorCountryId: countryId,
+      techLaborCostMultiplier: tech.laborCostMultiplier,
+      employerWageCostMultiplier,
+    }),
   });
   const metrics = lookups.stateMetricsByState?.get(sector.stateId);
   const staffedShare =
     headcount.desiredWorkers > 0 ? headcount.workers / headcount.desiredWorkers : 0;
   const payroll = resolveSectorPayroll({
     payrollRates: sharedCache?.payrollRates ?? scratch?.payrollRates,
-    labour:
-      input.wagesEnabledLabour ??
-      (env.labour.wagesEnabled ? env.labour : { ...env.labour, wagesEnabled: true }),
+    labour: wagesLabour,
     sector,
     sectorId,
     sectorCountryId: countryId,
@@ -1159,8 +1177,8 @@ export function prepareProducerPhysicalSector(input: {
     grossMaintenance: (nominalDaily * runningFraction * staffedShare) / TURNS_PER_DAY,
     computedWorkers: headcount.workers,
     techLaborCostMultiplier: tech.laborCostMultiplier,
-    employerWageCostMultiplier:
-      automation?.wageCost ?? lawWageCostMultiplier(lookups.automationPolicyByCountry, countryId),
+    employerWageCostMultiplier,
+    politicalEconomyV2Enabled: lookups.politicalEconomyV2Enabled === true,
     wageIndexByState: env.wageIndexByState,
     automationIndexByState: env.automationIndexByState,
   });

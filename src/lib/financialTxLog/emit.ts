@@ -160,6 +160,7 @@ const TX_TYPE_TO_AUDIT_ACTION: Partial<Record<FinancialTxType, string>> = {
   bank_cb_margin_repay: "bank.cb_margin_repay",
   corp_fine: "corp.fine",
   corp_capacity_build: "corp.capacity_build",
+  corp_capacity_build_fx_fee: "corp.capacity_build_fx_fee",
   corp_capacity_build_refund: "corp.capacity_build_refund",
   corp_sector_split_cost: "corp.sector_split_cost",
   corp_union_busting_cost: "corp.union_busting_cost",

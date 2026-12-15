@@ -29,6 +29,8 @@ export interface CorporationLookups {
   passThroughOwnerTaxStartTurn?: number;
   /** National top personal income tax rate (percent) by country. */
   personalTopIncomeTaxRateByCountry?: Map<string, number>;
+  /** Small Business Tax Relief Act federal tax reduction (%) by country (0..50). */
+  smallBusinessTaxReductionPctByCountry?: Map<string, number>;
   /** State top personal income tax rate (percent) by state id. */
   personalTopIncomeTaxRateByState?: Map<string, number>;
   /** See GameState.nppCeoPayStartTurn. */
@@ -435,6 +437,8 @@ export interface CorporationLookups {
   wholePlantsOn?: boolean;
   /** gameConfig.consumerInflationExpectationsEnabled on: adaptive consumer expectations drive demand. */
   consumerInflationExpectationsEnabled?: boolean;
+  /** gameConfig.politicalEconomyV2Enabled on: integrated fiscal, retail, subsidy, and accountability wiring. */
+  politicalEconomyV2Enabled?: boolean;
   /**
    * gameState.buildDeliverySettledTurn, set by the corporation turn after the
    * lookup build: the last turn this world's builds were delivered. Absent on
@@ -697,6 +701,8 @@ export interface SectorCalculationsResult {
   passThroughTaxedDividendPayments: Map<string, Map<CurrencyCode, number>>;
   /** Corp-held dividends (anchor) already taxed at source; excluded from the received-dividend tax. */
   corpDividendTaxedAtSourceAnchorByCorpId: Map<string, number>;
+  /** Weighted taxable inclusion (anchor) for corp-to-corp dividends under tiered DRD rules. */
+  corpDividendTaxableInclusionAnchorByCorpId?: Map<string, number>;
   /** Dividends owed to corporate shareholders, amounts in ₳ (internal) — convert to treasury currency when applying. */
   corpDividendPaymentsAnchorByCorpId: Map<string, number>;
   /** Same dividends split by the PAYING corp's currency (recipientId → payerCcy → ₳), for cross-currency FX spread. */

@@ -110,6 +110,7 @@ export type FinancialTxType =
   // money leg is the only side the tx log models — completion moves no money,
   // so it emits nothing.
   | "corp_capacity_build" // corp cash → capitalized construction in progress (debit)
+  | "corp_capacity_build_fx_fee" // non-refundable transfer fee on a foreign build
   | "corp_capacity_build_refund" // cancelled build returns unspent CIP to corp cash (credit)
   | "corp_sector_split_cost" // PvP campaign spend, paid whether the plant split succeeds or fails
   | "corp_union_busting_cost" // CEO union-busting attempt, paid whether it succeeds or backfires

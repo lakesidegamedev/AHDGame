@@ -1,4 +1,5 @@
 import type { Db } from "mongodb";
+import { settledRetailAffordability } from "@/lib/politicalEconomy/settledRetail";
 import type { ConflictCapacityApplied } from "@/lib/db/types/conflictCapacity";
 import { advanceProductivity, type ProductivityState } from "@/lib/resetMetrics/rules/productivity";
 
@@ -619,6 +620,8 @@ export function buildMetricStateWrites(context: RunMetricEngineStageContext) {
         // Dynamic fiscal-growth inputs for wageGrowth/tradeGrowth (per country;
         // the nodes' own ?? fallbacks cover a missing budget doc).
         fiscalTradeInputs: context.fiscalTradeInputsByCountry.get(countryId),
+        retailAffordability: settledRetailAffordability(prevDoc?.retailAffordability, context.turn),
+        politicalBoard: context.politicalInputs.values(state._id),
         // Undefined for a country at peace; the consuming nodes read that as zero.
         warDamage: context.warDamageByCountryId.get(countryId),
       },

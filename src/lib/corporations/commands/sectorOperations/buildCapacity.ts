@@ -972,6 +972,36 @@ export async function placeCapacityBuild(
   ]);
   const liveBomPriceIndex = capexLiveBom.liveBomPriceIndexOf(sector.sectorType);
 
+  // Measure the largest incumbent's local share in this (state, sector) cell
+  // so non-dominant challengers receive the challenger build-cost discount.
+  const localCellSectors = await corporateSectorsCollection(db)
+    .find(
+      { stateId: sector.stateId, sectorType: sector.sectorType },
+      { projection: { corporationId: 1, realizedRevenue: 1, revenue: 1 } }
+    )
+    .toArray();
+  let localCellTotalRev = 0;
+  const localRevByCorp = new Map<string, number>();
+  for (const row of localCellSectors) {
+    const rev =
+      typeof row.realizedRevenue === "number" && row.realizedRevenue > 0
+        ? row.realizedRevenue
+        : typeof row.revenue === "number" && row.revenue > 0
+          ? row.revenue
+          : 0;
+    if (!(rev > 0)) continue;
+    localCellTotalRev += rev;
+    const cid = row.corporationId.toString();
+    localRevByCorp.set(cid, (localRevByCorp.get(cid) ?? 0) + rev);
+  }
+  let leaderLocalSharePercent = 0;
+  if (localCellTotalRev > 0) {
+    for (const rev of localRevByCorp.values()) {
+      const pct = (rev / localCellTotalRev) * 100;
+      if (pct > leaderLocalSharePercent) leaderLocalSharePercent = pct;
+    }
+  }
+
   const cost = computeBuildCost({
     sectorType: sector.sectorType,
     units,
@@ -985,6 +1015,7 @@ export async function placeCapacityBuild(
       nationalMarketSharePct,
       shareCoverage.national
     ),
+    leaderLocalSharePercent,
     competitorCount: competitorCount ?? undefined,
     commodityDominanceRatio: commodityDominance?.ratio ?? 0,
     primeRate,
@@ -1266,26 +1297,44 @@ export async function placeCapacityBuild(
   // both pass, and both $inc down through zero. `$gte` makes the loser's
   // write match nothing.
   const costInCorpCapital = anchorToCorpLiquidCapital(totalCostAnchor, corporation, corpFxRate);
+  const feeInCorp = anchorToCorpLiquidCapital(spread.spreadAnchor, corporation, corpFxRate);
   const recordPurchase = async (tx: Db) => {
+    const purchase = {
+      corporationId: corporation._id,
+      corporationName: corporation.name,
+      corporationSequentialId: corporation.sequentialId,
+      currencyCode: corpCurrencyCode,
+      turn: currentTurn,
+      createdAt: now,
+      sectorId: sector._id,
+      sectorType: sector.sectorType,
+    };
     await emitBuildCapexTx(
       tx,
       {
-        corporationId: corporation._id,
-        corporationName: corporation.name,
-        corporationSequentialId: corporation.sequentialId,
+        ...purchase,
         direction: "build",
         amountLocal: Math.abs(anchorToCorpLiquidCapital(orderCostAnchor, corporation, corpFxRate)),
-        currencyCode: corpCurrencyCode,
         anchorAmount: orderCostAnchor,
-        turn: currentTurn,
-        createdAt: now,
-        sectorId: sector._id,
-        sectorType: sector.sectorType,
         units,
         meta: { onlineTurn: order.onlineTurn, spreadAnchor: spread.spreadAnchor },
       },
       { atomic: true }
     );
+    // The debit includes the full fee. Only the later bank distribution rounds it.
+    if (spread.spreadAnchor > 0) {
+      await emitBuildCapexTx(
+        tx,
+        {
+          ...purchase,
+          direction: "fxFee",
+          amountLocal: feeInCorp,
+          anchorAmount: spread.spreadAnchor,
+          meta: { from: spread.from, to: spread.to, onlineTurn: order.onlineTurn },
+        },
+        { atomic: true }
+      );
+    }
   };
   if (newSite) {
     const placed = await placeStrategyBuildSite(
@@ -1322,10 +1371,7 @@ export async function placeCapacityBuild(
   }
 
   if (spread.spreadAnchor > 0 && spread.from && spread.to) {
-    const feeInCorp = Math.round(
-      anchorToCorpLiquidCapital(spread.spreadAnchor, corporation, corpFxRate)
-    );
-    await safeDistributeConversionSpread(db, feeInCorp, spread.from, spread.to);
+    await safeDistributeConversionSpread(db, Math.round(feeInCorp), spread.from, spread.to);
   }
   void observe("order", "placed");
 

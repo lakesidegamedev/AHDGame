@@ -3,7 +3,12 @@ import type { Db } from "mongodb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Corporation } from "@/lib/db/types/corporation";
 import { makeCorporation } from "@/lib/test-utils/factories";
-import { assertForeignControlAllowed, assertSubsidiaryWithinCap, wouldGainControl } from "./guards";
+import {
+  assertForeignControlAllowed,
+  assertHorizontalCrossOwnershipAllowed,
+  assertSubsidiaryWithinCap,
+  wouldGainControl,
+} from "./guards";
 
 vi.mock("./levels", () => ({ getMechanicalLawLevels: vi.fn() }));
 
@@ -15,7 +20,13 @@ function levels(
   subsidiaryLimits: MechanicalLawLevels["subsidiaryLimits"],
   foreignInvestment: MechanicalLawLevels["foreignInvestment"]
 ): MechanicalLawLevels {
-  return { competition: 0, subsidiaryLimits, foreignInvestment };
+  return {
+    competition: 0,
+    subsidiaryLimits,
+    foreignInvestment,
+    smallBusinessTax: 0,
+    smallBusinessLending: 0,
+  };
 }
 
 /** A 1000 share company whose corporate holder owns 60% of the votes. */
@@ -219,5 +230,170 @@ describe("assertSubsidiaryWithinCap", () => {
     const rejection = await assertSubsidiaryWithinCap(db, root, "FR", subsidiaries[2]._id);
 
     expect(rejection).toBeNull();
+  });
+});
+
+describe("assertHorizontalCrossOwnershipAllowed", () => {
+  function fakeCrossDb(
+    corps: readonly Corporation[],
+    sectors: readonly {
+      corporationId: ObjectId;
+      countryId: string;
+      sectorType: string;
+      realizedRevenue?: number;
+      revenue?: number;
+    }[]
+  ) {
+    const collection = vi.fn((name: string) => ({
+      find: vi.fn(() => ({
+        toArray: vi.fn(async () => (name === "corporateSectors" ? [...sectors] : [...corps])),
+      })),
+    }));
+    return { db: { collection } as unknown as Db, collection };
+  }
+
+  it("allows any stake when Competition Act is level 0 without querying corporations", async () => {
+    const buyer = makeCorporation({ countryId: "US", totalShares: 1000 });
+    const target = makeCorporation({ countryId: "US", totalShares: 1000 });
+    const { db, collection } = fakeCrossDb([buyer, target], []);
+    mockedLevels.mockResolvedValue({
+      competition: 0,
+      subsidiaryLimits: 0,
+      foreignInvestment: 0,
+      smallBusinessTax: 0,
+      smallBusinessLending: 0,
+    });
+
+    const rejection = await assertHorizontalCrossOwnershipAllowed(db, buyer, target, 400);
+
+    expect(rejection).toBeNull();
+    expect(collection).not.toHaveBeenCalled();
+  });
+
+  it("blocks an over-concentrated group (>=25% share) from buying >10% of a same-sector rival even at level 1", async () => {
+    const buyer = makeCorporation({ countryId: "US", totalShares: 1000 });
+    const target = makeCorporation({ countryId: "US", totalShares: 1000 });
+    const { db } = fakeCrossDb(
+      [buyer, target],
+      [
+        { corporationId: buyer._id, countryId: "US", sectorType: "retail", realizedRevenue: 400 },
+        { corporationId: target._id, countryId: "US", sectorType: "retail", realizedRevenue: 600 },
+      ]
+    );
+    mockedLevels.mockResolvedValue({
+      competition: 1,
+      subsidiaryLimits: 0,
+      foreignInvestment: 0,
+      smallBusinessTax: 0,
+      smallBusinessLending: 0,
+    });
+
+    expect(await assertHorizontalCrossOwnershipAllowed(db, buyer, target, 100)).toBeNull();
+    const rejection = await assertHorizontalCrossOwnershipAllowed(db, buyer, target, 110);
+    expect(rejection?.status).toBe(400);
+    expect(rejection?.error).toContain("retail");
+    expect(rejection?.error).toContain("10%");
+  });
+
+  it("allows a small firm (<25% share) to buy 30% of another small rival at level 2", async () => {
+    const buyer = makeCorporation({ countryId: "US", totalShares: 1000 });
+    const target = makeCorporation({ countryId: "US", totalShares: 1000 });
+    const giant = makeCorporation({ countryId: "US", totalShares: 1000 });
+    const { db } = fakeCrossDb(
+      [buyer, target, giant],
+      [
+        { corporationId: buyer._id, countryId: "US", sectorType: "retail", realizedRevenue: 50 },
+        { corporationId: target._id, countryId: "US", sectorType: "retail", realizedRevenue: 50 },
+        { corporationId: giant._id, countryId: "US", sectorType: "retail", realizedRevenue: 900 },
+      ]
+    );
+    mockedLevels.mockResolvedValue({
+      competition: 2,
+      subsidiaryLimits: 0,
+      foreignInvestment: 0,
+      smallBusinessTax: 0,
+      smallBusinessLending: 0,
+    });
+
+    const rejection = await assertHorizontalCrossOwnershipAllowed(db, buyer, target, 300);
+
+    expect(rejection).toBeNull();
+  });
+
+  it("blocks buying >25% of a same-sector competitor at Competition Act level 3", async () => {
+    const buyer = makeCorporation({ countryId: "US", totalShares: 1000 });
+    const target = makeCorporation({
+      countryId: "US",
+      totalShares: 1000,
+      shareholders: [{ corporationId: buyer._id, shares: 200 }],
+    });
+    const { db } = fakeCrossDb(
+      [buyer, target],
+      [
+        { corporationId: buyer._id, countryId: "US", sectorType: "retail" },
+        { corporationId: target._id, countryId: "US", sectorType: "retail" },
+      ]
+    );
+    mockedLevels.mockResolvedValue({
+      competition: 3,
+      subsidiaryLimits: 0,
+      foreignInvestment: 0,
+      smallBusinessTax: 0,
+      smallBusinessLending: 0,
+    });
+
+    const rejection = await assertHorizontalCrossOwnershipAllowed(db, buyer, target, 100);
+
+    expect(rejection).not.toBeNull();
+    expect(rejection?.status).toBe(400);
+    expect(rejection?.error).toContain("retail");
+    expect(rejection?.error).toContain("25%");
+  });
+
+  it("allows buying >25% of a company in a different sector at Competition Act level 3", async () => {
+    const buyer = makeCorporation({ countryId: "US", totalShares: 1000 });
+    const target = makeCorporation({ countryId: "US", totalShares: 1000 });
+    const { db } = fakeCrossDb(
+      [buyer, target],
+      [
+        { corporationId: buyer._id, countryId: "US", sectorType: "technology" },
+        { corporationId: target._id, countryId: "US", sectorType: "retail" },
+      ]
+    );
+    mockedLevels.mockResolvedValue({
+      competition: 3,
+      subsidiaryLimits: 0,
+      foreignInvestment: 0,
+      smallBusinessTax: 0,
+      smallBusinessLending: 0,
+    });
+
+    const rejection = await assertHorizontalCrossOwnershipAllowed(db, buyer, target, 300);
+
+    expect(rejection).toBeNull();
+  });
+
+  it("tightens the horizontal cap to 15% at Competition Act level 4", async () => {
+    const buyer = makeCorporation({ countryId: "US", totalShares: 1000 });
+    const target = makeCorporation({ countryId: "US", totalShares: 1000 });
+    const { db } = fakeCrossDb(
+      [buyer, target],
+      [
+        { corporationId: buyer._id, countryId: "US", sectorType: "financial" },
+        { corporationId: target._id, countryId: "US", sectorType: "financial" },
+      ]
+    );
+    mockedLevels.mockResolvedValue({
+      competition: 4,
+      subsidiaryLimits: 0,
+      foreignInvestment: 0,
+      smallBusinessTax: 0,
+      smallBusinessLending: 0,
+    });
+
+    expect(await assertHorizontalCrossOwnershipAllowed(db, buyer, target, 150)).toBeNull();
+    const rejection = await assertHorizontalCrossOwnershipAllowed(db, buyer, target, 160);
+    expect(rejection?.status).toBe(400);
+    expect(rejection?.error).toContain("15%");
   });
 });

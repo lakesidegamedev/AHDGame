@@ -1,4 +1,5 @@
 import { planDividendAllocation } from "@/lib/corporations/rules/dividendAllocation";
+import { intercorporateDividendTaxableFraction } from "@/lib/corporations/rules/intercorporateDividendTax";
 import { corporatePayoutCash } from "@/lib/turn/corporation/rules/corporateTaxPriority";
 
 import { holdingDividendSplit, positionHoldingTerms } from "@/lib/corporations/rules/holdingTerms";
@@ -158,6 +159,16 @@ export function closeCorporationAccount(context: ProcessCorporationAccountStageC
             hid,
             (context.context.corpDividendPaymentsAnchorByCorpId.get(hid) ?? 0) + payment
           );
+          if (context.context.corpDividendTaxableInclusionAnchorByCorpId) {
+            const totalShares = context.corp.totalShares ?? 0;
+            const ownershipPct = totalShares > 0 ? (sh.shares / totalShares) * 100 : 0;
+            const taxableFrac = intercorporateDividendTaxableFraction(ownershipPct);
+            context.context.corpDividendTaxableInclusionAnchorByCorpId.set(
+              hid,
+              (context.context.corpDividendTaxableInclusionAnchorByCorpId.get(hid) ?? 0) +
+                payment * taxableFrac
+            );
+          }
           if (taxedAtSourceShare > 0) {
             context.context.corpDividendTaxedAtSourceAnchorByCorpId.set(
               hid,

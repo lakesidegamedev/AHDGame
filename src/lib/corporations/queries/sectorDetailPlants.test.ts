@@ -1,3 +1,4 @@
+import { computeBuildCost } from "@/lib/corporations/rules/capacityEconomy";
 import { siteStatement } from "@/lib/corporations/rules/siteStatement";
 import { describe, it, expect } from "vitest";
 import { soldShareForList, unitsSoldShare } from "@/lib/corporations/fundedClearingReading";
@@ -660,6 +661,64 @@ describe("buildSectorPlantsSection", () => {
       Math.floor(BASE_ARGS.corpCapitalAnchor / s.buildQuote.perUnitAnchor)
     );
     expect(s.buildTurns).toBe(36); // manufacturing
+  });
+
+  it("keeps a partly delivered order at its paid cost when the next build quote changes", () => {
+    const sectorType = "construction";
+    const strategyId = "infrastructure";
+    const pricing = {
+      sectorType,
+      strategyId,
+      year: 2027,
+      preset: "2027-default",
+      eraUnitScale: 1,
+      marketSharePercent: BASE_ARGS.marketSharePercent,
+      competitorCount: BASE_ARGS.competitorCount,
+      primeRate: BASE_ARGS.primeRate,
+      acumen: BASE_ARGS.ceoAcumen,
+      hostCostOfLivingIndex: BASE_ARGS.hostCostOfLivingIndex,
+    } as const;
+    const paid = computeBuildCost({ ...pricing, units: 6 }).totalAnchor;
+    const sector = sectorFixture({
+      sectorType,
+      strategyId,
+      buildDeliverySettledTurn: 105,
+      buildQueue: [
+        {
+          strategyId,
+          unitsOrdered: 6,
+          plantUnits: 3,
+          startTurn: 100,
+          onlineTurn: 122,
+          smooth: true,
+          deliveryBaseFraction: 0,
+          costPaidAnchor: paid,
+        },
+      ],
+    });
+    const section = buildSectorPlantsSection({
+      ...BASE_ARGS,
+      sector,
+      sectorType,
+      currentTurn: 105,
+      currentYear: pricing.year,
+      preset: pricing.preset,
+      eraUnitScale: pricing.eraUnitScale,
+      techGrowthCostMultiplier: 0.8,
+      fxSpreadRate: 0.02,
+    });
+
+    const [order] = section.buildQueue;
+    expect(order.costPaidAnchor).toBe(paid);
+    expect(order.unitsDelivered).toBeCloseTo((6 * 5) / 22, 10);
+    expect(order.onlineTurn).toBe(122);
+    expect(section.constructionInProgressAnchor).toBeCloseTo((paid * 17) / 22, 8);
+    const quote = section.buildQuote;
+    expect(quote.queuedUndeliveredUnits).toBeCloseTo((6 * 17) / 22, 10);
+    const next = computeBuildCost({ ...pricing, units: 3, techGrowthCostMultiplier: 0.8 });
+    expect(next.totalAnchor).toBeLessThan(paid / 2);
+    expect(quote.perUnitAnchor * 3).toBeCloseTo(next.totalAnchor, 8);
+    expect(quote.perUnitChargedAnchor * 3).toBeCloseTo(next.totalAnchor * 1.02, 8);
   });
 
   it("credits delivery only up to the settled turn, not the schedule", () => {

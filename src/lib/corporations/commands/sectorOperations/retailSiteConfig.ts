@@ -12,13 +12,16 @@ import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import { assortmentProfile } from "@/lib/stores/rules/stock/assortment";
 import { chainScaleEffect } from "@/lib/stores/rules/stock/chainScale";
-import { conglomerateScopeEffect } from "@/lib/stores/rules/stock/conglomerateScope";
+import {
+  conglomerateScopeEffect,
+  scopeCostsEnabled,
+} from "@/lib/stores/rules/stock/conglomerateScope";
 import { buildStockStoreLedgerView } from "@/lib/stores/rules/stock/liveAdapter";
 import {
   resolveRetailSectorConfig,
   type RetailSectorConfig,
 } from "@/lib/stores/rules/stock/sectorConfig";
-import { STORE_GOODS, type StoreGood } from "@/lib/stores/rules/stock/types";
+import { STORE_GOODS } from "@/lib/stores/rules/stock/types";
 
 interface RouteParams {
   params: Promise<{ id: string; sectorId: string }>;
@@ -31,7 +34,7 @@ export const retailSiteConfigSchema = z.object({
   pricingMode: z.enum(["auto", "volume_leader", "manual"]).optional(),
   basis: z.enum(["average_cost", "replacement_cost"]).optional(),
   blanketMarkup: z.number().finite().min(-0.5).max(3).optional(),
-  overrides: z.record(storeGoodEnum, z.number().finite().min(-0.5).max(3)).optional(),
+  overrides: z.partialRecord(storeGoodEnum, z.number().finite().min(-0.5).max(3)).optional(),
   lossLeader: z
     .object({
       good: storeGoodEnum,
@@ -42,7 +45,7 @@ export const retailSiteConfigSchema = z.object({
     .optional(),
   autoInventory: z.boolean().optional(),
   targetCoverTurns: z.number().finite().min(1).max(16).optional(),
-  targetCoverByGood: z.record(storeGoodEnum, z.number().finite().min(1).max(16)).optional(),
+  targetCoverByGood: z.partialRecord(storeGoodEnum, z.number().finite().min(1).max(16)).optional(),
   opportunisticBuying: z.boolean().optional(),
 });
 
@@ -57,7 +60,7 @@ export async function getRetailSiteConfig(_request: Request, { params }: RoutePa
     const db = await getDb();
     const cfg = await gameConfigCollection(db).findOne(
       { _id: "default" },
-      { projection: { retailV2Enabled: 1 } }
+      { projection: { retailV2Enabled: 1, conglomerateScopeStage: 1 } }
     );
     if (cfg?.retailV2Enabled !== true) {
       return errorResponse(403, "Retail V2 is not enabled in this world");
@@ -101,7 +104,10 @@ export async function getRetailSiteConfig(_request: Request, { params }: RoutePa
     );
     const config = resolveRetailSectorConfig(sector.strategyId, sector.retailConfig);
     const assortment = assortmentProfile(config.range.length);
-    const scope = conglomerateScopeEffect(distinctTypes.size);
+    const effect = conglomerateScopeEffect(distinctTypes.size);
+    const scope = scopeCostsEnabled(cfg.conglomerateScopeStage)
+      ? effect
+      : { ...effect, runningCostDelta: 0, runningCostMultiplier: 1 };
     const chain = chainScaleEffect(retailStates.size);
     const stockLedger = sector.retailStockState?.lastLedger
       ? buildStockStoreLedgerView({
@@ -169,9 +175,6 @@ export async function updateRetailSiteConfig(request: Request, { params }: Route
     const merged: RetailSectorConfig = {
       ...(sector.retailConfig ?? {}),
       ...parsed.data,
-      overrides: parsed.data.overrides as Partial<Record<StoreGood, number>> | undefined,
-      targetCoverByGood: parsed.data.targetCoverByGood as
-        Partial<Record<StoreGood, number>> | undefined,
     };
     const normalized = resolveRetailSectorConfig(sector.strategyId, merged);
     const toStore: RetailSectorConfig = {

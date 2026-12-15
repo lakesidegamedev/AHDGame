@@ -117,9 +117,14 @@ const MarketRewardBanner = dynamic(() => import("./sections/MarketRewardBanner")
 
 export default function SectorDetailPage() {
   const params = useParams();
-  const router = useRouter();
   const corpId = params.id as string;
   const sectorId = params.sectorId as string;
+  // Keep late responses and open build forms bound to the site that requested them.
+  return <SectorDetail key={`${corpId}/${sectorId}`} corpId={corpId} sectorId={sectorId} />;
+}
+
+function SectorDetail({ corpId, sectorId }: { corpId: string; sectorId: string }) {
+  const router = useRouter();
   const gameTurn = useGameTurnStatus();
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("overview");
   // Plants tier: capacity commands (build / cancel / mothball / reactivate) all

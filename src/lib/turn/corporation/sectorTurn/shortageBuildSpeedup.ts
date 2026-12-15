@@ -49,7 +49,7 @@ export function acceleratedBuildWindow(
   currentTurn: number,
   factor: number = SHORTAGE_BUILD_TIME_FACTOR
 ): { startTurn: number; onlineTurn: number } | null {
-  if (order.accelerated === true) return null;
+  if (order.reservedBuildId || order.accelerated === true) return null;
   // Material-gated orders enable double-shift material procurement (`accelerated: true`)
   // without rewriting calendar dates or conjuring undelivered materials.
   if (isMaterialBuildOrder(order)) {

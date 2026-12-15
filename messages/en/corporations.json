@@ -1,5 +1,9 @@
 {
   "corporations": {
+    "cashLines": {
+      "construction": "Construction spending",
+      "construction_fx_fee": "Construction currency conversion fees"
+    },
     "arrears": {
       "title": "Cash arrears",
       "turn": "Payments recorded for turn {turn}",
@@ -326,7 +330,15 @@
       "warnLabour": "This sector fills {percent} of its jobs. New jobs may stay vacant. Raising the wage level (People tab) fills more of them.",
       "warnLabourPool": "{state} has more jobs than workers. New jobs may stay vacant. Raising the wage level (People tab) draws more workers to this sector.",
       "matchDemandPaidOrders": "Match demand uses paid orders only.",
+      "missingBuildPrice": "The build price is unavailable. Refresh the quote before building.",
       "marketReadout": {
+        "headlineCapacityUnknown": "Some paid orders went unfilled. Without complete capacity data, we cannot estimate how much to build.",
+        "chipCapacityUnknown": "Capacity unknown",
+        "detailCapacityUnknown": "{unmet} unfilled",
+        "headlineIncomplete": "Some products lack enough data for a site-wide estimate. Check each product below.",
+        "idleOutput": "Unused capacity could add {units} a day.",
+        "remainingOrders": "That would leave orders for {units} a day.",
+        "noRemainingOrders": "That could cover all unfilled orders.",
         "title": "Buyers for what you make",
         "lastTurn": "Last turn",
         "headlineAllWaiting": "{count, plural, =0 {Paid orders went unfilled for everything you make.} one {Paid orders went unfilled for everything you make. That gap matches about # more {facility}, if offers meet buyers' price limits.} other {Paid orders went unfilled for everything you make. That gap matches about # more {facilities}, if offers meet buyers' price limits.}}",
@@ -340,17 +352,24 @@
         "headlineRoomMeasured": "There is room for new {facilities} in this market. Per-product orders are not measured yet.",
         "chipWaiting": "Buyers waiting",
         "chipPartialRoom": "Some buyers waiting",
-        "chipIdle": "Spare capacity covers it",
+        "chipIdle": "Gap may close",
         "chipCovered": "Covered",
         "chipPaidOrdersCovered": "Paid orders covered",
         "chipNoOrders": "No orders",
         "chipUnknown": "No data yet",
         "orderedFilled": "{ordered} ordered, {filled} filled a day",
-        "nationalMarket": "(national market, not state figures)",
+        "nationalMarket": "(national market, including this region)",
+        "regionalUnmet": "Unfilled in this region · {units} a day",
         "barLabel": "{filled} of {ordered} daily orders filled",
         "detailWaiting": "{unmet} unfilled, enough for about {count, plural, one {# {facility}} other {# {facilities}}}",
         "detailPartialRoom": "{unmet} unfilled, with room for less than one {facility}",
-        "detailIdle": "{unmet} unfilled, but spare and queued capacity can already make that",
+        "detailIdle": "{unmet} unfilled. Idle plants and projects underway could cover the gap.",
+        "nationalQueue": "Projects nationwide could add {units} a day.",
+        "regionalQueue": "Projects in this region could add {units} a day.",
+        "belowOne": "less than one unit",
+        "queuedUnits": "{count, plural, one {# unit} other {# units}}",
+        "uncertainTiming": "Completion timing is uncertain.",
+        "scheduledCompletion": "Last scheduled completion on turn {turn}.",
         "detailCovered": "every order filled",
         "detailNoOrders": "no buyers placed paid orders",
         "detailUnknown": "not measured yet",
@@ -2015,7 +2034,7 @@
       "targetCoverMax": "(max {maxTurns}t)",
       "opportunisticBuyingLabel": "Opportunistic buying when wholesale dips",
       "saveStockPolicy": "Save stock policy",
-      "scopeSummary": "Corporation scope: {count} active sector types (1 sector gets -12% focus credit, 2 sectors pay 0%, each extra off-focus sector adds +4.5% up to +45%). Multi-state chain scale: {states} {stateWord}.",
+      "scopeSummary": "The corporation operates in {count, plural, one {# industry} other {# industries}}. The chain serves {states} {stateWord}.",
       "stateSingular": "state",
       "statePlural": "states"
     },
@@ -2091,8 +2110,8 @@
       "actionCancel": "Cancel"
     },
     "storeShelfLedger": {
-      "heading": "Store shelf ledger, per turn",
-      "description": "Reconciled stock-holding store P&L. Every visible source row adds up directly to operating profit.",
+      "heading": "Stock preview for turn {turn}",
+      "description": "This estimate uses a separate inventory model. Its sales and costs are separate from company earnings.",
       "rowRevenue": "Shelf sales revenue",
       "rowLegacyMarkup": "Transition pass-through markup",
       "rowCogs": "Cost of goods sold",
@@ -2104,6 +2123,8 @@
       "rowScopeCredit": "Single-sector focus credit",
       "rowScopeSurcharge": "Conglomerate scope surcharge",
       "operatingProfit": "Operating profit",
+      "settledDescription": "Households pay the supplier and the shop in one purchase. The shop keeps the markup and pays its running costs from it. The wholesale amount below never leaves the shop’s account.",
+      "stockCash": "If this shop bought its stock, deliveries would cost {purchases} this turn. Shelf sales minus deliveries would leave {cash} before running costs. Spoilage reduces stock value without a second payment.",
       "freightAndStockSummary": "Freight pull: {local} local / {interstate} interstate units per day. Closing shelf inventory value: {stockValue}."
     }
   }
