@@ -1,7 +1,7 @@
 "use client";
 
 import { compareHoldersByShares } from "@/lib/corporations/rules/holderOrder";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { brandShades, resolveCorpColor } from "@/lib/corporations/brandColor";
 import { shareholderVotingPower, totalVotingPower } from "@/lib/corporations/superShares";
 import { ownershipPercent } from "@/lib/corporations/ownership/rules";
@@ -23,51 +23,72 @@ export function currentOwnerKey(holder: ShareholderInfo): string {
 
 export default function OwnershipOverview({ corporation }: { corporation: CorporationDetail }) {
   const t = useTranslations("corporations.ownership");
+  const format = useFormatter();
   const total = corporation.totalShares;
   const votingTotal = totalVotingPower(corporation);
-  const holders = corporation.shareholders.filter((h) => h.shares > 0).sort(compareHoldersByShares);
+  const { shareOwnership, pendingIpoShares = 0 } = corporation;
+  const publicFloat = corporation.publicFloat - pendingIpoShares;
+  const holders = corporation.shareholders
+    .map((holder) => ({
+      ...holder,
+      votes: shareholderVotingPower(corporation, holder),
+      shares: holder.registeredShares ?? holder.shares,
+    }))
+    .filter((holder) => holder.shares !== 0 || holder.votes > 0)
+    .sort(compareHoldersByShares);
   const colors = brandShades(
     resolveCorpColor(corporation.brandColor, corporation._id),
     Math.min(holders.length, 5)
   );
-  const rows = holders.slice(0, 5).map((holder, index) => ({
-    key: currentOwnerKey(holder),
-    name: holder.name,
-    shares: holder.shares,
-    votes: shareholderVotingPower(corporation, holder),
-    color: colors[index],
-  }));
+  const rows: { key: string; name: string; shares: number; votes: number | null; color: string }[] =
+    holders.slice(0, 5).map((holder, index) => ({
+      key: currentOwnerKey(holder),
+      name: holder.name,
+      shares: holder.shares,
+      votes: holder.votes,
+      color: colors[index],
+    }));
   const tail = holders.slice(5);
   if (tail.length)
     rows.push({
       key: "other",
       name: t("otherHolders"),
       shares: tail.reduce((s, h) => s + h.shares, 0),
-      votes: tail.reduce((s, h) => s + shareholderVotingPower(corporation, h), 0),
+      votes: tail.reduce((s, h) => s + h.votes, 0),
       color: "var(--muted)",
     });
-  if (corporation.publicFloat > 0)
+  if (publicFloat !== 0)
     rows.push({
       key: "float",
       name: t("publicFloat"),
-      shares: corporation.publicFloat,
-      votes: corporation.publicFloat,
+      shares: publicFloat,
+      votes: publicFloat,
       color: "var(--muted)",
     });
-  const remainder = total - rows.reduce((sum, row) => sum + row.shares, 0);
-  if (remainder > 0)
-    rows.push({
-      key: "unassigned",
-      name: t("unassigned"),
-      shares: remainder,
-      votes: 0,
-      color: "var(--card-border)",
-    });
+  const otherSources = [
+    { key: "ipo", name: t("unplacedIpo"), shares: pendingIpoShares },
+    { key: "listings", name: t("listedShares"), shares: shareOwnership?.listedShares ?? 0 },
+    {
+      key: "reservations",
+      name: t("reservedSellShares"),
+      shares: shareOwnership?.reservedSellShares ?? 0,
+    },
+    {
+      key: "unidentified",
+      name: t("unidentifiedShares"),
+      shares: shareOwnership?.unidentifiedShares ?? 0,
+    },
+    { key: "discrepancy", name: t("discrepancy"), shares: shareOwnership?.discrepancy ?? 0 },
+  ];
+  for (const source of otherSources) {
+    if (source.shares !== 0) rows.push({ ...source, votes: null, color: "var(--card-border)" });
+  }
   const circumference = 2 * Math.PI * 68;
-  const chartValid = total > 0 && remainder >= 0;
+  const chartValid =
+    total > 0 && shareOwnership?.discrepancy === 0 && rows.every((row) => row.shares >= 0);
 
   return (
-    <DenseSection title={t("currentTitle")} meta={t("liveRegister")}>
+    <DenseSection title={t("currentTitle")} meta={t("totalShares", { count: total })}>
       <div className="grid gap-6 py-4 md:grid-cols-[220px_minmax(0,1fr)]">
         <div className="flex items-center justify-center">
           {chartValid ? (
@@ -137,32 +158,35 @@ export default function OwnershipOverview({ corporation }: { corporation: Corpor
                     {row.name}
                   </span>
                 </div>
-                <div className="mt-1.5 h-1 bg-card-border/40">
-                  <div
-                    className="h-full"
-                    style={{
-                      width: `${Math.min(100, ownershipPercent(row.shares, total))}%`,
-                      background: row.color,
-                    }}
-                  />
-                </div>
+                {chartValid && (
+                  <div className="mt-1.5 h-1 bg-card-border/40">
+                    <div
+                      className="h-full"
+                      style={{
+                        width: `${ownershipPercent(row.shares, total)}%`,
+                        background: row.color,
+                      }}
+                    />
+                  </div>
+                )}
               </div>
               <span className="text-right font-mono tabular-nums">
                 {ownershipPercent(row.shares, total).toFixed(1)}%
+                <span className="block text-muted">
+                  {format.number(
+                    row.shares,
+                    row.key === "discrepancy" ? { signDisplay: "always" } : {}
+                  )}
+                </span>
               </span>
               <span className="text-right font-mono tabular-nums text-muted">
-                {row.key === "unassigned"
+                {row.votes === null
                   ? t("unallocatedVotes")
                   : `${ownershipPercent(row.votes, votingTotal).toFixed(1)}%`}
               </span>
             </div>
           ))}
           <p className="mt-3 text-body-sm leading-relaxed text-muted">{t("votingExplanation")}</p>
-          {remainder > 0 && (
-            <p className="mt-1 text-body-sm leading-relaxed text-muted">
-              {t("unassignedExplanation")}
-            </p>
-          )}
         </div>
       </div>
     </DenseSection>

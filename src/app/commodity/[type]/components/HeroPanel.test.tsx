@@ -52,7 +52,18 @@ describe("HeroPanel supply card", () => {
     render(
       <HeroPanel
         data={data}
-        marketScope={scope}
+        marketScope={{
+          ...scope,
+          fundedMarket: {
+            supply: scope.supply,
+            demand: scope.demand,
+            spilloverRequested: 0,
+            filled: null,
+            funded: null,
+            imports: 0,
+            exports: 0,
+          },
+        }}
         activeCountry={null}
         forexEnabled={false}
         exchangeRates={{}}
@@ -60,8 +71,8 @@ describe("HeroPanel supply card", () => {
       />
     );
 
-    const supplyCell = screen.getByText("Global supply").parentElement!;
-    expect(screen.getByText("offered per turn")).toBeTruthy();
+    const supplyCell = screen.getByText("World offers").parentElement!;
+    expect(supplyCell.textContent).toContain("offered per turn");
     expect(supplyCell.getAttribute("title")).toMatch(/counted again every turn/);
     expect(supplyCell.getAttribute("title")).toContain("includes unsold stock");
   });
@@ -93,7 +104,7 @@ describe("HeroPanel supply card", () => {
         onSelectExchange={() => {}}
       />
     );
-    expect(screen.getByText("incl. 40 units old stock")).toBeTruthy();
+    expect(screen.getByText("per turn, incl. 40 units old stock")).toBeTruthy();
   });
 });
 
@@ -159,9 +170,13 @@ describe("HeroPanel balance cell", () => {
         onSelectExchange={() => {}}
       />
     );
-    expect(screen.getByTestId("hero-sold").textContent).toContain("161.9K units");
+    expect(screen.getByTestId("hero-sold").textContent).toContain("161,900 units per turn");
     expect(screen.getByTestId("hero-sold").textContent).toContain("98% of offers");
-    expect(screen.getByText("plus 91.5K units exported")).toBeTruthy();
+    expect(screen.getByText("Local offers")).toBeTruthy();
+    expect(screen.getByText("Domestic first-choice orders")).toBeTruthy();
+    expect(screen.getByText("91,500 units")).toBeTruthy();
+    expect(screen.getByText("170,500 units per turn")).toBeTruthy();
+    expect(screen.getByText("167,700 units per turn")).toBeTruthy();
     expect(screen.queryByText(/surplus/i)).toBeNull();
   });
 

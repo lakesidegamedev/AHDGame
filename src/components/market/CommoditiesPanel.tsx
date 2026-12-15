@@ -19,6 +19,7 @@ import {
   type CommodityBalanceKind,
 } from "@/lib/market/rules/commodityBalance";
 import { buildCommodityFlowBreakdown } from "@/lib/market/rules/commodityMarketRow";
+import { PER_TURN } from "@/lib/commodities/perTurnUnits";
 import { COMMODITY_ICONS, type CommodityType } from "@/lib/constants/commoditiesCore";
 import { formatCount, formatPercentDelta } from "@/lib/ui/numbers";
 import { InfoTooltip } from "@/components/InfoTooltip";
@@ -221,8 +222,8 @@ export function CommoditiesPanel({
                   <Tooltip content="Price change over the available history, expressed as a yearly rate." />
                 </th>
                 <th className="px-3 py-2.5 text-right font-medium">
-                  Supply / demand
-                  <Tooltip content="Per turn. Top bar is supply (red = shortage, green = glut or surplus, grey = balanced); lower bar is demand. Hover or tap a row for new output, old stock, and background economy totals." />
+                  World supply / demand per turn
+                  <Tooltip content="Quantities per turn. The top bar shows supply and the bottom bar shows demand. Open a row for the volume breakdown." />
                 </th>
                 <th className="px-3 py-2.5 font-medium">Balance</th>
                 {supplyEnabled && <th className="px-3 py-2.5 text-right font-medium">Offers</th>}
@@ -236,6 +237,7 @@ export function CommoditiesPanel({
                 const capTarget = isCapped ? cappedGoodTarget(c) : null;
                 const capBasisLabel = isCapped ? priceCapBasisText(c.priceCapBasis) : null;
                 const premNote = premiumTitle(c);
+                const funded = c.nationalBalanceSource === "funded_book";
                 const flow = buildCommodityFlowBreakdown({
                   globalSupply: c.globalSupply,
                   globalDemand: c.globalDemand,
@@ -335,8 +337,7 @@ export function CommoditiesPanel({
                             <div className="flex items-baseline justify-between gap-2 text-body-sm">
                               <span className={`font-semibold ${bal.deltaTone}`}>{deltaLabel}</span>
                               <span className="text-muted">
-                                {formatCount(flow.totalSupply, true)} /{" "}
-                                {formatCount(flow.totalDemand, true)}
+                                {formatCount(flow.totalSupply)} / {formatCount(flow.totalDemand)}
                               </span>
                             </div>
                             <div className="space-y-0.5" aria-hidden="true">
@@ -363,9 +364,12 @@ export function CommoditiesPanel({
                         }
                       >
                         <div className="space-y-2 text-left text-body-sm text-foreground">
+                          <p className="text-muted">
+                            {c.unit} {PER_TURN}
+                          </p>
                           <div className="space-y-0.5">
                             <div className="flex items-center justify-between font-semibold">
-                              <span>Supply per turn</span>
+                              <span>{funded ? "World offers" : "Estimated world supply"}</span>
                               <span className="tabular-nums">{formatCount(flow.totalSupply)}</span>
                             </div>
                             {hasBreakdownDetails && (
@@ -386,7 +390,7 @@ export function CommoditiesPanel({
                                 )}
                                 {flow.backgroundSold >= 0.5 && (
                                   <div className="flex items-center justify-between text-muted">
-                                    <span>Background economy sold</span>
+                                    <span>Background economy supply</span>
                                     <span className="tabular-nums">
                                       {formatCount(flow.backgroundSold)}
                                     </span>
@@ -397,7 +401,9 @@ export function CommoditiesPanel({
                           </div>
                           <div className="space-y-0.5 border-t border-card-border pt-1.5">
                             <div className="flex items-center justify-between font-semibold">
-                              <span>Demand per turn</span>
+                              <span>
+                                {funded ? "World first-choice orders" : "Estimated world demand"}
+                              </span>
                               <span className="tabular-nums">{formatCount(flow.totalDemand)}</span>
                             </div>
                             {flow.backgroundBought >= 0.5 && (
@@ -409,7 +415,7 @@ export function CommoditiesPanel({
                                   </span>
                                 </div>
                                 <div className="flex items-center justify-between text-muted">
-                                  <span>Background economy bought</span>
+                                  <span>Background economy orders</span>
                                   <span className="tabular-nums">
                                     {formatCount(flow.backgroundBought)}
                                   </span>
