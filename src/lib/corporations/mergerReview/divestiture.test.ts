@@ -10,6 +10,7 @@ vi.mock("../corpMarketShare", () => ({ loadIndustryBasis: vi.fn() }));
 import { loadIndustryBasis } from "../corpMarketShare";
 import {
   controlledGroupIds,
+  loadControlChildren,
   groupIndustrySharePercent,
   settleDivestitureIfSatisfied,
 } from "./divestiture";
@@ -150,6 +151,36 @@ describe("settleDivestitureIfSatisfied", () => {
     } as never);
     expect(discharged).toBe(true);
     expect(updateOne.mock.calls[0][1].$unset).toEqual({ pendingDivestiture: "" });
+  });
+
+  it("reuses one control snapshot and applies the same rounded threshold to each root", async () => {
+    const { db, updateOne } = makeDb([
+      ownedBy(PARENT, null, 0),
+      ownedBy(CHILD, PARENT, 60),
+      ownedBy(OUTSIDER, null, 0),
+    ]);
+    const children = await loadControlChildren(db);
+    const basis = {
+      basisByCorp: new Map([
+        [CHILD.toString(), 59999],
+        [OUTSIDER.toString(), 40001],
+      ]),
+      anchorByCorp: new Map<string, number>(),
+      basisMarket: 100000,
+    };
+    for (const id of [PARENT, OUTSIDER]) {
+      const group = await controlledGroupIds(db, id, children);
+      const discharged = await settleDivestitureIfSatisfied(
+        db,
+        { _id: id, pendingDivestiture: obligation } as never,
+        { basis, group }
+      );
+      expect(discharged).toBe(id === OUTSIDER);
+    }
+    expect(loadIndustryBasis).not.toHaveBeenCalled();
+    expect(db.collection).toHaveBeenCalledTimes(2);
+    expect(updateOne).toHaveBeenCalledTimes(1);
+    expect(updateOne.mock.calls[0][0]).toEqual({ _id: OUTSIDER });
   });
 
   it("is a no-op for a corporation under no order", async () => {
