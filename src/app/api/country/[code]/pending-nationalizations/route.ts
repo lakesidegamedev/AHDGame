@@ -10,10 +10,15 @@ import { getDb } from "@/lib/mongodb";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
+import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
-import type { PendingNationalization } from "@/lib/db/types/pendingNationalization";
 import type { NationalizationTrigger } from "@/lib/nationalization/eligibility";
-import { getCurrentTurn } from "@/lib/turn/currentTurn";
+import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import {
+  loadResetTreasuryCashTargetsFromGameState,
+  spendableTreasuryCashLocal,
+} from "@/lib/resetFinance/treasuryTarget";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
@@ -34,16 +39,48 @@ export async function GET(_request: Request, { params }: RouteParams) {
     }
 
     const db = await getDb();
-    const currentTurn = await getCurrentTurn(db);
-
-    // Signed national treasury balance (local currency) — the unified pool that
-    // takings, draws, and privatization proceeds move. Negative ⇒ national debt.
-    const fb = await federalBudgetCollection(db).findOne(
-      { countryId },
-      { projection: { treasuryBalance: 1, "debt.principal": 1 } }
-    );
+    const [state, config, fb] = await Promise.all([
+      gameStateCollection(db).findOne(
+        { _id: "current" },
+        {
+          projection: {
+            currentTurn: 1,
+            preset: 1,
+            resetWorldId: 1,
+            metricsSystemVersion: 1,
+            cabinetSystemVersion: 1,
+            resetVersionSeeds: 1,
+          },
+        }
+      ),
+      gameConfigCollection(db).findOne(
+        { _id: "default" },
+        { projection: { treasuryCashLedgerEnabled: 1 } }
+      ),
+      federalBudgetCollection(db).findOne(
+        { countryId },
+        {
+          projection: {
+            treasuryBalance: 1,
+            "debt.principal": 1,
+            treasuryCashLocal: 1,
+            currencyCode: 1,
+          },
+        }
+      ),
+    ]);
+    const currentTurn = state?.currentTurn ?? 0;
     const treasuryReserve = fb?.treasuryBalance ?? -(fb?.debt?.principal ?? 0);
     const currencyCode = COUNTRY_CURRENCY_MAP[countryId] ?? "USD";
+    const treasuryCashCurrencyCode =
+      resolveCountryCurrencyCode({ countryId, currencyCode: fb?.currencyCode }) ?? currencyCode;
+    let treasuryCashLocal: number | null = null;
+    if (fb && config?.treasuryCashLedgerEnabled) {
+      const targets = await loadResetTreasuryCashTargetsFromGameState(db, state, [countryId]);
+      treasuryCashLocal = spendableTreasuryCashLocal(
+        targets.get(countryId)?.cashLocal ?? fb.treasuryCashLocal
+      );
+    }
 
     const rows = await pendingNationalizationsCollection(db)
       .find({ countryId, status: "pending" })
@@ -106,7 +143,14 @@ export async function GET(_request: Request, { params }: RouteParams) {
       })
       .sort((a, b) => a.noticeDeadlineTurn - b.noticeDeadlineTurn);
 
-    return NextResponse.json({ currentTurn, treasuryReserve, currencyCode, pending });
+    return NextResponse.json({
+      currentTurn,
+      treasuryReserve,
+      currencyCode,
+      treasuryCashLocal,
+      treasuryCashCurrencyCode,
+      pending,
+    });
   } catch (error) {
     return handleRouteError(error);
   }

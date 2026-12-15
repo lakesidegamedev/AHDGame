@@ -14,29 +14,9 @@
 export const HUNDREDTHS = 100;
 
 /**
- * How much slower the crisis runs than the source mockup's numbers imply.
- *
- * The board is a first-order system: every play adds a constant push P per
- * turn, drift pulls back by k x (distance from anchor), and the index settles
- * at `anchor + P/k` with a time constant of `1/k` turns. That means the pace
- * and the destination are set by DIFFERENT things — P/k fixes where it ends up,
- * 1/k fixes how long it takes to get there. Scaling P and k TOGETHER therefore
- * dilates time and leaves every balance property untouched: same equilibrium,
- * same relative worth of every play, same winner, just slower.
- *
- * At tempo 1 the mockup's magnitudes resolved an unopposed question in 35-43
- * turns — under a real day, when a turn is an hour. The brief is at least three
- * in-game years unopposed, and a contested question should run for real-world
- * days. At 48 turns to the year, three years is 144 turns, and 8 is the lowest
- * whole tempo that clears it on the FASTER of the two unopposed bounds:
- * independence locks at 156 turns, reunification carries at 294. So:
- *
- *   - every authored magnitude below is written `mag(<mockup points>)`
- *   - `DRIFT_K_BPS`, `DRIFT_NOISE_SPAN` and `PERSONAL_NET_CAP_BASE` divide by it too
- *
- * Change this one number to retune the whole clock. Changing a magnitude
- * WITHOUT changing the brake changes where the crisis lands, not how long it
- * takes — that is the balance dial, and this is the speed dial.
+ * Time-dilation factor for the settlement crisis relative to raw mockup points.
+ * Both `mag(...)` and `DRIFT_K_BPS` divide by this factor so equilibrium and
+ * relative play values stay identical while resolving over ~3+ in-game years.
  */
 export const SETTLEMENT_TEMPO = 8;
 
@@ -102,17 +82,8 @@ export interface SettlementPlayDef {
   /** Whole capital points. */
   capitalCost: number;
   /**
-   * Which currency `fundsCost` is denominated in.
-   *
-   * `local` — the seat country's own currency. The authored seat costs are
-   * literal mockup figures (ℳ12M, $60M, £25M) and mean exactly what they say.
-   *
-   * `anchor` — converted at the actor's home FX rate before it is charged.
-   * Personal plays use this so a character pays the same real value wherever
-   * they live; a flat local figure would make `rally` roughly four times
-   * cheaper in Moscow than in Washington at 1953 rates. Matches how
-   * `applyEffectToCharacter` and `influence/executor` already treat a
-   * character's `fundsChange`.
+   * Currency for `fundsCost`: `local` charges raw mockup figures in the seat's
+   * currency; `anchor` converts at the character's home FX rate (for parity across capitals).
    */
   fundsUnit: "local" | "anchor";
   /** Funds cost in the unit named by `fundsUnit`. Zero for a free play. */
@@ -130,18 +101,9 @@ export const PERSONAL_MULTIPLIER_PCT = 25;
 export const SEAT_CAPITAL_CAP = 60;
 
 /**
- * Capital points charged per authored magnitude point when a delegation pays
- * for a play with political capital instead of treasury.
- *
- * Bounded ABOVE by measurement: a capital-bought play must not be better
- * value per capital point than the capital-only play that seat already buys.
- * k>=3 avoids that; k=2.5 breaks it.
- *
- * Fixed FROM BELOW by capital income: a play's price in turns of saving is
- * `points x k / capitalPerTurn`, so k and capitalPerTurn must move together
- * or the route's real price silently changes.
- *
- * ⚠️ THIS TRACKS THE SECONDARY SEATS' `capitalPerTurn`.
+ * Political capital cost per authored magnitude point when substituting capital for
+ * treasury. Bounded below by secondary `capitalPerTurn` and above (`k >= 3`) so
+ * capital-bought spend never undercuts capital-only plays.
  */
 export const SETTLEMENT_CAPITAL_K = 4;
 
@@ -166,22 +128,8 @@ export const CARRY_THRESHOLD = 85 * HUNDREDTHS;
 export const LOCK_THRESHOLD = 15 * HUNDREDTHS;
 
 /**
- * Mean-reversion strength per turn, in BASIS POINTS of the distance from
- * anchor. 75 = 0.75%. Basis points rather than percent because the tempo
- * divisor leaves no resolution in a whole percent.
- *
- * DERIVED from `SETTLEMENT_TEMPO` because the two must move together or the
- * equilibrium moves with them: the numerator is the BALANCE dial (where the
- * index settles) and the tempo is the SPEED dial (how long the board takes to
- * get there). A tempo change alone is balance-neutral. Repricing plays or
- * boosting AP does not fix a stall here, because reversion scales with the
- * distance already travelled and swallows any constant push.
- *
- * The two unopposed bounds are asymmetric by the board's own geometry: the
- * opening index is far closer to the lock than to the carry, so an unopposed
- * East takes roughly twice as long as an unopposed West. Slackening the brake
- * pulls the far bound in hard while leaving the CONTESTED stall alone. See
- * `ahd-german-question-balance-findings` for the measured sweep.
+ * Mean-reversion strength per turn in basis points of distance from anchor.
+ * Derived from `SETTLEMENT_TEMPO` (numerator sets equilibrium; tempo sets speed).
  */
 export const DRIFT_K_BPS = Math.round(200 / SETTLEMENT_TEMPO);
 
@@ -206,17 +154,8 @@ export const DRIFT_HISTORY_LENGTH = 6;
 export const PERSONAL_NET_CAP_BASE = mag(6);
 
 /**
- * The turnout at which the pool equals {@link PERSONAL_NET_CAP_BASE} exactly.
- *
- * Eight, because that is roughly where the old flat cap began to bind: the
- * street plays are worth 0.11 points per character per turn, so six or seven
- * aligned characters filled a 0.75 ceiling. Anchoring here means the board at
- * eight participants is unchanged by the switch and every earlier measurement
- * still compares.
- *
- * ⚠️ THIS IS THE TUNING DIAL. Raising it lowers the ceiling at every turnout
- * above the reference — at 16, the 59-participant pool falls from 2.04 points
- * to 1.44. Tune this, never the exponent.
+ * Turnout where the personal pool equals {@link PERSONAL_NET_CAP_BASE}; tuning
+ * this rather than the square-root exponent scales participation ceilings cleanly.
  */
 export const PERSONAL_CAP_REFERENCE_TURNOUT = 8;
 
@@ -266,41 +205,14 @@ export const MAX_COERCIVE_RUNG = 4;
 export const LADDER_UNLOCK_TURNS = 96;
 
 /**
- * Consecutive quiet turns that cost the ladder a rung.
- *
- * The authored law decayed a rung on EVERY turn without a coercive play, which
- * sets a hidden threshold nobody intended: a bloc has to land coercion on more
- * than half of all turns simply to stay where it is, or the ladder walks back
- * down faster than it climbs. Measured against the real catalogue, no bloc
- * clears 50% for long — East Berlin's `border` costs money and its treasury is
- * spent by about turn 60 — so heat collapsed to zero and the brink became
- * unreachable rather than expensive.
- *
- * It also meant rung 5 could not be HELD, which is the opposite of the design's
- * stated intent that the brink is "a position you pay to maintain rather than a
- * state you reach". The standoff — both sides mobilised, DEFCON 1, somebody has
- * to blink — lasted a single turn, and the mobilisation levy built to make it
- * expensive was never charged long enough to bite.
- *
- * One counter governs every rung rather than special-casing the top one: three
- * quiet turns cost a rung, so holding any position needs coercion one turn in
- * three. Both blocs clear that once their authority seats' plays are priced to
- * be affordable, and the levy compounds over a standoff long enough to hurt.
+ * Consecutive quiet turns before the escalation ladder drops one rung. Applies
+ * uniformly including rung 5 so holding DEFCON 1 requires sustained coercion.
  */
 export const LADDER_DECAY_TURNS = 3;
 
 /**
- * What one turn at the top of the ladder costs each delegation's country.
- *
- * Rung 5 is DEFCON 1 — mobilised armies, closed corridors, a market that has
- * priced in a war. Without a standing cost a bloc could arm and simply sit
- * there, which turns the brink into a free threat and the ladder into a latch.
- * Paired with heat decay, holding the top rung becomes a position you pay to
- * maintain rather than a state you reach.
- *
- * Charged as a share of the country's own treasury rather than a flat sum, so
- * it bites Washington and East Berlin proportionally instead of bankrupting the
- * poorest seat first.
+ * Per-turn treasury share deducted from each delegation while armed at rung 5
+ * so holding DEFCON 1 carries a continuous cost proportional to budget size.
  */
 export const MOBILISATION_TREASURY_SHARE = 0.02;
 /** Approval points each seat country loses per turn while armed. */
@@ -350,18 +262,8 @@ export const SETTLEMENT_WIRE_INTERVAL_TURNS = 12;
 const AUTHORED_WIRE_INTERVAL_TURNS = 6;
 
 /**
- * A threshold in POINTS for the prose that describes a swing.
- *
- * The wire's vocabulary — "edged", "moved", "swung sharply" — is banded in
- * index points measured BETWEEN DISPATCHES, so it has to track two things at
- * once. Tempo divides it, because tempo is what divides an index point. The
- * dispatch interval multiplies it, because waiting twice as long accumulates
- * twice the swing.
- *
- * Left unscaled the vocabulary collapses to one word. At the tuned tempo the
- * fastest unopposed pace is about 2 points per twelve-turn interval; against the
- * authored 3.0 that meant "moved" and 8.0 that meant "swung sharply", every
- * dispatch in the game would read "barely moved".
+ * Index-swing threshold (in points) for World News wire adjectives, scaled by both
+ * dispatch interval and `SETTLEMENT_TEMPO` to match accumulated turn delta.
  */
 export function swingBand(points: number): number {
   return (
@@ -389,23 +291,8 @@ export const GERMAN_QUESTION_EAST_BERLIN = "BEO";
 export const GERMAN_QUESTION_BERLIN = "BE";
 
 /**
- * The three rule switches the source design declares under its "Rules" section.
- *
- * They are stored PER CRISIS rather than on `gameState`. Two of the three
- * default ON, and the feature-gates panel reads every boolean fail-closed
- * (`=== true`), so a missing field there would silently mean "off" and invert
- * both of them. A crisis-scoped block also lets an admin run one question with
- * the band revealed without changing the rules of the next one.
- *
- * The mockup declares the props and never consumes them, so the meanings below
- * are the design doc's (§12), fixed here rather than left to each reader:
- *
- * - `openLog` — the wire is a PUBLIC log. Off, it carries only resolved lines,
- *   so no delegation can read what the others committed before the tick.
- * - `driftRevealed` — publishes Bonn's noise band. Off, the roll is disclosed
- *   only after it lands.
- * - `escalationEnabled` — the ladder is in play. Off, coercive plays add no
- *   heat and the crisis cannot be armed or declared.
+ * Per-crisis rule switches (stored per crisis because default-true gates fail
+ * closed if missing and individual admins may override band/escalation visibility).
  */
 export interface SettlementRules {
   openLog: boolean;

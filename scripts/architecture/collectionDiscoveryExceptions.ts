@@ -92,7 +92,7 @@ export const LEGACY_DYNAMIC_COLLECTION_SITES: readonly LegacyDynamicCollectionSi
     file: "src/lib/admin/seed/runCoreSeed.ts",
     owner: "runSeed",
     argument: "entry.name",
-    scopeHash: "faa63504b18752da60622e2de3de1a3bf571f59c7acc942c07af9e252174dae4",
+    scopeHash: "41e4fcf20743ce73fdc4104a3a61151f5eae74648f406c19c5c4a58a32425739",
     count: 1,
     reason:
       "Reviewed county reseed compatibility: only the literal states update now preserves live population, and the US census lean seeding no longer stores group rows. The reset filter no longer special-cases the retired voter-group category collection. Reviewed rebase and minor-party additions: preset forwarding and preset-filtered party seeding changed; the existing reset entry.name selector, registry, filters and dynamic call count are unchanged. Minor chapters use the existing statePartyOrg getter and lifecycle; no new dynamic collection scope is permitted. Typed db.collection<{ _id: string | ObjectId }>(entry.name) replaces as any with unchanged selector and filter.",
@@ -270,7 +270,7 @@ export const LEGACY_DYNAMIC_COLLECTION_SITES: readonly LegacyDynamicCollectionSi
     file: "src/lib/country/mergeCountry.ts",
     owner: "sweepNationalStrays",
     argument: "collection",
-    scopeHash: "ce144eca417d0a85dd587fe7a9edee0af30477d24b9821450f5cf701fe8e4d44",
+    scopeHash: "4012fe6cc443cb3102091fa4f28dbc440b52ce507e18adde84c4cc3e2deffb17",
     count: 1,
     reason: "The world-transition operation iterates its explicit collection descriptors.",
   },

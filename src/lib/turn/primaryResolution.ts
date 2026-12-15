@@ -26,7 +26,7 @@ import { getDb } from "@/lib/mongodb";
 import { accumulateNGPresidentVoteTurn } from "@/lib/elections/resolution/ngPresidentAccumulation";
 import { TALLY_WITH_SNAPSHOT_TURNS_ONLY } from "@/lib/elections/engine/tallyProjections";
 import { COUNTRIES_WITH_BESPOKE_PRESIDENTIAL_ELECTIONS } from "@/lib/constants/countries";
-import { ObjectId, type AnyBulkWriteOperation } from "mongodb";
+import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
 import type {
   Election,
   ElectionCandidate,
@@ -56,7 +56,10 @@ import {
   scorePrimaryCandidate,
 } from "@/lib/primaryScore";
 import { parseSeatId } from "@/lib/seats/seatId";
-import { getAllStateApprovalsForElection } from "@/lib/utils/getStateApprovalForElection";
+import {
+  getAllStateApprovalsForElection,
+  loadStateApprovalsForElection,
+} from "@/lib/utils/getStateApprovalForElection";
 import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
 import { getPrimaryWinnersForElection, type CountryId } from "@/lib/constants/countries";
 import { writeVoteTallies } from "@/lib/elections/resolution/writeVoteTallies";
@@ -775,9 +778,9 @@ export async function accumulateGeneralElectionVotes(
   now: Date,
   turn: number,
   scope?: ElectionSweepScope,
-  options?: { slice?: "early" }
+  options?: { slice?: "early"; db?: Db }
 ): Promise<void> {
-  const db = await getDb();
+  const db = options?.db ?? (await getDb());
   // Half-hour results tick (electionHalfTick.ts): early halves of races
   // already counting general turns only; primary stagger waves and new
   // tallies stay on the turn.
@@ -834,7 +837,9 @@ export async function accumulateGeneralElectionVotes(
           }
         : { _id: { $in: uniqueStateIds } };
     return Promise.all([
-      getAllStateApprovalsForElection({ countryIds: uniqueCountries }),
+      options?.db
+        ? loadStateApprovalsForElection(db, { countryIds: uniqueCountries })
+        : getAllStateApprovalsForElection({ countryIds: uniqueCountries }),
       (async () => {
         const [
           states,
@@ -1024,7 +1029,13 @@ export async function accumulateGeneralElectionVotes(
         ) {
           await accumulateNGPresidentVoteTurn(db, election._id, now, turn, slice);
         } else {
-          await accumulatePresidentVoteTurn(election._id, turn, now, undefined, slice);
+          await accumulatePresidentVoteTurn(
+            election._id,
+            turn,
+            now,
+            undefined,
+            options?.db ? { ...slice, db } : slice
+          );
         }
       } else {
         if (!existing && activeCandidates.length > 0) {

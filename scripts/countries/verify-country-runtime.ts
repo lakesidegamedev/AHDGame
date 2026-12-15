@@ -1,34 +1,11 @@
 /**
- * Does every registry a converted country appears in resolve at runtime, and
- * does it resolve to the FOLDER'S object rather than a second one holding equal
- * values?
+ * Runtime registry verification script: asserts every registry a converted
+ * country appears in resolves by reference (`===`) to its folder object rather
+ * than a second copy holding equal values. Runs outside Vitest because Vite's
+ * module-init order masks circular imports that evaluate to `undefined` in prod.
  *
  *   npx tsx scripts/countries/verify-country-runtime.ts DE
  *   npx tsx scripts/countries/verify-country-runtime.ts --all
- *
- * ⚠ ONE HARNESS, NOT ONE PER COUNTRY. Japan, the United States and the United
- * Kingdom each had a 321-line copy of this, and copies drift: a check added to
- * the newest file is absent from the older two, and nothing says so. That is the
- * exact failure `jpCoverage.ts` was retired for -- a per-country artefact that
- * does not scale to twenty-four. The registry list and the folder accessors are
- * the same for every country, so they are written once here and the country id
- * is a parameter.
- *
- * ⚠ WHY A SCRIPT AND NOT A VITEST FILE. Vitest resolves modules through vite,
- * which is not the app's module-init order, so a circular import can pass there
- * and hand back `undefined` in the app. `countries.ts` imports a value from each
- * folder's `institutionsFacts.ts`, which imports the `CountryConfig` TYPE back
- * from `countries.ts`; type imports are erased so this should hold, but "should"
- * is not evidence and `COUNTRY_CONFIGS[cc]` is the most load-bearing object in
- * the game. If it silently became undefined, typecheck, lint and most unit tests
- * would still pass.
- *
- * ⚠ THE `===` BLOCK IS THE ONE THE REST CANNOT REPLACE. Everything in the first
- * list asks whether a registry RESOLVES. None of it asks whether it resolves to
- * the folder's object or to a copy with the same values. Deep equality passes
- * either way, which is exactly how a forwarder quietly becomes a copy: correct
- * on the day it is made, silently divergent after the first edit to one side.
- * Japan's chamber seat tables sat in that state through a completed phase.
  */
 import { COUNTRY_CONFIGS, NATIONAL_ADDRESS_NAME } from "../../src/lib/constants/countries";
 import { CABINET_IDENTITY } from "../../src/lib/constants/cabinetIdentity";
@@ -236,18 +213,8 @@ export const REGISTRIES: Record<string, Dict> = {
  * reported rather than silently tolerated.
  */
 /**
- * A shared absence profile, for countries that are thin in exactly the same way.
- *
- * ⚠ EIGHT COUNTRIES, ONE PROFILE, BECAUSE THE PROFILE IS THE FACT. France,
- * Italy, Spain, Sweden, Turkey, Greece, Austria and Finland are absent from the
- * SAME twenty registries, character for character -- they are the economy tier,
- * and they share `ECON_COUNTRY_CABINET_POSITIONS` for the same reason. Writing
- * eight near-identical blocks would bury that in repetition and let one drift
- * from the others unnoticed.
- *
- * Each entry is still checked per country and in both directions: a country that
- * gains a row, or a folder that starts supplying a value, fails exactly as it
- * would from a hand-written block.
+ * Shared absence profile for the eight economy-tier countries (FR, IT, ES, SE,
+ * TR, GR, AT, FI); still verified bidirectionally per country so new rows fail loudly.
  */
 const ECONOMY_TIER_ABSENCES: Record<string, string> = {
   NATIONAL_ADDRESS_NAME: 'no row; the reader falls back to "Address to the Nation"',
@@ -1179,18 +1146,8 @@ ABSENT_UPSTREAM.NEN = {
 delete ABSENT_UPSTREAM.NEN.DEFAULT_STRATEGIC_SECTORS;
 
 /**
- * A registry whose row for this country is SHARED machinery, not its data.
- *
- * ⚠ THIS IS THE OPPOSITE FAILURE FROM AN ABSENT ROW, AND IT LOOKS THE SAME
- * FROM THE REGISTRY SIDE. `MECHANICS_BY_COUNTRY` has all 29 countries, so a
- * coverage count calls Brazil present -- but `MECHANICS_BY_COUNTRY.BR` is
- * `ECON_COUNTRY_CABINET_MECHANICS`, the economy-tier set that NINE countries
- * share. Forwarding it would put eight other countries' cabinet inside Brazil's
- * folder and make shared machinery look authored.
- *
- * So the check inverts: the registry MUST still resolve (a row that disappears
- * is a real change), and the folder MUST NOT supply a value (supplying one means
- * the country has authored its own and this entry is stale).
+ * Registries whose entry for a country is shared machinery (not country data):
+ * the registry must still resolve, while the folder must not supply a value.
  */
 const SHARED_UPSTREAM: Record<string, Record<string, string>> = {};
 
@@ -1333,66 +1290,25 @@ function at(root: unknown, path: string): unknown {
  * asserting a code that does not exist.
  */
 /**
- * Registries that are PARTIAL BY DESIGN, where a missing row says nothing about
- * the folder.
- *
- * ⚠️ THE USUAL RULE IS THE RIGHT ONE ALMOST EVERYWHERE: if a registry has no row
- * for a country, the folder must not supply one either, because a folder value
- * with no registry behind it is a value somebody invented. These two are the
- * exception. `FULL_ERA_REGION_BUNDLES` lives in `admin/seedDiagnostic/` and
- * covers six countries; `REGION_NAME_MAPS` is the seat seeder's own map. The
- * folder's regions come from the authored region modules by way of the SEED
- * RUNNER, which is the authority -- so the folder being fuller than the registry
- * is the normal state, not an invention.
+ * Registries partial by design (`FULL_ERA_REGION_BUNDLES`, `REGION_NAME_MAPS`):
+ * folders pull their authoritative regions from the seed runner, so missing rows are expected.
  */
 const PARTIAL_REGISTRY = new Set(["FULL_ERA_REGION_BUNDLES", "REGION_NAME_MAPS"]);
 
 /**
- * Rows that forward into the country's folder at a module the CONTRACT does not
- * surface, so there is no `FOLDER_PATH` to compare against.
- *
- * ⚠️ JAPAN'S 1953 SECTOR WEIGHTS LIVE IN `jp/data/jpSectorWeights1953.ts` and the
- * registry already imports them from there -- single-sourced, just not reachable
- * through `economy.sectorWeights.byEra`. Putting them on that object would need
- * a value import in `jp/economy.ts`, which `clientSafeLeafModules.test.ts`
- * forbids: that module is read by a client component through a forwarder, and a
- * value import there ships the data module to the browser.
- *
- * ⚠️ THIS CHECK IS STATIC AND WEAKER THAN THE REST OF THE FILE. It reads the
- * registry's source and asserts the import exists; it cannot prove the imported
- * binding is the one the key resolves to. It is recorded here rather than left
- * silent so the weakness is visible, and so the row is not mistaken for an
- * absence -- which is what an ABSENT_UPSTREAM entry would have claimed.
+ * Registry modules that import directly from a country's folder data (not exposed on
+ * the client-safe folder facade per `clientSafeLeafModules.test.ts`); checked statically
+ * via import path existence.
  */
 /**
- * Registries deliberately OUT of scope for a country folder, with the reason.
- *
- * ⚠️ NOT A BACKLOG. An audit of the registries this harness does not cover will
- * keep finding these, and without a note each re-audit re-opens a question the
- * contract already answered. `INITIAL_RATES` is the clearest: a rate is a fact
- * BETWEEN two currencies, so a per-country copy drifts by construction, and
- * `CountryEconomy`'s own doc comment says so. `TREASURY_IDENTITY` is DERIVED --
- * `treasuryIdentity.ts` composes it from TREASURY_TEXT plus the national
- * palette, so a folder copy would be a second source of a computed value.
+ * Registries intentionally excluded from per-country folders (e.g. relational FX rates
+ * or derived UI identity), documented so re-audits do not re-open them.
  */
 const OUT_OF_SCOPE: Record<string, string> = {
   INITIAL_RATES: "relational: a rate is a fact between two currencies, not a country's",
   TREASURY_IDENTITY: "derived from TREASURY_TEXT plus the national palette",
 
-  /*
-   * ⚠️ MOVING THIS WOULD CREATE DUPLICATION, NOT REMOVE IT -- measured, not
-   * assumed. Of the three fields in a bill-phase entry:
-   *   - `phaseName` is `<cc>BillLifecycle` for 26 of 26, derivable from the id;
-   *   - `emptyResult` is the same `{ enacted: 0, failed: 0 }` for 25 of 26;
-   *   - `fn` is the only per-country part, and it CANNOT move. Japan's folder
-   *     says why: `turn/billLifecycle/dispatch` reaches back into the folder
-   *     through `configs/jp`, so naming the fn there is a real runtime cycle.
-   * Japan's distinctive `emptyResult` (it also reports `overrides` and
-   * `cabinetPassed`) is ALREADY in its folder, as `JP_BILL_PHASE_SHAPE`. That is
-   * the one genuinely per-country fact, and it is where it belongs. Moving the
-   * other 25 would write one derivable string and one shared literal into 25
-   * folders.
-   */
+  // Dispatch table (phaseName/emptyResult shared across 25/26; fn cannot move without a cycle)
   COUNTRY_BILL_PHASES:
     "a dispatch table, not country data: phaseName is derivable and emptyResult is shared by 25 of 26; the fn cannot move without a runtime cycle",
 
@@ -1421,19 +1337,8 @@ const OUT_OF_SCOPE: Record<string, string> = {
 void OUT_OF_SCOPE;
 
 /**
- * Registries whose OUTER key is not the country -- an era, a preset, a metric --
- * with the country one level in.
- *
- * ⚠️ THE MAIN LOOP IS BLIND TO THESE, AND THAT IS WHERE THE DUPLICATION SURVIVED.
- * `REGISTRIES` is `Record<countryId, value>`, so a registry shaped
- * `Record<preset, Record<countryId, value>>` matched nothing and was checked by
- * nothing. `ERA_COUNTRY_CONFIG_OVERRIDES` sat like that holding 25 countries'
- * era overrides as literals while each folder's `eras/<preset>.ts` held the same
- * values -- and `getCountryConfig` read the REGISTRY, so the folder copy was the
- * dead one. Same shape, same story, for `UNION_NAMES_BY_ERA`.
- *
- * Each entry compares `registry[outer][cc]` to the folder path with `<outer>`
- * substituted, by reference.
+ * Outer-keyed registries (`Record<outerKey, Record<countryId, value>>`) checked
+ * by reference against the folder path with `<outer>` substituted.
  */
 const OUTER_KEYED: Record<string, { registry: Dict; path: string }> = {
   ERA_COUNTRY_CONFIG_OVERRIDES: {
@@ -1525,18 +1430,8 @@ for (const cc of CONVERTED) {
 }
 
 /**
- * Registry rows that are DERIVED elsewhere, so the folder must NOT restate them.
- *
- * ⚠️ THE FOLDER IS THE WRONG SOURCE HERE, WHICH IS THE OPPOSITE OF EVERY OTHER
- * ENTRY IN THIS FILE. `commodityRegionMappings.ts` builds these sixteen
- * countries' display names at runtime from their region rosters, under a comment
- * reading "no hand-maintained copies to drift". The conversion snapshotted that
- * derivation into each folder as a frozen literal -- so a renamed or added
- * region would move the registry and leave the folder behind. The copies are
- * removed; the rosters remain the single source.
- *
- * The check therefore inverts: the registry must resolve, and the folder must
- * be silent.
+ * Derived upstream registry rows (such as `commodityRegionMappings`); checks invert
+ * so the registry resolves while the folder stays empty to avoid stale literals.
  */
 const DERIVED_UPSTREAM: Record<string, Record<string, string>> = {};
 for (const cc of [
@@ -1642,20 +1537,8 @@ export async function verify(cc: string): Promise<boolean> {
      * ordinary path further down need it. The first version was scoped to the
      * shared branch and six countries kept failing on a legal `null`.
      */
-    /*
-     * ⚠️ "ABSENT" MEANS THE KEY IS MISSING, NOT THAT THE VALUE IS FALSY. Scotland
-     * and Wales have `MILITARY_BRANCHES_BY_COUNTRY` rows holding `[]` and
-     * `NPP_CAPITAL_STATES` rows holding `""` -- devolved nations with no armed
-     * forces and no NPP capital. Those are ANSWERS. Treating them as absences
-     * made the harness demand an exemption for a row that exists, and an
-     * exemption would then have hidden the row going genuinely missing.
-     *
-     * `undefined`, `null` and `""` still count as absent even with the key
-     * present. Germany's `COUNTRY_UN_MEMBER_SINCE` is written `DE: undefined`
-     * with a comment, and the Baltic States' ISO row is `""` -- absences their
-     * authors spelled out rather than omitted. An empty ARRAY or OBJECT is
-     * different: it is a populated answer that happens to be empty.
-     */
+    // Empty arrays/objects (`[]`, `{}`) are populated answers (e.g. zero military branches);
+    // only missing keys, `undefined`, `null`, or sentinel `""` count as absent.
     const present =
       cc in registry &&
       value !== undefined &&
@@ -1772,19 +1655,7 @@ export async function verify(cc: string): Promise<boolean> {
     else forwarders++;
   }
 
-  /*
-   * ⚠️ THE PHASES ARE COMPARED ENTRY BY ENTRY, BECAUSE A GENERATOR ONCE GOT
-   * THEM FROM THE WRONG COUNTRY. `COUNTRY_ELECTION_PHASES` writes one-line
-   * entries -- `SE: [{ name: "seElections", fn: ensureSEElections }],` -- and the
-   * generator that reads it searched forward for a multi-line terminator, ran
-   * past Sweden into Turkey, and gave Sweden THREE phases: its own plus both of
-   * Turkey's. It typechecked and shipped, and it would have run Turkey's
-   * elections under Sweden's id every turn.
-   *
-   * `fn` is compared by reference, which is the only comparison that means
-   * anything for a function: two spawners with the same name are not the same
-   * spawner, and `toEqual` would call them equal.
-   */
+  // Compare election phases entry-by-entry with `===` reference identity on `fn`.
   const declaredPhases = (COUNTRY_ELECTION_PHASES as Dict)[cc] as
     Array<{ name: string; fn: unknown }> | undefined;
   const folderPhases = at(folder, "elections.electionPhases") as

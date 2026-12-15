@@ -48,11 +48,11 @@ export async function POST(
     const auth = await requireHumanSessionWithCharacter(req);
     if (!auth.ok) return auth.response;
     const character = auth.user.character;
-    const db = await getDb();
     const parsed = await parseJsonBody(req, BodySchema);
     if (!parsed.success)
       return errorResponse(parsed.status, parsed.status === 400 ? "Invalid map" : parsed.error);
     const proposed = parsed.data.districts;
+    const db = await getDb();
     const now = new Date();
     const ledgerId = new ObjectId();
     // A retry must validate the same map and census as the first attempt.
