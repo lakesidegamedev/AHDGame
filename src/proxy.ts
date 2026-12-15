@@ -219,7 +219,7 @@ function withAcquisitionCookie(
 const OAUTH_CALLBACK_PATH = /^\/api\/auth\/(discord|google|apple|oidc)\/callback$/;
 
 function privateAuthResponse(response: NextResponse): NextResponse {
-  response.headers.set("Cache-Control", "no-store");
+  response.headers.set("Cache-Control", "private, no-store");
   response.headers.set("Referrer-Policy", "no-referrer");
   return response;
 }

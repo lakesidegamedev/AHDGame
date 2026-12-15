@@ -52,7 +52,7 @@ function makeRequest(
 }
 
 function expectPrivateAuthResponse(response: Response) {
-  expect(response.headers.get("cache-control")).toBe("no-store");
+  expect(response.headers.get("cache-control")).toBe("private, no-store");
   expect(response.headers.get("referrer-policy")).toBe("no-referrer");
 }
 
