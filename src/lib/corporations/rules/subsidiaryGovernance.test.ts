@@ -201,5 +201,27 @@ describe("Mandate KPI evaluation & track-record progression", () => {
     expect(clampKpiTargetValue("dividends", 150)).toBe(100);
     expect(clampKpiTargetValue("stability", 400)).toBe(300);
     expect(clampKpiTargetValue("growth", 0)).toBe(1);
+
+    const legacyEval = evaluateMandateKpi(
+      {
+        id: "legacy-margin",
+        kind: "margin",
+        targetValue: 500,
+        baselineValue: 0,
+        startTurn: 10,
+        endTurn: 34,
+      },
+      {
+        trailingMarginPct: 100,
+        currentPlantCount: 1,
+        dividendRatePct: 0,
+        debtRatioPct: 0,
+        trailingProfitLocal: 100_000,
+        excessCashLocal: 100_000,
+      },
+      34
+    );
+    expect(legacyEval.outcome.targetValue).toBe(100);
+    expect(legacyEval.outcome.status).toBe("met");
   });
 });

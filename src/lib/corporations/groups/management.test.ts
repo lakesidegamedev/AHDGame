@@ -590,9 +590,29 @@ it("restricts discount edits to the parent CEO and recalculates forecast setting
 it("records trailing 24-turn operating margin as baselineValue for margin KPIs and clamps target bounds", async () => {
   await memory.collection("corporations").updateOne({ _id: subId }, { $set: { ceoType: "npp" } });
   memory.seed("corporationHistory", [
-    { _id: new ObjectId(), corporationId: subId, turn: 10, revenue: 1000, income: 900 }, // outside 24t window
-    { _id: new ObjectId(), corporationId: subId, turn: 38, revenue: 1000, income: 200 },
-    { _id: new ObjectId(), corporationId: subId, turn: 39, revenue: 3000, income: 700 },
+    {
+      _id: new ObjectId(),
+      corporationId: subId,
+      turn: 10,
+      revenue: 1000,
+      incomePreDividends: 900,
+      income: 900,
+    }, // outside 24t window
+    {
+      _id: new ObjectId(),
+      corporationId: subId,
+      turn: 38,
+      revenue: 1000,
+      incomePreDividends: 300,
+      income: 150,
+    },
+    {
+      _id: new ObjectId(),
+      corporationId: subId,
+      turn: 39,
+      revenue: 3000,
+      income: 700,
+    },
   ]);
   expect(
     await updateGroupManagement(db, await doc(rootId), parentUser.toString(), {
@@ -607,11 +627,11 @@ it("records trailing 24-turn operating margin as baselineValue for margin KPIs a
     })
   ).toEqual({ ok: true });
   const kpi = (await doc(subId)).groupDirection?.kpi;
-  // Trailing 24t (turns 17..40): income 900 / revenue 4000 = 22.5%
+  // Trailing 24t (turns 17..40): incomePreDividends ?? income = (300 + 700) / 4000 = 25%
   expect(kpi).toMatchObject({
     kind: "margin",
     targetValue: 100,
-    baselineValue: 22.5,
+    baselineValue: 25,
     startTurn: 40,
     endTurn: 64,
   });

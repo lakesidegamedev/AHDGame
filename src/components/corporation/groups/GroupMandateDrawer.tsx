@@ -108,13 +108,14 @@ export function GroupMandateDrawer({
   }));
   const [kpiDraft, setKpiDraft] = useState<KpiDraftState>(() => {
     const kpi = m.direction?.kpi;
+    const clampedTarget = kpi ? clampKpiTargetValue(kpi.kind, kpi.targetValue) : 15;
     return {
       enabled: Boolean(kpi),
       kind: kpi?.kind ?? "margin",
-      targetValue: String(kpi?.targetValue ?? 15),
+      targetValue: String(clampedTarget),
       durationTurns: kpi && kpi.endTurn - kpi.startTurn >= 48 ? 48 : 24,
       bonusSharePct: String(kpi?.bonusSharePct ?? 3),
-      dirty: false,
+      dirty: kpi != null && clampedTarget !== kpi.targetValue,
     };
   });
   const [policyDirty, setPolicyDirty] = useState(false);

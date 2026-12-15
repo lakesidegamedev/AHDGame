@@ -719,15 +719,16 @@ export async function updateGroupManagement(
           corporationId: { $in: corpIds },
           turn: { $gt: Math.max(0, ctx.turn - 24), $lte: ctx.turn },
         },
-        { projection: { corporationId: 1, revenue: 1, income: 1 } }
+        { projection: { corporationId: 1, revenue: 1, incomePreDividends: 1, income: 1 } }
       )
       .toArray();
     const totals = new Map<string, { rev: number; inc: number }>();
     for (const r of rows) {
       const key = r.corporationId.toString();
       const cur = totals.get(key) ?? { rev: 0, inc: 0 };
+      const profit = r.incomePreDividends ?? r.income;
       cur.rev += Number.isFinite(r.revenue) ? r.revenue : 0;
-      cur.inc += Number.isFinite(r.income) ? r.income : 0;
+      cur.inc += Number.isFinite(profit) ? profit : 0;
       totals.set(key, cur);
     }
     for (const [key, t] of totals) {

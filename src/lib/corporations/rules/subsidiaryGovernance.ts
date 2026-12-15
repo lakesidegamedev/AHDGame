@@ -416,24 +416,25 @@ export function evaluateMandateKpi(
   metrics: KpiEvaluationMetrics,
   turn: number
 ): KpiEvaluationResult {
+  const targetValue = clampKpiTargetValue(kpi.kind, kpi.targetValue);
   let actualValue = 0;
   let met = false;
 
   if (kpi.kind === "margin") {
     actualValue = Math.round(finiteOr(metrics.trailingMarginPct, 0) * 10) / 10;
-    met = actualValue >= kpi.targetValue;
+    met = actualValue >= targetValue;
   } else if (kpi.kind === "growth") {
     actualValue = Math.round(
       finiteOr(metrics.currentPlantCount, 0) - finiteOr(kpi.baselineValue, 0)
     );
-    met = actualValue >= kpi.targetValue;
+    met = actualValue >= targetValue;
   } else if (kpi.kind === "dividends") {
     actualValue = Math.round(finiteOr(metrics.dividendRatePct, 0) * 10) / 10;
-    met = actualValue >= kpi.targetValue && finiteOr(metrics.trailingProfitLocal, 0) > 0;
+    met = actualValue >= targetValue && finiteOr(metrics.trailingProfitLocal, 0) > 0;
   } else {
     // stability: keep debt ratio <= targetValue and remain solvent/non-negative cash.
     actualValue = Math.round(finiteOr(metrics.debtRatioPct, 0) * 10) / 10;
-    met = actualValue <= kpi.targetValue && finiteOr(metrics.excessCashLocal, 0) >= 0;
+    met = actualValue <= targetValue && finiteOr(metrics.excessCashLocal, 0) >= 0;
   }
 
   if (met) {
@@ -454,7 +455,7 @@ export function evaluateMandateKpi(
         id: kpi.id,
         kind: kpi.kind,
         status: "met",
-        targetValue: kpi.targetValue,
+        targetValue,
         actualValue,
         evaluatedTurn: turn,
         ...(bonusPaidLocal > 0 ? { bonusPaidLocal } : {}),
@@ -471,7 +472,7 @@ export function evaluateMandateKpi(
       id: kpi.id,
       kind: kpi.kind,
       status: "missed",
-      targetValue: kpi.targetValue,
+      targetValue,
       actualValue,
       evaluatedTurn: turn,
     },
