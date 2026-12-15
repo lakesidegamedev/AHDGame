@@ -577,6 +577,9 @@ describe("prepared WASM market", () => {
     };
     const prepared = preparedMarket.prepareRustSettleProducerMarket(base)!;
     expect(prepared).not.toBeNull();
+    // Repeated changes in one pass must send the last value. The next
+    // pass must still patch this slot and retain the original receipt.
+    prepared.setOrderUnits(1, 1);
     prepared.setOrderUnits(1, 0);
     const planning = prepared.settlePlanningPass();
     expect(planning.deliveredUnits(0)).toBe(2.5);

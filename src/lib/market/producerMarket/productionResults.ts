@@ -17,7 +17,7 @@ import { eligibleSetOf } from "./producerQuotes";
 import { summarizeProducerTradeFlows } from "./tradeFlowSummary";
 import { type ProducerPayable, accrueProducerPayable } from "./payablesRules";
 import { captiveMarketValue, laneClearingPrices, ownSiteCredit } from "./captiveMarketValueRules";
-import { minorInputs, minorInputShortfallCost } from "./makeDoRules";
+import { minorInputShortfallCost } from "./makeDoRules";
 import { RESILIENT_MINOR_SHORTFALL_PREMIUM } from "./profitabilityRules";
 import { deferredBillFraction } from "./salesAdvanceRules";
 import { cappedStockUnitCost, writeDownUnits, stockCover } from "./stockCoverRules";
@@ -50,7 +50,7 @@ export function buildProducerOperatingResults({
   internalAccountingAccounts,
   physicalMaximum,
   storeResale,
-  orderIdsForInput,
+  planPlanningInputs,
   payments,
   salesAdvance,
   plannedById,
@@ -86,7 +86,7 @@ export function buildProducerOperatingResults({
   internalAccountingAccounts: Set<string>;
   physicalMaximum: Map<string, number>;
   storeResale: ReadonlyMap<string, number>;
-  orderIdsForInput: (producerId: string, commodity: string) => string[];
+  planPlanningInputs: readonly (readonly { orderIds: string[] }[])[];
   payments: Map<string, { labour: number; operating: number; arrears: number }>;
   salesAdvance: Map<string, number>;
   plannedById: Map<string, number>;
@@ -393,24 +393,22 @@ export function buildProducerOperatingResults({
     return Math.min(maximum, storeResale.get(p.id) ?? maximum);
   };
   type InputStock = ReadonlyMap<string, PurchasedStock>;
-  type InputOrders = ReadonlyMap<string, string[]>;
   const inputReceiptsOf = (
     p: ProductionPlan,
     stocks: InputStock,
-    orders: InputOrders
-  ): InputReceipt[] => {
-    const maximum = inputRunMaximum(p);
-    const minor =
-      minorByPlan.get(p.id) ??
-      minorInputs(
-        p.inputs.map((r) => ({ unitsPerOutput: r.unitsPerOutput, unitValue: r.maximumUnitPrice }))
-      );
+    orders: readonly { orderIds: string[] }[],
+    maximum: number,
+    inputCut: boolean
+  ) => {
+    const minor = minorByPlan.get(p.id)!;
+    let binding: string | undefined;
+    let lowest = 1 - 1e-9;
     const receipts: InputReceipt[] = [];
     for (const [k, recipe] of p.inputs.entries()) {
       const need = maximum * recipe.unitsPerOutput;
       if (minor[k] || !(need > 0)) continue;
       const stockUnits = stocks.get(recipe.commodity)?.units ?? 0;
-      const ids = orders.get(recipe.commodity)!;
+      const ids = orders[k].orderIds;
       let boughtUnits = 0;
       let ownSiteUnits = 0;
       for (let oi = 0; oi < ids.length; oi++) {
@@ -420,62 +418,72 @@ export function buildProducerOperatingResults({
           ownSiteUnits += res.internalDeliveredUnits ?? 0;
         }
       }
-      // Scanning the unsold book is only needed to name a blocker, so plants
-      // that got everything skip it; this runs for every plant every turn.
+      const short = need - stockUnits - boughtUnits > 1e-9 * Math.max(1, need);
       let unsoldWithinLimitUnits = 0;
       let unsoldAboveLimitUnits = 0;
       let recorded: { nearestMiss: OfferMissReason | null; bookHadOffers: boolean } | undefined;
-      if (need - stockUnits - boughtUnits > 1e-9 * Math.max(1, need)) {
+      if (short || inputCut) {
         const bookId = `${recipe.commodity}\0${recipe.book}`;
         const unsoldIdx = getUnsoldIndex(bookId);
-        if (unsoldIdx) {
-          unsoldWithinLimitUnits = unsoldWithinLimit(unsoldIdx, recipe.maximumUnitPrice);
-          unsoldAboveLimitUnits = Math.max(0, unsoldIdx.totalUnits - unsoldWithinLimitUnits);
+        const spare = unsoldIdx ? unsoldWithinLimit(unsoldIdx, recipe.maximumUnitPrice) : 0;
+        // A tiny input can bind a cut run even below the receipt's absolute
+        // shortfall threshold. Compare coverage independently, in recipe order.
+        if (inputCut) {
+          const cover = (stockUnits + boughtUnits + spare) / need;
+          if (cover < lowest) {
+            lowest = cover;
+            binding = recipe.commodity;
+          }
         }
-        const demands = plantDemands(ids);
-        // Only a plant whose own orders went unfilled can name a specific
-        // reason; a gap from stock alone keeps the inference above.
-        if (demands.length > 0) {
-          let nearest = OFFER_MISS_PRIORITY.length;
-          if (unsoldIdx) {
-            const dust = 1e-9 * Math.max(1, need);
-            if (demands.length === 1 && !demands[0].supplierOfferId) {
-              let bySet = unsoldByEligibility.get(bookId);
-              if (!bySet) {
-                bySet = new Map();
-                unsoldByEligibility.set(bookId, bySet);
-              }
-              nearest = indexedMissRank(
-                unsoldIdx.rows,
-                demands[0],
-                recipe.maximumUnitPrice,
-                dust,
-                bySet
-              );
-            } else {
-              const rows = unsoldIdx.rows;
-              for (let ri = 0; ri < rows.length; ri++) {
-                const row = rows[ri];
-                if (row.unitPrice > recipe.maximumUnitPrice) {
-                  nearest = Math.min(nearest, OFFER_MISS_RANK.price_above_limit);
-                  break;
+        if (short) {
+          unsoldWithinLimitUnits = spare;
+          if (unsoldIdx) unsoldAboveLimitUnits = Math.max(0, unsoldIdx.totalUnits - spare);
+          const demands = plantDemands(ids);
+          // Only a plant whose own orders went unfilled can name a specific
+          // reason; a gap from stock alone keeps the inference above.
+          if (demands.length > 0) {
+            let nearest = OFFER_MISS_PRIORITY.length;
+            if (unsoldIdx) {
+              const dust = 1e-9 * Math.max(1, need);
+              if (demands.length === 1 && !demands[0].supplierOfferId) {
+                let bySet = unsoldByEligibility.get(bookId);
+                if (!bySet) {
+                  bySet = new Map();
+                  unsoldByEligibility.set(bookId, bySet);
                 }
-                if (row.units <= dust) continue;
-                const reason = bestMissReason(demands, row);
-                if (reason) {
-                  const idx = OFFER_MISS_RANK[reason];
-                  if (idx < nearest) {
-                    nearest = idx;
-                    if (nearest === 0) break;
+                nearest = indexedMissRank(
+                  unsoldIdx.rows,
+                  demands[0],
+                  recipe.maximumUnitPrice,
+                  dust,
+                  bySet
+                );
+              } else {
+                const rows = unsoldIdx.rows;
+                for (let ri = 0; ri < rows.length; ri++) {
+                  const row = rows[ri];
+                  if (row.unitPrice > recipe.maximumUnitPrice) {
+                    nearest = Math.min(nearest, OFFER_MISS_RANK.price_above_limit);
+                    break;
+                  }
+                  if (row.units <= dust) continue;
+                  const reason = bestMissReason(demands, row);
+                  if (reason) {
+                    const idx = OFFER_MISS_RANK[reason];
+                    if (idx < nearest) {
+                      nearest = idx;
+                      if (nearest === 0) break;
+                    }
                   }
                 }
               }
             }
+            recorded = {
+              nearestMiss:
+                nearest < OFFER_MISS_PRIORITY.length ? OFFER_MISS_PRIORITY[nearest] : null,
+              bookHadOffers: booksWithOffers.has(bookId),
+            };
           }
-          recorded = {
-            nearestMiss: nearest < OFFER_MISS_PRIORITY.length ? OFFER_MISS_PRIORITY[nearest] : null,
-            bookHadOffers: booksWithOffers.has(bookId),
-          };
         }
       }
       receipts.push(
@@ -491,44 +499,7 @@ export function buildProducerOperatingResults({
         })
       );
     }
-    return receipts;
-  };
-  /**
-   * The scarcest input of a plant short inputs cut: the major input whose
-   * stock, purchases and unsold supply within its limit price cover the least
-   * of its physical maximum run. Undefined when every input could have covered it.
-   */
-  const bindingInputOf = (
-    p: ProductionPlan,
-    stocks: InputStock,
-    orders: InputOrders
-  ): string | undefined => {
-    const maximum = inputRunMaximum(p);
-    const minor =
-      minorByPlan.get(p.id) ??
-      minorInputs(
-        p.inputs.map((r) => ({ unitsPerOutput: r.unitsPerOutput, unitValue: r.maximumUnitPrice }))
-      );
-    let binding: string | undefined;
-    let lowest = 1 - 1e-9;
-    for (const [k, recipe] of p.inputs.entries()) {
-      const need = maximum * recipe.unitsPerOutput;
-      if (minor[k] || !(need > 0)) continue;
-      const stock = stocks.get(recipe.commodity)?.units ?? 0;
-      const ids = orders.get(recipe.commodity)!;
-      let bought = 0;
-      for (let oi = 0; oi < ids.length; oi++) {
-        bought += ordersById.get(ids[oi])?.deliveredUnits ?? 0;
-      }
-      const unsoldIdx = getUnsoldIndex(`${recipe.commodity}\0${recipe.book}`);
-      const spare = unsoldIdx ? unsoldWithinLimit(unsoldIdx, recipe.maximumUnitPrice) : 0;
-      const cover = (stock + bought + spare) / need;
-      if (cover < lowest) {
-        lowest = cover;
-        binding = recipe.commodity;
-      }
-    }
-    return binding;
+    return { receipts, binding };
   };
   // The run's sales pay the wages and site bills it deferred, pro rata, before
   // close; what they cannot cover stays owed as an ordinary payable.
@@ -580,7 +551,7 @@ export function buildProducerOperatingResults({
   // paid from it below, and closing balances are read from it at the end.
   const freeCash = settledCash;
   let outputOfferIndex = 0;
-  for (const p of plans) {
+  for (const [pi, p] of plans.entries()) {
     const stocks = new Map<string, PurchasedStock>();
     for (const stock of p.inputStock) {
       const previous = stocks.get(stock.commodity) ?? {
@@ -599,16 +570,19 @@ export function buildProducerOperatingResults({
     const inputCut =
       billedRunShare.has(p.id) &&
       (!storeResale.has(p.id) || produced < inputMaximum - 1e-9 * Math.max(1, inputMaximum));
-    const inputOrders = new Map(
-      p.inputs.map((recipe) => [recipe.commodity, orderIdsForInput(p.id, recipe.commodity)])
+    const inputOrders = planPlanningInputs[pi];
+    const { receipts: inputReceipts, binding } = inputReceiptsOf(
+      p,
+      stocks,
+      inputOrders,
+      inputMaximum,
+      inputCut
     );
-    const inputReceipts = inputReceiptsOf(p, stocks, inputOrders);
-    const binding = inputCut ? bindingInputOf(p, stocks, inputOrders) : undefined;
     let purchases = 0;
     let internalSupplyCharge = 0;
     let valuationCharge = 0;
-    for (const recipe of p.inputs) {
-      const ids = inputOrders.get(recipe.commodity)!;
+    for (const [k, recipe] of p.inputs.entries()) {
+      const ids = inputOrders[k].orderIds;
       let boughtUnits = 0;
       let boughtCost = 0;
       let boughtInternalCost = 0;
@@ -975,9 +949,9 @@ export function buildProducerOperatingResults({
   // supplies its own company ramps toward that demand (captiveDeliveryRules).
   {
     const asked = new Map<string, { units: number; bySite: Map<string, number> }>();
-    for (const p of plans)
-      for (const recipe of p.inputs) {
-        const o = ordersById.get(orderIdsForInput(p.id, recipe.commodity)[0]);
+    for (const [pi, p] of plans.entries())
+      for (const [k, recipe] of p.inputs.entries()) {
+        const o = ordersById.get(planPlanningInputs[pi][k].orderIds[0]);
         if (!o || !(o.requestedUnits > 0)) continue;
         const key = p.accountId + "|" + recipe.commodity;
         const row = asked.get(key) ?? { units: 0, bySite: new Map<string, number>() };
@@ -1028,9 +1002,9 @@ export function buildProducerOperatingResults({
       shortBid.set(key, Math.max(shortBid.get(key) ?? 0, bid));
     };
     // Short by the order: an own input order the book left partly unfilled.
-    for (const p of plans)
-      for (const recipe of p.inputs)
-        for (const id of orderIdsForInput(p.id, recipe.commodity)) {
+    for (const rows of planPlanningInputs)
+      for (const row of rows)
+        for (const id of row.orderIds) {
           const order = buyerById.get(id);
           const settled = ordersById.get(id);
           if (
