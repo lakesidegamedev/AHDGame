@@ -35,7 +35,7 @@ export const CA_METRICS = {
   crime: m("publicSafety", "crimeRate", "Crime Rate", "rate", false),
   violent: m("publicSafety", "violentCrimeRate", "Violent Crime Rate", "rate", false),
   safety: m("publicSafety", "publicSafetyConfidence", "Safety Confidence", "index", true),
-  air: m("environment", "airQuality", "Air Quality", "index", true),
+  air: m("environment", "airQuality", "Air Quality", "index", false),
   renewables: m("environment", "renewableEnergy", "Renewable Energy", "percent", true),
   carbon: m("environment", "carbonEmissions", "Carbon Emissions", "number", false),
   resilience: m("environment", "climateResilience", "Climate Resilience", "index", true),

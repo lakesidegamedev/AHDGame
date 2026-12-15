@@ -5,7 +5,7 @@ import { useEffect, useId, useMemo, useState, type KeyboardEvent, type ReactNode
 import { useTranslations } from "next-intl";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import type { CommodityData } from "@/app/country/[code]/stockmarket/types";
+import type { CommodityData, ExchangeData } from "@/app/country/[code]/stockmarket/types";
 import { MARKET_TABS, parseMarketTab, type MarketTab } from "@/lib/market/hubTabs";
 import dynamic from "next/dynamic";
 import { MarketOverview } from "./MarketOverview";
@@ -28,7 +28,6 @@ import {
 } from "@/app/country/[code]/stockmarket/components/ExchangeSelector";
 import { getExchangeApiKey } from "@/lib/stockExchange/rules/exchangeRegistry";
 import { aggregateExchangeTotals } from "@/lib/stockExchange/aggregate";
-import type { ExchangeData } from "@/app/country/[code]/stockmarket/types";
 import { pillClass } from "@/components/ui/selectedState";
 
 // Only the selected tab mounts its content. The default overview stays eager.
@@ -155,7 +154,6 @@ export function MarketHub({ previews }: { previews?: MarketOverviewPreviews | nu
   const [compareOpen, setCompareOpen] = useState(false);
   const [compareData, setCompareData] = useState<Record<string, ExchangeCompareRow>>({});
   const [compareLoading, setCompareLoading] = useState(false);
-  const [compareLoaded, setCompareLoaded] = useState(false);
 
   const commodities = useMarketJson<{ commodities?: CommodityData[] }>(
     tab === "commodities" || (tab === "overview" && previews?.movers == null)
@@ -175,17 +173,19 @@ export function MarketHub({ previews }: { previews?: MarketOverviewPreviews | nu
   const supplyEnabled = offers.data?.enabled === true;
   const { chartOpen, chartReady, setChartOpen } = useChartOpen();
 
-  useEffect(() => {
-    if (!compareOpen || compareLoaded) return;
-    let cancelled = false;
-    void Promise.all(
-      Object.entries(exchangeMeta).map(async ([key, meta]) => {
-        try {
+  async function loadMissingComparisons() {
+    if (compareLoading) return;
+    const missing = Object.entries(exchangeMeta).filter(([key]) => !compareData[key]);
+    if (missing.length === 0) return;
+    setCompareLoading(true);
+    try {
+      const rows = await Promise.allSettled(
+        missing.map(async ([key, meta]) => {
           const response = await fetch(
             `/api/stock-exchange?exchange=${encodeURIComponent(meta.exchangeApi)}&summary=1`,
             { cache: "no-store" }
           );
-          if (!response.ok) return null;
+          if (!response.ok) throw new Error("Could not load exchange summary");
           const json = (await response.json()) as ExchangeData;
           const listings = json.listings ?? [];
           return [
@@ -195,22 +195,18 @@ export function MarketHub({ previews }: { previews?: MarketOverviewPreviews | nu
               marketCap: json.totalMarketCap ?? aggregateExchangeTotals(listings).marketCap,
             },
           ] as const;
-        } catch {
-          return null;
-        }
-      })
-    ).then((rows) => {
-      if (cancelled) return;
-      setCompareData(
-        Object.fromEntries(rows.filter((row): row is NonNullable<typeof row> => row !== null))
+        })
       );
+      setCompareData((previous) => ({
+        ...previous,
+        ...Object.fromEntries(
+          rows.flatMap((row) => (row.status === "fulfilled" ? [row.value] : []))
+        ),
+      }));
+    } finally {
       setCompareLoading(false);
-      setCompareLoaded(true);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [compareOpen, compareLoaded, exchangeMeta]);
+    }
+  }
 
   const setTab = (next: MarketTab) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -328,9 +324,10 @@ export function MarketHub({ previews }: { previews?: MarketOverviewPreviews | nu
               compareLoading={compareLoading}
               compareOpen={compareOpen}
               onToggleCompare={() => {
-                if (!compareOpen && !compareLoaded) setCompareLoading(true);
+                if (!compareOpen) void loadMissingComparisons();
                 setCompareOpen(!compareOpen);
               }}
+              onRetryCompare={() => void loadMissingComparisons()}
               onSelect={setExchange}
             />
           </div>

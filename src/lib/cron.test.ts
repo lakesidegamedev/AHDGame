@@ -169,6 +169,18 @@ describe("cron jobs", () => {
   });
 
   describe("initializeCronJobs", () => {
+    it("declines hosted worker startup before initializing game state when disabled", async () => {
+      vi.stubEnv("NODE_ENV", "production");
+      vi.stubEnv("CRON_OWNER", "worker");
+      vi.stubEnv("AHD_TURN_WORKER_PROCESS", "1");
+      vi.stubEnv("DISABLE_DEV_BACKGROUND", "1");
+
+      const { initializeCronJobs } = await import("./cron");
+      expect(await initializeCronJobs()).toBe(false);
+      expect(mockInitializeGameState).not.toHaveBeenCalled();
+      expect(mockSchedule).not.toHaveBeenCalled();
+    });
+
     it("does not reconcile production supporters from an unconfigured sandbox worker", async () => {
       vi.stubEnv("CRON_OWNER", "worker");
       vi.stubEnv("NODE_ENV", "production");
@@ -874,14 +886,16 @@ describe("cron jobs", () => {
       expect(mockProcessTurn).toHaveBeenCalled();
     });
 
-    it("skips backup turn when shouldFireBackupTurn returns false", async () => {
+    it("dispatches the half-hour tick against the clock and world used by the backup decision", async () => {
       mockInitializeGameState.mockResolvedValue(undefined);
-      mockGetGameState.mockResolvedValue({
+      const state = {
         currentTurn: 1,
+        worldEpochId: "world-a",
         isActive: true,
         fastMode: false,
         lastProcessed: new Date(),
-      });
+      };
+      mockGetGameState.mockResolvedValue(state);
       mockShouldFireBackupTurn.mockResolvedValue(false);
       const mockCronJob = {
         start: vi.fn(),
@@ -896,7 +910,12 @@ describe("cron jobs", () => {
       const backupCallback = mockSchedule.mock.calls[1][1];
       await backupCallback();
 
-      expect(mockShouldFireBackupTurn).toHaveBeenCalled();
+      expect(mockShouldFireBackupTurn).toHaveBeenCalledWith(expect.any(Date), state);
+      expect(mockRunHalfHourTick).toHaveBeenCalledWith(
+        mockShouldFireBackupTurn.mock.calls[0][0],
+        undefined,
+        state
+      );
       expect(infoSpy).toHaveBeenCalledWith(
         "Cron",
         expect.stringContaining("Backup turn skipped; primary already processed this hour")

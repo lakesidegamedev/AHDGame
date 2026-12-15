@@ -1,18 +1,21 @@
 /** @vitest-environment happy-dom */
-import { fireEvent, render, screen, waitFor, cleanup } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, cleanup, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import messages from "../../../../../../messages/en/elections.json";
 import { getCountryConfig } from "@/lib/constants/countries";
 import type { MapOverviewResponse } from "@/lib/map/overviewTypes";
+import { RegionalGeoMap } from "@/components/maps/RegionalGeoMap";
 import { ATLAS_STORAGE_KEY } from "./atlasModel";
 import { USMapWithModes } from "./USMapWithModes";
 
+let renderGeometry = false;
 vi.mock("next/dynamic", () => ({
-  default:
-    () =>
-    ({ onRegionClick }: { onRegionClick: (id: string) => void }) => (
-      <button onClick={() => onRegionClick("CA")}>Select California on map</button>
+  default: () => (props: React.ComponentProps<typeof RegionalGeoMap>) =>
+    renderGeometry ? (
+      <RegionalGeoMap {...props} />
+    ) : (
+      <button onClick={() => props.onRegionClick?.("CA")}>Select California on map</button>
     ),
 }));
 vi.mock("@/components/BackButton", () => ({ default: () => null }));
@@ -62,7 +65,11 @@ function mount() {
   return open;
 }
 beforeEach(() => localStorage.clear());
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  renderGeometry = false;
+  vi.unstubAllGlobals();
+});
 describe("US national atlas", () => {
   it("loads voter registration only when selected and shows recorded shares", async () => {
     const request = vi.fn().mockResolvedValue(
@@ -126,6 +133,21 @@ describe("US national atlas", () => {
     expect(screen.getAllByRole("row")).toHaveLength(2);
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "missing" } });
     expect(screen.getByText("No states match your search.")).toBeTruthy();
+  });
+  it("keeps the data table usable when map geometry fails", async () => {
+    renderGeometry = true;
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    mount();
+
+    expect(await screen.findByText("The map shapes could not load.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.queryByRole("main")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Data table" }));
+    const table = within(screen.getByRole("table"));
+    const texas = table.getByRole("button", { name: "Texas" });
+    fireEvent.click(texas);
+    expect(texas.closest("tr")?.getAttribute("aria-selected")).toBe("true");
   });
   it("restores the saved display without overwriting it with defaults", async () => {
     localStorage.setItem(

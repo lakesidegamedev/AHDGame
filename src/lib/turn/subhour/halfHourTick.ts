@@ -1,14 +1,13 @@
 import type { Db } from "mongodb";
 import * as Sentry from "@sentry/nextjs";
-import { getDb } from "@/lib/mongodb";
 import type { GameState } from "@/lib/db/types/gameState";
 import { runInAuditContext } from "@/lib/observability/context";
-import { runElectionHalfTick } from "@/lib/elections/campaigns/electionHalfTick";
+import { runElectionHalfTickUnderLock } from "@/lib/elections/campaigns/electionHalfTick";
 import { runGrowthHalfStep } from "./growthHalfStep";
 import { runInflationHalfStep } from "./inflationHalfStep";
 import { runForexHalfStep } from "./forexHalfStep";
-import { runMarketTick, type MarketTickResult } from "./marketTick";
-import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { runMarketTickUnderLock, type MarketTickResult } from "./marketTick";
+import { withSubhourAdmission, type SubhourAdmission } from "./admission";
 
 export interface HalfHourTickResult {
   turn: number;
@@ -32,21 +31,21 @@ export interface HalfHourTickResult {
  */
 export async function runHalfHourTick(
   now: Date = new Date(),
-  db?: Db
+  db?: Db,
+  expectedWorld?: Pick<GameState, "currentTurn" | "resetWorldId" | "worldEpochId">
 ): Promise<HalfHourTickResult | null> {
-  const database = db ?? (await getDb());
+  return withSubhourAdmission("halfHour", now, db, runHalfHourSteps, expectedWorld);
+}
+
+async function runHalfHourSteps(admission: SubhourAdmission): Promise<HalfHourTickResult> {
+  const { db, now, currentTurn, assertOwned } = admission;
   const started = Date.now();
-  const state = await gameStateCollection(database).findOne(
-    { _id: "current" },
-    { projection: { currentTurn: 1, isActive: 1, isProcessing: 1, fastMode: 1 } }
-  );
-  if (!state?.isActive || state.isProcessing || state.fastMode) return null;
-  const turn = state.currentTurn + 1;
+  const turn = currentTurn + 1;
 
   const steps: HalfHourTickResult["steps"] = {};
   let electionTurn: number | null = null;
   try {
-    electionTurn = await runElectionHalfTick(now);
+    electionTurn = await runElectionHalfTickUnderLock(admission);
   } catch (error) {
     steps.elections = { error: error instanceof Error ? error.message : String(error) };
     Sentry.captureException(error, { tags: { component: "cron", job: "halfTick:elections" } });
@@ -57,15 +56,14 @@ export async function runHalfHourTick(
     ["forex", runForexHalfStep],
   ];
   for (const [name, step] of macro) {
+    await assertOwned();
     try {
-      steps[name] = await runInAuditContext(`half-tick:${name}:${turn}`, () =>
-        step(database, turn, now)
-      );
+      steps[name] = await runInAuditContext(`half-tick:${name}:${turn}`, () => step(db, turn, now));
     } catch (error) {
       steps[name] = { error: error instanceof Error ? error.message : String(error) };
       Sentry.captureException(error, { tags: { component: "cron", job: `halfTick:${name}` } });
     }
   }
-  const market = await runMarketTick(now, database);
+  const market = await runMarketTickUnderLock(admission);
   return { turn, electionTurn, steps, market, ms: Date.now() - started };
 }

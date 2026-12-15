@@ -286,6 +286,9 @@
         "show": "Show guide",
         "close": "Close guide",
         "skip": "Skip guide",
+        "dismissFailed": "Could not dismiss the guide.",
+        "inboxFailed": "Could not record your inbox visit.",
+        "retry": "Retry",
         "allDone": "That covers the basics. Your actions are all yours from here.",
         "done": "Done",
         "steps": {
