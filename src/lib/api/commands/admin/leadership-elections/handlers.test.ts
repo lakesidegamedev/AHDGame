@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
+import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
 const mocks = vi.hoisted(() => ({
@@ -62,25 +63,43 @@ const usCases = [
   },
 ];
 
+async function votingBallot(prefix: string, electionKey: string, role?: string) {
+  const { db: transactionDb, memory } = createTransactionalMemoryDb();
+  mocks.getDb.mockResolvedValue(transactionDb);
+  const elections = memory.collection(`${prefix}Elections`);
+  const nominations = memory.collection(`${prefix}Nominations`);
+  const leaders = memory.collection("congressLeaders");
+  const startedAt = new Date("2026-04-01T00:00:00Z");
+  const competingId = new ObjectId();
+  const staleId = new ObjectId();
+  await elections.insertOne({ _id: electionKey, status: "voting", startedAt });
+  await nominations.insertMany([
+    {
+      _id: winnerId,
+      role,
+      status: "voting",
+      createdAt: startedAt,
+      nomineeId,
+      nomineeName: "Nominee",
+    },
+    { _id: competingId, role, status: "open", createdAt: startedAt },
+    { _id: staleId, role, status: "open", createdAt: new Date("2026-03-31T23:59:59Z") },
+  ]);
+  return { db: transactionDb, elections, nominations, leaders, competingId, staleId };
+}
+
 describe("admin leadership collection selection", () => {
   describe.each(usCases)("$type", ({ type, role, electionKey, prefix }) => {
-    it.each(["pass", "fail", "cancel"])("routes %s to the matching collections", async (action) => {
+    it.each(["fail", "cancel"])("routes %s to the matching collections", async (action) => {
       const nominations = db.collection(`${prefix}Nominations`);
       const elections = db.collection(`${prefix}Elections`);
-      nominations.findOne.mockResolvedValue({
-        _id: winnerId,
-        nomineeId,
-        nomineeName: "Nominee",
-        nomineeParty: "1",
-      });
       db.collection.mockClear();
 
       const response = await post({
         type,
         role,
-        electionId,
+        electionId: electionKey,
         action,
-        winnerId: winnerId.toHexString(),
       });
       expect(response.status).toBe(200);
       const updatedAt = expect.any(Date);
@@ -90,7 +109,6 @@ describe("admin leadership collection selection", () => {
       );
       expect(nominations.updateMany).toHaveBeenCalledExactlyOnceWith(
         {
-          ...(action === "pass" ? { _id: { $ne: winnerId } } : {}),
           ...(role ? { role } : {}),
           status: { $nin: ["confirmed", "failed", "cancelled"] },
         },
@@ -98,22 +116,94 @@ describe("admin leadership collection selection", () => {
       );
       expect(db.collection).toHaveBeenCalledWith(`${prefix}Nominations`);
       expect(db.collection).toHaveBeenCalledWith(`${prefix}Elections`);
-      if (action === "pass") {
-        expect(nominations.findOne).toHaveBeenCalledExactlyOnceWith({
-          _id: winnerId,
-          ...(role ? { role } : {}),
-        });
-        expect(nominations.updateOne).toHaveBeenCalledExactlyOnceWith(
-          { _id: winnerId },
-          { $set: { status: "confirmed", updatedAt } }
-        );
-        expect(mocks.markCongressLeadershipHeld).toHaveBeenCalledWith(
-          db,
-          nomineeId.toHexString(),
-          expect.any(Date)
-        );
-      }
     });
+
+    it("confirms only the current ballot and projects the wiki after commit", async () => {
+      const fixture = await votingBallot(prefix, electionKey, role);
+      const { elections, nominations, leaders, competingId, staleId } = fixture;
+
+      const response = await post({
+        type,
+        role,
+        electionId: electionKey,
+        action: "pass",
+        winnerId: winnerId.toHexString(),
+      });
+
+      expect(response.status).toBe(200);
+      expect(await elections.findOne({ _id: electionKey })).toMatchObject({ status: "closed" });
+      expect(await nominations.findOne({ _id: winnerId })).toMatchObject({ status: "confirmed" });
+      expect(await nominations.findOne({ _id: competingId })).toMatchObject({ status: "failed" });
+      expect(await nominations.findOne({ _id: staleId })).toMatchObject({ status: "open" });
+      expect(await leaders.findOne({ characterId: nomineeId })).not.toBeNull();
+      expect(mocks.markCongressLeadershipHeld).toHaveBeenCalledExactlyOnceWith(
+        fixture.db,
+        nomineeId.toHexString(),
+        expect.any(Date)
+      );
+    });
+  });
+
+  it("rejects a pass for a different election key", async () => {
+    const nominations = db.collection("houseLeadershipNominations");
+    nominations.findOne.mockResolvedValue({
+      _id: winnerId,
+      nomineeId,
+      nomineeName: "Nominee",
+    });
+
+    const response = await post({
+      type: "house_leadership",
+      role: "majority_leader",
+      electionId: "minority_leader",
+      action: "pass",
+      winnerId: winnerId.toHexString(),
+    });
+
+    expect(response.status).toBe(400);
+    expect(nominations.updateOne).not.toHaveBeenCalled();
+    expect(mocks.markCongressLeadershipHeld).not.toHaveBeenCalled();
+  });
+
+  it("rejects a stale nomination after the same election key has reopened", async () => {
+    const { elections, nominations, leaders, staleId } = await votingBallot("speaker", "current");
+
+    const response = await post({
+      type: "speaker",
+      electionId: "current",
+      action: "pass",
+      winnerId: staleId.toHexString(),
+    });
+
+    expect(response.status).toBe(409);
+    expect(await elections.findOne({ _id: "current" })).toMatchObject({ status: "voting" });
+    expect(await nominations.findOne({ _id: staleId })).toMatchObject({ status: "open" });
+    expect(await leaders.findOne({})).toBeNull();
+    expect(mocks.markCongressLeadershipHeld).not.toHaveBeenCalled();
+  });
+
+  it("rolls back the ballot when the leader write fails", async () => {
+    const { elections, nominations, leaders, competingId } = await votingBallot(
+      "senateLeadership",
+      "pro_tempore",
+      "pro_tempore"
+    );
+    vi.spyOn(leaders, "updateOne").mockRejectedValueOnce(new Error("Leader write failed"));
+
+    const response = await post({
+      type: "senate_leadership",
+      role: "pro_tempore",
+      electionId: "pro_tempore",
+      action: "pass",
+      winnerId: winnerId.toHexString(),
+    });
+
+    expect(response.status).toBe(500);
+    expect(await elections.findOne({ _id: "pro_tempore" })).toMatchObject({ status: "voting" });
+    expect(await nominations.findOne({ _id: winnerId })).toMatchObject({ status: "voting" });
+    expect(await nominations.findOne({ _id: competingId })).toMatchObject({ status: "open" });
+    expect(await leaders.findOne({})).toBeNull();
+    expect(mocks.markCongressLeadershipHeld).not.toHaveBeenCalled();
   });
 
   describe.each([

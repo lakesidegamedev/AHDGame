@@ -8,7 +8,12 @@ import { z } from "zod";
 import * as Sentry from "@sentry/nextjs";
 import { getDb } from "@/lib/mongodb";
 import { getCharactersCollection, getUsersCollection } from "@/lib/db/collections";
-import { getCachedUser, invalidateCachedUser, setCachedUser } from "@/lib/auth/userDocCache";
+import {
+  getCachedUser,
+  hasAccountDeletion,
+  invalidateCachedUser,
+  setCachedUser,
+} from "@/lib/auth/userDocCache";
 import { isAuthMigrationFenced } from "@/lib/auth/sourceFence";
 import type { Character } from "@/lib/db/types/character";
 import type { User } from "@/lib/db/types/user";
@@ -282,34 +287,28 @@ function isStaffCandidate(payload: UserPayload, cached: User | undefined): boole
   );
 }
 
-/**
- * Resolve the user document for an authenticated session.
- *
- * Reads through the short-TTL process cache (`userDocCache`) so the many
- * parallel `/api/*` requests a page fires don't each re-hit the DB just to
- * enforce ban / token-revocation. Ban and revoke paths invalidate the cache,
- * so enforcement stays effectively immediate; the TTL is the upper bound for
- * anything not explicitly invalidated.
- *
- * Staff candidates bypass the cache (see `isStaffCandidate`): ordinary-player
- * cache hits keep the fast path, but no staff grant ever comes from a cached
- * record. Only a validated fresh record is cached; a null read (deleted
- * account) drops any stale entry without caching. DB failures propagate so the
- * caller fails closed without clearing the session cookie.
- *
- * The full read includes `authMigrationFence` so fenced accounts deny even
- * with an otherwise valid signed token. Fence denial is bounded by the 10s
- * cache TTL for sessions cached before fencing; the future fence writer must
- * stamp `authRevokedAt` and evict the cache entry to revoke live sessions.
- */
 async function resolveUserDoc(db: Db, userId: string, payload: UserPayload): Promise<User | null> {
   const cached = getCachedUser(userId);
-  if (cached && !isStaffCandidate(payload, cached)) return cached;
-
   const users = await getUsersCollection(db);
-  const user = await users.findOne({ _id: new ObjectId(userId) });
-  if (user) setCachedUser(userId, user);
-  else invalidateCachedUser(userId);
+  const filter = { _id: new ObjectId(userId) };
+
+  if (cached && !isStaffCandidate(payload, cached)) {
+    // Deletion reservations must take effect on every replica before cleanup begins.
+    const admission = await users.findOne(filter, {
+      projection: { accountDeletion: 1 },
+      readPreference: "primary",
+    });
+    if (admission && !hasAccountDeletion(admission)) return cached;
+    invalidateCachedUser(userId);
+    return null;
+  }
+
+  const user = await users.findOne(filter, { readPreference: "primary" });
+  if (!user || hasAccountDeletion(user)) {
+    invalidateCachedUser(userId);
+    return null;
+  }
+  setCachedUser(userId, user);
   return user;
 }
 
