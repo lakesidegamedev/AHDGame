@@ -9,7 +9,15 @@ import { getCachedPublicViewingMode, isPublicApiReadBypassPath } from "@/lib/pub
 import { AUTH_COOKIE_NAME } from "@/lib/authCookieName";
 import { getSessionCookieOptions } from "@/lib/auth/sessionCookie";
 import { CHARACTER_GATE_COOKIE, isCharacterGatedPath } from "@/lib/auth/characterGate";
-import { isLoopbackOrigin, isSingleplayer, singleplayerSessionClaims } from "@/lib/singleplayer";
+import {
+  isSingleplayer,
+  SINGLEPLAYER_USER_ID,
+  singleplayerSessionClaims,
+} from "@/lib/singleplayer";
+import {
+  hasSingleplayerOperatorAccess,
+  SINGLEPLAYER_OPERATOR_HEADER,
+} from "@/lib/api/requireSingleplayer";
 import { getAuthUserFromToken, verifyAuthToken, type AuthUser } from "@/lib/auth";
 import { legacyStockMarketRedirectUrl } from "@/lib/market/legacyStockMarketRedirect";
 import { errorResponse } from "@/lib/api/errors";
@@ -78,7 +86,7 @@ async function requestIsAdmin(request: NextRequest): Promise<boolean> {
  * supply it; the read-only staff role is denied whenever it is missing.
  */
 function apiPassthrough(request: NextRequest): NextResponse {
-  const requestHeaders = new Headers(request.headers);
+  const requestHeaders = forwardedHeaders(request);
   requestHeaders.set(REQUEST_METHOD_HEADER, request.method.toUpperCase());
   return NextResponse.next({ request: { headers: requestHeaders } });
 }
@@ -158,10 +166,18 @@ async function handleApiWriteGate(request: NextRequest): Promise<NextResponse> {
  * can read them via headers() without client-only workarounds.
  */
 function passthrough(request: NextRequest): NextResponse {
-  const requestHeaders = new Headers(request.headers);
+  const requestHeaders = forwardedHeaders(request);
   requestHeaders.set("x-pathname", request.nextUrl.pathname);
   requestHeaders.set("x-search", request.nextUrl.search);
   return NextResponse.next({ request: { headers: requestHeaders } });
+}
+
+function forwardedHeaders(request: NextRequest): Headers {
+  const headers = new Headers(request.headers);
+  if (!request.nextUrl.pathname.startsWith("/api/singleplayer/")) {
+    headers.delete(SINGLEPLAYER_OPERATOR_HEADER);
+  }
+  return headers;
 }
 
 /**
@@ -202,6 +218,12 @@ function withAcquisitionCookie(
 /** `/api/auth/<provider>/callback`: safe to move between hosts as a GET. */
 const OAUTH_CALLBACK_PATH = /^\/api\/auth\/(discord|google|apple|oidc)\/callback$/;
 
+function privateAuthResponse(response: NextResponse): NextResponse {
+  response.headers.set("Cache-Control", "no-store");
+  response.headers.set("Referrer-Policy", "no-referrer");
+  return response;
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (
@@ -216,52 +238,29 @@ export async function proxy(request: NextRequest) {
   const host = request.headers.get("host") ?? "";
   const singleplayer = isSingleplayer();
 
-  // Singleplayer: one account, on the player's machine, nobody to log in as.
-  // Mint the local player's session here rather than special-casing auth
-  // downstream, so every route reads an ordinary logged-in session. Returns
-  // early with the cookie attached; the retried request then flows through
-  // the normal path below. See @/lib/singleplayer for the guards that stop
-  // this running anywhere that serves more than one person.
-  //
-  // Host mode (singleplayer serving the LAN): only loopback remotes get the
-  // fixed local session. A guest arriving over the network must register and
-  // log in as themselves — minting them the host's session would hand every
-  // guest the keys to the world. The request URL names the server address
-  // the request targeted, so a loopback hostname means the host's own browser.
-  const loopbackRemote = isLoopbackOrigin(request.nextUrl.origin);
-  if (singleplayer && loopbackRemote) {
-    // Offline mint path: strict shared JWT check only, no DB. A transient
-    // verification failure re-mints rather than blocking the local player.
-    let session = null;
-    try {
-      const token = request.cookies.get(AUTH_COOKIE_NAME)?.value;
-      session = token ? await verifyAuthToken(token) : null;
-    } catch {
-      session = null;
+  if (singleplayer) {
+    const operator = hasSingleplayerOperatorAccess(request);
+    if (operator && (pathname === "/login" || pathname === "/register" || pathname === "/logout")) {
+      return privateAuthResponse(NextResponse.redirect(new URL("/profile", request.url)));
     }
-    const expected = singleplayerSessionClaims();
-    // Loopback cookies cross ports, but each world signs with its own secret.
-    // Also replace old admin claims when the current world is a player session.
-    if (
-      !session ||
-      session.userId !== expected.userId ||
-      session.role !== expected.role ||
-      session.isAdmin !== expected.isAdmin
-    ) {
-      return await grantSingleplayerSession(request);
-    }
-  }
 
-  // The local build has no account lifecycle. Keep old bookmarks to the
-  // public auth pages inside the local launcher rather than showing a sign-in,
-  // registration, or logout screen for the fixed local session. Loopback-only
-  // like the mint above: LAN guests in host mode need the real auth pages.
-  if (
-    singleplayer &&
-    loopbackRemote &&
-    (pathname === "/login" || pathname === "/register" || pathname === "/logout")
-  ) {
-    return NextResponse.redirect(new URL("/profile", request.url));
+    const token = request.cookies.get(AUTH_COOKIE_NAME)?.value;
+    const session = token ? await verifyAuthToken(token).catch(() => null) : null;
+    if (operator) {
+      const expected = singleplayerSessionClaims();
+      if (
+        session?.userId !== expected.userId ||
+        session.role !== expected.role ||
+        session.isAdmin !== expected.isAdmin
+      ) {
+        return privateAuthResponse(await grantSingleplayerSession(request));
+      }
+    } else if (session?.userId === SINGLEPLAYER_USER_ID) {
+      // A fixed session cookie must stay on the operator connection.
+      const response = errorResponse(403, "The local player session requires operator access");
+      response.cookies.set(AUTH_COOKIE_NAME, "", await getSessionCookieOptions({ maxAge: 0 }));
+      return privateAuthResponse(response);
+    }
   }
 
   // Canonical host is the apex domain. www duplicates every page (splits SEO
@@ -284,18 +283,21 @@ export async function proxy(request: NextRequest) {
     request.method === "GET" &&
     OAUTH_CALLBACK_PATH.test(pathname)
   ) {
-    const url = request.nextUrl.clone();
-    url.protocol = "https:";
-    url.host = "ahousedividedgame.com";
-    url.port = "";
-    return NextResponse.redirect(url, 307);
+    const oidcUri = pathname === "/api/auth/oidc/callback" && authConfig.unifiedOidcRedirectUri();
+    if (!oidcUri || !URL.canParse(oidcUri) || new URL(oidcUri).host !== host) {
+      const url = request.nextUrl.clone();
+      url.protocol = "https:";
+      url.host = "ahousedividedgame.com";
+      url.port = "";
+      return privateAuthResponse(NextResponse.redirect(url, 307));
+    }
   }
   if (host === "www.ahousedividedgame.com" && !pathname.startsWith("/api/")) {
     const url = request.nextUrl.clone();
     url.protocol = "https:";
     url.host = "ahousedividedgame.com";
     url.port = "";
-    return NextResponse.redirect(url, 301);
+    return privateAuthResponse(NextResponse.redirect(url, 301));
   }
 
   // Legacy page families that exist only to redirect. Answering the 307 here
@@ -316,7 +318,7 @@ export async function proxy(request: NextRequest) {
         : null;
   if (legacyPanel) {
     const target = legacyRedirect(legacyPanel, pathname, request.nextUrl.searchParams);
-    return NextResponse.redirect(new URL(target, request.url));
+    return privateAuthResponse(NextResponse.redirect(new URL(target, request.url)));
   }
 
   // /corporations is a redirect-only legacy path. Answering it here turns the
@@ -381,7 +383,7 @@ export async function proxy(request: NextRequest) {
     const url = request.nextUrl.clone();
     url.pathname = "/create-character";
     url.search = "";
-    return NextResponse.redirect(url);
+    return privateAuthResponse(NextResponse.redirect(url));
   }
 
   // Maintenance enforcement runs in the proxy (not just the root layout)
@@ -418,9 +420,7 @@ export async function proxy(request: NextRequest) {
         });
       }
       if (!isAdmin) {
-        const response = NextResponse.redirect(new URL("/maintenance", request.url));
-        response.headers.set("Cache-Control", "private, no-store");
-        return response;
+        return privateAuthResponse(NextResponse.redirect(new URL("/maintenance", request.url)));
       }
     }
   }
@@ -473,7 +473,7 @@ async function grantSingleplayerSession(request: NextRequest): Promise<NextRespo
     .setExpirationTime("10y")
     .sign(new TextEncoder().encode(secret));
 
-  const requestHeaders = new Headers(request.headers);
+  const requestHeaders = forwardedHeaders(request);
   requestHeaders.set("x-pathname", request.nextUrl.pathname);
   requestHeaders.set("x-search", request.nextUrl.search);
   const existing = (requestHeaders.get("cookie") ?? "")

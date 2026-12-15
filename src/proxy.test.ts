@@ -35,14 +35,25 @@ afterEach(() => vi.unstubAllEnvs());
 
 function makeRequest(
   urlStr: string,
-  opts: { host?: string; cookies?: Record<string, string>; userAgent?: string } = {}
+  opts: {
+    host?: string;
+    cookies?: Record<string, string>;
+    userAgent?: string;
+    operatorToken?: string;
+  } = {}
 ): NextRequest {
   const headers = new Headers();
   if (opts.host) headers.set("host", opts.host);
   if (opts.userAgent) headers.set("user-agent", opts.userAgent);
+  if (opts.operatorToken) headers.set("x-ahd-singleplayer-operator", opts.operatorToken);
   const req = new NextRequest(new URL(urlStr), { headers });
   for (const [k, v] of Object.entries(opts.cookies ?? {})) req.cookies.set(k, v);
   return req;
+}
+
+function expectPrivateAuthResponse(response: Response) {
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  expect(response.headers.get("referrer-policy")).toBe("no-referrer");
 }
 
 describe("proxy() — behaviors preserved from the deleted root middleware.ts", () => {
@@ -54,6 +65,7 @@ describe("proxy() — behaviors preserved from the deleted root middleware.ts", 
     );
     expect(res.status).toBe(301);
     expect(res.headers.get("location")).toBe("https://ahousedividedgame.com/dashboard");
+    expectPrivateAuthResponse(res);
   });
 
   it("does NOT 301 a POST to www /api/* (301 would drop the body and break bot writes)", async () => {
@@ -78,6 +90,14 @@ describe("proxy() — behaviors preserved from the deleted root middleware.ts", 
     expect(res.headers.get("location")).toBe(
       "https://ahousedividedgame.com/api/auth/discord/callback?code=c&state=s"
     );
+    expectPrivateAuthResponse(res);
+  });
+
+  it("keeps the standalone OIDC callback on its configured cookie host", async () => {
+    const url = "https://www.ahousedividedgame.com/api/auth/oidc/callback";
+    vi.stubEnv("UNIFIED_OIDC_REDIRECT_URI", url);
+    const res = await proxy(makeRequest(`${url}?code=c&state=s`, { host: new URL(url).host }));
+    expect(res.headers.get("location")).toBeNull();
   });
 
   it("rewrites a wiki-subdomain page path under /wiki", async () => {
@@ -106,6 +126,7 @@ describe("proxy() — behaviors preserved from the deleted root middleware.ts", 
       })
     );
     expect(res.headers.get("location")).toContain("/create-character");
+    expectPrivateAuthResponse(res);
   });
 
   it("does NOT redirect a user who already has a character", async () => {
@@ -401,6 +422,7 @@ describe("local sessions across worlds", () => {
         );
       const response = await proxy(
         makeRequest("http://127.0.0.1:3111/create-character", {
+          host: "127.0.0.1:3111",
           cookies: { [AUTH_COOKIE_NAME]: old, preference: "kept" },
         })
       );
@@ -421,54 +443,86 @@ describe("local sessions across worlds", () => {
   );
 });
 
-describe("proxy() — singleplayer host mode (LAN guests)", () => {
+describe("proxy singleplayer host mode", () => {
+  const operatorToken = "test-operator-credential";
   function stubSingleplayer() {
     vi.stubEnv("SINGLEPLAYER", "1");
     vi.stubEnv("AUTH_SECRET", "local-world-test-secret");
     vi.stubEnv("MONGODB_URI", "mongodb://127.0.0.1:27099/ahd-singleplayer");
     vi.stubEnv("NEXT_PUBLIC_BASE_URL", "http://127.0.0.1:3111");
+    vi.stubEnv("SINGLEPLAYER_HOST", "1");
+    vi.stubEnv("SINGLEPLAYER_OPERATOR_TOKEN", operatorToken);
   }
 
-  it("mints the fixed local session for the host's own loopback browser", async () => {
+  it("mints the fixed local session for a request admitted by the launcher", async () => {
     stubSingleplayer();
-    mockMaintenanceStatus.mockResolvedValueOnce({ mode: "off", enabled: false });
-    const res = await proxy(makeRequest("http://127.0.0.1:3111/", { host: "127.0.0.1:3111" }));
+    const res = await proxy(
+      makeRequest("http://127.0.0.1:3111/", { host: "127.0.0.1:3111", operatorToken })
+    );
     expect(res.cookies.get(AUTH_COOKIE_NAME)?.value).toBeTruthy();
+    expect(res.headers.has("x-middleware-request-x-ahd-singleplayer-operator")).toBe(false);
+    expectPrivateAuthResponse(res);
   });
 
-  it("never mints the host session for a LAN guest", async () => {
-    stubSingleplayer();
-    mockMaintenanceStatus.mockResolvedValueOnce({ mode: "off", enabled: false });
-    const res = await proxy(
-      makeRequest("http://192.168.1.10:3111/", { host: "192.168.1.10:3111" })
-    );
-    expect(res.cookies.get(AUTH_COOKIE_NAME)?.value).toBeUndefined();
-  });
+  it.each(["192.168.1.10:3111", "127.0.0.1:3111"])(
+    "keeps registration reachable without minting a session for unadmitted requests to %s",
+    async (host) => {
+      stubSingleplayer();
+      const res = await proxy(makeRequest(`http://${host}/register`, { host }));
+      expect(res.cookies.get(AUTH_COOKIE_NAME)).toBeUndefined();
+      expect(res.headers.get("location")).toBeNull();
+    }
+  );
 
-  it("keeps the real register page for LAN guests", async () => {
+  it("denies a fixed-player cookie without the launcher credential", async () => {
     stubSingleplayer();
-    mockMaintenanceStatus.mockResolvedValueOnce({ mode: "off", enabled: false });
-    const res = await proxy(
-      makeRequest("http://192.168.1.10:3111/register", { host: "192.168.1.10:3111" })
-    );
-    expect(res.headers.get("location")).toBeNull();
-  });
-
-  it("still redirects loopback bookmarks away from the auth pages", async () => {
-    stubSingleplayer();
-    mockMaintenanceStatus.mockResolvedValueOnce({ mode: "off", enabled: false });
-    const valid = await new SignJWT(singleplayerSessionClaims())
+    const fixedSession = await new SignJWT(singleplayerSessionClaims())
       .setProtectedHeader({ alg: "HS256" })
       .setIssuedAt()
       .setExpirationTime("1h")
       .sign(new TextEncoder().encode("local-world-test-secret"));
     const res = await proxy(
+      makeRequest("http://192.168.1.10:3111/api/auth/me", {
+        host: "192.168.1.10:3111",
+        cookies: { [AUTH_COOKIE_NAME]: fixedSession },
+      })
+    );
+    expect(res.status).toBe(403);
+    expect(res.cookies.get(AUTH_COOKIE_NAME)?.maxAge).toBe(0);
+    expectPrivateAuthResponse(res);
+  });
+
+  it("preserves an ordinary guest session", async () => {
+    stubSingleplayer();
+    const guestSession = await new SignJWT({
+      ...singleplayerSessionClaims(),
+      userId: "67af1607e8911bcd3744e0a5",
+    })
+      .setProtectedHeader({ alg: "HS256" })
+      .setIssuedAt()
+      .setExpirationTime("1h")
+      .sign(new TextEncoder().encode("local-world-test-secret"));
+    const res = await proxy(
+      makeRequest("http://192.168.1.10:3111/dashboard", {
+        host: "192.168.1.10:3111",
+        cookies: { [AUTH_COOKIE_NAME]: guestSession },
+      })
+    );
+    expect(res.status).toBe(200);
+    expect(res.cookies.get(AUTH_COOKIE_NAME)).toBeUndefined();
+    expect(res.headers.get("x-middleware-request-cookie")).toContain(guestSession);
+  });
+
+  it("redirects operator bookmarks away from the guest auth pages", async () => {
+    stubSingleplayer();
+    const res = await proxy(
       makeRequest("http://127.0.0.1:3111/register", {
         host: "127.0.0.1:3111",
-        cookies: { [AUTH_COOKIE_NAME]: valid },
+        operatorToken,
       })
     );
     expect(res.headers.get("location")).toContain("/profile");
+    expectPrivateAuthResponse(res);
   });
 });
 
