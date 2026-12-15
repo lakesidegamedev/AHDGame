@@ -24,15 +24,18 @@
  *
  */
 import { configuredBuildCommit } from "@/lib/config/deployment";
-import { runStartupPreflight } from "@/lib/config/preflight";
-import { isCronWorkerProcess } from "@/lib/startupMode";
+import { isCronWorkerProcess, shouldStartHostedBackgroundServices } from "@/lib/startupMode";
 import { markTurnWorkerProcess, TURN_WORKER_TICK_MS } from "@/lib/turn/turnWorkerHandoff";
 
 const SHUTDOWN_TIMEOUT_MS = 2500;
-/** The prod worker container stops after 30s; leave room for the lock release. */
+/** Keep time for the lock release and final analytics flush. */
 const DEFERRED_WORK_SHUTDOWN_MS = 25_000;
 
-async function main(): Promise<void> {
+export async function main(): Promise<void> {
+  if (!shouldStartHostedBackgroundServices(process.env)) {
+    console.log("[turn-worker] hosted background services are disabled");
+    return;
+  }
   if (!isCronWorkerProcess(process.env)) {
     console.error(
       "[turn-worker] refusing to start without CRON_OWNER=worker. Web decides whether to " +
@@ -41,6 +44,7 @@ async function main(): Promise<void> {
     );
     process.exit(1);
   }
+  const { runStartupPreflight } = await import("@/lib/config/preflight");
   runStartupPreflight(process.env, "worker");
 
   // Turn phases run long aggregations; the web default (60s, one driver retry)
@@ -66,29 +70,28 @@ async function main(): Promise<void> {
     });
   }
 
+  const { initializeCronJobs, stopCronJobs } = await import("@/lib/cron");
+  if (!(await initializeCronJobs())) {
+    console.log("[turn-worker] cron initialization declined");
+    return;
+  }
+  const { getDb } = await import("@/lib/mongodb");
   try {
-    const { getDb } = await import("@/lib/mongodb");
     const { checkPersistedSectorTypes } =
       await import("@/lib/corporations/checkPersistedSectorTypes");
     await checkPersistedSectorTypes(await getDb());
   } catch (err) {
     console.error("[sector-types] startup check failed:", err);
   }
-
-  const { initializeCronJobs, stopCronJobs } = await import("@/lib/cron");
-  const { releaseLocalProcessingLock } = await import("@/lib/turnSystem");
-  console.log("[turn-worker] starting; this process owns the cron schedule");
-  await initializeCronJobs();
   console.log("[turn-worker] cron initialized, waiting for the clock");
 
   // Admin-requested turns: the web server queues them, this process runs them.
-  const { getDb: getHandoffDb } = await import("@/lib/mongodb");
-  const { processTurn } = await import("@/lib/turnSystem");
+  const { processTurn, releaseLocalProcessingLock } = await import("@/lib/turnSystem");
   const { closeOrphanedTurnRequest, recordTurnWorkerHeartbeat, runTurnRequestTick } =
     await import("@/lib/turn/turnWorkerHandoff");
   const startedAt = new Date();
   try {
-    if (await closeOrphanedTurnRequest(await getHandoffDb())) {
+    if (await closeOrphanedTurnRequest(await getDb())) {
       console.warn("[turn-worker] closed a turn request left open by a previous worker");
     }
   } catch (err) {
@@ -98,7 +101,7 @@ async function main(): Promise<void> {
   setInterval(() => {
     void (async () => {
       try {
-        const db = await getHandoffDb();
+        const db = await getDb();
         if (handlingRequest) {
           await recordTurnWorkerHeartbeat(db, { startedAt, build });
           return;
@@ -147,6 +150,8 @@ async function main(): Promise<void> {
       const finished = await drainDeferredTurnWorkWithin(DEFERRED_WORK_SHUTDOWN_MS);
       console.log(`[turn-worker] deferred turn work ${finished ? "finished" : "abandoned"}`);
     }
+    const { flushServerPosthog } = await import("@/lib/analytics/serverPosthog");
+    await flushServerPosthog();
     process.exit(0);
   };
 
@@ -157,7 +162,9 @@ async function main(): Promise<void> {
   setInterval(() => {}, 1 << 30);
 }
 
-main().catch((err) => {
-  console.error("[turn-worker] fatal:", err);
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch((err) => {
+    console.error("[turn-worker] fatal:", err);
+    process.exit(1);
+  });
+}

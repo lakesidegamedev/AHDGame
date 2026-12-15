@@ -1,28 +1,28 @@
-import { spawnSync } from "node:child_process";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { initializeCronJobs } from "@/lib/cron";
+import { main } from "./turn-worker";
+
+vi.mock("@/lib/cron", () => ({ initializeCronJobs: vi.fn() }));
 
 describe("turn worker startup", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
   it.each([
     { AUTH_SECRET: "valid-test-only-signing-secret", MONGODB_URI: "" },
     { AUTH_SECRET: "", MONGODB_URI: "mongodb://127.0.0.1:1/synthetic" },
-  ])("exits before scheduling with incomplete production settings", (settings) => {
-    const result = spawnSync(process.execPath, ["--import", "tsx", "scripts/turn-worker.ts"], {
-      encoding: "utf8",
-      env: {
-        PATH: process.env.PATH,
-        NODE_ENV: "production",
-        CRON_OWNER: "worker",
-        ADMIN_REGISTRATION_KEY: "synthetic-only",
-        CRON_SECRET: "synthetic-only",
-        ...settings,
-      },
-      timeout: 15_000,
-    });
+  ])("rejects startup before scheduling with incomplete production settings", async (settings) => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("CRON_OWNER", "worker");
+    vi.stubEnv("SINGLEPLAYER", undefined);
+    vi.stubEnv("DISABLE_DEV_BACKGROUND", undefined);
+    vi.stubEnv("MONGO_URL", undefined);
+    vi.stubEnv("AUTH_SECRET", settings.AUTH_SECRET);
+    vi.stubEnv("MONGODB_URI", settings.MONGODB_URI);
 
-    expect(result.error).toBeUndefined();
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain("Invalid multiplayer startup configuration");
-    expect(result.stderr).toContain(settings.AUTH_SECRET ? "MONGODB_URI" : "AUTH_SECRET");
-    expect(result.stdout).not.toContain("owns the cron schedule");
+    const missingSetting = settings.AUTH_SECRET ? "MONGODB_URI" : "AUTH_SECRET";
+    await expect(main()).rejects.toThrow(
+      `Invalid multiplayer startup configuration: ${missingSetting}`
+    );
+    expect(initializeCronJobs).not.toHaveBeenCalled();
   });
 });

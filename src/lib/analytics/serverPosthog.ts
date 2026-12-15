@@ -7,6 +7,10 @@ import { gameEventEnvelope } from "./gameEventEnvelope";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { analyticsRecordsCollection } from "@/lib/db/repositories/analyticsRecords";
 
+const QUEUE_LIMIT = 512;
+const FLUSH_BATCH_LIMIT = 2;
+const FLUSH_WAIT_MS = 2_000;
+
 let client: PostHog | null = null;
 
 export function getServerPosthogClient(): PostHog | null {
@@ -16,6 +20,7 @@ export function getServerPosthogClient(): PostHog | null {
     host: "https://us.i.posthog.com",
     flushAt: 1000,
     flushInterval: 0,
+    maxQueueSize: 2048,
   });
   return client;
 }
@@ -36,7 +41,21 @@ type PendingEvent = {
 };
 
 const pendingEvents: PendingEvent[] = [];
-let flushTail: Promise<void> = Promise.resolve();
+const queueStats = { droppedPending: 0, droppedScoped: 0, eventDeferrals: 0 };
+let activeFlush: Promise<void> | undefined;
+let flushRequested = false;
+
+/** An event carried into multiple drain windows accrues a deferral in each. */
+export function getServerPosthogQueueStats() {
+  return { ...queueStats, pending: pendingEvents.length };
+}
+
+function enqueue(queue: PendingEvent[], event: PendingEvent): void {
+  if (queue.length < QUEUE_LIMIT) queue.push(event);
+  else if (queue === pendingEvents) queueStats.droppedPending++;
+  else queueStats.droppedScoped++;
+}
+
 const turnScope = new AsyncLocalStorage<{
   events: PendingEvent[];
   committed: boolean;
@@ -63,7 +82,9 @@ export function markServerTurnAnalyticsCommitted(options: { emit?: boolean } = {
   if (!scope || scope.committed) return;
   scope.committed = true;
   scope.disabled = options.emit === false;
-  if (!scope.disabled) pendingEvents.push(...scope.events);
+  if (!scope.disabled) {
+    for (const event of scope.events) enqueue(pendingEvents, event);
+  }
   scope.events.length = 0;
 }
 
@@ -101,6 +122,7 @@ export async function captureServerGameEvent(input: {
     if (!getServerPosthogClient()) return;
     const iteration =
       input.iteration ?? (input.db ? await getIterationForTurn(input.db, input.turn) : null);
+    if (scope?.disabled) return;
     const envelope = gameEventEnvelope(iteration, input.turn);
     const message: PendingEvent["message"] = {
       distinctId: input.distinctId,
@@ -124,72 +146,95 @@ export async function captureServerGameEvent(input: {
       : undefined;
     if (markerId && !input.db) return;
     const queue = scope && !scope.committed ? scope.events : pendingEvents;
-    queue.push({ db: input.db, markerId, turn: envelope.turn_number, message });
+    enqueue(queue, { db: input.db, markerId, turn: envelope.turn_number, message });
     if (input.flush) await flushServerPosthog();
   } catch {
     // Telemetry failures must never affect an action or turn phase.
   }
 }
 
-export async function flushServerPosthog(): Promise<void> {
+export function flushServerPosthog(): Promise<void> {
   const scope = turnScope.getStore();
-  if (scope && (scope.disabled || !scope.committed)) return;
+  if (scope && (scope.disabled || !scope.committed)) return Promise.resolve();
+  if (activeFlush) {
+    flushRequested = true;
+    return activeFlush;
+  }
 
-  // Serialize concurrent request/turn flushes so one batch owns each pending item.
-  const flush = flushTail.then(async () => {
-    const posthog = getServerPosthogClient();
-    if (!posthog) return;
-    const batch = pendingEvents.splice(0);
-    const claimGroups = new Map<Db, Map<string, PendingEvent>>();
-    for (const event of batch) {
-      if (!event.markerId || !event.db) continue;
-      let group = claimGroups.get(event.db);
-      if (!group) {
-        group = new Map();
-        claimGroups.set(event.db, group);
+  let expired = false;
+  let timeout: ReturnType<typeof setTimeout>;
+  const deadline = new Promise<void>((resolve) => {
+    timeout = setTimeout(() => {
+      expired = true;
+      queueStats.eventDeferrals += pendingEvents.length;
+      resolve();
+    }, FLUSH_WAIT_MS);
+  });
+  const drain = Promise.resolve()
+    .then(async () => {
+      const posthog = getServerPosthogClient();
+      if (!posthog) return;
+      for (let batch = 0; batch < FLUSH_BATCH_LIMIT && !expired; batch++) {
+        flushRequested = false;
+        await flushBatch(posthog, pendingEvents.splice(0));
+        if (pendingEvents.length === 0 && !flushRequested) break;
       }
-      if (!group.has(event.markerId)) group.set(event.markerId, event);
-    }
+    })
+    .catch(() => {
+      // The SDK owns captured items. Untouched events stay queued for the next flush.
+    })
+    .finally(() => {
+      clearTimeout(timeout);
+      if (!expired) queueStats.eventDeferrals += pendingEvents.length;
+      activeFlush = undefined;
+    });
 
-    const claimedEvents = new Set<PendingEvent>();
-    for (const [db, group] of claimGroups) {
-      const events = [...group.values()];
-      try {
-        const result = await analyticsRecordsCollection<{ _id: string; value: number }>(
-          db
-        ).bulkWrite(
-          events.map((event) => ({
-            updateOne: {
-              filter: { _id: event.markerId! },
-              update: { $setOnInsert: { value: event.turn } },
-              upsert: true,
-            },
-          })),
-          { ordered: false }
-        );
-        for (const index of Object.keys(result.upsertedIds)) {
-          const event = events[Number(index)];
-          if (event) claimedEvents.add(event);
-        }
-      } catch {
-        // Suppress outcomes when ownership cannot be established. These claims
-        // provide at-most-once emission, not a durable event outbox: a process
-        // crash after a claim or an SDK failure can still lose telemetry.
-      }
+  // Keep the settled deadline available until the physical drain finishes.
+  activeFlush = Promise.race([drain, deadline]);
+  return activeFlush;
+}
+
+async function flushBatch(posthog: PostHog, batch: PendingEvent[]): Promise<void> {
+  const claimGroups = new Map<Db, Map<string, PendingEvent>>();
+  for (const event of batch) {
+    if (!event.markerId || !event.db) continue;
+    let group = claimGroups.get(event.db);
+    if (!group) {
+      group = new Map();
+      claimGroups.set(event.db, group);
     }
-    for (const event of batch) {
-      if (event.markerId && !claimedEvents.has(event)) continue;
-      try {
-        posthog.capture(event.message);
-      } catch {
-        // One malformed SDK item must not prevent the remaining batch.
+    if (!group.has(event.markerId)) group.set(event.markerId, event);
+  }
+
+  const claimedEvents = new Set<PendingEvent>();
+  for (const [db, group] of claimGroups) {
+    const events = [...group.values()];
+    try {
+      const result = await analyticsRecordsCollection<{ _id: string; value: number }>(db).bulkWrite(
+        events.map((event) => ({
+          updateOne: {
+            filter: { _id: event.markerId! },
+            update: { $setOnInsert: { value: event.turn } },
+            upsert: true,
+          },
+        })),
+        { ordered: false }
+      );
+      for (const index of Object.keys(result.upsertedIds)) {
+        const event = events[Number(index)];
+        if (event) claimedEvents.add(event);
       }
+    } catch {
+      // Ownership is uncertain. Suppressing these outcomes preserves at-most-once emission.
     }
-    await posthog.flush();
-  });
-  flushTail = flush.catch(() => {
-    // Telemetry failures never affect an action or turn phase. The SDK retains
-    // its own queued captures for its next flush where supported.
-  });
-  await flushTail;
+  }
+  for (const event of batch) {
+    if (event.markerId && !claimedEvents.has(event)) continue;
+    try {
+      posthog.capture(event.message);
+    } catch {
+      // One malformed SDK item must not prevent the remaining batch.
+    }
+  }
+  await posthog.flush();
 }
