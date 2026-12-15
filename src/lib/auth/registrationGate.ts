@@ -4,6 +4,7 @@ import { forbidden } from "@/lib/api/errors";
 import { getRegistrationIpMatchCandidates, normalizeIp } from "@/lib/utils/ipNormalize";
 import { LEGACY_FINGERPRINT_LENGTH } from "@/lib/utils/fingerprint";
 import { isCgnatProneDevice, type DeviceClass } from "@/lib/utils/userAgent";
+import { isDisposableEmail } from "@/lib/utils/disposableEmail";
 import type { BannedDevice } from "@/lib/db/types/bannedDevice";
 import type { BannedIp } from "@/lib/db/types/bannedIp";
 import type { GameConfig } from "@/lib/db/types/gameConfig";
@@ -15,6 +16,7 @@ import { bannedIpsCollection } from "@/lib/db/repositories/bannedIps";
 
 interface RegistrationSignals {
   clientIp: string;
+  email?: string | null;
   fingerprint?: string | null;
   trackingId?: string | null;
   deviceKey?: string | null;
@@ -82,6 +84,7 @@ export async function assertRegistrationAllowed(
   assertRegistrationVerificationAvailable();
 
   const clientIp = typeof signals === "string" ? signals : signals.clientIp;
+  const email = typeof signals === "string" ? undefined : (signals.email ?? undefined);
   const fingerprint = typeof signals === "string" ? undefined : (signals.fingerprint ?? undefined);
   const trackingId = typeof signals === "string" ? undefined : (signals.trackingId ?? undefined);
   const deviceKey = typeof signals === "string" ? undefined : (signals.deviceKey ?? undefined);
@@ -99,6 +102,10 @@ export async function assertRegistrationAllowed(
 
   if (config?.registrationEnabled === false) {
     throw forbidden("Registration is currently closed.");
+  }
+
+  if (isDisposableEmail(email)) {
+    throw forbidden("Disposable email addresses are not permitted for registration.");
   }
 
   const ip = normalizeIp(clientIp);

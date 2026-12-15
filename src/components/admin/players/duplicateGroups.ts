@@ -3,6 +3,14 @@ import { FINGERPRINT_COMMONNESS_CEILING } from "@/lib/utils/degenerateFingerprin
 import type { DuplicateGroup, GroupMember, MatchReason, UserData } from "./types";
 
 /**
+ * An IP address shared by more than this many distinct accounts is almost
+ * certainly a mobile carrier CGNAT pool, campus Wi-Fi, or shared NAT rather
+ * than a private household line. Excluding high-fanout IPs from grouping stops
+ * one carrier pool from transitively chaining unrelated players into one blob.
+ */
+export const IP_POOL_COMMONNESS_CEILING = 4;
+
+/**
  * Build duplicate groups from shared IPs, cookies, device keys and fingerprints,
  * using both current values and values seen in the last 90 days
  * (`historicalIps` / `historicalFingerprints`). Historical matches get their own
@@ -54,7 +62,10 @@ export const getDuplicateGroups = (users: UserData[]): DuplicateGroup[] => {
     return new Map([...byValue.entries()].filter(([, ids]) => ids.size > 1));
   };
 
-  const sharedIps = collect(["registrationIp", "lastKnownIp"]);
+  const nonPoolIps = (shared: Map<string, Set<string>>) =>
+    new Map([...shared].filter(([, ids]) => ids.size <= IP_POOL_COMMONNESS_CEILING));
+
+  const sharedIps = nonPoolIps(collect(["registrationIp", "lastKnownIp"]));
   const sharedTracks = collect(["trackingId"]);
   const sharedDevices = collect(["deviceKey"]);
   // A browser fingerprint held by more accounts than the ceiling is a common
@@ -85,7 +96,7 @@ export const getDuplicateGroups = (users: UserData[]): DuplicateGroup[] => {
     return new Map([...byValue.entries()].filter(([, ids]) => ids.size > 1));
   };
 
-  const sharedHistoricalIps = collectHistorical("ip");
+  const sharedHistoricalIps = nonPoolIps(collectHistorical("ip"));
   const sharedHistoricalFingerprints = rareOnly(collectHistorical("fingerprint"));
 
   // Union-find structure
