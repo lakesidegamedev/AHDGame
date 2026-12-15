@@ -1456,13 +1456,23 @@ export function quoteProducer(input: {
     // ceiling (no anchor price, or a -100% markup) is a real cap of zero.
     if (decided) return estimate(Math.min(decided.ask, controllerCeiling));
   }
+  const positiveFloorOnly = minAskFloor === 0 && ceiling > 0;
+  const effectiveFloor = positiveFloorOnly ? Number.MIN_VALUE : minAskFloor;
+  if (units === 0 || (positiveFloorOnly && demandVolumes.at(effectiveFloor).atOrAbove === 0)) {
+    return {
+      unitPrice: ceiling,
+      breakEvenUnitPrice: breakEven,
+      expectedSoldUnits: 0,
+      expectedProfit: 0 - variable * units - fixed,
+    };
+  }
   const candidates = new Set([reference, anchor, minAskFloor, ceiling]);
   for (const seller of input.competitors)
     candidates.add(nonNegative(seller.unitPrice, "competitor price"));
   for (const order of input.demand)
     candidates.add(nonNegative(order.maximumUnitPrice, "demand limit"));
   const scored = [...candidates]
-    .filter((price) => price <= ceiling && price >= minAskFloor)
+    .filter((price) => price <= ceiling && price >= effectiveFloor)
     .map(estimate)
     .sort((a, b) => b.expectedProfit - a.expectedProfit || a.unitPrice - b.unitPrice);
   const best = scored[0];

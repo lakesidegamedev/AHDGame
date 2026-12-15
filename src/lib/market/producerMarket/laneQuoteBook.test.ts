@@ -118,6 +118,78 @@ describe("compiled lane quotes in price-only mode", () => {
     }
   });
 
+  it("keeps the ceiling ask when offeredUnits is zero or zero-floor demand has no paying bids", () => {
+    const own = level("seller", 10, 0);
+    const asks = [own, level("other", 4, 2)];
+    for (const bids of [[], [level("zero-bid", 0, 5)], [level("buyer", 10, 5)]]) {
+      const { book, exactQuote } = market(bids, asks);
+      for (const variableUnitCost of [0, 3]) {
+        const input = {
+          ...opening,
+          offeredUnits: 0,
+          variableUnitCost,
+          costFloorUnitCost: 0,
+          buyerTieBreak: true,
+        };
+        const exact = vi.fn(() => exactQuote("seller", own, input));
+        const full = quoteProducerOnLaneBook(
+          input,
+          book,
+          "seller",
+          own.unitPrice,
+          own.units,
+          exact
+        );
+        const price = quoteProducerOnLaneBook(
+          { ...input, priceOnly: true },
+          book,
+          "seller",
+          own.unitPrice,
+          own.units,
+          exact
+        );
+        expect(full).toStrictEqual(exactQuote("seller", own, input));
+        expect(price).toStrictEqual(full);
+        expect(price.unitPrice).toBe(10);
+        expect(price.breakEvenUnitPrice).toBeNull();
+        expect(exact).not.toHaveBeenCalled();
+      }
+    }
+
+    const active = level("seller", 10, 1.25);
+    for (const bids of [[], [level("zero-bid", 0, 5)]]) {
+      const { book, exactQuote } = market(bids, [active, level("other", 4, 2)]);
+      const input = {
+        ...opening,
+        offeredUnits: active.units,
+        variableUnitCost: 0,
+        costFloorUnitCost: 0,
+        buyerTieBreak: true,
+      };
+      const exact = vi.fn(() => exactQuote("seller", active, input));
+      const full = quoteProducerOnLaneBook(
+        input,
+        book,
+        "seller",
+        active.unitPrice,
+        active.units,
+        exact
+      );
+      const price = quoteProducerOnLaneBook(
+        { ...input, priceOnly: true },
+        book,
+        "seller",
+        active.unitPrice,
+        active.units,
+        exact
+      );
+      expect(full).toStrictEqual(exactQuote("seller", active, input));
+      expect(price).toStrictEqual(full);
+      expect(price.unitPrice).toBe(10);
+      expect(exact).not.toHaveBeenCalled();
+    }
+  });
+
   it("uses the exact prefix when cancellation can conceal sales", () => {
     const own = level("seller", 1, 2 ** 53);
     const { book, exactQuote } = market(
