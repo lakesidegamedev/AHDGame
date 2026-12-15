@@ -205,6 +205,10 @@ export interface PlacementSignals {
   fragileMarketCountryEligible?: (countryId: string) => boolean;
   /** Active state-sector cells, updated as this cohort founds new sectors. */
   activeMarketBuckets?: Set<string>;
+  /** Number of NPP foundings placed into each state-sector cell during this turn pass. */
+  inPassFoundingsByCell?: Map<string, number>;
+  /** Existing distinct corporate competitors operating in a state-sector cell. */
+  competitorCountOf?: (cell: { stateId: string; sectorType: string }) => number;
   /**
    * Capacity-weighted demand throttle of the plants already serving a cell, in
    * [0, 1]; null without evidence. See rules/marketSaturation: a cell below
@@ -371,7 +375,11 @@ export function markMarketsActive(
   sectors: readonly Pick<CorporateSector, "stateId" | "sectorType">[] | undefined
 ): void {
   for (const sector of sectors ?? []) {
-    signals.activeMarketBuckets?.add(bucketKey(sector.stateId, sector.sectorType));
+    const key = bucketKey(sector.stateId, sector.sectorType);
+    signals.activeMarketBuckets?.add(key);
+    if (signals.inPassFoundingsByCell) {
+      signals.inPassFoundingsByCell.set(key, (signals.inPassFoundingsByCell.get(key) ?? 0) + 1);
+    }
   }
 }
 
@@ -626,9 +634,15 @@ export function findBestMarketCandidate(
       )
     );
   const score = (c: MarketCandidate) => {
-    // Every sector ranks on demand-room x shortage.
+    // Every sector ranks on demand-room x shortage, tempered by same-pass
+    // entry crowding (prevents an entire cohort stampeding into one state)
+    // and existing competitor density (steers entrants to underserved states).
     let s = marketSizeOf(c) * shortageOf(c);
     if (c.stateId === hqState) s *= HQ_STATE_SCORE_BONUS;
+    const inPassCount = signals?.inPassFoundingsByCell?.get(c.key) ?? 0;
+    if (inPassCount > 0) s /= 1 + inPassCount * 2;
+    const rivals = signals?.competitorCountOf?.(c) ?? 0;
+    if (rivals > 0) s /= 1 + rivals * 0.15;
     return s;
   };
   // The tier checks share scores within a scan. A new scan reads live demand claims.

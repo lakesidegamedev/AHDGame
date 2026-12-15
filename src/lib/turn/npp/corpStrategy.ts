@@ -65,6 +65,12 @@ export const STRATEGY_IMPROVEMENT_EPSILON = 0.5;
  */
 export const RETRENCH_RECOVERY_MARGIN = 5;
 
+/**
+ * Margin threshold at which a corp in `harvest` or `defend` graduates back to
+ * `expand` once real market headroom reopens and fill rates are healthy.
+ */
+export const DEFENSIVE_REOPEN_MARGIN = 18;
+
 /** Persisted per-corp strategy memory. */
 export interface NppStrategyState {
   id: NppCorpStrategy;
@@ -323,10 +329,17 @@ export function advanceStrategy(args: {
     prior.id === "retrench" &&
     !situation.debtDominant &&
     situation.score >= RETRENCH_RECOVERY_MARGIN;
+  const reopenFromDefensiveHold =
+    (prior.id === "harvest" || prior.id === "defend") &&
+    !situation.debtDominant &&
+    !situation.chronicLowFill &&
+    situation.hasHeadroom &&
+    situation.score >= DEFENSIVE_REOPEN_MARGIN;
 
   if (
     !losing &&
     !recoveredFromRetrench &&
+    !reopenFromDefensiveHold &&
     situation.score >= prior.baselineScore + STRATEGY_IMPROVEMENT_EPSILON
   ) {
     return { state: { ...held, adoptedTurn: turn }, changed: false };
@@ -357,7 +370,9 @@ export function advanceStrategy(args: {
   );
 
   let next: NppCorpStrategy;
-  if (recoveredFromRetrench && allowed.has(situational) && situational !== "retrench") {
+  if (reopenFromDefensiveHold && allowed.has("expand")) {
+    next = "expand";
+  } else if (recoveredFromRetrench && allowed.has(situational) && situational !== "retrench") {
     next = situational;
   } else if (untried.includes(situational)) {
     next = situational;

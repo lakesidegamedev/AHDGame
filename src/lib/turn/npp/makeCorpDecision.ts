@@ -778,6 +778,22 @@ export function makeNppCorpDecision(
   cashLocal = foundingResult.cashLocal;
   const { foundingCashLocal, foundingCreditLocal, shortageCreditRequest } = foundingResult;
 
+  // Cash-retention discipline: never pay discretionary dividends above any
+  // parent mandate floor when the corporation is actively requesting shortage
+  // credit or blocked from expanding by the cash floor.
+  const expansionCashStarved =
+    shortageCreditRequest != null ||
+    (levers.allowExpansion &&
+      (entryDiagnostic?.reason === "cash_floor" || entryDiagnostic?.reason === "credit_requested"));
+  if (dividendsAllowed && expansionCashStarved && targetDividendRate > parentDividendFloor) {
+    targetDividendRate = parentDividendFloor;
+    if (targetDividendRate !== (corp.dividendRate ?? 0)) {
+      updates.dividendRate = targetDividendRate;
+    } else {
+      delete updates.dividendRate;
+    }
+  }
+
   // Frontier experiment slot accounting: every placement consumes one
   // cohort and one controller slot; experiment placements carry the trial
   // marker. See settleFrontierEntryPlacement.
