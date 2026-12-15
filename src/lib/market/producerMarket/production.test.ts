@@ -2950,4 +2950,93 @@ describe("automatic costFloor external-cost and severe-shortfall guards", () => 
     expect(pharma.askingUnitPrice).toBeCloseTo(180.3, 4);
     expect(pharma.soldUnits).toBeCloseTo(100, 4);
   });
+
+  it("keeps the market ask instead of zero when a zero-LP plant ramps up via own-site supply", () => {
+    const vehiclesLane = "vehicles|world";
+    const result = advanceProducerEconomy({
+      turn: 1,
+      ownSitesFirst: true,
+      askBuyerTieBreak: true,
+      clearingPriceByLane: { "iron|world": 10, [vehiclesLane]: 100, "electronics|world": 500 },
+      accounts: [...accounts, { id: "rival", cash: 100_000 }],
+      producers: [
+        plant({
+          id: "integrated-iron",
+          accountId: "integrated",
+          capacityUnits: 100,
+          inputs: [],
+          outputs: [
+            {
+              commodity: "iron",
+              book: "world",
+              unitsPerOutput: 1,
+              policy: { kind: "automatic", targetMarkup: 0 },
+              referenceUnitPrice: 10,
+              storable: true,
+            },
+          ],
+        }),
+        // Higher value per unit of iron so the opening feasibility LP allocates all iron here,
+        // leaving integrated-vehicles at plannedUnits === 0 before ownSitesFirst planning passes.
+        plant({
+          id: "rival-electronics",
+          accountId: "rival",
+          capacityUnits: 100,
+          inputs: [{ commodity: "iron", book: "world", unitsPerOutput: 1, maximumUnitPrice: 20 }],
+          outputs: [
+            {
+              commodity: "electronics",
+              book: "world",
+              unitsPerOutput: 1,
+              policy: { kind: "automatic", targetMarkup: 0 },
+              referenceUnitPrice: 500,
+              storable: true,
+            },
+          ],
+        }),
+        plant({
+          id: "integrated-vehicles",
+          accountId: "integrated",
+          capacityUnits: 100,
+          inputs: [{ commodity: "iron", book: "world", unitsPerOutput: 1, maximumUnitPrice: 20 }],
+          outputs: [
+            {
+              commodity: "vehicles",
+              book: "world",
+              unitsPerOutput: 1,
+              policy: { kind: "automatic", targetMarkup: 0 },
+              referenceUnitPrice: 100,
+              storable: true,
+            },
+          ],
+        }),
+      ],
+      externalOrders: [
+        {
+          id: "hh-vehicles",
+          accountId: "households",
+          commodity: "vehicles",
+          book: "world",
+          units: 100,
+          maximumUnitPrice: 120,
+        },
+        {
+          id: "hh-electronics",
+          accountId: "households",
+          commodity: "electronics",
+          book: "world",
+          units: 100,
+          maximumUnitPrice: 550,
+        },
+      ],
+    });
+    const vehiclesPlan = result.producers.find((p) => p.id === "integrated-vehicles")!;
+    const vehicles = vehiclesPlan.products[0];
+    expect(vehiclesPlan.plannedUnits).toBe(0);
+    expect(vehiclesPlan.producedUnits).toBeCloseTo(100, 4);
+    expect(vehicles.askingUnitPrice).toBeCloseTo(100, 4);
+    expect(vehicles.realizedUnitPrice).toBeCloseTo(100, 4);
+    expect(vehicles.soldUnits).toBeCloseTo(100, 4);
+    expect(vehicles.revenue).toBeCloseTo(10_000, 4);
+  });
 });
