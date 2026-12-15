@@ -31,24 +31,18 @@ const byDesc =
   (a: T, b: T) =>
     score(b) - score(a);
 
+type PreviewRequest<T> = ReturnType<typeof useMarketJson<T>>;
+
 export function MarketOverview({
   commodities,
   previews,
   sectors,
   offers,
-  commoditiesLoading,
-  sectorsLoading,
-  offersLoading,
-  offersError,
 }: {
-  commodities: CommodityData[] | null;
+  commodities: PreviewRequest<{ commodities?: CommodityData[] }>;
   previews?: MarketOverviewPreviews | null;
-  sectors: SectorsForSaleResponse | null;
-  offers: SupplyOffersResponse | null;
-  commoditiesLoading: boolean;
-  sectorsLoading: boolean;
-  offersLoading: boolean;
-  offersError: string;
+  sectors: PreviewRequest<SectorsForSaleResponse>;
+  offers: PreviewRequest<SupplyOffersResponse>;
 }) {
   const { formatAmount, formatListingPrice } = useCurrency();
   const stocks = useMarketJson<ExchangeData>(previews?.stocks == null ? STOCKS_PREVIEW_URL : null);
@@ -62,15 +56,15 @@ export function MarketOverview({
     .sort(byDesc((b) => b.yieldToMaturity))
     .slice(0, 5);
   const topFunds = [...(funds.data?.funds ?? [])].sort(byDesc((f) => f.aumAnchor)).slice(0, 5);
-  const local = commodityOverview(commodities ?? []);
+  const local = commodityOverview(commodities.data?.commodities ?? []);
   const movers = previews?.movers ?? local.movers;
   const capped: { commodity: string; label: string; vsBasePct: number | null }[] =
     previews?.capped ?? local.capped.map((c) => ({ ...c, vsBasePct: vsBasePct(c) }));
   const capBasis = (movers as Partial<CommodityData>[]).find((c) => c.priceCapBasis)?.priceCapBasis;
   const capNote = priceCapBasisText(capBasis);
   const cappedNames = cappedSummary(capped);
-  const sectorRows = (sectors?.sectors ?? []).slice(0, 5);
-  const offerRows = (offers?.offers ?? []).slice(0, 5);
+  const sectorRows = (sectors.data?.sectors ?? []).slice(0, 5);
+  const offerRows = (offers.data?.offers ?? []).slice(0, 5);
 
   return (
     <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -80,6 +74,7 @@ export function MarketOverview({
         href="/market?tab=stocks"
         loading={stocks.loading}
         error={stocks.error}
+        onRetry={stocks.reload}
         empty={topStocks.length === 0}
       >
         {topStocks.map((l) => (
@@ -122,6 +117,7 @@ export function MarketOverview({
         href="/market?tab=bonds"
         loading={bonds.loading}
         error={bonds.error}
+        onRetry={bonds.reload}
         empty={topBonds.length === 0}
       >
         {topBonds.map((b) => (
@@ -139,6 +135,7 @@ export function MarketOverview({
         href="/market?tab=funds"
         loading={funds.loading}
         error={funds.error}
+        onRetry={funds.reload}
         empty={topFunds.length === 0}
       >
         {topFunds.map((f) => (
@@ -153,10 +150,11 @@ export function MarketOverview({
       </PreviewCard>
       <PreviewCard
         title="Sectors for sale"
-        detail={`${sectors?.totalItems ?? 0} listed`}
+        detail={sectors.data ? `${sectors.data.totalItems} listed` : undefined}
         href="/market?tab=sectors"
-        loading={sectorsLoading}
-        error=""
+        loading={sectors.loading}
+        error={sectors.error}
+        onRetry={sectors.reload}
         empty={sectorRows.length === 0}
       >
         {sectorRows.map((s) => (
@@ -180,8 +178,9 @@ export function MarketOverview({
             : "Furthest from original base price"
         }
         href="/market?tab=commodities"
-        loading={commoditiesLoading}
-        error=""
+        loading={commodities.loading}
+        error={commodities.error}
+        onRetry={commodities.reload}
         empty={movers.length === 0 && capped.length === 0}
       >
         {movers.map((c) => (
@@ -206,13 +205,14 @@ export function MarketOverview({
       <PreviewCard
         title="Supply deals"
         detail={
-          offers?.enabled
-            ? `${formatCount(offers.totalAll ?? offers.total)} open across all sources`
+          offers.data?.enabled
+            ? `${formatCount(offers.data.totalAll ?? offers.data.total)} open across all sources`
             : undefined
         }
         href="/market?tab=supply"
-        loading={offersLoading}
-        error={offersError}
+        loading={offers.loading}
+        error={offers.error}
+        onRetry={offers.reload}
         empty={offerRows.length === 0}
       >
         {offerRows.map((o) => (
