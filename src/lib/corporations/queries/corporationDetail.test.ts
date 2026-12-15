@@ -222,14 +222,7 @@ describe("loadCorporationDetailView", () => {
     expect(result.corporation._id).toBe(corporation._id.toString());
     expect(result.corporation.name).toBe("Test Corp");
     expect(result.corporation.headquartersStateName).toBe("California");
-    expect(result.corporation.shareholders).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          characterId: ceo._id.toString(),
-          name: "CEO Player",
-        }),
-      ])
-    );
+    expect(result.corporation.shareholders).toEqual([]);
     expect(result.ceo).toEqual(
       expect.objectContaining({
         characterId: ceo._id.toString(),

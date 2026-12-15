@@ -135,7 +135,7 @@ describe("ownership reconciliation", () => {
     );
     expect(
       shown +
-        corporation.publicFloat +
+        (corporation.publicFloat ?? 0) +
         shareOwnership.listedShares +
         shareOwnership.reservedSellShares +
         shareOwnership.unidentifiedShares +
