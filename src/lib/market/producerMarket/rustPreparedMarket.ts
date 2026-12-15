@@ -7,6 +7,7 @@ import {
   NONE,
   OF_WHOLE_UNITS,
   marketOfferUnitsSlot,
+  marketOrderAccountIndex,
   marketOrderFlagsSlot,
   marketOrderUnitsSlot,
   marketQuantityGroup,
@@ -167,21 +168,37 @@ export class PreparedRustMarket {
       ).set_contract_pairs(Uint32Array.from(rows));
     }
     const kinds = new Map<string, number>();
-    this.orderKindIds = Uint32Array.from(input.orders, (order) => {
-      const label = fundedBuyerKind(order.accountId) ?? "companies";
-      let id = kinds.get(label);
-      if (id === undefined) {
-        id = this.kindLabels.length;
-        this.kindLabels.push(label);
-        kinds.set(label, id);
-      }
-      return id;
-    });
+    // Orders share buyers. Classify each packed account on its first order so
+    // the trade summary keeps its first-seen label order.
+    // Bound the dense buffer to 64 bytes per order when many accounts are idle.
+    const kindByAccount =
+      input.accounts.length > 16 * input.orders.length
+        ? new Map<number, number>()
+        : new Uint32Array(input.accounts.length).fill(NONE);
+    this.orderKindIds = new Uint32Array(input.orders.length);
     this.wideBookIds = Uint32Array.from(
       packed.bookList.flatMap((book, index) => (book.startsWith("wide:") ? [index] : []))
     );
     this.creditStart = input.accounts.length;
     for (let i = 0; i < input.orders.length; i++) {
+      const account = marketOrderAccountIndex(packed, i);
+      let kind =
+        kindByAccount instanceof Map
+          ? (kindByAccount.get(account) ?? NONE)
+          : kindByAccount[account];
+      if (kind === NONE) {
+        const label = fundedBuyerKind(input.orders[i].accountId) ?? "companies";
+        let id = kinds.get(label);
+        if (id === undefined) {
+          id = this.kindLabels.length;
+          this.kindLabels.push(label);
+          kinds.set(label, id);
+        }
+        kind = id;
+        if (kindByAccount instanceof Map) kindByAccount.set(account, kind);
+        else kindByAccount[account] = kind;
+      }
+      this.orderKindIds[i] = kind;
       if (input.orders[i].wholeUnits) this.wholeOrderFlags.push(marketOrderFlagsSlot(packed, i));
       const group = marketQuantityGroup(packed, i);
       if (group !== NONE) {

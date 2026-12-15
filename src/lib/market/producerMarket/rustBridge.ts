@@ -925,6 +925,10 @@ export function marketOrderUnitsSlot(packed: PackedRustMarket, index: number) {
   return packed.orderF64Start + index * ORDER_F64_WIDTH;
 }
 
+export function marketOrderAccountIndex(packed: PackedRustMarket, index: number) {
+  return packed.u32s[packed.orderU32Start + index * ORDER_U32_WIDTH];
+}
+
 export function marketOrderFlagsSlot(packed: PackedRustMarket, index: number) {
   return packed.orderU32Start + index * ORDER_U32_WIDTH + 15;
 }

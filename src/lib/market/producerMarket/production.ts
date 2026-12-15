@@ -657,7 +657,11 @@ export function advanceProducerEconomy(
     .map((_, i) => i)
     .sort((a, b) => compareTrialOrders(seedInputOrders[a], seedInputOrders[b]));
   const preparedSeedInputs = markCompetitiveHomeCountryFirst(routeOrders(seedInputOrders), offers);
-  const preparedInputMeta = indexById(preparedSeedInputs);
+  // Routing preserves the sequence of plant inputs unless a buyer was excluded.
+  const filteredInputMeta =
+    preparedSeedInputs.length === seedInputOrders.length
+      ? undefined
+      : indexById(preparedSeedInputs);
   const usePrepared = canPrepareRustSettleProducerMarket(input);
   if (usePrepared) prepareBuyerOrders(consumerOrders);
   setupClock.lap("setupGateWideSortMs");
@@ -688,7 +692,7 @@ export function advanceProducerEconomy(
     for (const index of sortedInputIndices) {
       const o = rawInputs[index];
       if (hasExcludedBuyers && excludedBuyers.has(o.accountId)) continue;
-      const meta = preparedInputMeta.get(o.id);
+      const meta = filteredInputMeta ? filteredInputMeta.get(o.id) : preparedSeedInputs[index];
       if (meta) {
         if (meta.eligibleOfferIds !== o.eligibleOfferIds)
           o.eligibleOfferIds = meta.eligibleOfferIds;
