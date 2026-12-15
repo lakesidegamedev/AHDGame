@@ -70,8 +70,17 @@ export async function POST(request: Request) {
         {
           $set: {
             mergedInto: target._id,
+            mergedAt: now,
             status: "not_implementing" as const,
             updatedAt: now,
+          },
+          $push: {
+            statusHistory: {
+              status: "not_implementing",
+              at: now,
+              event: "merged",
+              source: "admin",
+            },
           },
         }
       );
