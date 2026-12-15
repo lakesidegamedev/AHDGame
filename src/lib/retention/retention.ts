@@ -31,6 +31,7 @@ import {
   type RetentionPolicy,
 } from "./policy";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { retentionDownsampleStatesCollection } from "@/lib/db/repositories/retentionDownsampleStates";
 
 const DAY_MS = 86_400_000;
 const CANDIDATE_COUNT_LIMIT_MS = 15_000;
@@ -149,7 +150,7 @@ async function loadDownsampleCohort(
   worldId: string,
   preview: boolean
 ): Promise<DownsampleCohort> {
-  const states = db.collection<DownsampleCohort & { _id: string }>("retentionDownsampleStates");
+  const states = retentionDownsampleStatesCollection<DownsampleCohort & { _id: string }>(db);
   const id = { _id: `${worldId}:${policy.collection}` };
   // Legacy cohorts have no coverage marker. Freeze their entire turn range.
   const initial = {
