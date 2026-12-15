@@ -158,9 +158,13 @@ function runClearing() {
  * returns them as the driver would, so the builder's own grouping, market
  * share and margin tables are what the golden pins.
  */
-async function runLookups() {
+async function runLookups(disabled = false) {
   const world = buildProductionTurnWorld({ corporations: 60, sectorsPerCorp: 7, seed: 7 });
   const memory = createInMemoryDb();
+  if (disabled)
+    memory.seed("gameConfig", [
+      { _id: "default", retailV2Enabled: false, conglomerateScopeStage: 0 },
+    ]);
   memory.seed("corporations", world.corporations as unknown as Record<string, unknown>[]);
   memory.seed("corporateSectors", world.sectors as unknown as Record<string, unknown>[]);
   memory.seed(
@@ -337,6 +341,7 @@ describe("corporation turn golden capture", () => {
       return;
     }
     expect(capture).toEqual(readGolden().lookups);
+    expect(await runLookups(true)).toEqual(capture);
   });
 
   it("settles the shadow market against the live world", async () => {

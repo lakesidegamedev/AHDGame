@@ -4,6 +4,7 @@
  * Batches all reads and writes with tight projections (zero per-row queries).
  */
 import type { Db, ObjectId, AnyBulkWriteOperation } from "mongodb";
+import { logger } from "@/lib/observability/logger";
 import type { CommodityType } from "@/lib/constants/commodities";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { supplyAgreementsCollection } from "@/lib/db/repositories/supplyAgreements";
@@ -126,6 +127,17 @@ export async function runStockRetailTurn(input: {
   const bulkOps: AnyBulkWriteOperation<CorporateSector>[] = [];
 
   for (const [countryId, countryRetail] of retailByCountry) {
+    const alreadySettled = (s: CorporateSector) =>
+      s.retailStockState?.worldEpoch === input.worldEpoch && s.retailStockState.turn >= input.turn;
+    if (countryRetail.every(alreadySettled)) continue;
+    // Reallocating a whole country's budget to only its unfinished stores would spend it twice.
+    if (countryRetail.some(alreadySettled)) {
+      logger.error("stockRetailTurn", "Skipped a partially settled retail preview", undefined, {
+        countryId,
+        turn: input.turn,
+      });
+      continue;
+    }
     const budgets = input.budgetsByCountry[countryId] ?? {};
     const stateIds = [
       ...new Set([...Object.keys(budgets), ...countryRetail.map((s) => s.stateId)]),
@@ -218,6 +230,13 @@ export async function runStockRetailTurn(input: {
       contracts,
       config: input.config,
     });
+    if (!result.reconciled) {
+      logger.error("stockRetailTurn", "Skipped unreconciled retail preview", undefined, {
+        countryId,
+        turn: input.turn,
+      });
+      continue;
+    }
     byCountry[countryId] = result;
 
     for (const s of countryRetail) {
@@ -225,18 +244,23 @@ export async function runStockRetailTurn(input: {
       if (!nextState) continue;
       bulkOps.push({
         updateOne: {
-          filter: { _id: s._id as ObjectId },
+          filter: {
+            _id: s._id as ObjectId,
+            "retailStockState.worldEpoch": s.retailStockState?.worldEpoch ?? { $exists: false },
+            "retailStockState.turn": s.retailStockState?.turn ?? { $exists: false },
+          },
           update: { $set: { retailStockState: nextState } },
         },
       });
     }
   }
 
-  if (bulkOps.length > 0) {
-    await sectorsCol.bulkWrite(bulkOps, { ordered: false });
+  if (!bulkOps.length) return { byCountry, updatedSectors: 0 };
+  const writes = await sectorsCol.bulkWrite(bulkOps, { ordered: false });
+  if (writes.matchedCount !== bulkOps.length) {
+    throw new Error("Retail inventory changed during settlement");
   }
-
-  return { byCountry, updatedSectors: bulkOps.length };
+  return { byCountry, updatedSectors: writes.modifiedCount };
 }
 
 /**

@@ -163,12 +163,13 @@ export function buildStockedStoreFromSector(input: {
     });
   }
 
-  const shelves: StockedStore["shelves"] = {};
+  // Goods removed from the range still occupy space and age at their original cost.
+  const shelves: StockedStore["shelves"] = { ...prevState?.shelves };
   const expectedSales: GoodMap<number> = {};
   const referenceWholesale: GoodMap<number> = {};
   const lastOrder: GoodMap<number> = {};
   for (const g of cfg.range) {
-    shelves[g] = prevState?.shelves[g] ?? { units: 0, averageCost: wholesale[g] };
+    shelves[g] ??= { units: 0, averageCost: wholesale[g] };
     expectedSales[g] = prevState?.expectedSales[g] ?? 0;
     referenceWholesale[g] = prevState?.referenceWholesale[g] ?? wholesale[g];
     lastOrder[g] = prevState?.lastOrder[g] ?? 0;
@@ -376,8 +377,9 @@ export function applyStockRetailTurn(input: {
   const ledgerBySectorId: Record<string, StoreTurnLedger> = {};
   let reconciled = channels.every((c) => channelRowReconciles(c));
 
+  const ledgers = new Map(closed.ledgers.map((ledger) => [ledger.storeId, ledger]));
   for (const store of closed.stores) {
-    const ledger = closed.ledgers.find((l) => l.storeId === store.id)!;
+    const ledger = ledgers.get(store.id)!;
     if (!stockValueReconciles(ledger) || !stockUnitsReconcile(ledger)) reconciled = false;
     ledgerBySectorId[store.id] = ledger;
     stockStateBySectorId[store.id] = {
