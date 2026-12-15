@@ -1,5 +1,4 @@
 use indexmap::IndexMap;
-use rustc_hash::FxHashMap;
 use serde::Deserialize;
 
 #[derive(Clone, Debug, Deserialize)]
@@ -32,30 +31,30 @@ pub struct PreferenceGroup {
     pub remaining: f64,
 }
 
-// Keep lower offers even when splitting by preference puts them below the cutoff.
+// Trim less than one cutoff across all expensive quotes. A small seller
+// breaking a tie must not lose its sale to two separate cutoff tests.
 pub(crate) fn highest_qualifying_price(
     live: &[usize],
     groups: &[PreferenceGroup],
     units: &[f64],
     cutoff: f64,
 ) -> f64 {
-    let mut ceiling = f64::NEG_INFINITY;
-    let mut partial = FxHashMap::<u64, f64>::default();
-    for &i in live {
-        let price = groups[i].unit_price;
-        if price <= ceiling {
-            continue;
+    let mut sorted;
+    let ordered = if live.is_sorted_by(|&a, &b| groups[a].unit_price <= groups[b].unit_price) {
+        live
+    } else {
+        sorted = live.to_vec();
+        sorted.sort_by(|&a, &b| groups[a].unit_price.total_cmp(&groups[b].unit_price));
+        &sorted
+    };
+    let mut tail = 0.0;
+    for &i in ordered.iter().rev() {
+        tail += units[i];
+        if tail >= cutoff {
+            return groups[i].unit_price;
         }
-        if units[i] < cutoff {
-            let total = partial.entry(price.to_bits()).or_default();
-            *total += units[i];
-            if *total < cutoff {
-                continue;
-            }
-        }
-        ceiling = price;
     }
-    ceiling
+    f64::NEG_INFINITY
 }
 
 /// Exact port of `allocatePreferenceGroups` in `demandCurveRules.ts`.

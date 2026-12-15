@@ -21,11 +21,14 @@ const bases = ["sales", "payroll", "salesWithFocus"] as const;
 type Basis = (typeof bases)[number] | "focus";
 const sharesPerPool = 10;
 
-export function competitionWeights(share: number) {
+const largeGroupStart = 0.005;
+export function competitionWeights(share: number, fullWeightAt = 0.05) {
+  if (!(fullWeightAt > largeGroupStart && fullWeightAt <= 1))
+    throw new Error("Invalid upper share for the competition trial");
   if (!Number.isFinite(share) || share < 0 || share > 1)
     throw new Error("Invalid world revenue share");
   return {
-    large: clamp((share - 0.005) / 0.045),
+    large: clamp((share - largeGroupStart) / (fullWeightAt - largeGroupStart)),
     challenger: clamp(Math.log(0.005 / Math.max(share, 0.0001)) / Math.log(50)),
   };
 }
@@ -36,7 +39,8 @@ export function competitionPreferences(
   priorGroupShares: ReadonlyMap<string, number>,
   existing: Readonly<Record<string, number>>,
   strength: number,
-  policy: "raiseSmall" | "reduceLarge"
+  policy: "raiseSmall" | "reduceLarge",
+  fullWeightAt = 0.05
 ): Record<string, number> {
   if (!Number.isFinite(strength) || strength < 0 || strength > 1)
     throw new Error("Invalid preference strength");
@@ -45,7 +49,7 @@ export function competitionPreferences(
   for (const [id, group] of groupIds) {
     const share = priorGroupShares.get(group);
     if (share === undefined || share === 0) continue;
-    const { challenger, large } = competitionWeights(share);
+    const { challenger, large } = competitionWeights(share, fullWeightAt);
     const adjustment =
       policy === "raiseSmall" ? 1 + strength * challenger : 1 / (1 + strength * large);
     if (adjustment !== 1) factors.set(id, (factors.get(id) ?? 1) * adjustment);

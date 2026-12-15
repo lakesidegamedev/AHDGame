@@ -8143,6 +8143,35 @@ mod prepared_tests {
     use super::*;
 
     #[test]
+    fn cheaper_supplier_can_break_a_tie_above_the_lowest_price() {
+        let mut scratch = FairCurveAllocScratch::default();
+        for price in [2.0, 1.99] {
+            let group = |unit_price, remaining| PreferenceGroup {
+                unit_price,
+                factor: 1.0,
+                remaining,
+            };
+            let groups = [group(2.0, 6.0), group(1.98, 100000.0), group(price, 6.0)];
+            let result = allocate_preference_groups(&groups, 50000.0, 100000.0, 7.0).unwrap();
+            assert!(allocate_fair_curve_into(
+                &groups,
+                50000.0,
+                100000.0,
+                7.0,
+                &mut scratch,
+                None
+            ));
+            for units in [&result, &scratch.units] {
+                assert!(units[2] > 2.79 && units[2] < 3.0);
+                assert!((units.iter().sum::<f64>() - 50000.0).abs() < 1e-7);
+                if price < 2.0 {
+                    assert_eq!(units[0], 0.0);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn cheaper_supplier_keeps_a_sale_in_both_allocators() {
         let mut scratch = FairCurveAllocScratch::default();
         for (price, expected) in [(2.0, 0.5), (1.99, 0.51785513)] {

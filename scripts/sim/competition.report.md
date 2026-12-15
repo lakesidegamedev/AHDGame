@@ -1,8 +1,47 @@
-# Can smaller producers win more orders?
+# Can smaller producers win repeat business?
 
-**Keep cheaper offers eligible when a higher price qualifies.** This gave 34 of 93 previously unsold small and midsize cases a sale. The same firms gained access without any size adjustment. Gradually reducing the advantage of large suppliers changed how much business smaller rivals won. Both effects were modest in money terms.
+**Breaking a price tie could cost a small supplier its entire order.** Two small firms each offered six units at 2.00 beside a much larger seller asking 1.98. A buyer requested 50,000 units. The small seller sold 2.80 units at 2.00, zero at 1.99 and 3.00 at 1.98. The game used to discard each small price level separately. The draft limits how much it can discard across all the expensive offers combined. At 1.99 the seller now sells 2.90 units. The buyer still receives 50,000. The other small firm at 2.00 loses its share in this example.
 
-The draft includes the cheaper-offer rule in automatic settlement. Only this correction is in the game code. The adjustments for company size, operating costs and credits remain offline experiments. The live game has not changed. No player needs to place a bid or choose suppliers.
+At half demand across 497 markets, the fix gave 89 previously unsold group and product combinations a sale. Four belonged to small or midsize player groups. No previously selling group lost all its sales in a market in this comparison. Buyers spent 8,090 more out of 87.54 billion in market currency. This fixes a pricing problem. It has little effect on concentration.
+
+## Do the sales last?
+
+The earlier test found 34 small or midsize cases that gained a sale when cheaper suppliers stayed eligible. We followed those same cases through 12 simulated rounds using the quantity sold and cash paid on turn 657 as the order and budget in each market.
+
+| Player groups | Earlier gains | Sold in at least 6 rounds | Sold in all 12 |
+| ------------- | ------------: | ------------------------: | -------------: |
+| Small         |            16 |                        13 |             12 |
+| Midsize       |            18 |                        15 |             15 |
+
+One case means one ownership group offering one product in one region. The 28 cases with repeat sales belonged to 16 groups. Fourteen earned an operating profit across the sites included. These are controlled purchases. They cannot establish whether the same customer came back in the live game.
+
+**A blanket price cut is risky.** We lowered one group's price by 5% at a time in each of 735 small and midsize cases. Volume rose in 254 and fell in none. Revenue rose in 158, fell in 476 and was effectively unchanged in 101. Of 101 cases with no sales before the cut, only three made a sale. Automatic pricing is unchanged.
+
+## Who gets the extra business?
+
+The size trials below run offline. Both use a group's share of prior world revenue, counting subsidiaries together. The adjustment begins at 0.5%. Once the group reaches the upper threshold, the game divides its usual order weight by 1.10. The change is gradual between those points.
+
+| Change in operating profit over 12 rounds | Full adjustment at 5% | Full adjustment at 1% |
+| ----------------------------------------- | --------------------: | --------------------: |
+| Small player groups                       |                +1.22M |                +1.42M |
+| Midsize player groups                     |               +18.73M |               +21.60M |
+| Four largest groups                       |              −173.58M |               −20.89M |
+| Other large player groups                 |              +148.06M |               −14.24M |
+| Remaining groups                          |                +4.19M |               +10.09M |
+| Change in buyer spending                  |                −1.39M |                −2.02M |
+
+**The 1% trial is the better candidate for a wider simulation.** It raised operating profit for 26 of 41 small groups and 19 of 20 midsize groups. None lost more than a cent. The median small group gained only 15.03 over 12 rounds, with one group taking 64% of small-group gains. No additional small or midsize group became profitable. Neither version improved the number of these groups making repeat sales. Giving less weight to excess stock alone increased the four largest groups' combined profit by 6.97M.
+
+### Evidence and limits
+
+- The replay used 12,461 positive offers in 497 markets where a top-four group and at least one rival competed. Match each turn 657 product to its saved offer by site and product. Use the selling account, country and region on that receipt. Two ownership entries in freight differ from the earlier site snapshot. All 497 starting quantities match.
+- Use `replaySellerOrders` with the posted prices, production, internal deliveries and opening stock from offered units less new output. Reserve own use first. Carry forward unsold stock after the game's normal spoilage. Orders are capped at the highest starting price. Fifteen markets had no paid demand. The half-demand comparison instead uses one round, no reservations, and the same funded order as the earlier trial below.
+- For the size experiments, compare the corrected draft to `competitionPreferences` with strength 0.1, policy `reduceLarge` and upper shares 0.05 or 0.01. For the stock comparison, use the fraction of a group's initial available supply above the buyer's full order in place of its size adjustment. Preserve the same quantity and budget for each comparison.
+- Use `replayOperatingResults` to replace the affected product revenue on each site's operating statement once. Keep other revenue and costs fixed. Differences below one cent count as unchanged. Excluding all 43 markets where a site ran short of its own planned use left 44 smaller groups ahead and none behind in the 1% trial. The trial does not simulate changes to production, contracts, routes, financing, stock write-downs or rival price responses.
+
+## Earlier one-order trials
+
+These results use the first cheaper-offer correction at commit `fcd62e4d3f`. The current draft also fixes the broken tie described above. Size adjustments, operating cost discounts and credits remain offline experiments. Players need no new controls.
 
 ## What happens when a rival keeps building?
 
@@ -60,7 +99,7 @@ At 25% demand the combined change gave 31 of 99 unsold cases a sale. At 90% it r
 
 ### Reproducing the comparison
 
-Use the original settlement at commit `7a2e5195c0` for the baseline. Its `keepPricesForTrial` helper provides the same-price comparison. In an isolated copy, use `keepPricesForTrial(live, groups, units, cutoff, "samePrice")` for the retained indices in `allocatePreferenceGroups`. Use the draft's normal settlement for the cheaper-offer test. Keep supply and budget limits in every run and treat quantities below 0.000000001 as zero for the entry counts. The draft matched all 11,658 ownership group and market combinations at each demand level, with and without size weights, against the saved cheaper-offer trial. Historical buyers can have different route restrictions, brand preferences and stock available at the time of sale.
+Use the original settlement at commit `7a2e5195c0` for the baseline. Its `keepPricesForTrial` helper provides the same-price comparison. In an isolated copy, use `keepPricesForTrial(live, groups, units, cutoff, "samePrice")` for the retained indices in `allocatePreferenceGroups`. Use the settlement at commit `fcd62e4d3f` for the first cheaper-offer test. Keep supply and budget limits in every run and treat quantities below 0.000000001 as zero for the entry counts. That revision matched all 11,658 ownership group and market combinations at each demand level, with and without size weights, against the saved cheaper-offer trial. Historical buyers can have different route restrictions, brand preferences and stock available at the time of sale.
 
 ## Who would save money from specialization?
 
@@ -110,7 +149,7 @@ All three reached 37 small and 16 midsize player-led groups. None covered the en
 
 ## How to reproduce the comparison
 
-Run the synthetic checks with `npx vitest run competitionTrial.test.ts competitionReplay.test.ts equalPriceReplay.test.ts`. For an archived turn, use the following inputs. The repository excludes private company records.
+Run the synthetic checks with `npx vitest run competitionTrial.test.ts competitionReplay.test.ts equalPriceReplay.test.ts repeatSalesReplay.test.ts`. For an archived turn, use the following inputs. The repository excludes private company records.
 
 1. Resolve corporate voting control and common direct majority character owners with `competitionGroupIds`. Consolidate the same ownership groups across the reference window. Normalize history amounts using each row's saved exchange rate. The saved comparison matched 1,791 companies to 1,690 groups.
 2. Use group revenue over turns 643 through 654 as a fixed share of world revenue. Small is below 0.01%, midsize is 0.01% to below 0.5%. The four largest are ranked by turn 657 revenue. The order trial supplies positive historical shares only. The challenger weight tapers logarithmically from full at 0.01% to zero at 0.5%. The large group weight rises linearly from zero at 0.5% to full at 5%.

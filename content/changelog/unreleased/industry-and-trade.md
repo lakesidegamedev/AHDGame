@@ -11,7 +11,7 @@ areas: [fullstack]
 
 ## What changed
 
-- Small suppliers stay eligible for automatic orders when their price matches or beats a qualifying offer. Lowering a price no longer drops a small sale just because its share falls below the cutoff.
+- Small suppliers stay eligible for automatic orders when their price matches or beats a qualifying offer. A supplier can now lower its price to break a tie without losing the order just because the two offers are counted separately.
 - Build advice shows how many orders went unfilled in your region each day when local figures are available. National figures already include your region.
 - Switching sectors keeps late replies from replacing the current site's figures or bulk quote. Bulk forecasts clear while new estimates load.
 - Estimates count only unfinished capacity in the relevant market. Projects that depend on material deliveries show uncertain timing.
