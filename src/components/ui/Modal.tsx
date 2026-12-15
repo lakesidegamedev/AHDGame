@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useId, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useInsertionEffect,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+} from "react";
 import { useBodyScrollLock } from "./useBodyScrollLock";
 
 interface ModalProps {
@@ -9,7 +16,9 @@ interface ModalProps {
    * Either a plain string (rendered as `<h2>`) or a ReactNode for custom
    * header layouts (icon + title + subtitle, multi-line headers, etc.).
    */
-  title: string | ReactNode;
+  title?: ReactNode;
+  /** Accessible name for a header without text. */
+  ariaLabel?: string;
   children: ReactNode;
   onClose: () => void;
   /** Tailwind max-width class for the dialog. Defaults to `max-w-md`. */
@@ -34,12 +43,59 @@ interface ModalProps {
   /**
    * Class names applied to the body wrapper around `children`. Defaults
    * to `px-5 pb-5` (matches the inherited inner-padding layout). Pass
-   * `"p-0"` (or any custom string) to opt out — useful for dialogs that
+   * `"p-0"` (or any custom string) to opt out for dialogs that
    * want edge-to-edge bordered sections inside the body.
    */
   bodyClassName?: string;
   /** A restrained, internally scrolling panel for desktop settings forms. */
   variant?: "default" | "panel";
+}
+
+type DialogEntry = { dialog: HTMLDivElement; opener: HTMLElement | null };
+const openDialogs: DialogEntry[] = [];
+const focusableSelector =
+  'button, a[href], input:not([type="hidden"]), select, textarea, summary, iframe, [contenteditable="true"], [tabindex]';
+
+function isVisible(element: HTMLElement) {
+  if (element.closest('[hidden], [inert], [aria-hidden="true"]')) return false;
+  return (
+    element.checkVisibility?.({ checkVisibilityCSS: true }) ??
+    (element.getClientRects().length > 0 && getComputedStyle(element).visibility === "visible")
+  );
+}
+
+function getTabStops(dialog: HTMLElement) {
+  const stops = Array.from(dialog.querySelectorAll<HTMLElement>(focusableSelector)).filter(
+    (element) =>
+      element.tabIndex >= 0 &&
+      !element.matches(":disabled") &&
+      element.closest('[role="dialog"]') === dialog &&
+      isVisible(element)
+  );
+  const checkedRadios = stops.filter((element): element is HTMLInputElement =>
+    element.matches('input[type="radio"]:checked')
+  );
+  return stops
+    .filter(
+      (element) =>
+        !(element instanceof HTMLInputElement && element.type === "radio" && element.name) ||
+        !checkedRadios.some(
+          (radio) => radio !== element && radio.form === element.form && radio.name === element.name
+        )
+    )
+    .sort((a, b) => (a.tabIndex || Infinity) - (b.tabIndex || Infinity));
+}
+
+function focusDialog(dialog: HTMLElement) {
+  (getTabStops(dialog)[0] ?? dialog).focus({ preventScroll: true });
+}
+
+function restorePageFocus(doc: Document) {
+  const fallback = doc.querySelector<HTMLElement>("main") ?? doc.body;
+  const needsTabIndex = !fallback.hasAttribute("tabindex");
+  if (needsTabIndex) fallback.tabIndex = -1;
+  fallback.focus({ preventScroll: true });
+  if (needsTabIndex) fallback.removeAttribute("tabindex");
 }
 
 /**
@@ -49,6 +105,7 @@ interface ModalProps {
 export function Modal({
   open,
   title,
+  ariaLabel,
   children,
   onClose,
   maxWidthClass = "max-w-md",
@@ -59,12 +116,68 @@ export function Modal({
   variant = "default",
 }: ModalProps) {
   const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
   useBodyScrollLock(open);
 
+  useInsertionEffect(() => {
+    if (!open) return;
+    // Capture focus before a child with autoFocus can move it.
+    const active = document.activeElement;
+    openerRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
+  }, [open]);
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (!open || !dialog) return;
+    const doc = dialog.ownerDocument;
+    const entry = { dialog, opener: openerRef.current };
+    const nestedIndex = openDialogs.findIndex((other) => dialog.contains(other.dialog));
+    openDialogs.splice(nestedIndex === -1 ? openDialogs.length : nestedIndex, 0, entry);
+    if (openDialogs.at(-1) === entry && !dialog.contains(doc.activeElement)) {
+      focusDialog(dialog);
+    }
+
+    return () => {
+      const wasTop = openDialogs.at(-1) === entry;
+      openDialogs.splice(openDialogs.indexOf(entry), 1);
+      for (const other of openDialogs) {
+        if (dialog.contains(other.opener)) other.opener = entry.opener;
+      }
+      if (!wasTop) return;
+      const next = openDialogs.at(-1)?.dialog;
+      const opener = entry.opener;
+      if (
+        opener?.isConnected &&
+        !dialog.contains(opener) &&
+        (!next || next.contains(opener)) &&
+        isVisible(opener)
+      ) {
+        opener.focus({ preventScroll: true });
+        if (doc.activeElement === opener) return;
+      }
+      if (next) focusDialog(next);
+      else restorePageFocus(doc);
+    };
+  }, [open]);
+
   useEffect(() => {
-    if (!open || !closeOnEscape) return;
+    const dialog = dialogRef.current;
+    if (!open || !dialog) return;
     const handler = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.defaultPrevented || openDialogs.at(-1)?.dialog !== dialog) return;
+      if (event.key === "Escape" && closeOnEscape) {
+        event.preventDefault();
+        onClose();
+      }
+      if (event.key !== "Tab") return;
+      const stops = getTabStops(dialog);
+      const active = dialog.ownerDocument.activeElement;
+      const current = stops.findIndex((stop) => stop === active);
+      if (current === -1 || current === (event.shiftKey ? 0 : stops.length - 1)) {
+        event.preventDefault();
+        (stops.at(event.shiftKey ? -1 : 0) ?? dialog).focus();
+      }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
@@ -83,13 +196,13 @@ export function Modal({
 
   return (
     <div
+      ref={dialogRef}
       className={`fixed inset-0 z-[100] flex overscroll-contain ${layoutClass} justify-center px-4`}
       role="dialog"
       aria-modal
-      // Without a name a screen reader announces only "dialog". String titles
-      // label the dialog directly; a ReactNode header has no single element to
-      // point at, so those fall back to the close button's own label.
-      aria-labelledby={typeof title === "string" ? titleId : undefined}
+      tabIndex={-1}
+      aria-labelledby={!ariaLabel && title ? titleId : undefined}
+      aria-label={ariaLabel}
     >
       <button
         type="button"
@@ -97,6 +210,7 @@ export function Modal({
         style={{ background: "var(--modal-backdrop)" }}
         onClick={onClose}
         aria-label="Close dialog"
+        tabIndex={-1}
       />
       <div
         className={`relative z-10 w-full ${maxWidthClass} border border-card-border shadow-2xl ${variant === "panel" ? "flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden rounded-sm bg-background" : "rounded-xl bg-card"}`}
@@ -109,7 +223,9 @@ export function Modal({
               {title}
             </h2>
           ) : (
-            <div className="flex-1 min-w-0">{title}</div>
+            <div id={titleId} className="flex-1 min-w-0">
+              {title}
+            </div>
           )}
           {headerActions !== undefined && <div className="shrink-0">{headerActions}</div>}
           <button

@@ -175,6 +175,47 @@ describe("SingleplayerGuide", () => {
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
   });
 
+  it("retries a failed inbox write without duplicating an in-flight write", async () => {
+    serverGuide = guide(["character", "campaign", "party", "end-turn"]);
+    state.pathname = "/notifications";
+    const originalFetch = fetchMock.getMockImplementation()!;
+    const failure = Promise.withResolvers<{ ok: boolean }>();
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST") return failure.promise;
+      return originalFetch(url, init);
+    });
+    render();
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Skip guide" }));
+    const posts = () => fetchMock.mock.calls.filter(([, init]) => init?.method === "POST");
+    expect(posts()).toHaveLength(1);
+    await act(async () => failure.resolve({ ok: false }));
+    expect(screen.getByRole("alert").textContent).toContain("Could not record your inbox visit");
+    fetchMock.mockImplementation(originalFetch);
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await settle();
+    expect(posts()).toHaveLength(2);
+    expect(screen.getByText("5 of 5 done")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps the guide visible when dismissing fails and allows retry", async () => {
+    const originalFetch = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST") throw new Error("Network unavailable");
+      return originalFetch(url, init);
+    });
+    const { container } = render();
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Skip guide" }));
+    await settle();
+    expect(screen.getByRole("alert").textContent).toContain("Could not dismiss the guide");
+    fetchMock.mockImplementation(originalFetch);
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await settle();
+    expect(container.innerHTML).toBe("");
+  });
+
   it("folds away and back without losing progress", async () => {
     serverGuide = guide(["character"]);
     render();

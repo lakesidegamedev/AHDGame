@@ -261,7 +261,7 @@ export const LEGACY_DYNAMIC_COLLECTION_SITES: readonly LegacyDynamicCollectionSi
     file: "src/lib/country/mergeCountry.ts",
     owner: "sweepNationalStrays",
     argument: "collection",
-    scopeHash: "ce144eca417d0a85dd587fe7a9edee0af30477d24b9821450f5cf701fe8e4d44",
+    scopeHash: "4012fe6cc443cb3102091fa4f28dbc440b52ce507e18adde84c4cc3e2deffb17",
     count: 1,
     reason: "The world-transition operation iterates its explicit collection descriptors.",
   },

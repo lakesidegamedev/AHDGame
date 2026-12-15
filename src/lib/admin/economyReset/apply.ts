@@ -414,7 +414,7 @@ async function phaseWipe(db: Db): Promise<void> {
 
 async function phaseUnset(db: Db, plan: EconomyResetPlan, owned: Filter<GameState>): Promise<void> {
   const updated = await gameState(db).updateOne(owned, {
-    $unset: { producerOpening: "", lastMarketTickAt: "" },
+    $unset: { producerOpening: "", lastMarketTickAt: "", subhourTickAttempts: "" },
     $set: Object.fromEntries(
       FRESH_PLANTS_GAME_STATE_TURN_ANCHORS.map((field) => [field, plan.currentTurn])
     ),

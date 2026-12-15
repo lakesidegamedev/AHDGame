@@ -454,16 +454,8 @@ describe("marketing settlement", () => {
       .filter((op) => op.updateOne.filter._id.equals(corp._id))
       .reduce((sum, op) => sum + (op.updateOne.update.$inc?.liquidCapital ?? 0), 0);
 
-  // #889 double-pay fix. A seller books the advertising it sells as ordinary
-  // sector revenue, so income/tax keep it; crediting the settlement receipt ON
-  // TOP would pay it twice in cash. The settlement now nets each seller's
-  // delivered value out of its cash leg (mirroring the buyer's cost add-back),
-  // so a FUNDED seller's settlement receipt exactly cancels the netted delivered
-  // value and its settlement cash contribution is zero. World-money conservation
-  // is the prod invariant delivered-value == booked-ad-revenue (the netted value
-  // re-enters as the seller's own sector revenue), which lives in the
-  // delivered-value module + integration path, not this decoupled fixture.
-  // Here we pin the mechanical contract, across two currencies.
+  // Net each funded seller's ad-settlement receipt against its cash leg so
+  // booked sector revenue is not double-paid in cash.
   it("nets each funded seller's settlement receipt out of its cash leg", () => {
     // Buyer carries only a marketing budget (no sector), so its delta is exactly
     // the marketing it pays, uncluttered by sector income.
@@ -1834,13 +1826,7 @@ describe("dividend payments to shareholders", () => {
   });
 
   it("skips this turn's payout but does NOT persist dividendRate: 0 when income is negative (ticket #919)", () => {
-    // Corp has dividendRate > 0 but marketing cost overwhelms all revenue → negative income
-    // this turn. Regression for ticket #919: a single loss-making turn used to
-    // permanently overwrite the CEO's chosen dividendRate to 0 in corpOps, silently
-    // disabling all future dividends even once the corp turned profitable again.
-    // The turn-level skip (no payment this turn) is still correct and covered by
-    // the "pays no dividends when income is non-positive" test above, only the
-    // stored corp.dividendRate must survive.
+    // Skip this turn's payout on negative income without overwriting corp.dividendRate to 0.
     const corp = makeCorp({
       dividendRate: 30,
       totalShares: 10_000_000,
@@ -2020,16 +2006,8 @@ describe("dividend payments to shareholders", () => {
   });
 
   it("converts character dividend from ₳ to payout country's local currency via FX rate", () => {
-    // JP corp with single 100% character shareholder: the ₳ dividend pool must be
-    // multiplied by the JPY FX rate before being tagged under "JPY" in the payment
-    // map. Without FX conversion, the raw ₳ value would land in the local-currency
-    // balance field, see docs/plans/archive/2026-04/2026-04-19-character-payment-fx-conversion.md.
-    //
-    // Sector storage: sector.revenue is in the sector's HOST-state currency. This
-    // sector operates in Japan (countryId "JP" → JPY), matching the JP corp, so the
-    // stored figure is JPY. 2_400_000 JPY at rate 100 = 24_000 ₳ daily = 1_000
-    // ₳/turn hourly, matching the ₳-equivalent economic activity the pre-migration
-    // fixture (24_000 stored as ₳) was modelling.
+    // Convert the character's ₳ dividend pool by the JPY FX rate before tagging as JPY.
+    // Sector revenue is stored in the host-state currency (2_400_000 JPY = 24_000 ₳ daily = 1_000 ₳/turn).
     const charId = new ObjectId();
     const corp = makeCorp({
       countryId: "JP",
@@ -2074,9 +2052,8 @@ describe("CEO salary payments", () => {
       ceoId,
       ceoSalary: 240_000, // $240k/day → $10k/turn
     });
-    // Revenue high enough that the 1.25x-gross-revenue cap (Bug #0728) does not
-    // bind here, this test isolates the per-turn salary fraction, not the cap.
-    // 1.25 × (240_000 / 24) = 12_500 ≥ 10_000 requested.
+    // Keep gross revenue high enough that the 1.25x revenue cap does not bind:
+    // 1.25 * (240_000 / 24) = 12_500 >= 10_000 requested.
     const sector = makeSector(corp._id, { revenue: 240_000, profitMargin: 100 });
     const lookups = baseLookups([corp], [sector]);
 
@@ -2113,7 +2090,7 @@ describe("CEO salary payments", () => {
     expect(result.totalIncomeGenerated).toBeLessThan(0);
   });
 
-  // Bug #0728: salary capped at 1.25x gross (sector) revenue.
+  // CEO salary is capped at 1.25x gross sector revenue.
   it("caps CEO salary at 1.25x gross revenue", () => {
     const ceoId = new ObjectId();
     // Requested $10k/turn salary, but gross revenue is only $1k/turn.
@@ -2153,7 +2130,7 @@ describe("CEO salary payments", () => {
   });
 });
 
-// ── Pay-time overhead ceiling (ticket #1237) ─────────────────────────────────
+// Pay-time overhead ceiling
 
 describe("logistics/R&D pay-time overhead ceiling (ticket #1237)", () => {
   /**
@@ -2173,10 +2150,7 @@ describe("logistics/R&D pay-time overhead ceiling (ticket #1237)", () => {
   }
 
   it("charges nothing for logistics or R&D when gross revenue is zero", () => {
-    // The #1237 repro: a 15-minute-old corp with no revenue carrying the exact
-    // logistics budget that was stored on Tinky 3.0 (TRTW) at t513. Before the
-    // pay-time clamp this charged budget/24 in full and wrote liquidCapital
-    // -1.33e+277 in a single turn.
+    // Huge unpayable budgets on zero gross revenue must clamp to zero rather than debiting cash.
     const corp = makeCorp({
       logisticsBudget: 2.9971329020839937e278,
       rdBudget: 1.873208063802496e277,
@@ -2198,9 +2172,7 @@ describe("logistics/R&D pay-time overhead ceiling (ticket #1237)", () => {
   });
 
   it("does not bank logistics strength or R&D score for spend it never charged", () => {
-    // The derived-stat half of #1237: strength growth read the raw budget, so an
-    // unpayable budget bought competitive stats for free. Tinky 3.0 banked
-    // logisticsStrength 1256 and rdScore 408 in the turn it "spent" 1e278.
+    // Derived strength/R&D stats must grow from charged spend, not unpayable raw budgets.
     const corp = makeCorp({
       logisticsBudget: 2.9971329020839937e278,
       rdBudget: 1.873208063802496e277,
@@ -2247,7 +2219,7 @@ describe("logistics/R&D pay-time overhead ceiling (ticket #1237)", () => {
 
     const snapshot = processSectors(lookups, 1, new Date()).corpSnapshots[0];
 
-    // Only the salary leg is charged, and Bug #0728 caps that at 1.25x revenue.
+    // Only the salary leg is charged, capped at 1.25x revenue.
     expect(
       overheadCharged({ ceoSalary: 36_000, logisticsBudget: 24_000, rdBudget: 24_000 }, 24_000)
     ).toBeCloseTo(1.25 * 1_000, 4);
@@ -2867,19 +2839,7 @@ describe("processSectors, dominance regulatory burden flows to corp earnings", (
   });
 });
 
-// ── Growth-cost dominance multiplier, SOE exemption ──────────────────────────
-// Bug: sandbox-world audit (657-turn run) found command-economy sectors'
-// revenue-weighted growth-cost share climbing from 7% to 31% of revenue,
-// continuously, for the whole run, the single largest driver behind the
-// corporate world's one-way market-cap decline. Root cause: an SOE is exempt
-// from the affordability brake (soft budget constraint, state firms don't go
-// bankrupt) AND from the dominance MARGIN penalty / regulatory burden ("a
-// nationalized industry is a state monopoly by design", Bug #0775), but was
-// NOT exempt from the dominance GROWTH-COST multiplier, so a NatCorp (almost
-// always the sole national producer, i.e. structurally dominant by design)
-// paid up to 3x growth cost for the very monopoly condition the game
-// otherwise treats as an intentional, unpenalised feature of state ownership,
-// with nothing ever pulling its growth rate back down in response.
+// Growth-cost dominance multiplier: SOEs are exempt alongside the dominance margin penalty.
 describe("processSectors, growth-cost dominance multiplier exempts SOEs", () => {
   function growthCostFromResult(
     result: ReturnType<typeof processSectors>,
