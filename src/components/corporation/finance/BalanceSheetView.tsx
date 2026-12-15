@@ -253,7 +253,7 @@ export function BalanceSheetView({
             </StatementTable>
             {(escrow !== 0 || bankEquity != null || funds.length > 0) && (
               <div className="mt-4 border-t border-card-border pt-3">
-                <h3 className="text-body-sm font-semibold">Disclosures</h3>
+                <h3 className="text-body-lg font-semibold">Disclosures</h3>
                 <KVList>
                   {escrow !== 0 && (
                     <KVRow
