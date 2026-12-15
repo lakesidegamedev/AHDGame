@@ -307,28 +307,9 @@ export interface UnionLawProvision {
 }
 
 /**
- * Electoral law: who may vote, and how easily they can get on the rolls.
- *
- * Two axes because real electoral bills bundle them, and both were channels the
- * engine could read but nothing could write.
- *
- * `votingAge` sets `gameState.votingAgeEligible`, which the demographic phase
- * already consults when summing the voting-eligible population. Before this,
- * nothing in the codebase ever wrote it, so the franchise was whatever the year
- * implied and no law could move it — a 1953 world could not lower the voting age
- * even by constitutional amendment.
- *
- * `registrationAccess` is a signed axis on the same convention as
- * `UnionLawProvision.bias`: negative restricts (ID requirements, roll purges,
- * shorter windows), positive expands (automatic and same-day registration).
- * It biases the passive Reg drift/decay in the politics turn phase — see
- * `applyElectoralLawProvision`.
- *
- * Deliberately party-NEUTRAL. The law moves voters between registered and
- * unregistered; where newly-registered voters land follows the existing
- * sqrt(org) eligibility weighting, so a party benefits by having built
- * organization, not by having passed the bill. Otherwise "pass a law, win the
- * state" would dominate every other political action in the game.
+ * Electoral law provision (`votingAge` updates `gameState.votingAgeEligible`;
+ * `registrationAccess` biases passive Reg drift symmetrically without favouring
+ * any specific party beyond existing `sqrt(org)` weighting).
  */
 export interface ElectoralLawProvision {
   type: "electoral_law";
@@ -970,25 +951,9 @@ export interface EffectTargetWeighted {
 export type DemographicEffectTarget = "population" | "economicLean" | "socialLean" | "turnout";
 
 /**
- * Who a demographic effect moves.
- *
- * Two vocabularies, exactly as `EraCheckpointTarget` carried before its own
- * conversion:
- *
- * - `{ dim, bucket }` — a Layer-1 census bucket (`{ dim: "education", bucket:
- *   "no_college" }`). Authoritative. The granular vote path counts census
- *   cells, so a bucket target is the only kind that names voters the engine
- *   actually has, and it works in every country (each model's own dimensions
- *   and keys — see `getTurnoutTargetsForCountry`).
- * - `groupId` — a voter-group archetype id. Legacy, retained ONLY so live
- *   `legislationTypes` documents authored before the conversion keep resolving
- *   until the migration has run. Seeds no longer author it.
- *
- * Bucket targets support the lean and turnout channels. They deliberately do
- * NOT support `target: "population"`: a bucket's population IS the region's
- * raked census marginal, which is demographic fact rather than a legislative
- * lever, and the flows that legitimately move it live in
- * `src/lib/demographics/cohortFlows.ts`.
+ * Layer-1 demographic target: prefer `{ dim, bucket }` (`groupId` kept only for
+ * unmigrated DB documents). Bucket targets support lean/turnout axes; population
+ * movements belong in `src/lib/demographics/cohortFlows.ts`.
  */
 export interface DemographicEffect {
   /** @deprecated Author `{ dim, bucket }` instead — see the doc comment above. */
@@ -1014,30 +979,10 @@ export interface DemographicEffect {
    */
   magnitude?: number;
   /**
-   * Designer marker for a LANDMARK effect: while `true` (for
-   * `target: "economicLean" | "socialLean" | "turnout"`; still ignored for
-   * `"population"`), the per-turn shift durably relocates the group's base
-   * value via the shared durable-relocation mechanism
-   * (`src/lib/demographics/durableRealignment.ts`, the same one era checkpoints
-   * and the SCOTUS demographic-signal consumer use): it is not capped by
-   * `LEAN_MAX_DEVIATION_FROM_BASELINE` / `TURNOUT_MAX_DEVIATION_FROM_BASELINE`,
-   * it does not decay back toward baseline once the law lapses or is repealed,
-   * and it is visible to the granular vote path via
-   * `demographicDefaults.layer1PositionOverrides` (lean axes) or
-   * `layer1TurnoutOverrides` (turnout). Turnout has its own overlay because it
-   * is a bounded single 0-100 percentage, not a signed two-axis lean, and the
-   * legacy engine ignores `groups[id].turnout` drift for any state with a
-   * Layer-1 census.
-   *
-   * Absent/false (the default) keeps the existing TEMPORARY behavior: a capped,
-   * decaying overlay on top of the seeded baseline (`applyBandedShift` /
-   * `applyBaselineDecay` in `demographicEffects.ts`) for ordinary bills.
-   *
-   * Reserve `permanent: true` for legislation whose real-world consequence
-   * durably changed who the electorate IS (civil-rights/enfranchisement-scale
-   * acts). It is still "gravity, not rails": opposing durable or temporary
-   * effects on the same group+axis net against it every active turn, so a
-   * durable shift remains beatable by sustained counter-legislation.
+   * When `true` (for `economicLean` | `socialLean` | `turnout`), durably shifts the
+   * Layer-1 baseline via `src/lib/demographics/durableRealignment.ts` without
+   * deviation caps or decay (opposing effects still net against it). Default false
+   * keeps the bounded, decaying per-turn overlay.
    */
   permanent?: boolean;
 }
@@ -1105,15 +1050,14 @@ export interface LegislationType {
       | "propertyTax"
       | "residentTax"
       | "fixedAssetTax"
-      // DE-specific tax types (added 2026-05-26 with the DE legislation overhaul).
-      // Other countries can opt in by referencing these IDs once their seed data lands.
+      // DE-specific tax types (usable by other countries once seeded)
       | "tradeTax" // DE Gewerbesteuer (Hebesatz, regional / Land-level)
       | "solidaritySurcharge" // DE Soli — surcharge on income tax owed
-      // CN-specific tax types (added 2026-05-27 with the CN legislation overhaul).
+      // CN-specific tax types
       | "landValueAddedTax" // CN 土地增值税 — capital gains on real-estate transactions
       | "urbanMaintenanceTax" // CN 城市维护建设税 — surcharge on VAT receipts
       | "stampDuty" // CN 印花税 — documented-transaction levy
-      // IE-specific tax types (added 2026-05-27 with the IE legislation overhaul PR1).
+      // IE-specific tax types
       | "universalSocialCharge" // IE USC — separate levy on gross wages above thresholds
       | "capitalGainsTax" // IE CGT — 33% statutory on realized gains; first peer to add this dial
       | "exciseDuty"; // IE Excise — alcohol/tobacco/fuel multiplier; 100 = baseline calibration

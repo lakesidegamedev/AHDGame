@@ -1,23 +1,27 @@
 /**
  * Prove every exported POST/PUT/PATCH/DELETE route handler reaches an auth guard.
  *
- * - inline: the handler, or a route-local function it calls, calls a guard.
+ * - inline: the handler, or a route-local function it calls, enforces a guard.
  * - handler: an imported function it calls reaches a guard, up to
  *   MAX_IMPORT_DEPTH import hops; re-exports do not spend a hop.
  * - inert: the handler only returns an error response.
  * - allowlisted: a reviewed public endpoint in mutationRouteAuth.allowlist.ts.
- * Anything else is unguarded. Nullable session lookups count only when an
- * anonymous result exits early. Guards are matched by callee name.
+ * Outcome-returning guards and nullable session lookups count when denial exits early.
  */
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import ts from "typescript";
+import {
+  AUTH_OUTCOMES,
+  ASYNC_GUARDS,
+  authOutcomeEnforced,
+} from "../../eslint-rules/no-unawaited-auth-guard.js";
 
 export const MUTATION_METHODS = ["POST", "PUT", "PATCH", "DELETE"] as const;
 export type MutationMethod = (typeof MUTATION_METHODS)[number];
 const MAX_IMPORT_DEPTH = 2;
 
-/** Callees that reject an unauthenticated or untrusted caller themselves. */
+/** Guards that authenticate the caller, including shared route context helpers. */
 export const GUARD_CALLEES = new Set([
   "requireAuth",
   "requireBasicAuth",
@@ -33,6 +37,9 @@ export const GUARD_CALLEES = new Set([
   "requireUserApiKey",
   "requireAskToken",
   "requireLakesideToken",
+  "authorizeBattleAction",
+  "requireDefenceHolder",
+  "resolveWriteContext",
   // 404 on a hosted deployment, loopback Host only on a local install.
   "requireSingleplayer",
   // Third-party callbacks verified by signature.
@@ -172,23 +179,33 @@ export class GuardResolver {
 
   /** Scan a function or expression for guard calls and follow the calls it makes. */
   reachesFromNode(info: ModuleInfo, node: ts.Node, depth: number): string | null {
+    const where = repoPath(this.root, info.file);
     const callees: string[] = [];
+    let direct: string | null = null;
     const visit = (child: ts.Node): void => {
-      if (ts.isCallExpression(child) || ts.isNewExpression(child)) {
-        const callee = calleeName(child.expression);
-        if (callee && SOFT_GUARD_CALLEES.has(callee)) {
-          if (softGuardEnforced(child)) callees.push(callee);
-        } else if (callee) callees.push(callee);
+      if (direct) return;
+      if (child !== node && ts.isFunctionDeclaration(child)) return;
+      if (ts.isCallExpression(child)) {
+        const local = calleeName(child.expression);
+        const name = local && (info.imports.get(local)?.name ?? local);
+        if (name && GUARD_CALLEES.has(name)) {
+          const outcome = AUTH_OUTCOMES.get(name);
+          if (!outcome || authOutcomeEnforced(child, outcome, ASYNC_GUARDS.has(name)))
+            direct = name;
+        } else if (name && SOFT_GUARD_CALLEES.has(name)) {
+          if (authOutcomeEnforced(child, "present", true)) direct = name;
+        } else if (local) {
+          callees.push(local);
+        }
       }
       // Functions passed by reference (`withAuth(handler)`, `.then(check)`) also run.
-      if (ts.isIdentifier(child) && isPassedByReference(child)) callees.push(child.text);
+      if (ts.isIdentifier(child) && isPassedByReference(child)) {
+        const name = info.imports.get(child.text)?.name ?? child.text;
+        if (!GUARD_CALLEES.has(name) && !SOFT_GUARD_CALLEES.has(name)) callees.push(child.text);
+      }
       ts.forEachChild(child, visit);
     };
     visit(node);
-    const where = repoPath(this.root, info.file);
-    const direct = callees.find(
-      (callee) => GUARD_CALLEES.has(callee) || SOFT_GUARD_CALLEES.has(callee)
-    );
     if (direct) return `${where}:${direct}`;
     for (const callee of callees) {
       if (!info.locals.has(callee) && !info.imports.has(callee)) continue;
@@ -197,73 +214,6 @@ export class GuardResolver {
     }
     return null;
   }
-}
-
-/** Walk out of await, parentheses, casts and `.catch(...)` to the value a call produces. */
-function valueOf(call: ts.Node): ts.Node {
-  let node = call;
-  for (;;) {
-    const parent = node.parent;
-    if (
-      ts.isAwaitExpression(parent) ||
-      ts.isParenthesizedExpression(parent) ||
-      ts.isNonNullExpression(parent) ||
-      ts.isAsExpression(parent)
-    ) {
-      node = parent;
-    } else if (
-      ts.isPropertyAccessExpression(parent) &&
-      parent.name.text === "catch" &&
-      ts.isCallExpression(parent.parent)
-    ) {
-      node = parent.parent;
-    } else return node;
-  }
-}
-
-function exits(statement: ts.Statement): boolean {
-  if (ts.isReturnStatement(statement) || ts.isThrowStatement(statement)) return true;
-  return ts.isBlock(statement) && statement.statements.some(exits);
-}
-
-function enclosingFunction(node: ts.Node): ts.Node {
-  let current = node.parent;
-  while (current && !ts.isSourceFile(current)) {
-    if (ts.isFunctionLike(current)) return current;
-    current = current.parent;
-  }
-  return current;
-}
-
-/** A nullable session lookup only guards when an anonymous result exits early. */
-export function softGuardEnforced(call: ts.CallExpression | ts.NewExpression): boolean {
-  const value = valueOf(call);
-  const parent = value.parent;
-  if (ts.isPrefixUnaryExpression(parent) && parent.operator === ts.SyntaxKind.ExclamationToken) {
-    const test = parent.parent;
-    return ts.isIfStatement(test) && test.expression === parent && exits(test.thenStatement);
-  }
-  if (!ts.isVariableDeclaration(parent) || !ts.isIdentifier(parent.name)) return false;
-  const name = parent.name.text;
-  const anonymous = new RegExp(
-    `!\\s*\\(?\\s*${name}\\b|\\b${name}\\s*={2,3}\\s*(null|undefined)\\b`
-  );
-  let enforced = false;
-  const visit = (node: ts.Node): void => {
-    if (enforced) return;
-    if (
-      ts.isIfStatement(node) &&
-      node.getStart() > call.getEnd() &&
-      anonymous.test(node.expression.getText()) &&
-      exits(node.thenStatement)
-    ) {
-      enforced = true;
-      return;
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(enclosingFunction(call));
-  return enforced;
 }
 
 /** A retired handler: its whole body returns an error response. */
@@ -375,7 +325,7 @@ export function listRouteFiles(root: string): string[] {
 }
 
 /** Repo-relative path with forward slashes, so Windows checkouts match the allowlist. */
-const repoPath = (root: string, file: string) => relative(root, file).replace(/\\/g, "/");
+const repoPath = (root: string, file: string) => relative(root, file).replaceAll("\\", "/");
 
 /** Route key used by the allowlist: repo-relative file and method. */
 export const routeKey = (route: string, method: string) => `${route} ${method}`;

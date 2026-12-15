@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { parseBoundedIntParam, parseJsonBody, DEFAULT_MAX_BODY_BYTES } from "./validate";
 import { z } from "zod";
 
@@ -94,7 +94,7 @@ describe("parseJsonBody - body size cap", () => {
     }
   });
 
-  it("rejects with 413 when the buffered body exceeds the cap (no reliable Content-Length)", async () => {
+  it("rejects with 413 when the stream exceeds the cap without a Content-Length", async () => {
     const big = JSON.stringify({ a: "x".repeat(DEFAULT_MAX_BODY_BYTES + 10) });
     // Stream the body so no Content-Length is declared (chunked-transfer path).
     const stream = new ReadableStream<Uint8Array>({
@@ -115,6 +115,64 @@ describe("parseJsonBody - body size cap", () => {
       expect(result.error).toBe("Request body too large");
       expect(result.status).toBe(413);
     }
+  });
+
+  it("decodes a multibyte character split across chunks at the byte limit", async () => {
+    const bytes = new TextEncoder().encode(JSON.stringify({ a: "é" }));
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes.subarray(0, 7));
+        controller.enqueue(bytes.subarray(7));
+        controller.close();
+      },
+    });
+    const request = new Request("http://x", {
+      method: "POST",
+      body: stream,
+      // @ts-expect-error undici requires duplex for a streamed body.
+      duplex: "half",
+    });
+
+    expect(await parseJsonBody(request, schema, { maxBytes: bytes.length })).toEqual({
+      success: true,
+      data: { a: "é" },
+    });
+  });
+
+  it("rejects by UTF-8 bytes even when Content-Length is understated", async () => {
+    const request = new Request("http://x", {
+      method: "POST",
+      body: JSON.stringify({ a: "é" }),
+      headers: { "content-length": "9" },
+    });
+
+    expect(await parseJsonBody(request, schema, { maxBytes: 9 })).toEqual({
+      success: false,
+      error: "Request body too large",
+      status: 413,
+    });
+  });
+
+  it("cancels the stream as soon as the cumulative byte count exceeds the cap", async () => {
+    const cancel = vi.fn();
+    const bytes = new TextEncoder().encode("éé");
+    const pull = vi.fn((controller: ReadableStreamDefaultController<Uint8Array>) => {
+      controller.enqueue(bytes);
+    });
+    const stream = new ReadableStream({ pull, cancel }, { highWaterMark: 0 });
+    const request = new Request("http://x", {
+      method: "POST",
+      body: stream,
+      // @ts-expect-error undici requires duplex for a streamed body.
+      duplex: "half",
+    });
+    const text = vi.spyOn(request, "text").mockRejectedValue(new Error("Unexpected text read"));
+
+    expect(await parseJsonBody(request, schema, { maxBytes: 7 })).toMatchObject({ status: 413 });
+    expect(pull).toHaveBeenCalledTimes(2);
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(text).not.toHaveBeenCalled();
+    expect(stream.locked).toBe(false);
   });
 
   it("honors a per-call maxBytes override", async () => {

@@ -33,6 +33,7 @@ export function createTransactionalMemoryDb() {
                   collection.docs.length,
                   ...(before.get(name) ?? []).map((document) => BSON.deserialize(document))
                 );
+                collection.invalidateIdIndex();
               }
             throw error;
           } finally {

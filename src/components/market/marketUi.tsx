@@ -18,12 +18,14 @@ export function toneClass(value: number | null | undefined): string {
 export function PanelState({
   loading,
   error,
+  onRetry,
   empty,
   emptyText,
   children,
 }: {
   loading: boolean;
   error: string;
+  onRetry?: () => void;
   empty?: boolean;
   emptyText?: string;
   children: ReactNode;
@@ -36,9 +38,14 @@ export function PanelState({
     );
   if (error) {
     return (
-      <p role="alert" className="py-6 text-body text-error">
-        {error}
-      </p>
+      <div className="py-6 text-body text-error">
+        <p role="alert">{error}</p>
+        {onRetry && (
+          <button type="button" className="mt-2 text-primary underline" onClick={onRetry}>
+            Retry
+          </button>
+        )}
+      </div>
     );
   }
   if (empty) return <p className="py-6 text-body text-muted">{emptyText ?? "Nothing here yet."}</p>;
@@ -52,6 +59,7 @@ export function PreviewCard({
   href,
   loading,
   error,
+  onRetry,
   empty,
   children,
 }: {
@@ -60,6 +68,7 @@ export function PreviewCard({
   href: string;
   loading: boolean;
   error: string;
+  onRetry?: () => void;
   empty: boolean;
   children: ReactNode;
 }) {
@@ -73,7 +82,13 @@ export function PreviewCard({
       </div>
       {detail && <p className="mt-0.5 text-body-sm text-muted">{detail}</p>}
       <div className="mt-2">
-        <PanelState loading={loading} error={error} empty={empty} emptyText="None right now.">
+        <PanelState
+          loading={loading}
+          error={error}
+          onRetry={onRetry}
+          empty={empty}
+          emptyText="None right now."
+        >
           {children}
         </PanelState>
       </div>

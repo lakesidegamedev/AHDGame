@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
-import { getGameState } from "@/lib/gameState";
+import { getDb } from "@/lib/mongodb";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { logRequest } from "@/lib/api/requestLog";
 import { requireCron } from "@/lib/api/requireCron";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { applyPriceMultipliers } from "@/lib/corporations/applyPriceMultipliers";
 import { logger } from "@/lib/observability/logger";
-import { getProcessingLockState } from "@/lib/turn/processingLock";
+import { withSubhourAdmission } from "@/lib/turn/subhour/admission";
 
 // GET /api/cron/price-update
 // Manual invocation only: price multipliers now run via stock-exchange-refresh.
@@ -18,23 +19,26 @@ export async function GET(req: Request) {
       return errorResponse(401, "Unauthorized");
     }
 
-    const gameState = await getGameState();
-    if (!gameState?.isActive) {
-      return NextResponse.json({ skipped: true, message: "Turn system is paused" });
-    }
-    if (gameState.isProcessing) {
-      // Mirrors the in-process cron: stale lock means no real turn in flight,
-      // so the refresh must proceed instead of dead-ending.
-      const lockState = getProcessingLockState(gameState);
-      if (!lockState.isStale) {
-        return NextResponse.json({ skipped: true, message: "Turn in progress" });
-      }
-      logger.warn("cron/price-update", "Stale processing lock detected. Proceeding with refresh.", {
-        lastTouch: lockState.lastTouch?.toISOString() ?? null,
+    const db = await getDb();
+    const result = await withSubhourAdmission("priceUpdate", new Date(start), db, ({ db }) =>
+      applyPriceMultipliers(db)
+    );
+    if (!result) {
+      const state = await gameStateCollection(db).findOne(
+        { _id: "current" },
+        { projection: { isActive: 1, isProcessing: 1 } }
+      );
+      return NextResponse.json({
+        skipped: true,
+        message: !state?.isActive
+          ? "Turn system is paused"
+          : state.isProcessing
+            ? "Turn in progress"
+            : "Price update slot unavailable",
       });
     }
 
-    const { updated, pulseCount } = await applyPriceMultipliers();
+    const { updated, pulseCount } = result;
 
     const durationMs = Date.now() - start;
     logRequest("GET", "/api/cron/price-update", 200, durationMs);

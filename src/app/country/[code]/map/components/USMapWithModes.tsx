@@ -514,7 +514,7 @@ export function USMapWithModes({
 
   return (
     <div className={styles.atlas}>
-      <main className={styles.main}>
+      <div className={styles.main}>
         <header className="mb-5 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <BackButton iconOnly />
@@ -1017,7 +1017,7 @@ export function USMapWithModes({
             </div>
           </>
         )}
-      </main>
+      </div>
     </div>
   );
 }

@@ -48,6 +48,19 @@ describe("durableRateLimit", () => {
   beforeEach(() => vi.clearAllMocks());
   afterEach(() => vi.restoreAllMocks());
 
+  it("honors the durable quota after the local window expires", async () => {
+    const { getDb } = await import("@/lib/mongodb");
+    const { durableRateLimit } = await import("./rateLimit.mongo");
+    const count = vi.fn().mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 2 });
+    vi.mocked(getDb).mockResolvedValue(mockDb(count));
+    const time = vi.spyOn(Date, "now").mockReturnValue(100);
+
+    expect((await durableRateLimit("ip-durable-reset", 1, 1_000)).ok).toBe(true);
+    time.mockReturnValue(1_101);
+    expect((await durableRateLimit("ip-durable-reset", 1, 1_000)).ok).toBe(false);
+    expect(count).toHaveBeenCalledTimes(2);
+  });
+
   it("fast-rejects on the in-memory limiter without touching Mongo", async () => {
     const { getDb } = await import("@/lib/mongodb");
     const { durableRateLimit } = await import("./rateLimit.mongo");

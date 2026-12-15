@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { getAuthUser } from "@/lib/auth";
 import { publicPageMetadata } from "@/lib/siteMetadata";
 import { getCachedLandingData } from "@/lib/landing/cachedLandingData";
 import { ANNOUNCED_2027_LAUNCH, resolveLaunchSchedule } from "@/lib/landing/rules/launchSchedule";
-import { formatNationList, toEraId } from "@/lib/marketing/marketedWorld";
+import { toEraId } from "@/lib/marketing/marketedWorld";
 import { backgroundMacroFeatureIdsForPreset } from "@/lib/world/worldEntityMap";
 import { getMarketedWorldSafe } from "@/lib/marketing/marketedWorldServer";
 import { buildGovernmentTypeMap } from "@/lib/landing/governmentTypeMap";
@@ -21,14 +21,15 @@ import { singleplayerStatus } from "@/lib/singleplayerServer";
 // do not each pay 5+ fresh DB round-trips.
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
-  // The country list is interpolated, not written into the message, so the
-  // highest-traffic search snippet on the site cannot advertise a country that
-  // is closed to players. German stays country-free: an English-formatted list
-  // would not decline correctly there.
-  const [t, world] = await Promise.all([getTranslations("auth"), getMarketedWorldSafe()]);
+  const [t, locale, world] = await Promise.all([
+    getTranslations("auth"),
+    getLocale(),
+    getMarketedWorldSafe(),
+  ]);
+  const countries = new Intl.ListFormat(locale).format(world.playable.map(({ name }) => name));
   return publicPageMetadata({
     title: t("landing.metaTitle"),
-    description: t("landing.metaDescription", { countries: formatNationList(world.playable) }),
+    description: t("landing.metaDescription", { countries }),
     pathname: "/",
   });
 }

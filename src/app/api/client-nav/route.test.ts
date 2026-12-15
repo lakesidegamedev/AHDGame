@@ -3,6 +3,7 @@ import { ObjectId } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { CompactSign, SignJWT, jwtVerify } from "jose";
 import { AUTH_COOKIE_NAME } from "@/lib/authCookieName";
+import { GET } from "./route";
 
 vi.mock("next/headers", () => ({
   cookies: vi.fn(),
@@ -62,20 +63,18 @@ describe("GET /api/client-nav", () => {
 
     const electionFindOne = vi.fn().mockResolvedValue(null);
     const gameStateFindOne = vi.fn().mockResolvedValue({ wikiDisabled: false });
+    const collection = vi.fn().mockImplementation((name: string) => {
+      if (name === "elections") return { findOne: electionFindOne };
+      return { findOne: vi.fn().mockResolvedValue(null) };
+    });
     const { getDb } = await import("@/lib/mongodb");
-    vi.mocked(getDb).mockResolvedValue({
-      collection: vi.fn().mockImplementation((name: string) => {
-        if (name === "elections") return { findOne: electionFindOne };
-        return { findOne: vi.fn().mockResolvedValue(null) };
-      }),
-    } as never);
+    vi.mocked(getDb).mockResolvedValue({ collection } as never);
 
     const { getGameStateCollection } = await import("@/lib/db/collections");
     vi.mocked(getGameStateCollection).mockResolvedValue({
       findOne: gameStateFindOne,
     } as never);
 
-    const { GET } = await import("./route");
     const response = await GET();
 
     expect(response.status).toBe(200);
@@ -86,17 +85,18 @@ describe("GET /api/client-nav", () => {
     expect(resolveMySubsidiaryGroupNav).not.toHaveBeenCalled();
     const { clearAuthCookie } = await import("@/lib/auth");
     expect(clearAuthCookie).toHaveBeenCalledWith(expect.stringContaining("client_nav:"));
+    expect(collection).not.toHaveBeenCalledWith("characters");
     expect(electionFindOne).toHaveBeenCalledTimes(1);
     expect(gameStateFindOne).toHaveBeenCalledTimes(1);
   });
 
   it.each([
-    { singleplayer: false, hasGroup: true },
-    { singleplayer: true, hasGroup: true },
-    { singleplayer: false, hasGroup: false },
+    { singleplayer: false, hasGroup: true, hasPresidentialElection: true },
+    { singleplayer: true, hasGroup: true, hasPresidentialElection: false },
+    { singleplayer: false, hasGroup: false, hasPresidentialElection: false },
   ])(
-    "includes country links and Group visibility ($singleplayer, $hasGroup)",
-    async ({ singleplayer, hasGroup }) => {
+    "loads country, group and charter data (singleplayer $singleplayer, group $hasGroup, election $hasPresidentialElection)",
+    async ({ singleplayer, hasGroup, hasPresidentialElection }) => {
       vi.mocked(resolveMySubsidiaryGroupNav).mockResolvedValue(hasGroup);
       vi.stubEnv("SINGLEPLAYER", singleplayer ? "1" : "0");
       vi.stubEnv("MONGODB_URI", "mongodb://127.0.0.1:27099/test");
@@ -120,6 +120,12 @@ describe("GET /api/client-nav", () => {
 
       const userId = new ObjectId("507f1f77bcf86cd799439011");
       const characterId = new ObjectId("507f191e810c19729de860ea");
+      const electionId = new ObjectId();
+      const ownedCharacterProject = vi.fn().mockReturnValue({
+        toArray: vi.fn().mockResolvedValue([{ _id: characterId }]),
+      });
+      const charterCount = vi.fn().mockResolvedValue(1);
+      const campaignFindOne = vi.fn().mockResolvedValue({ _id: new ObjectId() });
 
       const stateFindOne = vi.fn().mockResolvedValue({ _id: "WMI", name: "West Midlands" });
 
@@ -127,7 +133,9 @@ describe("GET /api/client-nav", () => {
         collection: vi.fn().mockImplementation((name: string) => {
           if (name === "elections") {
             return {
-              findOne: vi.fn().mockResolvedValue(null),
+              findOne: vi
+                .fn()
+                .mockResolvedValue(hasPresidentialElection ? { _id: electionId } : null),
               find: vi.fn().mockReturnValue({
                 // Active-character scope lookup: one character means no scoping.
                 limit: () => ({ toArray: vi.fn().mockResolvedValue([]) }),
@@ -167,15 +175,10 @@ describe("GET /api/client-nav", () => {
                 actions: 12,
                 funds: 5000,
               }),
-              // Phase 6 — pendingCharterCount lookup walks every character
-              // owned by the userId, then counts charters where any of them
-              // is a founder. Test stub: one character, zero charters.
               find: vi.fn().mockReturnValue({
                 // Active-character scope lookup: one character means no scoping.
                 limit: () => ({ toArray: vi.fn().mockResolvedValue([]) }),
-                project: () => ({
-                  toArray: vi.fn().mockResolvedValue([{ _id: characterId }]),
-                }),
+                project: ownedCharacterProject,
               }),
             };
           }
@@ -215,12 +218,14 @@ describe("GET /api/client-nav", () => {
           }
 
           if (name === "partyCharters") {
-            return {
-              countDocuments: vi.fn().mockResolvedValue(0),
-            };
+            return { countDocuments: charterCount };
           }
 
-          if (name === "electionCandidates" || name === "cabinetMembers" || name === "campaigns") {
+          if (name === "campaigns") {
+            return { findOne: campaignFindOne };
+          }
+
+          if (name === "electionCandidates" || name === "cabinetMembers") {
             return {
               findOne: vi.fn().mockResolvedValue(null),
             };
@@ -240,11 +245,28 @@ describe("GET /api/client-nav", () => {
         findOne: vi.fn().mockResolvedValue({ wikiDisabled: false }),
       } as never);
 
-      const { GET } = await import("./route");
       const response = await GET();
       const json = await response.json();
 
       expect(response.status).toBe(200);
+      expect(ownedCharacterProject).toHaveBeenCalledExactlyOnceWith({ _id: 1 });
+      expect(charterCount).toHaveBeenCalledExactlyOnceWith({
+        foundersCharacterIds: { $in: [characterId] },
+        status: { $in: ["pending-signatures", "founder-replacement"] },
+      });
+      expect(json.pendingCharterCount).toBe(1);
+      expect(json.user.canSeeCampaignManager).toBe(hasPresidentialElection);
+      if (hasPresidentialElection) {
+        expect(campaignFindOne).toHaveBeenCalledExactlyOnceWith(
+          {
+            electionId: { $in: [electionId] },
+            $or: [{ managerId: userId }, { candidateId: { $in: [characterId] } }],
+          },
+          { projection: { _id: 1 } }
+        );
+      } else {
+        expect(campaignFindOne).not.toHaveBeenCalled();
+      }
       expect(json.currentParty).toEqual({
         id: "1",
         name: "Labour Party",
@@ -412,7 +434,6 @@ describe("GET /api/client-nav", () => {
       findOne: vi.fn().mockResolvedValue({ wikiDisabled: false }),
     } as never);
 
-    const { GET } = await import("./route");
     const response = await GET();
     const json = await response.json();
 
@@ -471,7 +492,6 @@ describe("GET /api/client-nav", () => {
 
     await stubClientNavDb(new ObjectId(userId));
 
-    const { GET } = await import("./route");
     const response = await GET();
     expect(response.status).toBe(200);
 
@@ -527,7 +547,6 @@ describe("GET /api/client-nav", () => {
 
     await stubClientNavDb(new ObjectId(userId));
 
-    const { GET } = await import("./route");
     const response = await GET();
     expect(response.status).toBe(200);
     expect(cookieStore.set).not.toHaveBeenCalled();

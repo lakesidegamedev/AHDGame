@@ -22,20 +22,26 @@ export function useMarketJson<T>(url: string | null, options?: { keepPreviousDat
   const [revision, setRevision] = useState(0);
   const reload = useCallback(() => {
     if (url) cache.delete(url);
+    setSettled((previous) =>
+      previous && previous.url === url && previous.error ? null : previous
+    );
     setRevision((n) => n + 1);
   }, [url]);
 
   useEffect(() => {
     if (!url) return;
+    const controller = new AbortController();
     const hit = cache.get(url);
     if (hit && Date.now() - hit.at < TTL_MS) {
-      void Promise.resolve().then(() => setSettled({ url, data: hit.data as T, error: "" }));
-      return;
+      void Promise.resolve().then(() => {
+        if (!controller.signal.aborted) {
+          setSettled({ url, data: hit.data as T, error: "" });
+        }
+      });
+      return () => controller.abort();
     }
-    const controller = new AbortController();
     void fetch(url, { signal: controller.signal, cache: "no-store" })
       .then(async (res) => {
-        const body: unknown = await res.json().catch(() => null);
         if (controller.signal.aborted) return;
         if (!res.ok) {
           setSettled({
@@ -46,8 +52,11 @@ export function useMarketJson<T>(url: string | null, options?: { keepPreviousDat
           });
           return;
         }
+        const body: T | null = await res.json();
+        if (controller.signal.aborted) return;
+        if (body === null) throw new Error("Missing market response data");
         cache.set(url, { at: Date.now(), data: body });
-        setSettled({ url, data: body as T, error: "" });
+        setSettled({ url, data: body, error: "" });
       })
       .catch(() => {
         if (!controller.signal.aborted) {
