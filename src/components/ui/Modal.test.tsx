@@ -227,7 +227,7 @@ describe("Modal", () => {
         </Modal>
       </>
     );
-    const first = screen.getByRole("button", { name: "Close", exact: true });
+    const first = screen.getByRole("button", { name: "Close" });
     const last = screen.getByRole("button", { name: "Save" });
     expect(document.activeElement).toBe(first);
     fireEvent.keyDown(first, { key: "Tab", shiftKey: true });
@@ -264,7 +264,7 @@ describe("Modal", () => {
     opener.focus();
     view.rerender(dialogs(true));
     const confirmation = within(screen.getByRole("dialog", { name: "Confirm" }));
-    const close = confirmation.getByRole("button", { name: "Close", exact: true });
+    const close = confirmation.getByRole("button", { name: "Close" });
     expect(document.activeElement).toBe(close);
     fireEvent.keyDown(close, { key: "Tab", shiftKey: true });
     expect(document.activeElement).toBe(confirmation.getByRole("button", { name: "Continue" }));
