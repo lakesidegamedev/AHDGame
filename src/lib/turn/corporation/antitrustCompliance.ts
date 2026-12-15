@@ -19,7 +19,11 @@ import type { AnyBulkWriteOperation, Db } from "mongodb";
 import type { Corporation } from "@/lib/db/types";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CorporationLookups } from "./types";
-import { getControllingCorporateParent } from "@/lib/corporations/corporateOwnership";
+import {
+  corporateOwnershipRows,
+  getControllingCorporateParent,
+  SUBSIDIARY_OWNERSHIP_THRESHOLD_PERCENT,
+} from "@/lib/corporations/corporateOwnership";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 import { getMechanicalLawLevelsByCountry } from "@/lib/mechanicalLaws/levels";
 import {
@@ -27,10 +31,14 @@ import {
   findNoncompliantSubsidiaries,
   type ComplianceFinding,
   type ControlRow,
+  type CrossHoldingRow,
   type IndustryRow,
   type LawLevels,
 } from "@/lib/mechanicalLaws/enforcementRules";
-import { MECHANICAL_LAW_COMPLIANCE_TURNS } from "@/lib/mechanicalLaws/rules";
+import {
+  CROSS_OWNERSHIP_ATTRIBUTION_MIN_PERCENT,
+  MECHANICAL_LAW_COMPLIANCE_TURNS,
+} from "@/lib/mechanicalLaws/rules";
 import { executeForcedDivestiture } from "@/lib/mechanicalLaws/forcedDivestiture";
 import { createNotifications, type NotificationInput } from "@/lib/notifications";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
@@ -48,28 +56,42 @@ export interface AntitrustComplianceResult {
   casesDismissed?: number;
 }
 
-/** Pure: the control rows and industry rows the rules need, from the turn snapshot. */
+/** Pure: the control rows, industry rows, and cross-holdings the rules need, from the turn snapshot. */
 export function complianceInputs(
   lookups: Pick<CorporationLookups, "corporations" | "sectorsByCorp">
-): { rows: ControlRow[]; industry: IndustryRow[] } {
+): { rows: ControlRow[]; industry: IndustryRow[]; crossHoldings: CrossHoldingRow[] } {
   const rows: ControlRow[] = [];
   const industry: IndustryRow[] = [];
+  const crossHoldings: CrossHoldingRow[] = [];
   for (const corp of lookups.corporations) {
     if (isStateOwned(corp)) continue;
+    const corpId = corp._id.toString();
     const parent = getControllingCorporateParent(corp);
     rows.push({
-      id: corp._id.toString(),
+      id: corpId,
       countryId: corp.countryId,
       ...(parent ? { parentId: parent.corporationId.toString() } : {}),
       ...(corp.subsidiaryFormalizedAtTurn != null
         ? { formalizedAtTurn: corp.subsidiaryFormalizedAtTurn }
         : {}),
     });
-    for (const sector of lookups.sectorsByCorp.get(corp._id.toString()) ?? []) {
+    for (const holder of corporateOwnershipRows(corp)) {
+      if (
+        holder.pct >= CROSS_OWNERSHIP_ATTRIBUTION_MIN_PERCENT &&
+        holder.pct <= SUBSIDIARY_OWNERSHIP_THRESHOLD_PERCENT
+      ) {
+        crossHoldings.push({
+          holderCorpId: holder.corporationId.toString(),
+          targetCorpId: corpId,
+          pct: holder.pct,
+        });
+      }
+    }
+    for (const sector of lookups.sectorsByCorp.get(corpId) ?? []) {
       const revenue = sector.realizedRevenue ?? sector.revenue ?? 0;
       if (revenue > 0) {
         industry.push({
-          corpId: corp._id.toString(),
+          corpId,
           countryId: sector.countryId,
           sectorType: sector.sectorType,
           revenue,
@@ -77,7 +99,7 @@ export function complianceInputs(
       }
     }
   }
-  return { rows, industry };
+  return { rows, industry, crossHoldings };
 }
 
 export async function processAntitrustCompliance(
@@ -90,7 +112,7 @@ export async function processAntitrustCompliance(
   now: Date = new Date()
 ): Promise<AntitrustComplianceResult> {
   const result: AntitrustComplianceResult = { ordered: 0, cleared: 0, sold: 0, deferred: 0 };
-  const { rows, industry } = complianceInputs(lookups);
+  const { rows, industry, crossHoldings } = complianceInputs(lookups);
   const countries = [...new Set(rows.map((r) => r.countryId))] as CountryId[];
   const levels = await getMechanicalLawLevelsByCountry(db, countries);
   const levelsByCountry = new Map<string, LawLevels>(
@@ -206,6 +228,7 @@ export async function processAntitrustCompliance(
     corporations: lookups.corporations,
     rows,
     industry,
+    crossHoldings,
     competitionLevelByCountry: new Map([...levels].map(([cc, l]) => [cc, l.competition])),
     turn,
     currentYear: lookups.eraYear ?? null,

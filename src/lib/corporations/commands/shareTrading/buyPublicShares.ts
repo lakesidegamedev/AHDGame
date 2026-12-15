@@ -4,7 +4,11 @@ import { afterCommit, unboundDb } from "@/lib/db/sessionDb";
  * Public share purchases exchange funding for available shares.
  * buyPublicShares uses source-authority spread settings for corporate conversion.
  */
-import { assertForeignControlAllowed, wouldGainControl } from "@/lib/mechanicalLaws/guards";
+import {
+  assertForeignControlAllowed,
+  assertHorizontalCrossOwnershipAllowed,
+  wouldGainControl,
+} from "@/lib/mechanicalLaws/guards";
 import { loadForexSpreadStrengths } from "@/lib/currency/euro/quotes";
 import { loadEuroMonetaryUnion } from "@/lib/currency/euro/service";
 import { NextResponse } from "next/server";
@@ -189,6 +193,15 @@ export async function buyPublicShares(request: Request, { params }: RouteParams)
           });
           if (foreignRejection)
             return errorResponse(foreignRejection.status, foreignRejection.error);
+        }
+        const crossOwnRejection = await assertHorizontalCrossOwnershipAllowed(
+          db,
+          buyingCorp,
+          corporation,
+          shares
+        );
+        if (crossOwnRejection) {
+          return errorResponse(crossOwnRejection.status, crossOwnRejection.error);
         }
 
         // sharePrice is stored in the target corp's liquidCurrencyCode (v0.2.6).
