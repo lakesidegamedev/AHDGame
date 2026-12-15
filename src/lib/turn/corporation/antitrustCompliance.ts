@@ -39,6 +39,11 @@ import {
   CROSS_OWNERSHIP_ATTRIBUTION_MIN_PERCENT,
   MECHANICAL_LAW_COMPLIANCE_TURNS,
 } from "@/lib/mechanicalLaws/rules";
+import {
+  CONCENTRATION_SNAPSHOT_INTERVAL_TURNS,
+  computeConcentrationSnapshots,
+  recordConcentrationSnapshots,
+} from "@/lib/mechanicalLaws/concentrationHistory";
 import { executeForcedDivestiture } from "@/lib/mechanicalLaws/forcedDivestiture";
 import { createNotifications, type NotificationInput } from "@/lib/notifications";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
@@ -237,6 +242,11 @@ export async function processAntitrustCompliance(
   result.casesOpened = breakups.opened;
   result.breakupsOrdered = breakups.ordered;
   result.casesDismissed = breakups.dismissed;
+
+  if (turn > 0 && turn % CONCENTRATION_SNAPSHOT_INTERVAL_TURNS === 0 && industry.length > 0) {
+    const snapshots = computeConcentrationSnapshots({ rows, industry, crossHoldings, turn });
+    await recordConcentrationSnapshots(db, snapshots);
+  }
 
   if (notices.length > 0) await createNotifications(notices);
   return result;

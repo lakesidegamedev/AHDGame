@@ -692,8 +692,8 @@ export function getDeficitToGdpMarginModifier(
  * the corporation invests in logistics.
  */
 export function getLogisticsSupportedSectorCount(logisticsStrength?: number): number {
-  const lsFraction = Math.min(1, Math.max(0, logisticsStrength ?? 0) / LOGISTICS_MAX_SPRAWL_EFFECT);
-  return Math.floor(SPRAWL_SECTOR_THRESHOLD + LOGISTICS_SPRAWL_MAX_THRESHOLD_BONUS * lsFraction);
+  const lsFraction = Math.max(0, logisticsStrength ?? 0) / LOGISTICS_MAX_SPRAWL_EFFECT;
+  return Math.floor(SPRAWL_SECTOR_THRESHOLD * (1 + lsFraction));
 }
 
 /**
