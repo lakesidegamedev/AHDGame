@@ -4,6 +4,7 @@
  * competition authorities can track concentration over time.
  */
 import type { AnyBulkWriteOperation, Db } from "mongodb";
+import { industryConcentrationHistoryCollection } from "@/lib/db/repositories/industryConcentrationHistory";
 import {
   controlGroups,
   type ControlRow,
@@ -149,6 +150,6 @@ export async function recordConcentrationSnapshots(
       upsert: true,
     },
   }));
-  await db.collection<IndustryConcentrationSnapshot>(INDUSTRY_CONCENTRATION_HISTORY).bulkWrite(ops);
+  await industryConcentrationHistoryCollection<IndustryConcentrationSnapshot>(db).bulkWrite(ops);
   return snapshots.length;
 }

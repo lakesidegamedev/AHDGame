@@ -437,6 +437,13 @@ export const RUNTIME_ACTIVITYLOG: CollectionEntry[] = [
   },
 
   {
+    name: "industryConcentrationHistory",
+    category: "runtime",
+    notes:
+      "Periodic national industry concentration snapshots (direct HHI, cross-ownership MHHI, top-1/top-3 share) recorded during antitrust compliance turns. Wiped on reset, rebuilt by play.",
+  },
+
+  {
     name: "countryTurnTelemetry",
     category: "runtime",
     notes:

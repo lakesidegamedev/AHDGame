@@ -102,6 +102,10 @@ export interface BorrowerSnapshot {
   creditRating?: string;
   /** Optional balance-sheet leverage cap (Cap 4) in the loan currency; omitted for characters. */
   equityCap?: number;
+  /** Optional Small Business Credit Program rate subsidy (percentage points, floored at 1%). */
+  smallBusinessRateSubsidyPp?: number;
+  /** Optional Small Business Credit Program LOC/credit-line headroom multiplier (>= 1). */
+  smallBusinessCreditMultiplier?: number;
 }
 
 export type BankCommand =

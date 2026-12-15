@@ -141,3 +141,37 @@ export const SMALL_BUSINESS_LOAN_SUBSIDY_PP_BY_LEVEL: readonly number[] = [0, 1,
 export function smallBusinessLoanSubsidyPpForLevel(level: MechanicalLawLevel): number {
   return SMALL_BUSINESS_LOAN_SUBSIDY_PP_BY_LEVEL[level] ?? 0;
 }
+
+/**
+ * Small Business Credit Program Act: SBA-backed credit-line / LOC headroom
+ * multiplier applied to income and leverage caps for qualifying independent
+ * small businesses, indexed by law level 0..4.
+ */
+export const SMALL_BUSINESS_CREDIT_MULTIPLIER_BY_LEVEL: readonly number[] = [
+  1, 1.25, 1.5, 1.75, 2.0,
+];
+
+export function smallBusinessCreditMultiplierForLevel(level: MechanicalLawLevel): number {
+  return SMALL_BUSINESS_CREDIT_MULTIPLIER_BY_LEVEL[level] ?? 1;
+}
+
+export const SMALL_BUSINESS_MAX_SECTORS = 5;
+export const SMALL_BUSINESS_MAX_NATIONAL_SHARE_PERCENT = 10;
+export const SMALL_BUSINESS_MIN_LOAN_RATE_PERCENT = 1;
+
+/**
+ * Pure eligibility gate shared by Small Business Tax Relief and the Small
+ * Business Credit Program (SBA / SME lending & LOC support). Excludes
+ * state-owned firms and subsidiaries controlled (>50%) by another corporation
+ * so conglomerates cannot farm small-business incentives via shell entities.
+ */
+export function isSmallBusinessQualifier(input: {
+  isStateOwned: boolean;
+  hasControllingParent: boolean;
+  sectorCount: number;
+  maxNationalSharePercent: number;
+}): boolean {
+  if (input.isStateOwned || input.hasControllingParent) return false;
+  if (input.sectorCount > SMALL_BUSINESS_MAX_SECTORS) return false;
+  return input.maxNationalSharePercent < SMALL_BUSINESS_MAX_NATIONAL_SHARE_PERCENT;
+}

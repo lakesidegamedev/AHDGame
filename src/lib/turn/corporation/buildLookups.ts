@@ -120,6 +120,8 @@ import { annualFundingOwners } from "@/lib/appropriations/nationalFunding";
 import { sumStateWelfareSpending } from "@/lib/market/producerMarket/welfareTransferRules";
 import { sumStateTransportSpending } from "@/lib/market/producerMarket/rules/mobilityDemand";
 import type { IncomeShares } from "@/lib/budget/rules/incomeTaxTiers";
+import { getMechanicalLawLevelsByCountry } from "@/lib/mechanicalLaws/levels";
+import { smallBusinessTaxReductionPctForLevel } from "@/lib/mechanicalLaws/rules";
 
 export function startCorporationTradeReconciliation(db: Db, embargoTurn: Promise<number>) {
   return {
@@ -1255,6 +1257,16 @@ export async function buildCorporationLookups(
     }
   }
 
+  const smallBusinessTaxReductionPctByCountry = new Map<string, number>();
+  const sbCountryIds = [...domesticCorpTaxRateByCountry.keys()] as CountryId[];
+  if (sbCountryIds.length > 0) {
+    const mechLevelsByCountry = await getMechanicalLawLevelsByCountry(db, sbCountryIds);
+    for (const [countryId, levels] of mechLevelsByCountry) {
+      const pct = smallBusinessTaxReductionPctForLevel(levels.smallBusinessTax);
+      if (pct > 0) smallBusinessTaxReductionPctByCountry.set(countryId, pct);
+    }
+  }
+
   const lookups: CorporationLookups = {
     preset: marketSharePreset,
     hardwareInputReliefStartTurn: gameState?.hardwareInputReliefStartTurn,
@@ -1373,6 +1385,9 @@ export async function buildCorporationLookups(
     federalBudgets,
     domesticCorpTaxRateByCountry,
     foreignCorpTaxRateByCountry,
+    ...(smallBusinessTaxReductionPctByCountry.size > 0
+      ? { smallBusinessTaxReductionPctByCountry }
+      : {}),
     ...(universalTaxesEnabled()
       ? { universalTaxRatesByCountry: buildUniversalTaxRatesByCountry(federalBudgets) }
       : {}),
