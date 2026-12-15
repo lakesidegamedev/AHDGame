@@ -7,6 +7,7 @@ import {
   type SignalMatch,
 } from "./signals";
 import { scoreLink, type ScorableSignal } from "./score";
+import { countSimultaneousActions } from "./behavior";
 import { DEFAULT_ALT_SCORING_WEIGHTS, type AltSignalWeights } from "./config";
 
 /**
@@ -83,11 +84,106 @@ function applyWireCorroboration(pairSignals: ScorableSignal[]): void {
   };
 }
 
+/** Signals that prove shared browser storage, login provider, or payment
+ * identity rather than a coincidental hardware/OS build or shared network. */
+const DEFINITIVE_STORAGE_OR_ACCOUNT_TYPES: ReadonlySet<AltSignal> = new Set([
+  "oauth_shared",
+  "deviceKey_exact",
+  "trackingId_exact",
+  "payment_correlation",
+]);
+
+/** Cap on `device_fingerprint_exact` when NOT corroborated by a shared device
+ * key, tracking cookie, OAuth link, or payment id. Identical phone/laptop
+ * models on the same OS produce matching ThumbmarkJS hashes; without storage
+ * corroboration it is strong corroborating evidence, not standalone proof. */
+const UNCORROBORATED_FINGERPRINT_CAP = 0.55;
+
+/** Multiplier applied to non-definitive signals when both accounts repeatedly
+ * execute game actions at the same time (exonerating simultaneous play). */
+const SIMULTANEOUS_PLAY_DISCOUNT = 0.35;
+const SIMULTANEOUS_PLAY_MIN_15S = 3;
+const SIMULTANEOUS_PLAY_MIN_60S = 5;
+
+const NON_ALT_BAN_KEYWORDS = [
+  "slur",
+  "harass",
+  "hate",
+  "spam",
+  "toxic",
+  "conduct",
+  "profan",
+  "inappropriate",
+  "name",
+];
+
+const ALT_BAN_KEYWORDS = ["alt", "multi", "evasion", "evading", "burner", "sockpuppet"];
+
+function isNonAltConductBan(banReason: string | undefined): boolean {
+  if (!banReason) return false;
+  const lower = banReason.toLowerCase();
+  if (ALT_BAN_KEYWORDS.some((kw) => lower.includes(kw))) return false;
+  return NON_ALT_BAN_KEYWORDS.some((kw) => lower.includes(kw));
+}
+
+/**
+ * Demote a standalone `device_fingerprint_exact` when no definitive storage or
+ * account identity signal matched on the same pair.
+ */
+function applyFingerprintCorroborationCap(pairSignals: ScorableSignal[]): void {
+  const fpIdx = pairSignals.findIndex((s) => s.type === "device_fingerprint_exact" && s.weight > 0);
+  if (fpIdx === -1) return;
+  const hasDefinitive = pairSignals.some(
+    (s) => s.weight > 0 && DEFINITIVE_STORAGE_OR_ACCOUNT_TYPES.has(s.type)
+  );
+  if (hasDefinitive) return;
+  if (pairSignals[fpIdx].weight <= UNCORROBORATED_FINGERPRINT_CAP) return;
+  pairSignals[fpIdx] = {
+    ...pairSignals[fpIdx],
+    weight: UNCORROBORATED_FINGERPRINT_CAP,
+    evidence: `${pairSignals[fpIdx].evidence}; uncorroborated by device key or cookie (same handset/OS or incognito)`,
+  };
+}
+
+/**
+ * Discount non-definitive signals when two accounts repeatedly act at the same
+ * time (within 15s or 60s), which is strong evidence of two separate humans.
+ */
+function applySimultaneousPlayDiscount(
+  pairSignals: ScorableSignal[],
+  a: AltCandidateFacet,
+  b: AltCandidateFacet
+): void {
+  const hasDefinitive = pairSignals.some(
+    (s) => s.weight > 0 && DEFINITIVE_STORAGE_OR_ACCOUNT_TYPES.has(s.type)
+  );
+  if (hasDefinitive) return;
+
+  const tsA = a.activityTimestamps ?? [];
+  const tsB = b.activityTimestamps ?? [];
+  if (tsA.length === 0 || tsB.length === 0) return;
+
+  const { within15s, within60s } = countSimultaneousActions(tsA, tsB);
+  if (within15s < SIMULTANEOUS_PLAY_MIN_15S && within60s < SIMULTANEOUS_PLAY_MIN_60S) return;
+
+  for (let i = 0; i < pairSignals.length; i++) {
+    if (pairSignals[i].weight <= 0) continue;
+    pairSignals[i] = {
+      ...pairSignals[i],
+      weight: pairSignals[i].weight * SIMULTANEOUS_PLAY_DISCOUNT,
+      evidence: `${pairSignals[i].evidence} (discounted: ${within60s} simultaneous actions within 60s, ${within15s} within 15s)`,
+    };
+  }
+}
+
 /**
  * `referral_link` escalation: needs visibility into the whole candidate set
  * (is there a banned sibling referred by the same referrer?), so it runs
  * here in `buildLinks` rather than in the pure per-pair `signals.ts`
  * evaluator, which only sees the two facets in the pair.
+ *
+ * Skips accounts explicitly banned for unrelated conduct/slurs so one friend's
+ * behavior ban does not poison an entire referral tree as an alt ring.
  */
 function applyReferralEscalation(
   pairSignals: ScorableSignal[],
@@ -107,7 +203,9 @@ function applyReferralEscalation(
 
   const referrer = all.find((c) => c.userId.equals(referrerId));
   const siblings = all.filter((c) => c.referredBy?.equals(referrerId));
-  const hasBannedSibling = Boolean(referrer?.isBanned) || siblings.some((c) => c.isBanned);
+  const isAltRelevantBan = (c: AltCandidateFacet | undefined) =>
+    Boolean(c?.isBanned) && !isNonAltConductBan(c?.banReason);
+  const hasBannedSibling = isAltRelevantBan(referrer) || siblings.some(isAltRelevantBan);
   if (!hasBannedSibling) return;
 
   const escalated = Math.max(pairSignals[idx].weight, REFERRAL_BURNER_ESCALATION_WEIGHT);
@@ -153,8 +251,10 @@ export function buildAltLinks(
       }
       if (pairSignals.length === 0) continue;
 
+      applyFingerprintCorroborationCap(pairSignals);
       applyWireCorroboration(pairSignals);
       applyReferralEscalation(pairSignals, a, b, candidates);
+      applySimultaneousPlayDiscount(pairSignals, a, b);
 
       const { confidence, contributions } = scoreLink(pairSignals);
       if (confidence <= minConfidence) continue;

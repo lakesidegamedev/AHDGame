@@ -435,9 +435,11 @@ async function buildCandidateFacets(
     }
   }
 
-  // ── ips / fingerprints / login timestamps ────────────────────────────
+  // ── ips / fingerprints / deviceKeys / trackingIds / login timestamps ────
   const ipsByUser = new Map<string, Map<string, AltIpObservation>>();
   const fingerprintsByUser = new Map<string, Set<string>>();
+  const deviceKeysByUser = new Map<string, Set<string>>();
+  const trackingIdsByUser = new Map<string, Set<string>>();
   const cfTlsByUser = new Map<string, Set<string>>();
   const loginTimestampsByUser = new Map<string, Date[]>();
 
@@ -452,6 +454,16 @@ async function buildCandidateFacets(
       if (fp) fpSet.add(fp);
     }
     fingerprintsByUser.set(uid, fpSet);
+    if (eligibility.deviceKey.eligible && u.deviceKey) {
+      const dkSet = deviceKeysByUser.get(uid) ?? new Set<string>();
+      dkSet.add(u.deviceKey);
+      deviceKeysByUser.set(uid, dkSet);
+    }
+    if (eligibility.trackingId.eligible && u.trackingId) {
+      const tidSet = trackingIdsByUser.get(uid) ?? new Set<string>();
+      tidSet.add(u.trackingId);
+      trackingIdsByUser.set(uid, tidSet);
+    }
 
     // Cloudflare edge JA4/JA3 TLS fingerprints, for `cf_tls_fingerprint`
     // (src/lib/utils/cfFingerprint.ts). Absent on most local-dev/non-Bot-
@@ -505,6 +517,16 @@ async function buildCandidateFacets(
         const fpSet = fingerprintsByUser.get(uid) ?? new Set<string>();
         fpSet.add(log.fingerprint);
         fingerprintsByUser.set(uid, fpSet);
+      }
+      if (log.deviceKey) {
+        const dkSet = deviceKeysByUser.get(uid) ?? new Set<string>();
+        dkSet.add(log.deviceKey);
+        deviceKeysByUser.set(uid, dkSet);
+      }
+      if (log.trackingId) {
+        const tidSet = trackingIdsByUser.get(uid) ?? new Set<string>();
+        tidSet.add(log.trackingId);
+        trackingIdsByUser.set(uid, tidSet);
       }
       const arr = loginTimestampsByUser.get(uid) ?? [];
       arr.push(log.timestamp);
@@ -801,6 +823,16 @@ async function buildCandidateFacets(
           fpSet.add(row.net.fingerprint);
           fingerprintsByUser.set(uid, fpSet);
         }
+        if (row.net?.deviceKey) {
+          const dkSet = deviceKeysByUser.get(uid) ?? new Set<string>();
+          dkSet.add(row.net.deviceKey);
+          deviceKeysByUser.set(uid, dkSet);
+        }
+        if (row.net?.trackingId) {
+          const tidSet = trackingIdsByUser.get(uid) ?? new Set<string>();
+          tidSet.add(row.net.trackingId);
+          trackingIdsByUser.set(uid, tidSet);
+        }
 
         const counterpartyId = row.counterparty?.id?.toString();
         if (counterpartyId && ADVERSARIAL_AUDIT_CATEGORIES.has(row.category)) {
@@ -843,6 +875,7 @@ async function buildCandidateFacets(
       userId: u._id,
       username: u.username,
       isBanned: u.isBanned,
+      banReason: u.banReason ?? undefined,
       discordId: u.discordId,
       googleId: u.googleId,
       googleEmail: u.googleEmail,
@@ -853,7 +886,9 @@ async function buildCandidateFacets(
         ])
       ),
       deviceKey: eligibility.deviceKey.eligible ? u.deviceKey : undefined,
+      deviceKeys: [...(deviceKeysByUser.get(uid) ?? [])],
       trackingId: eligibility.trackingId.eligible ? u.trackingId : undefined,
+      trackingIds: [...(trackingIdsByUser.get(uid) ?? [])],
       fingerprints: [...(fingerprintsByUser.get(uid) ?? [])],
       fingerprintComponents: eligibility.lastFingerprint.eligible
         ? u.lastFingerprintComponents

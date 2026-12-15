@@ -324,4 +324,17 @@ describe("assertRegistrationAllowed", () => {
     ).resolves.toEqual({});
     expect(db.collectionMocks.users.findOne).not.toHaveBeenCalled();
   });
+
+  it("blocks known disposable email domains at registration", async () => {
+    setConfig({ registrationEnabled: true, ipCollisionCheckEnabled: true });
+    setBannedIp(null);
+    setUserCount(0);
+
+    await expect(
+      assertRegistrationAllowed(db as unknown as Db, {
+        clientIp: "1.2.3.4",
+        email: "burner@mailinator.com",
+      })
+    ).rejects.toMatchObject({ status: 403 });
+  });
 });

@@ -322,4 +322,14 @@ describe("getDuplicateGroups", () => {
     expect(groups[0].sharedFingerprints).toEqual(["shared"]);
     expect(groups[0].sharedHistoricalFingerprints).toEqual([]);
   });
+
+  it("ignores carrier/CGNAT pool IPs shared by more than 4 accounts", () => {
+    const cgnatUsers = ["u1", "u2", "u3", "u4", "u5"].map((id) =>
+      user(id, {
+        lastKnownIp: "178.197.200.110",
+        signalEligibility: eligibility({ lastKnownIp: eligible(DAY) }),
+      })
+    );
+    expect(getDuplicateGroups(cgnatUsers)).toEqual([]);
+  });
 });
