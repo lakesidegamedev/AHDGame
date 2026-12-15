@@ -6,6 +6,7 @@ import {
 } from "@/lib/constants/countries";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { getDb } from "@/lib/mongodb";
+import { DEFAULT_MAX_BODY_BYTES } from "@/lib/api/validate";
 import { REDISTRICT_AUTHORITY_LAW, REDISTRICT_FAIRNESS_LAW } from "@/lib/redistricting/caps";
 import { POST } from "./route";
 
@@ -41,6 +42,7 @@ describe("redistrict writes", () => {
   }));
 
   beforeEach(async () => {
+    vi.clearAllMocks();
     const fixture = createTransactionalMemoryDb();
     memory = fixture.memory;
     vi.mocked(getDb).mockResolvedValue(fixture.db);
@@ -182,5 +184,21 @@ describe("redistrict writes", () => {
       violations: expect.arrayContaining([expect.stringContaining("does not conserve")]),
     });
     expect(memory.collection("congressionalDistricts").docs).toEqual(originalMap);
+  });
+
+  it("rejects a redraw body above the byte cap before accessing the database", async () => {
+    const response = await POST(
+      new Request("https://example.com/api/redistrict", {
+        method: "POST",
+        body: JSON.stringify({
+          districts: proposed,
+          padding: "é".repeat(DEFAULT_MAX_BODY_BYTES / 2),
+        }),
+      }),
+      { params: Promise.resolve({ code: "us", id: "ca" }) }
+    );
+    expect(response.status).toBe(413);
+    expect(await response.json()).toMatchObject({ error: "Request body too large" });
+    expect(getDb).not.toHaveBeenCalled();
   });
 });

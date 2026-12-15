@@ -1,4 +1,5 @@
 import { errorResponse } from "@/lib/api/errors";
+import { parseJsonBody } from "@/lib/api/validate";
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import {
@@ -26,19 +27,11 @@ export async function POST(request: Request) {
   if (!acceptWithinGlobalBudget(Date.now())) return errorResponse(429, "Try again later");
   if (request.headers.get("content-type")?.split(";")[0]?.trim() !== "application/json")
     return errorResponse(415, "Unsupported content type");
-  const declared = Number(request.headers.get("content-length") ?? 0);
-  if (declared > CLIENT_DIAGNOSTICS_MAX_BYTES) return errorResponse(413, "Request body too large");
-  let raw: unknown;
-  try {
-    const text = await request.text();
-    if (new TextEncoder().encode(text).byteLength > CLIENT_DIAGNOSTICS_MAX_BYTES)
-      return errorResponse(413, "Request body too large");
-    raw = JSON.parse(text);
-  } catch {
-    return errorResponse(400, "Invalid report");
-  }
-  const parsed = clientDiagnosticSchema.safeParse(raw);
-  if (!parsed.success) return errorResponse(400, "Invalid report");
+  const parsed = await parseJsonBody(request, clientDiagnosticSchema, {
+    maxBytes: CLIENT_DIAGNOSTICS_MAX_BYTES,
+  });
+  if (!parsed.success)
+    return errorResponse(parsed.status, parsed.status === 413 ? parsed.error : "Invalid report");
   try {
     await clientDiagnosticsCollection<Document>(await getDb()).insertOne(
       toClientDiagnosticDocument(parsed.data)
