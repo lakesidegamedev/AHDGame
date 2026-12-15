@@ -25,6 +25,7 @@ import { ArrowRight, Building2, HandCoins, Landmark, WalletCards } from "lucide-
 import { CountryFlag } from "@/components/CountryFlag";
 import { Badge, Button, EmptyState, Input, Skeleton } from "@/components/ui";
 import { useToast } from "@/contexts/ToastContext";
+import { useEconomicIntent } from "@/hooks/useEconomicIntent";
 
 import { formatBankMoney, formatRatePercent } from "@/components/banking/formatBankMoney";
 import { namedLoanInstalment } from "@/lib/banking/rules/loans";
@@ -576,6 +577,7 @@ function YourLoansSection({
   const [payingId, setPayingId] = useState<string | null>(null);
   const [repayAmount, setRepayAmount] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const requestRepayment = useEconomicIntent();
 
   const availableFor = (loan: HubLoan): number => {
     if (loan.borrowerType === "character") {
@@ -600,11 +602,14 @@ function YourLoansSection({
     }
     setBusyId(loan.id);
     try {
-      const res = await fetch(`/api/banking/loans/${loan.id}/repay`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payOff ? { payOff: true } : { amount: parsed }),
-      });
+      const res = await requestRepayment(
+        `/api/banking/loans/${loan.id}/repay`,
+        payOff ? { payOff: true } : { amount: parsed }
+      ).catch(() => null);
+      if (!res) {
+        showToast("Network error while sending loan repayment.", "error");
+        return;
+      }
       const json = (await res.json().catch(() => ({}))) as {
         error?: string;
         payment?: number;
