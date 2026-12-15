@@ -398,6 +398,12 @@
         "kpiAttachHelp": "Erreichte Ziele beschleunigen Beförderungen und zahlen Boni. Verfehlte Ziele frieren die nächste Gehaltsforderung ein.",
         "kpiMetricLabel": "Kennzahl",
         "kpiTargetLabel": "Zielwert",
+        "kpiTargetLabels": {
+          "margin": "Zielmarge (%)",
+          "growth": "Zielausbau (+Werke)",
+          "dividends": "Zieldividende (%)",
+          "stability": "Max. Schuldenquote (%)"
+        },
         "kpiWindowLabel": "Zeitraum",
         "kpiWindowTurns": "{turns} Züge",
         "kpiBonusLabel": "Anreizbonus (% des Gewinns)",

@@ -75,3 +75,31 @@ it("validates unified mandate, bulkMandate, and ceoPayRespond commands", () => {
     }).success
   ).toBe(true);
 });
+
+it("enforces per-kind KPI target bounds", () => {
+  const memberId = "123456789012345678901234";
+  const make = (kind: "margin" | "growth" | "dividends" | "stability", targetValue: number) =>
+    groupManagementSchema.safeParse({
+      action: "mandate",
+      memberId,
+      direction: {
+        objective: "profit",
+        regions: [],
+        allowInvestment: true,
+        kpi: { kind, targetValue, durationTurns: 24 },
+      },
+    }).success;
+
+  expect(make("margin", 25)).toBe(true);
+  expect(make("margin", 100)).toBe(true);
+  expect(make("margin", 101)).toBe(false);
+  expect(make("margin", 500)).toBe(false);
+  expect(make("dividends", 50)).toBe(true);
+  expect(make("dividends", 101)).toBe(false);
+  expect(make("stability", 250)).toBe(true);
+  expect(make("stability", 301)).toBe(false);
+  expect(make("growth", 0)).toBe(false);
+  expect(make("growth", 1)).toBe(true);
+  expect(make("growth", 500)).toBe(true);
+  expect(make("growth", 501)).toBe(false);
+});

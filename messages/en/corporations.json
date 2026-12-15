@@ -1139,6 +1139,12 @@
         "kpiAttachHelp": "Met goals accelerate CEO promotion and pay bonuses. Missed goals freeze next raise and open for-cause removal.",
         "kpiMetricLabel": "Metric",
         "kpiTargetLabel": "Target",
+        "kpiTargetLabels": {
+          "margin": "Target margin (%)",
+          "growth": "Target growth (+plants)",
+          "dividends": "Target dividend (%)",
+          "stability": "Max debt ratio (%)"
+        },
         "kpiWindowLabel": "Window",
         "kpiWindowTurns": "{turns} turns",
         "kpiBonusLabel": "Incentive bonus (% of profit)",

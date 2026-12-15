@@ -315,6 +315,12 @@ describe("Subsidiary direction command roster & slide-over inspector", () => {
     fireEvent.click(
       within(dialog).getByRole("checkbox", { name: /Attach measurable KPI target/i })
     );
+    const marginInput = within(dialog).getByLabelText("Target margin (%)") as HTMLInputElement;
+    expect(marginInput.max).toBe("100");
+    fireEvent.change(marginInput, { target: { value: "500" } });
+    expect(marginInput.validity.rangeOverflow).toBe(true);
+    fireEvent.change(marginInput, { target: { value: "22" } });
+    expect(marginInput.validity.valid).toBe(true);
     fireEvent.click(within(dialog).getByRole("radio", { name: /Incentive \(1.25x\)/i }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Save objective" }));
 
@@ -324,7 +330,7 @@ describe("Subsidiary direction command roster & slide-over inspector", () => {
           action: "mandate",
           memberId: "npp",
           direction: expect.objectContaining({
-            kpi: expect.objectContaining({ kind: "margin", targetValue: 15, durationTurns: 24 }),
+            kpi: expect.objectContaining({ kind: "margin", targetValue: 22, durationTurns: 24 }),
           }),
           operatorPolicy: expect.objectContaining({
             compensationTier: "incentive",

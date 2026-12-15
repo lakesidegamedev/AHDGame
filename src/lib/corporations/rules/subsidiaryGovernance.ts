@@ -31,6 +31,28 @@ export const COMPENSATION_TIER_PAY_MULT: Record<CeoCompensationTier, number> = {
   incentive: 1.25,
 };
 
+interface KpiTargetBounds {
+  min: number;
+  max: number;
+}
+
+/** Valid numeric bounds per KPI kind (`%` for margin/dividends/stability, `+plants` for growth). */
+const KPI_TARGET_BOUNDS: Record<MandateKpiKind, KpiTargetBounds> = {
+  margin: { min: 0, max: 100 },
+  growth: { min: 1, max: 500 },
+  dividends: { min: 0, max: 100 },
+  stability: { min: 0, max: 300 },
+};
+
+export function kpiTargetBounds(kind: MandateKpiKind): KpiTargetBounds {
+  return KPI_TARGET_BOUNDS[kind];
+}
+
+export function clampKpiTargetValue(kind: MandateKpiKind, value: number): number {
+  const { min, max } = KPI_TARGET_BOUNDS[kind];
+  return clamp(value, min, max);
+}
+
 function clamp(value: number, low: number, high: number): number {
   if (!Number.isFinite(value)) return low;
   return Math.min(high, Math.max(low, value));

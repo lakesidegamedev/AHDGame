@@ -347,6 +347,7 @@ export function makeNppCorpDecision(
       !priorDecision ||
       priorDecision.strategy !== lastDecision.strategy ||
       priorDecision.summary !== lastDecision.summary ||
+      priorDecision.reason !== lastDecision.reason ||
       priorDecision.constraint !== lastDecision.constraint
     ) {
       updates.nppLastDecision = lastDecision;
@@ -909,6 +910,7 @@ export function makeNppCorpDecision(
     !priorDecision ||
     priorDecision.strategy !== lastDecision.strategy ||
     priorDecision.summary !== lastDecision.summary ||
+    priorDecision.reason !== lastDecision.reason ||
     priorDecision.constraint !== lastDecision.constraint
   ) {
     updates.nppLastDecision = lastDecision;

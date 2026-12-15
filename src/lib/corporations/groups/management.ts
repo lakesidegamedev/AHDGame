@@ -56,6 +56,7 @@ import {
   DEFAULT_CEO_ALIGNMENT,
   archetypeMandateFit,
   ceoAlignmentEffects,
+  clampKpiTargetValue,
   derivedDebtRatioPct,
   effectiveSubsidiaryGovernanceGrade,
   type MandateKpiTarget,
@@ -707,6 +708,37 @@ export async function updateGroupManagement(
       : deny("The suggestion changed. Refresh and try again.", 409);
   }
   if (!ctx.parent) return deny("Only the parent corporation's player CEO can manage the group.");
+  const loadTrailingMarginPctByCorpId = async (
+    corpIds: ObjectId[]
+  ): Promise<Map<string, number>> => {
+    const map = new Map<string, number>();
+    if (corpIds.length === 0) return map;
+    const rows = await corporationHistoryCollection(db)
+      .find(
+        {
+          corporationId: { $in: corpIds },
+          turn: { $gt: Math.max(0, ctx.turn - 24), $lte: ctx.turn },
+        },
+        { projection: { corporationId: 1, revenue: 1, income: 1 } }
+      )
+      .toArray();
+    const totals = new Map<string, { rev: number; inc: number }>();
+    for (const r of rows) {
+      const key = r.corporationId.toString();
+      const cur = totals.get(key) ?? { rev: 0, inc: 0 };
+      cur.rev += Number.isFinite(r.revenue) ? r.revenue : 0;
+      cur.inc += Number.isFinite(r.income) ? r.income : 0;
+      totals.set(key, cur);
+    }
+    for (const [key, t] of totals) {
+      if (t.rev > 0) {
+        const pct = Math.max(-100, Math.min(100, (t.inc / t.rev) * 100));
+        map.set(key, Math.round(pct * 10) / 10);
+      }
+    }
+    return map;
+  };
+
   const buildKpiTarget = async (
     target: Corporation,
     kpiInput:
@@ -719,7 +751,8 @@ export async function updateGroupManagement(
       | null
       | undefined,
     existingKpi: MandateKpiTarget | undefined,
-    plantCountByCorpId?: ReadonlyMap<string, number>
+    plantCountByCorpId?: ReadonlyMap<string, number>,
+    marginPctByCorpId?: ReadonlyMap<string, number>
   ): Promise<MandateKpiTarget | undefined> => {
     if (kpiInput === null) return undefined;
     if (kpiInput === undefined) return existingKpi;
@@ -736,6 +769,20 @@ export async function updateGroupManagement(
           0
         );
       }
+    } else if (kpiInput.kind === "margin") {
+      const key = target._id.toString();
+      const fromHistory = marginPctByCorpId
+        ? marginPctByCorpId.get(key)
+        : (await loadTrailingMarginPctByCorpId([target._id])).get(key);
+      if (fromHistory !== undefined) {
+        baselineValue = fromHistory;
+      } else if (
+        typeof target.nppStrategy?.lastScore === "number" &&
+        Number.isFinite(target.nppStrategy.lastScore)
+      ) {
+        baselineValue =
+          Math.round(Math.max(-100, Math.min(100, target.nppStrategy.lastScore)) * 10) / 10;
+      }
     } else if (kpiInput.kind === "dividends") {
       baselineValue = Math.round(target.dividendRate ?? 0);
     } else if (kpiInput.kind === "stability") {
@@ -745,7 +792,7 @@ export async function updateGroupManagement(
     return {
       id: randomUUID(),
       kind: kpiInput.kind,
-      targetValue: kpiInput.targetValue,
+      targetValue: clampKpiTargetValue(kpiInput.kind, kpiInput.targetValue),
       baselineValue,
       startTurn: ctx.turn,
       endTurn: ctx.turn + duration,
@@ -867,6 +914,8 @@ export async function updateGroupManagement(
 
     const growthKpiTargets =
       command.direction?.kpi?.kind === "growth" ? targets.map((t) => t._id) : [];
+    const marginKpiTargets =
+      command.direction?.kpi?.kind === "margin" ? targets.map((t) => t._id) : [];
     const plantCountByCorpId = new Map<string, number>();
     if (growthKpiTargets.length > 0) {
       const secs = await corporateSectorsCollection(db)
@@ -884,6 +933,10 @@ export async function updateGroupManagement(
         );
       }
     }
+    const marginPctByCorpId =
+      marginKpiTargets.length > 0
+        ? await loadTrailingMarginPctByCorpId(marginKpiTargets)
+        : undefined;
 
     const ops: AnyBulkWriteOperation<Corporation>[] = [];
     for (const target of targets) {
@@ -901,7 +954,8 @@ export async function updateGroupManagement(
                 target.groupDirection?.ceoId === target.ceoId?.toString()
                   ? target.groupDirection?.kpi
                   : undefined,
-                plantCountByCorpId
+                plantCountByCorpId,
+                marginPctByCorpId
               )
             : undefined;
         setFields.groupDirection = {

@@ -13,6 +13,7 @@ import type {
   CorpOperatorPermission,
 } from "@/lib/db/types/corporation";
 import type { GroupObjective } from "@/lib/corporations/groups/managementTypes";
+import { clampKpiTargetValue } from "@/lib/corporations/rules/subsidiaryGovernance";
 import type { GroupManagementView, useGroupManagement } from "./useGroupManagement";
 import {
   CompensationTierPicker,
@@ -218,7 +219,7 @@ export function GroupMandateDrawer({
         ? kpiDraft.enabled
           ? {
               kind: kpiDraft.kind,
-              targetValue: Math.max(0, Math.min(500, Number(kpiDraft.targetValue) || 0)),
+              targetValue: clampKpiTargetValue(kpiDraft.kind, Number(kpiDraft.targetValue) || 0),
               durationTurns: kpiDraft.durationTurns,
               ...(payPolicy.compensationTier === "incentive"
                 ? {
