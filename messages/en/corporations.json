@@ -327,6 +327,10 @@
       "warnLabourPool": "{state} has more jobs than workers. New jobs may stay vacant. Raising the wage level (People tab) draws more workers to this sector.",
       "matchDemandPaidOrders": "Match demand uses paid orders only.",
       "marketReadout": {
+        "headlineIncomplete": "Some products lack enough data for a site-wide estimate. Check each product below.",
+        "idleOutput": "Unused capacity could add {units} a day.",
+        "remainingOrders": "That would leave orders for {units} a day.",
+        "noRemainingOrders": "That could cover all unfilled orders.",
         "title": "Buyers for what you make",
         "lastTurn": "Last turn",
         "headlineAllWaiting": "{count, plural, =0 {Paid orders went unfilled for everything you make.} one {Paid orders went unfilled for everything you make. That gap matches about # more {facility}, if offers meet buyers' price limits.} other {Paid orders went unfilled for everything you make. That gap matches about # more {facilities}, if offers meet buyers' price limits.}}",
@@ -2086,8 +2090,8 @@
       "actionCancel": "Cancel"
     },
     "storeShelfLedger": {
-      "heading": "Store shelf ledger, per turn",
-      "description": "Reconciled stock-holding store P&L. Every visible source row adds up directly to operating profit.",
+      "heading": "Stock preview for turn {turn}",
+      "description": "This estimate uses a separate inventory model. Its sales and costs are separate from company earnings.",
       "rowRevenue": "Shelf sales revenue",
       "rowLegacyMarkup": "Transition pass-through markup",
       "rowCogs": "Cost of goods sold",

@@ -4,7 +4,7 @@ import {
   COMMODITY_BASE_PRICES,
   type CommodityType,
 } from "@/lib/constants/commodities";
-import { expansionGapAfterExistingCapacity } from "../investment/expansion/rules";
+import { expansionCapacityBreakdown } from "../investment/expansion/rules";
 import type { BuildDemandRow } from "./fundedBuildDemand";
 
 export interface BuildDemandProducer {
@@ -32,7 +32,6 @@ export function sizeBuildDemand(input: {
     if (!Number.isFinite(outputPerUnit) || outputPerUnit <= 0) {
       return { ...row, capacityUnits: null };
     }
-    let dailyOutput = 0;
     let completionTurn: number | null = 0;
     const producers = [];
     for (const p of input.producers) {
@@ -47,17 +46,21 @@ export function sizeBuildDemand(input: {
         weight,
       });
       const output = p.queued * weight;
-      dailyOutput += output;
       if (output > 0 && completionTurn !== null) {
         completionTurn =
           p.queueCompletionTurn == null ? null : Math.max(completionTurn, p.queueCompletionTurn);
       }
     }
-    const remaining =
-      row.unmet == null ? null : expansionGapAfterExistingCapacity(row.unmet, producers);
+    const {
+      idle,
+      queued: dailyOutput,
+      remaining,
+    } = expansionCapacityBreakdown(row.unmet, producers);
     return {
       ...row,
-      ...(Number.isFinite(dailyOutput) && dailyOutput > 0
+      idleDailyOutput: idle,
+      remainingDailyOrders: remaining,
+      ...(dailyOutput != null && dailyOutput > 0
         ? { construction: { dailyOutput, completionTurn } }
         : {}),
       capacityUnits: remaining != null ? remaining / outputPerUnit : null,
@@ -68,7 +71,7 @@ export function sizeBuildDemand(input: {
 /** The tightest primary market. National totals already include their regional subsets. */
 export function limitingBuildOutput(rows: readonly BuildDemandRow[]): BuildDemandRow | null {
   const primary = [...new Map(rows.map((row) => [row.commodity, row])).values()];
-  if (!primary.length || primary.some((row) => row.capacityUnits == null)) return null;
+  if (!primary.length || primary.some((row) => !Number.isFinite(row.capacityUnits))) return null;
   return primary.reduce((limiting, row) =>
     row.capacityUnits! < limiting.capacityUnits! ? row : limiting
   );

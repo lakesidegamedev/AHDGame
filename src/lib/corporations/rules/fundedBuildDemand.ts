@@ -21,6 +21,8 @@ export interface BuildDemandRow {
   unmet: number | null;
   /** New capacity after known idle output and queues, in this candidate's output mix. */
   capacityUnits?: number | null;
+  idleDailyOutput?: number | null;
+  remainingDailyOrders?: number | null;
   /** Remaining potential daily output already included in the sizing calculation. */
   construction?: { dailyOutput: number; completionTurn: number | null };
   /** Marks that the price cap hid modeled demand. Never shown as a number or counted as room. */

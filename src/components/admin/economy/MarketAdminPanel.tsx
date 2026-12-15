@@ -60,7 +60,7 @@ const FEATURE_TOGGLES: Array<{
     key: "retailV2Enabled",
     label: "Retail V2",
     description:
-      "Stores hold inventory and restock through wholesale contracts with a one-turn delay. Industry cost adjustments are controlled separately. Defaults off.",
+      "Sandbox preview only. Shelf estimates use incomplete supplier data and do not settle company payments. Industry costs have a separate setting. Defaults off.",
   },
   {
     key: "mediaOperatingModelsEnabled",

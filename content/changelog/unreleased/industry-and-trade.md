@@ -12,4 +12,7 @@ areas: [fullstack]
 ## What changed
 
 - Estimates count only unfinished capacity in the relevant market. Projects that depend on material deliveries show uncertain timing.
+- Build advice shows how much unused capacity could produce and how many orders might remain. It flags missing information for sites that make several products.
 - Enabling stock-holding retail leaves industry cost adjustments under their own setting.
+- Store owners can save individual price or stock settings without losing unrelated choices. Actual earnings stay visible above the separate stock preview.
+- In worlds testing stock-holding retail, removing a product keeps unsold stock on the books. Retrying a completed turn no longer sells or spoils it twice.

@@ -99,6 +99,14 @@ describe("shared funded build sizing", () => {
       });
       expect(result.map((row) => row.capacityUnits)).toEqual([40, 25]);
       expect(fullMixBuildRoom(result)).toBe(25);
+      expect(result.map((r) => r.idleDailyOutput)).toEqual([10, 10]);
+      expect(result.map((r) => r.remainingDailyOrders)).toEqual([80, 50]);
+      for (const row of result) {
+        expect(
+          row.idleDailyOutput! + row.construction!.dailyOutput + row.remainingDailyOrders!
+        ).toBe(row.unmet);
+        expect(row.remainingDailyOrders).toBe(row.capacityUnits! * 2);
+      }
       expect(result.map((row) => row.construction)).toEqual([
         { dailyOutput: 10, completionTurn: 18 },
         { dailyOutput: 40, completionTurn: 25 },
@@ -156,5 +164,6 @@ describe("shared funded build sizing", () => {
       producers: [{ stateId: "local", countryId: "UK", supply, capacity: 100, queued: 0 }],
     });
     expect(fullMixBuildRoom(unknown)).toBeNull();
+    expect(unknown[0]).toMatchObject({ idleDailyOutput: null, remainingDailyOrders: null });
   });
 });

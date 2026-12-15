@@ -37,6 +37,7 @@ export default function StoreLedgerPanel({
   const code = (liquidCurrencyCode as CurrencyCode | undefined) ?? undefined;
   const money = (daily: number) => formatAmount(daily * MONEY_PERIOD_FACTOR.turn, code);
 
+  const settled = ledger ? <SettledStore ledger={ledger} money={money} /> : null;
   if (stockLedger) {
     const stockRowLabel = (row: StockStoreLedgerView["rows"][number]) => {
       switch (row.key) {
@@ -63,41 +64,49 @@ export default function StoreLedgerPanel({
       }
     };
     return (
-      <section
-        aria-labelledby="store-ledger-heading"
-        className="mb-6 rounded-xl border border-border bg-surface p-4"
-      >
-        <h2 id="store-ledger-heading" className="text-body-lg font-semibold">
-          {tShelf("heading")}
-        </h2>
-        <p className="mt-1 text-body-sm text-muted">{tShelf("description")}</p>
-        <dl className="mt-3 divide-y divide-border text-body-sm">
-          {stockLedger.rows.map((row) => (
+      <>
+        {settled}
+        <details className="mb-6 rounded-xl border border-border bg-surface p-4">
+          <summary className="cursor-pointer text-body-lg font-semibold">
+            {tShelf("heading", { turn: stockLedger.turn })}
+          </summary>
+          <p className="mt-1 text-body-sm text-muted">{tShelf("description")}</p>
+          <dl className="mt-3 divide-y divide-border text-body-sm">
+            {stockLedger.rows.map((row) => (
+              <Row
+                key={row.key}
+                strong={row.key === "revenue"}
+                label={stockRowLabel(row)}
+                value={row.value < 0 ? `- ${money(-row.value)}` : money(row.value)}
+              />
+            ))}
             <Row
-              key={row.key}
-              strong={row.key === "revenue"}
-              label={stockRowLabel(row)}
-              value={row.value < 0 ? `- ${money(-row.value)}` : money(row.value)}
+              strong
+              label={tShelf("operatingProfit")}
+              value={money(stockLedger.operatingProfit)}
             />
-          ))}
-          <Row
-            strong
-            label={tShelf("operatingProfit")}
-            value={money(stockLedger.operatingProfit)}
-          />
-        </dl>
-        <p className="mt-3 text-body-sm text-muted">
-          {tShelf("freightAndStockSummary", {
-            local: Math.round(stockLedger.freightUnitsLocalDaily),
-            interstate: Math.round(stockLedger.freightUnitsInterstateDaily),
-            stockValue: formatAmount(stockLedger.closingStockValue, code),
-          })}
-        </p>
-      </section>
+          </dl>
+          <p className="mt-3 text-body-sm text-muted">
+            {tShelf("freightAndStockSummary", {
+              local: Math.round(stockLedger.freightUnitsLocalDaily),
+              interstate: Math.round(stockLedger.freightUnitsInterstateDaily),
+              stockValue: formatAmount(stockLedger.closingStockValue, code),
+            })}
+          </p>
+        </details>
+      </>
     );
   }
+  return settled;
+}
 
-  if (!ledger) return null;
+function SettledStore({
+  ledger,
+  money,
+}: {
+  ledger: StoreLedgerView;
+  money: (daily: number) => string;
+}) {
   const noSales = ledger.soldToHouseholds <= 0;
   return (
     <section

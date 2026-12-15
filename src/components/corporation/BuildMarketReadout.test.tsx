@@ -56,3 +56,42 @@ it("omits the estimate for an empty queue", () => {
     "Projects in this region"
   );
 });
+
+it("avoids a blanket verdict if any product is missing a measurement", () => {
+  for (const capacityUnits of [0, 20]) {
+    const text = readout([
+      { ...regional, capacityUnits },
+      {
+        ...regional,
+        commodity: "electronics",
+        funded: null,
+        delivered: null,
+        unmet: null,
+        capacityUnits: null,
+        construction: undefined,
+      },
+    ]);
+    expect(text).toContain("Some products lack enough data");
+    expect(text).not.toContain("everything you make");
+    expect(text).not.toContain("every paid order");
+  }
+});
+
+it("shows the orders left after both idle and queued output", () => {
+  const text = readout([
+    {
+      ...regional,
+      delivered: 20,
+      unmet: 80,
+      idleDailyOutput: 15,
+      remainingDailyOrders: 45,
+      capacityUnits: 45,
+    },
+  ]);
+  expect(text).toContain("Unused capacity could add 15 units a day.");
+  expect(text).toContain("Projects in this region could add 20 units a day.");
+  expect(text).toContain("That would leave orders for 45 units a day.");
+  expect(readout([{ ...regional, idleDailyOutput: 0, remainingDailyOrders: 0 }])).toContain(
+    "That could cover all unfilled orders."
+  );
+});

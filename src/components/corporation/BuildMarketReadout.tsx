@@ -42,33 +42,35 @@ export default function BuildMarketReadout({
 
   const capSignal = readout.products.some((product) => product.capHiddenUnmet != null);
   const headline =
-    readout.summary === "all-waiting"
-      ? t("headlineAllWaiting", {
-          count: readout.fullMixFacilities ?? 0,
-          facility: site,
-          facilities: sites,
-        })
-      : readout.summary === "some-waiting"
-        ? capSignal
-          ? t("headlineSomePaidOrdersWaiting", { waiting: names(unfilled) })
-          : covered.some((p) => (p.unmet ?? 0) > 0)
-            ? t("headlineSomeRoom", { waiting: names(waiting), facilities: sites })
-            : t("headlineSomeWaiting", {
-                waiting: names(waiting),
-                covered: names(covered),
-                facilities: sites,
-              })
-        : readout.summary === "none-waiting"
-          ? readout.hasUnfilledOrders
-            ? t("headlineUnfilled")
-            : capSignal
-              ? t("headlinePaidOrdersCovered")
-              : t("headlineNoneWaiting", { facilities: sites })
-          : buildRoomVerdict(measuredRoomUnits) === "none"
-            ? t("headlineNoRoom", { facilities: sites })
-            : buildRoomVerdict(measuredRoomUnits) === "room"
-              ? t("headlineRoomMeasured", { facilities: sites })
-              : t("headlineUnknown");
+    readout.summary === "incomplete"
+      ? t("headlineIncomplete")
+      : readout.summary === "all-waiting"
+        ? t("headlineAllWaiting", {
+            count: readout.fullMixFacilities ?? 0,
+            facility: site,
+            facilities: sites,
+          })
+        : readout.summary === "some-waiting"
+          ? capSignal
+            ? t("headlineSomePaidOrdersWaiting", { waiting: names(unfilled) })
+            : covered.some((p) => (p.unmet ?? 0) > 0)
+              ? t("headlineSomeRoom", { waiting: names(waiting), facilities: sites })
+              : t("headlineSomeWaiting", {
+                  waiting: names(waiting),
+                  covered: names(covered),
+                  facilities: sites,
+                })
+          : readout.summary === "none-waiting"
+            ? readout.hasUnfilledOrders
+              ? t("headlineUnfilled")
+              : capSignal
+                ? t("headlinePaidOrdersCovered")
+                : t("headlineNoneWaiting", { facilities: sites })
+            : buildRoomVerdict(measuredRoomUnits) === "none"
+              ? t("headlineNoRoom", { facilities: sites })
+              : buildRoomVerdict(measuredRoomUnits) === "room"
+                ? t("headlineRoomMeasured", { facilities: sites })
+                : t("headlineUnknown");
 
   return (
     <section
@@ -106,6 +108,8 @@ function ProductRow({
   const t = useTranslations("corporations.sectorInvestment.marketReadout");
   const units = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 0 });
   const queue = product.construction;
+  const quantity = (n: number) =>
+    n > 0 && n < 1 ? t("belowOne") : t("queuedUnits", { count: Math.round(n) });
   const filledPct =
     product.ordered != null && product.ordered > 0 && product.filled != null
       ? Math.min(100, (100 * product.filled) / product.ordered)
@@ -176,19 +180,32 @@ function ProductRow({
         )}
         {detail}
       </p>
+      {product.idleDailyOutput != null &&
+        product.idleDailyOutput > 0 &&
+        (product.unmet ?? 0) > 0 && (
+          <p className="mt-1 text-body-sm text-foreground">
+            {t("idleOutput", { units: quantity(product.idleDailyOutput) })}
+          </p>
+        )}
       {queue && (
         <p className="mt-1 text-body-sm text-foreground">
           {t(product.scope === "national" ? "nationalQueue" : "regionalQueue", {
-            units:
-              queue.dailyOutput < 1
-                ? t("belowOne")
-                : t("queuedUnits", { count: Math.round(queue.dailyOutput) }),
+            units: quantity(queue.dailyOutput),
           })}{" "}
           {queue.completionTurn == null
             ? t("uncertainTiming")
             : t("scheduledCompletion", { turn: queue.completionTurn })}
         </p>
       )}
+      {product.remainingDailyOrders != null &&
+        (product.unmet ?? 0) > 0 &&
+        (queue || (product.idleDailyOutput ?? 0) > 0) && (
+          <p className="mt-1 text-body-sm font-medium text-foreground">
+            {product.remainingDailyOrders > 0
+              ? t("remainingOrders", { units: quantity(product.remainingDailyOrders) })
+              : t("noRemainingOrders")}
+          </p>
+        )}
     </li>
   );
 }

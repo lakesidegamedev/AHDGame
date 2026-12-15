@@ -757,8 +757,8 @@ export function FeatureGatesPanel() {
             </button>
           </div>
           <p className="text-body-sm text-muted">
-            Stores hold inventory and restock through wholesale contracts with a one-turn delay.
-            Industry cost adjustments are controlled separately. Defaults off. Test in sandbox.
+            Sandbox preview only. Shelf estimates use incomplete supplier data and do not settle
+            company payments. Industry costs have a separate setting. Defaults off.
           </p>
         </div>
       </div>

@@ -104,9 +104,14 @@ describe("StoreLedgerPanel", () => {
       },
     });
 
-    render(<StoreLedgerPanel stockLedger={stockLedger} />);
+    render(<StoreLedgerPanel ledger={ledger} stockLedger={stockLedger} />);
 
-    expect(screen.getByText("Store shelf ledger, per turn")).toBeTruthy();
+    expect(screen.getByText("Profit (markup minus running costs)").nextSibling?.textContent).toBe(
+      "M30"
+    );
+    const preview = screen.getByText("Stock preview for turn 42").closest("details");
+    expect(preview?.open).toBe(false);
+    expect(preview?.textContent).toContain("separate from company earnings");
     expect(screen.getByText("Shelf sales revenue").nextSibling?.textContent).toBe("M240");
     expect(screen.getByText("Transition pass-through markup").nextSibling?.textContent).toBe("M12");
     expect(screen.getByText("Single-sector focus credit").nextSibling?.textContent).toBe("M6");
