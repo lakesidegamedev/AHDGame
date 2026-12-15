@@ -10,7 +10,7 @@ import {
   householdChannelLedger,
   type HouseholdChannelLedgerRow,
 } from "./channelLedger";
-import { conglomerateScopeEffect, type ConglomerateScopeOverrides } from "./conglomerateScope";
+import { storeScopeMultiplier, type ConglomerateScopeOverrides } from "./conglomerateScope";
 import {
   computeRetailAffordabilityTelemetry,
   type RetailAffordabilityStateSummary,
@@ -122,7 +122,10 @@ export function buildStockedStoreFromSector(input: {
   const cfg = resolveRetailSectorConfig(sector.strategyId, sector.retailConfig);
   const rules = strategyRules(cfg.strategyId);
   const assort = assortmentProfile(cfg.range.length);
-  const scope = conglomerateScopeEffect(sector.ownerDistinctSectorTypes ?? 2, input.scopePolicy);
+  const scopeCostMultiplier = storeScopeMultiplier(
+    sector.ownerDistinctSectorTypes,
+    input.scopePolicy
+  );
   const prevState =
     sector.retailStockState?.worldEpoch === input.worldEpoch ? sector.retailStockState : null;
 
@@ -155,7 +158,7 @@ export function buildStockedStoreFromSector(input: {
       const spoilCarry =
         RETAIL_SPOILAGE_PER_TURN[g] * rules.spoilageMultiplier * assort.spoilageMultiplier * cover;
       variableCostRatioByGood[g] =
-        (varUnit * scope.runningCostMultiplier) / Math.max(1e-6, wholesale[g]) + spoilCarry;
+        (varUnit * scopeCostMultiplier) / Math.max(1e-6, wholesale[g]) + spoilCarry;
       shareByGood[g] = 0.28;
     }
     resolvedPricing = recommendedRetailPricing({
@@ -195,7 +198,7 @@ export function buildStockedStoreFromSector(input: {
       targetCoverByGood: cfg.targetCoverByGood,
       opportunisticBuying: cfg.opportunisticBuying,
       serviceBonus: sector.serviceBonus,
-      ownerDistinctSectorTypes: sector.ownerDistinctSectorTypes ?? 2,
+      ownerDistinctSectorTypes: sector.ownerDistinctSectorTypes,
       shelves,
       expectedSales,
       referenceWholesale,

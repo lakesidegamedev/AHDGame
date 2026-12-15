@@ -18,7 +18,7 @@ import {
   type ShelfOffer,
   type ShelfSale,
 } from "./choice";
-import { conglomerateScopeEffect, type ConglomerateScopeOverrides } from "./conglomerateScope";
+import { storeScopeMultiplier, type ConglomerateScopeOverrides } from "./conglomerateScope";
 import { computeRetailShrinkageRate } from "@/lib/politicalEconomy/rules/retailPolicyBridge";
 import { averageMarkup, shelfPrice } from "./pricing";
 import {
@@ -535,8 +535,8 @@ export function runShelfTurn(input: RetailTurnInput): RetailTurnResult {
     const legacyUnits = input.transition?.legacyUnitsByStore?.[store.id] ?? 0;
     const legacyUsedCap = input.transition?.legacyUsedCapacityByStore?.[store.id] ?? 0;
     const shelfUsedCap = rules.throughputPerUnit > 0 ? soldTotal / rules.throughputPerUnit : 0;
-    const scope = conglomerateScopeEffect(
-      store.ownerDistinctSectorTypes ?? 2,
+    const scopeCostMultiplier = storeScopeMultiplier(
+      store.ownerDistinctSectorTypes,
       input.policy?.scopePolicy
     );
     const running = storeRunningCosts({
@@ -549,7 +549,7 @@ export function runShelfTurn(input: RetailTurnInput): RetailTurnResult {
       usedCapacityUnits: shelfUsedCap + legacyUsedCap,
       complexityCostPerUnit: assortment.complexityCostPerUnit,
       fixedCostMultiplier: chain.fixedCostMultiplier,
-      scopeCostMultiplier: scope.runningCostMultiplier,
+      scopeCostMultiplier,
     });
     const freight = storeFreightUnits({
       rules,
@@ -677,8 +677,8 @@ export function receiveRestock(
       const rules = strategyRules(store.strategyId);
       const chain = chainScaleEffect(statesByOwner.get(store.ownerId)?.size ?? 1);
       const assortment = assortmentProfile(store.range.length);
-      const scope = conglomerateScopeEffect(
-        store.ownerDistinctSectorTypes ?? 2,
+      const scopeCostMultiplier = storeScopeMultiplier(
+        store.ownerDistinctSectorTypes,
         legacy.scopePolicy
       );
       const deliveredUnits = soldTotal + actualLegacyUnits;
@@ -693,7 +693,7 @@ export function receiveRestock(
         usedCapacityUnits: usedCap,
         complexityCostPerUnit: assortment.complexityCostPerUnit,
         fixedCostMultiplier: chain.fixedCostMultiplier,
-        scopeCostMultiplier: scope.runningCostMultiplier,
+        scopeCostMultiplier,
       });
       const freight = storeFreightUnits({
         rules,

@@ -76,6 +76,16 @@ export function conglomerateScopeEffect(
   };
 }
 
+/** An absent owner count means the independent scope stage is off, even under strict laws. */
+export function storeScopeMultiplier(
+  distinctSectorTypes?: number,
+  policy?: ConglomerateScopeOverrides
+): number {
+  return distinctSectorTypes == null
+    ? 1
+    : conglomerateScopeEffect(distinctSectorTypes, policy).runningCostMultiplier;
+}
+
 /** Computes each corporation's scope credit or surcharge from its active (non-mothballed) sectors. */
 export function conglomerateScopeByCorp(
   sectorsByCorp: ReadonlyMap<

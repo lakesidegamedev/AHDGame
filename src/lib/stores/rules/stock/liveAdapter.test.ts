@@ -1,3 +1,4 @@
+import { resolveCompetitionScopePolicy } from "@/lib/politicalEconomy/rules/retailPolicyBridge";
 import { describe, expect, it } from "vitest";
 import {
   applyStockRetailTurn,
@@ -121,7 +122,9 @@ describe("liveAdapter", () => {
           priceOffset: -0.05,
         },
       ],
-      config: { retailV2Enabled: true },
+      config: { retailV2Enabled: true, politicalEconomyV2Enabled: true },
+      // Strict competition law charges even a two-sector business, but only with scope costs on.
+      policy: { scopePolicy: resolveCompetitionScopePolicy(4, 100) },
     });
 
     expect(res.reconciled).toBe(true);
