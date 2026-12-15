@@ -30,6 +30,29 @@ export function competitionWeights(share: number) {
   };
 }
 
+/** Trial input for the existing seller preference curve. Preserve any brand and quality factors. */
+export function competitionPreferences(
+  groupIds: ReadonlyMap<string, string>,
+  priorGroupShares: ReadonlyMap<string, number>,
+  existing: Readonly<Record<string, number>>,
+  strength: number,
+  policy: "raiseSmall" | "reduceLarge"
+): Record<string, number> {
+  if (!Number.isFinite(strength) || strength < 0 || strength > 1)
+    throw new Error("Invalid preference strength");
+  const factors = new Map(Object.entries(existing));
+  if (strength === 0) return Object.fromEntries(factors);
+  for (const [id, group] of groupIds) {
+    const share = priorGroupShares.get(group);
+    if (share === undefined || share === 0) continue;
+    const { challenger, large } = competitionWeights(share);
+    const adjustment =
+      policy === "raiseSmall" ? 1 + strength * challenger : 1 / (1 + strength * large);
+    if (adjustment !== 1) factors.set(id, (factors.get(id) ?? 1) * adjustment);
+  }
+  return Object.fromEntries(factors);
+}
+
 function limits(group: CompetitionGroup, worldRevenue: number, deductInputs: boolean) {
   const share = worldRevenue > 0 ? group.priorRevenue / worldRevenue : 0;
   const weights = competitionWeights(share);

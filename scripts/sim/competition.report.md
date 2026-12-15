@@ -1,10 +1,35 @@
 # Can smaller producers win more orders?
 
-**Test the targeted order rule further.** In a replay of turn 657, small and midsize player-led groups gained 2.10 million in sales at unchanged buyer prices. A simple equal split cost some of those firms sales. Most additional sales under both rules went to groups run by non-player CEOs.
+**The strongest candidate is a small, gradual reduction in the advantage of large suppliers.** Use the existing automatic market. Keep price cuts useful, count subsidiaries together and give players no extra chores. The effect was modest and needs a longer test before adoption.
 
-These are offline estimates. The game still uses its existing prices, order priorities and payments. No player needs to bid, choose suppliers or log in at a particular time.
+These are offline experiments. The game still uses its existing priorities and payments. No player needs to bid, choose suppliers or log in at a particular time.
 
-## Two ways to split a tied order
+## What happens when a rival keeps building?
+
+One buyer wants 50 units. A specialist offers 10 and a large rival expands from 90 to 320 over 24 controlled rounds. Both quote 2 initially. Each round starts with fresh supply and an unchanged budget. The test uses the game's stage 1 seller preference curve, which weighs both price and available units. This setting was recorded on turn 655.
+
+| Specialist units sold                      | First round at 2 | First round at 1.99 | Last round at 2 | Last round at 1.99 |
+| ------------------------------------------ | ---------------: | ------------------: | --------------: | -----------------: |
+| Existing price curve                       |             5.00 |                5.16 |            1.52 |               1.57 |
+| Extra share only at equal prices           |             7.00 |                5.16 |            3.86 |               1.57 |
+| Gradually reduce the large seller's weight |             5.45 |                5.62 |            1.66 |               1.72 |
+
+**Drop the exact-tie bonus.** It made a small price cut cost the specialist sales in all 24 rounds. The gradual rule kept the incentive to compete on price. Both sellers still had to supply every unit sold. The test does not model whether the specialist can afford a lower price.
+
+## Which groups gain market share?
+
+In 497 regional product markets, we tested the same hypothetical purchase against saved turn 657 prices and quantities. A market counts as a gain if the indicated player-led size band won a larger share of the order. Results are counts of markets, not companies. Each market has equal weight in the average.
+
+| Trial                          | Small groups gained / lost / unchanged, 198 markets | Midsize groups gained / lost / unchanged, 254 markets | Average change for the four largest groups, 497 markets |
+| ------------------------------ | --------------------------------------------------: | ----------------------------------------------------: | ------------------------------------------------------: |
+| Raise small suppliers' weight  |                                       127 / 11 / 60 |                                          92 / 94 / 68 |                                 −0.33 percentage points |
+| Reduce large suppliers' weight |                                        132 / 4 / 62 |                                          171 / 9 / 74 |                                 −0.39 percentage points |
+
+Reducing large suppliers' weight increased the average midsize share by 0.11 percentage points. Boosting smaller suppliers reduced it by 0.03 points. With the reduction, the total buyer bill changed by −0.0021%, although a single market could cost up to 0.43% more. These are controlled comparisons, not observed changes in player income.
+
+To reproduce, group positive offers by country, region and product. Of 504 markets with both a top-four group and a rival, omit seven with nonpositive quotes. Use one unrestricted, fully funded buyer per market requesting half the offered units with a price limit at the highest quote. Run the normal fair-share order with price sensitivity 7. For each alternative use `competitionPreferences` with strength 0.1. Multiply existing preferences by 1 plus 0.1 times the challenger weight, or divide by 1 plus 0.1 times the large group weight. Treat changes below 0.000001 percentage points as unchanged. This isolates buyer choice without the original buyers' route and contract restrictions.
+
+## Why a tie bonus looked promising at first
 
 Only compare suppliers that already sold to the same buyer on the same order, in the same seller region, at the same price. Leave named agreements, internal purchases, grid routes, spillover and partially released reservations alone. Never promise more than the unsold stock left after existing deliveries.
 
@@ -21,19 +46,7 @@ The second rule helped 14 of 49 small and 12 of 20 midsize player-led groups. Fo
 
 Of 45 small and 20 midsize player-led groups offering products, 44 and 20 respectively recorded a sale. Individual products tell a different story. Counting each group's products once, 129 of 512 had offers but no recorded sale. Internal deliveries or rounding accounted for 90 of those. Among the remaining 39, only one had another group reporting a sale in the same region at the same asking price. Matching asks alone cannot prove both sellers could supply the same buyer.
 
-A tie rule can help an existing supplier sell more. For entry, the next question is whether buyers could actually reach those 39 products at a competitive delivered price.
-
-### What happens when a rival keeps building?
-
-In 24 controlled rounds the buyer wants 50 units at 2 each. A specialist offers 10 units. The rival expands from 90 to 320. Both groups are at full trial weight. Each round starts with fresh supply and an unchanged budget.
-
-| Specialist units sold             | First round | Last round |
-| --------------------------------- | ----------: | ---------: |
-| Current split at matching prices  |        5.00 |       1.52 |
-| Targeted split at matching prices |        7.00 |       3.86 |
-| Specialist charges 1.99           |       10.00 |      10.00 |
-
-The rule softens the effect of overbuilding. A better price still wins the order. The test does not model whether the specialist can afford that price.
+Of the other 38, 19 asked less than at least one local seller with sales, 11 asked more than every local seller with sales, and eight had no comparison. In six of the 19 cheaper cases the higher paid price appeared only on orders with a named supplier or contract price. The other 13 need a closer look at delivery eligibility, available stock and ordering. The price comparison alone cannot establish a matching error.
 
 ## Three uses for the same money
 

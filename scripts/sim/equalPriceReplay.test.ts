@@ -1,3 +1,5 @@
+import { DEMAND_CURVE_PRICE_SENSITIVITY } from "@/lib/market/producerMarket/demandCurveRules";
+import { competitionPreferences } from "./rules/competitionTrial";
 import { expect, it } from "vitest";
 import { settleProducerMarket } from "@/lib/market/producerMarket/rules";
 import { replayEqualPrices } from "./equalPriceReplay";
@@ -97,16 +99,20 @@ it("can protect smaller groups even when they supply most of a particular order"
   ).toBe(0);
 });
 
-it("measures 24 rounds of overbuilding while preserving a cheaper specialist's sales", () => {
+it("keeps price cuts attractive through 24 rounds of overbuilding with the seller curve", () => {
   const shares = new Map([
     ["large", 0.08],
     ["small", 0.00005],
   ]);
   const series = [];
   for (let turn = 1; turn <= 24; turn++) {
-    const settle = (price: number) =>
+    const settle = (price: number, boost = 0) =>
       settleProducerMarket({
         turn,
+        demandCurve: {
+          priceSensitivity: DEMAND_CURVE_PRICE_SENSITIVITY,
+          preferenceByAccount: competitionPreferences(groups, shares, {}, boost, "reduceLarge"),
+        },
         accounts: [...groups.keys()].map((id) => ({ id, cash: 1000 })),
         offers: [
           { id: "a", accountId: "a", units: 80 + 10 * turn, unitPrice: 2 },
@@ -121,6 +127,7 @@ it("measures 24 rounds of overbuilding while preserving a cheaper specialist's s
         orders: [
           {
             id: "order",
+            fairShare: true,
             accountId: "buyer",
             commodity: "steel",
             book: "world",
@@ -129,20 +136,61 @@ it("measures 24 rounds of overbuilding while preserving a cheaper specialist's s
           },
         ],
       });
-    const { tradeReceipt } = settle(2);
-    const units = (50 * 10) / (90 + 10 * turn);
-    const tied = replayEqualPrices(tradeReceipt, groups, new Map([["c", 10 - units]]), 0.1, shares);
+    const base = settle(2);
+    const units = base.offers.find((o) => o.id === "c")!.soldUnits;
+    const tied = replayEqualPrices(
+      base.tradeReceipt,
+      groups,
+      new Map([["c", 10 - units]]),
+      0.1,
+      shares
+    );
     expect(tied.tiedSpend).toBeCloseTo(100);
     const gain = tied.change.get("small")!;
     expect(gain + tied.change.get("large")!).toBeCloseTo(0);
-    const revised = units + gain / 2;
-    expect(revised).toBeGreaterThan(units);
-    expect(revised).toBeLessThanOrEqual(10);
-    series.push(revised);
-    const cheaper = settle(1.99).tradeReceipt;
-    expect(cheaper.fills.find((f) => f.unitPrice === 1.99)?.units).toBeCloseTo(10);
-    expect(replayEqualPrices(cheaper, groups, new Map(), 0.1, shares).shiftedSpend).toBe(0);
+    const onlyAtTie = units + gain / 2;
+    const cheaper = settle(1.99);
+    const reduced = cheaper.offers.find((o) => o.id === "c")!.soldUnits;
+    expect(
+      replayEqualPrices(cheaper.tradeReceipt, groups, new Map(), 0.1, shares).shiftedSpend
+    ).toBe(0);
+    expect(reduced).toBeGreaterThan(units);
+    expect(reduced).toBeLessThan(onlyAtTie);
+    const matched = settle(2, 0.1);
+    const lower = settle(1.99, 0.1);
+    const preferred = matched.offers.find((o) => o.id === "c")!.soldUnits;
+    const discounted = lower.offers.find((o) => o.id === "c")!.soldUnits;
+    expect(preferred).toBeGreaterThan(units);
+    expect(discounted).toBeGreaterThan(preferred);
+    expect(discounted).toBeLessThanOrEqual(10);
+    for (const result of [base, cheaper, matched, lower]) {
+      expect(result.offers.reduce((sum, o) => sum + o.soldUnits, 0)).toBeCloseTo(50);
+      expect(result.accounts.reduce((sum, a) => sum + a.cash, 0)).toBeCloseTo(4000);
+      expect(result.offers.reduce((sum, o) => sum + o.revenue, 0)).toBeLessThanOrEqual(100.000001);
+    }
+    series.push(
+      [units, onlyAtTie, reduced, preferred, discounted].map((x) => Number(x.toFixed(2)))
+    );
   }
-  expect(series[0]).toBeCloseTo(7);
-  expect(series[23]).toBeCloseTo(3.864, 3);
+  expect(series[0]).toEqual([5, 7, 5.16, 5.45, 5.62]);
+  expect(series[23]).toEqual([1.52, 3.86, 1.57, 1.66, 1.72]);
+});
+
+it("preserves existing preferences and does not reward a shell under a large owner", () => {
+  const original = { a: 1.1, c: 0.9 };
+  const shares = new Map([
+    ["large", 0.08],
+    ["small", 0.00005],
+  ]);
+  expect(competitionPreferences(groups, shares, original, 0, "raiseSmall")).toEqual(original);
+  const result = competitionPreferences(groups, shares, original, 0.1, "raiseSmall");
+  expect(result.a).toBe(1.1);
+  expect(result.b).toBeUndefined();
+  expect(result.c).toBeCloseTo(0.99);
+  expect(result.buyer).toBeUndefined();
+  const limited = competitionPreferences(groups, shares, original, 0.1, "reduceLarge");
+  expect(limited.a).toBeCloseTo(1);
+  expect(limited.b).toBeCloseTo(1 / 1.1);
+  expect(limited.c).toBe(0.9);
+  expect(original.c).toBe(0.9);
 });
