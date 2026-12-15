@@ -137,8 +137,12 @@ function hasProjection(read: ts.CallExpression, checker: ts.TypeChecker): boolea
 }
 
 export function findUnprojectedApiFatReads(repoRoot: string): UnprojectedRead[] {
+  return findUnprojectedFatReads(repoRoot, routeFiles(resolve(repoRoot, "src/app/api")));
+}
+
+function findUnprojectedFatReads(repoRoot: string, files: string[]): UnprojectedRead[] {
   const sources = new Map<string, string>();
-  for (const file of routeFiles(resolve(repoRoot, "src/app/api"))) {
+  for (const file of files) {
     const source = readFileSync(file, "utf8");
     if (COLLECTION_REFERENCE.test(source) && /\.\s*find(?:One)?\b/.test(source)) {
       sources.set(file, source);
@@ -226,6 +230,13 @@ describe("API reads of fat collections", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  it("requires a projection for delegated minimal client-status character reads", () => {
+    const repoRoot = process.cwd();
+    const file = resolve(repoRoot, "src/lib/client/clientStatus.ts");
+    const reads = findUnprojectedFatReads(repoRoot, [file]);
+    expect(reads.filter((read) => read.collection === "characters")).toEqual([]);
   });
 
   it("keeps projected reads within the per-route baseline", () => {

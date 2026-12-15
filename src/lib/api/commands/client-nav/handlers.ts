@@ -81,21 +81,18 @@ import { hasLakesideEntitlement } from "@/lib/lakesideEntitlements";
  */
 async function computeCanSeeCampaignManager(args: {
   db: Db;
-  userId: string;
+  userOid: ObjectId;
+  getOwnedCharacterIds: () => Promise<ObjectId[]>;
   isAdmin: boolean;
   characterCountryId: PoliticalParty["countryId"] | null;
   presidentElectionIds: ObjectId[];
 }): Promise<boolean> {
-  const { db, userId, isAdmin, characterCountryId, presidentElectionIds } = args;
+  const { db, userOid, getOwnedCharacterIds, isAdmin, characterCountryId, presidentElectionIds } =
+    args;
   if (isAdmin) return true;
   if (presidentElectionIds.length === 0) return false;
 
-  const userOid = new ObjectId(userId);
-  const ownedChars = await charactersCollection(db)
-    .find({ userId: userOid })
-    .project({ _id: 1 })
-    .toArray();
-  const ownedIds = ownedChars.map((c) => c._id);
+  const ownedIds = await getOwnedCharacterIds();
 
   const userCampaignClauses: Filter<Campaign>[] = [{ managerId: userOid }];
   if (ownedIds.length > 0) userCampaignClauses.push({ candidateId: { $in: ownedIds } });
@@ -731,9 +728,18 @@ export async function GET() {
       // Non-critical: if refresh fails, the user still has their current token
     }
 
+    let ownedCharacterIdsPromise: Promise<ObjectId[]> | undefined;
+    const getOwnedCharacterIds = () =>
+      (ownedCharacterIdsPromise ??= charactersCollection(db)
+        .find({ userId: userOid })
+        .project<{ _id: ObjectId }>({ _id: 1 })
+        .toArray()
+        .then((characters) => characters.map((c) => c._id)));
+
     const canSeeCampaignManager = await computeCanSeeCampaignManager({
       db,
-      userId,
+      userOid,
+      getOwnedCharacterIds,
       isAdmin: authUser.isAdmin ?? false,
       characterCountryId: character?.countryId ?? null,
       presidentElectionIds: presidentElection ? [presidentElection._id] : [],
@@ -746,13 +752,10 @@ export async function GET() {
     // act on; ratified / migrated / migrated-incomplete charters live
     // behind the party page itself rather than the charter list.
     let pendingCharterCount = 0;
-    const ownedCharacters = await charactersCollection(db)
-      .find({ userId: userOid })
-      .project<{ _id: ObjectId }>({ _id: 1 })
-      .toArray();
-    if (ownedCharacters.length > 0) {
+    const ownedCharacterIds = await getOwnedCharacterIds();
+    if (ownedCharacterIds.length > 0) {
       pendingCharterCount = await partyChartersCollection<Document>(db).countDocuments({
-        foundersCharacterIds: { $in: ownedCharacters.map((c) => c._id) },
+        foundersCharacterIds: { $in: ownedCharacterIds },
         status: { $in: ["pending-signatures", "founder-replacement"] },
       });
     }
