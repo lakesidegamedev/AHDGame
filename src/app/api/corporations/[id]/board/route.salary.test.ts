@@ -49,7 +49,9 @@ describe("board salary approval", () => {
       ok: true,
       corporation: {
         _id: corpId,
-        boardOfDirectors: [{ directorCharacterId: director }],
+        boardOfDirectors: [{ seat: 0, directorCharacterId: director, directorName: "Chair" }],
+        boardChairSeat: 0,
+        boardChairTermEndTurn: 600,
         ceoSalary: 0,
       },
     } as never);
@@ -74,6 +76,30 @@ describe("board salary approval", () => {
       new Response("over cap", { status: 400 }) as never
     );
     expect((await submit(5000)).status).toBe(400);
+    expect(db.collectionMocks.corporations!.updateOne).not.toHaveBeenCalled();
+  });
+  it("rejects a seated director who is not the board chair", async () => {
+    const other = new ObjectId();
+    const { requireAuthWithCharacter } = await import("@/lib/api/requireAuth");
+    vi.mocked(requireAuthWithCharacter).mockResolvedValue({
+      ok: true,
+      user: { character: { _id: other } },
+    } as never);
+    const { resolveCorporation } = await import("@/lib/api/corporations/resolveQuery");
+    vi.mocked(resolveCorporation).mockResolvedValue({
+      ok: true,
+      corporation: {
+        _id: corpId,
+        boardOfDirectors: [
+          { seat: 0, directorCharacterId: director, directorName: "Chair" },
+          { seat: 1, directorCharacterId: other, directorName: "Other" },
+        ],
+        boardChairSeat: 0,
+        boardChairTermEndTurn: 600,
+        ceoSalary: 0,
+      },
+    } as never);
+    expect((await submit(5000)).status).toBe(403);
     expect(db.collectionMocks.corporations!.updateOne).not.toHaveBeenCalled();
   });
   it("opens a vote without changing salary when required", async () => {

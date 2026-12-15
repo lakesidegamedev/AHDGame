@@ -1181,6 +1181,12 @@ export interface Corporation {
   shareholderApprovalPct?: number;
   /** Board chair seat index (null if no chair elected). */
   boardChairSeat?: number | null;
+  /** Turn the sitting board chair started their term. */
+  boardChairTermStartTurn?: number | null;
+  /** Turn the sitting board chair's term ends (exclusive). */
+  boardChairTermEndTurn?: number | null;
+  /** Chair election ballots this cycle: voter characterId -> seat index. */
+  boardChairVotes?: Record<string, number>;
   /** Number of board meetings held this fiscal year. */
   boardMeetingsThisYear?: number;
   /** Board reputation score (0-100). */
