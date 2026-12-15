@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireBasicAuth } from "@/lib/api/requireAuth";
+import { requireBasicAuth, type BasicAuthUser } from "@/lib/api/requireAuth";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
@@ -58,13 +58,9 @@ export function createHuElectoralProposalHandlers({
     }
   }
 
-  async function POST(request: Request, { params }: Context) {
+  async function handlePost(request: Request, user: BasicAuthUser) {
     try {
-      if (!countryHasFeature("huApi", (await params).code.toUpperCase()))
-        return errorResponse(404, "No Hungarian electoral decision here");
-      const auth = await requireBasicAuth();
-      if (!auth.ok) return auth.response;
-      const limit = checkRateLimit(`hu-electoral-reform:${auth.user.userId}`, 5, 60_000);
+      const limit = checkRateLimit(`hu-electoral-reform:${user.userId}`, 5, 60_000);
       if (!limit.ok) return rateLimitResponse(limit.retryAfter);
       const parsed = await parseJsonBody(request, bodySchema);
       if (!parsed.success) return errorResponse(parsed.status, parsed.error);
@@ -72,7 +68,7 @@ export function createHuElectoralProposalHandlers({
       const game = await getGameState(db);
       if (game?.preset !== "1991-default")
         return errorResponse(409, "No electoral decision in this era");
-      const character = await getCharacterByUserId(db, auth.user.userId);
+      const character = await getCharacterByUserId(db, user.userId);
       const official = character
         ? await electedOfficialsCollection<Document>(db).findOne(
             {
@@ -84,7 +80,7 @@ export function createHuElectoralProposalHandlers({
             { projection: { party: 1 } }
           )
         : null;
-      if (!official && auth.user.isAdmin !== true)
+      if (!official && user.isAdmin !== true)
         return errorResponse(403, "A seated Hungarian deputy must open this decision");
       const freeze = await checkLegislationFreeze("HU");
       if (!freeze.ok) return freeze.response;
@@ -110,5 +106,5 @@ export function createHuElectoralProposalHandlers({
     }
   }
 
-  return { GET, POST };
+  return { GET, handlePost };
 }
