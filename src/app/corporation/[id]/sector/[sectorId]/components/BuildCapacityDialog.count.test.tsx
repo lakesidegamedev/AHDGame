@@ -554,6 +554,14 @@ describe("BuildCapacityDialog count control", () => {
       fireEvent.click(submit);
       expect(onSubmit).not.toHaveBeenCalled();
       expect(fetch).not.toHaveBeenCalled();
+      expect(screen.queryByText((text) => text.startsWith("Match demand"))).toBeNull();
+      if (perUnitAnchor === null || perUnitChargedAnchor === null) {
+        expect(screen.getByTestId("build-forecast-reason").textContent).toContain(
+          "price is unavailable"
+        );
+      } else {
+        expect(screen.queryByTestId("build-match-demand-line")).toBeNull();
+      }
       const message = screen.getByText(
         status === "awaiting_approval"
           ? "Construction is awaiting lender approval. No cash has moved and no capacity is queued."

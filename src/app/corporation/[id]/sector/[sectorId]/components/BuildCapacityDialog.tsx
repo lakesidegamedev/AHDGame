@@ -499,7 +499,7 @@ export default function BuildCapacityDialog({
               {t("invalidBuildCount", { max: maxFacilities })}
             </p>
           )}
-          {sectorType !== "logistics" && (
+          {sectorType !== "logistics" && !pendingRequest && (
             <button
               type="button"
               onClick={() => commitCount(sizing.demandFacilities)}
@@ -515,7 +515,7 @@ export default function BuildCapacityDialog({
               })}
             </button>
           )}
-          {sectorType !== "logistics" && (
+          {sectorType !== "logistics" && (!pendingRequest || !priceKnown) && (
             <p className="mt-1 text-body-sm text-muted" data-testid="build-match-demand-line">
               {!priceKnown ? (
                 <span className="text-warning" data-testid="build-forecast-reason">
@@ -532,7 +532,7 @@ export default function BuildCapacityDialog({
               )}
             </p>
           )}
-          {hasCapEstimate && (
+          {hasCapEstimate && !pendingRequest && (
             <p id="build-match-demand-basis" className="mt-1 text-body-sm text-muted">
               {t("matchDemandPaidOrders")}
             </p>
