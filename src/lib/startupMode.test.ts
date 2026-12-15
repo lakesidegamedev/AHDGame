@@ -10,6 +10,16 @@ describe("startup mode", () => {
     expect(shouldStartHostedBackgroundServices({ SINGLEPLAYER: "1" })).toBe(false);
   });
 
+  it("does not run hosted background services when a dedicated worker opts out", () => {
+    expect(
+      shouldStartHostedBackgroundServices({
+        NODE_ENV: "production",
+        CRON_OWNER: "worker",
+        DISABLE_DEV_BACKGROUND: "1",
+      })
+    ).toBe(false);
+  });
+
   it("keeps hosted background services enabled in production", () => {
     expect(shouldStartHostedBackgroundServices({})).toBe(true);
   });

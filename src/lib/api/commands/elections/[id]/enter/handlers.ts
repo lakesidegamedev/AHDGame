@@ -2,18 +2,20 @@ import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 import { z } from "zod";
 import { isBgFoundingCampaign } from "@/lib/countries/bg/rules/foundingCampaign1990";
 import {
-  registerBgFoundingPlayerFiling,
+  BG_FOUNDING_FILING_LOCKS_COLLECTION,
+  materializeBgFoundingPlayerFiling,
   bgFoundingFilingMessages,
 } from "@/lib/countries/bg/foundingPlayerFiling1990";
 import { isHu1991AssemblyCampaign } from "@/lib/countries/hu/rules/assemblyCampaign1991";
 import {
-  registerHu1991PlayerFiling,
+  HU_1991_FILING_LOCKS_COLLECTION,
+  materializeHu1991PlayerFiling,
   hu1991FilingMessages,
 } from "@/lib/countries/hu/playerFiling1991";
 import { NextResponse } from "next/server";
 import { isSpecialCommonsElection, officeKeyForElectionType } from "@/lib/utils/electionLabels";
-import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import { ObjectId } from "mongodb";
+import { ApiError, handleRouteError, errorResponse } from "@/lib/api/errors";
+import { MongoServerError, ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { recordAudit } from "@/lib/audit/recordAudit";
 import { checkRateLimit, ELECTION_LIMITS, rateLimitResponse } from "@/lib/api/rateLimit";
@@ -53,7 +55,7 @@ import { isHuDistrictInRegion } from "@/lib/countries/hu/rules/constituencies201
 import { validateRussianDumaPlayerFiling } from "@/lib/countries/ru/dumaPlayerFiling";
 import {
   validateRussianCouncilPlayerFiling,
-  registerRussianCouncilPlayerCandidate,
+  materializeRussianCouncilPlayerFiling,
 } from "@/lib/countries/ru/councilPlayerFiling";
 import { JP_SHUGIIN_1994_CONSTITUENCIES } from "@/lib/countries/jp/data/jpShugiinConstituencies1994";
 import {
@@ -64,9 +66,9 @@ import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
-import type { Document } from "mongodb";
 import { campaignsCollection } from "@/lib/db/repositories/campaigns";
 import { slateCandidatesCollection } from "@/lib/db/repositories/slateCandidates";
+import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
 
 const hu1991EntryBody = z
   .object({
@@ -371,7 +373,7 @@ export async function POST(request: Request, { params }: RouteParams) {
         const message =
           characterParty?.regimeStatus === "banned"
             ? "Banned parties may not field candidates in this country."
-            : "Independents cannot run in this country — join a recognised party first.";
+            : "Independents cannot run in this country. Join a recognised party first.";
         logRequest("POST", path, 403, Date.now() - start);
         return errorResponse(403, message);
       }
@@ -453,174 +455,228 @@ export async function POST(request: Request, { params }: RouteParams) {
       );
     }
 
-    // Check if character is already in this race (any party, including different from current)
-    const existingCandidate = await electionCandidatesCollection(db).findOne({
-      electionId: electionObjectId,
-      characterId: character._id,
-      status: "active",
-    });
-
-    if (
-      (hu1991 || bgFounding) &&
-      existingCandidate?.party !== undefined &&
-      existingCandidate.party !== character.party
-    )
-      return errorResponse(
-        403,
-        (bgFounding ? bgFoundingFilingMessages : hu1991FilingMessages)["party-changed"]
-      );
-    if (existingCandidate) {
-      // If they have an active candidacy under a different party, withdraw it first
-      if (existingCandidate.party !== character.party && !councilFiling) {
-        await electionCandidatesCollection<Document>(db).updateOne(
-          { _id: existingCandidate._id },
-          { $set: { status: "withdrawn", withdrawnAt: new Date() } }
-        );
-        await removeWithdrawnCandidateFromTally(
-          db,
-          existingCandidate.electionId,
-          existingCandidate._id.toString()
-        );
-        // Party switch mid-race: carry the campaign and its funds/levels to the new party.
-        await campaignsCollection<Document>(db).updateOne(
-          {
-            electionId: electionObjectId,
-            candidateId: character._id,
-            status: { $ne: "archived" },
-          },
-          { $set: { party: character.party, updatedAt: new Date() } }
-        );
-      } else if (existingCandidate.party === character.party) {
-        logRequest("POST", path, 400, Date.now() - start);
-        return errorResponse(400, "You are already entered in this race");
-      }
-    }
-
-    // Withdrawing bars re-entry, except HU/BG district filings which reactivate the withdrawn row.
-    if (!existingCandidate && !hu1991 && !bgFounding) {
-      const withdrew = await findVoluntaryWithdrawals(db, character._id, [electionObjectId]);
-      if (withdrew.size > 0) {
-        logRequest("POST", path, 403, Date.now() - start);
-        return errorResponse(403, "You withdrew from this race and cannot re-enter it.");
-      }
-    }
-
-    // Block double entry while any non-terminal election still has this character as an active
-    // candidate — including `completed` elections awaiting resolution (see activeCandidacy.ts).
-    const blocking = await findBlockingActiveCandidacy(db, character._id, electionObjectId);
-    if (blocking) {
-      const { election: conflictElection } = blocking;
-      const desc = `${conflictElection.electionType} race in ${conflictElection.state}`;
-      logRequest("POST", path, 400, Date.now() - start);
-      return errorResponse(
-        400,
-        `You are already running in the ${desc}. Withdraw first before entering a new race.`
-      );
-    }
-
-    // Carry per-cycle gates (lastRallyTurn, primarySurgeUsed/Boost) from a prior candidacy so withdraw/re-enter cannot re-fire a rally or re-trigger the surge. Cleared at primary resolution.
-    const priorCandidacy = await electionCandidatesCollection(db)
-      .find({ electionId: electionObjectId, characterId: character._id })
-      .sort({ enteredAt: -1 })
-      .limit(1)
-      .next();
-
-    // Create the candidate entry. Support seeded at the neutral midpoint
-    // per design doc §3.1 (lifecycle: written on entry, decayed each
-    // turn, cleared on resolution).
-    const candidateDoc: Omit<ElectionCandidate, "_id"> = {
-      electionId: electionObjectId,
-      countryId: electionCountry,
-      characterId: character._id,
-      characterName: character.name,
-      party: character.party,
-      status: "active",
-      support: DEFAULT_CANDIDATE_SUPPORT,
-      enteredAt: now,
-      ...(dumaFiling?.allowed ? { russianDumaNomination: dumaFiling.nomination } : {}),
-      ...(councilFiling?.allowed ? { russianCouncilNomination: councilFiling.nomination } : {}),
-      ...(hu2014 && huDistrictId ? { constituencyId: huDistrictId } : {}),
-      ...(japanDistrictId ? { constituencyId: japanDistrictId } : {}),
-      ...(japanShugiinListOrder != null ? { japanShugiinListOrder } : {}),
-      ...(japanMixed && japanDistrictId && character.party !== "independent"
-        ? {
-            japanShugiinDistrictPartyKey: japanShugiinDistrictPartyKey(
-              character.party,
-              japanDistrictId
-            ),
-          }
-        : {}),
-      ...(priorCandidacy?.lastRallyTurn !== undefined
-        ? { lastRallyTurn: priorCandidacy.lastRallyTurn }
-        : {}),
-      ...(priorCandidacy?.primarySurgeUsed !== undefined
-        ? { primarySurgeUsed: priorCandidacy.primarySurgeUsed }
-        : {}),
-      ...(priorCandidacy?.primarySurgeBoost !== undefined
-        ? { primarySurgeBoost: priorCandidacy.primarySurgeBoost }
-        : {}),
-    };
-
-    let result: { insertedId: ObjectId };
+    const candidateId = new ObjectId();
+    let filedCandidateId: ObjectId;
     try {
-      if (councilFiling) {
-        const filed = await registerRussianCouncilPlayerCandidate({
-          db,
+      filedCandidateId = await withSessionDb(db, async (transactionDb) => {
+        const session = boundSession(transactionDb);
+        if (!session) throw new Error("Election filing requires a transaction");
+
+        // Check if character is already in this race (any party, including different from current)
+        const existingCandidate = await electionCandidatesCollection(transactionDb).findOne({
           electionId: electionObjectId,
-          candidate: candidateDoc,
-          turn: currentTurn,
-          now,
-        });
-        if (!filed.allowed) {
-          logRequest("POST", path, 403, Date.now() - start);
-          return errorResponse(403, councilFilingErrors[filed.reason]);
-        }
-        result = { insertedId: filed.insertedId };
-      } else if (bgFounding) {
-        const filed = await registerBgFoundingPlayerFiling({
-          db,
-          electionId: electionObjectId,
-          candidate: candidateDoc,
-          requestedDistrictId: huDistrictId,
-          turn: currentTurn,
-          now,
-        });
-        if (!filed.allowed) return errorResponse(403, bgFoundingFilingMessages[filed.reason]);
-        result = { insertedId: filed.insertedId };
-      } else if (hu1991) {
-        const filed = await registerHu1991PlayerFiling({
-          db,
-          electionId: electionObjectId,
-          candidate: candidateDoc,
-          requestedDistrictId: huDistrictId,
-          turn: currentTurn,
-          now,
-        });
-        if (!filed.allowed)
-          return errorResponse(
-            403,
-            election.hungarianModernByElection && filed.reason === "filing-closed"
-              ? "Filing has closed for this constituency by-election."
-              : hu1991FilingMessages[filed.reason]
-          );
-        result = { insertedId: filed.insertedId };
-      } else if (hu2014) {
-        const existingNominee = await electionCandidatesCollection(db).findOne({
-          electionId: electionObjectId,
-          countryId: "HU",
-          party: character.party,
-          constituencyId: huDistrictId,
+          characterId: character._id,
           status: "active",
         });
-        if (existingNominee) {
-          logRequest("POST", path, 409, Date.now() - start);
-          return errorResponse(409, "Your party already has a candidate in this constituency.");
+
+        if (
+          (hu1991 || bgFounding) &&
+          existingCandidate?.party !== undefined &&
+          existingCandidate.party !== character.party
+        )
+          throw new ApiError(
+            403,
+            (bgFounding ? bgFoundingFilingMessages : hu1991FilingMessages)["party-changed"]
+          );
+        if (existingCandidate) {
+          // If they have an active candidacy under a different party, withdraw it first
+          if (existingCandidate.party !== character.party && !councilFiling) {
+            const withdrawn = await electionCandidatesCollection(transactionDb).updateOne(
+              { _id: existingCandidate._id, status: "active", party: existingCandidate.party },
+              { $set: { status: "withdrawn", withdrawnAt: now } }
+            );
+            if (withdrawn.matchedCount !== 1) {
+              throw new ApiError(409, "Your candidacy changed during filing. Please try again.");
+            }
+            await removeWithdrawnCandidateFromTally(
+              transactionDb,
+              existingCandidate.electionId,
+              existingCandidate._id.toString()
+            );
+            // Party switch mid-race: carry the campaign and its funds/levels to the new party.
+            await campaignsCollection(transactionDb).updateOne(
+              {
+                electionId: electionObjectId,
+                candidateId: character._id,
+                status: { $ne: "archived" },
+              },
+              { $set: { party: character.party, updatedAt: now } }
+            );
+          } else if (existingCandidate.party === character.party) {
+            logRequest("POST", path, 400, Date.now() - start);
+            throw new ApiError(400, "You are already entered in this race");
+          }
         }
-        result = await electionCandidatesCollection<Document>(db).insertOne(candidateDoc);
-      } else {
-        result = await electionCandidatesCollection<Document>(db).insertOne(candidateDoc);
-      }
+
+        // Withdrawing bars re-entry, except HU/BG district filings which reactivate the withdrawn row.
+        if (!existingCandidate && !hu1991 && !bgFounding) {
+          const withdrew = await findVoluntaryWithdrawals(transactionDb, character._id, [
+            electionObjectId,
+          ]);
+          if (withdrew.size > 0) {
+            logRequest("POST", path, 403, Date.now() - start);
+            throw new ApiError(403, "You withdrew from this race and cannot re-enter it.");
+          }
+        }
+
+        // Completed races block double entry until their results have been resolved.
+        const blocking = await findBlockingActiveCandidacy(
+          transactionDb,
+          character._id,
+          electionObjectId
+        );
+        if (blocking) {
+          const { election: conflictElection } = blocking;
+          const desc = `${conflictElection.electionType} race in ${conflictElection.state}`;
+          logRequest("POST", path, 400, Date.now() - start);
+          throw new ApiError(
+            400,
+            `You are already running in the ${desc}. Withdraw first before entering a new race.`
+          );
+        }
+
+        // Carry per-cycle gates (lastRallyTurn, primarySurgeUsed/Boost) from a prior candidacy so withdraw/re-enter cannot re-fire a rally or re-trigger the surge. Cleared at primary resolution.
+        const priorCandidacy = await electionCandidatesCollection(transactionDb)
+          .find({ electionId: electionObjectId, characterId: character._id })
+          .sort({ enteredAt: -1 })
+          .limit(1)
+          .next();
+
+        // Create the candidate entry. Support seeded at the neutral midpoint
+        // per design doc §3.1 (lifecycle: written on entry, decayed each
+        // turn, cleared on resolution).
+        const candidateDoc: Omit<ElectionCandidate, "_id"> = {
+          electionId: electionObjectId,
+          countryId: electionCountry,
+          characterId: character._id,
+          characterName: character.name,
+          party: character.party,
+          status: "active",
+          support: DEFAULT_CANDIDATE_SUPPORT,
+          enteredAt: now,
+          ...(dumaFiling?.allowed ? { russianDumaNomination: dumaFiling.nomination } : {}),
+          ...(councilFiling?.allowed ? { russianCouncilNomination: councilFiling.nomination } : {}),
+          ...(hu2014 && huDistrictId ? { constituencyId: huDistrictId } : {}),
+          ...(japanDistrictId ? { constituencyId: japanDistrictId } : {}),
+          ...(japanShugiinListOrder != null ? { japanShugiinListOrder } : {}),
+          ...(japanMixed && japanDistrictId && character.party !== "independent"
+            ? {
+                japanShugiinDistrictPartyKey: japanShugiinDistrictPartyKey(
+                  character.party,
+                  japanDistrictId
+                ),
+              }
+            : {}),
+          ...(priorCandidacy?.lastRallyTurn !== undefined
+            ? { lastRallyTurn: priorCandidacy.lastRallyTurn }
+            : {}),
+          ...(priorCandidacy?.primarySurgeUsed !== undefined
+            ? { primarySurgeUsed: priorCandidacy.primarySurgeUsed }
+            : {}),
+          ...(priorCandidacy?.primarySurgeBoost !== undefined
+            ? { primarySurgeBoost: priorCandidacy.primarySurgeBoost }
+            : {}),
+        };
+
+        const filing = {
+          db: transactionDb,
+          session,
+          candidateId,
+          electionId: electionObjectId,
+          candidate: candidateDoc,
+          requestedDistrictId: huDistrictId,
+          turn: currentTurn,
+          now,
+        };
+        let insertedId: ObjectId;
+        if (councilFiling) {
+          const filed = await materializeRussianCouncilPlayerFiling(filing);
+          if (!filed.allowed) throw new ApiError(403, councilFilingErrors[filed.reason]);
+          insertedId = filed.insertedId;
+        } else if (bgFounding) {
+          const filed = await materializeBgFoundingPlayerFiling(filing);
+          if (!filed.allowed) throw new ApiError(403, bgFoundingFilingMessages[filed.reason]);
+          insertedId = filed.insertedId;
+        } else if (hu1991) {
+          const filed = await materializeHu1991PlayerFiling(filing);
+          if (!filed.allowed) {
+            throw new ApiError(
+              403,
+              election.hungarianModernByElection && filed.reason === "filing-closed"
+                ? "Filing has closed for this constituency by-election."
+                : hu1991FilingMessages[filed.reason]
+            );
+          }
+          insertedId = filed.insertedId;
+        } else {
+          if (hu2014) {
+            const existingNominee = await electionCandidatesCollection(transactionDb).findOne({
+              electionId: electionObjectId,
+              countryId: "HU",
+              party: character.party,
+              constituencyId: huDistrictId,
+              status: "active",
+            });
+            if (existingNominee) {
+              throw new ApiError(409, "Your party already has a candidate in this constituency.");
+            }
+          }
+          ({ insertedId } = await electionCandidatesCollection(transactionDb).insertOne({
+            ...candidateDoc,
+            _id: candidateId,
+          }));
+        }
+
+        await slateCandidatesCollection(transactionDb).updateOne(
+          {
+            electionId: electionObjectId,
+            candidateType: "character",
+            candidateId: character._id,
+            filedAt: null,
+          },
+          { $set: { status: "filed", filedAt: now, respondedAt: now, updatedAt: now } }
+        );
+
+        if (isCampaignEligibleElection(election)) {
+          await createInitialCampaign({
+            db: transactionDb,
+            session,
+            electionId: electionObjectId,
+            candidateId: character._id,
+            candidateIsNPP: false,
+            party: character.party,
+            now,
+          });
+        }
+        return insertedId;
+      });
     } catch (error) {
+      if (error instanceof ApiError) {
+        logRequest("POST", path, error.status, Date.now() - start);
+        return handleRouteError(error);
+      }
+      if (error instanceof MongoServerError && error.code === 11000) {
+        const key: unknown = error.keyValue?._id;
+        if (typeof key === "string") {
+          const messages =
+            bgFounding &&
+            error.message.includes(BG_FOUNDING_FILING_LOCKS_COLLECTION) &&
+            key.startsWith("BG:founding1990:")
+              ? bgFoundingFilingMessages
+              : hu1991 &&
+                  error.message.includes(HU_1991_FILING_LOCKS_COLLECTION) &&
+                  (key.startsWith("HU:mixed1989:") || key.startsWith("HU:mixed2011:"))
+                ? hu1991FilingMessages
+                : null;
+          if (messages) {
+            logRequest("POST", path, 403, Date.now() - start);
+            return errorResponse(
+              403,
+              messages[key.includes(":player:") ? "already-filed" : "party-slot-full"]
+            );
+          }
+        }
+      }
       if (isActiveJapanShugiinNominationDuplicateKey(error)) {
         logRequest("POST", path, 409, Date.now() - start);
         return errorResponse(
@@ -658,48 +714,6 @@ export async function POST(request: Request, { params }: RouteParams) {
       throw error;
     }
 
-    // Keep the slate board in sync for manually assigned player rows so the
-    // party can see when a slated candidate has actually filed into the race.
-    const slateCandidatesHandle = slateCandidatesCollection<Document>(db) as {
-      updateOne?: (
-        filter: Record<string, unknown>,
-        update: Record<string, unknown>
-      ) => Promise<unknown>;
-    };
-    if (typeof slateCandidatesHandle.updateOne === "function") {
-      await slateCandidatesHandle.updateOne(
-        {
-          electionId: electionObjectId,
-          candidateType: "character",
-          candidateId: character._id,
-          filedAt: null,
-        },
-        {
-          $set: {
-            status: "filed",
-            filedAt: now,
-            respondedAt: now,
-            updatedAt: now,
-          },
-        }
-      );
-    }
-
-    // Create campaign doc immediately so fundraising / ground-game / media UI
-    // works from the moment a candidate enters. Only presidential races get one:
-    // Campaign Manager is the presidential campaign system (isCampaignEligible).
-    // Idempotent: no-op if a campaign already exists for this candidate + election.
-    if (isCampaignEligibleElection(election)) {
-      await createInitialCampaign({
-        db,
-        electionId: electionObjectId,
-        candidateId: character._id,
-        candidateIsNPP: false,
-        party: character.party,
-        now,
-      });
-    }
-
     try {
       const { checkElectionEntryAchievements } = await import("@/lib/achievements/triggers");
       await checkElectionEntryAchievements(new ObjectId(user.userId), character._id, election);
@@ -714,11 +728,11 @@ export async function POST(request: Request, { params }: RouteParams) {
       subject: {
         type: "election",
         id: electionObjectId,
-        name: `${election.electionType} — ${election.state}`,
+        name: `${election.electionType} in ${election.state}`,
       },
       refs: { electionId: electionObjectId },
       meta: {
-        candidateId: result.insertedId.toString(),
+        candidateId: filedCandidateId.toString(),
         electionType: election.electionType,
         state: election.state,
         party: character.party,
@@ -731,7 +745,7 @@ export async function POST(request: Request, { params }: RouteParams) {
     return NextResponse.json({
       success: true,
       message: `${character.name} has entered the ${election.electionType} race in ${election.state}`,
-      candidateId: result.insertedId.toString(),
+      candidateId: filedCandidateId.toString(),
       electionType: election.electionType,
       phase: "primary",
     });

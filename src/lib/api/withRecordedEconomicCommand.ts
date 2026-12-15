@@ -12,11 +12,14 @@ export async function withRecordedEconomicCommand(
   actorId: string,
   requestId: string | undefined,
   input: unknown,
-  work: (db: Db) => Promise<Response>
+  work: (db: Db) => Promise<Response>,
+  authorize?: (db: Db) => Promise<Response | undefined>
 ): Promise<Response> {
   const key = `${actorId}:${requestId ?? new ObjectId().toHexString()}`;
   const fingerprint = JSON.stringify(input);
   return withAtomicEconomicCommand(db, async (db) => {
+    const refusal = await authorize?.(db);
+    if (refusal) return refusal;
     const outcome = await withTurnValueSettlement(
       db,
       namespace,
@@ -34,9 +37,16 @@ export async function withRecordedEconomicCommand(
 }
 
 /** Reject malformed intent identities before executing a paid command. */
-export function economicRequestId(request: Request): string | undefined {
-  const key = request.headers.get("Idempotency-Key");
-  if (key === null) return undefined;
-  if (!/^[a-zA-Z0-9:_-]{1,120}$/.test(key)) throw badRequest("Invalid request identity");
+export function economicRequestId(request: Request, bodyKey?: string): string | undefined {
+  const headerKey = request.headers.get("Idempotency-Key");
+  if (headerKey !== null && bodyKey !== undefined && headerKey !== bodyKey) {
+    throw badRequest("Request identities must match");
+  }
+  const key = headerKey ?? bodyKey;
+  if (key === undefined) return undefined;
+  const allowed = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:_-";
+  if (key.length === 0 || key.length > 120 || [...key].some((char) => !allowed.includes(char))) {
+    throw badRequest("Invalid request identity");
+  }
   return key;
 }

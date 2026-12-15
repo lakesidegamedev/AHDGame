@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { formatBankMoney, formatRatePercent } from "@/components/banking/formatBankMoney";
+import { useEconomicIntent } from "@/hooks/useEconomicIntent";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { BondInfo, CorporateBankLoan } from "../CorporationPageTypes";
 import { DenseSection, InlineStatus, SmallButton, TableScroll, Td, Th } from "../dense/DenseKit";
@@ -56,6 +57,7 @@ export function CorporateBankLoansPanel({
   const [busyLoanId, setBusyLoanId] = useState<string | null>(null);
   const [actionError, setActionError] = useState("");
   const [actionSuccess, setActionSuccess] = useState("");
+  const requestRepayment = useEconomicIntent();
 
   if (bondLoading || !bondInfo) return null;
 
@@ -109,11 +111,10 @@ export function CorporateBankLoansPanel({
     }
     setBusyLoanId(loan.id);
     try {
-      const res = await fetch(`/api/banking/loans/${loan.id}/repay`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payOff ? { payOff: true } : { amount: parsed }),
-      });
+      const res = await requestRepayment(
+        `/api/banking/loans/${loan.id}/repay`,
+        payOff ? { payOff: true } : { amount: parsed }
+      );
       const json = (await res.json().catch(() => ({}))) as {
         error?: string;
         payment?: number;
