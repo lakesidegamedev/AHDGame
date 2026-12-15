@@ -1,11 +1,15 @@
 import { worldSupplyFigures } from "@/lib/commodities/worldSupplyRules";
-import { commodityListRowPerTurn } from "@/lib/commodities/perTurnUnits";
+import {
+  commodityListRowPerTurn,
+  withModeledNationalBuckets,
+} from "@/lib/commodities/perTurnUnits";
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { withFundedNationalBalances } from "@/lib/market/producerMarket/loadFundedCountryBooks";
-import { worldFundedMarket } from "@/lib/market/producerMarket/fundedCountryViewRules";
 import {
+  countryCommodityViewBalance,
   fundedReachableBookEntries,
+  worldFundedMarket,
   type WithNationalBalanceSource,
 } from "@/lib/market/producerMarket/fundedCountryViewRules";
 import { handleRouteError } from "@/lib/api/errors";
@@ -190,27 +194,22 @@ export async function GET(request: Request) {
       // world would otherwise report 2019 unit prices next to its real ones.
       const basePrice = data?.basePrice ?? COMMODITY_BASE_PRICES[commodity];
 
-      // Calculate exchange-specific supply/demand
-      let exchangeSupply = 0;
-      let exchangeDemand = 0;
+      const exchangeBalance =
+        data && exchangeCountry
+          ? countryCommodityViewBalance(data, exchangeCountry, stateCountryMap)
+          : null;
+      let stateSupplyTotal = 0;
+      let stateDemandTotal = 0;
       const relevantStatePrices: Record<string, number> = {};
       const relevantStateSupply: Record<string, number> = {};
 
-      const fundedExchange =
-        exchangeCountry && data?.fundedCountryBooks
-          ? (data.fundedCountryBooks[exchangeCountry] ?? { supply: 0, demand: 0 })
-          : null;
-      if (fundedExchange) {
-        exchangeSupply = fundedExchange.supply;
-        exchangeDemand = fundedExchange.demand;
-      }
       if (data) {
         for (const stateId of Object.keys(data.stateSupply)) {
           if (isRelevantState(stateId)) {
             const supply = data.stateSupply[stateId] ?? 0;
-            if (!fundedExchange) {
-              exchangeSupply += supply;
-              exchangeDemand += data.stateDemand[stateId] ?? 0;
+            if (!exchangeBalance) {
+              stateSupplyTotal += supply;
+              stateDemandTotal += data.stateDemand[stateId] ?? 0;
             }
             if (data.statePrices[stateId]) {
               relevantStatePrices[stateId] = data.statePrices[stateId];
@@ -240,13 +239,15 @@ export async function GET(request: Request) {
         ...(world
           ? {
               backgroundEconomy: {
-                sold: world.supplyBy?.wideEconomy ?? 0,
-                bought: world.demandBy?.wideEconomy ?? 0,
+                sold: (world.supplyBy?.wideEconomy ?? 0) + (world.supplyBy?.backgroundEconomy ?? 0),
+                bought:
+                  (world.demandBy?.wideEconomy ?? 0) + (world.demandBy?.backgroundEconomy ?? 0),
               },
             }
           : {}),
-        exchangeSupply: Math.round(exchangeSupply * 100) / 100,
-        exchangeDemand: Math.round(exchangeDemand * 100) / 100,
+        exchangeSupply: exchangeBalance?.supply ?? stateSupplyTotal,
+        exchangeDemand: exchangeBalance?.demand ?? stateDemandTotal,
+        nationalBalanceSource: data?.nationalBalanceSource ?? "modelled",
         statePrices: relevantStatePrices,
         stateSupply: relevantStateSupply,
         // Goods sold only inside each state: how many of those states are short.
@@ -295,10 +296,13 @@ export async function GET(request: Request) {
               statePrices: data.statePrices,
               stateSupply: data.stateSupply,
               stateDemand: data.stateDemand,
-              nationalSupply: data.nationalSupply ?? {},
-              nationalDemand: data.nationalDemand ?? {},
+              ...(data.nationalBalanceSource === "modelled"
+                ? withModeledNationalBuckets(data, stateCountryMap)
+                : {
+                    nationalSupply: data.nationalSupply ?? {},
+                    nationalDemand: data.nationalDemand ?? {},
+                  }),
               nationalPrices: data.nationalPrices ?? {},
-              nationalBalanceSource: data.nationalBalanceSource,
               // Stored country -> commodity; the client's lens wants
               // commodity -> country, so pivot it here rather than shipping the
               // whole cube and re-indexing per render. A funded turn shows the

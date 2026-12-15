@@ -36,7 +36,11 @@ import {
 } from "@/lib/commodity-map/commodityPriceDisplay";
 import CommodityMapModeToggle, { type MapMode } from "./CommodityMapModeToggle";
 import CommodityMapLegend from "./CommodityMapLegend";
-import type { FundedCountryMarket } from "@/lib/market/producerMarket/fundedCountryViewRules";
+import {
+  EMPTY_FUNDED_COUNTRY_MARKET,
+  fundedCountryTradeTotals,
+  type FundedCountryMarket,
+} from "@/lib/market/producerMarket/fundedCountryViewRules";
 import CommodityCountryStatCard from "./CommodityCountryStatCard";
 import CommodityCountryRail, { buildCountryRailRows } from "./CommodityCountryRail";
 import { useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
@@ -116,20 +120,8 @@ export default function CommodityWorldMapView({
     () => new Map(Object.entries(stateCountryMap)) as Map<string, CountryId>,
     [stateCountryMap]
   );
-  const countryData = useMemo(
-    () =>
-      aggregateByCountry(
-        stateSupply,
-        stateDemand,
-        statePrices,
-        countryMap,
-        basePrice,
-        globalPrice,
-        nationalSupply,
-        nationalDemand,
-        nationalPrices
-      ),
-    [
+  const countryData = useMemo(() => {
+    const byCountry = aggregateByCountry(
       stateSupply,
       stateDemand,
       statePrices,
@@ -138,9 +130,28 @@ export default function CommodityWorldMapView({
       globalPrice,
       nationalSupply,
       nationalDemand,
-      nationalPrices,
-    ]
-  );
+      nationalPrices
+    );
+    if (fundedCountryBooks) {
+      for (const row of Object.values(byCountry)) {
+        const market = fundedCountryBooks[row.countryId] ?? EMPTY_FUNDED_COUNTRY_MARKET;
+        const { supply, demand } = fundedCountryTradeTotals(market).domestic;
+        Object.assign(row, { supply, demand, balance: supply - demand });
+      }
+    }
+    return byCountry;
+  }, [
+    stateSupply,
+    stateDemand,
+    statePrices,
+    countryMap,
+    basePrice,
+    globalPrice,
+    nationalSupply,
+    nationalDemand,
+    nationalPrices,
+    fundedCountryBooks,
+  ]);
 
   // Aggregate capacityByState → capacity per CountryId
   const countryCapacity = useMemo((): Record<string, number> => {
@@ -987,7 +998,11 @@ export default function CommodityWorldMapView({
             commodityLabel={commodityLabel}
             unit={unit}
             data={selectedCountry.data}
-            market={fundedCountryBooks?.[selectedCountry.countryId]}
+            market={
+              fundedCountryBooks
+                ? (fundedCountryBooks[selectedCountry.countryId] ?? EMPTY_FUNDED_COUNTRY_MARKET)
+                : undefined
+            }
             mode={mode}
             onModeChange={onModeChange}
             forexEnabled={forexEnabled}

@@ -1,11 +1,22 @@
-import { aggregateByCountry } from "@/lib/commodity-map/commodityAggregation";
 import { getStateDisplayName } from "@/lib/commodity-map/commodityRegionMappings";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { COUNTRY_DISPLAY_LABELS } from "@/lib/constants/countryDisplayLabels";
 import { isStateRegister } from "@/lib/stockExchange/rules/exchangeRegistry";
 import { importCoverage, stateImportsShare } from "@/lib/trade/postImportGap";
 import type { CommodityDetail, CorpVolume, SyntheticDemandSource } from "../types";
-import type { FundedCountryMarket } from "@/lib/market/producerMarket/fundedCountryViewRules";
+import {
+  countryCommodityViewBalance,
+  EMPTY_FUNDED_COUNTRY_MARKET,
+  fundedCountryTradeTotals,
+  type FundedCountryMarket,
+} from "@/lib/market/producerMarket/fundedCountryViewRules";
+import {
+  CARRIED_STOCK_LABEL,
+  marketRows,
+  rowsTotal,
+  wholeUnitsAddingUp,
+  type MarketRowBlock,
+} from "./marketRows";
 
 export interface CommodityMarketScope {
   activeCountry: CountryId | null;
@@ -31,7 +42,7 @@ export interface CommodityMarketScope {
   demandBasis: "funded_orders" | "stored";
   /** Units the country's buyers received last turn; null when not recorded or not a funded view. */
   filled: number | null;
-  /** Household substitution orders left out of `demand`, units per day; 0 when none. */
+  /** Household substitution orders left out of `demand`, units per turn; 0 when none. */
   spilloverRequested: number;
   /** The country's funded book with trade both ways; null outside a funded country view. */
   fundedMarket: FundedCountryMarket | null;
@@ -48,6 +59,68 @@ export interface CommodityMarketScope {
   topConsumers: CorpVolume[];
   marketingBudgets?: CommodityDetail["marketingBudgets"];
   syntheticDemandSources: SyntheticDemandSource[];
+}
+
+function roundedDomesticParts(block: MarketRowBlock, unitemizedLabel: string) {
+  const attributed = rowsTotal(block.rows);
+  const remainder = Math.max(0, block.total - attributed);
+  const parts = [
+    ...block.rows.map(({ key, label, units }) => ({
+      label: key === "unattributed" ? unitemizedLabel : label,
+      units,
+    })),
+    { label: "Unattributed", units: remainder },
+  ];
+  const basis = attributed + remainder;
+  const rounded = wholeUnitsAddingUp(
+    parts.map(({ units }) => (basis > 0 ? (units / basis) * block.total : 0))
+  );
+  return parts
+    .map(({ label }, i) => ({ label, units: rounded.parts[i]! }))
+    .filter(({ units }) => units > 0);
+}
+
+/** Reconciled whole units per turn for a funded country card and its trade rows. */
+export function fundedCountryDisplay(market: FundedCountryMarket) {
+  const totals = fundedCountryTradeTotals(market);
+  const domestic = {
+    supply: Math.round(totals.domestic.supply),
+    demand: Math.round(totals.domestic.demand),
+  };
+  const supply = Math.round(totals.tradeInclusive.supply);
+  const demand = Math.round(totals.tradeInclusive.demand);
+  const orders = Math.round(totals.domesticOrders);
+  const imports = supply - domestic.supply;
+  const substitutions = orders - domestic.demand;
+  const exports = demand - orders;
+  const attribution = marketRows(market, { world: false })!;
+  const localSupply = roundedDomesticParts(attribution.supply, "Local offers");
+  return {
+    domestic,
+    balance: supply - demand,
+    carriedStock: localSupply.find((part) => part.label === CARRIED_STOCK_LABEL)?.units ?? 0,
+    sold: totals.sold === null ? null : Math.round(totals.sold),
+    soldShare: totals.sold !== null && market.supply > 0 ? totals.sold / market.supply : null,
+    supply: {
+      label: "Supply with imports",
+      total: supply,
+      local: localSupply,
+      trade: market.imports > 0 ? [{ label: "Imports", units: imports }] : [],
+    },
+    demand: {
+      label: "Demand with substitution and exports",
+      total: demand,
+      local: roundedDomesticParts(attribution.demand, "Domestic first-choice orders"),
+      trade: [
+        {
+          label: "Substitution orders",
+          units: substitutions,
+          present: market.spilloverRequested > 0,
+        },
+        { label: "Exports", units: exports, present: market.exports > 0 },
+      ].filter((part) => part.present),
+    },
+  };
 }
 
 function percentChangeFromBase(value: number, basePrice: number): number {
@@ -86,12 +159,11 @@ function allocateStateImports(
 ): Record<string, number> {
   const imports = countryImports(data, countryId);
   if (imports === null || !countryId) return {};
-  const supply =
-    data.nationalSupply?.[countryId] ??
-    stateIds.reduce((sum, id) => sum + (data.stateSupply?.[id] ?? 0), 0);
-  const demand =
-    data.nationalDemand?.[countryId] ??
-    stateIds.reduce((sum, id) => sum + (data.stateDemand?.[id] ?? 0), 0);
+  const { supply, demand } = countryCommodityViewBalance(
+    data,
+    countryId,
+    new Map(Object.entries(data.stateCountryMap ?? {}))
+  );
   const coverage = importCoverage(supply, demand, imports);
   return Object.fromEntries(
     stateIds.map((id) => [
@@ -217,38 +289,16 @@ export function buildCommodityMarketScope(
     stateCountryMap
   );
 
-  const countryRollups = aggregateByCountry(
-    data.stateSupply,
-    data.stateDemand,
-    data.statePrices,
-    new Map(Object.entries(stateCountryMap) as [string, CountryId][]),
-    data.basePrice,
-    data.globalPrice,
-    data.nationalSupply,
-    data.nationalDemand,
-    data.nationalPrices
-  );
-  const countryRollup = countryRollups[activeCountry];
-  // A funded book covers every country that traded; one absent from it had no
-  // funded orders, so it must not fall back to the stored state sums.
   const funded =
     data.nationalBalanceSource === "funded_book"
-      ? (data.fundedCountryBooks?.[activeCountry] ?? null)
-      : undefined;
-  const supply =
-    funded !== undefined
-      ? (funded?.supply ?? 0)
-      : (data.nationalSupply?.[activeCountry] ??
-        countryRollup?.supply ??
-        sumValues(countryStateSupply));
-  const demand =
-    funded !== undefined
-      ? (funded?.demand ?? 0)
-      : (data.nationalDemand?.[activeCountry] ??
-        countryRollup?.demand ??
-        sumValues(countryStateDemand));
-  const marketPrice =
-    data.nationalPrices?.[activeCountry] ?? countryRollup?.avgPrice ?? data.globalPrice;
+      ? (data.fundedCountryBooks?.[activeCountry] ?? EMPTY_FUNDED_COUNTRY_MARKET)
+      : null;
+  const { supply, demand } = countryCommodityViewBalance(
+    data,
+    activeCountry,
+    new Map(Object.entries(stateCountryMap))
+  );
+  const marketPrice = data.nationalPrices?.[activeCountry] ?? data.globalPrice;
   // Only a real bourse names the commodity market. A command economy's state
   // register is a listing venue for its enterprises, not a price-setting
   // exchange, so it falls back to the country name ("Russia Market", not
@@ -263,20 +313,19 @@ export function buildCommodityMarketScope(
     activeCountry,
     activeState: null,
     marketLabel: `${exchangeName} Market`,
-    marketCaption:
-      funded !== undefined
-        ? `Filtered to ${activeCountryConfig?.name ?? activeCountry}. Supply and demand are last turn's market orders.`
-        : `Filtered to ${activeCountryConfig?.name ?? activeCountry}.`,
+    marketCaption: funded
+      ? `Filtered to ${activeCountryConfig?.name ?? activeCountry}. Local offers and first-choice orders are from the last turn.`
+      : `Filtered to ${activeCountryConfig?.name ?? activeCountry}.`,
     marketPrice,
     priceChange: percentChangeFromBase(marketPrice, data.basePrice),
     supply,
     demand,
     balance: supply - demand,
-    demandBasis: funded !== undefined ? "funded_orders" : "stored",
+    demandBasis: funded ? "funded_orders" : "stored",
     filled: funded?.filled ?? null,
     spilloverRequested: funded?.spilloverRequested ?? 0,
-    fundedMarket: funded ?? null,
-    imports: countryImports(data, activeCountry),
+    fundedMarket: funded,
+    imports: funded?.imports ?? countryImports(data, activeCountry),
     stateImports: allocateStateImports(data, activeCountry, Object.keys(countryStateCountryMap)),
     regionCount: Object.keys(countryStateCountryMap).length,
     stateSupply: countryStateSupply,

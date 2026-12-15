@@ -1,4 +1,5 @@
 import { historySettlementUnavailable } from "./rules/historyFinancials";
+import { roundStatementRows } from "./rules/balanceSheetRounding";
 /**
  * Financial fog-of-war for public corporations.
  *
@@ -179,46 +180,72 @@ export function applyFogToBalanceSheet(balanceSheet: BalanceSheet, factor: numbe
   const a = balanceSheet.assets;
   const l = balanceSheet.liabilities;
   const e = balanceSheet.equity;
+  const totalAssets = fog(a.totalAssets, factor);
+  const cashOnHand = fog(a.cashOnHand, factor);
+  const assets = roundStatementRows(
+    {
+      totalSectorNPV: a.totalSectorNPV * factor,
+      bondHoldingsValue: a.bondHoldingsValue * factor,
+      stockHoldingsValue: a.stockHoldingsValue * factor,
+      fundHoldingsValue: (a.fundHoldingsValue ?? 0) * factor,
+      imfFacilityReceivablesValue: a.imfFacilityReceivablesValue * factor,
+      techAssetValue: a.techAssetValue * factor,
+      otherAssetValue: ((a.bankValuation ?? 0) + (a.bankNPV ?? 0)) * factor,
+    },
+    totalAssets - cashOnHand
+  );
+  const sectorValues = roundStatementRows(
+    Object.fromEntries(a.sectorNPVs.map((row, i) => [i, row.npv * factor])),
+    assets.totalSectorNPV
+  );
+  const imfReceivableAmounts = roundStatementRows(
+    Object.fromEntries(
+      a.imfFacilityReceivables.map((row, i) => [i, row.principalOutstanding * factor])
+    ),
+    assets.imfFacilityReceivablesValue
+  );
+  const totalDebt = fog(l.totalDebt, factor);
+  const debtBreakdown = l.debtBreakdown
+    ? roundStatementRows(
+        Object.fromEntries(
+          Object.entries(l.debtBreakdown).map(([key, value]) => [key, value * factor])
+        ),
+        totalDebt
+      )
+    : undefined;
 
   return {
     assets: {
-      cashOnHand: fog(a.cashOnHand, factor),
-      sectorNPVs: a.sectorNPVs.map((s) => ({
+      cashOnHand,
+      sectorNPVs: a.sectorNPVs.map((s, i) => ({
         ...s,
         dailyProfit: fog(s.dailyProfit, factor),
-        npv: fog(s.npv, factor),
+        npv: sectorValues[i]!,
       })),
-      totalSectorNPV: fog(a.totalSectorNPV, factor),
-      bondHoldingsValue: fog(a.bondHoldingsValue, factor),
-      fundHoldingsValue: fog(a.fundHoldingsValue ?? 0, factor),
+      ...assets,
       heldFunds: a.heldFunds?.map((h) => ({ ...h, valueAnchor: fog(h.valueAnchor, factor) })),
-      stockHoldingsValue: fog(a.stockHoldingsValue, factor),
-      imfFacilityReceivablesValue: fog(a.imfFacilityReceivablesValue, factor),
-      imfFacilityReceivables: a.imfFacilityReceivables.map((r) => ({
+      imfFacilityReceivables: a.imfFacilityReceivables.map((r, i) => ({
         ...r,
-        principalOutstanding: fog(r.principalOutstanding, factor),
+        principalOutstanding: imfReceivableAmounts[i]!,
       })),
-      totalPortfolioValue: fog(a.totalPortfolioValue, factor),
+      totalPortfolioValue:
+        assets.bondHoldingsValue +
+        assets.stockHoldingsValue +
+        assets.fundHoldingsValue +
+        assets.imfFacilityReceivablesValue,
       heldBonds: a.heldBonds,
-      techAssetValue: fog(a.techAssetValue, factor),
-      totalAssets: fog(a.totalAssets, factor),
+      totalAssets,
     },
     liabilities: {
       dailyCosts: fog(l.dailyCosts, factor),
-      totalDebt: fog(l.totalDebt, factor),
-      ...(l.debtBreakdown
-        ? {
-            debtBreakdown: Object.fromEntries(
-              Object.entries(l.debtBreakdown).map(([key, value]) => [key, fog(value, factor)])
-            ),
-          }
-        : {}),
+      totalDebt,
+      ...(debtBreakdown ? { debtBreakdown } : {}),
       dailyInterestCost: fog(l.dailyInterestCost, factor),
       bondCount: l.bondCount,
     },
     equity: {
       totalEquity: fog(e.totalEquity, factor),
-      bookValue: fog(e.bookValue, factor),
+      bookValue: totalAssets - totalDebt,
       marketCapitalization: fog(e.marketCapitalization, factor),
     },
   };

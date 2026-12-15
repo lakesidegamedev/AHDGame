@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { FundedCountryBookRow } from "./fundedBookRules";
 import {
+  countryCommodityViewBalance,
   fundedCountryMarket,
   fundedCountryMarketsByCommodity,
+  fundedCountryTradeTotals,
   fundedReachableBookEntries,
   overlayFundedNationalBalances,
   priceRowsTurn,
@@ -47,6 +49,18 @@ const price = {
 };
 
 describe("fundedCountryMarket", () => {
+  it("keeps local offers and first-choice orders distinct from the trade-inclusive figures", () => {
+    const market = fundedCountryMarket(
+      row({ supply: 10, requested: 14, spilloverRequested: 2, imports: 5, exports: 3, filled: 12 })
+    );
+    expect(fundedCountryTradeTotals(market)).toEqual({
+      domestic: { supply: 10, demand: 12 },
+      domesticOrders: 14,
+      tradeInclusive: { supply: 15, demand: 17 },
+      sold: 10,
+    });
+  });
+
   it("reads demand as requested when recorded, else demand", () => {
     expect(fundedCountryMarket(row({ demand: 120, requested: 100 })).demand).toBe(100);
     expect(fundedCountryMarket(row({ demand: 120 })).demand).toBe(120);
@@ -75,6 +89,44 @@ describe("fundedCountryMarket", () => {
   it("clamps non-finite and negative figures to zero", () => {
     const m = fundedCountryMarket(row({ supply: Number.NaN, demand: -5, imports: Infinity }));
     expect(m).toMatchObject({ supply: 0, demand: 0, imports: 0 });
+  });
+});
+
+describe("countryCommodityViewBalance", () => {
+  const states = {
+    stateSupply: { CA: 25, TX: 10, ON: 50 },
+    stateDemand: { CA: 8, NY: 22, ON: 30 },
+  };
+  const locations = new Map([
+    ["CA", "US"],
+    ["TX", "US"],
+    ["NY", "US"],
+    ["ON", "CA"],
+  ]);
+
+  it("prefers a stored national bucket, including demand from buyers without a state", () => {
+    const modeled = overlayFundedNationalBalances(
+      { commodity: "ordnance", ...states, nationalDemand: { US: 71 } },
+      null
+    );
+    expect(countryCommodityViewBalance(modeled, "US", locations)).toEqual({
+      supply: 0,
+      demand: 71,
+    });
+    expect(countryCommodityViewBalance(modeled, "CA", locations)).toEqual({
+      supply: 50,
+      demand: 30,
+    });
+  });
+
+  it("adds demand-only states on older saves and treats a missing funded country as empty", () => {
+    const stored = { commodity: "ordnance", turn: 10, ...states };
+    expect(countryCommodityViewBalance(stored, "US", locations)).toEqual({
+      supply: 35,
+      demand: 30,
+    });
+    const funded = overlayFundedNationalBalances(stored, books);
+    expect(countryCommodityViewBalance(funded, "CA", locations)).toEqual({ supply: 0, demand: 0 });
   });
 });
 
