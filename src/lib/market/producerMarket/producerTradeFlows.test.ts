@@ -171,3 +171,128 @@ describe("shared closing trade replay", () => {
     expect(unusedReads).toBe(0);
   });
 });
+
+describe("internal transfer replay", () => {
+  const transfer = (orderId: string, units: number) => ({
+    orderId,
+    kind: "internalTransfer" as const,
+    units,
+    unitPrice: 0,
+  });
+
+  it("keeps price and id order across books, retries and later withdrawals", () => {
+    const own = (id: string, price: number, book = "world") => ({
+      ...offer(id, price, 8, book),
+      accountId: order.accountId,
+    });
+    const data: ProducerTradeReceipt = {
+      turn: 8,
+      tradeCount: 9,
+      offers: [
+        own("c", 2),
+        offer("other", 2, 8),
+        own("a", 3),
+        own("b", 2),
+        own("local", 2, "local"),
+        ...Array.from({ length: 32 }, (_, i) => offer("world-" + i, 2, 8)),
+        ...Array.from({ length: 32 }, (_, i) => offer("local-" + i, 2, 8, "local")),
+      ],
+      orders: [
+        order,
+        { ...order, id: "local", book: "local" },
+        { ...order, id: "other", accountId: "seller-other" },
+        { ...order, id: "outside", accountId: "outside" },
+      ],
+      fills: [
+        transfer(order.id, 6),
+        transfer("local", 2),
+        transfer("other", 3),
+        transfer(order.id, 18),
+        {
+          orderId: "outside",
+          kind: "sale",
+          units: 7,
+          unitPrice: 2,
+          supplierOfferIds: ["b", "other"],
+        },
+      ],
+    };
+    const before = structuredClone(data);
+    const buyers = data.orders.map((o) => o.accountId);
+    expect(() =>
+      collectBuyerTrades(data, {
+        buyers,
+        visit: () => {
+          throw Error("interrupt");
+        },
+      })
+    ).toThrow("interrupt");
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const actual: [string, number][] = [];
+      collectBuyerTrades(data, {
+        buyers,
+        visit: (_sale, idx, _order, units) => actual.push([data.offers[idx].id, units]),
+      });
+      expect(actual).toEqual([
+        ["b", 2],
+        ["c", 2],
+        ["a", 2],
+        ["local", 2],
+        ["other", 3],
+        ["b", 6],
+        ["c", 6],
+        ["a", 6],
+        ["other", 5],
+      ]);
+    }
+    expect(data).toEqual(before);
+  });
+
+  it.each([0, 1, 31, 32, 33])("handles empty or distinct owners at width %i", (width) => {
+    const data: ProducerTradeReceipt = {
+      turn: 8,
+      tradeCount: width ? 1 : 0,
+      offers: Array.from({ length: width }, (_, i) => offer(String(i), 2, 8)),
+      orders: [order, { ...order, id: "first", accountId: "seller-0" }],
+      fills: [transfer(order.id, 1), transfer("first", 1)],
+    };
+    const actual: number[] = [];
+    collectBuyerTrades(data, {
+      buyers: ["buyer", "seller-0"],
+      visit: (_sale, idx) => actual.push(idx),
+    });
+    expect(actual).toEqual(width ? [0] : []);
+  });
+});
+
+it("keeps local price buckets separate and consumes stock for unobserved buyers", () => {
+  const data: ProducerTradeReceipt = {
+    turn: 8,
+    tradeCount: 3,
+    offers: [
+      { ...offer("local", 10, 8), stateId: "CA" },
+      { ...offer("other", 10, 8), stateId: "TX" },
+      ...Array.from({ length: 32 }, (_, i) => ({
+        ...offer("away" + i, 10, 8),
+        countryId: "GB",
+        stateId: "LON",
+      })),
+    ],
+    orders: [{ ...order, id: "prior", accountId: "prior" }, order],
+    fills: [
+      { orderId: "prior", kind: "sale", units: 4, unitPrice: 10, sellerState: "CA" },
+      { orderId: order.id, kind: "sale", units: 6, unitPrice: 10, homeCountry: true },
+      { orderId: order.id, kind: "sale", units: 6, unitPrice: 10, sellerState: "CA" },
+    ],
+  };
+  const actual: number[][] = [];
+  collectBuyerTrades(data, {
+    buyers: ["buyer"],
+    visit: (_sale, idx, _order, units) => actual.push([idx, units]),
+  });
+  expect(actual).toEqual([
+    [0, 2],
+    [1, 4],
+    [0, 2],
+  ]);
+});

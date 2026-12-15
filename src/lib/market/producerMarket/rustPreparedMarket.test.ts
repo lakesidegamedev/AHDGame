@@ -15,6 +15,8 @@ import {
   type RustMarketInput,
 } from "./rustBridge";
 import { decodeBinaryDictionary, decodeBinaryFills, encodeBinaryFills } from "./receiptBinaryFills";
+import * as buyerDemand from "./fundedBuyerDemandRules";
+import { summarizeProducerTradeFlows } from "./tradeFlowSummary";
 import * as preparedMarket from "./rustPreparedMarket";
 import type { ProducerOffer, PurchaseOrder } from "./rules";
 import type { StageTimings } from "./stageTimings";
@@ -39,6 +41,61 @@ const offer = (id: string, commodity: string, units: number, unitPrice: number):
 });
 
 describe("prepared WASM market", () => {
+  it.each([0, 76, 77])("classifies buyers in order with %i idle accounts", (idle) => {
+    const household = JSON.stringify(["scope", "households", "US"]);
+    const company = "a".repeat(24);
+    const buyers = [household, company, household, "unclassified", company];
+    const classify = vi.spyOn(buyerDemand, "fundedBuyerKind");
+    const market = preparedMarket.prepareRustSettleProducerMarket({
+      turn: 8,
+      accounts: [
+        company,
+        "supplier",
+        "unclassified",
+        ...Array.from({ length: idle }, (_, i) => `idle-${i}`),
+        household,
+      ].map((id) => ({ id, cash: 100 })),
+      offers: [offer("food", "food", 20, 1)],
+      orders: buyers.map((accountId, i) => ({
+        id: String(i),
+        accountId,
+        commodity: "food",
+        book: "world",
+        units: i + 2,
+        maximumUnitPrice: 1,
+      })),
+    })!;
+    try {
+      expect(classify.mock.calls.map(([id]) => id)).toEqual([household, company, "unclassified"]);
+      const { tradeReceipt } = market.settleFullPass();
+      expect(summarizeProducerTradeFlows(tradeReceipt).soldToByOffer.get("food")).toEqual({
+        households: 6,
+        companies: 9,
+        other: 5,
+      });
+    } finally {
+      market.dispose();
+    }
+  });
+
+  it("prepares accounts without classifying buyers when there are no orders", () => {
+    const classify = vi.spyOn(buyerDemand, "fundedBuyerKind");
+    const market = preparedMarket.prepareRustSettleProducerMarket({
+      turn: 8,
+      accounts: Array.from({ length: 256 }, (_, i) => ({ id: `idle-${i}`, cash: 1 })),
+      offers: [],
+      orders: [],
+    })!;
+    try {
+      expect(classify).not.toHaveBeenCalled();
+      const result = market.settleFullPass();
+      expect(result.accounts).toHaveLength(256);
+      expect(result.tradeReceipt.fills).toHaveLength(0);
+    } finally {
+      market.dispose();
+    }
+  });
+
   it("decodes shared supplier sets on demand for binary receipts and JS fills", () => {
     const input: RustMarketInput = {
       turn: 8,

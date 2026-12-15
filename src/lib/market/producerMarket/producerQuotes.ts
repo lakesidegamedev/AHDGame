@@ -1,3 +1,4 @@
+import { indexReplayOffers } from "./replayOfferIndex";
 import { accountPairMayTrade } from "./accountPairRules";
 import type { GridDelivery } from "@/lib/electricityNetwork/rules/types";
 import { ProducerSupplyPool } from "@/lib/market/producerMarket/supplyPoolRules";
@@ -289,8 +290,11 @@ export function forEachProducerTradeFlowIndexed(
   buyerAccountIds?: ReadonlySet<string>,
   contractSuppliersByBuyerCommodity?: ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<string>>>
 ): void {
+  const fills = receipt.fills;
+  const binary = rustBinaryFillViews.get(fills);
   const ordersArr = receipt.orders;
   const orderCount = ordersArr.length;
+  // Binary fills already carry the order slot, including remapped prepared orders.
   const orderIdxById = new Map<string, number>();
   const accountIdxById = new Map<string, number>();
   const internAccount = (id: string): number => {
@@ -304,7 +308,7 @@ export function forEachProducerTradeFlowIndexed(
   const orderAccountIdx = new Int32Array(orderCount);
   for (let i = 0; i < orderCount; i++) {
     const o = ordersArr[i]!;
-    orderIdxById.set(o.id, i);
+    if (!binary) orderIdxById.set(o.id, i);
     orderAccountIdx[i] = internAccount(o.accountId);
   }
   const offers = receipt.offers;
@@ -314,7 +318,6 @@ export function forEachProducerTradeFlowIndexed(
   const offerPoolId = new Int32Array(offerCount);
   const offerWeight = new Float64Array(offerCount);
   const offerBookId = new Int32Array(offerCount);
-  const offerBookRank = new Int32Array(offerCount);
 
   const blockedPairs = new Map<string, Set<string>>();
   const restrictedAccounts = new Set<string>();
@@ -467,41 +470,19 @@ export function forEachProducerTradeFlowIndexed(
     if (f === 0) poolActive[pId] = 0;
   };
 
-  // Sort each book once and build integer-indexed price buckets.
-  const bookPriceBuckets: Array<Map<number, Int32Array>> = new Array(bookOfferIdxs.length);
-  const bookSortedIdxs: Int32Array[] = new Array(bookOfferIdxs.length);
-  for (let bId = 0; bId < bookOfferIdxs.length; bId++) {
-    if (contractBookIds && !contractBookIds.has(bId)) {
-      bookPriceBuckets[bId] = new Map();
-      bookSortedIdxs[bId] = new Int32Array(0);
-      continue;
-    }
-    const idxs = bookOfferIdxs[bId]!;
-    idxs.sort((ia, ib) => {
-      const a = offers[ia]!;
-      const b = offers[ib]!;
-      return a.unitPrice - b.unitPrice || compareId(a.id, b.id);
-    });
-    const byPriceTmp = new Map<number, number[]>();
-    for (let rank = 0; rank < idxs.length; rank++) {
-      const idx = idxs[rank]!;
-      offerBookRank[idx] = rank;
-      const p = offers[idx]!.unitPrice;
-      let bucket = byPriceTmp.get(p);
-      if (!bucket) {
-        bucket = [];
-        byPriceTmp.set(p, bucket);
-      }
-      bucket.push(idx);
-    }
-    const byPrice = new Map<number, Int32Array>();
-    for (const [p, arr] of byPriceTmp) byPrice.set(p, Int32Array.from(arr));
-    bookPriceBuckets[bId] = byPrice;
-    bookSortedIdxs[bId] = Int32Array.from(idxs);
-  }
+  const { offerBookRank, candidates } = indexReplayOffers(
+    offers,
+    bookOfferIdxs,
+    offerAccountIdx,
+    contractBookIds,
+    compareId
+  );
 
   const filterAccountIdx = accountId != null ? (accountIdxById.get(accountId) ?? -2) : -1;
   const orderBookIdArr = new Int32Array(orderCount);
+  const selectedBuyers = buyerAccountIds
+    ? Uint8Array.from(accountIdxById.keys(), (id) => Number(buyerAccountIds.has(id)))
+    : undefined;
   const orderRestrictedArr = new Uint8Array(orderCount);
   const orderEligibleMasks: Array<Uint8Array | null | undefined> = new Array(orderCount);
   const orderFallbackSets: Array<Uint8Array | null> = new Array(orderCount);
@@ -554,14 +535,11 @@ export function forEachProducerTradeFlowIndexed(
   let epoch = 0;
   const namedIdxScratch = new Int32Array(offerCount);
   const groupIdxScratch = new Int32Array(offerCount);
-  const EMPTY_INT32 = new Int32Array(0);
   const namedOfferCache = new Map<
     readonly string[],
     { idxs: Int32Array; singleBookId: number; singlePrice: number }
   >();
 
-  const fills = receipt.fills;
-  const binary = rustBinaryFillViews.get(fills);
   const orderIndices = binary ? rustBinaryReceiptOrderIndices.get(fills) : undefined;
   const resolveBinaryOrderIndex = (rawSlot: number): number => {
     const mapped = orderIndices ? orderIndices[rawSlot]! : rawSlot;
@@ -619,7 +597,6 @@ export function forEachProducerTradeFlowIndexed(
       const words = binary.fillsU32;
       const flags = words[u + 1];
       binaryOrderIdx = resolveBinaryOrderIndex(words[u]!);
-      binaryFill.orderId = ordersArr[binaryOrderIdx]!.id;
       binaryFill.kind = (flags & 1) !== 0 ? "internalTransfer" : "sale";
       binaryFill.unitPrice = binary.fillsF64[f];
       binaryFill.units = binary.fillsF64[f + 1];
@@ -707,6 +684,8 @@ export function forEachProducerTradeFlowIndexed(
     const eligibleMask = orderEligibleMasks[ordIdx]!;
     const fallback = orderFallbackSets[ordIdx]!;
     const internal = fill.kind === "internalTransfer";
+    const orderAcctIdx = orderAccountIdx[ordIdx]!;
+    const selected = !selectedBuyers || selectedBuyers[orderAcctIdx] === 1;
     const orderRestricted = orderRestrictedArr[ordIdx] === 1;
     const atPostedPrice =
       !internal &&
@@ -734,7 +713,7 @@ export function forEachProducerTradeFlowIndexed(
       const poolId = poolIdByKey.get(`${order.commodity}\0${order.book}\0${fill.unitPrice}`);
       const accounts = poolId === undefined ? undefined : poolAccounts.get(poolId);
       let contractSupplierInPool = false;
-      if (accounts && contractSuppliersByBuyerCommodity && buyerAccountIds.has(order.accountId)) {
+      if (accounts && contractSuppliersByBuyerCommodity && selected) {
         for (const supplier of contractSupplierIndices.get(order.accountId)?.get(order.commodity) ??
           []) {
           if (accounts.has(supplier)) {
@@ -747,8 +726,7 @@ export function forEachProducerTradeFlowIndexed(
         poolId !== undefined &&
         accounts &&
         !accounts.has(orderAccountIdx[ordIdx]!) &&
-        (!buyerAccountIds.has(order.accountId) ||
-          (contractSuppliersByBuyerCommodity !== undefined && !contractSupplierInPool))
+        (!selected || (contractSuppliersByBuyerCommodity !== undefined && !contractSupplierInPool))
       ) {
         const total = Math.max(0, poolWeight[poolId]! + poolCorr[poolId]!) * poolFactor[poolId]!;
         if (total > 0) poolTake(poolId, Math.min(reserved, total));
@@ -829,12 +807,16 @@ export function forEachProducerTradeFlowIndexed(
         candIdxs = namedIdxScratch;
         candLen = nLen;
       }
-    } else if (atPostedPrice) {
-      const bucket = bookPriceBuckets[bId]!.get(fillUnitPrice);
-      candIdxs = bucket ?? EMPTY_INT32;
-      candLen = candIdxs.length;
     } else {
-      candIdxs = bookSortedIdxs[bId]!;
+      candIdxs = candidates(
+        bId,
+        atPostedPrice ? fillUnitPrice : undefined,
+        internal,
+        orderAcctIdx,
+        !!fill.homeCountry,
+        order.countryId,
+        fill.sellerState
+      );
       candLen = candIdxs.length;
     }
 
@@ -848,7 +830,6 @@ export function forEachProducerTradeFlowIndexed(
     const skipOutsideFirst = fill.skipOutsideFirst;
     const supplierOfferId = order.supplierOfferId;
     const contractUnitPrice = order.contractUnitPrice;
-    const orderAcctIdx = orderAccountIdx[ordIdx]!;
     const orderAccountId = order.accountId;
     const orderCountryId = order.countryId;
 
@@ -935,7 +916,7 @@ export function forEachProducerTradeFlowIndexed(
     }
     if (!(total > 0)) continue;
     const fillUnits = Math.min(reserved, total);
-    if (pooledId >= 0 && !(share > 0)) {
+    if (pooledId >= 0 && (!selected || !(share > 0))) {
       poolTake(pooledId, fillUnits);
       continue;
     }
@@ -952,11 +933,7 @@ export function forEachProducerTradeFlowIndexed(
       const units = Math.min(available, ratio * available);
       if (!(units > 0)) continue;
       if (pooledId < 0) setOfferRemaining(idx, Math.max(0, available - units));
-      if (
-        !(share > 0) ||
-        (buyerAccountIds && !buyerAccountIds.has(order.accountId)) ||
-        (checkAcct && offerAccountIdx[idx] !== filterAccountIdx)
-      )
+      if (!(share > 0) || !selected || (checkAcct && offerAccountIdx[idx] !== filterAccountIdx))
         continue;
       const accepted = units * share;
       visitor(isSale, idx, ordIdx, accepted, fillUnitPrice, accepted * fillUnitPrice);
