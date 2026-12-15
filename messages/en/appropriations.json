@@ -468,6 +468,7 @@
       "budgetReferenceDetail": "{amount} across {count} accounts."
     },
     "budgetBreakdown": {
+      "wageTaxReceipt": "On turn {turn}, the national treasury received {amount} in taxes withheld from wages. This payment is already included in treasury cash.",
       "capitalGainsTax": "Capital Gains Tax",
       "capitalGainsDescription": "Taxes on realized investment and capital gains across income brackets.",
       "banksAndFinancialCorps": "Private banks & financial corporations",

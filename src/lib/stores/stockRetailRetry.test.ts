@@ -152,8 +152,8 @@ async function checkRetry(failure: "store" | "metrics") {
   expect(interrupted.metrics.docs).toEqual(clean.metrics.docs);
   if (failure === "metrics") {
     expect(interrupted.metrics.docs.map((d) => d.retailAffordability)).toMatchObject([
-      { turn: 9 },
-      { turn: 9 },
+      { turn: 9, source: "preview" },
+      { turn: 9, source: "preview" },
     ]);
   } else {
     expect(interrupted.metrics.docs).toEqual([{ _id: "CA" }, { _id: "ON" }]);

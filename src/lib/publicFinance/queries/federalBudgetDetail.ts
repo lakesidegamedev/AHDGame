@@ -639,9 +639,20 @@ export async function loadFederalBudgetDetail(params: {
     }
   );
 
+  // This transfer is already in treasury cash. The annual plan stays separate.
+  const receipt = resolvedNationalBudget.wageWithholdingReceiptsLocal;
+  const wageTaxReceipt =
+    receipt &&
+    receipt.turn === gameState?.currentTurn &&
+    Number.isFinite(receipt.amountLocal) &&
+    receipt.amountLocal >= 0
+      ? { turn: receipt.turn, amountLocal: receipt.amountLocal }
+      : undefined;
+
   return {
     ok: true as const,
     body: {
+      wageTaxReceipt,
       budget: resolvedNationalBudget,
       lastSettlement: resetTreasuryTarget?.lastSettlement,
       stateEnterpriseNet,

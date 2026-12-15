@@ -1,6 +1,6 @@
-import { type SupplyContract, type WholesaleSupplier } from "./contracts";
-import { stockUnitsReconcile, stockValueReconciles } from "./stockLedger";
-import { receiveRestock, runShelfTurn, type RetailTurnInput } from "./turn";
+import { type SupplyContract, type WholesaleSupplier } from "@/lib/stores/rules/stock/contracts";
+import { stockUnitsReconcile, stockValueReconciles } from "@/lib/stores/rules/stock/stockLedger";
+import { receiveRestock, runShelfTurn, type RetailTurnInput } from "@/lib/stores/rules/stock/turn";
 import { settleStockOrders } from "./stockOrders";
 
 /**

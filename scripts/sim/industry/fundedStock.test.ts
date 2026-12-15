@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
-import { DEFAULT_RETAIL_PARAMS, type StockedStore } from "./types";
+import { DEFAULT_RETAIL_PARAMS, type StockedStore } from "@/lib/stores/rules/stock/types";
 import { closeStockBook, settleOwnedStock } from "./fundedStock";
-import { stockUnitsReconcile, stockValueReconciles } from "./stockLedger";
+import { stockUnitsReconcile, stockValueReconciles } from "@/lib/stores/rules/stock/stockLedger";
 
 function shop(id: string): StockedStore {
   return {

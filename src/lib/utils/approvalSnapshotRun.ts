@@ -1,4 +1,5 @@
 import type { ConflictDoc } from "@/lib/db/types/conflict";
+import { settledRetailAffordability } from "@/lib/politicalEconomy/settledRetail";
 import {
   loadBankFailureEffects,
   bankFailureApprovalModifiers,
@@ -382,17 +383,18 @@ export async function snapshotApprovalsForTurn(
   if (politicalEconomyV2Enabled) {
     const affDocs = await macroMetricsCollection<MacroMetricsDoc>(db)
       .find(
-        { retailAffordability: { $exists: true } },
+        { "retailAffordability.source": "settled", "retailAffordability.turn": turn },
         { projection: { _id: 1, retailAffordability: 1 } }
       )
       .toArray()
       .catch(() => []);
     for (const d of affDocs) {
-      if (d.retailAffordability) {
+      const aff = settledRetailAffordability(d.retailAffordability, turn);
+      if (aff) {
         retailAffordabilityByState.set(String(d._id), {
-          stockoutRate: d.retailAffordability.stockoutRate,
-          shortageKeptShare: d.retailAffordability.shortageKeptShare,
-          retailCostOfLivingIndex: d.retailAffordability.retailCostOfLivingIndex,
+          stockoutRate: aff.stockoutRate,
+          shortageKeptShare: aff.shortageKeptShare,
+          retailCostOfLivingIndex: aff.retailCostOfLivingIndex,
         });
       }
     }

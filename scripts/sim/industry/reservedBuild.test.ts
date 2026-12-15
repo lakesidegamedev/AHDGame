@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { basePriceForEra, sectorCapexBomEntries } from "./capexBom";
+import { basePriceForEra, sectorCapexBomEntries } from "@/lib/corporations/rules/capexBom";
 import {
   quoteReservedBuild,
   confirmReservedBuild,

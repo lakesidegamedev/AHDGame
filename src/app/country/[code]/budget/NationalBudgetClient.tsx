@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { useGameEvents } from "@/hooks/useGameEvents";
 import { TreasuryMasthead, type BudgetLens } from "@/components/budget/treasury/TreasuryMasthead";
 import { TreasurySettlement } from "@/components/budget/treasury/TreasurySettlement";
@@ -158,6 +158,7 @@ export function NationalBudgetClient({
   treasuryIdentity: TreasuryIdentity;
   executiveLabel: string;
 }) {
+  const format = useFormatter();
   const tBreakdown = useTranslations("appropriations.budgetBreakdown");
   const { loaded: worldFlagsLoaded } = useWorldFlags();
 
@@ -745,6 +746,20 @@ export function NationalBudgetClient({
             cash={budget.treasuryCashLocal}
             sym={moneyPrefix}
           />
+        )}
+
+        {isLive && data.wageTaxReceipt && (
+          <p className="rounded-xl border border-card-border bg-card p-4 text-body-sm tabular-nums">
+            {tBreakdown("wageTaxReceipt", {
+              turn: data.wageTaxReceipt.turn,
+              amount:
+                moneyPrefix +
+                currencySymbolSep(moneyPrefix) +
+                format.number(data.wageTaxReceipt.amountLocal, {
+                  maximumFractionDigits: 2,
+                }),
+            })}
+          </p>
         )}
 
         <FiscalMechanicsNote

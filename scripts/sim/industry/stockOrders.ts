@@ -5,9 +5,9 @@ import {
   type WholesaleSupplier,
   type SupplyContract,
   type ContractedFill,
-} from "./contracts";
-import type { RestockOrder, RetailChannelRow } from "./turn";
-import { STORE_GOODS, type StoreGood } from "./types";
+} from "@/lib/stores/rules/stock/contracts";
+import type { RestockOrder, RetailChannelRow } from "@/lib/stores/rules/stock/turn";
+import { STORE_GOODS, type StoreGood } from "@/lib/stores/rules/stock/types";
 
 /** One funded order book for captive transfers, optional supply deals, direct
  * purchases and automatic restocking. Only delivered receipt legs reach shelves. */

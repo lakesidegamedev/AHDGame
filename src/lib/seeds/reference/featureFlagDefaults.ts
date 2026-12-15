@@ -97,6 +97,8 @@ export const FRESH_WORLD_GAME_CONFIG_FLAGS = {
   retailV2Enabled: false,
   // Opt-in Political Economy V2 (closed household tax incidence, funded appropriations -> procurement/transfers/lawPoints, Retail V2 policy & telemetry, state budget coupling, and crisis accountability): starts off until next reset / admin toggle.
   politicalEconomyV2Enabled: false,
+  // A pension support change needs a separate decision even in a fiscal trial.
+  pensionSupportGuardEnabled: false,
   mediaProductSlatesEnabled: true,
   mediaEditorialEnabled: true,
   mediaOperatingModelsEnabled: true,

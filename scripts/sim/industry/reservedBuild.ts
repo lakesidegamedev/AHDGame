@@ -1,11 +1,11 @@
 import type { CommodityPriceHistory } from "@/lib/db/types/commodityPriceHistory";
 import type { SectorBuildOrder } from "@/lib/db/types/corporation";
 import { CAPACITY_BUILD_CANCEL_REFUND } from "@/lib/constants/capacityEconomyTables";
-import { deliveredFraction, undeliveredCost } from "../buildDelivery";
-import { computeBuildCost, type BuildCostInputs } from "./capacityEconomy";
-import { DOMESTIC_CAPEX_SERVICES, sectorCapexBomEntries } from "./capexBom";
-import { pacedBuildTurns, queuedUndeliveredUnitsTotal } from "./capexPacing";
-import { materialBuildOrderFromCost } from "./materialCapex";
+import { deliveredFraction, undeliveredCost } from "@/lib/corporations/buildDelivery";
+import { computeBuildCost, type BuildCostInputs } from "@/lib/corporations/rules/capacityEconomy";
+import { DOMESTIC_CAPEX_SERVICES, sectorCapexBomEntries } from "@/lib/corporations/rules/capexBom";
+import { pacedBuildTurns, queuedUndeliveredUnitsTotal } from "@/lib/corporations/rules/capexPacing";
+import { materialBuildOrderFromCost } from "@/lib/corporations/rules/materialCapex";
 
 type Tick = Pick<CommodityPriceHistory, "commodity" | "turn" | "globalPrice" | "nationalPrices">;
 type Need = { turn: number; commodity: Tick["commodity"]; units: number; price: number };

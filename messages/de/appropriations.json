@@ -468,6 +468,7 @@
       "budgetReferenceDetail": "{amount} über {count} Konten."
     },
     "budgetBreakdown": {
+      "wageTaxReceipt": "In Runde {turn} erhielt die Staatskasse {amount} an Steuern aus Lohnabzügen. Diese Zahlung ist im Kassenbestand bereits enthalten.",
       "capitalGainsTax": "Kapitalertragsteuer",
       "capitalGainsDescription": "Steuern auf realisierte Kapital- und Anlagegewinne über alle Einkommensklassen.",
       "banksAndFinancialCorps": "Privatbanken & Finanzunternehmen",

@@ -38,6 +38,7 @@ export interface BudgetData {
   /** Signed national treasury balance (local currency); negative = national debt. */
   treasuryReserve?: number;
   lastSettlement?: TreasurySettlementReceipt;
+  wageTaxReceipt?: FederalBudget["wageWithholdingReceiptsLocal"];
   /** Defence funding position (live budget only; null when the country fields no force). */
   defenseFunding?: DefenseFundingPosition | null;
   /** Recurring organization dues or tribute debited directly from the treasury per turn. */

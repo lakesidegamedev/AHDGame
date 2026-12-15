@@ -62,6 +62,8 @@ export interface MacroMetricsDoc {
   economicModel?: EconomicModelState;
   /** Per-region Retail V2 consumer affordability & stockout telemetry (cleared on reset). */
   retailAffordability?: {
+    /** Older rows have no proof of payment. Treat them as estimates. */
+    source?: "preview" | "settled";
     turn: number;
     weightedPriceRatio: number;
     stockoutRate: number;

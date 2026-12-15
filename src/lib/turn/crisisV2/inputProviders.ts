@@ -1,4 +1,5 @@
 import { getCorporationsCollection } from "@/lib/db/collections/corporations";
+import { settledRetailAffordability } from "@/lib/politicalEconomy/settledRetail";
 import { getFederalBudgetCollection } from "@/lib/db/collections/federalBudget";
 import type { GovernmentApproval } from "@/lib/db/types/governmentApproval";
 import { getSovereignConfidencePremium } from "@/lib/budget/debt";
@@ -464,13 +465,17 @@ export const consumerShortageGapProvider: CrisisInputProvider = {
     if (stateIds.length === 0) return new Map();
     const docs = await macroMetricsCollection<MacroMetricsDoc>(ctx.db)
       .find(
-        { _id: { $in: stateIds }, retailAffordability: { $exists: true } },
+        {
+          _id: { $in: stateIds },
+          "retailAffordability.source": "settled",
+          "retailAffordability.turn": ctx.turn,
+        },
         { projection: { _id: 1, retailAffordability: 1 } }
       )
       .toArray();
     const gapByState = new Map<string, number>();
     for (const doc of docs) {
-      const aff = doc.retailAffordability;
+      const aff = settledRetailAffordability(doc.retailAffordability, ctx.turn);
       if (!aff) continue;
       gapByState.set(
         String(doc._id),

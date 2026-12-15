@@ -113,6 +113,7 @@ describe("fresh-world flag policy", () => {
               key === "inflationRegimeV2Enabled" ||
               key === "consumerInflationExpectationsEnabled" ||
               key === "retailV2Enabled" ||
+              key === "pensionSupportGuardEnabled" ||
               key === "politicalEconomyV2Enabled"
             ? false
             : typeof value === "boolean"

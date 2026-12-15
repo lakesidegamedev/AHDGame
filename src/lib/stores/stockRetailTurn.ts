@@ -301,6 +301,7 @@ export async function runStockRetailTurn(input: {
             update: {
               $set: {
                 retailAffordability: {
+                  source: "preview",
                   turn: input.turn,
                   weightedPriceRatio: summary.weightedPriceRatio,
                   stockoutRate: summary.stockoutRate,

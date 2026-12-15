@@ -1,11 +1,16 @@
 ---
 date: 2026-12-15
-title: Integrate Political Economy V2 across laws, appropriations, Retail V2, and state budgets
-summary: Wire government laws, appropriations, state budgets, subsidies, and Retail V2 together behind an opt-in reset flag alongside targeted fiscal and accounting fixes.
+title: See how tax laws affect pay and the national budget
+summary: The national budget shows how much tax the treasury received from wages this turn in worlds testing the new rules.
 tags: [economy, politics, legislation, retail, budgets]
 badges: [minor]
-areas: [backend, engine]
+areas: [fullstack, engine]
 ---
+
+## What changed
+
+- When the government collects tax from wages, the national budget shows the payment separately from annual estimates. The treasury counts it once.
+- Store forecasts cannot change the cost of living, lower government approval or trigger a shortage crisis.
 
 ## Developer notes
 
@@ -14,6 +19,6 @@ areas: [backend, engine]
 - With the new rules enabled, households receive last turn’s paid private pensions through the normal transfer. Each payment uses the pension fund’s settled receipt in the same world. Spending support can also change when household income changes.
 - Add rules under `src/lib/politicalEconomy/rules/` covering household tax withholding incidence, statutory law funding effectiveness, subsidy GDP caps and utilization conditioning, Retail V2 policy bridges, state debt spreads and borrowing ceilings, and political accountability modifiers.
 - Wire federal and state appropriations (`effectiveByCategory`), household demand estimates after tax, subsidy GDP caps, state tax-base GDP scaling, and risk-priced state borrowing limits behind `politicalEconomyV2Enabled`.
-- Estimate retail sales tax and excise charges in the stock preview. Preview figures do not post receipts to either government budget. Connect safety-linked shrinkage, infrastructure-linked logistics capacity, competition-law conglomerate scope policy, and consumer affordability telemetry into Retail V2 and the metric engine (`costOfLiving`, institutional TFP).
+- Estimate retail sales tax and excise charges in the stock preview. Preview figures do not post receipts to either government budget. Connect safety-linked shrinkage, infrastructure-linked logistics capacity, competition-law conglomerate scope policy, and consumer affordability telemetry into Retail V2. Only confirmed purchases from the current turn can inform the metric engine (`costOfLiving`, institutional TFP).
 - Add population-weighted national approval benchmarks, shutdown/tax-burden/retail-stress approval modifiers, stronger real-income election salience, and three gated emergent Crisis V2 detectors (`emergent-service-lapse`, `emergent-consumer-shortage`, `emergent-fiscal-crisis`).
 - Fix unconditional accounting bugs: respect `plannedOnly` in `governmentBuysCommodity`, preserve already-collected universal tax receipts at 0% rate, filter national law revenue by era activity, emit pre-appropriations `regionalBudgets` spending when no state budget row exists, and preserve US state `sectorSubsidies` across fiscal-year recomputes.
