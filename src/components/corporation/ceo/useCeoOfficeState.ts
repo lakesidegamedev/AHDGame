@@ -13,7 +13,6 @@ export interface CeoOfficeState {
   editMarketingBudget: string;
   editLogisticsBudget: string;
   editRdBudget: string;
-  editCeoSalary: number;
   editShareBuybackMode: "instant" | "escrow";
   editEscrowFundingPerTurn: string;
   saving: boolean;
@@ -31,7 +30,6 @@ function initCeoOfficeState(corporation: CorporationDetail): CeoOfficeState {
     editMarketingBudget: String(corporation.marketingBudget),
     editLogisticsBudget: String(corporation.logisticsBudget ?? 0),
     editRdBudget: String(corporation.rdBudget ?? 0),
-    editCeoSalary: corporation.ceoSalary ?? 0,
     editShareBuybackMode: corporation.shareBuybackMode ?? "instant",
     editEscrowFundingPerTurn: String(corporation.escrowFundingPerTurn ?? 0),
     saving: false,

@@ -478,6 +478,7 @@ export async function loadCorporationDetailView(args: {
             )
           : 0,
       ceoVacant: corporation.ceoVacant ?? false,
+      ceoInterim: corporation.ceoInterim === true,
       ceoCharacterId:
         corporation.ceoType === "character" && corporation.ceoId
           ? corporation.ceoId.toString()

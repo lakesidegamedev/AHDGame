@@ -165,6 +165,7 @@ async function loadSharePriceRecomputeLookups(
               orderFlowMultiplier: 1,
               orderFlowWindowBuyValue: 1,
               orderFlowWindowSellValue: 1,
+              ceoOusterPricePenalty: 1,
               pendingShareIssuance: 1,
               pendingIpoShares: 1,
               earningsHistory: 1,
@@ -656,6 +657,7 @@ export async function recomputeSharePricesAfterBondTurn(
       preloadedSectors: lookups.sectors,
       operations: multiplierOps,
       fundamentalPrices,
+      currentTurn: turn,
     });
     for (const op of multiplierOps) {
       const id = String(op.updateOne.filter._id);

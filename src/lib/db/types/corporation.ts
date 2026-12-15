@@ -20,6 +20,15 @@ import type { CorporationType } from "../../constants/corporations";
 import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { CurrencyCode } from "@/lib/constants/currencyCodes";
 import type { ProductAdvertisingDenominationWitness } from "@/lib/products/rules/productAdvertising";
+import type {
+  BoardAgendaItem,
+  BoardDirectorSeat,
+  BoardElectionCandidate,
+  BoardMeetingMinute,
+  BoardObserver,
+  ShareholderProposal,
+  VotingStructureConsent,
+} from "./corporationGovernance";
 
 export interface Shareholder {
   /** Character holder, present for character-owned positions */
@@ -797,6 +806,12 @@ export interface Corporation {
   ceoVacant?: boolean;
   /** Turn when the CEO position became vacant (for display in admin UI) */
   ceoVacantSinceTurn?: number;
+  /** True while the board has installed an interim CEO. Cleared when a permanent CEO accepts. */
+  ceoInterim?: boolean;
+  /** Character id -> turn when an ousted CEO may return (exclusive). */
+  ceoOusterCooldowns?: Record<string, number>;
+  /** Temporary share price penalty applied after the board removes a CEO. */
+  ceoOusterPricePenalty?: { multiplier: number; untilTurn: number };
   /**
    * Turn the corp first entered FINANCIAL distress (liquidCapital < 0 or a
    * defaulted bond), uncured. Stamped/cleared each turn by the corporation turn
@@ -826,6 +841,12 @@ export interface Corporation {
   federationPendingHeadquartersId?: string;
   /** Character being offered the CEO position (pending acceptance) */
   pendingCeoCharacterId?: ObjectId;
+  /** Candidate who declined the last CEO offer; cleared by a new board vote. */
+  ceoDeclinedCandidateId?: ObjectId;
+  /** Turn the current board CEO appointment vote opened. */
+  ceoVoteOpenedTurn?: number | null;
+  /** Class consent vote opened by an approved board WVR change. */
+  votingStructureConsent?: VotingStructureConsent | null;
   /**
    * Set while an NPP caretaker runs this player-owned corp. The autonomy brain
    * operates via `ceoType: "npp"` + `ceoId`, but `userId` stays the appointing
@@ -1117,9 +1138,9 @@ export interface Corporation {
   privatizationCooldownUntilTurn?: number;
   /**
    * Dual-class supershare vote multiplier. Present once the corp adopts
-   * supershares (at IPO or by `adopt_supershares` vote); each of the founder's
-   * supershares counts as this many votes in shareholder votes. Absent =
-   * single-class, one share one vote. See lib/corporations/superShares.
+   * supershares (at IPO or through a board agenda vote plus class consent);
+   * each of the founder's supershares counts as this many votes in shareholder
+   * votes. Absent = single-class, one share one vote. See lib/corporations/superShares.
    */
   superShareMultiplier?: number;
   /**
@@ -1135,41 +1156,13 @@ export interface Corporation {
    * extra. Directors gain board-level powers (dividend approval, major-deal
    * veto, CEO review) for the duration of their term.
    */
-  boardOfDirectors?: Array<{
-    /** Seat index (0-based). */
-    seat: number;
-    /** Character holding this seat, or null when vacant. */
-    directorCharacterId?: ObjectId | null;
-    /** Denormalized director display name. */
-    directorName?: string | null;
-    /** Turn the director's term began. */
-    termStartTurn: number;
-    /** Turn the director's term ends (exclusive). */
-    termEndTurn: number;
-    /** Votes received in the election that seated them. */
-    votesReceived?: number;
-    /** Whether this seat is up for re-election this turn. */
-    upForElection?: boolean;
-  }>;
+  boardOfDirectors?: BoardDirectorSeat[];
 
   /**
    * Board meeting agenda items. Proposed by shareholders/directors,
    * voted on by the board, resolved at turn end.
    */
-  boardAgenda?: Array<{
-    id: string;
-    type: string;
-    title: string;
-    description: string;
-    proposedBy: string;
-    proposedTurn: number;
-    status: string;
-    yesVotes: number;
-    noVotes: number;
-    abstentions: number;
-    rate?: number;
-    resolvedTurn?: number;
-  }>;
+  boardAgenda?: BoardAgendaItem[];
 
   /** Number of board meetings held. */
   boardMeetingsHeld?: number;
@@ -1187,6 +1180,8 @@ export interface Corporation {
   boardChairTermEndTurn?: number | null;
   /** Chair election ballots this cycle: voter characterId -> seat index. */
   boardChairVotes?: Record<string, number>;
+  /** Turn the current chair election vote opened. */
+  boardChairVoteOpenedTurn?: number | null;
   /** Number of board meetings held this fiscal year. */
   boardMeetingsThisYear?: number;
   /** Board reputation score (0-100). */
@@ -1208,51 +1203,37 @@ export interface Corporation {
   /** D&O insurance coverage amount. */
   doInsuranceCoverage?: number;
   /** Board observers (large shareholders). */
-  boardObservers?: Array<{
-    characterId: string;
-    name: string;
-    shares: number;
-    ownershipPct: number;
-    influence: number;
-    joinedTurn: number;
-  }>;
+  boardObservers?: BoardObserver[];
   /** Candidates running for board seats in the current election cycle. */
-  boardElectionCandidates?: Array<{
-    characterId: string;
-    name: string;
-    seat: number;
-    shares: number;
-  }>;
+  boardElectionCandidates?: BoardElectionCandidate[];
   /** Votes cast in the current board election cycle, keyed by seat index then voter characterId. */
   boardElectionVotes?: Record<string, Record<string, string>>;
+  /** Turn each seat's board election vote opened, keyed by seat index. */
+  boardElectionVoteOpenedTurn?: Record<string, number>;
+  /** Opposition votes in the current board election cycle, keyed by seat index then voter characterId. */
+  boardElectionOpposeVotes?: Record<string, Record<string, string>>;
   /** Last board election's NPP voting distribution: candidate characterId -> NPP voting power. */
   boardNppVoteStats?: Record<string, number>;
   /** Recall votes for board directors, keyed by seat index then voter characterId. */
   boardRecallVotes?: Record<string, Record<string, string>>;
+  /** Seat targeted by the active board removal vote. */
+  boardRecallVoteSeat?: number | null;
+  /** Turn the active board removal vote opened. */
+  boardRecallVoteOpenedTurn?: number | null;
+  /** Name of the chair or CEO who opened the active removal vote. */
+  boardRecallVoteOpenedByName?: string | null;
+  /** Seat of the chair or CEO who opened the active removal vote, if seated. */
+  boardRecallVoteOpenedBySeat?: number | null;
+  /** Director targeted by the active board removal vote, bound at petition time. */
+  boardRecallVoteDirectorId?: string | null;
+  /** Name of the director targeted by the active board removal vote, bound at petition time. */
+  boardRecallVoteDirectorName?: string | null;
+  /** Turn when the board chair or CEO may open another removal vote. */
+  boardRecallCooldownUntilTurn?: number | null;
   /** Shareholder proposals. */
-  shareholderProposals?: Array<{
-    id: string;
-    title: string;
-    description: string;
-    category: string;
-    proposerId: string;
-    proposerName: string;
-    proposedTurn: number;
-    closesTurn: number;
-    status: string;
-    yesVotes: number;
-    noVotes: number;
-    abstentions: number;
-    snapshotTotalShares: number;
-    binding: boolean;
-  }>;
+  shareholderProposals?: ShareholderProposal[];
   /** Board meeting minutes history. */
-  boardMeetingMinutes?: Array<{
-    turn: number;
-    attendees: number[];
-    decisions: string[];
-    quorumMet: boolean;
-  }>;
+  boardMeetingMinutes?: BoardMeetingMinute[];
   /** CEO compensation (annual). */
   ceoCompensation?: number;
   /** Say-on-pay approval percentage. */

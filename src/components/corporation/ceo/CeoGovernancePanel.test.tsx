@@ -27,7 +27,6 @@ vi.mock("@/components/MailComposerModal", () => ({ MailComposerModal: () => null
 vi.mock("@/components/time/LocalTime", () => ({ LocalTime: () => null }));
 vi.mock("../CorporationStructureActions", () => ({ CorporationStructureActions: () => null }));
 vi.mock("./CaretakerCeoCard", () => ({ CaretakerCeoCard: () => null }));
-vi.mock("./SuperShareAdoptionCard", () => ({ SuperShareAdoptionCard: () => null }));
 vi.mock("./TickerChangeCard", () => ({ TickerChangeCard: () => null }));
 
 beforeEach(() => {

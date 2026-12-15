@@ -61,7 +61,7 @@ export async function POST(_request: Request, { params }: RouteParams) {
             ceoVacant: true,
             updatedAt: now,
           },
-          $unset: { pendingCeoCharacterId: "" },
+          $unset: { pendingCeoCharacterId: "", ceoVoteOpenedTurn: "" },
         }
       );
 

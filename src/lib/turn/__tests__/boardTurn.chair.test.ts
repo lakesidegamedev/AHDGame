@@ -12,6 +12,11 @@ vi.mock("@/lib/db/repositories/corporations", () => ({
     },
   }),
 }));
+vi.mock("@/lib/db/repositories/characters", () => ({
+  charactersCollection: () => ({
+    find: () => ({ toArray: async () => [] }),
+  }),
+}));
 vi.mock("@/lib/notifications", () => ({ createNotifications: vi.fn(async () => undefined) }));
 
 import { processBoardTurn } from "../boardTurn";
@@ -20,6 +25,9 @@ function makeCorp(overrides: Record<string, unknown> = {}) {
   return {
     _id: new ObjectId(),
     name: "Cobalt Finch",
+    ceoId: new ObjectId(),
+    ceoType: "character",
+    ceoVacant: false,
     boardOfDirectors: [
       {
         seat: 0,
@@ -60,6 +68,7 @@ describe("board chair term turn resolution", () => {
       boardChairSeat: null,
       boardChairTermEndTurn: null,
       boardChairVotes: {},
+      boardChairVoteOpenedTurn: 18,
     });
     const board = corp.boardOfDirectors as Array<{ directorCharacterId: ObjectId }>;
     corp.boardChairVotes = {
@@ -75,6 +84,35 @@ describe("board chair term turn resolution", () => {
       boardChairTermStartTurn: 24,
       boardChairTermEndTurn: 48,
       boardChairVotes: {},
+      boardChairVoteOpenedTurn: null,
+    });
+  });
+
+  it("keeps a chair vote open for six turns before electing", async () => {
+    const corp: Record<string, unknown> = makeCorp({
+      boardChairSeat: null,
+      boardChairTermEndTurn: null,
+      boardChairVotes: {},
+      boardChairVoteOpenedTurn: 20,
+    });
+    const board = corp.boardOfDirectors as Array<{ directorCharacterId: ObjectId }>;
+    const votes = {
+      [board[0].directorCharacterId.toString()]: 1,
+      [board[1].directorCharacterId.toString()]: 1,
+    };
+    corp.boardChairVotes = { ...votes };
+    corps = [corp];
+
+    await processBoardTurn({} as never, 24);
+    expect(mergedSet().boardChairSeat).toBeUndefined();
+
+    await processBoardTurn({} as never, 26);
+    expect(mergedSet()).toMatchObject({
+      boardChairSeat: 1,
+      boardChairTermStartTurn: 26,
+      boardChairTermEndTurn: 50,
+      boardChairVotes: {},
+      boardChairVoteOpenedTurn: null,
     });
   });
 

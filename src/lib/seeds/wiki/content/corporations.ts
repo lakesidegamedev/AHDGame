@@ -116,12 +116,17 @@ A single-class float is capped at 49% so a founder keeps majority ownership; dua
 
 You found a manufacturing corporation with a ₳1,000,000 fee and ₳1,000,000 of capital. You hold 10,000,000 shares at ₳0.10. You go public with a 25% float: the game offers 10,000,000 x 25 / 75 = 3,333,333 new shares, which raise about ₳333,333 for the treasury and leave you with 75% of the company once all of them are placed.
 
-### Dual-class supershares
+### Weighted voting rights (WVR, dual-class supershares)
 
-A founder may adopt dual-class stock at IPO or later through a
-shareholder vote. The chosen multiplier is an integer
-from 2x to 10x. Supershares receive the same dividends and buyout value as
-common shares; only governance voting power changes.
+A founder chooses at IPO whether to adopt weighted voting rights (WVR). The
+chosen multiplier is an integer from 2x to 10x. The choice is a live governance
+setting, not a fixed constant. After listing, the board can change the
+multiplier or remove WVR through a board agenda vote plus class consent where
+required. Adopting or raising WVR needs a simple majority of votes cast in the
+common class. Lowering or removing WVR needs a simple majority of votes cast in
+the weighted class. Board votes and class consent votes each stay open for at
+least 6 turns. Supershares receive the same dividends and buyout value as common
+shares; only governance voting power changes.
 
 Supershares never transfer. A buyer always receives common stock. If the
 founder sells below the number of supershares originally marked, their
@@ -148,7 +153,7 @@ A CEO who controls more than 75% of a public corporation's **voting power** can 
 
 ### Shareholder governance votes
 
-Public corporations use shareholder votes for legal structure changes, HQ relocation, dissolution, public share issuance, ticker changes, adopting dual-class stock, and CEO pay rises above the share of net income a CEO can award themselves. The CEO opens the vote from the corporation page, and each shareholder's ballot is weighted by the number of shares they control.
+Public corporations use shareholder votes for legal structure changes, HQ relocation, dissolution, public share issuance, and ticker changes. Weighted voting rights changes are proposed in board agenda items, approved by the board, and then sent to the affected class for consent. Shareholders elect the board of directors in elections that stay open for at least 6 turns, and the board appoints the CEO, reviews the CEO, sets the CEO salary, and can remove the CEO. The board chair or CEO can open a shareholder vote to remove a director; it carries when FOR reaches 60% of the shares voted FOR or AGAINST, otherwise it is void. CEO appointment votes also stay open for at least 6 turns. The CEO opens shareholder votes from the corporation page, and each shareholder's ballot is weighted by the number of shares they control.
 
 Votes run for 24 turns but can finish early once the result is mathematically certain:
 
@@ -334,10 +339,11 @@ Private corporations and listed ones in the bottom half earn nothing. This is a 
 
 ### CEO salary
 
-Set a daily salary from zero up to 1.25x the corporation's daily gross sector
-revenue. A corporation with zero revenue has a zero salary cap. Salary is
-deducted from liquid capital each turn, so high salaries drain capital and
-reduce share price over time.
+The board of directors sets a daily salary from zero up to 1.25x the
+corporation's daily gross sector revenue, and the CEO cannot set their own pay.
+The board chair approves the salary on the board's behalf. A corporation with
+zero revenue has a zero salary cap. Salary is deducted from liquid capital each
+turn, so high salaries drain capital and reduce share price over time.
 
 ### Overhead cap
 

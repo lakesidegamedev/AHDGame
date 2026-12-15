@@ -41,6 +41,35 @@ export async function createSystemNewsPost(
   else await newsPostsCollection<Document>(db).insertOne(post);
 }
 
+export interface SystemNewsPostInput {
+  content: string;
+  category: NewsCategory;
+  title?: string;
+}
+
+/** Insert several system news posts in one batch. */
+export async function createSystemNewsPosts(
+  entries: ReadonlyArray<SystemNewsPostInput>,
+  options: { db?: Db } = {}
+): Promise<void> {
+  if (entries.length === 0) return;
+  const db = options.db ?? (await getDb());
+  const now = new Date();
+  const posts: Array<Omit<NewsPost, "_id">> = entries.map((entry) => ({
+    authorId: new ObjectId("000000000000000000000000"),
+    authorName: SYSTEM_AUTHOR_NAME,
+    isSystem: true,
+    category: entry.category,
+    ...(entry.title ? { title: entry.title } : {}),
+    content: entry.content,
+    reactions: { agree: 0, disagree: 0 },
+    replyCount: 0,
+    createdAt: now,
+    updatedAt: now,
+  }));
+  await newsPostsCollection<Document>(db).insertMany(posts as Document[]);
+}
+
 // ─── Election result aggregation ──────────────────────────────────────────────
 
 interface ElectionOutcome {
