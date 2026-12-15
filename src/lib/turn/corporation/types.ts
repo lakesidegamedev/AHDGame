@@ -435,6 +435,8 @@ export interface CorporationLookups {
   wholePlantsOn?: boolean;
   /** gameConfig.consumerInflationExpectationsEnabled on: adaptive consumer expectations drive demand. */
   consumerInflationExpectationsEnabled?: boolean;
+  /** gameConfig.politicalEconomyV2Enabled on: integrated fiscal, retail, subsidy, and accountability wiring. */
+  politicalEconomyV2Enabled?: boolean;
   /**
    * gameState.buildDeliverySettledTurn, set by the corporation turn after the
    * lookup build: the last turn this world's builds were delivered. Absent on

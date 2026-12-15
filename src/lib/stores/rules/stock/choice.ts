@@ -89,6 +89,8 @@ export interface ShelfOffer {
   appeal: number;
   /** Optional per-offer price elasticity (lower for specialists so shoppers accept higher markups). */
   priceElasticity?: number;
+  /** Optional combined sales/VAT + excise tax rate as decimal (e.g. 0.08 = 8%), paid by shopper at checkout. */
+  taxRate?: number;
 }
 
 export interface ShelfSale {
@@ -97,6 +99,8 @@ export interface ShelfSale {
   good: StoreGood;
   units: number;
   revenue: number;
+  /** Checkout sales/VAT + excise tax collected on this sale when taxRate > 0. */
+  taxCollected?: number;
   /** Units households wanted from this store before any store ran short. */
   wantedUnits: number;
 }
@@ -106,6 +110,8 @@ export interface ShelfChannel {
   good: StoreGood;
   budget: number;
   storeSpend: number;
+  /** Checkout tax paid by households in this state/good channel when taxes are active. */
+  taxPaid?: number;
   /** Budget left for buying direct, before friction. */
   directBudget: number;
 }
@@ -130,10 +136,15 @@ export function allocateShelfSales(input: {
   const sorted = [...input.offers]
     .filter((o) => o.good === input.good && o.price > 0)
     .sort((a, b) => (offerKey(a) < offerKey(b) ? -1 : offerKey(a) > offerKey(b) ? 1 : 0));
+  const checkoutPriceOf = (o: ShelfOffer) => {
+    const t =
+      typeof o.taxRate === "number" && Number.isFinite(o.taxRate) && o.taxRate > 0 ? o.taxRate : 0;
+    return o.price * (1 + t);
+  };
   for (const o of sorted) {
     const w = storeChoiceWeight(
       o.appeal,
-      o.price,
+      checkoutPriceOf(o),
       input.wholesale,
       o.priceElasticity ?? input.elasticity
     );
@@ -162,13 +173,14 @@ export function allocateShelfSales(input: {
         tentative.set(offerKey(o), (remaining * (weights.get(offerKey(o)) ?? 0)) / total);
     }
     if (round === 0)
-      for (const o of sorted) wanted.set(offerKey(o), (tentative.get(offerKey(o)) ?? 0) / o.price);
+      for (const o of sorted)
+        wanted.set(offerKey(o), (tentative.get(offerKey(o)) ?? 0) / checkoutPriceOf(o));
 
     const unitsByStore = new Map<string, number>();
     for (const o of sorted) {
       const money = tentative.get(offerKey(o));
       if (money == null) continue;
-      unitsByStore.set(o.storeId, (unitsByStore.get(o.storeId) ?? 0) + money / o.price);
+      unitsByStore.set(o.storeId, (unitsByStore.get(o.storeId) ?? 0) + money / checkoutPriceOf(o));
     }
     let newlySaturated = false;
     for (const [storeId, units] of [...unitsByStore].sort(([a], [b]) => (a < b ? -1 : 1))) {
@@ -185,24 +197,43 @@ export function allocateShelfSales(input: {
   }
 
   const sales: ShelfSale[] = [];
-  const spendByState = new Map<string, number>();
+  const netSpendByState = new Map<string, number>();
+  const taxByState = new Map<string, number>();
   for (const o of sorted) {
     const k = offerKey(o);
-    const money = fixedMoney.get(k) ?? tentative.get(k) ?? 0;
+    const grossMoney = fixedMoney.get(k) ?? tentative.get(k) ?? 0;
+    const checkoutPrice = checkoutPriceOf(o);
+    const units = grossMoney / checkoutPrice;
+    const netRevenue = units * o.price;
+    const taxCollected = Math.max(0, grossMoney - netRevenue);
     sales.push({
       storeId: o.storeId,
       stateId: o.stateId,
       good: input.good,
-      units: money / o.price,
-      revenue: money,
+      units,
+      revenue: netRevenue,
+      ...(taxCollected > 0 ? { taxCollected } : {}),
       wantedUnits: wanted.get(k) ?? 0,
     });
-    spendByState.set(o.stateId, (spendByState.get(o.stateId) ?? 0) + money);
+    netSpendByState.set(o.stateId, (netSpendByState.get(o.stateId) ?? 0) + netRevenue);
+    if (taxCollected > 0)
+      taxByState.set(o.stateId, (taxByState.get(o.stateId) ?? 0) + taxCollected);
   }
   const channels = states.map((stateId) => {
     const budget = Math.max(0, input.budgets[stateId] ?? 0);
-    const storeSpend = Math.min(budget, spendByState.get(stateId) ?? 0);
-    return { stateId, good: input.good, budget, storeSpend, directBudget: budget - storeSpend };
+    const rawTax = taxByState.get(stateId) ?? 0;
+    const rawNet = netSpendByState.get(stateId) ?? 0;
+    const grossSpend = Math.min(budget, rawNet + rawTax);
+    const taxPaid = rawNet + rawTax > 0 ? grossSpend * (rawTax / (rawNet + rawTax)) : 0;
+    const storeSpend = grossSpend - taxPaid;
+    return {
+      stateId,
+      good: input.good,
+      budget,
+      storeSpend,
+      ...(taxPaid > 0 ? { taxPaid } : {}),
+      directBudget: Math.max(0, budget - grossSpend),
+    };
   });
   return { sales, channels };
 }

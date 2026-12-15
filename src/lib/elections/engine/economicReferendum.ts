@@ -33,6 +33,7 @@ import {
   calculateInflationPenalty,
   INFLATION_BAND_PCT,
 } from "@/lib/elections/rules/economicReferendum";
+import { cohortExposureWeight } from "@/lib/politicalEconomy/rules/politicalAccountability";
 export {
   INFLATION_BAND_PCT,
   INFLATION_CAP,
@@ -56,6 +57,8 @@ export interface MiseryInputs {
   realIncomeTrendPct?: number;
   /** Enables steeper election penalties for persistent inflation and deflation. */
   strongerPriceInstability?: boolean;
+  /** Enables Political Economy V2 pocketbook real-income salience. */
+  politicalEconomyV2Enabled?: boolean;
 }
 
 /** One row of the referendum gauge. */
@@ -311,7 +314,14 @@ export function computeEconomicReferendum(
     {
       key: "incomeTrend",
       label: "Real incomes",
-      contributionPts: clampMagnitude(INCOME_TREND_SLOPE * incomeExcess, INCOME_TREND_CAP),
+      contributionPts: clampMagnitude(
+        INCOME_TREND_SLOPE *
+          (inputs.politicalEconomyV2Enabled === true
+            ? cohortExposureWeight("workers", "realWages")
+            : 1) *
+          incomeExcess,
+        inputs.politicalEconomyV2Enabled === true ? 4.0 : INCOME_TREND_CAP
+      ),
     },
   ];
 

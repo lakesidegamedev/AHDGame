@@ -40,7 +40,8 @@ export function macroResidualFor(
   lawTarget: number,
   macro: Record<string, number>,
   countryId: string,
-  year?: number | null
+  year?: number | null,
+  tuning?: { weight?: number; bound?: number }
 ): number {
   const paths = TIER2_SOURCES[familyId];
   if (!paths?.length) return 0;
@@ -55,6 +56,8 @@ export function macroResidualFor(
   }
   if (scores.length === 0) return 0;
 
+  const weight = tuning?.weight ?? MACRO_WEIGHT;
+  const bound = tuning?.bound ?? MACRO_BOUND;
   const macroScore = scores.reduce((a, b) => a + b, 0) / scores.length;
-  return clamp((macroScore - lawTarget) * MACRO_WEIGHT, -MACRO_BOUND, MACRO_BOUND);
+  return clamp((macroScore - lawTarget) * weight, -bound, bound);
 }

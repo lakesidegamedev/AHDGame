@@ -4,7 +4,12 @@ import {
   loadRegionalSupplyBudgets,
   supplyProjection,
 } from "@/lib/appropriations/regionalSpendingInputs";
-import { fiscalSupply, suppliedCategories } from "@/lib/appropriations/rules/programFunding";
+import {
+  effectiveByCategory,
+  fiscalSupply,
+  suppliedCategories,
+} from "@/lib/appropriations/rules/programFunding";
+import { isPoliticalEconomyV2Enabled } from "@/lib/politicalEconomy/runtimeFlag";
 import {
   fundedRegionalSpending,
   type StateSupplyBudget,
@@ -96,6 +101,10 @@ const publicCapitalSpend = (byCat: Record<string, number>): number =>
 
 type FederalSpendingRow = Pick<FederalBudget, "_id" | "countryId" | "gdp" | "legislativeSupply"> & {
   spending?: Pick<FederalBudget["spending"], "byCategory" | "supplyPrograms">;
+  authorizedSpending?: {
+    byCategory?: Record<string, number>;
+    supplyPrograms?: FederalBudget["spending"]["supplyPrograms"];
+  };
 };
 
 /**
@@ -114,38 +123,43 @@ export async function spendingProvider(
     stateBudgets?: PreloadedMetricInput<readonly StateSupplyBudget[]>;
     regionalBudgets?: PreloadedMetricInput<readonly RegionalSupplyBudget[]>;
     turn?: number;
+    politicalEconomyV2Enabled?: boolean;
   }
 ): Promise<SpendingRollup> {
   const turn = preloaded?.turn ?? 0;
   const start = appropriationsStartTurn();
   const sourceKeys =
     start !== null && turn >= start ? FUNDED_CHANNEL_SOURCE_KEYS : CHANNEL_SOURCE_KEYS;
-  const [states, federalBudgets, stateBudgets, regionalBudgets] = await Promise.all([
-    preloaded?.states ??
-      statesCollection(db)
-        .find({})
-        .project<Pick<State, "_id" | "countryId" | "population">>({ countryId: 1, population: 1 })
-        .toArray(),
-    preloaded?.federalBudgets ??
-      federalBudgetCollection(db)
-        .find({})
-        .project<FederalSpendingRow>({
-          countryId: 1,
-          "spending.byCategory": 1,
-          ...supplyProjection(turn, start, false),
-          gdp: 1,
-        })
-        .toArray(),
-    preloaded?.stateBudgets ??
-      stateBudgetsCollection(db)
-        .find({})
-        .project<StateSupplyBudget>({
-          "spending.byCategory": 1,
-          ...supplyProjection(turn, start, true),
-        })
-        .toArray(),
-    preloaded?.regionalBudgets ?? loadRegionalSupplyBudgets(db, turn, start),
-  ]);
+  const [states, federalBudgets, stateBudgets, regionalBudgets, politicalEconomyV2Enabled] =
+    await Promise.all([
+      preloaded?.states ??
+        statesCollection(db)
+          .find({})
+          .project<Pick<State, "_id" | "countryId" | "population">>({ countryId: 1, population: 1 })
+          .toArray(),
+      preloaded?.federalBudgets ??
+        federalBudgetCollection(db)
+          .find({})
+          .project<FederalSpendingRow>({
+            countryId: 1,
+            "spending.byCategory": 1,
+            ...supplyProjection(turn, start, false),
+            gdp: 1,
+          })
+          .toArray(),
+      preloaded?.stateBudgets ??
+        stateBudgetsCollection(db)
+          .find({})
+          .project<StateSupplyBudget>({
+            "spending.byCategory": 1,
+            ...supplyProjection(turn, start, true),
+          })
+          .toArray(),
+      preloaded?.regionalBudgets ?? loadRegionalSupplyBudgets(db, turn, start),
+      preloaded?.politicalEconomyV2Enabled !== undefined
+        ? Promise.resolve(preloaded.politicalEconomyV2Enabled)
+        : isPoliticalEconomyV2Enabled(db),
+    ]);
 
   const annualOwners = await annualFundingOwners(db, federalBudgets, start);
   const real = states.filter((s) => !NATIONAL_SCOPE_IDS.has(s._id));
@@ -168,13 +182,16 @@ export async function spendingProvider(
     const gdpPerCapita = num(fb.gdp) / pop;
     // No usable GDP → factor 1 (raw local per-capita, the uncalibrated behavior).
     if (gdpPerCapita > 0) normFactorByCountry.set(cid, US_REFERENCE_GDP_PER_CAPITA / gdpPerCapita);
-    const byCat = suppliedCategories(
-      fb.spending?.byCategory ?? {},
-      fb.spending?.supplyPrograms,
-      annualOwners.has(cid)
-        ? undefined
-        : fiscalSupply(cid, fb.legislativeSupply, turn, start, "national")
-    );
+    // Under Political Economy V2, annual-appropriation countries also reflect live legislative supply.
+    const byCat = politicalEconomyV2Enabled
+      ? effectiveByCategory({ ...fb, countryId: cid }, turn, start, "national")
+      : suppliedCategories(
+          fb.spending?.byCategory ?? {},
+          fb.spending?.supplyPrograms,
+          annualOwners.has(cid)
+            ? undefined
+            : fiscalSupply(cid, fb.legislativeSupply, turn, start, "national")
+        );
     federalCapitalPerCapita.set(cid, publicCapitalSpend(byCat) / pop);
     const rec: Partial<Record<SpendingCategory, number>> = {};
     for (const cat of SPENDING_CHANNEL_CATEGORIES)

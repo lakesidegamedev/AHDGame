@@ -1,0 +1,80 @@
+import type { CrisisDefinition } from "../../types";
+
+export const serviceLapseDefinition: CrisisDefinition = {
+  id: "emergent-service-lapse",
+  source: "emergent",
+  scope: "national",
+  label: "Federal shutdown and service lapse",
+  stages: {
+    signal: { minTurns: 2, maxTurns: 6 },
+    onset: { minTurns: 3, maxTurns: 12 },
+    peak: { minTurns: 4, maxTurns: 24 },
+    aftermath: { minTurns: 3, maxTurns: 12 },
+  },
+  thresholds: { onset: 22, peak: 50, easing: 34, resolve: 10, surge: 80 },
+  maxRelapses: 2,
+  severity: {
+    initial: 25,
+    drivers: [
+      { id: "appropriations-lapse", input: "appropriationsLapse", coefficient: 18 },
+      { id: "unrest", input: "unrestGap", coefficient: 0.15 },
+      { id: "safety-net", input: "safetyNetGap", coefficient: -0.06 },
+    ],
+    mitigationCap: 7,
+    actingThreshold: 1,
+    inaction: { graceTurns: 1, perTurn: 1.2, growthPerTurn: 0.4, maxPerTurn: 3.0 },
+    stageDecay: { aftermath: 1.8 },
+  },
+  levers: [
+    {
+      id: "pass-continuing-resolution",
+      role: "legislature",
+      label: "Enact emergency continuing resolution for essential operations",
+      mitigation: 4.5,
+      cost: { politicalCapital: 3 },
+      cooldownTurns: 4,
+    },
+    {
+      id: "executive-contingency-directive",
+      role: "headOfState",
+      label: "Issue executive contingency directive for public safety and services",
+      mitigation: 3.0,
+      cost: { politicalCapital: 4 },
+      cooldownTurns: 6,
+    },
+    {
+      id: "emergency-liquidity-bridge",
+      role: "centralBankChair",
+      label: "Open temporary liquidity window for furloughed contractors and banks",
+      mitigation: 2.0,
+      cost: { politicalCapital: 2 },
+      cooldownTurns: 6,
+    },
+    {
+      id: "contractor-payroll-bridge",
+      role: "corpCeo",
+      label: "Advance private payroll bridge for furloughed service suppliers",
+      mitigation: 1.5,
+      cost: { corpCash: 350_000 },
+      cooldownTurns: 6,
+    },
+  ],
+  effectModules: [
+    { moduleId: "rotdm.production", params: { maxCut: 0.04 } },
+    { moduleId: "rotdm.approval", params: { max: 0.55 } },
+    { moduleId: "rotdm.electionSwing", params: { maxPoints: 0.45 } },
+  ],
+  spillover: [
+    {
+      id: "shutdown-unrest-spillover",
+      channel: "finance",
+      targetDefinitionId: "emergent-unrest-wave",
+      minSeverity: 55,
+      minStage: "peak",
+      transmission: 0.25,
+      delayTurns: 2,
+    },
+  ],
+  scarRules: [],
+  forcedEvents: [],
+};

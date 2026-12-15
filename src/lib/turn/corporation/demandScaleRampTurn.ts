@@ -10,6 +10,7 @@ import { getBankId } from "@/lib/centralBank/helpers";
 import { gdpToAnchor } from "@/lib/currency/gdpAnchorRate";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
+import { scaleSpendingPowerTopUpForTaxes } from "@/lib/politicalEconomy/rules/householdIncidence";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { producerEconomyAccountsCollection } from "@/lib/db/repositories/producerEconomyAccounts";
 import { producerHouseholdSourceCollection } from "@/lib/db/repositories/producerHouseholdSource";
@@ -575,6 +576,7 @@ export function applyHouseholdSpendingPowerAndRamp(input: {
   newHouseholdIncomeRows: readonly NewHouseholdIncomeRow[];
   availableBroadMoneyAnchorByCountry?: ReadonlyMap<string, number>;
   householdOpening: Map<string, number>;
+  effectiveTaxRateByWallet?: ReadonlyMap<string, number>;
 }) {
   const localPerAnchorForPower = new Map(
     [...input.budgetCurrencyByCountry].flatMap(([countryId, code]) => {
@@ -607,7 +609,18 @@ export function applyHouseholdSpendingPowerAndRamp(input: {
           rampTurns: input.plan?.active ? 0 : input.env.householdSpendingPowerRampTurns,
           share: input.env.householdSpendingPowerShare,
           ...(input.plan?.active ? { shareByCountry: input.plan.spendingPowerShareByCountry } : {}),
-        }).map((r) => ({ ...r, source: "spendingPower" as const, share: 0 }))
+        }).map((r) => {
+          const taxRate =
+            input.lookups.politicalEconomyV2Enabled === true
+              ? (input.effectiveTaxRateByWallet?.get(r.walletId) ?? 0)
+              : 0;
+          return {
+            ...r,
+            amount: taxRate > 0 ? scaleSpendingPowerTopUpForTaxes(r.amount, taxRate) : r.amount,
+            source: "spendingPower" as const,
+            share: 0,
+          };
+        })
       : [];
   const conservesM2 = input.plan?.active === true && input.plan.config.conserveM2;
   const conservedSpendingPowerTransfers = conservesM2

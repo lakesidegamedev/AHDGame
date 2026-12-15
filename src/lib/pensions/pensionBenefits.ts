@@ -31,6 +31,8 @@ export interface PensionBenefitsResult {
   schemesPaying: number;
   retirementsAnchor: number;
   benefitsPaidAnchor: number;
+  /** Per-country pension benefits paid this turn (anchor), available for circular-flow recycling. */
+  paidAnchorByCountry?: Record<string, number>;
   /** Benefits that fell due against assets that were not there. */
   benefitsUnpaidAnchor: number;
   /** Schemes that had to cut. The visible face of underfunding. */
@@ -78,7 +80,9 @@ export async function runPensionBenefitsTurn(
 
   const outcomes = new Map<
     string,
-    { retirements: number; paid: number; unpaid: number; cutting: boolean } | string | null
+    | { retirements: number; paid: number; unpaid: number; cutting: boolean; countryId: string }
+    | string
+    | null
   >();
   await runInLanes(schemes, 8, async (candidate) => {
     const id = String(candidate._id);
@@ -166,6 +170,7 @@ export async function runPensionBenefitsTurn(
             paid: payment.paidAnchor,
             unpaid: payment.unpaidAnchor,
             cutting: payment.cutFraction > 0,
+            countryId: scheme.countryId,
           };
         },
         { sourceKey: `${candidate._id}:${currentTurn}` }
@@ -176,6 +181,7 @@ export async function runPensionBenefitsTurn(
     }
   });
 
+  const paidByCountry: Record<string, number> = {};
   for (const candidate of schemes) {
     const accepted = outcomes.get(String(candidate._id));
     if (typeof accepted === "string") {
@@ -187,7 +193,13 @@ export async function runPensionBenefitsTurn(
     result.retirementsAnchor += accepted.retirements;
     result.benefitsPaidAnchor += accepted.paid;
     result.benefitsUnpaidAnchor += accepted.unpaid;
+    if (accepted.paid > 0 && accepted.countryId) {
+      paidByCountry[accepted.countryId] = (paidByCountry[accepted.countryId] ?? 0) + accepted.paid;
+    }
     if (accepted.cutting) result.schemesCutting += 1;
+  }
+  if (Object.keys(paidByCountry).length > 0) {
+    result.paidAnchorByCountry = paidByCountry;
   }
 
   return result;
@@ -224,6 +236,7 @@ async function emitBenefitTx(
       meta: {
         schemeId: scheme._id.toString(),
         unionId: scheme.unionId.toString(),
+        countryId: scheme.countryId,
         cutFraction,
         receiptValuationRate: receiptRate,
         bookCurrency: "anchor",

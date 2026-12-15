@@ -52,6 +52,12 @@ export interface TfpBasketInputs {
   broadbandAccess?: number; // 0-100 % (P2c — the digital half of the infra composite)
   powerGridReliability?: number; // ~97-99.9 % (P2c — tight realistic band)
   urbanizationRate?: number; // 0-100 %, THRESHOLDS [25, 92]
+  /** Political Economy V2 institutional TFP drivers (optional, 0..100 board scales). */
+  healthScore?: number;
+  ruleOfLawScore?: number;
+  safetyScore?: number;
+  inequalityScore?: number;
+  politicalEconomyV2Enabled?: boolean;
 }
 
 /**
@@ -60,7 +66,17 @@ export interface TfpBasketInputs {
  * going live is parity-preserving for an average region, and the terms only
  * express how a region DEVIATES (better schools, more R&D, denser cities).
  */
-export const TFP_REFERENCE_INPUTS: Required<TfpBasketInputs> = {
+export const TFP_REFERENCE_INPUTS: Required<
+  Pick<
+    TfpBasketInputs,
+    | "rdIntensity"
+    | "workforceSkill"
+    | "transportEfficiency"
+    | "broadbandAccess"
+    | "powerGridReliability"
+    | "urbanizationRate"
+  >
+> = {
   rdIntensity: 2.5,
   workforceSkill: 60,
   transportEfficiency: 55,
@@ -69,8 +85,9 @@ export const TFP_REFERENCE_INPUTS: Required<TfpBasketInputs> = {
   urbanizationRate: 55,
 };
 
-/** TFP clamp: never negative-growth from TFP alone; bounded upside. */
+/** TFP clamp: never negative-growth from TFP alone in V1; V2 allows institutional collapse to drag TFP negative. */
 export const TFP_BOUNDS: [number, number] = [0.2, 2.6];
+const TFP_V2_FLOOR = -0.8;
 
 /**
  * Saturating agglomeration (audit-C3): concave in urbanization so the
@@ -108,14 +125,30 @@ export function tfpBasket(inputs: TfpBasketInputs): number {
     0.15 * ((broadband - ref.broadbandAccess) / 25) +
     0.1 * ((grid - ref.powerGridReliability) / 1.45);
 
+  let institutionalTerm = 0;
+  const v2 = inputs.politicalEconomyV2Enabled === true;
+  if (v2) {
+    const health = orRef(inputs.healthScore, 60);
+    const ruleOfLaw = orRef(inputs.ruleOfLawScore, 60);
+    const safety = orRef(inputs.safetyScore, 60);
+    const equality = orRef(inputs.inequalityScore, 55);
+    institutionalTerm =
+      0.35 * ((ruleOfLaw - 60) / 40) +
+      0.25 * ((health - 60) / 40) +
+      0.2 * ((safety - 60) / 40) +
+      0.15 * ((equality - 55) / 45);
+  }
+
   const tfp =
     TFP_BASELINE +
     0.25 * ((rd - ref.rdIntensity) / 2) +
     0.5 * ((skill - ref.workforceSkill) / 30) +
     infraTerm +
-    1.5 * (agglomeration(urban) - agglomeration(ref.urbanizationRate));
+    1.5 * (agglomeration(urban) - agglomeration(ref.urbanizationRate)) +
+    institutionalTerm;
 
-  return Math.max(TFP_BOUNDS[0], Math.min(TFP_BOUNDS[1], tfp));
+  const floor = v2 ? TFP_V2_FLOOR : TFP_BOUNDS[0];
+  return Math.max(floor, Math.min(TFP_BOUNDS[1], tfp));
 }
 
 /** Solow potential growth (annual %). Shares default to αL/αK (sum to 1). */

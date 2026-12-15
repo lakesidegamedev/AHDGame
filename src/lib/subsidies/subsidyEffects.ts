@@ -8,6 +8,7 @@ import type { CountryId } from "@/lib/constants/countries";
 import { fireSubsidyCreatedPulse, fireSubsidyEndedPulse } from "@/lib/corporations/sentimentEvents";
 import { sentimentPulsesCollection } from "@/lib/db/repositories/sentimentPulses";
 import { subsidiesCollection } from "@/lib/db/repositories/subsidies";
+import { computeConditionedSubsidyModifier } from "@/lib/politicalEconomy/rules/subsidyReform";
 
 /** Fixed margin bonus applied per qualifying subsidy (percentage points). */
 export const SUBSIDY_MARGIN_BONUS = 7.5;
@@ -67,9 +68,17 @@ export function corpQualifiesForSubsidy(
   return true;
 }
 
+export interface SubsidyModifierOptions {
+  politicalEconomyV2Enabled?: boolean;
+  /** Physical utilization ratio in [0, 1]; idle shell firms receive zero relief under V2. */
+  utilizationRatio?: number;
+  /** Jurisdiction subsidy-cap fill ratio in [0, 1] when GDP ceiling binds. */
+  budgetFillRatio?: number;
+}
+
 /**
  * Compute the total subsidy margin modifier (in percentage points) for a sector.
- * Federal and state subsidies stack: two qualifying subsidies = +15pp.
+ * Federal and state subsidies stack; under V2 relief is utilization- and budget-cap-conditioned.
  */
 export function getSubsidyMarginModifier(
   subsidies: Subsidy[],
@@ -78,7 +87,8 @@ export function getSubsidyMarginModifier(
   sectorStateId: string,
   sectorStrategyId: string | undefined,
   sectorCountryId?: CountryId,
-  corpCountryId?: CountryId
+  corpCountryId?: CountryId,
+  options?: SubsidyModifierOptions
 ): number {
   let total = 0;
   for (const s of subsidies) {
@@ -96,6 +106,13 @@ export function getSubsidyMarginModifier(
     ) {
       total += SUBSIDY_MARGIN_BONUS * ((s.intensityPercent ?? 100) / 100);
     }
+  }
+  if (options?.politicalEconomyV2Enabled === true) {
+    return computeConditionedSubsidyModifier({
+      baseMarginBonusPp: total,
+      utilizationRatio: options.utilizationRatio ?? 1,
+      budgetFillRatio: options.budgetFillRatio ?? 1,
+    });
   }
   return total;
 }

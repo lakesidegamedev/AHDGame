@@ -54,6 +54,8 @@ import type { CongressionalDistrict } from "@/lib/db/types";
 import { governmentApprovalsCollection } from "@/lib/db/repositories/governmentApprovals";
 import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
+import type { MacroMetricsDoc } from "@/lib/db/types/macroMetrics";
 import { stateApprovalHistoryCollection } from "@/lib/db/repositories/stateApprovalHistory";
 import { organizationLegislationCollection } from "@/lib/db/repositories/organizationLegislation";
 import {
@@ -88,7 +90,8 @@ export async function snapshotApprovalsForTurn(
   telemetryCtx?: LongHorizonContext,
   bankFailurePolitics = false,
   marketAdjustmentStage = 0,
-  consumerInflationExpectationsEnabled = false
+  consumerInflationExpectationsEnabled = false,
+  politicalEconomyV2Enabled = false
 ): Promise<ApprovalSnapshotRun> {
   const activeIds = COUNTRY_ORDER.filter((id) => COUNTRY_CONFIGS[id].status === "active");
   const approvals = governmentApprovalsCollection(db);
@@ -227,6 +230,11 @@ export async function snapshotApprovalsForTurn(
             crisisChoice: 1,
             "economicFactors.inflationRate": 1,
             "economicFactors.offTargetInflationStreak": 1,
+            "taxRates.incomeTax": 1,
+            "taxRates.incomeTaxMiddle": 1,
+            "taxRates.payrollTax": 1,
+            "taxRates.salesTax": 1,
+            legislativeSupply: 1,
             "fiscalConsolidation.lastPackage.appliedTurn": 1,
             "fiscalConsolidation.lastPackage.approvalCost": 1,
           },
@@ -367,6 +375,28 @@ export async function snapshotApprovalsForTurn(
       presidentElectedAtByKey.set(`${row.countryId}:${row.characterId.toString()}`, row.electedAt);
     }
   }
+  const retailAffordabilityByState = new Map<
+    string,
+    { stockoutRate: number; shortageKeptShare: number; retailCostOfLivingIndex: number }
+  >();
+  if (politicalEconomyV2Enabled) {
+    const affDocs = await macroMetricsCollection<MacroMetricsDoc>(db)
+      .find(
+        { retailAffordability: { $exists: true } },
+        { projection: { _id: 1, retailAffordability: 1 } }
+      )
+      .toArray()
+      .catch(() => []);
+    for (const d of affDocs) {
+      if (d.retailAffordability) {
+        retailAffordabilityByState.set(String(d._id), {
+          stockoutRate: d.retailAffordability.stockoutRate,
+          shortageKeptShare: d.retailAffordability.shortageKeptShare,
+          retailCostOfLivingIndex: d.retailAffordability.retailCostOfLivingIndex,
+        });
+      }
+    }
+  }
   const formationsByCountry = new Map(formations.map((formation) => [formation._id, formation]));
   const world: ApprovalSnapshotWorldReads = {
     gameStateDoc,
@@ -378,12 +408,14 @@ export async function snapshotApprovalsForTurn(
     approvalsByCountry: new Map(documentedDocs.map((doc) => [doc._id, doc])),
     cabinetsByCountry: groupByCountry(cabinetMembers),
     unionBudgetsByCountry: groupByCountry(budgets),
+    retailAffordabilityByState,
     regionalHistoryByCountry: groupByCountry(regionalHistory),
     orgStatementModifiersByCountry,
     politicalMetricsByCountry: groupByCountry(politicalMetrics),
     fairnessByCountry,
     presidentElectedAtByKey,
     consumerInflationExpectationsEnabled,
+    politicalEconomyV2Enabled,
   };
 
   const known = (id: unknown): id is CountryId => typeof id === "string" && id in COUNTRY_CONFIGS;

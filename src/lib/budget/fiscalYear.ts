@@ -29,7 +29,12 @@ import {
   combinedEconomicEscalationRate,
   recordRealizedEconomicRate,
 } from "@/lib/appropriations/rules";
-import { fiscalSupply, scaledSupplyPrograms } from "@/lib/appropriations/rules/programFunding";
+import {
+  fiscalSupply,
+  programPercent,
+  scaledSupplyPrograms,
+} from "@/lib/appropriations/rules/programFunding";
+import { isPoliticalEconomyV2Enabled } from "@/lib/politicalEconomy/runtimeFlag";
 import { loadSupplySources } from "@/lib/appropriations/supplySources";
 import { calculateFederalSpending, calculateStateSpendingDetail } from "./spending";
 import { processAnnualDebt, resolveDebtCeilingCrisis, getDebtThreshold } from "./debt";
@@ -164,6 +169,7 @@ async function processFiscalYearWork(
     logger.info("FiscalYear", "No federal budget found, skipping fiscal year processing");
     return;
   }
+  const politicalEconomyV2Enabled = await isPoliticalEconomyV2Enabled(db);
 
   const financeState = await gameStateCollection(db).findOne(
     { _id: "current" },
@@ -496,7 +502,7 @@ async function processFiscalYearWork(
         // which is folded into spending.stateGrants by calculateFederalSpending
         // via the isGrant flag on enacted laws.
         const isUS = countryId === COUNTRY_CONFIGS.US.id;
-        const formulaGrantDistribution = isUS
+        const rawFormulaGrantDistribution = isUS
           ? await processFormulaGrants(db, federalRevenue.total, countryId)
           : caProvincialGrantDistribution(
               countryId,
@@ -505,6 +511,28 @@ async function processFiscalYearWork(
                 .filter((state) => state.countryId === countryId)
                 .map((state) => ({ id: String(state._id), gdp: state.gdp ?? 0 }))
             );
+        const fedGrantSupply =
+          politicalEconomyV2Enabled && isUS
+            ? fiscalSupply(
+                countryId,
+                federalBudget.legislativeSupply,
+                currentTurn,
+                appropriationsStartTurn(),
+                "national"
+              )
+            : undefined;
+        const grantSupplyFactor = fedGrantSupply
+          ? Math.max(0, programPercent(fedGrantSupply, "stateGrants", false) / 100)
+          : 1;
+        const formulaGrantDistribution =
+          grantSupplyFactor === 1
+            ? rawFormulaGrantDistribution
+            : Object.fromEntries(
+                Object.entries(rawFormulaGrantDistribution).map(([id, amt]) => [
+                  id,
+                  amt * grantSupplyFactor,
+                ])
+              );
         const departmentGrant = isUS
           ? resolveAnnualRegionalGrantPool({
               accounts: federalBudget.departmentAccounts ?? {},
@@ -816,7 +844,8 @@ async function processFiscalYearWork(
             openingServicesByRegion.get(`${countryId}:${stateId}`),
             (regionalV2Countries as readonly string[]).includes(countryId)
               ? []
-              : caProvincialServiceClaims(countryId, financeState?.preset, stateId)
+              : caProvincialServiceClaims(countryId, financeState?.preset, stateId),
+            politicalEconomyV2Enabled
           );
         }
 
@@ -885,7 +914,8 @@ async function processStateFiscalYear(
   legislationTypeMap: ReadonlyMap<string, LegislationType> = new Map(),
   resetPrograms: readonly ResetLawProgramDocument[] = [],
   openingServices?: ResetRegionalOpeningBoard,
-  standingServices: readonly (RegionalProgramClaim & { category: string })[] = []
+  standingServices: readonly (RegionalProgramClaim & { category: string })[] = [],
+  politicalEconomyV2Enabled = false
 ): Promise<void> {
   const stateReadFilter =
     countryId === COUNTRY_CONFIGS.US.id
@@ -916,16 +946,31 @@ async function processStateFiscalYear(
     lastUpdated: new Date(),
   };
 
-  const newTaxBases = stateBudget.taxBases;
+  let newTaxBases = stateBudget.taxBases;
   let newStateGdp = stateBudget.stateGdp || 0;
   if (stateBudget.taxBases) {
     // stateGdp is a snapshot of `state.gdp × 1M` (SSOT, grown per turn by the
     // fiscalBaseGrowth phase). Fall back to annual compounding only when the
     // region carries no SSOT gdp yet.
+    const priorStateGdp = stateBudget.stateGdp || 0;
     newStateGdp =
       stateGdpMillions && stateGdpMillions > 0
         ? stateGdpMillions * 1_000_000
         : newStateGdp * (1 + economicFactors.gdpGrowth / 100);
+    if (
+      politicalEconomyV2Enabled &&
+      priorStateGdp > 0 &&
+      newStateGdp > 0 &&
+      Number.isFinite(newStateGdp / priorStateGdp)
+    ) {
+      const gdpRatio = Math.max(0.75, Math.min(1.35, newStateGdp / priorStateGdp));
+      newTaxBases = Object.fromEntries(
+        Object.entries(stateBudget.taxBases).map(([k, v]) => [
+          k,
+          typeof v === "number" && Number.isFinite(v) ? v * gdpRatio : v,
+        ])
+      ) as typeof stateBudget.taxBases;
+    }
 
     // Update tax bases in DB before revenue calculation
     await stateBudgetsCollection(db).updateOne(stateFilter, {

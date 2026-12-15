@@ -185,6 +185,8 @@ interface SectorHeadcountInput {
    * 2027 world: crew per unit relative to a conventional plant, below 1 for
    * automation methods. A funded headcount already carries it.
    */
+  /** Optional wage-cost headcount elasticity factor (in (0, 1]) applied under Political Economy V2. */
+  wageCostElasticityMultiplier?: number;
   labourPerUnitFactor?: number;
   /** 2027 world: per-state workers automation no longer employs. */
   automationDisplacedByState?: Map<string, number>;
@@ -201,6 +203,7 @@ export function sectorReferenceWorkers(
     | "politicalBoard"
     | "labourPerUnitFactor"
     | "econWorkerScale"
+    | "wageCostElasticityMultiplier"
   >
 ): number {
   const rawSkill =
@@ -220,8 +223,19 @@ export function sectorReferenceWorkers(
     econScaleFactor < 1
       ? Math.max(1, Math.round(rawConventional * econScaleFactor))
       : rawConventional;
+  const wageElasticity =
+    typeof args.wageCostElasticityMultiplier === "number" &&
+    Number.isFinite(args.wageCostElasticityMultiplier) &&
+    args.wageCostElasticityMultiplier > 0 &&
+    args.wageCostElasticityMultiplier < 1
+      ? args.wageCostElasticityMultiplier
+      : 1;
   // The method-adjusted crew, so a funded automated plant is compared like for like.
-  return factor < 1 ? Math.max(1, Math.round(conventionalWorkers * factor)) : conventionalWorkers;
+  const methodAdjusted =
+    factor < 1 ? Math.max(1, Math.round(conventionalWorkers * factor)) : conventionalWorkers;
+  return wageElasticity < 1
+    ? Math.max(1, Math.round(methodAdjusted * wageElasticity))
+    : methodAdjusted;
 }
 
 export function resolveSectorHeadcount(args: SectorHeadcountInput) {
@@ -346,6 +360,7 @@ export interface SectorLabourEconomicsInput {
   techLaborCostMultiplier: number;
   /** 2027 world: wage bill multiplier from the hiring subsidy; absent is 1. */
   employerWageCostMultiplier?: number;
+  politicalEconomyV2Enabled?: boolean;
   costOfLivingIndex?: number;
   unemploymentRate?: number;
   wageIndexByState: SectorTurnEnv["wageIndexByState"];
@@ -438,7 +453,11 @@ export function resolveSectorPayroll(
     wageAccumulator = makeWageIndexAccumulator();
     wageIndexByState.set(sector.stateId, wageAccumulator);
   }
-  accumulateWageIndex(wageAccumulator, computedWorkers, wageLevel, floorMultiplier);
+  const effectiveFloorForIndex =
+    input.politicalEconomyV2Enabled === true
+      ? floorMultiplier * techLaborCostMultiplier * (1 + unionPremiumPercent / 100)
+      : floorMultiplier;
+  accumulateWageIndex(wageAccumulator, computedWorkers, wageLevel, effectiveFloorForIndex);
 
   let automationAccumulator = automationIndexByState.get(sector.stateId);
   if (!automationAccumulator) {

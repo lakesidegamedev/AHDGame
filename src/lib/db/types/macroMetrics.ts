@@ -60,5 +60,15 @@ export interface MacroMetricsDoc {
   governance?: { budgetBalance?: StateMetricValue; debtToGdp?: StateMetricValue };
   /** Economic-model classification (economicModelTurn's field, P7). */
   economicModel?: EconomicModelState;
+  /** Per-region Retail V2 consumer affordability & stockout telemetry (cleared on reset). */
+  retailAffordability?: {
+    turn: number;
+    weightedPriceRatio: number;
+    stockoutRate: number;
+    shortageKeptShare: number;
+    taxCollected: number;
+    retailSpend: number;
+    retailCostOfLivingIndex: number;
+  };
   lastUpdated: Date;
 }

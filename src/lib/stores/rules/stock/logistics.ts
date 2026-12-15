@@ -62,6 +62,8 @@ export interface LogisticsMarketConfig {
   maxCapacityGrowthPerTurn?: number;
   /** Price threshold above which logistics companies expand capacity. */
   expansionPriceThreshold?: number;
+  /** Optional infrastructure quality multiplier scaling effective freight capacity (default 1.0). */
+  infrastructureMultiplier?: number;
 }
 
 export interface LogisticsMarketTurn {
@@ -96,10 +98,16 @@ export function stepLogisticsMarket(input: {
   const maxGrowth = input.config.maxCapacityGrowthPerTurn ?? 0.025;
   const threshold = input.config.expansionPriceThreshold ?? 1.15;
 
+  const infraMult =
+    typeof input.config.infrastructureMultiplier === "number" &&
+    Number.isFinite(input.config.infrastructureMultiplier) &&
+    input.config.infrastructureMultiplier > 0
+      ? input.config.infrastructureMultiplier
+      : 1;
   const nonRetailDemand = Math.max(0, input.config.nonRetailDemandUnits);
   const retailDemand = Math.max(0, input.retailFreightUnits);
   const totalDemand = nonRetailDemand + retailDemand;
-  const supplyUnits = Math.max(1e-6, input.state.capacityUnits);
+  const supplyUnits = Math.max(1e-6, input.state.capacityUnits * infraMult);
   const availability = totalDemand > 0 ? Math.min(1, supplyUnits / totalDemand) : 1;
   const filledUnits = Math.min(totalDemand, supplyUnits);
 

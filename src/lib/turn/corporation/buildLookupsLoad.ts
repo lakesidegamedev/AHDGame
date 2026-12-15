@@ -525,9 +525,14 @@ export function loadCorporationFederalBudgets(db: Db, politicalMediaMarketEnable
           "taxRates.digitalServicesTax": 1,
           "taxRates.stampDuty": 1,
           "taxRates.bankLevy": 1,
-          // Pass-through owners are taxed at the top personal rate.
+          // Pass-through owners and household withholding rates.
+          "taxRates.incomeTaxLow": 1,
+          "taxRates.incomeTaxMiddle": 1,
           "taxRates.incomeTaxHigh": 1,
           "taxRates.incomeTax": 1,
+          "taxRates.payrollTax": 1,
+          "taxRates.salesTax": 1,
+          "taxRates.tariffs": 1,
           // Per-country authored GDP-share targets: updateCorporateTaxBases reads
           // taxBaseGdpShareBaseline.{domestic,foreign}CorporateProfits as the
           // per-country floor share instead of the universal
@@ -549,7 +554,12 @@ export function loadCorporationFederalBudgets(db: Db, politicalMediaMarketEnable
           currencyCode: 1,
           "spending.byCategory": 1,
           ...(appropriationsStartTurn() !== null
-            ? { legislativeSupply: 1, "spending.supplyPrograms": 1 }
+            ? {
+                legislativeSupply: 1,
+                "spending.supplyPrograms": 1,
+                "authorizedSpending.byCategory": 1,
+                "authorizedSpending.supplyPrograms": 1,
+              }
             : {}),
           ...(politicalMediaMarketEnabled === true
             ? {

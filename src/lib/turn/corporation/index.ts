@@ -522,6 +522,7 @@ async function processCorporationTurnWithProducts(
   const treasuryCashLedgerEnabled = marketGovernorConfig?.treasuryCashLedgerEnabled === true;
   lookups.consumerInflationExpectationsEnabled =
     marketGovernorConfig?.consumerInflationExpectationsEnabled === true;
+  lookups.politicalEconomyV2Enabled = marketGovernorConfig?.politicalEconomyV2Enabled === true;
   mark("buildLookups+gameState");
 
   // Sector profit carves an explicit, per-sector/per-era labor cost out of

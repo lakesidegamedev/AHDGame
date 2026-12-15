@@ -357,3 +357,34 @@ export function suppliedCategories(
   }
   return out;
 }
+
+export interface EffectiveSpendingBudget {
+  countryId?: string;
+  spending?: { byCategory?: Record<string, number>; supplyPrograms?: SupplyBudgetLine[] };
+  authorizedSpending?: { byCategory?: Record<string, number>; supplyPrograms?: SupplyBudgetLine[] };
+  legislativeSupply?: SupplyState;
+  regionalProgramSettlements?: Record<string, RegionalSupplyRow>;
+}
+
+/**
+ * Single source of truth for effective category spending after legislative supply.
+ * Uses authorizedSpending (unmodified baseline) + supply programs whenever supply is active,
+ * falling back cleanly to booked spending.byCategory before appropriations activate.
+ */
+export function effectiveByCategory(
+  budget: EffectiveSpendingBudget,
+  turn: number,
+  start: number | null,
+  level: "national" | "regional" = "national"
+): Record<string, number> {
+  const booked = budget.spending?.byCategory ?? {};
+  const countryId = budget.countryId ?? (level === "regional" ? "US" : undefined);
+  const supply = fiscalSupply(countryId, budget.legislativeSupply, turn, start, level);
+  if (!supply) return booked;
+  const authorized = budget.authorizedSpending?.byCategory ?? booked;
+  const lines =
+    level === "regional" && budget.regionalProgramSettlements
+      ? Object.values(budget.regionalProgramSettlements).map(regionalSupplyLine)
+      : (budget.authorizedSpending?.supplyPrograms ?? budget.spending?.supplyPrograms);
+  return suppliedCategories(authorized, lines, supply);
+}

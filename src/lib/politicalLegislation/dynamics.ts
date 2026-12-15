@@ -6,6 +6,10 @@
  */
 
 import { clampMetricEffectStrength } from "@/lib/appropriations/rules/effectStrength";
+import {
+  lawFundingEffectiveness,
+  resolveRegionalScopeFactor,
+} from "@/lib/politicalEconomy/rules/lawFunding";
 import { POLITICAL_METRIC_FAMILIES } from "../politicalMetrics/families";
 import type { PoliticalMetricId } from "../politicalMetrics/types";
 import { getCatalog } from "./catalog";
@@ -39,6 +43,11 @@ function lawPoints(
   return points * clampMetricEffectStrength(strength);
 }
 
+export interface LawTargetsOptions {
+  scope?: "national" | "regional";
+  politicalEconomyV2Enabled?: boolean;
+}
+
 /**
  * metricId → points implied by a level map (lawId → 0–4). One formula for the
  * national law book AND regional supplements (§2). Missing law = level 0.
@@ -46,17 +55,27 @@ function lawPoints(
 export function lawTargets(
   countryId: string,
   levels: ReadonlyMap<string, number>,
-  contributionMultipliers: ReadonlyMap<string, number> = new Map()
+  contributionMultipliers: ReadonlyMap<string, number> = new Map(),
+  options: LawTargetsOptions = {}
 ): Record<PoliticalMetricId, number> {
   const out = {} as Record<PoliticalMetricId, number>;
   for (const family of POLITICAL_METRIC_FAMILIES) out[family.id] = 0;
+  const v2 = options.politicalEconomyV2Enabled === true;
+  const isRegional = options.scope === "regional";
   for (const law of getCatalog(countryId)) {
     if (law.kind === "tax") continue;
     const level = levels.get(law.id) ?? 0;
     if (level <= 0) continue;
-    const strength = contributionMultipliers.get(law.id) ?? 1;
+    const hasMultiplier = contributionMultipliers.has(law.id);
+    const rawStrength = contributionMultipliers.get(law.id) ?? 1;
+    const effectiveStrength =
+      v2 && hasMultiplier ? lawFundingEffectiveness(rawStrength) : rawStrength;
+    const scopeScale = isRegional
+      ? resolveRegionalScopeFactor(law.allowedScope, v2) / REGIONAL_SUPPLEMENT_FACTOR
+      : 1;
     for (const target of law.targets) {
-      out[target.metricId] += lawPoints(law.kind, level, target.weight, strength);
+      out[target.metricId] +=
+        lawPoints(law.kind, level, target.weight, effectiveStrength) * scopeScale;
     }
   }
   return out;

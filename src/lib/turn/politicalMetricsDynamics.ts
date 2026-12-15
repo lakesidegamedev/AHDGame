@@ -64,6 +64,7 @@ import { legacyPoliticalHalfFromBoard } from "@/lib/politicalLegislation/legacyP
 import { politicalNodeTargets } from "@/lib/politicalMetrics/engineNodes";
 import { engineTermFor } from "@/lib/politicalMetrics/engineTerm";
 import { loadLabourRelationsPoliticalNudgesByCountry } from "@/lib/unions/labourRelationsPoliticalProvider";
+import { isPoliticalEconomyV2Enabled } from "@/lib/politicalEconomy/runtimeFlag";
 import {
   loadDepartmentDeliveryMultipliersByCountry,
   loadRegionalDeliveryMultipliersByRegion,
@@ -226,6 +227,7 @@ async function loadPoliticalMetricsInputs(
     pandemicSignal,
     deliveryByRegion,
     allStates,
+    politicalEconomyV2Enabled,
   ] = await Promise.all([
     docsPromise.then((allDocs) =>
       loadPoliticalMetricsCountryInputs(
@@ -252,6 +254,7 @@ async function loadPoliticalMetricsInputs(
       regionalBudgets
     ),
     shared.then((inputs) => inputs.states),
+    isPoliticalEconomyV2Enabled(db),
   ]);
   if (!countryInputs) return null;
   const publishHistory = (turnNumber - (cadence > 1 ? 3 : 0)) % HISTORY_CADENCE_TURNS === 0;
@@ -268,6 +271,7 @@ async function loadPoliticalMetricsInputs(
     pandemicSignal,
     deliveryByRegion,
     allStates: publishHistory ? allStates : [],
+    politicalEconomyV2Enabled,
   };
 }
 
@@ -357,7 +361,9 @@ async function processPoliticalMetricsDynamicsWork(
     allStates,
     levelsByCountry,
     cabinetByCountry,
+    politicalEconomyV2Enabled,
   } = inputs;
+  const realityTuning = politicalEconomyV2Enabled ? { weight: 0.75, bound: 24 } : undefined;
   const northernIrelandEffects = northernIrelandPoliticalEffects(northernIrelandSignal);
   // A metric's realistic span moves with the era, so scoring a 1953 outcome
   // against modern thresholds would read it as bottom-of-scale.
@@ -389,7 +395,16 @@ async function processPoliticalMetricsDynamicsWork(
     countriesProcessed++;
 
     const nationalMultipliers = deliveryByCountry.get(countryId);
-    const national = lawTargets(countryId, nationalLevels, nationalMultipliers);
+    const national = lawTargets(countryId, nationalLevels, nationalMultipliers, {
+      scope: "national",
+      politicalEconomyV2Enabled,
+    });
+    const fullFundingNational = politicalEconomyV2Enabled
+      ? lawTargets(countryId, nationalLevels, new Map(), {
+          scope: "national",
+          politicalEconomyV2Enabled: true,
+        })
+      : national;
     const labourRelationsContribution = labourRelationsNudgesByCountry.get(countryId);
     const labourRelationsOf = (id: PoliticalMetricId) => labourRelationsContribution?.get(id) ?? 0;
     // Persisted per region alongside cabinetResiduals so the labour term is
@@ -417,7 +432,7 @@ async function processPoliticalMetricsDynamicsWork(
       }
       const regionalLevels = levels.size > 0 ? levels : null;
       const regionalMultipliers = new Map(deliveryByRegion.get(doc._id) ?? []);
-      if (regionalLevels) {
+      if (regionalLevels && !politicalEconomyV2Enabled) {
         for (const law of catalog) {
           if (
             law.kind !== "tax" &&
@@ -430,8 +445,18 @@ async function processPoliticalMetricsDynamicsWork(
         }
       }
       const supplement = regionalLevels
-        ? lawTargets(countryId, regionalLevels, regionalMultipliers)
+        ? lawTargets(countryId, regionalLevels, regionalMultipliers, {
+            scope: "regional",
+            politicalEconomyV2Enabled,
+          })
         : (null as Record<PoliticalMetricId, number> | null);
+      const fullFundingSupplement =
+        politicalEconomyV2Enabled && regionalLevels
+          ? lawTargets(countryId, regionalLevels, new Map(), {
+              scope: "regional",
+              politicalEconomyV2Enabled: true,
+            })
+          : supplement;
 
       const nextValues: Record<PoliticalMetricId, number> = { ...doc.values };
       let residuals = doc.residuals;
@@ -534,9 +559,13 @@ async function processPoliticalMetricsDynamicsWork(
       // as equilibrium so initialization introduces no drift.
       if (!residuals) {
         residuals = {} as Record<PoliticalMetricId, number>;
-        for (const [metricId, points] of Object.entries(national)) {
+        for (const [metricId] of Object.entries(national)) {
           const id = metricId as PoliticalMetricId;
-          residuals[id] = structuralResidual(doc.values[id] ?? 0, points, supplement?.[id] ?? 0);
+          residuals[id] = structuralResidual(
+            doc.values[id] ?? 0,
+            fullFundingNational[id] ?? 0,
+            fullFundingSupplement?.[id] ?? 0
+          );
         }
         healed = true;
       } else {
@@ -547,20 +576,31 @@ async function processPoliticalMetricsDynamicsWork(
           // derivation the heal above uses; failing to add the supplement here
           // would walk the board up every turn for regions holding regional law.
           const structural =
-            residuals[id] ?? structuralResidual(value, points, supplement?.[id] ?? 0);
+            residuals[id] ??
+            structuralResidual(
+              value,
+              fullFundingNational[id] ?? points,
+              fullFundingSupplement?.[id] ?? 0
+            );
           // Bridge B: macro reality bends the equilibrium, bounded so the law
           // ladder still dominates. `residuals` stays structural.
           const lawTarget = composeTarget(points, supplement?.[id] ?? 0, structural);
-          const macroTerm = macroResidualFor(id, lawTarget, regionMacro, countryId, eraYear);
-          // The engine term: the same treatment for the CAUSAL half. Bridge B
-          // asks "is the economy better or worse than the law book implies";
-          // this asks "are the services this government actually funds better
-          // or worse than it implies". Both are bounded so the law ladder still
-          // sets the equilibrium and reality only bends it, and neither is
-          // persisted into `residuals`, the structural gap fixed
-          // at reset, and the self-heal recomputes it from the composed law
-          // target, so a per-turn term folded in would corrupt every later heal.
-          const engineTerm = engineTermFor(id, lawTarget, nodeTargets, countryId, eraYear);
+          const macroTerm = macroResidualFor(
+            id,
+            lawTarget,
+            regionMacro,
+            countryId,
+            eraYear,
+            realityTuning
+          );
+          const engineTerm = engineTermFor(
+            id,
+            lawTarget,
+            nodeTargets,
+            countryId,
+            eraYear,
+            realityTuning
+          );
           // The cabinet term is the third bend, and the only one that carries turn
           // to turn: it lives in its own `cabinetResiduals` field, so it is
           // persisted without contaminating the structural `residuals` the

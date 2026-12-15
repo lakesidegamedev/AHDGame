@@ -619,6 +619,8 @@ export function buildMetricStateWrites(context: RunMetricEngineStageContext) {
         // Dynamic fiscal-growth inputs for wageGrowth/tradeGrowth (per country;
         // the nodes' own ?? fallbacks cover a missing budget doc).
         fiscalTradeInputs: context.fiscalTradeInputsByCountry.get(countryId),
+        retailAffordability: prevDoc?.retailAffordability,
+        politicalBoard: context.politicalInputs.values(state._id),
         // Undefined for a country at peace; the consuming nodes read that as zero.
         warDamage: context.warDamageByCountryId.get(countryId),
       },
