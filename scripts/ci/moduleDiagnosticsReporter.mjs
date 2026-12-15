@@ -34,6 +34,22 @@ export function resolveDiagnosticsOutputPath(
 
 /**
  * Extract per-file timings from Vitest's stable TestModule.diagnostic() fields.
+ *
+ * Interval semantics in installed Vitest 5.1.1 (disjoint per file, zero nested
+ * double-counting; `*FetchDuration` stays internal to `setupDuration`/`collectDuration`):
+ * - `envMs` (`environmentSetupDuration`): environment init in `setupBaseEnvironment`,
+ *   run before `prepareStart` (explicitly subtracted from `prepare` in VM pools).
+ *   In reused workers, Vitest caches `_environmentTime` and attaches it on each
+ *   subsequent batch's first file (`base.C2su7_N0.js`, `index.Da_szXbS.js`).
+ * - `prepareMs` (`prepareDuration`): worker-turn harness init closing before
+ *   `startTests`; recorded on the batch's first file and zeroed for later files.
+ * - `setupMs` (`setupDuration`): per-file `setupFiles` execution inside `collectTests`.
+ * - `collectMs` (`collectDuration`): module Vite transform/import and suite
+ *   registration after `setupDuration` completes.
+ * - `testMs` (`duration`): test and hook execution inside `runSuite` after collection.
+ * - `trackedMs`: Vitest's `trackedFileTime` sum of the five disjoint phases for
+ *   that module record; includes batch-first `envMs`/`prepareMs`, so use
+ *   `collectMs + setupMs + testMs` for batch-independent per-file weights.
  */
 export function buildModuleTimingRecord(testModule) {
   const diagnostic = typeof testModule?.diagnostic === "function" ? testModule.diagnostic() : {};
@@ -58,7 +74,7 @@ export function buildModuleTimingRecord(testModule) {
     setupMs: setupDuration,
     envMs: envDuration,
     prepareMs: prepareDuration,
-    totalMs: roundMs(
+    trackedMs: roundMs(
       envDuration + setupDuration + collectDuration + prepareDuration + testDuration
     ),
   };

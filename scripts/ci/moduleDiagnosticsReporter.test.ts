@@ -91,8 +91,8 @@ describe("ModuleDiagnosticsReporter", () => {
       collectDuration: 18.2,
       duration: 6.4,
       setupDuration: 2.1,
-      environmentSetupDuration: 0.8,
-      prepareDuration: 0.5,
+      environmentSetupDuration: 0,
+      prepareDuration: 0,
     });
 
     const single = buildModuleTimingRecord(b);
@@ -104,9 +104,14 @@ describe("ModuleDiagnosticsReporter", () => {
       setupMs: 14.5,
       envMs: 8.25,
       prepareMs: 3.1,
-      totalMs: 2693.43,
+      trackedMs: 2693.43,
     });
     expect("importDurations" in single).toBe(false);
+    expect("totalMs" in single).toBe(false);
+
+    // Simulates a second file in the same worker batch where Vitest zeroes env/prepare.
+    const batchSecond = buildModuleTimingRecord(a);
+    expect(batchSecond.trackedMs).toBe(26.7);
 
     const sorted = collectModuleTimings([b, a]);
     expect(sorted.map((entry) => entry.file)).toEqual([
@@ -147,7 +152,7 @@ describe("ModuleDiagnosticsReporter", () => {
         setupMs: 15,
         envMs: 8,
         prepareMs: 3,
-        totalMs: 2683,
+        trackedMs: 2683,
       },
     ]);
 
