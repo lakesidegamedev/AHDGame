@@ -4290,3 +4290,41 @@ it("pauses configured CEO salary while arrears remain without clearing that sett
     throw new Error("Expected a corporate update");
   expect(operation.updateOne.update.$set?.ceoSalary).toBeUndefined();
 });
+
+it("caps CEO salary on a cash-tight turn without permanently zeroing stored ceoSalary", () => {
+  const ceoId = new ObjectId();
+  const brokeCorp = makeCorp({ ceoId, ceoSalary: 240_000, liquidCapital: 0 });
+  const losingSector = makeSector(brokeCorp._id, { revenue: 24_000, profitMargin: -20 });
+  const brokeResult = processSectors(baseLookups([brokeCorp], [losingSector]), 1, new Date());
+  expect(brokeResult.ceoSalaryPayments.size).toBe(0);
+  const brokeOp = brokeResult.corpOps[0];
+  if (!("updateOne" in brokeOp) || Array.isArray(brokeOp.updateOne.update))
+    throw new Error("Expected a corporate update");
+  expect(brokeOp.updateOne.update.$set?.ceoSalary).toBeUndefined();
+
+  const tightCorp = makeCorp({ ceoId, ceoSalary: 240_000, liquidCapital: 100 });
+  const thinSector = makeSector(tightCorp._id, { revenue: 24_000, profitMargin: 20 });
+  const tightResult = processSectors(baseLookups([tightCorp], [thinSector]), 1, new Date());
+  expect(getTotalPayment(tightResult.ceoSalaryPayments, ceoId.toString())).toBeCloseTo(300, 2);
+  const tightOp = tightResult.corpOps[0];
+  if (!("updateOne" in tightOp) || Array.isArray(tightOp.updateOne.update))
+    throw new Error("Expected a corporate update");
+  expect(tightOp.updateOne.update.$set?.ceoSalary).toBeUndefined();
+});
+
+it("still zeroes stored ceoSalary when an IMF bailout is active", () => {
+  const ceoId = new ObjectId();
+  const corp = makeCorp({
+    ceoId,
+    ceoSalary: 240_000,
+    liquidCapital: 1_000_000,
+    imfBailoutActive: true,
+  });
+  const sector = makeSector(corp._id, { revenue: 24_000, profitMargin: 50 });
+  const result = processSectors(baseLookups([corp], [sector]), 1, new Date());
+  expect(result.ceoSalaryPayments.size).toBe(0);
+  const op = result.corpOps[0];
+  if (!("updateOne" in op) || Array.isArray(op.updateOne.update))
+    throw new Error("Expected a corporate update");
+  expect(op.updateOne.update.$set?.ceoSalary).toBe(0);
+});

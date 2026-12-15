@@ -139,6 +139,8 @@ export function buildNppLastDecision(input: {
   if (input.pricingAdjustments > 0)
     actions.push(`Adjusted pricing on ${siteLabel(input.pricingAdjustments)}`);
 
+  const didBuildCapacity = input.foundedCount > 0 || input.reinvestedCount > 0;
+
   let constraint: string | undefined;
   let reason: string | undefined;
   if (input.debtDominant) {
@@ -147,15 +149,17 @@ export function buildNppLastDecision(input: {
   } else if (input.isCashCrisis) {
     constraint = "cash_floor";
     reason = "Preserving operating cash reserve";
-  } else if (!input.allowInvestment && input.groupMandateActive) {
-    constraint = "parent_freeze";
-    reason = "Investment paused by parent mandate";
-  } else if (input.entryReason && input.entryReason !== "entered") {
-    constraint = input.entryReason;
-    reason = formatEntryReasonLabel(input.entryReason);
-  } else if (input.corpMargin < 0) {
-    constraint = "unprofitable";
-    reason = "Stabilizing negative operating margin";
+  } else if (!didBuildCapacity) {
+    if (!input.allowInvestment && input.groupMandateActive) {
+      constraint = "parent_freeze";
+      reason = "Investment paused by parent mandate";
+    } else if (input.entryReason && input.entryReason !== "entered") {
+      constraint = input.entryReason;
+      reason = formatEntryReasonLabel(input.entryReason);
+    } else if (input.corpMargin < 0) {
+      constraint = "unprofitable";
+      reason = "Stabilizing negative operating margin";
+    }
   }
 
   const summary =
@@ -176,24 +180,48 @@ export function buildNppLastDecision(input: {
 
 function formatEntryReasonLabel(code: string): string {
   switch (code) {
-    case "logistics_cap":
+    case "logistics_capacity":
       return "Waiting on logistics capacity";
     case "cash_floor":
     case "insufficient_cash":
+    case "cash_cut_run":
       return "Building cash above reserve floor";
-    case "no_candidate":
-    case "no_market_room":
-    case "no_build_room":
-      return "No profitable market room available";
-    case "target_glutted":
-      return "Holding expansion in oversupplied market";
-    case "strategy_hold":
-      return "Strategy holding expansion";
-    case "cohort_wait":
-      return "Waiting for scheduled review slot";
+    case "founding_cost":
+      return "Building cash for new site founding cost";
+    case "facility_size":
+      return "Starter facility exceeds cash budget";
+    case "no_enterable_market":
+      return "No open market to enter";
+    case "state_controlled":
+      return "Target markets are state-controlled";
+    case "inputs_unavailable":
+      return "Waiting on upstream input supply";
+    case "glutted_market":
+      return "Holding entry in oversupplied market";
+    case "strategy_disallowed":
+      return "Strategy holding new market entry";
+    case "cohort_ineligible":
+      return "Waiting for scheduled expansion window";
+    case "retail_paused":
+      return "Retail expansion currently paused";
+    case "entry_cap":
+      return "Reached per-turn market entry limit";
     case "unprofitable":
-    case "margin_below_min":
+      return "Stabilizing negative operating margin";
+    case "margin_below_floor":
       return "Margin below expansion threshold";
+    case "credit_requested":
+      return "Submitted credit request for expansion";
+    case "credit_cooldown":
+      return "Waiting on credit cooldown";
+    case "credit_capacity":
+      return "Credit line capacity reached";
+    case "credit_issuance_failed":
+      return "Expansion bond issuance unavailable";
+    case "credit_rounding_shortfall":
+      return "Building cash to cover bond lot minimum";
+    case "state_credit_restricted":
+      return "Credit restricted for state enterprise";
     default:
       return "Holding steady on current footprint";
   }
