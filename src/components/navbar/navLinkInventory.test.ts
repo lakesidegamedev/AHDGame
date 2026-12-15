@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createTranslator } from "next-intl";
-import { buildDesktopMenus } from "./dockMenus";
+import { buildDesktopMenus, type NavTranslator } from "./dockMenus";
 import { menuDestinations } from "./desktopNavModel";
 import { buildNationalDetailsSections } from "./nationDetailsSections";
 import { buildStaffNavItems } from "./staffNavItems";
@@ -71,7 +71,7 @@ describe("nav link inventory parity", () => {
   ] as const)(
     "the US Nation menu exposes election and political tools in %s",
     (locale, messages) => {
-      const t = createTranslator({
+      const translator = createTranslator({
         locale,
         messages,
         namespace: "nav",
@@ -79,6 +79,11 @@ describe("nav link inventory parity", () => {
           throw error;
         },
       });
+      const t: NavTranslator = Object.assign(
+        (key: string, values?: Record<string, string | number>) =>
+          translator(key as Parameters<typeof translator>[0], values),
+        { has: (key: string) => translator.has(key as Parameters<typeof translator.has>[0]) }
+      );
       const { nation } = buildDesktopMenus({
         t,
         build: (key) => key === "nation",
