@@ -1,4 +1,5 @@
 import { recordedSectorTax } from "@/lib/corporations/rules/sectorTaxes";
+import { settlesThroughSecuredSale } from "@/lib/corporations/sectorSalePurchaseQuote";
 import { storeGoodsResoldDaily } from "@/lib/stores/rules/storeRevenueDisplay";
 import { loadOwnTruckTeuByState } from "@/lib/corporations/ownTruckHaul";
 import { ownSiteDeliveries } from "@/lib/corporations/ownSiteDeliveries";
@@ -1024,7 +1025,7 @@ export function buildSectorDetails(ctx: SectorRowContext) {
         ? {
             listedAt: sector.forSale.listedAt,
             foreclosed: sector.forSale.foreclosed,
-            pledged: sector.forSale.pledged,
+            pledged: settlesThroughSecuredSale(sector.constructionFinancing),
             priceAnchor: sector.forSale.priceAnchor,
             npvAnchor: sector.forSale.npvAnchor,
           }
