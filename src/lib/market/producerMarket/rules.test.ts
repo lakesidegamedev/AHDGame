@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { producerFillSpend, producerTrades, quoteProducer, settleProducerMarket } from "./rules";
+
+vi.mock("./rustBridge", () => {
+  throw new Error("Portable producer rules must load without the Rust host bridge");
+});
 
 describe("one funded producer market", () => {
   it("credits an actual small sale without subtracting rounded huge stock values to infer revenue", () => {

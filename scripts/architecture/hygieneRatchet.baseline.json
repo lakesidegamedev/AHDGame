@@ -281,7 +281,6 @@
       "src/lib/admin/seed/seedUK.ts": 1,
       "src/lib/admin/seed/seedUkBudgets.ts": 1,
       "src/lib/banking/balanceSheet.ts": 1,
-      "src/lib/config/index.ts": 1,
       "src/lib/constants/commodities.ts": 1,
       "src/lib/constants/countries.ts": 1,
       "src/lib/constants/countriesCore.ts": 1,
