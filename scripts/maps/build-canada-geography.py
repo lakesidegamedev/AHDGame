@@ -1,6 +1,7 @@
 """Build Canadian map/reference assets from official, externally cached sources.
 
 Usage: python scripts/maps/build-canada-geography.py --source-dir <external cache>
+       python scripts/maps/build-canada-geography.py --from-existing-ca <campaign map>
 Candidate identities never enter the generated assets. Requires only Python's stdlib.
 """
 import argparse
@@ -26,10 +27,13 @@ SOURCES = {
     "votes-table11.csv": "https://www.elections.ca/res/rep/off/ovrGE45/62/data_donnees/table_tableau11.csv",
     "votes-table12.csv": "https://www.elections.ca/res/rep/off/ovrGE45/62/data_donnees/table_tableau12.csv",
 }
+COORDINATE_SCALE = 100
+OVERVIEW_TOLERANCE = 0.48
+OVERVIEW_MIN_RING_AREA = 0.04
 
 
 def label(value):
-    return value.replace("—", "-").replace("–", "-")
+    return value.replace("\u2014", "-").replace("\u2013", "-")
 
 
 def dbf_rows(data):
@@ -80,6 +84,147 @@ def simplify(points, tolerance=500):
     if maximum <= tolerance * tolerance:
         return [a, b]
     return simplify(points[:index + 1], tolerance)[:-1] + simplify(points[index:], tolerance)
+
+
+def signed_ring_area(points):
+    x0, y0 = points[0]
+    return sum((x - x0) * (next_y - y0) - (next_x - x0) * (y - y0)
+               for (x, y), (next_x, next_y) in zip(points, points[1:])) / 2
+
+
+def segment_intersection(a, b, c, d):
+    def cross(p, q, r):
+        return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+
+    left, right = cross(a, b, c), cross(a, b, d)
+    if left * right > 0 or cross(c, d, a) * cross(c, d, b) > 0:
+        return None
+    if left != right:
+        t = left / (left - right)
+        return tuple(round(start + t * (end - start)) for start, end in zip(c, d))
+    for point in (a, b, c, d):
+        if all(min(p[i], q[i]) <= point[i] <= max(p[i], q[i])
+               for p, q in ((a, b), (c, d)) for i in (0, 1)):
+            return point
+    return None
+
+
+def ring_crossing(points):
+    segments = sorted(
+        (min(a[0], b[0]), max(a[0], b[0]), min(a[1], b[1]), max(a[1], b[1]), i, a, b)
+        for i, (a, b) in enumerate(zip(points, points[1:]))
+    )
+    active = []
+    for segment in segments:
+        left, _, bottom, top, i, a, b = segment
+        active = [other for other in active if other[1] >= left]
+        for _, _, low, high, j, c, d in active:
+            if low <= top and high >= bottom and abs(i - j) not in (1, len(points) - 2):
+                crossing = segment_intersection(a, b, c, d)
+                if crossing is not None:
+                    return min(i, j), max(i, j), crossing
+        active.append(segment)
+    return None
+
+
+def simple_rings(points):
+    pending = [points]
+    while pending:
+        points = pending.pop()
+        points = [p for i, p in enumerate(points) if i == 0 or p != points[i - 1]]
+        if len(points) < 4:
+            continue
+        crossing = ring_crossing(points)
+        if crossing is None:
+            yield points
+        else:
+            i, j, point = crossing
+            # Separate crossing lobes so the SVG can fill each with the even-odd rule.
+            pending.append([point, *points[j + 1:-1], *points[:i + 1], point])
+            pending.append([point, *points[i + 1:j + 1], point])
+
+
+def overview_path(path, bounds):
+    bounds = [round(n * COORDINATE_SCALE) for n in bounds]
+    tolerance = min(OVERVIEW_TOLERANCE * COORDINATE_SCALE,
+                    (bounds[2] - bounds[0]) / 80, (bounds[3] - bounds[1]) / 80)
+    min_area = OVERVIEW_MIN_RING_AREA * COORDINATE_SCALE ** 2
+
+    def visible(points, area):
+        return area != 0 and (abs(area) >= min_area or any(
+            x in (bounds[0], bounds[2]) or y in (bounds[1], bounds[3]) for x, y in points
+        ))
+
+    commands = []
+    for subpath in path.split("Z"):
+        if not subpath:
+            continue
+        points = []
+        for pair in subpath.removeprefix("M").split("L"):
+            point = tuple(round(float(n) * COORDINATE_SCALE) for n in pair.split(","))
+            if not points or point != points[-1]:
+                points.append(point)
+        if points[0] != points[-1]:
+            points.append(points[0])
+        area = signed_ring_area(points)
+        if not visible(points, area):
+            continue
+
+        # Keep the extrema as anchors when simplifying a closed coastline.
+        anchors = {0, len(points) - 1}
+        for axis in (0, 1):
+            anchors.add(min(range(len(points)), key=lambda i: points[i][axis]))
+            anchors.add(max(range(len(points)), key=lambda i: points[i][axis]))
+        indices = sorted(anchors)
+        simple = [point for a, b in zip(indices, indices[1:])
+                  for point in simplify(points[a:b + 1], tolerance)[:-1]]
+        simple.append(points[-1])
+        if len(set(simple)) < 3 or signed_ring_area(simple) * area <= 0:
+            simple = points
+        for ring in simple_rings(simple):
+            if visible(ring, signed_ring_area(ring)):
+                commands.append("M" + "L".join(
+                    ",".join(f"{n / COORDINATE_SCALE:.2f}".rstrip("0").rstrip(".") for n in point)
+                    for point in ring[:-1]
+                ) + "Z")
+    if not commands:
+        raise ValueError("Province has no visible outline")
+    return "".join(commands)
+
+
+def write_map_json(destination, data):
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n",
+                           encoding="utf-8", newline="\n")
+
+
+def write_campaign_assets(destination, overview, shards):
+    for region_id, region in overview["regions"].items():
+        shard = shards[region_id]
+        # Both sets of paths use the national projection, including the detailed clip.
+        region["d"] = overview_path(shard["d"], region["bb"])
+        region["shard"] = f"{destination.stem}/{region_id}.json"
+        write_map_json(destination.parent / region["shard"], shard)
+    write_map_json(destination, overview)
+
+
+def rebuild_campaign_map(source, destination):
+    overview = json.loads(source.read_text(encoding="utf-8"))
+    layers = overview["unitLayers"]
+    if "shard" in next(iter(overview["regions"].values())):
+        shards = {
+            region_id: json.loads((source.parent / region["shard"]).read_text(encoding="utf-8"))
+            for region_id, region in overview["regions"].items()
+        }
+    else:
+        units = {name: layer.pop("units") for name, layer in layers.items()}
+        shards = {
+            region_id: {"d": region["d"], "unitsByLayer": {
+                name: by_region[region_id] for name, by_region in units.items()
+            }}
+            for region_id, region in overview["regions"].items()
+        }
+    write_campaign_assets(destination, overview, shards)
 
 
 def write_region(destination, units, notice):
@@ -159,13 +304,15 @@ def write_campaign_map(destination, source, divisions, ridings):
             "provincialLegislature": "census-divisions", "governor": "census-divisions", "special_governor": "census-divisions",
             "regionalCouncil": "census-divisions"},
         "unitLayers": {
-            "federal-ridings": {"unitLabelPlural": "Federal ridings", "units": {
-                "CA_" + p: units([r for key, r in ridings.items() if key.startswith(code)])
-                for code, p in PROVINCES.items()}},
-            "census-divisions": {"unitLabelPlural": "Census divisions", "units": {
-                "CA_" + p: units(divisions[code]) for code, p in PROVINCES.items()}}}}
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8", newline="\n")
+            "federal-ridings": {"unitLabelPlural": "Federal ridings"},
+            "census-divisions": {"unitLabelPlural": "Census divisions"}}}
+    shards = {}
+    for code, province in PROVINCES.items():
+        region_id = "CA_" + province
+        shards[region_id] = {"d": regions[region_id]["d"], "unitsByLayer": {
+            "federal-ridings": units([r for key, r in ridings.items() if key.startswith(code)]),
+            "census-divisions": units(divisions[code])}}
+    write_campaign_assets(destination, result, shards)
 
 
 def build(source, output, campaign_output):
@@ -233,8 +380,13 @@ def build(source, output, campaign_output):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source-dir", required=True, type=Path)
+    inputs = parser.add_mutually_exclusive_group(required=True)
+    inputs.add_argument("--source-dir", type=Path)
+    inputs.add_argument("--from-existing-ca", type=Path)
     parser.add_argument("--output-dir", type=Path, default=Path("src/data/subdivisions/ca"))
     parser.add_argument("--campaign-output", type=Path, default=Path("public/geo/campaign-manager/ca.json"))
     args = parser.parse_args()
-    build(args.source_dir, args.output_dir, args.campaign_output)
+    if args.from_existing_ca:
+        rebuild_campaign_map(args.from_existing_ca, args.campaign_output)
+    else:
+        build(args.source_dir, args.output_dir, args.campaign_output)

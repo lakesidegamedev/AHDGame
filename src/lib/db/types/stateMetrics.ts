@@ -126,19 +126,19 @@ export interface StateMetrics {
     foodSecurity?: StateMetricValue;
     exportDependency?: StateMetricValue;
     manufacturingCompetitiveness?: StateMetricValue;
-    // DE-specific (added 2026-05-26 with the DE legislation overhaul).
+    // DE-specific
     /** East-West GDP/wages/productivity gap — Aufbau Ost convergence indicator */
     eastWestConvergence?: StateMetricValue;
     /** Mittelstand SME ecosystem health (family-owned industrial) */
     mittelstandHealth?: StateMetricValue;
-    // CN-specific (added 2026-05-27 with the CN legislation overhaul).
+    // CN-specific
     /** 共同富裕 (Common Prosperity) program coverage + inequality + rural-urban convergence */
     commonProsperityIndex?: StateMetricValue;
     /** Five-Year Plan industrial-strategy target achievement, capturing Made in China and active Five-Year Plan flagship initiatives */
     industrialPolicyExecution?: StateMetricValue;
     /** Coastal-interior economic divergence (analogous to DE eastWestConvergence) */
     eastWestRegionalGap?: StateMetricValue;
-    // IE-specific (added 2026-05-27 with the IE state-metrics expansion).
+    // IE-specific
     /** % of corp-tax receipts from top-10 multinationals (Apple/Pfizer concentration risk). */
     mncDependency?: StateMetricValue;
     /** % gap between headline GDP and Modified GNI* — "leprechaun economics" distortion. */
@@ -174,7 +174,7 @@ export interface StateMetrics {
     socialCareQuality?: StateMetricValue;
     /** Elder care capacity and quality */
     elderCareQuality?: StateMetricValue;
-    // IE-specific (added 2026-05-27 with the IE state-metrics expansion).
+    // IE-specific
     /** Sláintecare universal single-tier rollout tracker; 0-100, higher = closer to completion. */
     slaintecareProgress?: StateMetricValue;
     /** NTPF median outpatient wait in months. Lower = better. */
@@ -222,7 +222,7 @@ export interface StateMetrics {
     /** Nuclear regulatory confidence, reactor safety, energy mix trust */
     nuclearSafety?: StateMetricValue;
     energyTransitionProgress?: StateMetricValue;
-    // IE-specific (added 2026-05-27 with the IE state-metrics expansion).
+    // IE-specific
     /** % of total emissions from agriculture (methane + N₂O dominant). Uniquely-high vs peers. */
     agriEmissionsShare?: StateMetricValue;
   };
@@ -245,15 +245,15 @@ export interface StateMetrics {
     foreignWorkerIntegration?: StateMetricValue;
     /** Workforce participation gap, political representation, pay equity */
     genderEquality?: StateMetricValue;
-    // DE-specific (added 2026-05-26 with the DE legislation overhaul).
+    // DE-specific
     /** Kita placement coverage rate — Rechtsanspruch auf Kita-Platz */
     kitaCoverage?: StateMetricValue;
     /** New housing units constructed per capita per year */
     wohnungsBauRate?: StateMetricValue;
-    // CN-specific (added 2026-05-27 with the CN legislation overhaul).
+    // CN-specific
     /** 户口 (Hukou) transfer ease (inter-region). Higher = freer internal migration. */
     hukouMobility?: StateMetricValue;
-    // IE-specific (added 2026-05-27 with the IE state-metrics expansion).
+    // IE-specific
     /** New dwellings per 1k residents (Housing for All target ≈ 6.5/1k). */
     housingCompletionsRate?: StateMetricValue;
     /** Census vacant-dwellings %. Salient land-hoarding / planning failure indicator. */
@@ -297,7 +297,7 @@ export interface StateMetrics {
     /** Industrial and service robotics deployment */
     roboticsAdoption?: StateMetricValue;
     coDeterminationQuality?: StateMetricValue;
-    // DE-specific (added 2026-05-26 with the DE legislation overhaul).
+    // DE-specific
     /** Structural-deficit room under Article 109 GG Schuldenbremse (% of GDP under 0.35% cap) */
     schuldenbremseHeadroom?: StateMetricValue;
     /** Bundeswehr operational readiness — Materielle Einsatzbereitschaft */
@@ -306,7 +306,7 @@ export interface StateMetrics {
     rentenStabilitaet?: StateMetricValue;
     /** DE-EU integration alignment score */
     euCohesionScore?: StateMetricValue;
-    // CN-specific (added 2026-05-27 with the CN legislation overhaul).
+    // CN-specific
     /** CCP internal cohesion + anti-corruption campaign intensity + ideological compliance */
     partyDiscipline?: StateMetricValue;
     /** 社会信用体系 (social credit) deployment depth */
@@ -315,7 +315,7 @@ export interface StateMetrics {
     taiwanStraitTension?: StateMetricValue;
     /** 一带一路 (Belt and Road) program participation depth + partner-country count */
     beltAndRoadEngagement?: StateMetricValue;
-    // IE-specific (added 2026-05-27 with the IE state-metrics expansion).
+    // IE-specific
     /** RoI polling % favouring North-South unity. Mirrors UK `independenceDesire` semantics from the Republic side. */
     unityReferendumSupport?: StateMetricValue;
     /** IPAS centres % capacity utilization. Higher = system strain; moved by immigration policy. */

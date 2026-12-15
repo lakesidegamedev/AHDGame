@@ -2,7 +2,7 @@
  * @vitest-environment happy-dom
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, fireEvent, cleanup } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent, cleanup, within } from "@testing-library/react";
 import { clearMarketJsonCache } from "./useMarketJson";
 
 vi.mock("@/contexts/AuthDataContext", () => ({
@@ -232,6 +232,55 @@ describe("MarketHub", () => {
       )
     );
     await waitFor(() => expect(screen.getByText("No listed corporations yet.")).toBeTruthy());
+  });
+
+  it("shows a preview error for invalid JSON and can retry the failed preview", async () => {
+    search = "";
+    const originalFetch = vi.mocked(fetch).getMockImplementation()!;
+    let commodityRequests = 0;
+    vi.mocked(fetch).mockImplementation((input, init) => {
+      if (String(input) === "/api/commodities" && ++commodityRequests === 1) {
+        return Promise.resolve(new Response("invalid JSON"));
+      }
+      return originalFetch(input, init);
+    });
+    render(<MarketHub />);
+    const preview = within(
+      screen.getByRole("heading", { name: "Commodities" }).closest("section")!
+    );
+    expect((await preview.findByRole("alert")).textContent).toBe("Could not load this section.");
+    fireEvent.click(preview.getByRole("button", { name: "Retry" }));
+    expect(await preview.findByText("oil")).toBeTruthy();
+    expect(preview.queryByRole("alert")).toBeNull();
+    expect(commodityRequests).toBe(2);
+  });
+
+  it("keeps successful Compare rows and retries only unavailable exchanges", async () => {
+    search = "exchange=JP";
+    const originalFetch = vi.mocked(fetch).getMockImplementation()!;
+    let nikkeiRequests = 0;
+    let globalRequests = 0;
+    vi.mocked(fetch).mockImplementation((input, init) => {
+      const url = String(input);
+      if (!url.includes("summary=1")) return originalFetch(input, init);
+      if (url.includes("exchange=global")) globalRequests++;
+      if (url.includes("exchange=nikkei") && ++nikkeiRequests === 1) {
+        return Promise.resolve(new Response(null, { status: 503 }));
+      }
+      return Promise.resolve(Response.json({ totalCount: 4, totalMarketCap: 123 }));
+    });
+    render(<MarketHub />);
+    fireEvent.click(screen.getByRole("button", { name: "Compare" }));
+    const compare = within(screen.getByRole("group", { name: "Exchange comparison" }));
+    const unavailable = await compare.findByText("Unavailable");
+    const row = unavailable.closest("button");
+    expect(row?.getAttribute("aria-pressed")).toBe("true");
+    expect(compare.getByRole("button", { name: "Global 4 · A123" })).toBeTruthy();
+    fireEvent.click(compare.getByRole("button", { name: "Retry unavailable exchanges" }));
+    await waitFor(() => expect(row?.textContent).toContain("4 · A123"));
+    expect(compare.queryByText("Unavailable")).toBeNull();
+    expect(nikkeiRequests).toBe(2);
+    expect(globalRequests).toBe(1);
   });
 
   it("labels NPP offers and defaults the supply tab to players", async () => {

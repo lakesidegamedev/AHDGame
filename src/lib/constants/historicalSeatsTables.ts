@@ -1,15 +1,6 @@
 /**
- * Historical seat data for February 2020 (game starting point).
- * Used to populate NPPs on game reset.
- *
- * US: 116th Congress (2019-2021) as of February 2020
- * UK: Post-December 2019 general election
- *
- * DATA STRUCTURE:
- * For multi-seat offices like House/Commons, each entry represents ONE NPP
- * who holds the `seatsHeld` count of seats for their party in that state.
- * Example: California has { party: "democrat", seatsHeld: 45 } meaning
- * ONE Democrat NPP holds all 45 Democratic House seats from CA.
+ * Historical seat tables keyed by preset. Each multi-seat entry represents one NPP
+ * holding `seatsHeld` seats for that party in that state.
  */
 
 import type { CountryId } from "./countries";
@@ -183,24 +174,9 @@ export const CN_CCP_NPPS_PER_REGION = 7;
 const CN_SPLITTABLE_OFFICE_TYPES = new Set(["npcDelegate", "peoplesCongress"]);
 
 /**
- * Split CCP delegate rows into `CN_CCP_NPPS_PER_REGION` (7) NPPs per
- * region, distributing the historical seat count evenly. Applies to
- * both `npcDelegate` (national) and `peoplesCongress` (sub-national
- * Provincial People's Congress) rows. CDL / CNDCA rows are passed
- * through unchanged — one NPP per region per minor party, holding all
- * of that party's seats in the region.
- *
- * Rationale (2026-05-23): the raw historical data has one row = one NPP
- * holding all seats for a party in a region. For CCP the HD (Huadong) NPC row
- * alone is one NPP carrying 874 seats — a single character can't
- * realistically represent the whole regional caucus. 7 CCP NPPs per
- * region gives enough density for caucus dynamics (retirements,
- * scandals, factional play) without spawning thousands of identical
- * characters at seed.
- *
- * Total seatsHeld per (region, party) is preserved exactly. Rows with
- * `seatsHeld` undefined or zero are passed through unchanged (the splitter
- * only fires when there are seats to distribute).
+ * Split CCP delegate rows into `CN_CCP_NPPS_PER_REGION` (7) NPPs per region so
+ * single regional bosses do not carry hundreds of seats alone while keeping total
+ * `seatsHeld` per (region, party) exact. Minor parties stay 1 NPP per region.
  */
 export function splitCNNPCDelegates(rows: HistoricalSeat[]): HistoricalSeat[] {
   const out: HistoricalSeat[] = [];
@@ -241,17 +217,8 @@ export interface ResetPreset {
 }
 
 /**
- * Countries a preset actually contains, straight from the era roster.
- *
- * This list is declarative — nothing reads it to drive seeding — but it is the
- * admin-facing manifest of what a reset produces, served verbatim by
- * `/api/admin/reset/presets`. Hand-maintained, it drifted: 1991-default listed
- * seven countries while the world it produced had sixteen. Deriving it means the
- * picker cannot disagree with the reset any more.
- *
- * Latent countries (UKR/BLR/BAL, SCO/WAL) are excluded by construction: they are
- * outside `COUNTRY_ORDER`, so a preset never advertises a country it will not
- * register.
+ * Countries a preset actually contains, derived directly from the era roster
+ * (excludes latent sub-polities outside `COUNTRY_ORDER`).
  */
 function presetCountries(preset: ShippingPreset): CountryId[] {
   return COUNTRY_ORDER.filter((id) => tierFor(preset, id) !== "absent");
@@ -414,22 +381,8 @@ export const RESET_PRESETS: ResetPreset[] = [
  * Get seats for a specific preset
  */
 /**
- * Preset seats, grouped by the country that owns them.
- *
- * `HistoricalSeat` carries no `countryId`, and `officeType` is NOT unique to a
- * country: `senate` is both the US Senate and the Brazilian Senate, so counting
- * a 1991 world by office type alone reports 181 US senators. `state` does not
- * disambiguate either - US and Brazilian region codes share AL, PA, MT, MS, RO,
- * SC, PR and GO - and neither does the pair, since `(PA, senate)` is both
- * Pennsylvania and Para.
- *
- * The owning country is therefore recorded here, where the source arrays are
- * still separate, rather than inferred after concatenation where the
- * information has already been thrown away. `getPresetSeats` flattens this, so
- * there is one source and not two.
- *
- * The USSR maps to `RU`, matching how the roster and the `su` policy prefix
- * already model it.
+ * Preset seats grouped by owning country (`HistoricalSeat` carries no `countryId`
+ * and US/BR share `senate` + overlapping state codes). `RU` represents the USSR.
  */
 export type SeatGroups = Partial<Record<CountryId, HistoricalSeat[]>>;
 
@@ -497,15 +450,7 @@ export const SEAT_GROUPS_2019: SeatGroups = mergeGroups(SEAT_GROUPS_2020, {
   IE: [...IE_UACHTARAN_2019, ...modeledIeRegionalOffices("2019-default")],
 });
 
-/**
- * The 2027 preset in the country-owned grouping.
- *
- * Major-country rosters keep their arrays; BR and IE add only the modeled
- * aggregate regional offices. The US executive is the January 2027 ticket with
- * fixed fictional identities (a presidential player country with no president
- * is a broken world). US Congress, governors and state senates come from the
- * November 2026 results (`usCongressResult2027.ts`, `usStateOffices2027.ts`).
- */
+/** 2027 preset seat groups (US uses Jan 2027 ticket + Nov 2026 results; BR/IE add regional offices). */
 export const SEAT_GROUPS_2027: SeatGroups = {
   US: [
     ...US_EXECUTIVE_2027,

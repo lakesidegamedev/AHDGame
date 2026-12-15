@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { getCabinetMetrics } from "./cabinetMetrics";
+import { MECHANICS_BY_COUNTRY } from "./cabinetMechanics";
+import { CABINET_METRIC_MAPPINGS, getCabinetMetrics } from "./cabinetMetrics";
+import { getMetricDefinition } from "./metricDefinitions";
 
 /**
  * The cabinet briefing bar normalizes a metric value over
@@ -17,4 +19,28 @@ describe("cabinet metric range uses realistic thresholds (S1)", () => {
     expect(edu!.range.min).toBe(3_000);
     expect(edu!.range.max).toBe(15_000);
   });
+});
+
+it("uses the canonical AQI direction for every cabinet display descriptor", () => {
+  const direction = getMetricDefinition("environment", "airQuality")?.isHigherBetter;
+  expect(direction).toBe(false);
+
+  const positions = Object.entries(MECHANICS_BY_COUNTRY).flatMap(([countryId, mechanics]) =>
+    Object.values(mechanics).map(({ positionId, nationalMetrics, regionalMetrics }) => ({
+      countryId,
+      positionId,
+      metrics: [...nationalMetrics, ...regionalMetrics],
+    }))
+  );
+  const descriptors = [...positions, ...CABINET_METRIC_MAPPINGS].flatMap(
+    ({ countryId, positionId, metrics }) =>
+      metrics
+        .filter(({ category, metricId }) => category === "environment" && metricId === "airQuality")
+        .map(({ higherIsBetter }) => ({ countryId, positionId, higherIsBetter }))
+  );
+
+  expect(new Set(descriptors.map(({ countryId }) => countryId))).toEqual(
+    new Set(["US", "JP", "IE", "DE", "CN", "CA"])
+  );
+  expect(descriptors.filter(({ higherIsBetter }) => higherIsBetter !== direction)).toEqual([]);
 });

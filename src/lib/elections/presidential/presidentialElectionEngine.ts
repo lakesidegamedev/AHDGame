@@ -22,7 +22,7 @@ import { turnoutForElection } from "@/lib/campaignTargeting/rules";
  */
 
 import { getDb } from "@/lib/mongodb";
-import { ObjectId } from "mongodb";
+import { ObjectId, type Db } from "mongodb";
 
 import type { State } from "@/lib/db/types/state";
 import type { VoteTurnSnapshot } from "@/lib/db/types/voteTally";
@@ -47,7 +47,10 @@ import {
 } from "@/lib/elections/engine/factorLedger";
 import { type CountryId } from "@/lib/constants/countries";
 import { getCountryState } from "@/lib/countryState";
-import { getAllStateApprovalsForElection } from "@/lib/utils/getStateApprovalForElection";
+import {
+  getAllStateApprovalsForElection,
+  loadStateApprovalsForElection,
+} from "@/lib/utils/getStateApprovalForElection";
 import { resolvePresidentApproval } from "@/lib/elections/engine/presidentialCoattail";
 import {
   democraticHealthPressure,
@@ -274,9 +277,9 @@ export async function accumulatePresidentVoteTurn(
   now: Date,
   calibration?: PresidentVoteTurnCalibration,
   /** "early": the half-hour results tick banks half of this turn's slice. */
-  options?: { slice?: "early" }
+  options?: { slice?: "early"; db?: Db }
 ): Promise<PresidentVoteTurnDryRun | void> {
-  const db = await getDb();
+  const db = options?.db ?? (await getDb());
 
   const [tally, candidates, election] = await Promise.all([
     electionVoteTalliesCollection(db).findOne({ electionId }),
@@ -330,7 +333,7 @@ export async function accumulatePresidentVoteTurn(
       stateRegistrationPoolCollection(db)
         .find({ stateId: { $in: uniqueStateIds } })
         .toArray(),
-      getAllStateApprovalsForElection(),
+      options?.db ? loadStateApprovalsForElection(db) : getAllStateApprovalsForElection(),
     ]);
 
   // Seeded snapshots for the granular substrate's legislation lean-drift fold.
@@ -385,6 +388,7 @@ export async function accumulatePresidentVoteTurn(
   const enriched = await fetchEnrichedCandidates(candidates, {
     includePartyPositions: true,
     countryId: (election.countryId ?? "US") as CountryId,
+    ...(options?.db ? { db } : {}),
   });
 
   // Major-party nominees carry their party's recognition into the general:
