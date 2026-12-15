@@ -12,8 +12,7 @@ import {
 } from "@/lib/db/repositories/actionHistory";
 import { actionArchiveKey, archiveOldActionLogs, decodeActionArchive } from "./actionLogs";
 import { gunzipSync } from "node:zlib";
-import { EJSON } from "bson";
-import { Double, MongoClient, ObjectId, type Db } from "mongodb";
+import { BSON, Double, MongoClient, ObjectId, type Db } from "mongodb";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/lib/mongodb";
 import {
@@ -154,7 +153,9 @@ describe.skipIf(!REAL_MONGO_ENABLED && !federationUri)(
         let interruptedKey: string | undefined;
         vi.mocked(uploadVerifiedArchive)
           .mockImplementationOnce(async (_key, payload) => {
-            const archived = EJSON.parse(gunzipSync(payload).toString("utf8"), { relaxed: false });
+            const archived = BSON.EJSON.parse(gunzipSync(payload).toString("utf8"), {
+              relaxed: false,
+            });
             expect(archived.nav).toBeInstanceOf(Double);
             expect(Number(archived.turn)).toBe(36);
           })
