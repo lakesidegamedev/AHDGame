@@ -699,6 +699,44 @@ describe("frozen producer turn settlement", () => {
     expect(result.publishedSectors?.[0].buildQueue).toEqual([]);
   });
 
+  it("isolates returned settlement fields and leaves retries on the frozen receipt", async () => {
+    const { memory, input, db } = fixture();
+    const write = vi.spyOn(memory.collection("corporateSectors"), "bulkWrite");
+    input.sectorTailFields = () => ({
+      [sectorId]: {
+        "producerSettlement.zeroSalesCounted": true,
+        buildQueue: [],
+        buildAcceleratedAt: "2026-01-01T00:00:00.000Z",
+        producerZeroSalesTurns: 2,
+      },
+    });
+    const result = await settleProducerTurn(db, input);
+    const returned = result.publishedSectors![0];
+    const op = write.mock.calls.flatMap(([ops]) => ops).find((row) => "updateOne" in row);
+    const fields = (op as { updateOne: { update: { $set: CorporateSector } } }).updateOne.update
+      .$set;
+    expect(fields).not.toHaveProperty("buildQueue");
+    expect(fields).not.toHaveProperty("updatedAt");
+    expect(returned.buildQueue).toEqual([]);
+    expect(returned.updatedAt).toEqual(new Date("2026-01-01T00:00:00.000Z"));
+    expect(returned.producerSettlement).toStrictEqual(fields.producerSettlement);
+    expect(returned.producerSettlement).not.toBe(fields.producerSettlement);
+    expect(returned.producerCapacity).not.toBe(fields.producerCapacity);
+    expect(fields.producerSettlement?.inputStock).toEqual(fields.producerInventory?.inputStock);
+    expect(fields.producerSettlement?.outputStock).toEqual(fields.producerInventory?.outputStock);
+    returned.producerSettlement!.zeroSalesCounted = false;
+    returned.producerCapacity!.turn = 99;
+    expect(fields.producerSettlement?.zeroSalesCounted).toBe(true);
+    expect(fields.producerCapacity?.turn).toBe(1);
+    const replay = await settleProducerTurn(db, input);
+    expect(replay.publishedSectors).toBeUndefined();
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(memory.collection("corporateSectors").docs[0]).toMatchObject({
+      producerSettlement: { zeroSalesCounted: true },
+      producerCapacity: { turn: 1 },
+    });
+  });
+
   it("still refuses a dropped stored row that holds stock, naming the sector", async () => {
     const { memory, input, db } = fixture();
     memory.collection("corporateSectors").docs[0].producerInventory = {
