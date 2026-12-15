@@ -12,7 +12,10 @@ import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import { assortmentProfile } from "@/lib/stores/rules/stock/assortment";
 import { chainScaleEffect } from "@/lib/stores/rules/stock/chainScale";
-import { conglomerateScopeEffect } from "@/lib/stores/rules/stock/conglomerateScope";
+import {
+  conglomerateScopeEffect,
+  scopeCostsEnabled,
+} from "@/lib/stores/rules/stock/conglomerateScope";
 import { buildStockStoreLedgerView } from "@/lib/stores/rules/stock/liveAdapter";
 import {
   resolveRetailSectorConfig,
@@ -57,7 +60,7 @@ export async function getRetailSiteConfig(_request: Request, { params }: RoutePa
     const db = await getDb();
     const cfg = await gameConfigCollection(db).findOne(
       { _id: "default" },
-      { projection: { retailV2Enabled: 1 } }
+      { projection: { retailV2Enabled: 1, conglomerateScopeStage: 1 } }
     );
     if (cfg?.retailV2Enabled !== true) {
       return errorResponse(403, "Retail V2 is not enabled in this world");
@@ -101,7 +104,10 @@ export async function getRetailSiteConfig(_request: Request, { params }: RoutePa
     );
     const config = resolveRetailSectorConfig(sector.strategyId, sector.retailConfig);
     const assortment = assortmentProfile(config.range.length);
-    const scope = conglomerateScopeEffect(distinctTypes.size);
+    const effect = conglomerateScopeEffect(distinctTypes.size);
+    const scope = scopeCostsEnabled(cfg.conglomerateScopeStage)
+      ? effect
+      : { ...effect, runningCostDelta: 0, runningCostMultiplier: 1 };
     const chain = chainScaleEffect(retailStates.size);
     const stockLedger = sector.retailStockState?.lastLedger
       ? buildStockStoreLedgerView({

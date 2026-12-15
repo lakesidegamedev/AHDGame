@@ -43,7 +43,15 @@ beforeEach(async () => {
 });
 
 describe("retailSiteConfig commands", () => {
-  it("returns normalized auto config, assortment, scope, and chain scale on GET", async () => {
+  it.each([
+    [undefined, 0],
+    [0, 0],
+    [1, -0.12],
+  ] as const)("previews stock retail with industry cost stage %s", async (stage, delta) => {
+    db.collectionMocks.gameConfig.findOne.mockResolvedValueOnce({
+      retailV2Enabled: true,
+      conglomerateScopeStage: stage,
+    });
     db.collectionMocks.corporateSectors.findOne.mockResolvedValue({
       _id: sectorId,
       corporationId: corpId,
@@ -67,7 +75,9 @@ describe("retailSiteConfig commands", () => {
     const body = await res.json();
     expect(body.config.pricingMode).toBe("auto");
     expect(body.assortment.focusStyle).toBe("specialist");
-    expect(body.scope.runningCostDelta).toBeCloseTo(-0.12);
+    expect(body.scope.distinctSectorTypes).toBe(1);
+    expect(body.scope.runningCostDelta).toBeCloseTo(delta);
+    expect(body.scope.runningCostMultiplier).toBeCloseTo(1 + delta);
     expect(body.chain.stateCount).toBe(2);
   });
 

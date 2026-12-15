@@ -14,6 +14,7 @@ export interface BuildDemandProducer {
   capacity: number;
   produced?: number;
   queued: number;
+  queueCompletionTurn?: number | null;
 }
 
 /** National rows include regional rows. Each output is sized separately; never sum them. */
@@ -31,22 +32,34 @@ export function sizeBuildDemand(input: {
     if (!Number.isFinite(outputPerUnit) || outputPerUnit <= 0) {
       return { ...row, capacityUnits: null };
     }
-    const producers = input.producers
-      .filter(
-        (p) =>
-          (p.supply[row.commodity] ?? 0) > 0 &&
-          (row.scope === "regional" ? p.stateId === input.stateId : p.countryId === input.countryId)
-      )
-      .map((p) => ({
+    let dailyOutput = 0;
+    let completionTurn: number | null = 0;
+    const producers = [];
+    for (const p of input.producers) {
+      const inMarket =
+        row.scope === "regional" ? p.stateId === input.stateId : p.countryId === input.countryId;
+      if (!inMarket || !((p.supply[row.commodity] ?? 0) > 0)) continue;
+      const weight = commodityMixWeight(p.supply, COMMODITY_BASE_PRICES, row.commodity);
+      producers.push({
         capacity: p.capacity,
         produced: p.produced ?? NaN,
         queued: p.queued,
-        weight: commodityMixWeight(p.supply, COMMODITY_BASE_PRICES, row.commodity),
-      }));
+        weight,
+      });
+      const output = p.queued * weight;
+      dailyOutput += output;
+      if (output > 0 && completionTurn !== null) {
+        completionTurn =
+          p.queueCompletionTurn == null ? null : Math.max(completionTurn, p.queueCompletionTurn);
+      }
+    }
     const remaining =
       row.unmet == null ? null : expansionGapAfterExistingCapacity(row.unmet, producers);
     return {
       ...row,
+      ...(Number.isFinite(dailyOutput) && dailyOutput > 0
+        ? { construction: { dailyOutput, completionTurn } }
+        : {}),
       capacityUnits: remaining != null ? remaining / outputPerUnit : null,
     };
   });

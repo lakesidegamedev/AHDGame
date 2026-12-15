@@ -1307,6 +1307,7 @@ async function completeFundedPublication(
     outcomeWrites.push(() =>
       timedTail("stockRetailTurn", () =>
         runStockRetailTurnFromFundedSettlement({
+          scopeByCorp: context.lookups.conglomerateScopeByCorpId,
           db: context.db,
           worldEpoch: context.worldEpoch,
           turn: context.turn,

@@ -16,7 +16,7 @@ describe("liveAdapter", () => {
     expect(active?.legacyShare).toBe(0);
   });
 
-  it("runs a live multi-store turn with routed contracts, freight demand, and reconciled ledger rows", () => {
+  it.each([false, true])("reconciles stores with scope costs enabled %s", (enabled) => {
     const res = applyStockRetailTurn({
       worldEpoch: "ep-1",
       turn: 10,
@@ -29,7 +29,7 @@ describe("liveAdapter", () => {
           strategyId: "brick_mortar",
           capacityUnits: 400,
           retailConfig: { range: ["food"], pricingMode: "auto" },
-          ownerDistinctSectorTypes: 1,
+          ownerDistinctSectorTypes: enabled ? 1 : undefined,
           retailStockState: {
             worldEpoch: "ep-1",
             turn: 9,
@@ -47,7 +47,7 @@ describe("liveAdapter", () => {
           strategyId: "ecommerce_fulfillment",
           capacityUnits: 300,
           retailConfig: { range: ["consumer_goods", "electronics"], pricingMode: "auto" },
-          ownerDistinctSectorTypes: 6,
+          ownerDistinctSectorTypes: enabled ? 6 : undefined,
           retailStockState: {
             worldEpoch: "ep-1",
             turn: 9,
@@ -135,10 +135,14 @@ describe("liveAdapter", () => {
       turnsPerDay: 24,
       ledger: ecomLedger,
     });
+    if (!enabled) {
+      expect(ecomLedger.scopeAdjustment).toBe(0);
+      expect(res.ledgerBySectorId["s-local"]!.scopeAdjustment).toBe(0);
+    }
     const rowSum = view.rows.reduce((sum, r) => sum + r.value, 0);
     expect(rowSum).toBeCloseTo(view.operatingProfit, 6);
     expect(view.operatingProfit).toBeCloseTo(ecomLedger.profit * 24, 6);
-    expect(view.rows.some((r) => r.key === "scope" && r.value < 0)).toBe(true);
+    expect(view.rows.some((r) => r.key === "scope" && r.value < 0)).toBe(enabled);
     expect(view.rows.some((r) => r.key === "interstate_freight" && r.value < 0)).toBe(true);
 
     const localView = buildStockStoreLedgerView({
@@ -146,6 +150,6 @@ describe("liveAdapter", () => {
       turnsPerDay: 24,
       ledger: res.ledgerBySectorId["s-local"]!,
     });
-    expect(localView.rows.some((r) => r.key === "scope" && r.value > 0)).toBe(true);
+    expect(localView.rows.some((r) => r.key === "scope" && r.value > 0)).toBe(enabled);
   });
 });

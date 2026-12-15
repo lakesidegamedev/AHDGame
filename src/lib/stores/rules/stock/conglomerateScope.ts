@@ -11,6 +11,10 @@
  * surcharge at the cost of trading at arm's length through supply contracts.
  */
 
+export function scopeCostsEnabled(stage?: number): boolean {
+  return Number.isFinite(stage) && (stage ?? 0) >= 1;
+}
+
 /** Primary plus optional secondary sector types incur zero scope surcharge. */
 export const FREE_DISTINCT_SECTORS = 2;
 /** Running-cost efficiency credit for a pure single-sector corporation. */

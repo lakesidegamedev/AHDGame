@@ -60,7 +60,7 @@ const FEATURE_TOGGLES: Array<{
     key: "retailV2Enabled",
     label: "Retail V2",
     description:
-      "Stock-holding retail stores with 1-turn restock lag, format-differentiated inputs and freight pull, specialist vs generalist trade-offs, conglomerate scope surcharge, and routed wholesale supply contracts. Flag defaults off.",
+      "Stores hold inventory and restock through wholesale contracts with a one-turn delay. Industry cost adjustments are controlled separately. Defaults off.",
   },
   {
     key: "mediaOperatingModelsEnabled",

@@ -105,6 +105,7 @@ function ProductRow({
 }) {
   const t = useTranslations("corporations.sectorInvestment.marketReadout");
   const units = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 0 });
+  const queue = product.construction;
   const filledPct =
     product.ordered != null && product.ordered > 0 && product.filled != null
       ? Math.min(100, (100 * product.filled) / product.ordered)
@@ -175,6 +176,19 @@ function ProductRow({
         )}
         {detail}
       </p>
+      {queue && (
+        <p className="mt-1 text-body-sm text-foreground">
+          {t(product.scope === "national" ? "nationalQueue" : "regionalQueue", {
+            units:
+              queue.dailyOutput < 1
+                ? t("belowOne")
+                : t("queuedUnits", { count: Math.round(queue.dailyOutput) }),
+          })}{" "}
+          {queue.completionTurn == null
+            ? t("uncertainTiming")
+            : t("scheduledCompletion", { turn: queue.completionTurn })}
+        </p>
+      )}
     </li>
   );
 }

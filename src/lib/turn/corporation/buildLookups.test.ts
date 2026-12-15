@@ -128,6 +128,25 @@ describe("buildCorporationLookups : bond holdings", () => {
     vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
   });
 
+  it.each([
+    [false, undefined, false],
+    [true, undefined, false],
+    [true, 0, false],
+    [false, 1, true],
+    [true, 1, true],
+  ] as const)(
+    "keeps retail %s independent from industry costs at stage %s",
+    async (retailV2Enabled, conglomerateScopeStage, active) => {
+      db.collection("gameConfig").findOne.mockResolvedValue({
+        retailV2Enabled,
+        conglomerateScopeStage,
+      });
+      const { getDb } = await import("@/lib/mongodb");
+      const result = await buildCorporationLookups(await getDb());
+      expect(result.conglomerateScopeByCorpId !== undefined).toBe(active);
+    }
+  );
+
   it("batches v2 condition boards and tolerates the active refresh window on retry", async () => {
     const boards = buildOpeningMetricSnapshots1991("lookup-test", 1).map((board) => ({
       ...board,

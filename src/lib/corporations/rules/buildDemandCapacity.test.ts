@@ -4,6 +4,33 @@ import type { BuildDemandRow } from "./fundedBuildDemand";
 import { commodityMixWeight, COMMODITY_BASE_PRICES } from "@/lib/constants/commodities";
 
 describe("shared funded build sizing", () => {
+  it("weights queued output once per product and keeps unmeasured demand unknown", () => {
+    const supply = { software: 1, electronics: 1 };
+    const [row] = sizeBuildDemand({
+      supply,
+      stateId: "CA",
+      countryId: "US",
+      outputMultiplier: 1,
+      rows: [
+        { commodity: "software", scope: "national", funded: null, delivered: null, unmet: null },
+      ],
+      producers: [10, 20].map((queued) => ({
+        supply,
+        stateId: "CA",
+        countryId: "US",
+        capacity: 0,
+        produced: 0,
+        queued,
+        queueCompletionTurn: queued === 10 ? 20 : null,
+      })),
+    });
+    expect(row.capacityUnits).toBeNull();
+    expect(row.construction?.completionTurn).toBeNull();
+    expect(row.construction?.dailyOutput).toBeCloseTo(
+      30 * commodityMixWeight(supply, COMMODITY_BASE_PRICES, "software")
+    );
+  });
+
   for (const countryId of ["US", "UK", "JP"]) {
     it(`${countryId}: does not average a network shortage over satisfied software buyers`, () => {
       const supply = { software: 1, network_services: 1 };
@@ -49,6 +76,7 @@ describe("shared funded build sizing", () => {
             capacity: 20,
             produced: 10,
             queued: 10,
+            queueCompletionTurn: 18,
           },
           {
             stateId: "other",
@@ -57,6 +85,7 @@ describe("shared funded build sizing", () => {
             capacity: 40,
             produced: 40,
             queued: 30,
+            queueCompletionTurn: 25,
           },
           {
             stateId: "abroad",
@@ -70,6 +99,10 @@ describe("shared funded build sizing", () => {
       });
       expect(result.map((row) => row.capacityUnits)).toEqual([40, 25]);
       expect(fullMixBuildRoom(result)).toBe(25);
+      expect(result.map((row) => row.construction)).toEqual([
+        { dailyOutput: 10, completionTurn: 18 },
+        { dailyOutput: 40, completionTurn: 25 },
+      ]);
     });
   }
   it("shows possible room from the cap apart from paid demand and reserves spare capacity once", () => {

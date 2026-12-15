@@ -18,7 +18,7 @@ import {
 } from "./rules/stock/liveAdapter";
 import type { SupplyContract, WholesaleSupplier } from "./rules/stock/contracts";
 import { STORE_GOODS, type GoodMap, type StateBudgets, type StoreGood } from "./rules/stock/types";
-import { conglomerateScopeByCorp } from "./rules/stock/conglomerateScope";
+import type { ConglomerateScopeEffect } from "./rules/stock/conglomerateScope";
 
 const STORE_GOOD_SET: ReadonlySet<string> = new Set(STORE_GOODS);
 
@@ -36,6 +36,7 @@ export async function runStockRetailTurn(input: {
   worldEpoch: string;
   turn: number;
   config: LiveRetailSwitchConfig;
+  scopeByCorp?: ReadonlyMap<string, ConglomerateScopeEffect>;
   budgetsByCountry: Readonly<Record<string, StateBudgets>>;
   wholesaleByCountry: Readonly<Record<string, Readonly<Record<StoreGood, number>>>>;
   inputPricesByCountry: Readonly<Record<string, Readonly<Partial<Record<CommodityType, number>>>>>;
@@ -107,23 +108,6 @@ export async function runStockRetailTurn(input: {
 
   if (retailDocs.length === 0) return { byCountry: {}, updatedSectors: 0 };
 
-  const retailCorpIds = [...new Set(retailDocs.map((s) => s.corporationId))];
-  const corpSectorTypes = await sectorsCol
-    .find(
-      { corporationId: { $in: retailCorpIds }, mothballed: { $ne: true } },
-      { projection: { corporationId: 1, sectorType: 1, mothballed: 1 } }
-    )
-    .toArray();
-
-  const sectorsByCorp = new Map<string, { sectorType: string; mothballed?: boolean | null }[]>();
-  for (const s of corpSectorTypes) {
-    const cid = s.corporationId.toString();
-    const list = sectorsByCorp.get(cid) ?? [];
-    list.push({ sectorType: s.sectorType, mothballed: s.mothballed });
-    sectorsByCorp.set(cid, list);
-  }
-  const scopeByCorp = conglomerateScopeByCorp(sectorsByCorp);
-
   const retailByCountry = new Map<string, typeof retailDocs>();
   for (const s of retailDocs) {
     const list = retailByCountry.get(s.countryId) ?? [];
@@ -165,7 +149,7 @@ export async function runStockRetailTurn(input: {
         capacityUnits: Math.max(0, (s.capitalStock ?? 0) * activeFrac),
         retailConfig: s.retailConfig,
         retailStockState: s.retailStockState,
-        ownerDistinctSectorTypes: scopeByCorp.get(corpId)?.distinctSectorTypes ?? 2,
+        ownerDistinctSectorTypes: input.scopeByCorp?.get(corpId)?.distinctSectorTypes,
       };
     });
 
@@ -265,6 +249,7 @@ export async function runStockRetailTurnFromFundedSettlement(input: {
   worldEpoch: string;
   turn: number;
   config: LiveRetailSwitchConfig;
+  scopeByCorp?: ReadonlyMap<string, ConglomerateScopeEffect>;
   storeSales?: StoreSales;
   clearingPrices: Readonly<Record<string, number>>;
   stateCountryByStateId: ReadonlyMap<string, string>;
@@ -318,6 +303,7 @@ export async function runStockRetailTurnFromFundedSettlement(input: {
     worldEpoch: input.worldEpoch,
     turn: input.turn,
     config: input.config,
+    scopeByCorp: input.scopeByCorp,
     budgetsByCountry,
     wholesaleByCountry,
     inputPricesByCountry,

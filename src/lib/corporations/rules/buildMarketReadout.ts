@@ -26,6 +26,7 @@ export interface ProductReadout {
   /** New sites the unmet orders would keep busy for this product alone. */
   facilities: number | null;
   capHiddenUnmet?: number;
+  construction?: BuildDemandRow["construction"];
   verdict: ProductVerdict;
 }
 
@@ -69,6 +70,7 @@ export function buildMarketReadout(
       unmet: row.unmet,
       facilities,
       ...(row.capHiddenUnmet ? { capHiddenUnmet: row.capHiddenUnmet } : {}),
+      ...(row.construction ? { construction: row.construction } : {}),
       verdict: verdictFor(row, facilities),
     };
   });
