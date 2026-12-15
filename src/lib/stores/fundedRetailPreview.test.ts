@@ -10,10 +10,13 @@ import { outputOfferId } from "@/lib/market/producerMarket/productionInputOrders
 import type { ProducerTradeReceipt } from "@/lib/market/producerMarket/producerQuotes";
 import { settleStoreSales } from "@/lib/market/producerMarket/storeSalesRules";
 import { logger } from "@/lib/observability/logger";
+import { assortmentProfile } from "./rules/stock/assortment";
+import { RETAIL_SPOILAGE_PER_TURN } from "./rules/stock/strategies";
+import type { RetailSectorStockState } from "./rules/stock/sectorConfig";
 import { runStockRetailTurnFromFundedSettlement } from "./stockRetailTurn";
 
 // Reduced from the observed paths. No individual seller is recorded on the pooled fill.
-function fixture() {
+function fixture(capacities = [1, 3]) {
   const memory = createInMemoryDb();
   const household = JSON.stringify(["world", "households", "US", "CA", "USD"]);
   const product = { commodity: "food", book: "world" };
@@ -24,7 +27,7 @@ function fixture() {
     countryId: i === 1 ? "CA" : "US",
     ...(units ? { outputUnitsByCommodity: { food: units } } : {}),
   }));
-  const stores = [1, 3].map((capacityValue) => ({
+  const stores = capacities.map((capacityValue) => ({
     storeId: new ObjectId().toString(),
     accountId: new ObjectId().toString(),
     stateId: "CA",
@@ -87,31 +90,35 @@ function fixture() {
       { orderId: "factory", kind: "sale", units: 8, unitPrice: 2 },
     ],
   };
-  const storeSales = settleStoreSales({
-    markup: 0.4,
-    orders: receipt.orders,
-    results: new Map(
-      receipt.fills.map((f) => [
-        f.orderId,
-        { deliveredUnits: f.units, cost: f.units * f.unitPrice },
-      ])
-    ),
-    householdAccountIds: new Set([household]),
-    stores,
-    coverageByState: {},
-  });
-  const run = (retailV2Enabled = true) =>
-    runStockRetailTurnFromFundedSettlement({
-      db: memory as unknown as Db,
-      worldEpoch: "world",
-      turn: 8,
-      config: { retailV2Enabled },
-      storeSales,
-      tradeReceipt: receipt,
-      clearingPrices: { food: 2 },
-      stateCountryByStateId: new Map([["CA", "US"]]),
+  function prepare(tradeReceipt: ProducerTradeReceipt, price: number) {
+    const turn = tradeReceipt.turn;
+    const storeSales = settleStoreSales({
+      markup: 0.4,
+      orders: tradeReceipt.orders,
+      results: new Map(
+        tradeReceipt.fills.map((f) => [
+          f.orderId,
+          { deliveredUnits: f.units, cost: f.units * f.unitPrice },
+        ])
+      ),
+      householdAccountIds: new Set([household]),
+      stores,
+      coverageByState: {},
     });
-  return { run, storeSales, receipt, producers, memory };
+    const run = (retailV2Enabled = true) =>
+      runStockRetailTurnFromFundedSettlement({
+        db: memory as unknown as Db,
+        worldEpoch: "world",
+        turn,
+        config: { retailV2Enabled },
+        storeSales,
+        tradeReceipt,
+        clearingPrices: { food: price },
+        stateCountryByStateId: new Map([["CA", "US"]]),
+      });
+    return { run, storeSales, receipt: tradeReceipt };
+  }
+  return { ...prepare(receipt, 2), producers, memory, prepare };
 }
 
 describe("paid deliveries in the retail preview", () => {
@@ -174,6 +181,101 @@ describe("paid deliveries in the retail preview", () => {
     expect(market.reconciled).toBe(true);
     expect(storeSales).toEqual(booked);
     expect((await run()).updatedSectors).toBe(0);
+  });
+
+  it("carries fractional company and background restocks through a partial sale and a retry", async () => {
+    const { memory, producers, receipt, prepare } = fixture([1]);
+    const shop = () =>
+      memory.collection("corporateSectors").docs[0].retailStockState as RetailSectorStockState;
+    const backgroundId = backgroundOfferId("CA", "food");
+    const company = receipt.offers[0];
+    const background = {
+      ...receipt.offers[1],
+      id: backgroundId,
+      accountId: JSON.stringify(["world", "backgroundEconomy", "CA", null, "CAD"]),
+    };
+    function delivery(turn: number, units: number, unitPrice: number) {
+      const order = { ...receipt.orders[0], units, maximumUnitPrice: unitPrice };
+      const tradeReceipt: ProducerTradeReceipt = {
+        turn,
+        tradeCount: 2,
+        offers: [company, background].map((o) => ({ ...o, unitPrice })),
+        orders: [order],
+        fills: [{ orderId: order.id, kind: "sale", units, unitPrice }],
+      };
+      return prepare(tradeReceipt, unitPrice);
+    }
+
+    async function settle(turn: number, units: number, price: number) {
+      const { run, storeSales, receipt: posted } = delivery(turn, units, price);
+      const booked = structuredClone({ storeSales, posted });
+      const result = await run();
+      expect(result.updatedSectors).toBe(1);
+      const { suppliers, channels, reconciled } = result.byCountry.US;
+      expect(reconciled).toBe(true);
+      expect(shop().turn).toBe(turn);
+      const ledger = shop().lastLedger!;
+      const shelf = shop().shelves.food!;
+      const companyId = producers[0]._id.toString() + ":food";
+      expect(suppliers).toHaveLength(2);
+      let bought = 0;
+      for (const [id, share] of [
+        [companyId, 0.25],
+        [backgroundId, 0.75],
+      ] as const) {
+        const source = suppliers.find((s) => s.supplierId === id)!;
+        expect(source.outputUnits).toBeCloseTo(units * share, 10);
+        expect(source.openPoolUnits).toBeGreaterThan(0);
+        expect(Number.isInteger(source.openPoolUnits)).toBe(false);
+        expect(source.openPoolUnits + source.directHouseholdUnits).toBeCloseTo(
+          source.outputUnits,
+          10
+        );
+        bought += source.openPoolUnits;
+      }
+      const channel = channels.find((c) => c.good === "food")!;
+      expect(bought + channel.directUnits).toBeCloseTo(units, 10);
+      expect(ledger.unitsBought.food).toBeCloseTo(bought, 10);
+      expect(ledger.purchases).toBeCloseTo(bought * price, 10);
+      expect(ledger.unitsSold.food ?? 0).toBeCloseTo(channel.storeUnits, 10);
+      expect(ledger.salesRevenue).toBeCloseTo(channel.storeSpend, 10);
+      expect(ledger.closingUnits.food).toBeCloseTo(shelf.units, 10);
+      expect(ledger.closingStockValue).toBeCloseTo(shelf.units * shelf.averageCost, 10);
+
+      const saved = structuredClone(shop());
+      expect(await run()).toEqual({ byCountry: {}, updatedSectors: 0 });
+      expect(shop()).toEqual(saved);
+      expect({ storeSales, posted }).toEqual(booked);
+      return { ledger, shelf, run };
+    }
+
+    const first = await settle(8, 8.5, 2);
+    expect(first.ledger.openingStockValue).toBe(0);
+    expect(first.ledger.unitsSold.food ?? 0).toBe(0);
+    expect(first.ledger.unitsSpoiled.food ?? 0).toBe(0);
+    expect(first.shelf.units).toBeCloseTo(first.ledger.unitsBought.food!, 10);
+    expect(first.shelf.averageCost).toBeCloseTo(2, 10);
+
+    const { ledger, shelf } = await settle(9, 1.75, 1.75);
+    const opening = first.shelf.units;
+    expect(ledger.openingUnits.food).toBeCloseTo(opening, 10);
+    expect(ledger.openingStockValue).toBeCloseTo(first.ledger.closingStockValue, 10);
+    const sold = ledger.unitsSold.food!;
+    expect(sold).toBeGreaterThan(0);
+    expect(sold).toBeLessThan(opening);
+    // The standard food specialist sells first, spoils the remainder and then receives new stock.
+    const spoiled =
+      (opening - sold) * RETAIL_SPOILAGE_PER_TURN.food * assortmentProfile(1).spoilageMultiplier;
+    expect(ledger.unitsSpoiled.food).toBeCloseTo(spoiled, 10);
+    expect(ledger.spoilageWriteOff).toBeCloseTo(spoiled * 2, 10);
+    expect(ledger.costOfGoodsSold).toBeCloseTo(sold * 2, 10);
+    const retained = opening - sold - spoiled;
+    expect(shelf.units).toBeCloseTo(retained + ledger.unitsBought.food!, 10);
+    expect(shelf.averageCost).toBeCloseTo((retained * 2 + ledger.purchases) / shelf.units, 10);
+
+    const latest = structuredClone(shop());
+    expect((await first.run()).updatedSectors).toBe(0);
+    expect(shop()).toEqual(latest);
   });
 
   it("does not turn a missing corporate site into a background seller", async () => {
