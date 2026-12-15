@@ -447,7 +447,11 @@ export function hasEnterableHeadroom(
     if (!(marketRoomUnits(signals, us) > 0)) continue;
     if (stateControlled.has(us.key)) continue;
     if (isMarketSaturated(signals?.marketSaturationOf?.(us))) continue;
-    if (isInputStarved(inputAvailabilityOf(us))) continue;
+    const isUncoveredEnergy =
+      us.sectorType === "energy" &&
+      signals?.activeMarketBuckets != null &&
+      !signals.activeMarketBuckets.has(us.key);
+    if (!isUncoveredEnergy && isInputStarved(inputAvailabilityOf(us))) continue;
     return true;
   }
   return false;
@@ -556,8 +560,14 @@ export function findBestMarketCandidate(
       continue;
     }
     // A plant whose scarcest input the state cannot deliver runs a fraction of
-    // nameplate and deepens the shortage starving it.
-    if (isInputStarved(inputAvailabilityOf(us))) {
+    // nameplate and deepens the shortage starving it. Uncovered energy cells
+    // bypass this gate so power generation can bootstrap an unserved state
+    // rather than deadlocking against local fuel delivery history.
+    const isUncoveredEnergy =
+      us.sectorType === "energy" &&
+      signals?.activeMarketBuckets != null &&
+      !signals.activeMarketBuckets.has(us.key);
+    if (!isUncoveredEnergy && isInputStarved(inputAvailabilityOf(us))) {
       if (stats) stats.inputStarvedExcluded! += 1;
       continue;
     }
@@ -577,17 +587,28 @@ export function findBestMarketCandidate(
   // Coverage treatment: within a list, prefer markets no active firm serves yet.
   // Applied per type tier below, so an uncovered market of the wrong type never
   // hides an enterable market of the corp's own type.
-  const preferUncovered = (list: MarketCandidate[]): MarketCandidate[] => {
-    if (!signals?.preferEmptyMarkets || !activeMarketBuckets) return list;
-    const uncovered = list.filter(
+  const uncoveredIn = (list: MarketCandidate[]): MarketCandidate[] => {
+    if (!signals?.preferEmptyMarkets || !activeMarketBuckets) return [];
+    return list.filter(
       (candidate) =>
         !activeMarketBuckets.has(candidate.key) &&
         (!plantsEnabled ||
           marketSizeOf(candidate) >= foundingStarterUnits(candidate.sectorType as CorporationType))
     );
-    return uncovered.length > 0 ? uncovered : list;
   };
-  const entryCandidates = preferUncovered(rankedCandidates);
+  const preferUncovered = (
+    list: MarketCandidate[],
+    countryFallback?: MarketCandidate[]
+  ): MarketCandidate[] => {
+    const uncovered = uncoveredIn(list);
+    if (uncovered.length > 0) return uncovered;
+    if (countryFallback) {
+      const countryUncovered = uncoveredIn(countryFallback);
+      if (countryUncovered.length > 0) return countryUncovered;
+    }
+    return list;
+  };
+  const entryCandidates = preferUncovered(rankedCandidates, candidates);
 
   // Shortage at the candidate's own state when a state price exists, country
   // otherwise. This is what routes a founding to the state that is actually
@@ -739,10 +760,25 @@ export function findBestMarketCandidate(
   // foundings on turn 264 still crossed types into shortages a same-type
   // corp could fill.
   const primaryMatch = rankedCandidates.filter(isPrimary);
-  if (primaryMatch.length > 0) return best(preferUncovered(primaryMatch));
+  const countryPrimaryMatch = candidates.filter(isPrimary);
+  if (primaryMatch.length > 0) {
+    return best(preferUncovered(primaryMatch, countryPrimaryMatch));
+  }
+  if (countryPrimaryMatch.length > 0) {
+    const countryPrimaryUncovered = uncoveredIn(countryPrimaryMatch);
+    if (countryPrimaryUncovered.length > 0) return best(countryPrimaryUncovered);
+  }
   if (secondaryType) {
-    const secondaryMatch = rankedCandidates.filter((c) => c.sectorType === secondaryType);
-    if (secondaryMatch.length > 0) return best(preferUncovered(secondaryMatch));
+    const isSecondary = (c: MarketCandidate) => c.sectorType === secondaryType;
+    const secondaryMatch = rankedCandidates.filter(isSecondary);
+    const countrySecondaryMatch = candidates.filter(isSecondary);
+    if (secondaryMatch.length > 0) {
+      return best(preferUncovered(secondaryMatch, countrySecondaryMatch));
+    }
+    if (countrySecondaryMatch.length > 0) {
+      const countrySecondaryUncovered = uncoveredIn(countrySecondaryMatch);
+      if (countrySecondaryUncovered.length > 0) return best(countrySecondaryUncovered);
+    }
   }
 
   // A corp with no market in its own field may still fill another essential
