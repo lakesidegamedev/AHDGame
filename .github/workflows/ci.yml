@@ -207,8 +207,7 @@ jobs:
             HEAD^1 HEAD > "$changed_file_list"
 
           if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]] &&
-             ! grep -zEq '^(\.eslintignore|\.eslintrc($|\.)|eslint\.config\.|eslint-rules/|package(-lock)?\.json$|tsconfig.*\.json$)' \
-               "$changed_file_list"; then
+             [[ "$(node scripts/ci/needs-full-static.mjs lint < "$changed_file_list")" == "false" ]]; then
             lint_file_list="$RUNNER_TEMP/lint-files"
             git diff --name-only -z --diff-filter=ACMRT \
               HEAD^1 HEAD > "$lint_file_list"
@@ -224,7 +223,7 @@ jobs:
             npm run lint
           fi
       - name: Build recovery and promotion qualification tests
-        run: node --test scripts/ci/change-scope.test.mjs scripts/ci/staging-qualification.test.mjs scripts/build-with-cache-recovery.test.mjs scripts/ci/check-client-bundle-budget.test.mjs
+        run: node --test scripts/ci/change-scope.test.mjs scripts/ci/staging-qualification.test.mjs scripts/build-with-cache-recovery.test.mjs scripts/ci/check-client-bundle-budget.test.mjs scripts/ci/needs-full-static.test.mjs
       - name: PR governance tests
         run: python3 -m unittest discover -s scripts/ci -p 'test_*.py'
 
@@ -237,9 +236,10 @@ jobs:
       - name: Format check
         shell: bash
         run: |
+          changed_format_list="$RUNNER_TEMP/format-changed-files"
+          git diff --no-renames --name-only -z --diff-filter=ACDMRT HEAD^1 HEAD > "$changed_format_list"
           if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]] &&
-             ! git diff --no-renames --name-only -z --diff-filter=ACDMRT HEAD^1 HEAD \
-               | grep -zEq '^(\.editorconfig$|\.prettierignore$|\.prettierrc($|\.)|prettier\.config\.|package(-lock)?\.json$)'; then
+             [[ "$(node scripts/ci/needs-full-static.mjs format < "$changed_format_list")" == "false" ]]; then
             git diff --name-only -z --diff-filter=ACMRT HEAD^1 HEAD \
               | xargs -0 --no-run-if-empty npx prettier --check --ignore-unknown \
                   --cache --cache-strategy content \
