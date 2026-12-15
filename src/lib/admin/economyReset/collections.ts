@@ -123,6 +123,7 @@ export const ECONOMY_RESET_WIPE_COLLECTIONS = Object.freeze([
   "portfolioHistory",
   "wealthListHistory",
   "wealthListSnapshots",
+  "industryConcentrationHistory",
 ] as const);
 
 /**

@@ -226,6 +226,12 @@ export const INDEX_TARGETS = [
       "TTL + status indexes on nonAtomicMoneyFlowReceipts, the idempotency receipts behind crash-safe money flows. Without the TTL every keyed transfer leaves a receipt document behind forever.",
   },
   {
+    id: "indexesIndustryConcentrationHistory",
+    label: "Indexes — Industry Concentration History",
+    description:
+      "industryConcentrationHistory: the unique (turn, countryId, sectorType) upsert key and the per-country latest-turn read behind the competition authority watchlist.",
+  },
+  {
     id: "indexesCasino",
     label: "Indexes — Discord casino",
     description:
