@@ -36,7 +36,7 @@ it("keeps the last complete preview per country until a failed store write succe
     book: "world",
     units: countryId === "US" ? 12 : 20,
     maximumUnitPrice: 2,
-    storeRouted: true,
+    storeRouted: true as const,
   }));
   const receipt: ProducerTradeReceipt = {
     turn: 8,
