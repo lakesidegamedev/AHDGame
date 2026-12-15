@@ -6,8 +6,8 @@ import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { ApiError } from "@/lib/api/errors";
+import { createCrisisInteraction } from "./createCrisisInteraction";
 import {
-  createCrisisInteraction,
   submitCrisisDecision,
   canCharacterInteract,
   calculateCollectiveReduction,
