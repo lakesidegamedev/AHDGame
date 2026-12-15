@@ -17,6 +17,12 @@ The first rule helped 15 small and 11 midsize groups, but cost 10 small and seve
 
 The second rule helped 14 of 49 small and 12 of 20 midsize player-led groups. Four of the 49 had no positive revenue in the reference window and were ineligible for this version. None in either band lost sales. **Non-player CEOs received 85% of the 14.09 million shifted.** Median gains for the player-led groups that gained more than a cent were 0.26% of reported revenue for small groups and 0.026% for midsize groups. Extra sales are not profit. These estimates hold costs and subsequent behavior fixed. New entrants without an existing sale receive no order in this replay.
 
+### Would this help a new supplier make its first sale?
+
+Of 45 small and 20 midsize player-led groups offering products, 44 and 20 respectively recorded a sale. Individual products tell a different story. Counting each group's products once, 129 of 512 had offers but no recorded sale. Internal deliveries or rounding accounted for 90 of those. Among the remaining 39, only one had another group reporting a sale in the same region at the same asking price. Matching asks alone cannot prove both sellers could supply the same buyer.
+
+A tie rule can help an existing supplier sell more. For entry, the next question is whether buyers could actually reach those 39 products at a competitive delivered price.
+
 ### What happens when a rival keeps building?
 
 In 24 controlled rounds the buyer wants 50 units at 2 each. A specialist offers 10 units. The rival expands from 90 to 320. Both groups are at full trial weight. Each round starts with fresh supply and an unchanged budget.

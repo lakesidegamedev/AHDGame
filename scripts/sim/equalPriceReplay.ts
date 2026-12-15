@@ -1,4 +1,4 @@
-import { competitionWeights } from "@/lib/corporations/groups/rules/competitionTrial";
+import { competitionWeights } from "./rules/competitionTrial";
 import {
   forEachProducerTradeFlowIndexed,
   type ProducerTradeReceipt,

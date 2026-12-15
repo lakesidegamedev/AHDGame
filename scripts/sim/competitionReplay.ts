@@ -1,10 +1,7 @@
 import { controlGroupRootByCorpId } from "@/lib/corporations/groups/controlGroups";
 import { shareholderVotingPower, totalVotingPower } from "@/lib/corporations/superShares";
 import type { Corporation } from "@/lib/db/types/corporation";
-import {
-  compareCompetitionCredits,
-  type CompetitionGroup,
-} from "@/lib/corporations/groups/rules/competitionTrial";
+import { compareCompetitionCredits, type CompetitionGroup } from "./rules/competitionTrial";
 import { marketAccountKind } from "@/lib/market/producerMarket/marketAttributionRules";
 import {
   forEachProducerTradeFlowIndexed,
