@@ -9,6 +9,8 @@ const WIDTH_PX: Record<string, number> = {
   "w-[240px]": 240,
   "w-[250px]": 250,
   "w-[300px]": 300,
+  "w-52": 208,
+  "w-56": 224,
   "w-60": 240,
 };
 

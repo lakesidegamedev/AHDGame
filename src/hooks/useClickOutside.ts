@@ -22,6 +22,11 @@ export interface UseClickOutsideOptions {
   eventType?: "mousedown" | "click";
   /** Also close on Escape keydown. Default false. */
   closeOnEscape?: boolean;
+  /**
+   * Extra element treated as inside the popover. Needed when the panel is
+   * portaled out of `ref`, so clicks in the panel do not close it.
+   */
+  alsoInside?: RefObject<HTMLElement | null>;
 }
 
 export function useClickOutside<T extends HTMLElement>(
@@ -32,12 +37,16 @@ export function useClickOutside<T extends HTMLElement>(
 ): void {
   const eventType = opts.eventType ?? "mousedown";
   const closeOnEscape = opts.closeOnEscape ?? false;
+  const alsoInside = opts.alsoInside;
 
   useEffect(() => {
     if (!isActive) return;
 
     const handlePointer = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      const inRef = ref.current?.contains(target) ?? false;
+      const inExtra = alsoInside?.current?.contains(target) ?? false;
+      if (ref.current && !inRef && !inExtra) {
         onClose();
       }
     };
