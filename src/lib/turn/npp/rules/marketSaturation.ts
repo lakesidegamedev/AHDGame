@@ -48,6 +48,7 @@ export interface SaturationSectorLike {
 interface CellTally {
   capacity: number;
   runCapacity: number;
+  activeCapacity: number;
 }
 
 export type MarketSaturationIndex = ReadonlyMap<string, CellTally>;
@@ -59,15 +60,15 @@ export type MarketSaturationIndex = ReadonlyMap<string, CellTally>;
 function contributionOf(
   s: SaturationSectorLike,
   fundedWorldEpoch: string | null | undefined
-): { capacity: number; run: number } | null {
+): { capacity: number; run: number; active: number } | null {
   const capacity = s.capitalStock;
   if (typeof capacity !== "number" || !Number.isFinite(capacity) || capacity <= 0) return null;
-  if (s.mothballed === true) return { capacity, run: 0 };
+  if (s.mothballed === true) return { capacity, run: 0, active: 0 };
   // Funded worlds read sell-through, not sold / capacity: an input-starved
   // plant that sells all it makes is not evidence of a glut (rules/fundedSellThrough).
   const throttle = nppDemandThrottle(s, fundedWorldEpoch);
   if (throttle != null) {
-    return { capacity, run: capacity * Math.max(0, Math.min(1, throttle)) };
+    return { capacity, run: capacity * Math.max(0, Math.min(1, throttle)), active: capacity };
   }
   // Mid-build, legacy or not yet cleared: no reading, no evidence.
   return null;
@@ -86,9 +87,10 @@ export function buildMarketSaturationIndex(
     const c = contributionOf(s, fundedWorldEpoch);
     if (!c) continue;
     const key = bucketKey(s.stateId, s.sectorType);
-    const tally = index.get(key) ?? { capacity: 0, runCapacity: 0 };
+    const tally = index.get(key) ?? { capacity: 0, runCapacity: 0, activeCapacity: 0 };
     tally.capacity += c.capacity;
     tally.runCapacity += c.run;
+    tally.activeCapacity += c.active;
     index.set(key, tally);
   }
   return index;
@@ -98,7 +100,8 @@ export function buildMarketSaturationIndex(
  * Capacity-weighted throttle of a cell in [0, 1], or null without evidence.
  * `excluding` removes one sector's own contribution, so a mothballed plant
  * deciding whether to restart is judged on its rivals, not on its own cold
- * capacity.
+ * capacity. A cell whose remaining plants are 100% mothballed has zero active
+ * supply and returns null so healthy entrants are not permanently locked out.
  */
 export function marketSaturationOf(
   index: MarketSaturationIndex,
@@ -114,7 +117,8 @@ export function marketSaturationOf(
   const own = excluding ? contributionOf(excluding, fundedWorldEpoch) : null;
   const capacity = tally.capacity - (own?.capacity ?? 0);
   const run = tally.runCapacity - (own?.run ?? 0);
-  if (!(capacity > 1e-9)) return null;
+  const active = tally.activeCapacity - (own?.active ?? 0);
+  if (!(capacity > 1e-9) || !(active > 1e-9)) return null;
   return Math.max(0, Math.min(1, run / capacity));
 }
 
@@ -227,16 +231,26 @@ export function cellUnmetDemandUnits(args: {
  * Founding size and eligibility from a cell's unmet demand. The plant builds
  * for at most NPP_FOUNDING_UNMET_SHARE of it, and enters only when that share
  * covers one starter facility: flooring a smaller share up to a whole facility
- * would build more than the share. No reading never caps or blocks.
+ * would build more than the share. For an uncovered cell with no active firm,
+ * a single starter facility is admitted as long as the full gap covers it. No
+ * reading never caps or blocks.
  */
-export function foundingUnmetSizing(args: { unmetUnits: number | null; starterUnits: number }): {
+export function foundingUnmetSizing(args: {
+  unmetUnits: number | null;
+  starterUnits: number;
+  uncovered?: boolean;
+}): {
   sizeCap: number;
   blocksEntry: boolean;
 } {
   if (args.unmetUnits == null || !Number.isFinite(args.unmetUnits)) {
     return { sizeCap: Number.POSITIVE_INFINITY, blocksEntry: false };
   }
-  const sizeCap = Math.max(0, args.unmetUnits) * NPP_FOUNDING_UNMET_SHARE;
+  const unmet = Math.max(0, args.unmetUnits);
+  const sizeCap = unmet * NPP_FOUNDING_UNMET_SHARE;
+  if (args.uncovered && unmet >= args.starterUnits) {
+    return { sizeCap: Math.max(args.starterUnits, sizeCap), blocksEntry: false };
+  }
   return { sizeCap, blocksEntry: sizeCap < args.starterUnits };
 }
 

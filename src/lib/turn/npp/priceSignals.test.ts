@@ -28,4 +28,21 @@ describe("buildNppPriceSignals", () => {
     expect(truncated.priceRatioOf("food", "US")).toBe(plain.priceRatioOf("food", "US"));
     expect(truncated.statePriceRatioOf("food", "CA")).toBe(plain.statePriceRatioOf("food", "CA"));
   });
+
+  it("treats zero input availability with zero state demand as unknown rather than starved", () => {
+    const signals = buildNppPriceSignals(
+      new Map([
+        [
+          "fertilizers",
+          doc({
+            commodity: "fertilizers",
+            stateDemand: { VT: 0, CA: 500 },
+            stateInputAvailability: { VT: 0, CA: 0 },
+          }),
+        ],
+      ])
+    );
+    expect(signals.stateInputAvailabilityOf("fertilizers", "VT")).toBeNull();
+    expect(signals.stateInputAvailabilityOf("fertilizers", "CA")).toBe(0);
+  });
 });
