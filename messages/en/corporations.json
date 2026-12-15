@@ -1,5 +1,9 @@
 {
   "corporations": {
+    "cashLines": {
+      "construction": "Construction spending",
+      "construction_fx_fee": "Construction currency conversion fees"
+    },
     "arrears": {
       "title": "Cash arrears",
       "turn": "Payments recorded for turn {turn}",

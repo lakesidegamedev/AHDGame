@@ -1,5 +1,9 @@
 {
   "corporations": {
+    "cashLines": {
+      "construction": "Bauausgaben",
+      "construction_fx_fee": "Währungsumrechnungsgebühren für Bauvorhaben"
+    },
     "supplyAgreements": {
       "directDeskNote": "Sende direkte Liefervertragsanfragen über das CEO-Büro oder nutze oben den Button Vertrag vorschlagen.",
       "settlement": {
