@@ -64,6 +64,13 @@ import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
 import type { Document } from "mongodb";
 import { corporationHistoryCollection } from "@/lib/db/repositories/corporationHistory";
 
+function noCharacterResponse() {
+  return NextResponse.json(
+    { status: "no-character" },
+    { headers: { "Cache-Control": "private, no-store, no-transform" } }
+  );
+}
+
 // GET /api/client-status — Returns status bar enrichment data (funds, corp, election stats, income).
 // Auth: requireBasicAuth
 // Errors: 401
@@ -118,12 +125,7 @@ export async function handleClientStatus(request: Request) {
         _id: user!.activeImperialCharacterId!,
         userId: new ObjectId(userId),
       });
-      if (!imperial) {
-        return NextResponse.json(
-          { status: "no-character" },
-          { headers: { "Cache-Control": "private, no-store, no-transform" } }
-        );
-      }
+      if (!imperial) return noCharacterResponse();
 
       // Imperial characters: corporation, dividend income, bond income — no elections/offices
       const [ceoCorp, dividendCorps, holderBonds] = await Promise.all([
@@ -366,19 +368,29 @@ export async function handleClientStatus(request: Request) {
     const characterQuery = user?.activeCharacterId
       ? { _id: user.activeCharacterId, userId: new ObjectId(userId) }
       : { userId: new ObjectId(userId) };
-    const character = await charactersCollection(db).findOne(characterQuery);
-
-    if (!character) {
-      return NextResponse.json(
-        { status: "no-character" },
-        { headers: { "Cache-Control": "private, no-store, no-transform" } }
-      );
-    }
-
     // Minimal layout hides every chip: identity + wallet scalars only, no
     // enrichment queries. Same keys as the full payload so consumers keep
     // their shape; a layout switch refetches with the wider layout.
     if (!includeChipData) {
+      const character = await charactersCollection(db).findOne(characterQuery, {
+        projection: {
+          _id: 1,
+          name: 1,
+          avatarUrl: 1,
+          actions: 1,
+          "stats.energy": 1,
+          funds: 1,
+          cashOnHand: 1,
+          countryId: 1,
+          "currencyBalances.campaign": 1,
+          "currencyBalances.personal": 1,
+          donorBaseLevel: 1,
+          politicalInfluence: 1,
+          favorability: 1,
+        },
+      });
+      if (!character) return noCharacterResponse();
+
       const { cap: minimalActionCap, threshold: minimalHoardThreshold } = energyActionLimits(
         character.stats?.energy ?? STAT_MIN
       );
@@ -419,6 +431,10 @@ export async function handleClientStatus(request: Request) {
         { cacheControl: "private, no-cache" }
       );
     }
+
+    // full-read(characters): Enriched layouts use the character across multiple systems.
+    const character = await charactersCollection(db).findOne(characterQuery);
+    if (!character) return noCharacterResponse();
 
     // Position tier behind the national influence gain the profile shows. Only
     // the widgets read it; started here so it overlaps the main batch, and a

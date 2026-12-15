@@ -53,18 +53,36 @@ export function actorMayCancelShareOrder(
  * - DELETE /api/corporations/[id]/shares/orders/[orderId] (player-initiated cancel)
  * - POST /api/corporations/[id]/shares/consolidate        (auto-cancel before restructure)
  */
-export async function cancelShareOrderAndRefund(db: Db, order: ShareOrder): Promise<CancelResult> {
+export async function cancelShareOrderAndRefund(
+  db: Db,
+  order: ShareOrder,
+  expectedCorporationId?: ObjectId
+): Promise<CancelResult> {
   return withShareCancellationTransaction(db, (transactionDb) =>
-    cancelInTransaction(transactionDb, order)
+    cancelInTransaction(transactionDb, order, expectedCorporationId)
   );
 }
 
-async function cancelInTransaction(db: Db, order: ShareOrder): Promise<CancelResult> {
+async function cancelInTransaction(
+  db: Db,
+  order: ShareOrder,
+  expectedCorporationId?: ObjectId
+): Promise<CancelResult> {
+  if (expectedCorporationId) {
+    if (!order.corporationId.equals(expectedCorporationId))
+      return { ok: false, error: "Order not found" };
+    const scopedOrder = await shareOrdersCollection(db).findOne(
+      { _id: order._id, corporationId: expectedCorporationId },
+      { projection: { _id: 1 } }
+    );
+    if (!scopedOrder) return { ok: false, error: "Order not found" };
+  }
   if (order.status !== "open") return { ok: false, error: "Order is not open" };
 
   const now = new Date();
   const claimFilter = {
     _id: order._id,
+    ...(expectedCorporationId ? { corporationId: expectedCorporationId } : {}),
     status: "open" as const,
     sharesRemaining: order.sharesRemaining,
     escrowAmount: order.escrowAmount,
@@ -137,7 +155,12 @@ async function cancelInTransaction(db: Db, order: ShareOrder): Promise<CancelRes
 
     // Index-fund-owned buy orders refund anchor escrow to the fund cashAnchor.
     if (order.placerFundId) {
-      await cancelFundShareOrder(db, order._id, currentTurn);
+      await cancelFundShareOrder(
+        db,
+        order._id,
+        currentTurn,
+        expectedCorporationId ? { expectedCorporationId } : undefined
+      );
       return { ok: true };
     }
 
