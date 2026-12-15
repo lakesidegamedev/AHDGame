@@ -3,7 +3,7 @@ import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
 import type { Crisis, CrisisEffect, CrisisTemplate } from "@/lib/db/types/crisis";
 import { getTemplateDuration } from "./templates";
-import { createCrisisInteraction } from "./interactionEngine";
+import { createCrisisInteraction } from "./createCrisisInteraction";
 import { floorCrisisDuration } from "./crisisDuration";
 import { resolveCrisisLocationName, interpolateLocation } from "./crisisLocation";
 import { createCrisisInstance } from "./v2/instance";

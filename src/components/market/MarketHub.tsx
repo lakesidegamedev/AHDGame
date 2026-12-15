@@ -1,7 +1,7 @@
 "use client";
 
 import { WikiHelpLink } from "@/components/wiki/WikiHelpLink";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -31,8 +31,7 @@ import { aggregateExchangeTotals } from "@/lib/stockExchange/aggregate";
 import type { ExchangeData } from "@/app/country/[code]/stockmarket/types";
 import { pillClass } from "@/components/ui/selectedState";
 
-// One panel per tab, and only the selected tab renders. The overview stays
-// eager because it is the default tab.
+// Only the selected tab mounts its content. The default overview stays eager.
 const PanelFallback = () => (
   <div className="h-64 animate-pulse rounded-lg bg-muted" aria-hidden="true" />
 );
@@ -141,6 +140,10 @@ export function MarketHub({ previews }: { previews?: MarketOverviewPreviews | nu
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const tab = parseMarketTab(searchParams.get("tab"));
+  const tabsId = useId();
+  const tabId = (key: MarketTab) => `${tabsId}-tab-${key}`;
+  const panelId = (key: MarketTab) => `${tabsId}-panel-${key}`;
+  const [focusedTab, setFocusedTab] = useState<MarketTab | null>(null);
   const enabledCountries = useEnabledCountries();
   const countryName = useCountryDisplayName();
   const exchangeMeta = useMemo(
@@ -215,6 +218,34 @@ export function MarketHub({ previews }: { previews?: MarketOverviewPreviews | nu
     router.replace(`${pathname}?${params.toString()}`, { scroll: false });
   };
 
+  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const tabCount = MARKET_TABS.length;
+    let nextIndex: number;
+    switch (event.key) {
+      case "ArrowLeft":
+        nextIndex = (index + tabCount - 1) % tabCount;
+        break;
+      case "ArrowRight":
+        nextIndex = (index + 1) % tabCount;
+        break;
+      case "Home":
+        nextIndex = 0;
+        break;
+      case "End":
+        nextIndex = tabCount - 1;
+        break;
+      case "Enter":
+      case " ":
+        event.preventDefault();
+        if (!event.repeat) setTab(MARKET_TABS[index].key);
+        return;
+      default:
+        return;
+    }
+    event.preventDefault();
+    document.getElementById(tabId(MARKET_TABS[nextIndex].key))?.focus({ preventScroll: true });
+  };
+
   const setExchange = (next: string) => {
     const params = new URLSearchParams(searchParams.toString());
     if (next === "global") params.delete("exchange");
@@ -225,6 +256,37 @@ export function MarketHub({ previews }: { previews?: MarketOverviewPreviews | nu
 
   const exchangeApi =
     exchangeFilter === "global" ? "global" : (getExchangeApiKey(exchangeFilter) ?? "global");
+
+  const panels: Record<MarketTab, ReactNode> = {
+    overview: (
+      <MarketOverview
+        commodities={list}
+        previews={previews}
+        sectors={sectors.data}
+        offers={offers.data}
+        commoditiesLoading={commodities.loading}
+        sectorsLoading={sectors.loading}
+        offersLoading={offers.loading}
+        offersError={offers.error}
+      />
+    ),
+    stocks: <StocksPanel key={exchangeApi} exchange={exchangeApi} />,
+    bonds: <BondsPanel />,
+    funds: <FundsPanel />,
+    "sub-groups": <SubsidiaryGroupsPanel country={exchangeFilter} />,
+    wealth: <WealthPanel exchange={exchangeApi} />,
+    sectors: <SectorsPanel />,
+    commodities: (
+      <CommoditiesPanel
+        commodities={list}
+        loading={commodities.loading}
+        error={commodities.error}
+        supplyEnabled={supplyEnabled}
+      />
+    ),
+    supply: <SupplyDealsPanel />,
+    currencies: <CurrenciesPanel />,
+  };
 
   return (
     <div className="min-h-screen bg-background pb-16">
@@ -281,16 +343,27 @@ export function MarketHub({ previews }: { previews?: MarketOverviewPreviews | nu
           <div
             role="tablist"
             aria-label="Market sections"
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setFocusedTab(null);
+            }}
             className="flex min-w-max gap-1 border-b border-card-border pb-2"
           >
-            {MARKET_TABS.map((t) => (
+            {MARKET_TABS.map((t, index) => (
               <button
                 key={t.key}
+                id={tabId(t.key)}
                 type="button"
                 role="tab"
+                aria-controls={panelId(t.key)}
                 aria-selected={tab === t.key}
+                tabIndex={(focusedTab ?? tab) === t.key ? 0 : -1}
+                onFocus={(event) => {
+                  setFocusedTab(t.key);
+                  event.currentTarget.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+                }}
+                onKeyDown={(event) => handleTabKeyDown(event, index)}
                 onClick={() => setTab(t.key)}
-                className={`whitespace-nowrap px-3 py-1.5 text-body ${pillClass(tab === t.key)}`}
+                className={`whitespace-nowrap px-3 py-1.5 text-body focus-visible:outline-2 focus-visible:-outline-offset-2 ${pillClass(tab === t.key)}`}
               >
                 {t.key === "sub-groups" ? groupT("tab") : t.label}
               </button>
@@ -298,40 +371,19 @@ export function MarketHub({ previews }: { previews?: MarketOverviewPreviews | nu
           </div>
         </div>
 
-        <div
-          role="tabpanel"
-          aria-label={
-            tab === "sub-groups" ? groupT("tab") : MARKET_TABS.find((t) => t.key === tab)?.label
-          }
-        >
-          {tab === "overview" && (
-            <MarketOverview
-              commodities={list}
-              previews={previews}
-              sectors={sectors.data}
-              offers={offers.data}
-              commoditiesLoading={commodities.loading}
-              sectorsLoading={sectors.loading}
-              offersLoading={offers.loading}
-              offersError={offers.error}
-            />
-          )}
-          {tab === "stocks" && <StocksPanel key={exchangeApi} exchange={exchangeApi} />}
-          {tab === "bonds" && <BondsPanel />}
-          {tab === "funds" && <FundsPanel />}
-          {tab === "sub-groups" && <SubsidiaryGroupsPanel country={exchangeFilter} />}
-          {tab === "wealth" && <WealthPanel exchange={exchangeApi} />}
-          {tab === "sectors" && <SectorsPanel />}
-          {tab === "commodities" && (
-            <CommoditiesPanel
-              commodities={list}
-              loading={commodities.loading}
-              error={commodities.error}
-              supplyEnabled={supplyEnabled}
-            />
-          )}
-          {tab === "supply" && <SupplyDealsPanel />}
-          {tab === "currencies" && <CurrenciesPanel />}
+        <div>
+          {MARKET_TABS.map(({ key }) => (
+            <div
+              key={key}
+              id={panelId(key)}
+              role="tabpanel"
+              aria-labelledby={tabId(key)}
+              hidden={tab !== key}
+              tabIndex={0}
+            >
+              {tab === key && panels[key]}
+            </div>
+          ))}
         </div>
       </main>
     </div>
