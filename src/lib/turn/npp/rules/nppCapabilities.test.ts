@@ -227,6 +227,7 @@ describe("nppOperationalDecisions", () => {
       listedCount: 0,
       divestedCount: 0,
       pricingAdjustments: 1,
+      entryReason: "no_enterable_market",
       isCashCrisis: false,
       debtDominant: false,
       corpMargin: 22,
@@ -236,6 +237,67 @@ describe("nppOperationalDecisions", () => {
     expect(d.summary).toContain("Founded 1 site");
     expect(d.summary).toContain("Expanded 2 sites");
     expect(d.summary).not.toMatch(/[—–]/);
+    expect(d.constraint).toBeUndefined();
+    expect(d.reason).toBeUndefined();
+  });
+
+  it("omits secondary founding-gate constraints when existing sites were expanded", () => {
+    const d = buildNppLastDecision({
+      turn: 663,
+      strategy: "expand",
+      passive: false,
+      foundedCount: 0,
+      reinvestedCount: 4,
+      listedCount: 0,
+      divestedCount: 0,
+      pricingAdjustments: 6,
+      entryReason: "strategy_disallowed",
+      isCashCrisis: false,
+      debtDominant: false,
+      corpMargin: 21,
+      groupMandateActive: true,
+      allowInvestment: true,
+    });
+    expect(d.summary).toBe("Expanded 4 sites, Adjusted pricing on 6 sites");
+    expect(d.constraint).toBeUndefined();
+    expect(d.reason).toBeUndefined();
+  });
+
+  it("maps real NppMarketEntryReason codes to specific labels when capacity is held", () => {
+    const cases: Array<[string, string]> = [
+      ["no_enterable_market", "No open market to enter"],
+      ["strategy_disallowed", "Strategy holding new market entry"],
+      ["logistics_capacity", "Waiting on logistics capacity"],
+      ["margin_below_floor", "Margin below expansion threshold"],
+      ["glutted_market", "Holding entry in oversupplied market"],
+      ["cohort_ineligible", "Waiting for scheduled expansion window"],
+      ["state_controlled", "Target markets are state-controlled"],
+      ["inputs_unavailable", "Waiting on upstream input supply"],
+      ["retail_paused", "Retail expansion currently paused"],
+      ["entry_cap", "Reached per-turn market entry limit"],
+    ];
+    for (const [entryReason, expected] of cases) {
+      const d = buildNppLastDecision({
+        turn: 664,
+        strategy: "expand",
+        passive: false,
+        foundedCount: 0,
+        reinvestedCount: 0,
+        listedCount: 0,
+        divestedCount: 0,
+        pricingAdjustments: 0,
+        entryReason,
+        isCashCrisis: false,
+        debtDominant: false,
+        corpMargin: 18,
+        groupMandateActive: false,
+        allowInvestment: true,
+      });
+      expect(d.constraint).toBe(entryReason);
+      expect(d.reason).toBe(expected);
+      expect(d.summary).toBe(`Held capacity: ${expected}`);
+      expect(d.summary).not.toMatch(/[—–]/);
+    }
   });
 });
 

@@ -428,16 +428,13 @@ function prepareProcessCorporationAccount(
         reservedTax: corp.countryOwnerId ? 0 : bondCouponFedTax,
       })
     : liquidCapitalAnchor + incomeBeforeCeo;
+  // Cap this turn's CEO salary to what the corp can cover without going below zero.
+  // Stored ceoSalary stays intact so legitimate corps resume paying once cash recovers.
   let actualCeoSalary: number;
-  let shouldZeroCeoSalary = false;
   if (requestedCeoSalary <= 0 || projectedLiquid <= 0) {
-    // Corp is already broke or no salary set — pay nothing, zero out salary if it was set
     actualCeoSalary = 0;
-    if ((corp.ceoSalary ?? 0) > 0) shouldZeroCeoSalary = true;
   } else if (requestedCeoSalary > projectedLiquid) {
-    // Salary exceeds what corp can cover — pay only what's available, then zero out
     actualCeoSalary = projectedLiquid;
-    shouldZeroCeoSalary = true;
   } else {
     actualCeoSalary = requestedCeoSalary;
   }
@@ -853,7 +850,6 @@ function prepareProcessCorporationAccount(
       resolvedHomeCurrency,
       sectorResults,
       sectors,
-      shouldZeroCeoSalary,
       taxPaidByCountry,
       totalCorpCosts,
       costBreakdown,
