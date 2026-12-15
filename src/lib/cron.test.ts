@@ -169,6 +169,18 @@ describe("cron jobs", () => {
   });
 
   describe("initializeCronJobs", () => {
+    it("declines hosted worker startup before initializing game state when disabled", async () => {
+      vi.stubEnv("NODE_ENV", "production");
+      vi.stubEnv("CRON_OWNER", "worker");
+      vi.stubEnv("AHD_TURN_WORKER_PROCESS", "1");
+      vi.stubEnv("DISABLE_DEV_BACKGROUND", "1");
+
+      const { initializeCronJobs } = await import("./cron");
+      expect(await initializeCronJobs()).toBe(false);
+      expect(mockInitializeGameState).not.toHaveBeenCalled();
+      expect(mockSchedule).not.toHaveBeenCalled();
+    });
+
     it("does not reconcile production supporters from an unconfigured sandbox worker", async () => {
       vi.stubEnv("CRON_OWNER", "worker");
       vi.stubEnv("NODE_ENV", "production");
