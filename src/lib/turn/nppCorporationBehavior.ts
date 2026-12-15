@@ -545,6 +545,7 @@ async function processNppCorporationDecisions(
     transitionFirstFundedTurn != null ? (strategyGate?.worldEpochId ?? undefined) : undefined;
   const stateControlled = computeStateControlledBuckets(globalSectors, nationalCorpIds);
   placementSignals.activeMarketBuckets = buildActiveMarketBuckets(globalSectors);
+  placementSignals.inPassFoundingsByCell = new Map<string, number>();
   const saturationIndex = buildMarketSaturationIndex(globalSectors, fundedWorldEpoch);
   // The index is a snapshot of this turn's sectors and nothing in the pass
   // writes it, so a cell's saturation is one number for the whole cohort. The
@@ -664,6 +665,9 @@ async function processNppCorporationDecisions(
   // Rival index for capacity-decision telemetry, off the already-loaded
   // `globalSectors` snapshot: no turn-path reads. See capacityDecisionTelemetry.
   const competitorsByBucket = buildCapacityCompetitorIndex(globalSectors);
+  const cellCompetitorCount = makeCapacityCompetitorCounter(competitorsByBucket);
+  placementSignals.competitorCountOf = (cell) =>
+    cellCompetitorCount(cell.stateId, cell.sectorType, "");
   // Sector concentration off the same snapshot, so reinvestment can lean growth
   // toward the firms behind a dominant leader. No extra read.
   const concentrationBySector = computeSectorConcentration(

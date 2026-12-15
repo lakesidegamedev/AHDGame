@@ -128,17 +128,21 @@ export function buildPlanningTables(input: {
   const origPlan = new Float64Array(plans.length);
   const refUnitVal = new Float64Array(plans.length);
   const inputIdsByProducer = new Map<string, Map<string, string[]>>();
-  const precomputed = new Map(
-    input.inputOrderRows?.map((row) => [`${row.planId.length}:${row.planId}${row.commodity}`, row])
-  );
+  // Templates arrive in plan and recipe order. Only index partial or
+  // reordered input supplied by other callers.
+  const rows = input.inputOrderRows;
+  let nextRow = 0;
+  let byRecipe: Map<string, NonNullable<typeof rows>[number]> | undefined;
+  const cachedInput = (planId: string, commodity: string) => {
+    if (!rows) return undefined;
+    const row = rows[nextRow++];
+    if (row?.planId === planId && row.commodity === commodity) return row;
+    byRecipe ??= new Map(rows.map((r) => [`${r.planId.length}:${r.planId}${r.commodity}`, r]));
+    return byRecipe.get(`${planId.length}:${planId}${commodity}`);
+  };
   const planPlanningInputs = plans.map((p, pi) => {
     const byCommodity = new Map<string, string[]>();
-    const stockByCommodity = new Map<string, number>();
-    for (const item of p.inputStock)
-      stockByCommodity.set(
-        item.commodity,
-        (stockByCommodity.get(item.commodity) ?? 0) + item.units
-      );
+    let stockByCommodity: Map<string, number> | undefined;
     inputIdsByProducer.set(p.id, byCommodity);
     refUnitVal[pi] = p.outputs.reduce(
       (sum, output) => sum + output.unitsPerOutput * output.referenceUnitPrice,
@@ -149,12 +153,20 @@ export function buildPlanningTables(input: {
     planned[pi] = start > 0 ? start : physicalMaximum.get(p.id)!;
     if (!(start > 0)) plannedById.set(p.id, planned[pi]);
     return p.inputs.map((recipe) => {
-      const cached = precomputed.get(`${p.id.length}:${p.id}${recipe.commodity}`);
+      const cached = cachedInput(p.id, recipe.commodity);
+      if (!cached && !stockByCommodity) {
+        stockByCommodity = new Map();
+        for (const item of p.inputStock)
+          stockByCommodity.set(
+            item.commodity,
+            (stockByCommodity.get(item.commodity) ?? 0) + item.units
+          );
+      }
       const orderIds = cached?.orderIds ?? buildOrderIdsForInput(p.id, recipe.commodity);
       byCommodity.set(recipe.commodity, orderIds);
       return {
         ...recipe,
-        stock: cached?.stock ?? stockByCommodity.get(recipe.commodity) ?? 0,
+        stock: cached?.stock ?? stockByCommodity?.get(recipe.commodity) ?? 0,
         orderIds,
       };
     });

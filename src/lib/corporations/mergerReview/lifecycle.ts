@@ -27,9 +27,13 @@ import {
   resolveCorpLiquidCurrencyCode,
 } from "@/lib/currency/corporationCapital";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import { controlledGroupIds, settleDivestitureIfSatisfied } from "./divestiture";
+import {
+  controlledGroupIds,
+  loadControlChildren,
+  settleDivestitureIfSatisfied,
+} from "./divestiture";
 import { loadIndustryBasis } from "../corpMarketShare";
-import { getMarketSystemModeForDb, marketAtLeast } from "@/lib/market/featureFlag";
+import type { CorporationType } from "@/lib/constants/corporations";
 import {
   autoResolveDecision,
   canDecideMergerReview,
@@ -37,7 +41,6 @@ import {
   MERGER_REMEDY_TURNS,
   type MergerReviewDecision,
 } from "./constants";
-import { SETTLEMENT_HISTORY_EXCLUDED } from "@/lib/banking/settlementHistory";
 import { acquisitionOffersCollection } from "@/lib/db/repositories/acquisitionOffers";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { mergerReviewsCollection } from "@/lib/db/repositories/mergerReviews";
@@ -246,44 +249,63 @@ export async function fineOverdueDivestitures(
   const corps = await corporationsCollection(db)
     .find(
       { "pendingDivestiture.dueTurn": { $lt: currentTurn } },
-      { projection: SETTLEMENT_HISTORY_EXCLUDED }
+      {
+        projection: {
+          pendingDivestiture: 1,
+          name: 1,
+          countryId: 1,
+          liquidCurrencyCode: 1,
+          userId: 1,
+        },
+      }
     )
     .toArray();
   if (corps.length === 0) return { fined: 0, totalAnchor: 0 };
 
   const now = new Date();
+  // Fines and discharges change neither voting control nor industry revenue.
+  // Read after subsidiary cleanup and keep the snapshot local to this sweep.
+  const industries = new Map<CountryId, Set<CorporationType>>();
+  for (const { pendingDivestiture: order } of corps) {
+    if (!order) continue;
+    const country = order.countryId as CountryId;
+    let types = industries.get(country);
+    if (!types) industries.set(country, (types = new Set()));
+    types.add(order.sectorType);
+  }
+  const [children, nationalMarkets] = await Promise.all([
+    loadControlChildren(db),
+    Promise.all(
+      [...industries].map(
+        async ([country, types]) =>
+          [country, await loadIndustryBasis(db, country, [...types])] as const
+      )
+    ),
+  ]);
+  const markets = new Map(nationalMarkets);
+  const rates = new Map<CurrencyCode | undefined, number>();
   let fined = 0;
   let totalAnchor = 0;
   for (const corp of corps) {
     const obligation = corp.pendingDivestiture;
     if (!obligation) continue;
-    // Re-measure first: the group may have sold down since the order was made,
-    // by spin-off-and-sale or any other route. A satisfied order is discharged
-    // rather than fined.
-    if (await settleDivestitureIfSatisfied(db, corp)) continue;
-
-    // Fine base is the whole CONTROLLED GROUP's ₳ revenue in that industry IN
-    // THE REVIEWING COUNTRY. Not just the parent's own sectors: otherwise
-    // pushing the business down into a subsidiary — the exact arrangement the
-    // order exists to undo — would zero the fine while leaving the market as
-    // concentrated as it was. Read off the same country-scoped, ₳-normalized
-    // rollup the review measured, so the fine and the finding agree.
-    const byType = await loadIndustryBasis(
-      db,
-      obligation.countryId as CountryId,
-      [obligation.sectorType],
-      marketAtLeast(await getMarketSystemModeForDb(db), "plants")
-    );
-    const basis = byType.get(obligation.sectorType);
+    const basis = markets.get(obligation.countryId as CountryId)?.get(obligation.sectorType);
+    const group = await controlledGroupIds(db, corp._id, children);
+    if (await settleDivestitureIfSatisfied(db, corp, { basis, group })) continue;
     if (!basis) continue;
-    const group = await controlledGroupIds(db, corp._id);
+
     let groupRevenueAnchor = 0;
     for (const [corpId, anchor] of basis.anchorByCorp) {
       if (group.has(corpId)) groupRevenueAnchor += anchor;
     }
     if (groupRevenueAnchor <= 0) continue;
 
-    const fxRate = await getCorpFxRate(db, corp);
+    const currency = resolveCorpLiquidCurrencyCode(corp);
+    let fxRate = rates.get(currency);
+    if (fxRate === undefined) {
+      fxRate = await getCorpFxRate(db, corp);
+      rates.set(currency, fxRate);
+    }
     const fineLocal = Math.round(
       anchorToCorpLiquidCapital(groupRevenueAnchor * MERGER_REMEDY_OVERDUE_FINE_RATE, corp, fxRate)
     );
@@ -292,7 +314,7 @@ export async function fineOverdueDivestitures(
     const fundedPaid = await collectFundedCorporationPayment(db, {
       countryId: obligation.countryId as CountryId,
       corpId: corp._id,
-      corpCurrency: (resolveCorpLiquidCurrencyCode(corp) ?? "USD") as CurrencyCode,
+      corpCurrency: currency ?? "USD",
       amountLocal: fineLocal,
       key: `merger-overdue-fine:${corp._id.toString()}:${obligation.reviewId.toString()}:${obligation.sectorType}:${currentTurn}`,
       now,
@@ -329,7 +351,7 @@ export async function fineOverdueDivestitures(
       subjectId: corp._id,
       subjectName: corp.name,
       amount: -fineLocal,
-      currencyCode: (resolveCorpLiquidCurrencyCode(corp) ?? "USD") as CurrencyCode,
+      currencyCode: currency ?? "USD",
       counterpartyType: "government",
       counterpartyName: obligation.countryId,
       meta: {

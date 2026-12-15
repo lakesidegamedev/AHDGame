@@ -32,6 +32,7 @@ import { useElectionCampaigns, type CampaignSummary } from "../components/useEle
 import { FogNote, ViewCampaign, campaignFigures, type CampaignRace } from "./GeneralTicketsTable";
 import {
   buildPrimaryBlendViewModel,
+  pickDefaultPartyId,
   type PrimaryBlendVM,
   type PrimaryPartyVM,
 } from "./primaryBlendViewModel";
@@ -381,12 +382,7 @@ export function PrimaryBlendView({
     endorsedOverride && endorsedOverride.base === election.myEndorsedCandidateId
       ? endorsedOverride.id
       : election.myEndorsedCandidateId;
-  const [partyId, setPartyId] = useState<string | null>(
-    // Open on the reader's own party where they have a candidate.
-    election.byParty.find((p) => p.candidates.some((c) => c.isYou))?.partyId ??
-      election.byParty[0]?.partyId ??
-      null
-  );
+  const [partyId, setPartyId] = useState<string | null>(() => pickDefaultPartyId(election));
 
   // The per-party board, carve-up and campaign block. Fetched lazily on party
   // selection rather than carried on the 60s election poll: it is a few hundred

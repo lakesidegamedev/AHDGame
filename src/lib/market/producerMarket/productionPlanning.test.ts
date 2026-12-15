@@ -267,3 +267,30 @@ describe("compiled planning tables", () => {
     }
   });
 });
+
+it("joins cached inputs by recipe when rows are reordered or missing", () => {
+  const plan = request().producers[0];
+  const inputs = ["energy", "steel", "glass"].map((commodity) => ({
+    ...plan.inputs[0],
+    commodity,
+  }));
+  const stock = [2, 3].map((units) => ({ commodity: "steel", units, value: units }));
+  const tables = planningTables.buildPlanningTables({
+    plans: [{ ...plan, inputs, inputStock: stock }],
+    plannedById: new Map([[plan.id, 1]]),
+    physicalMaximum: new Map([[plan.id, 1]]),
+    buildOrderIdsForInput: (_id, commodity) => [commodity],
+    inputOrderRows: [
+      { planId: plan.id, commodity: "glass", stock: 9, orderIds: ["third"] },
+      { planId: plan.id, commodity: "energy", stock: 7, orderIds: ["first"] },
+    ],
+    consumerOrders: [],
+    storeSites: [],
+    storeCapacityByState: new Map(),
+  });
+  expect(tables.planPlanningInputs[0].map((row) => [row.stock, row.orderIds])).toEqual([
+    [7, ["first"]],
+    [5, ["steel"]],
+    [9, ["third"]],
+  ]);
+});
