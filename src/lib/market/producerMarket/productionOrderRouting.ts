@@ -39,39 +39,21 @@ export function createProductionOrderRouter({
       fallback?: PurchaseOrder;
     }
   >();
-  const plantRoutes = new Map<
-    string,
-    {
-      eligible: PurchaseOrder["eligibleOfferIds"];
-      fallback?: PurchaseOrder["fallbackOfferIds"];
-      routed?: true;
-    }
-  >();
   return (orders: readonly PurchaseOrder[]) => {
     const buyers: PurchaseOrder[] = [];
     const plants: PurchaseOrder[] = [];
     for (const order of orders) {
       if (inputIds.has(order.id)) {
-        let route = plantRoutes.get(order.id);
-        if (!route) {
-          route = {
-            eligible: (landedGate?.(order) ?? order).eligibleOfferIds,
-            fallback: undefined,
-          };
-          plantRoutes.set(order.id, route);
-        }
+        // Plant routes are materialized once in preparedSeedInputs. Only
+        // the changing buyer orders need a cache across clearing trials.
+        const eligible = (landedGate?.(order) ?? order).eligibleOfferIds;
         let current =
-          landedGate && route.eligible !== order.eligibleOfferIds
-            ? { ...order, eligibleOfferIds: route.eligible }
-            : order;
+          eligible !== order.eligibleOfferIds ? { ...order, eligibleOfferIds: eligible } : order;
         if (excludedBuyers.has(current.accountId)) continue;
         if (hasWideFallback) {
-          if (!route.routed) {
-            route.fallback = routePlant(current).fallbackOfferIds;
-            route.routed = true;
-          }
-          if (route.fallback && route.fallback !== current.fallbackOfferIds)
-            current = { ...current, fallbackOfferIds: route.fallback };
+          const fallback = routePlant(current).fallbackOfferIds;
+          if (fallback && fallback !== current.fallbackOfferIds)
+            current = { ...current, fallbackOfferIds: fallback };
         }
         (hasWideFallback ? plants : buyers).push(current);
       } else {
