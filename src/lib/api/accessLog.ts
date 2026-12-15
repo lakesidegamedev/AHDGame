@@ -3,11 +3,8 @@ import { clientIpFromRequest } from "@/lib/utils/network";
 import { apiAccessLogCollection } from "@/lib/db/repositories/apiAccessLog";
 
 /**
- * One row in the `apiAccessLog` collection. This is Phase-1 instrumentation:
- * we record who hit which endpoint and how often, so later phases can detect
- * enumeration / fixed-interval polling / scraping. It does NOT enforce anything.
- *
- * Rows are TTL-expired (see `seedApiAccessIndexes`), so retention is bounded.
+ * One access log row for endpoint usage and abuse detection.
+ * Rows expire via the TTL index in `seedApiAccessIndexes`.
  */
 export interface ApiAccessLogEntry {
   /** URL pathname, e.g. "/api/public/v1/elections". */
@@ -24,7 +21,7 @@ export interface ApiAccessLogEntry {
   userId?: string;
   /** API key id, when authenticated via an API key. */
   keyId?: string;
-  /** "user-key" | "bot-token" | "synthetic" | … — how the caller authenticated. */
+  /** How the caller authenticated, including synthetic sessions. */
   authType?: string;
   /**
    * The playtest run a synthetic request belongs to.
@@ -39,15 +36,45 @@ export interface ApiAccessLogEntry {
   timestamp: Date;
 }
 
-/**
- * Fire-and-forget access log. Never awaited on the request path and never
- * throws — a logging failure must not affect the response. Mirrors the
- * background usage-stat update in `userApiAuth`.
- */
+const BATCH_SIZE = 64;
+const MAX_PENDING = 512;
+const FLUSH_DELAY_MS = 25;
+
+const pending: ApiAccessLogEntry[] = [];
+let timer: ReturnType<typeof setTimeout> | undefined;
+let draining: Promise<void> | undefined;
+
+/** Drain queued entries, joining any write already in progress. */
+export function flushApiAccessLog(): Promise<void> {
+  if (timer !== undefined) {
+    clearTimeout(timer);
+    timer = undefined;
+  }
+  draining ??= Promise.resolve().then(async () => {
+    try {
+      while (pending.length > 0) {
+        const batch = pending.splice(0, BATCH_SIZE);
+        try {
+          const db = await getDb();
+          await apiAccessLogCollection<ApiAccessLogEntry>(db).insertMany(batch, { ordered: false });
+        } catch {
+          // A failed batch may have partially reached Mongo.
+        }
+      }
+    } finally {
+      draining = undefined;
+    }
+  });
+  return draining;
+}
+
+/** Queue best-effort instrumentation without waiting on the request path. */
 export function logApiAccess(
   request: Request,
   fields: Omit<ApiAccessLogEntry, "path" | "method" | "ip" | "userAgent" | "timestamp">
 ): void {
+  if (pending.length >= MAX_PENDING) return;
+
   let path = "";
   try {
     path = new URL(request.url).pathname;
@@ -63,12 +90,12 @@ export function logApiAccess(
     timestamp: new Date(),
   };
 
-  void (async () => {
-    try {
-      const db = await getDb();
-      await apiAccessLogCollection<ApiAccessLogEntry>(db).insertOne(entry);
-    } catch {
-      // Intentionally swallow: instrumentation must never break a request.
-    }
-  })();
+  pending.push(entry);
+  if (draining) return;
+  if (pending.length >= BATCH_SIZE) {
+    void flushApiAccessLog();
+  } else if (timer === undefined) {
+    timer = setTimeout(() => void flushApiAccessLog(), FLUSH_DELAY_MS);
+    timer.unref();
+  }
 }

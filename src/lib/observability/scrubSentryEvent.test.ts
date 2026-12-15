@@ -60,3 +60,71 @@ it("keeps request paths, methods, statuses and navigation in breadcrumbs, nothin
   expect(result.breadcrumbs?.[1].data).toEqual({ from: "/country/CA", to: "/actions" });
   expect(result.breadcrumbs?.[2]).toEqual({ category: "ui.click", message: "button.primary" });
 });
+
+it("keeps a single bounded watchdog memory context and clears the raw extras", () => {
+  const result = scrubSentryEvent({
+    type: undefined,
+    tags: { source: "heapWatchdog", reason: "rss" },
+    contexts: { memory: { password: "private" }, runtime: { name: "node" } },
+    extra: {
+      heapUsed: 200,
+      heapSizeLimit: 256,
+      rss: 500,
+      rssPct: 0.9,
+      uptimeSec: Infinity,
+      external: -1,
+      heapUsedPct: "not a number",
+      topConstructors: ["/private/source.ts"],
+      heapSpaces: [
+        { name: "old_space", usedBytes: 200, path: "/private/source.ts" },
+        { name: "/private/source.ts", sizeBytes: 250 },
+      ],
+      recentTurnDeltas: Array.from({ length: 20 }, (_, turn) => ({
+        turn,
+        deltaBytes: -15,
+        durationMs: 300,
+        path: "/private/source.ts",
+      })),
+    },
+  } as Sentry.ErrorEvent);
+
+  expect(result.extra).toBeUndefined();
+  expect(result.contexts).toEqual({
+    runtime: { name: "node" },
+    memory: {
+      heapUsed: 200,
+      heapSizeLimit: 256,
+      rss: 500,
+      rssPct: 0.9,
+      heapSpaces: [{ name: "old_space", usedBytes: 200 }],
+      recentTurnDeltas: Array.from({ length: 10 }, (_, turn) => ({
+        turn,
+        deltaBytes: -15,
+        durationMs: 300,
+      })),
+    },
+  });
+  const memory = result.contexts?.memory;
+  expect(scrubSentryEvent(result).contexts?.memory).toEqual(memory);
+});
+
+it("drops memory data on unrelated events", () => {
+  const result = scrubSentryEvent({
+    type: undefined,
+    contexts: { memory: { heapUsed: 200, connection: "private" } },
+    extra: { heapUsed: 200 },
+  } as Sentry.ErrorEvent);
+
+  expect(result.contexts?.memory).toBeUndefined();
+  expect(result.extra).toBeUndefined();
+});
+
+it("redacts multiple email addresses next to punctuation and drops request fragments", () => {
+  const result = scrubSentryEvent({
+    type: undefined,
+    message: "Failed for (Jane.Doe+test@example.co.uk), then second@example.test.",
+    request: { url: "https://game.example/path#private" },
+  } as Sentry.ErrorEvent);
+  expect(result.message).toBe("Failed for ([email]), then [email].");
+  expect(result.request?.url).toBe("https://game.example/path");
+});
