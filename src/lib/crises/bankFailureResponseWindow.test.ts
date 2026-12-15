@@ -9,7 +9,7 @@ const { createCrisisFromTemplate, createCrisisInteraction } = vi.hoisted(() => (
 }));
 
 vi.mock("./createCrisisFromTemplate", () => ({ createCrisisFromTemplate }));
-vi.mock("./interactionEngine", () => ({ createCrisisInteraction }));
+vi.mock("./createCrisisInteraction", () => ({ createCrisisInteraction }));
 
 import {
   bankFailureResponseEventId,

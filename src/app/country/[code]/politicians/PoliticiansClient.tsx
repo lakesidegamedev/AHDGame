@@ -1,7 +1,7 @@
 "use client";
 
 import { apiErrorText } from "@/lib/errors/catalog";
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
 import Link from "next/link";
@@ -23,6 +23,11 @@ interface Props {
 
 type SortOption = "npi" | "favorability" | "funds" | "office" | "name" | "party";
 type OfficeFilter = "all" | "federal_exec" | "congress" | "state" | "citizen";
+type PoliticianRoster = Props["initialStats"] & { politicians: PoliticianData[] };
+type CountryRoster = { country: string; roster?: PoliticianRoster; error?: string };
+
+const ROW_BATCH_SIZE = 50;
+const EMPTY_ROSTER: PoliticianData[] = [];
 
 function getOfficeFilters(countryCode: string): { value: OfficeFilter; label: string }[] {
   const cid = countryCode.toUpperCase() as CountryId;
@@ -44,14 +49,12 @@ function getOfficeRank(officeType: string | null): number {
   switch (officeType) {
     case "president":
     case "primeMinister":
-    // IE Uachtarán is head of state — same tier as US president / UK PM.
     case "uachtaran":
       return 0;
     case "vicePresident":
       return 1;
     case "senate":
     case "sangiin":
-    // IE Seanad — upper-chamber tier.
     case "seanad":
       return 2;
     case "governor":
@@ -61,14 +64,12 @@ function getOfficeRank(officeType: string | null): number {
     case "commons":
     case "shugiin":
     case "bundestag":
-    // IE Dáil — lower-chamber tier.
     case "dail":
       return 4;
     case "stateSenate":
     case "regionalCouncil":
     case "landtag":
     case "peoplesCongress":
-    // IE Local Council — sub-national chamber tier.
     case "localCouncil":
       return 5;
     case "npcDelegate":
@@ -89,21 +90,24 @@ const SELECT_CLASS =
 
 export default function PoliticiansClient({ initialPoliticians, initialStats }: Props) {
   const { code } = useParams<{ code: string }>();
-  const [politicians, setPoliticians] = useState<PoliticianData[]>(initialPoliticians);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const effectiveCountry = code?.toLowerCase() ?? "us";
+  const [countryRoster, setCountryRoster] = useState<CountryRoster>(() => ({
+    country: effectiveCountry,
+    roster: { politicians: initialPoliticians, ...initialStats },
+  }));
+  const [visibleCount, setVisibleCount] = useState(ROW_BATCH_SIZE);
   const [sortBy, setSortBy] = useState<SortOption>("npi");
   const [hideNPPs, setHideNPPs] = useState(true);
   const [partyFilter, setPartyFilter] = useState("all");
   const [officeFilter, setOfficeFilter] = useState<OfficeFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
-  const [stats, setStats] = useState(initialStats);
-
-  // Skip the first fetch — server already provided initial data.
-  // Re-fetch only when the user switches country.
-  const isInitialRender = useRef(true);
-
-  const effectiveCountry = code?.toLowerCase() ?? "us";
+  if (countryRoster.country !== effectiveCountry) {
+    setCountryRoster({ country: effectiveCountry });
+    setVisibleCount(ROW_BATCH_SIZE);
+  }
+  const { roster, error } = countryRoster;
+  const loading = !roster && !error;
+  const politicians = roster?.politicians ?? EMPTY_ROSTER;
 
   // Build a map from party sequentialId to party name
   const partyNameMap = useMemo(() => {
@@ -129,29 +133,33 @@ export default function PoliticiansClient({ initialPoliticians, initialStats }: 
   }, [politicians, partyNameMap]);
 
   useEffect(() => {
-    if (isInitialRender.current) {
-      isInitialRender.current = false;
-      return;
-    }
-    const fetchPoliticians = async () => {
+    if (!loading) return;
+    const controller = new AbortController();
+    async function fetchPoliticians() {
       try {
-        setLoading(true);
-        const res = await fetch(politiciansApiUrl(effectiveCountry));
-        const data = await res.json();
-        if (res.ok) {
-          setPoliticians(data.politicians);
-          setStats({ playerCount: data.playerCount, nppCount: data.nppCount });
-        } else {
-          setError(apiErrorText(data, "Failed to fetch politicians"));
-        }
+        const res = await fetch(politiciansApiUrl(effectiveCountry), { signal: controller.signal });
+        const data: unknown = await res.json();
+        if (controller.signal.aborted) return;
+        setCountryRoster(
+          res.ok
+            ? { country: effectiveCountry, roster: data as PoliticianRoster }
+            : {
+                country: effectiveCountry,
+                error: apiErrorText(data, "Failed to fetch politicians"),
+              }
+        );
       } catch {
-        setError("Network error - please try again");
-      } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) {
+          setCountryRoster({
+            country: effectiveCountry,
+            error: "Network error - please try again",
+          });
+        }
       }
-    };
-    fetchPoliticians();
-  }, [effectiveCountry]);
+    }
+    void fetchPoliticians();
+    return () => controller.abort();
+  }, [effectiveCountry, loading]);
 
   const filteredPoliticians = useMemo(() => {
     return politicians.filter((p) => {
@@ -232,7 +240,7 @@ export default function PoliticiansClient({ initialPoliticians, initialStats }: 
         case "favorability":
           return b.favorability - a.favorability || b.nationalInfluence - a.nationalInfluence;
         case "funds":
-          // NPPs have null funds — push them to the bottom
+          // NPPs have null funds and sort below funded politicians.
           return (b.funds ?? -1) - (a.funds ?? -1);
         case "office":
           return (
@@ -259,6 +267,7 @@ export default function PoliticiansClient({ initialPoliticians, initialStats }: 
     !hideNPPs || partyFilter !== "all" || officeFilter !== "all" || searchQuery.trim() !== "";
 
   function resetFilters() {
+    setVisibleCount(ROW_BATCH_SIZE);
     setHideNPPs(true);
     setPartyFilter("all");
     setOfficeFilter("all");
@@ -268,16 +277,19 @@ export default function PoliticiansClient({ initialPoliticians, initialStats }: 
   return (
     <div className="min-h-screen bg-background pb-16">
       <main className="mx-auto max-w-7xl px-4 sm:px-6 py-8 overflow-x-hidden">
-        {/* Compact header — operational page, no hero (density rule). */}
         <header className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h1 className="text-heading font-extrabold tracking-tight">Politicians</h1>
-            <span className="font-mono text-body-sm text-muted">
-              {sortedPoliticians.length} of {politicians.length}
-            </span>
-            <span className="font-mono text-body-sm text-muted/70">
-              {stats.playerCount} players · {stats.nppCount} NPPs
-            </span>
+            {roster && (
+              <>
+                <span className="font-mono text-body-sm text-muted">
+                  {sortedPoliticians.length} of {politicians.length}
+                </span>
+                <span className="font-mono text-body-sm text-muted/70">
+                  {roster.playerCount} players · {roster.nppCount} NPPs
+                </span>
+              </>
+            )}
           </div>
           <div className="relative w-full max-w-xs sm:w-72">
             <svg
@@ -297,12 +309,18 @@ export default function PoliticiansClient({ initialPoliticians, initialStats }: 
               type="text"
               placeholder="Search by name or location…"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setVisibleCount(ROW_BATCH_SIZE);
+                setSearchQuery(e.target.value);
+              }}
               className="w-full rounded-lg border border-card-border bg-card py-2 pl-9 pr-9 text-body placeholder:text-muted focus:border-primary/60 focus:outline-none focus:ring-1 focus:ring-primary/20 transition-all"
             />
             {searchQuery && (
               <button
-                onClick={() => setSearchQuery("")}
+                onClick={() => {
+                  setVisibleCount(ROW_BATCH_SIZE);
+                  setSearchQuery("");
+                }}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-muted transition-colors hover:text-foreground"
                 aria-label="Clear search"
               >
@@ -320,8 +338,6 @@ export default function PoliticiansClient({ initialPoliticians, initialStats }: 
           </div>
         </header>
 
-        {/* Consolidated toolbar (locked composite) — one row of dropdowns +
-            the gold Players-only switch; sticky for long lists. */}
         <div className="sticky top-20 z-30 mb-5 flex flex-wrap items-center gap-2.5 rounded-xl border border-card-border bg-card/95 px-3.5 py-2.5 shadow-card backdrop-blur supports-[backdrop-filter]:bg-card/80">
           <label className="sr-only" htmlFor="politicians-party-filter">
             Party
@@ -329,7 +345,10 @@ export default function PoliticiansClient({ initialPoliticians, initialStats }: 
           <select
             id="politicians-party-filter"
             value={partyFilter}
-            onChange={(e) => setPartyFilter(e.target.value)}
+            onChange={(e) => {
+              setVisibleCount(ROW_BATCH_SIZE);
+              setPartyFilter(e.target.value);
+            }}
             className={SELECT_CLASS}
           >
             {partyOptions.map((party) => (
@@ -346,7 +365,10 @@ export default function PoliticiansClient({ initialPoliticians, initialStats }: 
           <select
             id="politicians-office-filter"
             value={officeFilter}
-            onChange={(e) => setOfficeFilter(e.target.value as OfficeFilter)}
+            onChange={(e) => {
+              setVisibleCount(ROW_BATCH_SIZE);
+              setOfficeFilter(e.target.value as OfficeFilter);
+            }}
             className={SELECT_CLASS}
           >
             {getOfficeFilters(effectiveCountry).map((f) => (
@@ -361,14 +383,17 @@ export default function PoliticiansClient({ initialPoliticians, initialStats }: 
           <select
             id="politicians-sort"
             value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as SortOption)}
+            onChange={(e) => {
+              setVisibleCount(ROW_BATCH_SIZE);
+              setSortBy(e.target.value as SortOption);
+            }}
             className={SELECT_CLASS}
           >
             <option value="npi">Sort: National influence</option>
             <option value="favorability">Sort: Favorability</option>
             <option value="funds">Sort: Campaign funds</option>
             <option value="office">Sort: Office rank</option>
-            <option value="name">Sort: Name (A–Z)</option>
+            <option value="name">Sort: Name (A to Z)</option>
             <option value="party">Sort: Party</option>
           </select>
           {hasActiveFilters && (
@@ -381,7 +406,10 @@ export default function PoliticiansClient({ initialPoliticians, initialStats }: 
           )}
           <span className="flex-1" />
           <button
-            onClick={() => setHideNPPs((v) => !v)}
+            onClick={() => {
+              setVisibleCount(ROW_BATCH_SIZE);
+              setHideNPPs((v) => !v);
+            }}
             aria-pressed={hideNPPs}
             className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-body-sm font-semibold transition-all ${
               hideNPPs
@@ -439,7 +467,6 @@ export default function PoliticiansClient({ initialPoliticians, initialStats }: 
           </div>
         )}
 
-        {/* Ranked list — S ladder rows + B's dedicated Office column. */}
         {!loading && !error && (
           <>
             {sortedPoliticians.length === 0 ? (
@@ -476,7 +503,7 @@ export default function PoliticiansClient({ initialPoliticians, initialStats }: 
                     {showFunds ? "Funds" : "Favorability"}
                   </span>
                 </div>
-                {sortedPoliticians.map((politician, index) => {
+                {sortedPoliticians.slice(0, visibleCount).map((politician, index) => {
                   const leader = isRankedSort && index === 0;
                   return (
                     <Link
@@ -590,13 +617,22 @@ export default function PoliticiansClient({ initialPoliticians, initialStats }: 
                         {showFunds
                           ? politician.funds !== null
                             ? formatPartyCountryMoney(politician.funds, politician.countryId)
-                            : "—"
+                            : "N/A"
                           : `${politician.favorability.toFixed(0)}%`}
                       </span>
                     </Link>
                   );
                 })}
               </div>
+            )}
+            {visibleCount < sortedPoliticians.length && (
+              <button
+                type="button"
+                className="mt-4 rounded-lg border border-card-border bg-card px-4 py-2 text-body font-medium text-primary hover:bg-card-elevated"
+                onClick={() => setVisibleCount((count) => count + ROW_BATCH_SIZE)}
+              >
+                Show more
+              </button>
             )}
           </>
         )}

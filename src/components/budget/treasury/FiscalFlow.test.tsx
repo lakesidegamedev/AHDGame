@@ -124,3 +124,39 @@ describe("FiscalFlow grouped bars", () => {
     expect(screen.getAllByRole("button")).toHaveLength(2);
   });
 });
+
+it("keeps positive spending ribbons and reconciles signed annual adjustments to net outlays", () => {
+  const { container } = render(
+    <FiscalFlow
+      revenue={[{ label: "Income Tax", value: 850.5 }]}
+      spending={[
+        { label: "Healthcare", value: 700.25 },
+        { label: "Education", value: 300.75 },
+        { label: "Spending removed by annual limits", value: -120.25 },
+        { label: "Other reduction", value: -30.25 },
+      ]}
+      revenueTotal={850.5}
+      spendingTotal={850.5}
+      sym="$"
+      fiscalYear={2001}
+      accent="#d8b25e"
+    />
+  );
+
+  const svg = container.querySelector("svg");
+  expect(svg?.textContent).toContain("Healthcare");
+  expect(svg?.textContent).toContain("Education");
+  expect(svg?.textContent).not.toContain("Spending removed by annual limits");
+  expect(svg?.querySelectorAll("path")).toHaveLength(3);
+
+  const amounts = screen.getByRole("group", { name: "Annual outlay reconciliation" });
+  expect(amounts.textContent).toContain("Spending removed by annual limits-$120.25");
+  expect(amounts.textContent).toContain("Other reduction-$30.25");
+  const [gross, ...signed] = Array.from(amounts.querySelectorAll("dd"), (amount) =>
+    Number(amount.textContent?.replaceAll("$", "").replaceAll(",", ""))
+  );
+  const net = signed.pop();
+  expect(gross).toBe(1_001);
+  expect(net).toBe(850.5);
+  expect(signed.reduce((total, adjustment) => total + adjustment, gross)).toBe(net);
+});

@@ -16,8 +16,8 @@ import {
 import type { Crisis, CrisisEffect } from "@/lib/db/types/crisis";
 import { getMetricDefinition } from "@/lib/constants/metricDefinitions";
 import type { MetricCategoryId } from "@/lib/db/types";
+import { createCrisisInteraction } from "@/lib/crises/createCrisisInteraction";
 import {
-  createCrisisInteraction,
   getExpiredInteractions,
   autoResolveCrisisInteraction,
   calculateCollectiveReduction,

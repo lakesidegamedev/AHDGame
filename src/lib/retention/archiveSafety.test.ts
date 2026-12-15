@@ -11,6 +11,16 @@ vi.mock("@/lib/r2", () => ({
   isR2ArchiveEnabled: () => true,
   uploadVerifiedArchive: vi.fn(async () => {}),
 }));
+vi.mock("./policy", async (importOriginal) => {
+  const policy = await importOriginal<typeof import("./policy")>();
+  return {
+    ...policy,
+    RETENTION_POLICIES: policy.RETENTION_POLICIES.map((entry) =>
+      entry.collection === "partyPoliticalStrengthLedger" ? { ...entry, batchLimit: 2 } : entry
+    ),
+  };
+});
+
 function fixture() {
   const f = createTransactionalMemoryDb();
   f.memory.seed("gameState", [{ _id: "current", currentTurn: 100000 }]);
@@ -21,6 +31,11 @@ function fixture() {
   vi.mocked(getDb).mockResolvedValue(f.db);
   return f;
 }
+
+async function setCutoff(f: ReturnType<typeof fixture>, cutoff: number) {
+  await f.memory.collection("gameState").updateOne({}, { $set: { currentTurn: cutoff + 72 } });
+}
+
 beforeEach(() => vi.clearAllMocks());
 it("never deletes a late historical receipt outside the verified upload", async () => {
   const f = fixture(),
@@ -49,8 +64,147 @@ it("leaves all source receipts online when archive publication fails", async () 
   const f = fixture();
   vi.mocked(uploadVerifiedArchive).mockRejectedValueOnce(new Error("upload interrupted"));
   const result = await runRetention({ dryRun: false, collections: ["financialTxLog"] });
-  expect(result.results[0].error).toMatch(/upload interrupted/);
+  expect(result.results[0].error).toBe("upload interrupted");
   expect(f.memory.collection("financialTxLog").docs).toHaveLength(1);
+});
+
+it("keeps the existing downsample cohort as consecutive cutoffs age new turns", async () => {
+  const f = fixture();
+  const collection = "orgRegLedger";
+  const col = f.memory.collection(collection);
+  const legacy = [6, 12, 18, 24, 30, 31];
+  f.memory.seed(
+    collection,
+    [...legacy, 36, 37, 38].map((turn) => ({ _id: new ObjectId(), turn }))
+  );
+  for (const cutoff of [36, 37, 38]) {
+    await setCutoff(f, cutoff);
+    const result = await runRetention({ dryRun: false, collections: [collection] });
+    expect(result.results[0].error).toBeUndefined();
+    expect(result.results[0].protectedBeforeTurn).toBe(36);
+    expect(col.docs.map((row) => row.turn)).toEqual(
+      cutoff < 38 ? [...legacy, 36, 37, 38] : [...legacy, 36, 38]
+    );
+  }
+  expect(col.docs.find((row) => row.turn === 36)?.retentionArchiveKey).toContain("sha256-");
+  expect(uploadVerifiedArchive).toHaveBeenCalledTimes(2);
+});
+
+it("keeps each pass bounded even when the first batch contains only retained points", async () => {
+  const f = fixture();
+  const collection = "partyPoliticalStrengthLedger";
+  const opts = { collections: [collection], dryRun: false };
+  const col = f.memory.collection(collection);
+  await setCutoff(f, 36);
+  await runRetention(opts);
+  f.memory.seed(
+    collection,
+    [6, 36, 36, 37, 38, 42, 49, 50].map((turn) => ({ _id: new ObjectId(), turn }))
+  );
+  await setCutoff(f, 50);
+
+  const preview = await runRetention({ ...opts, dryRun: true });
+  expect(preview.results[0]).toMatchObject({
+    batchLimit: 2,
+    matchCount: 2,
+    wouldKeep: 2,
+    wouldDelete: 0,
+  });
+  expect(uploadVerifiedArchive).not.toHaveBeenCalled();
+
+  for (const deletedCount of [0, 2, 1]) {
+    const { results } = await runRetention(opts);
+    expect(results[0]).toMatchObject({ matchCount: 2, archivedCount: 2, deletedCount });
+    expect(results[0].error).toBeUndefined();
+  }
+  const retry = await runRetention(opts);
+  expect(retry.results[0]).toMatchObject({ matchCount: 0, archivedCount: 0, deletedCount: 0 });
+  expect(col.docs.map((row) => row.turn)).toEqual([6, 36, 36, 42, 50]);
+  expect(uploadVerifiedArchive).toHaveBeenCalledTimes(3);
+});
+
+it("replays a verified downsample part by content after deletion is interrupted", async () => {
+  const f = fixture();
+  const collection = "indexFundSnapshots";
+  const opts = { collections: [collection], dryRun: false };
+  const col = f.memory.collection(collection);
+  await setCutoff(f, 36);
+  await runRetention(opts);
+  f.memory.seed(collection, [{ _id: new ObjectId(), turn: 37 }]);
+  await setCutoff(f, 38);
+  vi.spyOn(col, "deleteMany").mockRejectedValueOnce(new Error("delete interrupted"));
+
+  const failed = await runRetention(opts);
+  expect(failed.results[0]).toMatchObject({
+    archivedCount: 1,
+    deletedCount: 0,
+    error: "delete interrupted",
+  });
+  expect(col.docs).toHaveLength(1);
+  await setCutoff(f, 39);
+  const retry = await runRetention(opts);
+  expect(retry.results[0]).toMatchObject({
+    archivedCount: 1,
+    deletedCount: 1,
+    archiveKeys: failed.results[0].archiveKeys,
+  });
+  expect(retry.results[0].error).toBeUndefined();
+  expect(col.docs).toHaveLength(0);
+  const [first, second] = vi.mocked(uploadVerifiedArchive).mock.calls;
+  expect(second).toEqual(first);
+});
+
+it("keeps downsample candidates unmodified until the archive verifies", async () => {
+  const f = fixture();
+  const collection = "orgRegLedger";
+  const opts = { collections: [collection], dryRun: false };
+  await setCutoff(f, 36);
+  await runRetention(opts);
+  const rows = [36, 37].map((turn) => ({ _id: new ObjectId(), turn }));
+  const col = f.memory.seed(collection, rows);
+  await setCutoff(f, 38);
+  vi.mocked(uploadVerifiedArchive).mockRejectedValueOnce(
+    new Error("Archive verification interrupted")
+  );
+
+  const failed = await runRetention(opts);
+  expect(failed.results[0]).toMatchObject({
+    archivedCount: 0,
+    deletedCount: 0,
+    error: "Archive verification interrupted",
+  });
+  expect(col.docs).toEqual(rows);
+
+  const retry = await runRetention(opts);
+  expect(retry.results[0]).toMatchObject({ archivedCount: 2, deletedCount: 1 });
+  expect(retry.results[0].error).toBeUndefined();
+  expect(col.docs).toEqual([
+    { ...rows[0], retentionArchiveKey: retry.results[0].archiveKeys?.[0] },
+  ]);
+});
+
+it("keeps an archived row online if the world changes before the downsample is applied", async () => {
+  const f = fixture();
+  const collection = "orgRegLedger";
+  const opts = { collections: [collection], dryRun: false };
+  await setCutoff(f, 36);
+  await runRetention(opts);
+  const col = f.memory.seed(collection, [{ _id: new ObjectId(), turn: 37 }]);
+  await setCutoff(f, 38);
+  vi.mocked(uploadVerifiedArchive).mockImplementationOnce(async () => {
+    await f.memory.collection("gameState").updateOne({}, { $set: { worldEpochId: "new-world" } });
+  });
+
+  const interrupted = await runRetention(opts);
+  expect(interrupted.results[0]).toMatchObject({
+    archivedCount: 1,
+    deletedCount: 0,
+    error: "World changed during downsample archival",
+  });
+  expect(col.docs).toHaveLength(1);
+  const nextWorld = await runRetention(opts);
+  expect(nextWorld.results[0]).toMatchObject({ protectedBeforeTurn: 38, matchCount: 0 });
+  expect(nextWorld.results[0].error).toBeUndefined();
 });
 
 it("removes old claims in capped commands and is a no-op on a second pass", async () => {
@@ -114,6 +268,9 @@ it("limits selected rows before archiving", async () => {
     onArchivedBatch,
   });
   expect(result.archivedCount).toBe(2);
-  expect(onArchivedBatch).toHaveBeenCalledWith([expect.anything(), expect.anything()]);
+  expect(onArchivedBatch).toHaveBeenCalledWith(
+    [expect.anything(), expect.anything()],
+    result.keys[0]
+  );
   expect(uploadVerifiedArchive).toHaveBeenCalledTimes(1);
 });

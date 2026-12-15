@@ -4,6 +4,7 @@ import type { CountryId } from "@/lib/constants/countries";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { buildFyHistory, projectSovereign } from "./federalBudgetDetail";
 import { sovereignInputsFromFiscalClose } from "@/lib/budget/rules/sovereignInputs";
+import { ANNUAL_APPROPRIATION_REDUCTION_LINE } from "@/lib/budget/rules/annualAppropriations";
 
 // Revenue recompute is independent of the fiscal-year derivation under test.
 vi.mock("@/lib/budget/revenue", () => ({
@@ -253,14 +254,32 @@ describe("loadFederalBudgetDetail — fiscal year is preset-aware", () => {
     if (result.ok) expect(result.body.budget.fiscalYear).toBe(2021);
   });
 
-  it("exposes live resetNationalTreasuries cash on budget.treasuryCashLocal for active v2 Cabinet countries", async () => {
+  it("preserves seed revenue when no booked budget exists", async () => {
+    db.collectionMocks.federalBudget!.findOne.mockResolvedValue(null);
+    const { initialNationalBudgets } = await import("@/lib/seeds/reference/budgets");
+    const { calculateFederalRevenue } = await import("@/lib/budget/revenue");
+    const seed = initialNationalBudgets.find((entry) => entry.countryId === "IE");
+    expect(seed).toBeDefined();
+
+    const result = await loadIE();
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.body.budget.revenue).toEqual(seed?.revenue);
+    expect(calculateFederalRevenue).not.toHaveBeenCalled();
+  });
+
+  it("reconciles signed annual outlays separately from recorded Treasury cash", async () => {
     const { RESET_V2_SEED_REVISION } = await import("@/lib/resetVersions/rules");
     db.collectionMocks.federalBudget!.findOne.mockResolvedValue({
       _id: "CA",
       countryId: "CA",
       taxRates: {},
       revenue: { total: 1_000_000 },
-      spending: { byCategory: {}, stateGrants: 0, debtInterest: 0, total: 0 },
+      spending: {
+        byCategory: { health: 700, education: 200, [ANNUAL_APPROPRIATION_REDUCTION_LINE]: -150 },
+        stateGrants: 80,
+        debtInterest: 20,
+        total: 850,
+      },
       debt: { principal: 3_280_000_000_000, interestRate: 0.03, ceiling: 3_167_000_000_000 },
       treasuryCashLocal: 0,
       gdp: 3_000_000_000_000,
@@ -325,6 +344,11 @@ describe("loadFederalBudgetDetail — fiscal year is preset-aware", () => {
         expect.objectContaining({ projection: expect.objectContaining({ preset: 1 }) })
       );
       expect(result.body).toMatchObject({ lastSettlement });
+      const { byCategory, stateGrants, debtInterest, total } = result.body.budget.spending;
+      expect(byCategory[ANNUAL_APPROPRIATION_REDUCTION_LINE]).toBe(-150);
+      const categories = Object.values(byCategory).reduce((sum, amount) => sum + amount, 0);
+      expect(categories + stateGrants + debtInterest).toBe(total);
+      expect(total).toBe(850);
       expect("treasuryCashLocal" in result.body.budget).toBe(true);
       if ("treasuryCashLocal" in result.body.budget) {
         expect(result.body.budget.treasuryCashLocal).toBe(6_523_000_000_000);

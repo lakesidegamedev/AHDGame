@@ -103,6 +103,25 @@ async function runTurnWithHeapDiagnostics(
   return result;
 }
 
+type ScheduledTurnOutcome = "advanced" | "skipped" | "failed";
+
+function logScheduledTurnResult(
+  source: "primary" | "backup",
+  result: Awaited<ReturnType<typeof processTurn>>
+): ScheduledTurnOutcome {
+  const data = { source, turn: result.turn, message: result.message };
+  if (!result.success) {
+    logger.error("Cron", "Turn outcome", undefined, { ...data, outcome: "failed" });
+    return "failed";
+  }
+  if (result.turn === 0) {
+    logger.info("Cron", "Turn outcome", { ...data, outcome: "skipped", reason: "lock" });
+    return "skipped";
+  }
+  logger.info("Cron", "Turn outcome", { ...data, outcome: "advanced" });
+  return "advanced";
+}
+
 function logCronJobError(
   job: string,
   message: string,
@@ -183,6 +202,8 @@ export const MARKET_TICK_SCHEDULE = "15,45 * * * *";
 
 /** Patreon benefits and grace expiry are reconciled four times each UTC day. */
 export const PATREON_RECONCILIATION_SCHEDULE = "13 */6 * * *";
+
+const HISTORY_RETENTION_SCHEDULE = "42 4 * * *";
 
 /**
  * Get the cron schedule expression based on game state fastMode setting.
@@ -316,26 +337,23 @@ function installSchedule(
       const tickStartedAt = Date.now();
       try {
         logger.info("Cron", "tick fired", { at: new Date(tickStartedAt).toISOString() });
-        // Wrap the entire callback in Sentry.withMonitor so a check-in fires
-        // on every cron tick — even paused / locked turns. The external
-        // monitor alert is our only signal when the in-process scheduler dies
-        // (see slug comment).
-        await Sentry.withMonitor(
+        // The check-in tracks scheduler liveness across all turn outcomes.
+        const outcome = await Sentry.withMonitor(
           TURN_CRON_MONITOR_SLUG,
-          async () => {
-            const currentState = await getGameState();
-            const modeLabel = currentState?.fastMode ? "Fast Mode" : "Cron";
-            logger.info(modeLabel, "Turn check triggered", { at: new Date().toISOString() });
-
+          async (): Promise<ScheduledTurnOutcome> => {
             try {
+              const currentState = await getGameState();
+              const modeLabel = currentState?.fastMode ? "Fast Mode" : "Cron";
+              logger.info(modeLabel, "Turn check triggered", { at: new Date().toISOString() });
+
               if (!currentState) {
                 logger.info("Cron", "Game state not found, skipping turn");
-                return;
+                return "skipped";
               }
 
               if (!currentState.isActive) {
                 logger.info("Cron", "Turn system is not active, skipping turn");
-                return;
+                return "skipped";
               }
 
               if (currentState.isProcessing) {
@@ -347,8 +365,12 @@ function installSchedule(
                 // stuck isProcessing flag.
                 const lockState = getProcessingLockState(currentState);
                 if (!lockState.isStale) {
-                  logger.info("Cron", "Turn processing skipped; turn already in progress");
-                  return;
+                  logger.info("Cron", "Turn processing skipped; turn already in progress", {
+                    source: "primary",
+                    outcome: "skipped",
+                    reason: "lock",
+                  });
+                  return "skipped";
                 }
                 logger.warn(
                   "Cron",
@@ -357,16 +379,18 @@ function installSchedule(
                 );
               }
 
-              // Process the turn
-              const result = await runScheduledTurn("primary");
-              logger.info("Cron", "Turn processing result", { result });
+              return logScheduledTurnResult("primary", await runScheduledTurn("primary"));
             } catch (error) {
-              logCronJobError("turn", "Error in turn processing", error);
+              logCronJobError("turn", "Error in turn processing", error, {
+                source: "primary",
+                outcome: "failed",
+              });
+              return "failed";
             }
           },
           TURN_CRON_MONITOR_CONFIG
         );
-        logger.info("Cron", "tick completed", { durationMs: Date.now() - tickStartedAt });
+        logger.info("Cron", "tick completed", { durationMs: Date.now() - tickStartedAt, outcome });
       } catch (err) {
         // If Sentry.withMonitor itself throws, swallow the rejection so the
         // node-cron callback resolves cleanly — an unhandledRejection here
@@ -397,8 +421,16 @@ function installSchedule(
   if (env.NODE_ENV === "production") {
     register(
       "0 13 * * *",
-      () => {
-        void checkBackupStatus();
+      async () => {
+        const startedAt = Date.now();
+        try {
+          await checkBackupStatus();
+          logger.info("Cron", "Backup status check finished", {
+            durationMs: Date.now() - startedAt,
+          });
+        } catch {
+          logger.error("Cron", "Backup status check failed", undefined, { job: "backupStatus" });
+        }
       },
       { timezone: "UTC" }
     );
@@ -420,7 +452,11 @@ function installSchedule(
           // takeover can recover. Otherwise the backup path is also dead.
           const lockState = getProcessingLockState(currentState);
           if (!lockState.isStale) {
-            logger.info("Cron", "Backup turn skipped; turn already in progress");
+            logger.info("Cron", "Backup turn skipped; turn already in progress", {
+              source: "backup",
+              outcome: "skipped",
+              reason: "lock",
+            });
             return;
           }
           logger.warn(
@@ -449,11 +485,12 @@ function installSchedule(
           return;
         }
 
-        // Same processTurn logic as primary
-        const result = await runScheduledTurn("backup");
-        logger.info("Cron", "Backup turn processed", { result });
+        logScheduledTurnResult("backup", await runScheduledTurn("backup"));
       } catch (error) {
-        logCronJobError("backupTurn", "Error in backup turn processing", error);
+        logCronJobError("backupTurn", "Error in backup turn processing", error, {
+          source: "backup",
+          outcome: "failed",
+        });
       }
     },
     { timezone: "UTC" }
@@ -742,7 +779,7 @@ function installSchedule(
   // Daily history-retention pass: archive old rows to R2 and delete/downsample.
   // Runs a real pass only when RETENTION_ENABLED=1; otherwise a harmless dry-run
   // so the manifest is logged without touching data.
-  register("42 4 * * *", runDailyRetention, {
+  register(HISTORY_RETENTION_SCHEDULE, runDailyRetention, {
     timezone: "UTC",
     noOverlap: true,
   });
@@ -823,7 +860,7 @@ function installSchedule(
 
   // Daily "new suspicious rings" digest (forensics-v2 Wave 2, scale/learning
   // §C). Staggered well clear of the hourly alt-scoring pass (:45) and the
-  // retention pass (04:30) so it always summarizes a fully-recomputed
+  // retention pass so it always summarizes a fully-recomputed
   // `altClusters` snapshot. Independent of the game clock, same rationale as
   // the scoring pass above. `runAltDigest` is itself gated on
   // `isAltScoringEnabled()` and never throws — a cheap no-op when the flag
@@ -862,8 +899,9 @@ function installSchedule(
   logger.info("Cron", "Fog of war will update every hour.");
   logger.info("Cron", "Player random events will sweep every 15 minutes.");
   logger.info("Cron", "API abuse detection will scan every hour.");
+  const [retentionMinute, retentionHour] = HISTORY_RETENTION_SCHEDULE.split(" ");
   logger.info("Cron", "History retention scheduled", {
-    at: "04:30 UTC",
+    at: `${retentionHour.padStart(2, "0")}:${retentionMinute.padStart(2, "0")} UTC`,
     dryRun: !runtimeConfig.retentionEnabled(),
   });
   logger.info("Cron", "Stuck turn-lock recovery sweep will run every 5 minutes.");

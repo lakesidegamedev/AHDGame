@@ -5,10 +5,10 @@
  */
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { Crisis, CrisisTemplate } from "@/lib/db/types/crisis";
+import type { CrisisTemplate } from "@/lib/db/types/crisis";
 import { ObjectId } from "mongodb";
 import { createCrisisFromTemplate } from "./createCrisisFromTemplate";
-import { createCrisisInteraction } from "./interactionEngine";
+import { createCrisisInteraction } from "./createCrisisInteraction";
 import { crisesCollection } from "@/lib/db/repositories/crises";
 
 const RESPONSE_TEMPLATE: CrisisTemplate = {
