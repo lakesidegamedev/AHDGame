@@ -23,6 +23,8 @@ export interface ProductReadout {
   ordered: number | null;
   filled: number | null;
   unmet: number | null;
+  /** Local context only. National sizing already includes this region's buyers. */
+  regionalUnmet?: number | null;
   /** New sites the unmet orders would keep busy for this product alone. */
   facilities: number | null;
   idleDailyOutput?: number | null;
@@ -61,6 +63,9 @@ export function buildMarketReadout(
   unitsPerFacility: number
 ): MarketReadout {
   const primary = [...new Map(rows.map((row) => [row.commodity, row])).values()];
+  const regional = new Map(
+    rows.filter((row) => row.scope === "regional").map((row) => [row.commodity, row.unmet])
+  );
   const perFacility = unitsPerFacility > 0 ? unitsPerFacility : 1;
   const products = primary.map((row): ProductReadout => {
     const facilities =
@@ -73,6 +78,7 @@ export function buildMarketReadout(
       ordered: row.funded,
       filled: row.delivered,
       unmet: row.unmet,
+      regionalUnmet: row.scope === "national" ? regional.get(row.commodity) : undefined,
       facilities,
       idleDailyOutput: row.idleDailyOutput,
       remainingDailyOrders: row.remainingDailyOrders,

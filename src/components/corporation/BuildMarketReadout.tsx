@@ -188,6 +188,11 @@ function ProductRow({
         )}
         {detail}
       </p>
+      {product.regionalUnmet != null && (
+        <p className="mt-1 text-body-sm tabular-nums text-foreground">
+          {t("regionalUnmet", { units: quantity(product.regionalUnmet) })}
+        </p>
+      )}
       {product.idleDailyOutput != null &&
         product.idleDailyOutput > 0 &&
         (product.unmet ?? 0) > 0 && (

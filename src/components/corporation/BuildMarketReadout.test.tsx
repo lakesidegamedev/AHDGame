@@ -3,7 +3,8 @@ import { render } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { expect, it } from "vitest";
 import messages from "../../../messages/en/corporations.json";
-import type { BuildDemandRow } from "@/lib/corporations/rules/fundedBuildDemand";
+import { fundedBuildDemand, type BuildDemandRow } from "@/lib/corporations/rules/fundedBuildDemand";
+import { sizeBuildDemand } from "@/lib/corporations/rules/buildDemandCapacity";
 import BuildMarketReadout from "./BuildMarketReadout";
 
 function readout(rows: BuildDemandRow[]) {
@@ -24,7 +25,51 @@ const regional: BuildDemandRow = {
   construction: { dailyOutput: 20, completionTurn: 40 },
 };
 
-it("shows only the national total when it includes regional capacity", () => {
+function constructionOrders(regions?: Parameters<typeof fundedBuildDemand>[0]["regions"]) {
+  const market = { stateId: "DB", countryId: "CN", supply: { construction_services: 1 } };
+  const rows = fundedBuildDemand({
+    ...market,
+    regionalUnitScale: 24,
+    regions,
+    countries: [
+      {
+        countryId: "CN",
+        commodity: "construction_services",
+        supply: 56231.25,
+        demand: 131659.29,
+        funded: 74753.52,
+        filled: 56231.25,
+        imports: 0,
+        exports: 0,
+      },
+    ],
+  });
+  return sizeBuildDemand({ ...market, rows, producers: [], outputMultiplier: 1 });
+}
+
+it("shows Dongbei's daily shortfall without adding it to national build advice", () => {
+  const text = readout(
+    constructionOrders([
+      { stateId: "HZ", commodity: "construction_services", funded: 168, filled: 159 },
+      { stateId: "DB", commodity: "construction_services", funded: 753.7955, filled: 586.424 },
+    ])
+  );
+  expect(text).toContain("national market, including this region");
+  expect(text).toContain("18,522 unfilled, enough for about 1,852 plants");
+  expect(text).toContain("Unfilled in this region · 4,017 units a day");
+});
+
+it("keeps national advice when an older receipt has no regional measurement", () => {
+  const text = readout(constructionOrders());
+  expect(text).toContain("18,522 unfilled, enough for about 1,852 plants");
+  expect(text).not.toContain("Unfilled in this region");
+});
+
+it("distinguishes a measured zero from missing regional data", () => {
+  expect(readout(constructionOrders([]))).toContain("Unfilled in this region · 0 units a day");
+});
+
+it("shows only the national queue when it includes regional capacity", () => {
   const text = readout([
     regional,
     { ...regional, scope: "national", construction: { dailyOutput: 55, completionTurn: 45 } },
@@ -49,6 +94,7 @@ it("keeps the regional estimate separate from a promised finish or a measured sh
   expect(text).toContain("Projects in this region could add less than one unit a day.");
   expect(text).toContain("Completion timing is uncertain.");
   expect(text).not.toContain("Gap may close");
+  expect(text).not.toContain("Unfilled in this region");
 });
 
 it("omits the estimate for an empty queue", () => {

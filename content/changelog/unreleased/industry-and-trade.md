@@ -11,6 +11,7 @@ areas: [fullstack]
 
 ## What changed
 
+- Build advice shows how many orders went unfilled in your region each day when local figures are available. National figures already include your region.
 - Estimates count only unfinished capacity in the relevant market. Projects that depend on material deliveries show uncertain timing.
 - Build advice shows how much unused capacity could produce and how many orders might remain. It flags missing information for sites that make several products.
 - Builders can still see unfilled orders when capacity data is missing. Incomplete prices or operating figures no longer produce misleading profit estimates or automatic build suggestions.
