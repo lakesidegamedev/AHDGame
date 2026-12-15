@@ -2,12 +2,14 @@ import { ObjectId, type Db } from "mongodb";
 import { describe, expect, it, vi } from "vitest";
 import { logger } from "@/lib/observability/logger";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
+import { outputOfferId } from "@/lib/market/producerMarket/productionInputOrders";
 import { runStockRetailTurn } from "./stockRetailTurn";
 import type { RetailSectorStockState } from "./rules/stock/sectorConfig";
 
 function fixture() {
   const memory = createInMemoryDb();
   const id = new ObjectId();
+  const supplierId = new ObjectId();
   memory.seed("corporateSectors", [
     {
       _id: id,
@@ -29,12 +31,11 @@ function fixture() {
       },
     },
     {
-      _id: new ObjectId(),
+      _id: supplierId,
       corporationId: new ObjectId(),
       countryId: "US",
       stateId: "CA",
       sectorType: "technology",
-      outputUnitsByCommodity: { electronics: 500 },
     },
   ]);
   const run = (turn: number, worldEpoch = "a", retailV2Enabled = true) =>
@@ -43,6 +44,17 @@ function fixture() {
       worldEpoch,
       turn,
       config: { retailV2Enabled },
+      deliveriesByCountry: new Map([
+        [
+          "US",
+          {
+            storeUnitsByOffer: new Map([
+              [outputOfferId(supplierId.toString(), "electronics"), 500],
+            ]),
+            directUnits: {},
+          },
+        ],
+      ]),
       budgetsByCountry: { US: { CA: { electronics: 200 } } },
       wholesaleByCountry: { US: { food: 2, electronics: 1, consumer_goods: 1 } },
       inputPricesByCountry: {},

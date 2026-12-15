@@ -10,6 +10,9 @@ import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSecto
 import { supplyAgreementsCollection } from "@/lib/db/repositories/supplyAgreements";
 import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { SupplyAgreement } from "@/lib/db/types/supplyAgreement";
+import type { ProducerTradeReceipt } from "@/lib/market/producerMarket/producerQuotes";
+import { outputOfferId } from "@/lib/market/producerMarket/productionInputOrders";
+import { traceStoreDeliveries, type PreviewDeliveries } from "./rules/stock/paidDeliveries";
 import type { StoreSales } from "@/lib/market/producerMarket/storeSalesRules";
 import {
   applyStockRetailTurn,
@@ -38,6 +41,7 @@ export async function runStockRetailTurn(input: {
   turn: number;
   config: LiveRetailSwitchConfig;
   scopeByCorp?: ReadonlyMap<string, ConglomerateScopeEffect>;
+  deliveriesByCountry: ReadonlyMap<string, PreviewDeliveries>;
   budgetsByCountry: Readonly<Record<string, StateBudgets>>;
   wholesaleByCountry: Readonly<Record<string, Readonly<Record<StoreGood, number>>>>;
   inputPricesByCountry: Readonly<Record<string, Readonly<Partial<Record<CommodityType, number>>>>>;
@@ -77,10 +81,8 @@ export async function runStockRetailTurn(input: {
         {
           projection: {
             corporationId: 1,
-            countryId: 1,
             sectorType: 1,
             displayName: 1,
-            outputUnitsByCommodity: 1,
             sellToRetailPool: 1,
           },
         }
@@ -116,11 +118,13 @@ export async function runStockRetailTurn(input: {
     retailByCountry.set(s.countryId, list);
   }
 
-  const producersByCountry = new Map<string, typeof producerDocs>();
-  for (const p of producerDocs) {
-    const list = producersByCountry.get(p.countryId) ?? [];
-    list.push(p);
-    producersByCountry.set(p.countryId, list);
+  const producerByOffer = new Map<
+    string,
+    { site: (typeof producerDocs)[number]; good: StoreGood }
+  >();
+  for (const site of producerDocs) {
+    for (const good of STORE_GOODS)
+      producerByOffer.set(outputOfferId(site._id.toString(), good), { site, good });
   }
 
   const byCountry: Record<string, LiveStockRetailTurnResult> = {};
@@ -165,31 +169,45 @@ export async function runStockRetailTurn(input: {
       };
     });
 
-    const countryProducers = producersByCountry.get(countryId) ?? [];
+    const deliveries = input.deliveriesByCountry.get(countryId);
     const suppliers: WholesaleSupplier[] = [];
     const supplierIdsByCorpGood = new Map<string, string[]>();
-    for (const p of countryProducers) {
-      const outputs = p.outputUnitsByCommodity ?? {};
-      for (const [commodity, units] of Object.entries(outputs)) {
-        if (!STORE_GOOD_SET.has(commodity) || !(typeof units === "number" && units > 0)) continue;
-        const good = commodity as StoreGood;
-        const supId = `${p._id.toString()}:${good}`;
-        const price = wholesale[good];
-        suppliers.push({
-          id: supId,
-          name: p.displayName ?? p.sectorType,
-          ownerId: p.corporationId.toString(),
-          good,
-          outputUnits: units,
-          askPrice: price,
-          unitCost: price * 0.65,
-          sellToRetailPool: p.sellToRetailPool !== false,
-        });
-        const key = `${p.corporationId.toString()}|${good}`;
-        const list = supplierIdsByCorpGood.get(key) ?? [];
-        list.push(supId);
-        supplierIdsByCorpGood.set(key, list);
-      }
+    for (const [offerId, units] of deliveries?.storeUnitsByOffer ?? []) {
+      const source = producerByOffer.get(offerId);
+      if (!source) continue;
+      const { site: p, good } = source;
+      const supId = `${p._id.toString()}:${good}`;
+      const price = wholesale[good];
+      suppliers.push({
+        id: supId,
+        name: p.displayName ?? p.sectorType,
+        ownerId: p.corporationId.toString(),
+        good,
+        outputUnits: units,
+        askPrice: price,
+        unitCost: price * 0.65,
+        sellToRetailPool: p.sellToRetailPool !== false,
+      });
+      const key = `${p.corporationId.toString()}|${good}`;
+      const list = supplierIdsByCorpGood.get(key) ?? [];
+      list.push(supId);
+      supplierIdsByCorpGood.set(key, list);
+    }
+
+    // Direct purchases share the household budget but cannot supply a shelf,
+    // a captive store or a contract. Keep them out of the producer index.
+    for (const good of STORE_GOODS) {
+      const units = deliveries?.directUnits[good];
+      if (!units) continue;
+      suppliers.push({
+        id: "direct:" + good,
+        name: "Direct sales",
+        good,
+        outputUnits: units,
+        askPrice: wholesale[good],
+        unitCost: wholesale[good],
+        sellToRetailPool: false,
+      });
     }
 
     const contracts: SupplyContract[] = [];
@@ -275,10 +293,24 @@ export async function runStockRetailTurnFromFundedSettlement(input: {
   config: LiveRetailSwitchConfig;
   scopeByCorp?: ReadonlyMap<string, ConglomerateScopeEffect>;
   storeSales?: StoreSales;
+  tradeReceipt: ProducerTradeReceipt;
   clearingPrices: Readonly<Record<string, number>>;
   stateCountryByStateId: ReadonlyMap<string, string>;
 }): Promise<StockRetailTurnRunResult> {
   if (input.config.retailV2Enabled !== true) {
+    return { byCountry: {}, updatedSectors: 0 };
+  }
+  const deliveriesByCountry =
+    input.storeSales && input.tradeReceipt.turn === input.turn
+      ? traceStoreDeliveries(input.tradeReceipt, input.storeSales, input.stateCountryByStateId)
+      : undefined;
+  if (!deliveriesByCountry) {
+    logger.error(
+      "stockRetailTurn",
+      "Skipped retail preview without matching paid deliveries",
+      undefined,
+      { turn: input.turn }
+    );
     return { byCountry: {}, updatedSectors: 0 };
   }
   const budgetsByCountry: Record<string, StateBudgets> = {};
@@ -328,6 +360,7 @@ export async function runStockRetailTurnFromFundedSettlement(input: {
     turn: input.turn,
     config: input.config,
     scopeByCorp: input.scopeByCorp,
+    deliveriesByCountry,
     budgetsByCountry,
     wholesaleByCountry,
     inputPricesByCountry,

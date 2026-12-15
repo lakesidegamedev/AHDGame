@@ -1315,6 +1315,7 @@ async function completeFundedPublication(
             retailV2Enabled: true,
             legacyMarkup: context.input.env.storeMarkup,
           },
+          tradeReceipt: receipt,
           storeSales: settled.result.storeSales,
           clearingPrices,
           stateCountryByStateId,
