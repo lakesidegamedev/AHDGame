@@ -633,6 +633,7 @@
         "committee_lost": "Committee lost",
         "committee_removed": "Committee removed",
         "committee_candidacy": "Committee candidacy",
+        "committee_leadership_vote_eligible": "Eligible to vote in leadership election",
         "bill_vote_open": "Bill vote open",
         "bill_passed_chamber": "Bill passed chamber",
         "crisis": "National and international crises",
