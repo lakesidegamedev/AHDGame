@@ -5,6 +5,9 @@ import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireAuthWithCharacter: vi.fn() }));
+import { POST } from "./route";
+import { getDb } from "@/lib/mongodb";
+import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 
 let db: MockDb;
 
@@ -87,9 +90,7 @@ function makeRequest(body: Record<string, unknown>) {
 }
 
 async function setup() {
-  const { getDb } = await import("@/lib/mongodb");
   vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
-  const { requireAuthWithCharacter } = await import("@/lib/api/requireAuth");
   vi.mocked(requireAuthWithCharacter).mockResolvedValue({ ok: true, user: makeUser() } as any);
 
   db.collection("campaigns");
@@ -124,8 +125,7 @@ async function setup() {
   });
 }
 
-beforeEach(async () => {
-  vi.resetModules();
+beforeEach(() => {
   vi.clearAllMocks();
   db = createMockDb();
 });
@@ -134,7 +134,6 @@ describe("POST /api/campaigns/[id]/manager", () => {
   it("allows a multi-profile nominee to appoint a manager", async () => {
     await setup();
 
-    const { POST } = await import("./route");
     const res = await POST(makeRequest({ managerCharacterId: mockManagerCharacterId.toString() }), {
       params: Promise.resolve({ id: mockCampaignId.toString() }),
     });
@@ -155,7 +154,6 @@ describe("POST /api/campaigns/[id]/manager", () => {
       return null;
     });
 
-    const { POST } = await import("./route");
     const res = await POST(makeRequest({ managerCharacterId: mockManagerCharacterId.toString() }), {
       params: Promise.resolve({ id: mockCampaignId.toString() }),
     });
@@ -167,7 +165,6 @@ describe("POST /api/campaigns/[id]/manager", () => {
     await setup();
     db.collectionMocks["elections"]!.findOne.mockResolvedValue({ countryId: "UK" });
 
-    const { POST } = await import("./route");
     const res = await POST(makeRequest({ managerCharacterId: mockManagerCharacterId.toString() }), {
       params: Promise.resolve({ id: mockCampaignId.toString() }),
     });
@@ -181,7 +178,6 @@ describe("POST /api/campaigns/[id]/manager", () => {
 
   it("allows an admin without an active character", async () => {
     await setup();
-    const { requireAuthWithCharacter } = await import("@/lib/api/requireAuth");
     vi.mocked(requireAuthWithCharacter).mockResolvedValue({
       ok: true,
       user: {
@@ -194,7 +190,6 @@ describe("POST /api/campaigns/[id]/manager", () => {
       },
     } as any);
 
-    const { POST } = await import("./route");
     const res = await POST(makeRequest({ managerCharacterId: mockManagerCharacterId.toString() }), {
       params: Promise.resolve({ id: mockCampaignId.toString() }),
     });
