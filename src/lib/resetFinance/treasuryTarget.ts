@@ -170,14 +170,17 @@ export async function readLiveTreasuryCashLocal(
       resetTarget.filter as never,
       { projection: { cash: 1 } }
     );
-    return typeof row?.cash === "number" && Number.isFinite(row.cash) ? Math.max(0, row.cash) : 0;
+    return spendableTreasuryCashLocal(row?.cash) ?? 0;
   }
   const budget = await federalBudgetCollection(db).findOne(
     { _id: budgetId as never },
     { projection: { treasuryCashLocal: 1 } }
   );
-  const value = (budget as { treasuryCashLocal?: unknown } | null)?.treasuryCashLocal;
-  return typeof value === "number" && Number.isFinite(value) ? Math.max(0, value) : 0;
+  return spendableTreasuryCashLocal(budget?.treasuryCashLocal) ?? 0;
+}
+
+export function spendableTreasuryCashLocal(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? Math.max(0, value) : null;
 }
 
 /** A reserve or insurance debit and its fiscal record must commit together.

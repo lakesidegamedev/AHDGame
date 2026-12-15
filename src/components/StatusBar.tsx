@@ -437,7 +437,7 @@ export function StatusBar({
                 className="shrink-0 text-muted"
                 title={
                   gameState.preIterationActive
-                    ? "In-game date — frozen at the era start until the founding elections finish"
+                    ? "In-game date (frozen at the era start until the founding elections finish)"
                     : "In-game date"
                 }
               >

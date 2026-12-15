@@ -11,25 +11,30 @@ vi.mock("@/app/elections/[id]/blend/presMap/usStatesGeo", () => ({
   ]),
 }));
 
-import { boxesTouch, loadCampaignGeo } from "./geoSource";
+import { boxesTouch, loadCampaignGeo, loadCampaignRegion } from "./geoSource";
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe("loadCampaignGeo", () => {
-  it("loads Canadian layers only for the qualified preset", async () => {
+  it("loads only the Canadian overview for the qualified preset", async () => {
     const asset = {
       w: 100,
       h: 100,
-      regions: { CA_NT: { n: "Northwest Territories", d: "M0,0Z", bb: [0, 0, 100, 100], nb: [] } },
+      regions: {
+        CA_NT: {
+          n: "Northwest Territories",
+          d: "M0,0Z",
+          bb: [0, 0, 100, 100],
+          nb: [],
+          shard: "ca/CA_NT.json",
+        },
+      },
       units: null,
       supportedPresets: ["2027-default"],
       unitLayerByType: { caCommons: "federal-ridings", governor: "census-divisions" },
       unitLayers: {
-        "federal-ridings": {
-          units: { CA_NT: [{ id: "CA-FED-2023-61001", n: "Northwest Territories", d: "M0,0Z" }] },
-          unitLabelPlural: "Federal ridings",
-        },
-        "census-divisions": { units: { CA_NT: [] }, unitLabelPlural: "Census divisions" },
+        "federal-ridings": { unitLabelPlural: "Federal ridings" },
+        "census-divisions": { unitLabelPlural: "Census divisions" },
       },
     };
     const fetchMock = vi.fn(async () => new Response(JSON.stringify(asset)));
@@ -39,10 +44,11 @@ describe("loadCampaignGeo", () => {
     const geo = await loadCampaignGeo("CA", "2027-default");
     expect(geo?.unitLayerByType?.caCommons).toBe("federal-ridings");
     expect(geo?.unitLayerByType?.governor).toBe("census-divisions");
+    expect(geo?.regions.CA_NT.shard).toBe("ca/CA_NT.json");
+    expect(geo?.units).toBeNull();
     expect(fetchMock).toHaveBeenCalledWith("/geo/campaign-manager/ca.json", expect.anything());
-    const calls = fetchMock.mock.calls.length;
     expect(await loadCampaignGeo("CA", "2027-default")).toBe(geo);
-    expect(fetchMock).toHaveBeenCalledTimes(calls);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("has no map for a country without one", async () => {
@@ -82,6 +88,44 @@ describe("loadCampaignGeo", () => {
       vi.fn(async () => new Response("", { status: 404 }))
     );
     expect(await loadCampaignGeo("UK")).toBeNull();
+  });
+});
+
+describe("loadCampaignRegion", () => {
+  const shard = {
+    d: "M0,0L10,0L10,10ZM2,2L4,2L4,4Z",
+    unitsByLayer: {
+      "federal-ridings": [{ id: "CA-FED-2023-61001", n: "Riding", d: "M0,0L10,0L10,10Z" }],
+      "census-divisions": [{ id: "CA-CD-2021-6101", n: "Division", d: "M0,0L5,0L5,5Z" }],
+    },
+  };
+
+  it("deduplicates in-flight loads and caches the outline and layers together", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(shard)));
+    vi.stubGlobal("fetch", fetchMock);
+    const request = loadCampaignRegion("ca/CA_NT.json");
+    expect(loadCampaignRegion("ca/CA_NT.json")).toBe(request);
+    expect(await request).toEqual(shard);
+    expect(loadCampaignRegion("ca/CA_NT.json")).toBe(request);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/geo/campaign-manager/ca/CA_NT.json",
+      expect.anything()
+    );
+  });
+
+  it("retries a failed download and caches the successful result", async () => {
+    const fetchMock = vi
+      .fn(async () => new Response(JSON.stringify(shard)))
+      .mockResolvedValueOnce(new Response("", { status: 404 }))
+      .mockResolvedValueOnce(new Response("{}"));
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await loadCampaignRegion("ca/CA_QC.json")).toBeNull();
+    expect(await loadCampaignRegion("ca/CA_QC.json")).toBeNull();
+    const loaded = await loadCampaignRegion("ca/CA_QC.json");
+    expect(loaded).toEqual(shard);
+    expect(await loadCampaignRegion("ca/CA_QC.json")).toBe(loaded);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 });
 

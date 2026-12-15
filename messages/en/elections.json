@@ -307,6 +307,7 @@
       "overview": "Country overview",
       "loading": "Loading map...",
       "loadError": "The map could not load. Please try again.",
+      "geometryLoadError": "The map shapes could not load.",
       "retry": "Try again",
       "remaining": "Other seats",
       "houseNote": "Seated House seats by party. Vacant seats are excluded. Grey states have a tied delegation or no seated members; hover one to see the split.",
@@ -640,6 +641,9 @@
       "map": {
         "aria": "{place} map, {type}",
         "loading": "Loading map",
+        "regionLoading": "Loading local boundaries",
+        "regionLoadError": "Local boundaries could not load.",
+        "retry": "Try again",
         "unavailable": "No map for this country yet.",
         "unsupportedPreset": "Local boundary coverage is unavailable for this starting period.",
         "hintNational": "Click a {noun} to zoom in",

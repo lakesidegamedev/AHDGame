@@ -5,59 +5,12 @@ import {
 /**
  * Physical sector P&L (plants tier, wave P3.5).
  *
- * ─── What this replaces ──────────────────────────────────────────────────────
- *
- * Below the plants tier a sector's operating cost is one opaque line:
- *
- *     costs = revenue × (1 − effectiveProfitMargin / 100)
- *
- * `effectiveProfitMargin` is `sector.profitMargin` plus ~25 additive
- * percentage-point modifiers (commodity balances, tech, tariffs, subsidies,
- * macro, disasters, …). Every one of them is an *assertion about profitability*
- * rather than a statement about what the firm buys. Two consequences:
- *
- *  1. A sector's cost cannot move with the price of the things it consumes.
- *     Steel doubling shows up (if at all) as a few percentage points of margin
- *     modifier derived from a supply/demand *balance*, never as a bill.
- *  2. The same real-world condition is priced twice — once by the market
- *     (clearing, price realization) and again by a margin modifier standing in
- *     for the same thing.
- *
- * Under plants, cost becomes a sum of physical lines:
- *
- *     profit = revenue
- *              − inputsCost      (units consumed × lagged commodity price)
- *              − laborCost       (workers × wage, already physical)
- *              − upkeep          (P3a idle / mothball capacity charge)
- *              − complianceCost  (regulatory burden)
- *              − otherOpex       (the calibration residual, per unit)
- *              − financialLegs   (disaster penalties etc., ₳ passthrough)
- *              − growthCost      (unchanged, its own line)
- *
- * ─── The calibration identity (why the flip is a no-op) ──────────────────────
- *
- * `otherOpexPerUnit` is not a designed number. It is SOLVED, once, on the
- * sector's first physical-P&L turn, so that
- *
- *     Σ physical lines  ==  the margin formula's cost, exactly, at that state.
- *
- * The solved value is persisted (`otherOpexPerUnitAnchor`, ₳ per output unit
- * per turn) and then held. From that turn on the physical lines move on their
- * own: input prices move → the input bill moves → profit moves → the (now
- * DERIVED) margin moves. The old formula would have been blind to all of it.
- *
- * This is the same discipline P2 applied to revenue, pointed at costs: prove
- * the new model reproduces the old one byte-for-byte at the switchover, then
- * let it diverge for reasons you can name.
- *
- * The margin modifiers that are NOT physical (subsidies, tariffs, macro drag
- * and the rest) ride one named line, `policyCredit`, worth revenue × pp/100,
- * so they still move cost without being the whole cost model. Anchors solved
- * before that line existed still contain the calibration-time stack; see
- * `legacyAnchorPolicyCharge`.
- *
- * Every function here is pure. Money is ₳ (economic anchor), per TURN (hourly),
- * matching `hourlyRevenue` in `sectorTurn`. Units are output units per turn.
+ * Replaces the opaque margin formula (`revenue * (1 - effectiveProfitMargin / 100)`)
+ * with explicit physical cost lines (`inputsCost`, `laborCost`, `upkeep`,
+ * `complianceCost`, `otherOpex`, `financialLegs`, `growthCost`). `otherOpexPerUnitAnchor`
+ * is solved once on the first physical-P&L turn so total cost matches the legacy formula,
+ * while non-physical margin modifiers ride `policyCredit` (`revenue * pp / 100`).
+ * Pure functions in anchor currency per turn (hourly) and output units per turn.
  */
 
 import type { CommodityType } from "@/lib/constants/commodities";
@@ -83,18 +36,9 @@ export interface InputsCostResult {
 }
 
 /**
- * Merge a country's reachable price ratio onto the world ratio for the
- * plant input bill.
- *
- * Reachable books in partitioned markets can print far above the world, but
- * the input bill prices through the same realization damping revenue does
- * (`ratio^0.5`, max 2x, see `computeInputsCost`), so capping the ratio here
- * lowers the value fed into that factor rather than a raw linear price.
- * Taking the cheaper of the two keeps cheap-local discounts without charging
- * buyers a cost no seller-side leg can recover.
- *
- * Uncapped reachable input prices are the same cliff as the worldwide margin
- * collapse.
+ * Merge a country's reachable price ratio onto the world ratio for the plant
+ * input bill: takes `min(worldRatio, reachableRatio)` so partitioned markets keep
+ * local discounts without charging unrecoverable reachable spikes.
  */
 export function capInputPriceRatioAtWorld(
   worldRatio: number | undefined,
@@ -107,22 +51,9 @@ export function capInputPriceRatioAtWorld(
 }
 
 /**
- * Physical input bill for one sector-turn.
- *
- * Units match what the world commodity ledger books as this sector's
- * demand: recipe rate × base price, scaled by utilization and the
- * production-policy input multiplier. The firm must be billed for the same
- * units the world is told it took.
- *
- * Known level divergences from the ledger (absorbed by the calibration
- * solve; they only bite when the factor moves): demandMultiplier and
- * natcorpScale are not carried here, tech input effects are; and the
- * revenue basis lags one turn while capacity is building.
- *
- * Price uses the same realization as the revenue side:
- * basePrice × clamp(ratio^0.5, 0.7, 1.5), so buy-sell symmetry holds and
- * world inflation squeezes margins proportionally. statePremiums adds the
- * home state's landed-price surcharge; empty means byte-identical output.
+ * Physical input bill for one sector-turn using realized lagged market prices
+ * (`basePrice * clamp(ratio^0.5, 0.7, 1.5)` plus `statePremiums`) so buy/sell
+ * damping stays symmetric with revenue.
  */
 export function computeInputsCost(args: {
   /**
@@ -262,25 +193,9 @@ export function solveOtherOpexPerUnit(args: {
 }
 
 /**
- * The calibration-time policy stack still inside a legacy
- * `otherOpexPerUnitAnchor`, as ₳ this turn.
- *
- * Anchors stamped before the policy stack moved to `policyCredit` were solved
- * against a margin cost that already contained the stack (basis
- * `1 − (base + stack)/100`), while `policyCredit` now credits the live stack
- * on top. The stack sits inside the residual as an AMOUNT, revenue ×
- * stack/100, not a proportion:
- *
- *     anchor_neutral × units = anchor_legacy × units
- *                              + revenue × (basis_neutral − basis_at_calibration)
- *
- * Charging that amount back makes the stack count once. Revenue is this
- * turn's, so on the calibration state the two lines cancel; afterwards only
- * the CHANGE since calibration moves profit. Anchors stamped at the neutral
- * basis return 0. A negative result is a credit (those sectors were paying
- * the penalty twice). Scaling the anchor by a basis ratio is wrong: it is
- * only correct with no inputs and no labour, under-charges every real
- * sector, and grows the credit on a negative anchor.
+ * Calibration-time policy charge inside a legacy `otherOpexPerUnitAnchor` (`hourlyRevenue *
+ * (neutralBasis - anchorMarginBasis)`). Cancels the live `policyCredit` on the calibration
+ * state so only subsequent policy changes move profit (must not be scaled by a basis ratio).
  */
 export function legacyAnchorPolicyCharge(args: {
   hourlyRevenue: number;
@@ -296,21 +211,9 @@ export function legacyAnchorPolicyCharge(args: {
 }
 
 /**
- * Re-base a held `otherOpexPerUnitAnchor` across a strategy retool.
- *
- * The anchor is ₳ PER OUTPUT UNIT, so it survives capacity growth,
- * mothballing, throttling and merges untouched. A RETOOL changes what a unit
- * IS: `setSectorStrategy` rescales `capitalStock` by `capacityRescaleRatio`
- * to keep nameplate (capacity × mixPrice) invariant while unit count moves
- * by the RPU ratio (up to ~327x for coal ↔ rare-earth). An anchor left alone
- * would be multiplied by that same ratio.
- *
- * The anchor moves by the INVERSE: `anchor / ratio`, holding `anchor × units`
- * (the actual ₳ charged) fixed across the retool. Composing a retool with its
- * cancellation restores the original anchor.
- *
- * Returns null when there is no anchor or the ratio is degenerate; the caller
- * writes nothing and the sector calibrates fresh next producing turn.
+ * Rescale a held `otherOpexPerUnitAnchor` across a strategy retool by `1 / rescaleRatio`
+ * so `anchor * units` stays invariant when unit definitions shift. Returns null when
+ * no anchor exists or the ratio is degenerate so the caller recalibrates on next production.
  */
 export function rescaleOtherOpexAnchorForRetool(
   anchor: number | null | undefined,
@@ -323,21 +226,9 @@ export function rescaleOtherOpexAnchorForRetool(
 }
 
 /**
- * The units of capacity an idle-upkeep charge may honestly be levied on.
- *
- * `IDLE_UPKEEP_FRACTION` should price OVER-BUILDING, an owner's decision. Charging
- * it against `capacity - producedUnits` also bills involuntary throttles (input
- * starvation, disasters, strikes), and `throughputFactor` already prices those on
- * the revenue side, so one constraint gets billed twice. Dividing the involuntary
- * throttle back out leaves the capacity that would still stand idle absent it:
- *
- *     ownerIdleUnits = max(0, capacity - producedUnits / involuntaryThrottle)
- *
- * `involuntaryThrottle` is the product of the production legs the owner cannot
- * choose. The policy slider stays in, so a slider cut to 60% still idles and is
- * still billed. A throttle of 0 (fully halted plant) returns 0 idle units rather
- * than dividing by zero; MOTHBALL_UPKEEP_FRACTION is the player-chosen path that
- * does carry a charge.
+ * Owner-chosen idle capacity units (`max(0, capacity - producedUnits / involuntaryThrottle)`):
+ * excludes involuntary throttles (already priced in `throughputFactor` on the revenue side)
+ * and returns 0 when fully halted (`involuntaryThrottle <= 0`).
  */
 export function ownerIdleUnits(args: {
   capacity: number;
@@ -359,22 +250,8 @@ export function ownerIdleUnits(args: {
 }
 
 /**
- * The per-unit price of idle upkeep, ₳ per output unit per turn.
- *
- * The basis is ANCHORED, like `otherOpexPerUnitAnchor`: stamped once from the
- * live margin on the sector's first plants turn, then HELD. Absent an anchor
- * (a legacy row, a sector that has not run a plants turn), it falls back to
- * the live basis.
- *
- * The basis must not track the live margin: `(1 - margin_now)` makes the
- * charge GROW as the margin falls, and a sector at a negative derived margin
- * sees it rise without bound, a positive feedback loop pointed at insolvency.
- * Idle upkeep is described as fixed site/maintenance/skeleton crew, and a
- * fixed cost does not float with this quarter's margin.
- *
- * Clamped to [0, IDLE_UPKEEP_BASIS_MAX]. A negative basis would pay the owner
- * to hold idle plant. The ceiling is a healthy sector's cost share, so no
- * sector's idle unit is priced above a healthy sector's running-unit cost.
+ * Ceiling on the anchored per-unit idle-upkeep basis (healthy sector cost share)
+ * so negative derived margins never pay out or amplify fixed-cost upkeep.
  */
 export const IDLE_UPKEEP_BASIS_MAX = 1 - DEFAULT_SECTOR_PROFIT_MARGIN_PCT / 100;
 
@@ -486,19 +363,8 @@ export function clampOtherOpexCredit(args: {
 }
 
 /**
- * Assemble the lines into a profit, and DERIVE the margin.
- *
- * `derivedMarginPct = 100 × (1 − operatingCost / revenue)`.
- *
- * That denominator choice is deliberate: the old `effectiveMargin` satisfied
- * `grossMaintenance = revenue × (1 − margin/100)` and nothing else, so deriving
- * against `operatingCost` (the same scope) makes the derived value EXACTLY
- * equal to the old one on the calibration turn — every existing margin reader
- * keeps working and sees no step. Deriving against total profit instead would
- * have folded upkeep/growth/compliance into a number no reader expects to
- * contain them, producing a visible flip-day jump in a display field.
- *
- * At zero revenue the margin is 0 (no meaningful ratio) rather than −∞.
+ * Assemble physical P&L lines into profit and derive `derivedMarginPct = 100 * (1 - operatingCost / revenue)`
+ * (using operatingCost to stay continuous with legacy `effectiveMargin`; 0 at zero revenue).
  */
 export function assemblePhysicalPnl(args: {
   hourlyRevenue: number;

@@ -32,6 +32,7 @@
  */
 
 import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import {
   closeSync,
   createWriteStream,
@@ -44,6 +45,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import { createServer as createHttpServer, request as httpRequest } from "node:http";
 import { createServer, connect } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
@@ -87,6 +89,7 @@ export function resolveBindHost(argv = process.argv, env = process.env) {
 }
 const BIND_HOST = resolveBindHost();
 const PUBLIC_HOST = BIND_HOST === "0.0.0.0";
+const OPERATOR_HEADER = "x-ahd-singleplayer-operator";
 const MONGO_PORT = Number(arg("--mongo-port", process.env.SINGLEPLAYER_MONGO_PORT || 27117));
 const OPEN_BROWSER = !process.argv.includes("--no-browser");
 const PARENT_PID = Number(arg("--parent-pid", 0));
@@ -802,7 +805,93 @@ function persistentSecret(name) {
   return secret;
 }
 
-function startApp() {
+async function reserveBackendPort() {
+  const listener = createServer().listen(0, "127.0.0.1");
+  await once(listener, "listening");
+  const { port } = listener.address();
+  await new Promise((resolve) => listener.close(resolve));
+  return port === APP_PORT ? reserveBackendPort() : port;
+}
+
+const HOP_HEADERS = [
+  "connection",
+  "keep-alive",
+  "proxy-authenticate",
+  "proxy-authorization",
+  "proxy-connection",
+  "te",
+  "trailer",
+  "transfer-encoding",
+  "upgrade",
+];
+
+function stripHopHeaders(headers) {
+  const connectionHeaders = (headers.connection ?? "").toLowerCase().split(",");
+  for (const name of connectionHeaders) delete headers[name.trim()];
+  for (const name of HOP_HEADERS) delete headers[name];
+}
+
+function createLanGateway(backendPort, operatorToken) {
+  const backendOrigin = `http://127.0.0.1:${backendPort}`;
+  return createHttpServer((req, res) => {
+    const host = req.headers.host?.toLowerCase();
+    const portSuffix = APP_PORT === 80 ? "" : `:${APP_PORT}`;
+    const operatorHost = host === `127.0.0.1${portSuffix}` || host === `localhost${portSuffix}`;
+    const headers = { ...req.headers };
+    stripHopHeaders(headers);
+    for (const name of Object.keys(headers)) {
+      if (
+        name === OPERATOR_HEADER ||
+        name.startsWith("x-forwarded-") ||
+        name.startsWith("x-middleware-")
+      ) {
+        delete headers[name];
+      }
+    }
+    // The TCP peer and the browser's authority both have to be local.
+    if (
+      req.socket.remoteAddress === "127.0.0.1" &&
+      req.socket.localAddress === "127.0.0.1" &&
+      operatorHost &&
+      req.headers["sec-fetch-site"] !== "cross-site" &&
+      (!req.headers.origin || req.headers.origin === `http://${host}`)
+    ) {
+      headers[OPERATOR_HEADER] = operatorToken;
+    }
+    headers["x-forwarded-for"] = req.socket.remoteAddress;
+    headers["x-forwarded-host"] = req.headers.host;
+    headers["x-forwarded-port"] = String(APP_PORT);
+    headers["x-forwarded-proto"] = "http";
+
+    const upstream = httpRequest(
+      { hostname: "127.0.0.1", port: backendPort, path: req.url, method: req.method, headers },
+      (reply) => {
+        stripHopHeaders(reply.headers);
+        delete reply.headers[OPERATOR_HEADER];
+        delete reply.headers[`x-middleware-request-${OPERATOR_HEADER}`];
+        const { location } = reply.headers;
+        if (location?.startsWith(`${backendOrigin}/`)) {
+          // Keep redirects on the browser's origin when Next uses its listener address.
+          const path = location.slice(backendOrigin.length);
+          reply.headers.location = path.startsWith("//") ? `/.${path}` : path;
+        }
+        res.writeHead(reply.statusCode, reply.headers);
+        reply.on("error", () => res.destroy());
+        reply.pipe(res);
+      }
+    );
+    upstream.on("error", () => {
+      if (res.headersSent) res.destroy();
+      else res.writeHead(502).end();
+    });
+    res.on("close", () => {
+      if (!res.writableFinished) upstream.destroy();
+    });
+    req.pipe(upstream);
+  });
+}
+
+function startApp(port, operatorToken) {
   // SINGLEPLAYER_SERVER_JS exists for the launcher's own tests, which point
   // it at a stub. Players never set it.
   const server = process.env.SINGLEPLAYER_SERVER_JS || path.join(HERE, "server.js");
@@ -822,10 +911,10 @@ function startApp() {
     AUTH_SECRET: persistentSecret("auth-secret"),
     CRON_SECRET: persistentSecret("cron-secret"),
     ADMIN_REGISTRATION_KEY: persistentSecret("admin-registration-key"),
-    PORT: String(APP_PORT),
-    // Host mode binds the web server to the LAN; the database directly above
-    // stays on loopback in every mode.
-    HOSTNAME: BIND_HOST,
+    PORT: String(port),
+    HOSTNAME: "127.0.0.1",
+    SINGLEPLAYER_HOST: PUBLIC_HOST ? "1" : "0",
+    SINGLEPLAYER_OPERATOR_TOKEN: operatorToken,
   };
   // Captured pipes, never inherited handles. This is the Windows first-start
   // fix: when the launcher itself runs under a host's pipes (the desktop
@@ -907,6 +996,7 @@ function watchParent() {
 let shuttingDown = false;
 let mongo = null;
 let app = null;
+let lanGateway = null;
 const appTail = new OutputTail();
 const mongoTail = new OutputTail();
 
@@ -953,6 +1043,8 @@ async function stopEverything(code) {
       log(`the game could not stop the database cleanly (${error?.message ?? error})`);
     }
   }
+  lanGateway?.close();
+  lanGateway?.closeAllConnections();
   // The game server goes as soon as the database has been told to stop. A
   // host that kills this launcher shortly after asking for shutdown (the
   // desktop client waits under two seconds) must not leave the server
@@ -1015,8 +1107,17 @@ async function main() {
     if (shuttingDown) process.exit(0);
     at = Date.now();
     log(PHASES.server.label);
-    app = startApp();
-    await waitForPort(APP_PORT, "server", PORT_TIMEOUT_MS, { onExit: appExit(app) });
+    const backendPort = PUBLIC_HOST ? await reserveBackendPort() : APP_PORT;
+    if (shuttingDown) return;
+    const operatorToken = PUBLIC_HOST ? randomBytes(32).toString("base64url") : "";
+    app = startApp(backendPort, operatorToken);
+    await waitForPort(backendPort, "server", PORT_TIMEOUT_MS, { onExit: appExit(app) });
+    if (shuttingDown) return;
+    if (PUBLIC_HOST) {
+      lanGateway = createLanGateway(backendPort, operatorToken);
+      lanGateway.listen(APP_PORT, BIND_HOST);
+      await once(lanGateway, "listening");
+    }
     timings.server = Date.now() - at;
     const base = `http://127.0.0.1:${APP_PORT}`;
     gameBase = base;
@@ -1029,9 +1130,7 @@ async function main() {
     gameReady = true;
     log(`startup took ${formatTimings(timings)}`);
     log(`ready at ${base}`);
-    // The ready line above keeps its loopback shape: host apps parse it, and
-    // the host's own browser must use loopback for the fixed local session.
-    // Guests join on the machine's LAN address and register their own accounts.
+    // Host apps parse the loopback readiness line. Guests use the LAN address.
     if (PUBLIC_HOST)
       log(`hosting on all interfaces: guests join at http://<this-machine>:${APP_PORT}`);
     if (OPEN_BROWSER) openBrowser(`${base}/singleplayer`);

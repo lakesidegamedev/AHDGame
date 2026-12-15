@@ -302,7 +302,17 @@ export async function processLaenderRegionalBudgets(
   const allLegTypeIds = [...new Set([...regionalLegTypeIds, ...nationalLegTypeIds])];
 
   const legTypes = await legislationTypesCollection(db)
-    .find({ _id: { $in: allLegTypeIds } })
+    .find(
+      { _id: { $in: allLegTypeIds } },
+      {
+        projection: {
+          taxSlider: 1,
+          budgetCategory: 1,
+          administration: 1,
+          policyOptions: 1,
+        },
+      }
+    )
     .toArray();
   const legTypeMap = new Map(legTypes.map((lt) => [lt._id, lt]));
 

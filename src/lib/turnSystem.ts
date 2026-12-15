@@ -35,6 +35,7 @@ import { processGameHealthSnapshot } from "@/lib/turn/gameHealthSnapshot";
 import {
   TURN_LOCK_STALE_MS,
   shouldRecoverCrashedTurn,
+  turnAdmissionFilter,
   TURN_BOOTSTRAP_PHASE,
 } from "@/lib/turn/processingLock";
 import { getLatestCompletedTurnRealTime } from "@/lib/turn/turnLogQueries";
@@ -167,6 +168,7 @@ export type TurnProcessResult = {
   message: string;
   warnings: string[];
   health: GameHealthSummary | null;
+  admissionBlocked?: true;
   /** Present when the turn stopped on an error; drives automatic retry. */
   failure?: TurnFailureInfo;
 };
@@ -218,7 +220,6 @@ async function processTurnImpl(
     const db = await getDb();
     const localSingleplayer = isSingleplayer();
     const lockAcquiredAt = new Date();
-    const staleLockCutoff = new Date(lockAcquiredAt.getTime() - TURN_LOCK_STALE_MS);
 
     // Auto-pause guard: if wall-clock time since the last *completed* turn
     // (by turnLog.realTime) exceeds AUTO_PAUSE_DRIFT_MS, cron has stopped
@@ -344,25 +345,7 @@ async function processTurnImpl(
     const lockResult = await (
       await getGameStateCollection(db)
     ).findOneAndUpdate(
-      {
-        _id: "current",
-        resetAdmissionId: null,
-        processingKind: { $nin: ["stockTaxMigration", "economyReset"] },
-        // A held turn waits for a person; no path takes the lock over.
-        processingHoldReason: null,
-        $or: [
-          { isProcessing: { $ne: true } },
-          { processingHeartbeatAt: { $lt: staleLockCutoff } },
-          {
-            processingHeartbeatAt: { $exists: false },
-            updatedAt: { $lt: staleLockCutoff },
-          },
-          // A lock whose holder announced its own death on the way out. Acquirable at
-          // once: there is no process left to wait for, and serving the full staleness
-          // window here is what makes a redeploy cost a second turn slot.
-          { processingAbandonedAt: { $ne: null, $exists: true } },
-        ],
-      },
+      turnAdmissionFilter(lockAcquiredAt),
       {
         // Lock fields only. The crash evidence (target, phase, statuses, results)
         // stays as the dead holder left it until the locked document validates the
@@ -376,6 +359,7 @@ async function processTurnImpl(
       return {
         success: true,
         turn: 0,
+        admissionBlocked: true,
         message: "Skipped: concurrent turn in progress",
         warnings: [],
         health: null,
