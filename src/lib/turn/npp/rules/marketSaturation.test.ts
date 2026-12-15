@@ -35,7 +35,7 @@ describe("marketSaturationOf", () => {
     );
   });
 
-  it("counts mothballed capacity at zero", () => {
+  it("counts mothballed capacity at zero when active capacity is present", () => {
     const index = buildMarketSaturationIndex([
       plant({ capitalStock: 100, demandThrottleFactor: 1 }),
       plant({ capitalStock: 100, demandThrottleFactor: 1, mothballed: true }),
@@ -44,6 +44,17 @@ describe("marketSaturationOf", () => {
       0.5,
       10
     );
+  });
+
+  it("returns null when a cell has only mothballed capacity and zero active supply", () => {
+    const index = buildMarketSaturationIndex([
+      plant({ stateId: "WY", sectorType: "financial", capitalStock: 100, mothballed: true }),
+      plant({ stateId: "WY", sectorType: "financial", capitalStock: 50, mothballed: true }),
+    ]);
+    expect(marketSaturationOf(index, { stateId: "WY", sectorType: "financial" })).toBeNull();
+    expect(
+      isMarketSaturated(marketSaturationOf(index, { stateId: "WY", sectorType: "financial" }))
+    ).toBe(false);
   });
 
   it("has no evidence without capacity carrying a reading", () => {
@@ -138,6 +149,15 @@ describe("foundingUnmetSizing", () => {
     });
     // 150 unmet: half is 75, under one 100-unit starter, so no entry (no floor-up).
     expect(foundingUnmetSizing({ unmetUnits: 150, starterUnits: 100 }).blocksEntry).toBe(true);
+  });
+  it("allows one starter facility in an uncovered cell when the full gap covers it", () => {
+    expect(foundingUnmetSizing({ unmetUnits: 150, starterUnits: 100, uncovered: true })).toEqual({
+      sizeCap: 100,
+      blocksEntry: false,
+    });
+    expect(
+      foundingUnmetSizing({ unmetUnits: 80, starterUnits: 100, uncovered: true }).blocksEntry
+    ).toBe(true);
   });
   it("never caps or blocks without a reading", () => {
     expect(foundingUnmetSizing({ unmetUnits: null, starterUnits: 100 })).toEqual({
