@@ -225,6 +225,30 @@ suite("source migration fence against an isolated replica set", () => {
     expect(await db.collection("users").findOne({ _id: id })).toEqual(before);
   });
 
+  it("leaves a deletion reservation intact when migration held an older proof", async () => {
+    const { id, proof } = await issue("72345678-90ab-4cde-b123-456789abcdef");
+    const db = client.db(database);
+    const requestedAt = new Date();
+    const accountDeletion = {
+      state: "reserved",
+      reservationId: "9ba30d0e-24db-41c5-828d-b0005c00a737",
+      requestedAt,
+      updatedAt: requestedAt,
+      requestedBySessionIat: Math.floor(requestedAt.getTime() / 1000),
+    };
+    await db.collection("users").updateOne({ _id: id }, { $set: { accountDeletion } });
+
+    await expect(
+      writer(proof).applySourceFence({ proofId: proof.proofId, provenance: "test:deleting" })
+    ).resolves.toMatchObject({ status: "STALE" });
+    const account = await db.collection("users").findOne({ _id: id });
+    expect(account).toHaveProperty("accountDeletion", accountDeletion);
+    expect(account).not.toHaveProperty("authMigrationFence");
+    expect(
+      await db.collection("sourceFenceReceipts").countDocuments({ proofId: proof.proofId })
+    ).toBe(0);
+  });
+
   it("fences only an exact privileged admin cohort member with a retained social link", async () => {
     const operation = "62345678-90ab-4cde-b123-456789abcdef";
     const id = new ObjectId();
