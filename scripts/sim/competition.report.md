@@ -1,0 +1,56 @@
+# Can smaller producers win more orders?
+
+**Test the targeted order rule further.** In a replay of turn 657, small and midsize player-led groups gained 2.10 million in sales at unchanged buyer prices. A simple equal split cost some of those firms sales. Most additional sales under both rules went to groups run by non-player CEOs.
+
+These are offline estimates. The game still uses its existing prices, order priorities and payments. No player needs to bid, choose suppliers or log in at a particular time.
+
+## Two ways to split a tied order
+
+Only compare suppliers that already sold to the same buyer on the same order, in the same seller region, at the same price. Leave named agreements, internal purchases, grid routes, spillover and partially released reservations alone. Never promise more than the unsold stock left after existing deliveries.
+
+| Change in sales per turn                             | Small player-led groups | Midsize player-led groups | Four largest groups |
+| ---------------------------------------------------- | ----------------------: | ------------------------: | ------------------: |
+| Move 10% of the way toward equal shares              |                +606,768 |                  −249,600 |          −4,023,032 |
+| Only move orders from large groups to smaller groups |                +518,210 |                +1,583,395 |         −10,804,375 |
+
+The first rule helped 15 small and 11 midsize groups, but cost 10 small and seven midsize groups sales. A small company can be the leading local seller. Equal shares can move its customers to a national chain.
+
+The second rule helped 14 of 49 small and 12 of 20 midsize player-led groups. Four of the 49 had no positive revenue in the reference window and were ineligible for this version. None in either band lost sales. **Non-player CEOs received 85% of the 14.09 million shifted.** Median gains for the player-led groups that gained more than a cent were 0.26% of reported revenue for small groups and 0.026% for midsize groups. Extra sales are not profit. These estimates hold costs and subsequent behavior fixed. New entrants without an existing sale receive no order in this replay.
+
+### What happens when a rival keeps building?
+
+In 24 controlled rounds the buyer wants 50 units at 2 each. A specialist offers 10 units. The rival expands from 90 to 320. Both groups are at full trial weight. Each round starts with fresh supply and an unchanged budget.
+
+| Specialist units sold             | First round | Last round |
+| --------------------------------- | ----------: | ---------: |
+| Current split at matching prices  |        5.00 |       1.52 |
+| Targeted split at matching prices |        7.00 |       3.86 |
+| Specialist charges 1.99           |       10.00 |      10.00 |
+
+The rule softens the effect of overbuilding. A better price still wins the order. The test does not model whether the specialist can afford that price.
+
+## Three uses for the same money
+
+This separate experiment protects the first 10% of revenue as profit and reserves two payrolls in cash. Large groups contribute up to 0.1% of remaining profit. Unused money stays with contributors. Each group can receive at most 10% of the pool. Ten groups would contribute 5,189,372.20 in total. The four largest account for 78.4% of it. One of those four recorded a loss and pays nothing.
+
+| Credit basis                          | Small player-led groups | Midsize player-led groups | Other recipients |
+| ------------------------------------- | ----------------------: | ------------------------: | ---------------: |
+| Outside sales                         |              640,478.12 |              2,336,636.88 |     2,212,257.20 |
+| Paid wages                            |              598,198.62 |              2,429,485.14 |     2,161,688.44 |
+| Outside sales with a specialist bonus |              645,945.92 |              2,333,623.14 |     2,209,803.14 |
+
+All three reached 37 small and 16 midsize player-led groups. None covered the entire loss of a loss-making small player-led group. Limiting support to specialists alone would allow only 1,010.90 to be distributed under these caps. Adding the bonus to sales instead leaves diversified firms eligible.
+
+**The definition of a sale mattered more for reach.** Gross sales reached 39 small groups. Subtracting all outside purchases reached 34. Protecting household and government sales while subtracting purchases from business sales reached 37. The table uses this last approach. It cancels an equal-value business trading loop in isolation. Genuine input-heavy firms can still lose out. Timing trades across turns, moving reported profit or mixing real and circular sales remain open risks.
+
+## How to reproduce the comparison
+
+Run the synthetic checks with `npx vitest run competitionTrial.test.ts competitionReplay.test.ts equalPriceReplay.test.ts`. For an archived turn, use the following inputs. The repository excludes private company records.
+
+1. Resolve corporate voting control and common direct majority character owners with `competitionGroupIds`. Consolidate the same ownership groups across the reference window. Normalize history amounts using each row's saved exchange rate. The saved comparison matched 1,791 companies to 1,690 groups.
+2. Use group revenue over turns 643 through 654 as a fixed share of world revenue. Small is below 0.01%, midsize is 0.01% to below 0.5%. The four largest are ranked by turn 657 revenue. The order trial supplies positive historical shares only. The challenger weight tapers logarithmically from full at 0.01% to zero at 0.5%. The large group weight rises linearly from zero at 0.5% to full at 5%.
+3. Pass the settled producer receipt, ownership map, per-offer unsold units from the corresponding producer products and 0.1 to `replayEqualPrices`. Include the share map for the targeted version. It caps the movement on both sides and preserves buyer spend. Count released stock only once. The result replays observed trades in receipt order. It does not recalculate freight, dispatch, finance or later turns. Suppliers share a region with each other. A buyer can be elsewhere.
+4. For `replayCompetition`, use one financial row per group and one company row per member. The snapshot uses recorded income after payouts as an earnings proxy, liquid capital as a cash ceiling, paid producer wages for the current turn and the median group wage bill over the reference window. Wage bills can include arrears. Verify pre-payout earnings and spendable cash before considering real payments. State, vacant and suspended roots and groups without positive prior or current revenue are excluded from the credit trial.
+5. The sales ceiling is 2% of qualifying revenue. Payroll uses 6% of the least of paid wages, 125% of typical wages and 30% of qualifying revenue. The specialist supplement uses the existing 12% cost rate on a single-industry firm's paid running costs, scaled by the share of offered output sold outside its group and capped at the sales ceiling. Realized average prices weight unlike products. The margin weight fades from full at 10% to zero at 50%. All three alternatives use the same affordable budget within each sales definition and reconcile to the cent.
+
+Of 90.413 billion in paid orders, 5.58 million (0.0062%) lacked seller attribution in the replay. No unassigned sale earns a credit. The discrepancy on company purchases was below one cent. Related sales of 2.595 billion were excluded. Investment and background purchases do not qualify as customer sales. The snapshot establishes neither repeated wins nor long-term survival. Compare those outcomes over multiple saved turns before considering a rollout.
