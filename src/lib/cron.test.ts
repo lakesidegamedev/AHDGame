@@ -874,14 +874,16 @@ describe("cron jobs", () => {
       expect(mockProcessTurn).toHaveBeenCalled();
     });
 
-    it("skips backup turn when shouldFireBackupTurn returns false", async () => {
+    it("dispatches the half-hour tick against the clock and world used by the backup decision", async () => {
       mockInitializeGameState.mockResolvedValue(undefined);
-      mockGetGameState.mockResolvedValue({
+      const state = {
         currentTurn: 1,
+        worldEpochId: "world-a",
         isActive: true,
         fastMode: false,
         lastProcessed: new Date(),
-      });
+      };
+      mockGetGameState.mockResolvedValue(state);
       mockShouldFireBackupTurn.mockResolvedValue(false);
       const mockCronJob = {
         start: vi.fn(),
@@ -896,7 +898,12 @@ describe("cron jobs", () => {
       const backupCallback = mockSchedule.mock.calls[1][1];
       await backupCallback();
 
-      expect(mockShouldFireBackupTurn).toHaveBeenCalled();
+      expect(mockShouldFireBackupTurn).toHaveBeenCalledWith(expect.any(Date), state);
+      expect(mockRunHalfHourTick).toHaveBeenCalledWith(
+        mockShouldFireBackupTurn.mock.calls[0][0],
+        undefined,
+        state
+      );
       expect(infoSpy).toHaveBeenCalledWith(
         "Cron",
         expect.stringContaining("Backup turn skipped; primary already processed this hour")

@@ -258,6 +258,7 @@ export interface GameState {
    * Drives the "markets updated" status bar note and live chart refreshes.
    */
   lastMarketTickAt?: Date;
+  subhourTickAttempts?: Partial<Record<"market" | "halfHour" | "election" | "priceUpdate", Date>>;
   pausedAt: Date | null;
   /** Human-readable reason set when the cron pauses (manual or auto). null when active. */
   pauseReason?: string | null;
@@ -385,7 +386,8 @@ export interface GameState {
   billConfidenceFence?: number;
   annualBudgetRevision?: number;
   /** Which workflow currently owns the processing lock */
-  processingKind?: "turn" | "forexMigration" | "stockTaxMigration" | "economyReset" | null;
+  processingKind?:
+    "turn" | "forexMigration" | "stockTaxMigration" | "economyReset" | "subhour" | null;
   /** When the active turn lock was acquired; used to recover stale locks after crashed runs */
   processingStartedAt?: Date | null;
   /** The turn number currently being processed while the lock is held */
