@@ -292,6 +292,7 @@ export async function runStockRetailTurn(input: {
     }
     const bulkOps: AnyBulkWriteOperation<CorporateSector>[] = [];
     const macroOps: AnyBulkWriteOperation<MacroMetricsDoc>[] = [];
+    // These are preview totals. Only paid checkouts can supply budget tax receipts.
     if (v2Enabled) {
       for (const summary of Object.values(result.affordabilityByState)) {
         macroOps.push({

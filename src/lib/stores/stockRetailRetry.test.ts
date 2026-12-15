@@ -84,6 +84,16 @@ async function checkRetry(failure: "store" | "metrics") {
       })),
       { _id: producer, corporationId: supplier, countryId: "US", sectorType: "agriculture" },
     ]);
+    const national = memory.seed("federalBudget", [
+      { _id: "federal", countryId: "US", taxRates: { salesTax: 5 } },
+      { _id: "CA", countryId: "CA", taxRates: { salesTax: 7 } },
+    ]);
+    const regional = memory.seed("stateBudgets", [
+      { _id: "CA", countryId: "US", taxRates: { salesTax: 1 } },
+      { _id: "ON", countryId: "CA", taxRates: { salesTax: 2 } },
+    ]);
+    const budgets = () => [...national.docs, ...regional.docs];
+    const openingBudgets = structuredClone(budgets());
     const metrics = memory.seed("macroMetrics", [{ _id: "CA" }, { _id: "ON" }]);
     const run = (turn: number) =>
       runStockRetailTurnFromFundedSettlement({
@@ -102,7 +112,7 @@ async function checkRetry(failure: "store" | "metrics") {
       stocks().map(({ turn, lastLedger }) =>
         buildStockStoreLedgerView({ turn, ledger: lastLedger!, turnsPerDay: 24 })
       );
-    return { sectors, metrics, run, stocks, previews };
+    return { sectors, metrics, run, stocks, previews, budgets, openingBudgets };
   }
 
   const clean = scenario();
@@ -148,5 +158,11 @@ async function checkRetry(failure: "store" | "metrics") {
   } else {
     expect(interrupted.metrics.docs).toEqual([{ _id: "CA" }, { _id: "ON" }]);
   }
+  if (failure === "metrics") {
+    expect(expected.byCountry.US.affordabilityByState.CA.taxCollected).toBeGreaterThan(0);
+    expect(expected.byCountry.CA.affordabilityByState.ON.taxCollected).toBeGreaterThan(0);
+  }
+  // An estimated checkout does not collect cash or replace either government's receipts.
+  expect(interrupted.budgets()).toEqual(interrupted.openingBudgets);
   expect(storeSales).toEqual(booked);
 }

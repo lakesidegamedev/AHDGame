@@ -298,9 +298,8 @@ export function applyHouseholdTaxAndPensionWiring(input: {
       payrollTaxRatePct: fed.payrollTaxPct,
     });
     effectiveTaxRateByWallet.set(wallet.accountId, withheld.effectiveTaxRate);
-    // Withdraw only tax burden above the 20% baseline wedge from paid wages so normal-tax
-    // countries avoid a Turn-1 demand cliff while punitive taxes contract spendable cash;
-    // tax cuts below baseline stimulate through conserved spending-power top-ups.
+    // These maps price demand from planned wages. Funded settlement reloads wallet cash
+    // separately. This adjustment is not a debit or a treasury receipt.
     const demandMultiplier = householdAfterTaxDemandMultiplier(withheld.effectiveTaxRate);
     const excessWithheld = grossWages * Math.max(0, 1 - demandMultiplier);
     if (excessWithheld > 0) {

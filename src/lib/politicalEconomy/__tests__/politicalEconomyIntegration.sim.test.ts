@@ -54,7 +54,7 @@ import type { Subsidy } from "@/lib/db/types/subsidy";
 import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 
 describe("Political Economy V2 end-to-end cross-system integration scenarios", () => {
-  it("Scenario 1 (Live US exploit closure): 60% income tax + 0% corp tax + uncapped subsidies now bite demand, fiscal caps, and approval", () => {
+  it("Scenario 1: high taxes affect projected demand, subsidy limits and approval", () => {
     const fedBudget = {
       _id: "federal",
       countryId: "US",
@@ -93,12 +93,13 @@ describe("Political Economy V2 end-to-end cross-system integration scenarios", (
       stateWeightsByCountry: stateWeights,
     });
 
-    // Net wages drop materially under 60% federal + 10% state + 15% payroll taxes (effRate = 46%).
+    // The projected rate and the demand adjustment have different bases.
     // Relative to the 20% baseline tax wedge, demand contracts ~32.5% (0.675x).
     const effRate = effectiveTaxRateByWallet.get("hh:CA") ?? 0;
-    expect(effRate).toBeGreaterThan(0.4);
-    expect(openingV2.get("hh:CA")!).toBeLessThan(7_000);
-    expect(openingV2.get("hh:CA")!).toBeGreaterThan(6_000);
+    expect(effRate).toBeCloseTo(0.46);
+    expect(openingV2.get("hh:CA")).toBeCloseTo(6_750);
+    expect(incomeV2.get("hh:CA")).toBeCloseTo(6_750);
+    expect(wageBill.get("hh:CA")).toBe(10_000);
     // Synthetic spending-power top-up contracts proportionally instead of wiping out the tax hike.
     expect(scaleSpendingPowerTopUpForTaxes(4_000, effRate)).toBeLessThan(2_800);
 
