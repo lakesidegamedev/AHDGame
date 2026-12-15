@@ -12,9 +12,12 @@ import type { SectorBuildOrder } from "@/lib/db/types/corporation";
 import { undeliveredUnits } from "@/lib/corporations/buildDelivery";
 
 /** Logarithmic duration slope as project size grows beyond one facility. */
-export const CAPEX_PACING_LOG_SLOPE = 0.25;
+export const CAPEX_PACING_LOG_SLOPE = 0.08;
 
-/** Legacy linear speedup ceiling preserved for small and mid-size orders (<= ~500 plants). */
+/** Maximum pacing duration multiplier for very large orders so mega-builds stay finite and brisk. */
+export const CAPEX_PACING_MAX_MULTIPLIER = 2.0;
+
+/** Legacy linear speedup ceiling preserved for small and mid-size orders. */
 const CAPEX_SHORTAGE_SPEEDUP_LINEAR_PLANTS_PER_TURN = 37.5;
 
 /**
@@ -22,7 +25,7 @@ const CAPEX_SHORTAGE_SPEEDUP_LINEAR_PLANTS_PER_TURN = 37.5;
  * speedup floor on mega-orders so huge in-flight builds still accelerate
  * without collapsing to single-turn delivery or throttling mid-size orders.
  */
-const CAPEX_SHORTAGE_SPEEDUP_LOG_FLOOR = 2;
+const CAPEX_SHORTAGE_SPEEDUP_LOG_FLOOR = 1;
 
 /**
  * Total undelivered capacity units currently in flight on a sector's build queue.
@@ -72,7 +75,11 @@ export function pacedBuildTurns(input: {
   const totalPlants = Math.max(1, orderedPlants + queuedPlants);
   if (totalPlants <= 1) return safeBase;
 
-  const logTurns = Math.ceil(safeBase * (1 + CAPEX_PACING_LOG_SLOPE * Math.log(totalPlants)));
+  const multiplier = Math.min(
+    CAPEX_PACING_MAX_MULTIPLIER,
+    1 + CAPEX_PACING_LOG_SLOPE * Math.log(totalPlants)
+  );
+  const logTurns = Math.ceil(safeBase * multiplier);
   return Math.max(safeBase, logTurns);
 }
 

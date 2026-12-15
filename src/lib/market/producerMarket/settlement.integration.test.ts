@@ -281,13 +281,17 @@ describe("frozen producer turn settlement", () => {
       onCall: 1,
     });
     await expect(settleProducerTurn(faulty.db, input)).rejects.toThrow("crash");
-    expect(sector.buildQueue).toMatchObject([{ onlineTurn: 6, accelerated: true }]);
+    expect(sector.buildQueue).toMatchObject([
+      { onlineTurn: 6, accelerated: true, acceleratedFromTurn: 10 },
+    ]);
     input.sectorTailFields = () => {
       throw new Error("Frozen writes must be reused");
     };
     const result = await settleProducerTurn(db, input);
     expect(result.sectorWritesCoalesced).toBe(true);
-    expect(sector.buildQueue).toMatchObject([{ onlineTurn: 6, accelerated: true }]);
+    expect(sector.buildQueue).toMatchObject([
+      { onlineTurn: 6, accelerated: true, acceleratedFromTurn: 10 },
+    ]);
     expect(memory.collection("corporateSectors").docs[1]).toMatchObject({
       producerCapacity: { worldEpoch: "example", turn: 1 },
       producerInventory: { worldEpoch: "example", turn: 1 },
