@@ -640,6 +640,9 @@
       "map": {
         "aria": "{place} map, {type}",
         "loading": "Loading map",
+        "regionLoading": "Loading local boundaries",
+        "regionLoadError": "Local boundaries could not load.",
+        "retry": "Try again",
         "unavailable": "No map for this country yet.",
         "unsupportedPreset": "Local boundary coverage is unavailable for this starting period.",
         "hintNational": "Click a {noun} to zoom in",

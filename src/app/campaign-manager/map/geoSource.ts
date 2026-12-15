@@ -15,28 +15,33 @@ export interface CampaignGeoRegion {
   bb: Box;
   /** Regions whose boxes touch this one: drawn a little stronger around it. */
   nb: string[];
+  shard?: string;
+}
+
+interface CampaignGeoUnit {
+  id: string;
+  n: string;
+  d: string;
+}
+
+export interface CampaignGeoShard {
+  d: string;
+  unitsByLayer: Record<string, CampaignGeoUnit[]>;
 }
 
 /**
- * A country's map in one projected frame. Sub-unit shapes either ship with
- * the asset (`static`, UK and JP) or come with each region's results, already
- * in this frame after `unitOffsetY` (`results`, the US counties).
+ * A country's map in one projected frame. Static unit shapes ship with the
+ * overview or a regional shard. US units load separately and use unitOffsetY.
  */
 export interface CampaignGeo {
   w: number;
   h: number;
   regions: Record<string, CampaignGeoRegion>;
-  units: Record<string, Array<{ id: string; n: string; d: string }>> | null;
+  units: Record<string, CampaignGeoUnit[]> | null;
   unitSource: "static" | "results";
   unitOffsetY: number;
   /** Type-specific layers keep federal ridings separate from provincial statistical areas. */
-  unitLayers?: Record<
-    string,
-    {
-      units: Record<string, Array<{ id: string; n: string; d: string }>>;
-      unitLabelPlural: string;
-    }
-  >;
+  unitLayers?: Record<string, { unitLabelPlural: string }>;
   unitLayerByType?: Record<string, string>;
   supportedPresets?: string[];
   notice?: string;
@@ -138,4 +143,32 @@ export function loadCampaignGeo(countryId: string, preset?: string): Promise<Cam
     if (!g) cache.delete(key);
   });
   return load;
+}
+
+const shardCache = new Map<string, Promise<CampaignGeoShard | null>>();
+
+export function loadCampaignRegion(path: string): Promise<CampaignGeoShard | null> {
+  const hit = shardCache.get(path);
+  if (hit) return hit;
+  const request = fetchJson<CampaignGeoShard>(`/geo/campaign-manager/${path}`, {
+    feature: "campaign-manager-geo",
+  })
+    .then((shard) => {
+      if (
+        typeof shard?.d !== "string" ||
+        !shard.d ||
+        !shard.unitsByLayer ||
+        !Object.values(shard.unitsByLayer).every(Array.isArray)
+      ) {
+        throw new Error("Invalid regional geometry");
+      }
+      return shard;
+    })
+    .catch((err: unknown) => {
+      shardCache.delete(path);
+      console.warn(`Campaign Manager: regional map unavailable for ${path}`, err);
+      return null;
+    });
+  shardCache.set(path, request);
+  return request;
 }
