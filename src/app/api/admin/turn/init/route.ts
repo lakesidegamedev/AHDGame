@@ -14,11 +14,7 @@ export async function POST() {
     const auth = await requireAdmin();
     if (!auth.ok) return auth.response;
 
-    // Initialize game state
-    await initializeGameState();
-
-    // Initialize cron jobs
-    const cronScheduled = await initializeCronJobs();
+    const cronScheduled = await initializeCronJobs({ initializeStateWhenDisabled: true });
 
     return NextResponse.json({
       success: true,
