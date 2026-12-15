@@ -1,8 +1,7 @@
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
 import type { Crisis } from "@/lib/db/types/crisis";
-import type { SovereignCrisisDecision } from "@/lib/db/types/sovereignCrisisDecision";
-import { createCrisisInteraction } from "@/lib/crises/interactionEngine";
+import { createCrisisInteraction } from "@/lib/crises/createCrisisInteraction";
 import { getGameState } from "@/lib/gameState";
 import { crisesCollection } from "@/lib/db/repositories/crises";
 import { crisisInteractionsCollection } from "@/lib/db/repositories/crisisInteractions";

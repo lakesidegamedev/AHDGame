@@ -4,6 +4,7 @@ import { logger } from "@/lib/observability/logger";
 import { readStorageHealth, type StorageHealth } from "@/lib/observability/storageHealth";
 import { isR2ArchiveEnabled } from "@/lib/r2";
 import { runDailyRetention } from "./dailyRetention";
+import { RetentionMode } from "./policy";
 import { runRetention } from "./retention";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
@@ -53,7 +54,7 @@ it.each([
       level: "fatal",
       tags: { component: "cron", job: "retention", event },
     });
-    expect(runRetention).toHaveBeenCalledWith({ dryRun: true, compact: false });
+    expect(runRetention).toHaveBeenCalledWith({ dryRun: true });
     expect(logger.info).toHaveBeenCalledWith("Cron", "Daily database storage digest", health);
   }
 );
@@ -65,10 +66,49 @@ it("still reports storage pressure after the retention pass fails", async () => 
     ...health,
     mongoDisk: { totalMb: 100, usedMb: 90, freeMb: 10, lowSpace: true },
   });
-  await runDailyRetention();
-  expect(runRetention).toHaveBeenCalledWith({ dryRun: false, compact: true });
+  await expect(runDailyRetention()).rejects.toThrow("synthetic outage");
+  expect(runRetention).toHaveBeenCalledWith({ dryRun: false });
   expect(alertOps).toHaveBeenCalledExactlyOnceWith("Mongo disk free: 10 MiB", {
     level: "fatal",
     tags: { component: "cron", job: "storage-digest" },
   });
+});
+
+it("fails the daily job on a partial downsample without suppressing the storage digest", async () => {
+  vi.stubEnv("RETENTION_ENABLED", "1");
+  vi.mocked(runRetention).mockResolvedValue({
+    dryRun: false,
+    currentTurn: 3000,
+    r2Enabled: true,
+    results: [
+      {
+        collection: "indexFundSnapshots",
+        mode: RetentionMode.DOWNSAMPLE,
+        cutoff: 2928,
+        matchCount: 3,
+        guardProtectedCount: 0,
+        wouldArchive: 3,
+        wouldKeep: 1,
+        wouldDelete: 2,
+        archivedCount: 2,
+        deletedCount: 1,
+        error: "archive verification interrupted",
+      },
+    ],
+  });
+
+  await expect(runDailyRetention()).rejects.toThrow(
+    "indexFundSnapshots: archive verification interrupted"
+  );
+  expect(logger.error).toHaveBeenCalledWith(
+    "Cron",
+    "History retention pass failed",
+    expect.any(Error),
+    expect.objectContaining({ collection: "indexFundSnapshots", archivedCount: 2, deletedCount: 1 })
+  );
+  expect(logger.info).toHaveBeenCalledExactlyOnceWith(
+    "Cron",
+    "Daily database storage digest",
+    health
+  );
 });

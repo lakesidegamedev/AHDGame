@@ -1,6 +1,11 @@
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { shareholderVotingPower } from "@/lib/corporations/superShares";
-import { resolveAgendaItem } from "@/lib/corporations/board/rules";
+import {
+  BOARD_CHAIR_TERM_TURNS,
+  chairTermExpired,
+  resolveAgendaItem,
+  tallyChairVotes,
+} from "@/lib/corporations/board/rules";
 import {
   DEFAULT_CEO_ALIGNMENT,
   boardConfidenceVoteEffect,
@@ -38,6 +43,10 @@ export async function processBoardTurn(
           name: 1,
           userId: 1,
           boardOfDirectors: 1,
+          boardChairSeat: 1,
+          boardChairTermStartTurn: 1,
+          boardChairTermEndTurn: 1,
+          boardChairVotes: 1,
           boardAgenda: 1,
           boardElectionCandidates: 1,
           boardElectionVotes: 1,
@@ -65,6 +74,13 @@ export async function processBoardTurn(
     const seatCount = board.length;
     if (seatCount === 0) continue;
 
+    const seatedAfter = new Map<number, string | null>();
+    const seatedNamesAfter = new Map<number, string | null>();
+    for (const s of board) {
+      seatedAfter.set(s.seat, s.directorCharacterId ? String(s.directorCharacterId) : null);
+      seatedNamesAfter.set(s.seat, s.directorName ?? null);
+    }
+
     // A director may hold only one seat. Historical duplicates (from the old
     // run-for-every-seat bug) are cleaned up here: keep the lowest-numbered
     // seat for each character and vacate the rest.
@@ -87,6 +103,8 @@ export async function processBoardTurn(
       }
     }
     for (const seat of seatsToVacate) {
+      seatedAfter.set(seat, null);
+      seatedNamesAfter.set(seat, null);
       ops.push({
         updateOne: {
           filter: { _id: corp._id },
@@ -231,6 +249,8 @@ export async function processBoardTurn(
             },
           },
         });
+        seatedAfter.set(seat, winnerId);
+        seatedNamesAfter.set(seat, winner.name);
         electionsResolved++;
 
         if (corp.userId) {
@@ -289,6 +309,8 @@ export async function processBoardTurn(
             },
           },
         });
+        seatedAfter.set(seat, null);
+        seatedNamesAfter.set(seat, null);
         electionsResolved++;
 
         if (corp.userId) {
@@ -300,6 +322,79 @@ export async function processBoardTurn(
             metadata: { corporationId: corp._id.toString(), seat },
           });
         }
+      }
+    }
+
+    // Board chair: half a director term, elected by seated directors.
+    const chairSeat = (corp as { boardChairSeat?: number | null }).boardChairSeat ?? null;
+    const chairTermEnd =
+      (corp as { boardChairTermEndTurn?: number | null }).boardChairTermEndTurn ?? null;
+    const chairVotes = (corp as { boardChairVotes?: Record<string, number> }).boardChairVotes ?? {};
+    const chairOccupantBefore =
+      chairSeat != null
+        ? (board.find((s) => s.seat === chairSeat)?.directorCharacterId?.toString() ?? null)
+        : null;
+    const chairOccupantAfter = chairSeat != null ? (seatedAfter.get(chairSeat) ?? null) : null;
+    const chairStanding =
+      chairSeat != null &&
+      Boolean(chairOccupantAfter) &&
+      chairOccupantBefore === chairOccupantAfter &&
+      !chairTermExpired(chairTermEnd, currentTurn);
+
+    if (chairSeat != null && !chairStanding) {
+      ops.push({
+        updateOne: {
+          filter: { _id: corp._id },
+          update: {
+            $set: {
+              boardChairSeat: null,
+              boardChairTermStartTurn: null,
+              boardChairTermEndTurn: null,
+              updatedAt: new Date(),
+            },
+          },
+        },
+      });
+    }
+
+    if (!chairStanding && Object.keys(chairVotes).length > 0) {
+      const seatedBoard = [...seatedAfter.entries()].map(([seat, directorId]) => ({
+        seat,
+        directorCharacterId: directorId,
+      }));
+      const { winnerSeat } = tallyChairVotes({ votes: chairVotes, board: seatedBoard });
+      if (winnerSeat !== null) {
+        const winnerName = seatedNamesAfter.get(winnerSeat) ?? "Director";
+        ops.push({
+          updateOne: {
+            filter: { _id: corp._id },
+            update: {
+              $set: {
+                boardChairSeat: winnerSeat,
+                boardChairTermStartTurn: currentTurn,
+                boardChairTermEndTurn: currentTurn + BOARD_CHAIR_TERM_TURNS,
+                boardChairVotes: {},
+                updatedAt: new Date(),
+              },
+            },
+          },
+        });
+        if (corp.userId) {
+          notifications.push({
+            userId: corp.userId,
+            type: "board_chair_elected",
+            title: "Board chair elected",
+            message: `${winnerName} has been elected board chair of ${corp.name} for a ${BOARD_CHAIR_TERM_TURNS}-turn term.`,
+            metadata: { corporationId: corp._id.toString(), seat: winnerSeat },
+          });
+        }
+      } else {
+        ops.push({
+          updateOne: {
+            filter: { _id: corp._id },
+            update: { $set: { boardChairVotes: {}, updatedAt: new Date() } },
+          },
+        });
       }
     }
 

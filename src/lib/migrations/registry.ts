@@ -1,3 +1,4 @@
+import { migration as downsampleRetentionIndexes } from "./entries/2026-12-15-downsample-retention-indexes";
 import { migration as recoverTreasuryReceipts } from "./entries/2026-12-14-recover-treasury-receipts";
 import { migration as unifyResetTreasuryCash } from "./entries/2026-12-14-unify-reset-treasury-cash";
 import { migration as primarySnapshotRetentionIndex } from "./entries/2026-12-10-primary-snapshot-retention-index";
@@ -455,6 +456,7 @@ export const MIGRATIONS: Migration[] = [
   primarySnapshotRetentionIndex,
   unifyResetTreasuryCash,
   recoverTreasuryReceipts,
+  downsampleRetentionIndexes,
 ];
 
 // D13 rollback drill - registered but deliberately OUTSIDE the normal chain.

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
+vi.mock("@/lib/auth", () => ({ getAuthUser: vi.fn().mockResolvedValue(null) }));
+vi.mock("@/lib/utils/network", () => ({ getClientIp: vi.fn().mockResolvedValue("203.0.113.20") }));
 
 function mockDb(findOneAndUpdate: ReturnType<typeof vi.fn>) {
   return { collection: () => ({ findOneAndUpdate }) } as never;
@@ -47,6 +49,37 @@ describe("mongoRateLimit", () => {
 describe("durableRateLimit", () => {
   beforeEach(() => vi.clearAllMocks());
   afterEach(() => vi.restoreAllMocks());
+
+  it("keeps login and feedback from the same IP in separate quotas", async () => {
+    const { POST } = await import("@/app/api/feedback/route");
+    const { getDb } = await import("@/lib/mongodb");
+    const { AUTH_LIMITS, FEEDBACK_LIMITS, checkRateLimit } = await import("./rateLimit");
+    const { durableRateLimit } = await import("./rateLimit.mongo");
+    const findOneAndUpdate = vi.fn().mockResolvedValue({ count: 1 });
+    vi.mocked(getDb).mockResolvedValue(mockDb(findOneAndUpdate));
+
+    const submitFeedback = () =>
+      POST(new Request("http://localhost/api/feedback", { method: "POST", body: "{}" }));
+    for (let i = 0; i < FEEDBACK_LIMITS.maxRequests; i++) {
+      expect((await submitFeedback()).status).toBe(400);
+    }
+    expect((await submitFeedback()).status).toBe(429);
+    expect(
+      checkRateLimit("203.0.113.20", AUTH_LIMITS.maxRequests, AUTH_LIMITS.windowMs).remaining
+    ).toBe(AUTH_LIMITS.maxRequests - 1);
+
+    const login = await durableRateLimit(
+      "login:203.0.113.20",
+      AUTH_LIMITS.maxRequests,
+      AUTH_LIMITS.windowMs
+    );
+    expect(login.remaining).toBe(AUTH_LIMITS.maxRequests - 1);
+    expect(findOneAndUpdate).toHaveBeenCalledWith(
+      { _id: expect.stringContaining("login:203.0.113.20:") },
+      expect.any(Object),
+      expect.any(Object)
+    );
+  });
 
   it("honors the durable quota after the local window expires", async () => {
     const { getDb } = await import("@/lib/mongodb");

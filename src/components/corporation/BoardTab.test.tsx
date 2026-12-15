@@ -182,6 +182,7 @@ describe("BoardTab", () => {
       poisonPillActive: true,
       goldenParachuteEnabled: true,
       boardChairSeat: 0,
+      boardChairTermEndTurn: 588,
       committees: [{ committee: "audit", chairSeat: 0, memberSeats: [0, 1] }],
       observers: [
         {
@@ -236,6 +237,8 @@ describe("BoardTab", () => {
     // Medium risk is labelled Medium risk (never misclassified as Critical) and clean findings count as 0.
     expect(screen.getByText("/ 100 · Medium risk")).toBeTruthy();
     expect(screen.getByText("No findings")).toBeTruthy();
+    expect(screen.getByText(/Term ends T588/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Seat 1 · Avery Lane" })).toBeNull();
 
     // Recall uses a single inline-confirmed action rather than competing buttons.
     expect(screen.queryByRole("button", { name: "Petition recall" })).toBeNull();
@@ -259,10 +262,6 @@ describe("BoardTab", () => {
     fireEvent.click(screen.getByRole("button", { name: "Director desk" }));
     expect(screen.getByRole("button", { name: "Deactivate" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Disable" })).toBeTruthy();
-    // Active chair pill is disabled to prevent redundant POSTs.
-    expect(
-      (screen.getByRole("button", { name: "Seat 1 · Avery Lane" }) as HTMLButtonElement).disabled
-    ).toBe(true);
 
     // Appointing an observer picks an eligible >=5% holder and submits their characterId.
     const select = screen.getByLabelText("Eligible shareholder (5%+)");
@@ -280,6 +279,103 @@ describe("BoardTab", () => {
             name: "Nadia Okafor",
             shares: 120_000,
           }),
+        })
+      );
+    });
+  });
+
+  it("hides the Director desk from a seated director who is not the board chair", async () => {
+    const data = makeBoardData({
+      boardChairSeat: 0,
+      board: makeBoardData().board.map((s, idx) =>
+        idx === 0
+          ? {
+              ...s,
+              directorCharacterId: "c3",
+              directorName: "Marcus Sterling",
+              upForElection: false,
+              status: "Active",
+              compensation: 500,
+            }
+          : idx === 1
+            ? {
+                ...s,
+                directorCharacterId: "me",
+                directorName: "Avery Lane",
+                upForElection: false,
+                status: "Active",
+                compensation: 500,
+              }
+            : s
+      ),
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(data) })
+    );
+    render(
+      <BoardTab
+        corporation={corporation as never}
+        corpId="c1"
+        isCeo={false}
+        myCharacterId="me"
+        onRefresh={vi.fn()}
+      />
+    );
+    expect(await screen.findByText("2 / 9")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Director desk" })).toBeNull();
+  });
+
+  it("lets a seated director vote for the chair when the chair post is open", async () => {
+    const data = makeBoardData({
+      boardChairSeat: null,
+      canVoteChair: true,
+      chairVoteTally: {},
+      board: makeBoardData().board.map((s, idx) =>
+        idx === 0
+          ? {
+              ...s,
+              directorCharacterId: "me",
+              directorName: "Avery Lane",
+              upForElection: false,
+              status: "Active",
+              compensation: 500,
+            }
+          : idx === 1
+            ? {
+                ...s,
+                directorCharacterId: "c3",
+                directorName: "Marcus Sterling",
+                upForElection: false,
+                status: "Active",
+                compensation: 500,
+              }
+            : s
+      ),
+    });
+    const fetchMock = vi.fn((_url: string, init?: RequestInit) =>
+      init?.method === "POST"
+        ? Promise.resolve({ ok: true, json: () => Promise.resolve({ message: "ok" }) })
+        : Promise.resolve({ ok: true, json: () => Promise.resolve(data) })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <BoardTab
+        corporation={corporation as never}
+        corpId="c1"
+        isCeo={false}
+        myCharacterId="me"
+        onRefresh={vi.fn()}
+      />
+    );
+    expect(await screen.findByText("Board chair")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Seat 2 · Marcus Sterling" }));
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/corporations/c1/board",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({ action: "elect_chair", seat: 1 }),
         })
       );
     });

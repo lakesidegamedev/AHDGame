@@ -118,6 +118,11 @@ export interface BoardData {
   investmentThreshold: number;
   agenda: BoardAgendaItem[];
   boardChairSeat: number | null;
+  boardChairTermStartTurn?: number | null;
+  boardChairTermEndTurn?: number | null;
+  chairVoteTally?: Record<string, number>;
+  myChairVote?: number | null;
+  canVoteChair?: boolean;
   boardReputation: number;
   governanceRating: string;
   boardDiversityScore: number;

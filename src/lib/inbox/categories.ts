@@ -21,6 +21,7 @@ export const CATEGORY_OF: Record<NotificationType, InboxCategory> = {
   ask_watch: "system",
   board_election_resolved: "system",
   board_recall_resolved: "system",
+  board_chair_elected: "system",
   board_agenda_resolved: "system",
   shareholder_proposal_resolved: "system",
   // crisis

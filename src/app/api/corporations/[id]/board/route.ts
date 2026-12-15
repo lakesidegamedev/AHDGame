@@ -21,6 +21,8 @@ import {
   directorCompensation,
   boardDividendRecommendation,
   boardInvestmentThreshold,
+  chairTermExpired,
+  tallyChairVotes,
 } from "@/lib/corporations/board/rules";
 import {
   boardIndependenceScore,
@@ -360,7 +362,29 @@ export async function GET(_request: Request, { params }: RouteParams) {
       liquidCapital: corporation.liquidCapital ?? 0,
       debtLevel: 0,
     });
-    const chairSeat = (corporation as { boardChairSeat?: number | null }).boardChairSeat ?? null;
+    const rawChairSeat = (corporation as { boardChairSeat?: number | null }).boardChairSeat ?? null;
+    const rawChairTermStart =
+      (corporation as { boardChairTermStartTurn?: number | null }).boardChairTermStartTurn ?? null;
+    const rawChairTermEnd =
+      (corporation as { boardChairTermEndTurn?: number | null }).boardChairTermEndTurn ?? null;
+    const chairRow = rawChairSeat != null ? board.find((s) => s.seat === rawChairSeat) : undefined;
+    const chairActive =
+      rawChairSeat != null &&
+      Boolean(chairRow?.directorName) &&
+      !chairTermExpired(rawChairTermEnd, currentTurn);
+    const chairSeat = chairActive ? rawChairSeat : null;
+    const chairTermStartTurn = chairActive ? rawChairTermStart : null;
+    const chairTermEndTurn = chairActive ? rawChairTermEnd : null;
+    const rawChairVotes =
+      (corporation as { boardChairVotes?: Record<string, number> }).boardChairVotes ?? {};
+    const { counts: chairVoteTally } = tallyChairVotes({ votes: rawChairVotes, board });
+    const myChairVote =
+      character != null && typeof rawChairVotes[character._id.toString()] === "number"
+        ? rawChairVotes[character._id.toString()]
+        : null;
+    const isSeatedDirector =
+      character != null &&
+      board.some((s) => String(s.directorCharacterId) === character._id.toString());
     const observers = (corporation as { boardObservers?: unknown[] }).boardObservers ?? [];
     const proposals =
       (corporation as { shareholderProposals?: unknown[] }).shareholderProposals ?? [];
@@ -423,6 +447,11 @@ export async function GET(_request: Request, { params }: RouteParams) {
       investmentThreshold,
       agenda: (corporation as { boardAgenda?: unknown[] }).boardAgenda ?? [],
       boardChairSeat: chairSeat,
+      boardChairTermStartTurn: chairTermStartTurn,
+      boardChairTermEndTurn: chairTermEndTurn,
+      chairVoteTally,
+      myChairVote,
+      canVoteChair: isSeatedDirector && chairSeat === null,
       boardReputation: reputation,
       governanceRating: govRating,
       boardDiversityScore: diversityScore,
@@ -557,6 +586,17 @@ export async function POST(request: Request, { params }: RouteParams) {
 
     const body = parsed.data;
 
+    const boardSeats = corporation.boardOfDirectors ?? [];
+    const chairSeat = (corporation as { boardChairSeat?: number | null }).boardChairSeat ?? null;
+    const chairTermEnd =
+      (corporation as { boardChairTermEndTurn?: number | null }).boardChairTermEndTurn ?? null;
+    const isChair =
+      chairSeat != null &&
+      !chairTermExpired(chairTermEnd, currentTurn) &&
+      boardSeats.some(
+        (s) => s.seat === chairSeat && String(s.directorCharacterId) === character._id.toString()
+      );
+
     if (body.action === "run_for_seat") {
       const shResult = await findShareholderForUser(db, corporation, character._id);
       if (!shResult) {
@@ -624,16 +664,20 @@ export async function POST(request: Request, { params }: RouteParams) {
         return errorResponse(403, "You do not hold this board seat");
       }
 
+      const resignSet: Record<string, unknown> = {
+        [`boardOfDirectors.${body.seat}.directorCharacterId`]: null,
+        [`boardOfDirectors.${body.seat}.directorName`]: null,
+        [`boardOfDirectors.${body.seat}.termEndTurn`]: currentTurn,
+        updatedAt: new Date(),
+      };
+      if (chairSeat === body.seat) {
+        resignSet.boardChairSeat = null;
+        resignSet.boardChairTermStartTurn = null;
+        resignSet.boardChairTermEndTurn = null;
+      }
       await corporationsCollection(db).updateOne(
         { _id: corporation._id },
-        {
-          $set: {
-            [`boardOfDirectors.${body.seat}.directorCharacterId`]: null,
-            [`boardOfDirectors.${body.seat}.directorName`]: null,
-            [`boardOfDirectors.${body.seat}.termEndTurn`]: currentTurn,
-            updatedAt: new Date(),
-          },
-        }
+        { $set: resignSet as never }
       );
 
       return NextResponse.json({
@@ -714,11 +758,8 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     if (body.action === "approve_dividend") {
-      const isDirector = (corporation.boardOfDirectors ?? []).some(
-        (s) => String(s.directorCharacterId) === character._id.toString()
-      );
-      if (!isDirector) {
-        return errorResponse(403, "Only board directors may propose dividend changes");
+      if (!isChair) {
+        return errorResponse(403, "Only the board chair may propose dividend changes");
       }
 
       // Dividend changes are no longer applied instantly by a single director.
@@ -768,19 +809,27 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     if (body.action === "elect_chair") {
-      const isDirector = (corporation.boardOfDirectors ?? []).some(
+      const seatedDirector = boardSeats.some(
         (s) => String(s.directorCharacterId) === character._id.toString()
       );
-      if (!isDirector) return errorResponse(403, "Only directors may vote for chair");
-      const seat = (corporation.boardOfDirectors ?? []).find((s) => s.seat === body.seat);
+      if (!seatedDirector) return errorResponse(403, "Only seated directors may vote for chair");
+      const seat = boardSeats.find((s) => s.seat === body.seat);
       if (!seat || !seat.directorName) return errorResponse(400, "Seat is vacant");
+      if (chairSeat != null && !chairTermExpired(chairTermEnd, currentTurn)) {
+        return errorResponse(400, `The chair's term runs until turn ${chairTermEnd}.`);
+      }
       await corporationsCollection(db).updateOne(
         { _id: corporation._id },
-        { $set: { boardChairSeat: body.seat, updatedAt: new Date() } }
+        {
+          $set: {
+            [`boardChairVotes.${character._id.toString()}`]: body.seat,
+            updatedAt: new Date(),
+          },
+        }
       );
       return NextResponse.json({
         ok: true,
-        message: `Seat ${body.seat + 1} elected as board chair.`,
+        message: `Your vote for Seat ${body.seat + 1} as board chair has been recorded. The chair is elected at the end of the turn.`,
       });
     }
 
@@ -848,10 +897,7 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     if (body.action === "adopt_poison_pill") {
-      const isDirector = (corporation.boardOfDirectors ?? []).some(
-        (s) => String(s.directorCharacterId) === character._id.toString()
-      );
-      if (!isDirector) return errorResponse(403, "Only directors may adopt a poison pill");
+      if (!isChair) return errorResponse(403, "Only the board chair may adopt a poison pill");
       await corporationsCollection(db).updateOne(
         { _id: corporation._id },
         { $set: { poisonPillActive: true, updatedAt: new Date() } }
@@ -863,10 +909,7 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     if (body.action === "remove_poison_pill") {
-      const isDirector = (corporation.boardOfDirectors ?? []).some(
-        (s) => String(s.directorCharacterId) === character._id.toString()
-      );
-      if (!isDirector) return errorResponse(403, "Only directors may remove a poison pill");
+      if (!isChair) return errorResponse(403, "Only the board chair may remove a poison pill");
       await corporationsCollection(db).updateOne(
         { _id: corporation._id },
         { $set: { poisonPillActive: false, updatedAt: new Date() } }
@@ -875,10 +918,7 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     if (body.action === "enable_golden_parachute") {
-      const isDirector = (corporation.boardOfDirectors ?? []).some(
-        (s) => String(s.directorCharacterId) === character._id.toString()
-      );
-      if (!isDirector) return errorResponse(403, "Only directors may enable golden parachute");
+      if (!isChair) return errorResponse(403, "Only the board chair may enable golden parachute");
       await corporationsCollection(db).updateOne(
         { _id: corporation._id },
         { $set: { goldenParachuteEnabled: true, updatedAt: new Date() } }
@@ -891,10 +931,7 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     if (body.action === "disable_golden_parachute") {
-      const isDirector = (corporation.boardOfDirectors ?? []).some(
-        (s) => String(s.directorCharacterId) === character._id.toString()
-      );
-      if (!isDirector) return errorResponse(403, "Only directors may disable golden parachute");
+      if (!isChair) return errorResponse(403, "Only the board chair may disable golden parachute");
       await corporationsCollection(db).updateOne(
         { _id: corporation._id },
         { $set: { goldenParachuteEnabled: false, updatedAt: new Date() } }
@@ -935,10 +972,7 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     if (body.action === "appoint_observer") {
-      const isDirector = (corporation.boardOfDirectors ?? []).some(
-        (s) => String(s.directorCharacterId) === character._id.toString()
-      );
-      if (!isDirector) return errorResponse(403, "Only directors may appoint observers");
+      if (!isChair) return errorResponse(403, "Only the board chair may appoint observers");
       const totalShares = corporation.totalShares ?? 1;
       const shares = body.shares;
       if (!observerEligibility({ shares, totalShares })) {
@@ -964,10 +998,7 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     if (body.action === "remove_observer") {
-      const isDirector = (corporation.boardOfDirectors ?? []).some(
-        (s) => String(s.directorCharacterId) === character._id.toString()
-      );
-      if (!isDirector) return errorResponse(403, "Only directors may remove observers");
+      if (!isChair) return errorResponse(403, "Only the board chair may remove observers");
       await corporationsCollection(db).updateOne(
         { _id: corporation._id },
         {
@@ -979,10 +1010,7 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     if (body.action === "approve_ceo_compensation") {
-      const isDirector = (corporation.boardOfDirectors ?? []).some(
-        (s) => String(s.directorCharacterId) === character._id.toString()
-      );
-      if (!isDirector) return errorResponse(403, "Only directors may approve CEO compensation");
+      if (!isChair) return errorResponse(403, "Only the board chair may approve CEO compensation");
       const budgetError = await validateOperatingBudgets(db, corporation, {
         ceoSalary: body.salary,
       });
@@ -1011,10 +1039,7 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     if (body.action === "purchase_do_insurance") {
-      const isDirector = (corporation.boardOfDirectors ?? []).some(
-        (s) => String(s.directorCharacterId) === character._id.toString()
-      );
-      if (!isDirector) return errorResponse(403, "Only directors may purchase D&O insurance");
+      if (!isChair) return errorResponse(403, "Only the board chair may purchase D&O insurance");
       await corporationsCollection(db).updateOne(
         { _id: corporation._id },
         { $set: { doInsuranceCoverage: body.coverageAmount, updatedAt: new Date() } }

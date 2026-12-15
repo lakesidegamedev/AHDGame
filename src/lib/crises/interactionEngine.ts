@@ -35,7 +35,6 @@ import { applyCrisisEffects } from "./applyEffects";
 import { runCrisisOptionAction, type CrisisActionResult } from "./optionActions";
 import { spendFromTreasury } from "@/lib/budget/treasurySpend";
 import { resolveTreasuryCashOptions } from "@/lib/nationalization/treasuryLedger";
-import { AID_MAX_PCT_GDP, AID_DEFAULT_PCT_GDP } from "@/lib/constants/crises";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { resolveFinancePosition } from "@/lib/constants/cabinetMonetary";
@@ -387,78 +386,6 @@ async function finalizeTerminalNode(
   await logWireEvent("crisis_outcome", terminalNode.outcomeMessage ?? "Crisis resolved.", {
     href: `/world/crises/${interaction.crisisId.toString()}`,
   });
-}
-
-/**
- * Create a CrisisInteraction document when a crisis with interactionDefinition is activated.
- * Called by crisisTurn.ts when a crisis starts and by the admin route at creation time.
- */
-export async function createCrisisInteraction(
-  db: Db,
-  crisis: Crisis
-): Promise<CrisisInteraction | null> {
-  if (!crisis.interactionDefinition) return null;
-
-  // Guard against double-creation (admin inline + turn processor, or re-runs).
-  const existing = await crisisInteractionsCollection(db).findOne({ crisisId: crisis._id });
-  if (existing) return existing;
-
-  // Any choice node with an `aid_contribute` option becomes an `aid` node so
-  // the panel renders the slider flow and the decline path routes through
-  // submitCrisisDecision. The template tree is never mutated: deep-clone first.
-  const workingTree = JSON.parse(
-    JSON.stringify(crisis.interactionDefinition.decisionTree)
-  ) as CrisisDecisionNode[];
-  for (const node of workingTree) {
-    if (node.type === "choice" && node.options?.some((o) => o.optionId === "aid_contribute")) {
-      // Promote to aid node
-      node.type = "aid";
-      node.requiredRoles = ["headOfState"];
-      node.aidMaxPctGdp = AID_MAX_PCT_GDP;
-      node.aidDefaultPctGdp = AID_DEFAULT_PCT_GDP;
-
-      // Reorder options: the no-aid/skip option must be first so the panel's
-      // "Decline" button and auto-resolve both default to it.
-      const skipIdx = node.options!.findIndex((o) => o.optionId === "aid_skip");
-      if (skipIdx > 0) {
-        const [skipOption] = node.options!.splice(skipIdx, 1);
-        node.options!.unshift(skipOption);
-      } else if (skipIdx === -1) {
-        // Fall back: move the non-aid_contribute option (first non-contribute) to front
-        const fallbackIdx = node.options!.findIndex((o) => o.optionId !== "aid_contribute");
-        if (fallbackIdx > 0) {
-          const [fallbackOption] = node.options!.splice(fallbackIdx, 1);
-          node.options!.unshift(fallbackOption);
-        }
-      }
-    }
-  }
-
-  const now = new Date();
-  const firstNode = workingTree[0];
-  const deadline = firstNode?.timeLimitMinutes
-    ? new Date(now.getTime() + firstNode.timeLimitMinutes * 60_000)
-    : null;
-
-  const interaction: CrisisInteraction = {
-    _id: new ObjectId(),
-    crisisId: crisis._id,
-    decisionTree: workingTree,
-    currentNodeId: firstNode?.nodeId ?? null,
-    collectiveTarget: firstNode?.collectiveTarget ?? null,
-    collectiveCurrent: 0,
-    contributors: [],
-    decisionDeadline: deadline,
-    autoResolveOnExpiry: crisis.interactionDefinition.autoResolveOnExpiry,
-    resolvedAt: null,
-    resolutionPath: [],
-    resolutionOutcome: null,
-    createdAt: now,
-    updatedAt: now,
-  };
-
-  await crisisInteractionsCollection(db).insertOne(interaction);
-  return interaction;
 }
 
 /**

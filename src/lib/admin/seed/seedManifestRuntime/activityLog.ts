@@ -13,6 +13,12 @@ export const RUNTIME_ACTIVITYLOG: CollectionEntry[] = [
   { name: "checkpointRuns", category: "runtime" },
 
   {
+    name: "retentionDownsampleStates",
+    category: "runtime",
+    notes: "One downsample transition per series. Resets with the series history.",
+  },
+
+  {
     name: "singleplayerRuntime",
     category: "runtime",
     notes: "Local pause state resets with the world.",

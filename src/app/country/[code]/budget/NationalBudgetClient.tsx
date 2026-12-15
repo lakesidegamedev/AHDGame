@@ -535,8 +535,6 @@ export function NationalBudgetClient({
     areaLines.sort((a, b) => b.amount - a.amount);
   }
   const otherRemainderLaws = otherSplit?.remainderLaws ?? null;
-  const hasAppropriationReduction =
-    (budget.spending.byCategory[ANNUAL_APPROPRIATION_REDUCTION_LINE] ?? 0) < 0;
 
   const spendingLines: BreakdownLine[] = [
     ...Object.entries(budget.spending.byCategory)
@@ -826,11 +824,7 @@ export function NationalBudgetClient({
 
         <FiscalFlow
           revenue={revenueLines.map((r) => ({ label: r.label, value: r.amount }))}
-          spending={
-            hasAppropriationReduction
-              ? [{ label: "Projected outlays", value: budget.spending.total }]
-              : spendingLines.map((r) => ({ label: r.label, value: r.amount }))
-          }
+          spending={spendingLines.map((r) => ({ label: r.label, value: r.amount }))}
           revenueTotal={budget.revenue.total}
           spendingTotal={budget.spending.total}
           sym={moneyPrefix}

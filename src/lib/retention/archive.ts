@@ -1,15 +1,11 @@
 /**
  * Stream a set of Mongo documents to Cloudflare R2 as gzipped NDJSON, in
- * bounded batches so we never hold a whole collection in memory (this codebase
- * has already been bitten by DB memory pressure — keep the archiver frugal).
- *
- * Each batch of up to BATCH_SIZE docs becomes one gzipped part object:
- *   retention/{dbName}/{collection}/turn-lt-{cutoff}-{stamp}-part-{n}.ndjson.gz
- * so a large archive is many small objects rather than one giant buffer.
+ * bounded batches so we never hold a whole collection in memory.
  */
+import { createHash } from "node:crypto";
 import { gzip } from "node:zlib";
 import { promisify } from "node:util";
-import type { Db, Document } from "mongodb";
+import type { Db, Document, Sort } from "mongodb";
 import type { RetentionCollection } from "./policy";
 import { EJSON } from "bson";
 import { uploadVerifiedArchive } from "@/lib/r2";
@@ -31,25 +27,34 @@ export interface ArchiveResult {
  * Archive every document matching `filter` from `collection` to R2. Uploads
  * are verified before invoking any callback that can delete source rows.
  */
-export async function archiveDocs(params: {
-  db: Db;
-  dbName: string;
-  collection: RetentionCollection;
-  filter: Document;
-  cutoff: number | Date;
-  stamp: string;
-  maxRows?: number;
-  onArchivedBatch?: (snapshots: Document[]) => Promise<void>;
-}): Promise<ArchiveResult> {
-  const { db, dbName, collection, filter, cutoff, stamp, maxRows } = params;
+export async function archiveDocs(
+  params: {
+    db: Db;
+    dbName: string;
+    collection: RetentionCollection;
+    filter: Document;
+    cutoff: number | Date;
+    maxRows?: number;
+    sort?: Sort;
+    onCandidate?: (snapshot: Document) => void;
+    onVerifiedPart?: (key: string, rowCount: number) => void | Promise<void>;
+    onArchivedBatch?: (snapshots: Document[], key: string) => Promise<void>;
+  } & ({ stamp: string; worldId?: never } | { stamp?: never; worldId: string })
+): Promise<ArchiveResult> {
+  const { db, dbName, collection, filter, cutoff, stamp, maxRows, worldId } = params;
   const range = cutoff instanceof Date ? `date-lt-${cutoff.getTime()}` : `turn-lt-${cutoff}`;
-  const prefix = `retention/${dbName}/${collection}/${range}-${stamp}`;
+  const prefix = `retention/${dbName}/${collection}`;
 
-  const col = db.collection(collection);
+  const col = db.collection<Document>(collection);
+  const rows = col.find(filter, {
+    promoteValues: false,
+    ...(maxRows === undefined ? {} : { maxTimeMS: 30_000 }),
+  });
+  if (params.sort) rows.sort(params.sort);
   const cursor =
     maxRows === undefined
-      ? col.find(filter).batchSize(BATCH_SIZE)
-      : col.find(filter, { maxTimeMS: 30_000 }).limit(maxRows).batchSize(BOUNDED_BATCH_SIZE);
+      ? rows.batchSize(BATCH_SIZE)
+      : rows.limit(maxRows).batchSize(BOUNDED_BATCH_SIZE);
   let batch: string[] = [];
   let batchBytes = 0;
   let part = 0;
@@ -59,18 +64,25 @@ export async function archiveDocs(params: {
 
   const flush = async () => {
     if (batch.length === 0) return;
-    const gz = await compress(Buffer.from(batch.join("\n") + "\n", "utf8"));
-    const key = `${prefix}-part-${String(part).padStart(4, "0")}.ndjson.gz`;
+    const body = Buffer.from(batch.join("\n") + "\n", "utf8");
+    const gz = await compress(body);
+    const key =
+      worldId === undefined
+        ? `${prefix}/${range}-${stamp}-part-${String(part).padStart(4, "0")}.ndjson.gz`
+        : `${prefix}/world-${encodeURIComponent(worldId)}/sha256-${createHash("sha256").update(body).digest("hex")}.ndjson.gz`;
     await uploadVerifiedArchive(key, gz);
+    archivedCount += batch.length;
     keys.push(key);
     bytes += gz.length;
     part += 1;
+    await params.onVerifiedPart?.(key, batch.length);
     if (params.onArchivedBatch) {
       for (let offset = 0; offset < batch.length; offset += ARCHIVE_DELETE_BATCH_SIZE) {
         await params.onArchivedBatch(
           batch
             .slice(offset, offset + ARCHIVE_DELETE_BATCH_SIZE)
-            .map((line) => EJSON.parse(line, { relaxed: false }))
+            .map((line) => EJSON.parse(line, { relaxed: false })),
+          key
         );
       }
     }
@@ -79,6 +91,7 @@ export async function archiveDocs(params: {
   };
 
   for await (const doc of cursor) {
+    params.onCandidate?.(doc);
     // Canonical Extended JSON preserves BSON types exactly (ObjectId, Date,
     // Decimal128, Long) so archived financial rows are losslessly recoverable.
     const line = EJSON.stringify(doc, { relaxed: false });
@@ -86,7 +99,6 @@ export async function archiveDocs(params: {
     if (batchBytes + rowBytes > BOUNDED_PART_BYTES) await flush();
     batchBytes += rowBytes;
     batch.push(line);
-    archivedCount += 1;
     if (batch.length >= BATCH_SIZE) await flush();
   }
   await flush();
