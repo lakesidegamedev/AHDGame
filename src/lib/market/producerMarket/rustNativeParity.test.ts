@@ -461,6 +461,11 @@ describe("producer market native parity", () => {
       request(8 + 1e-12, false, false),
       request(9.9 - 8 * Number.EPSILON, true, true),
       request(9.9 + 8 * Number.EPSILON, true, true),
+      {
+        ...request(8, true, true),
+        input: { ...request(8, true, true).input, offeredUnits: 0 },
+        ownUnits: 0,
+      },
     ];
     expect(quoteProducersOnLaneBooks(requests, native)).toStrictEqual(
       requests.map(({ input, book, sellerAccountId, ownPrice, ownUnits, exact }) =>

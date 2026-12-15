@@ -1160,7 +1160,76 @@ describe("quote policies", () => {
   it("does not report break-even when nothing can be produced", () => {
     expect(
       quoteProducer({ ...basis, offeredUnits: 0, policy: { kind: "automatic", targetMarkup: 0.1 } })
-    ).toMatchObject({ breakEvenUnitPrice: null, expectedSoldUnits: 0, expectedProfit: -200 });
+    ).toMatchObject({
+      unitPrice: 11,
+      breakEvenUnitPrice: null,
+      expectedSoldUnits: 0,
+      expectedProfit: -200,
+    });
+  });
+
+  it("keeps the market ceiling ask when offeredUnits is zero or zero-floor demand is empty", () => {
+    const zeroPlan = quoteProducer({
+      ...basis,
+      referenceUnitPrice: 30_000,
+      clearingUnitPrice: 36_000,
+      variableUnitCost: 0,
+      costFloorUnitCost: 0,
+      offeredUnits: 0,
+      policy: { kind: "automatic", targetMarkup: 0 },
+      buyerTieBreak: true,
+    });
+    expect(zeroPlan).toMatchObject({
+      unitPrice: 36_000,
+      breakEvenUnitPrice: null,
+      expectedSoldUnits: 0,
+      expectedProfit: -200,
+    });
+
+    const discountPosture = quoteProducer({
+      ...basis,
+      referenceUnitPrice: 30_000,
+      clearingUnitPrice: 36_000,
+      variableUnitCost: 0,
+      costFloorUnitCost: 0,
+      offeredUnits: 0,
+      policy: { kind: "automatic", targetMarkup: -0.1 },
+    });
+    expect(discountPosture.unitPrice).toBeCloseTo(32_400, 6);
+
+    for (const demand of [[], [{ units: 50, maximumUnitPrice: 0 }]]) {
+      const noPayingDemand = quoteProducer({
+        ...basis,
+        referenceUnitPrice: 30_000,
+        clearingUnitPrice: 36_000,
+        variableUnitCost: 0,
+        costFloorUnitCost: 0,
+        offeredUnits: 100,
+        demand,
+        competitors: [{ units: 50, unitPrice: 15_000 }],
+        policy: { kind: "automatic", targetMarkup: 0 },
+        buyerTieBreak: true,
+      });
+      expect(noPayingDemand).toMatchObject({
+        unitPrice: 36_000,
+        expectedSoldUnits: 0,
+        expectedProfit: -200,
+      });
+    }
+
+    const freeCompetitor = quoteProducer({
+      ...basis,
+      referenceUnitPrice: 30_000,
+      clearingUnitPrice: 36_000,
+      variableUnitCost: 0,
+      costFloorUnitCost: 0,
+      offeredUnits: 100,
+      demand: [{ units: 50, maximumUnitPrice: 36_000 }],
+      competitors: [{ units: 100, unitPrice: 0 }],
+      policy: { kind: "automatic", targetMarkup: 0 },
+      buyerTieBreak: true,
+    });
+    expect(freeCompetitor.unitPrice).toBe(30_000);
   });
 });
 
