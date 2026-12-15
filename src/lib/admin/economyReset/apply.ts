@@ -9,13 +9,17 @@
  * deletes, all reseeds are upserts, and treasury credits carry a per-budget
  * digest guard. The world is left paused for an operator.
  */
+import { randomUUID } from "node:crypto";
 import {
   MongoServerError,
   ObjectId,
   type AnyBulkWriteOperation,
   type Db,
   type Document,
+  type Filter,
+  type UpdateResult,
 } from "mongodb";
+import type { GameState } from "@/lib/db/types/gameState";
 import { collectBalances } from "@/lib/ledger/balanceSnapshot";
 import { LEDGER_ENTRIES_COLLECTION, finalizeLedgerEntry } from "@/lib/ledger/emit";
 import { getStartingYearForPreset } from "@/lib/constants/turnTime";
@@ -77,6 +81,7 @@ import { pensionSchemesCollection } from "@/lib/db/repositories/pensionSchemes";
 import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
 import { sovereignCouponClaimsCollection } from "@/lib/db/repositories/sovereignCouponClaims";
 import { dropRetiredCollections } from "@/lib/admin/seed/referenceRebuildClear";
+import { resetAdmissionAvailable } from "@/lib/admin/resetAdmission";
 
 type Log = (message: string) => void;
 
@@ -407,13 +412,14 @@ async function phaseWipe(db: Db): Promise<void> {
   await dropRetiredCollections(db);
 }
 
-async function phaseUnset(db: Db, plan: EconomyResetPlan): Promise<void> {
-  await gameState(db).updateOne({ _id: "current" }, {
+async function phaseUnset(db: Db, plan: EconomyResetPlan, owned: Filter<GameState>): Promise<void> {
+  const updated = await gameState(db).updateOne(owned, {
     $unset: { producerOpening: "", lastMarketTickAt: "" },
     $set: Object.fromEntries(
       FRESH_PLANTS_GAME_STATE_TURN_ANCHORS.map((field) => [field, plan.currentTurn])
     ),
   } as never);
+  if (updated.matchedCount !== 1) throw new Error("Economy reset lost ownership during unset");
   // The rebuilt plants start from fresh-world configuration: gameplay flags on,
   // and no governor, recovery stage, funded lever or turn stamp from the old economy.
   await gameConfigCollection<Document>(db).updateOne(
@@ -619,6 +625,7 @@ async function runPhase(
   plan: EconomyResetPlan,
   digest: string,
   marker: EconomyResetMarker,
+  owned: Filter<GameState>,
   log: Log
 ): Promise<{ witnessEntries?: number; diagnosticFailures?: number }> {
   switch (phase) {
@@ -635,7 +642,7 @@ async function runPhase(
     case "wipe":
       return phaseWipe(db).then(() => ({}));
     case "unset":
-      return phaseUnset(db, plan).then(() => ({}));
+      return phaseUnset(db, plan, owned).then(() => ({}));
     case "indexes": {
       const marketIndexes = MIGRATIONS.filter((m) => ECONOMY_RESET_INDEX_MIGRATIONS.includes(m.id));
       if (marketIndexes.length > 0)
@@ -740,9 +747,12 @@ export async function applyEconomyReset(
 ): Promise<ApplyEconomyResetResult> {
   const log = options.log ?? (() => {});
   const digest = options.approvedDigest;
-  const state = await gameState(db).findOne({ _id: "current" });
+  const states = gameState(db);
+  const state = await states.findOne({ _id: "current" });
   if (!state || state.worldEpochId !== options.expectedWorldEpoch)
     throw new Error("The expected world is not the live world");
+  if (state.resetAdmissionId != null)
+    throw new Error("Finish the admitted world reset before applying the economy reset");
   const existing = state.economyReset;
   if (existing && existing.digest !== digest)
     throw new Error("A different economy reset is recorded on this world");
@@ -758,80 +768,72 @@ export async function applyEconomyReset(
     throw new Error("A turn lock is held; finish or clear the turn before the economy reset");
 
   const acquiredAt = new Date();
-  const lock = await gameState(db).updateOne(
-    {
-      _id: "current",
-      worldEpochId: options.expectedWorldEpoch,
-      isProcessing: { $ne: true },
-      $or: [
-        { processingKind: { $exists: false } },
-        { processingKind: null },
-        ...(existing ? [{ processingKind: ECONOMY_RESET_PROCESSING_KIND }] : []),
-      ],
-    } as never,
-    {
-      $set: {
-        isActive: false,
-        pauseReason: "Economy reset",
-        pauseKind: "manual",
-        isProcessing: true,
-        processingKind: ECONOMY_RESET_PROCESSING_KIND,
-        processingStartedAt: acquiredAt,
-        processingHeartbeatAt: acquiredAt,
-        corporationActionsPaused: true,
-        playerTransfersPaused: true,
-        ...(state.isActive === true ? { pausedAt: acquiredAt } : {}),
-      },
-    }
-  );
-  if (!lock.matchedCount)
-    throw new Error("Finish the active turn or maintenance before applying the economy reset");
-  const timer = setInterval(() => {
-    void gameState(db)
-      .updateOne(
-        {
-          _id: "current",
-          processingKind: ECONOMY_RESET_PROCESSING_KIND,
-          processingStartedAt: acquiredAt,
-        },
-        { $set: { processingHeartbeatAt: new Date() } }
-      )
-      .catch(() => undefined);
-  }, options.heartbeatMs ?? 30_000);
-
-  let completed = false;
-  const releaseLock = async (keepIntent: boolean, restoreActive: boolean) =>
-    gameState(db).updateOne(
+  const owned = {
+    _id: "current",
+    worldEpochId: options.expectedWorldEpoch,
+    resetAdmissionId: null,
+    isProcessing: true,
+    processingKind: ECONOMY_RESET_PROCESSING_KIND,
+    processingHolderId: randomUUID(),
+    processingStartedAt: acquiredAt,
+  } satisfies Filter<GameState>;
+  const released = {
+    isProcessing: false,
+    processingKind: null,
+    processingHolderId: null,
+    processingStartedAt: null,
+    processingHeartbeatAt: null,
+  };
+  const requireWrite = (result: UpdateResult, step: string) => {
+    if (result.matchedCount !== 1 || result.modifiedCount !== 1)
+      throw new Error(`Economy reset could not record ${step} under its lease`);
+  };
+  let timer: ReturnType<typeof setInterval> | undefined;
+  try {
+    const lock = await states.updateOne(
       {
-        _id: "current",
-        processingKind: ECONOMY_RESET_PROCESSING_KIND,
-        processingStartedAt: acquiredAt,
+        _id: owned._id,
+        worldEpochId: owned.worldEpochId,
+        ...resetAdmissionAvailable,
+        processingTargetTurn: null,
+        processingAbandonedAt: null,
+        processingKind: { $in: existing ? [null, ECONOMY_RESET_PROCESSING_KIND] : [null] },
+        "economyReset.digest": existing?.digest ?? null,
+        "economyReset.phasesDone": existing?.phasesDone ?? null,
+        "economyReset.completedAt": null,
+        isActive: state.isActive,
+        pausedAt: state.pausedAt ?? null,
+        pauseReason: state.pauseReason ?? null,
+        pauseKind: state.pauseKind ?? null,
+        corporationActionsPaused: state.corporationActionsPaused,
+        playerTransfersPaused: state.playerTransfersPaused,
       },
       {
         $set: {
-          isProcessing: false,
-          // A half-applied reset keeps maintenance intent: turns and player
-          // writes stay blocked until a retry finishes.
-          processingKind: keepIntent ? ECONOMY_RESET_PROCESSING_KIND : null,
-          processingStartedAt: null,
-          processingHeartbeatAt: null,
-          ...(restoreActive
-            ? {
-                isActive: state.isActive === true,
-                corporationActionsPaused: state.corporationActionsPaused === true,
-                playerTransfersPaused: state.playerTransfersPaused === true,
-                ...(state.isActive === true
-                  ? { pausedAt: null, pauseReason: null, pauseKind: null }
-                  : {}),
-              }
-            : {}),
+          isProcessing: true,
+          processingKind: owned.processingKind,
+          processingHolderId: owned.processingHolderId,
+          processingStartedAt: acquiredAt,
+          isActive: false,
+          pauseReason: "Economy reset",
+          pauseKind: "manual",
+          processingHeartbeatAt: acquiredAt,
+          corporationActionsPaused: true,
+          playerTransfersPaused: true,
+          ...(state.isActive ? { pausedAt: acquiredAt } : {}),
         },
       }
     );
+    if (lock.matchedCount !== 1 || lock.modifiedCount !== 1)
+      throw new Error("Finish the active turn or maintenance before applying the economy reset");
+    timer = setInterval(() => {
+      void states
+        .updateOne(owned, { $set: { processingHeartbeatAt: new Date() } })
+        .catch(() => undefined);
+    }, options.heartbeatMs ?? 30_000);
 
-  let marker: EconomyResetMarker;
-  let plan: EconomyResetPlan;
-  try {
+    let marker: EconomyResetMarker;
+    let plan: EconomyResetPlan;
     if (existing) {
       marker = existing;
       plan = await loadEconomyResetPlan(db, digest);
@@ -861,37 +863,50 @@ export async function applyEconomyReset(
           playerTransfersPaused: state.playerTransfersPaused === true,
         },
       };
-      await gameState(db).updateOne({ _id: "current" }, { $set: { economyReset: marker } });
+      requireWrite(
+        await states.updateOne(
+          { ...owned, "economyReset.digest": null },
+          { $set: { economyReset: marker } }
+        ),
+        "the approved plan"
+      );
     }
-  } catch (error) {
-    clearInterval(timer);
-    // Nothing was changed yet: hand the world back exactly as it was.
-    await releaseLock(Boolean(existing), !existing);
-    throw error;
-  }
+    if (plan.worldEpochId !== owned.worldEpochId)
+      throw new Error("The approved economy reset plan belongs to a different world");
 
-  const phasesRun: EconomyResetPhase[] = [];
-  let witnessEntries = 0;
-  let diagnosticFailures = 0;
-  try {
+    const progress = () => ({
+      ...owned,
+      "economyReset.digest": digest,
+      "economyReset.completedAt": null,
+      "economyReset.phasesDone": [...marker.phasesDone],
+    });
+    const phasesRun: EconomyResetPhase[] = [];
+    let witnessEntries = 0;
+    let diagnosticFailures = marker.diagnosticFailures ?? 0;
     for (const phase of ECONOMY_RESET_PHASES) {
       if (marker.phasesDone.includes(phase)) continue;
+      const phaseFence = progress();
+      if (!(await states.findOne(phaseFence, { projection: { _id: 1 } })))
+        throw new Error(`Economy reset lost ownership before ${phase}`);
       log(`Economy reset phase: ${phase}`);
       const phaseStarted = Date.now();
-      const result = await runPhase(db, phase, plan, digest, marker, log);
+      const result = await runPhase(db, phase, plan, digest, marker, phaseFence, log);
       witnessEntries += result.witnessEntries ?? 0;
       if (result.diagnosticFailures !== undefined) diagnosticFailures = result.diagnosticFailures;
-      await gameState(db).updateOne({ _id: "current" }, {
-        $addToSet: { "economyReset.phasesDone": phase },
-        ...(result.diagnosticFailures !== undefined
-          ? { $set: { "economyReset.diagnosticFailures": result.diagnosticFailures } }
-          : {}),
-      } as never);
-      log(
-        `Economy reset phase: ${phase} done in ${((Date.now() - phaseStarted) / 1000).toFixed(1)}s`
+      requireWrite(
+        await states.updateOne(phaseFence, {
+          $addToSet: { "economyReset.phasesDone": phase },
+          ...(result.diagnosticFailures !== undefined
+            ? { $set: { "economyReset.diagnosticFailures": result.diagnosticFailures } }
+            : {}),
+        } as never),
+        phase
       );
       marker.phasesDone.push(phase);
       phasesRun.push(phase);
+      log(
+        `Economy reset phase: ${phase} done in ${((Date.now() - phaseStarted) / 1000).toFixed(1)}s`
+      );
     }
     const completedAt = new Date();
     await adminLogsCollection<Document>(db).updateOne(
@@ -919,26 +934,51 @@ export async function applyEconomyReset(
       },
       { upsert: true }
     );
-    await gameState(db).updateOne(
-      {
-        _id: "current",
-        processingKind: ECONOMY_RESET_PROCESSING_KIND,
-        processingStartedAt: acquiredAt,
-      },
-      {
+    requireWrite(
+      await states.updateOne(progress(), {
         $set: {
+          ...released,
           "economyReset.completedAt": completedAt,
           corporationActionsPaused: marker.restore.corporationActionsPaused,
           playerTransfersPaused: marker.restore.playerTransfersPaused,
           isActive: false,
           pauseReason: "Economy reset complete; review before resuming turns",
         },
-      }
+      }),
+      "completion"
     );
-    completed = true;
     return { digest, noop: false, phasesRun, diagnosticFailures, witnessEntries };
+  } catch (error) {
+    clearInterval(timer);
+    try {
+      // Read the durable marker in case a write landed before its acknowledgement failed.
+      const current = await states.findOne(owned, { projection: { economyReset: 1 } });
+      if (current) {
+        const keepIntent = current.economyReset != null;
+        requireWrite(
+          await states.updateOne(owned, {
+            $set: {
+              ...released,
+              ...(keepIntent
+                ? { processingKind: ECONOMY_RESET_PROCESSING_KIND }
+                : {
+                    isActive: state.isActive,
+                    corporationActionsPaused: state.corporationActionsPaused === true,
+                    playerTransfersPaused: state.playerTransfersPaused === true,
+                    pausedAt: state.pausedAt ?? null,
+                    pauseReason: state.pauseReason ?? null,
+                    pauseKind: state.pauseKind ?? null,
+                  }),
+            },
+          }),
+          "failure recovery"
+        );
+      }
+    } catch (recoveryError) {
+      throw new AggregateError([error, recoveryError], "Economy reset failed and recovery failed");
+    }
+    throw error;
   } finally {
     clearInterval(timer);
-    await releaseLock(!completed, false);
   }
 }
