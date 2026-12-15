@@ -751,6 +751,7 @@
         "ask_watch": "Ask watch",
         "board_election_resolved": "Board election resolved",
         "board_recall_resolved": "Board director recalled",
+        "board_chair_elected": "Board chair elected",
         "board_agenda_resolved": "Board agenda resolved",
         "shareholder_proposal_resolved": "Shareholder proposal resolved",
         "government_contract_awarded": "Government contract awards",

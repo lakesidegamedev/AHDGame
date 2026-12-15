@@ -43,7 +43,7 @@ export const BOARD_HELP: Record<BoardHelpKey, string> = {
   powers:
     "These are the levers the board holds over the company: approving the budget, blocking a sale, and calling a CEO confidence vote. They exist to stop one person from acting alone.",
   chair:
-    "The chair runs meetings and breaks ties. The chair seat gives one director extra influence and a larger fee.",
+    "The chair runs meetings and breaks ties. The seated directors elect the chair by vote for a term of half a director term, and only the chair can use the Director desk.",
   defense:
     "Defenses make a takeover harder. A poison pill dilutes a buyer who passes 15%. A golden parachute pays the CEO if they are removed. Both protect the current team and can lower the share price.",
   observers:
