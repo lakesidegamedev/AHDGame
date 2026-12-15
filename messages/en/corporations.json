@@ -358,7 +358,7 @@
         "nationalQueue": "Projects nationwide could add {units} a day.",
         "regionalQueue": "Projects in this region could add {units} a day.",
         "belowOne": "less than one unit",
-        "queuedUnits": "{count, plural, one {one unit} other {# units}}",
+        "queuedUnits": "{count, plural, one {# unit} other {# units}}",
         "uncertainTiming": "Completion timing is uncertain.",
         "scheduledCompletion": "Last scheduled completion on turn {turn}.",
         "detailCovered": "every order filled",
@@ -2014,7 +2014,7 @@
       "targetCoverMax": "(max {maxTurns}t)",
       "opportunisticBuyingLabel": "Opportunistic buying when wholesale dips",
       "saveStockPolicy": "Save stock policy",
-      "scopeSummary": "The corporation operates in {count, plural, one {one industry} other {# industries}}. The chain serves {states} {stateWord}.",
+      "scopeSummary": "The corporation operates in {count, plural, one {# industry} other {# industries}}. The chain serves {states} {stateWord}.",
       "stateSingular": "state",
       "statePlural": "states"
     },

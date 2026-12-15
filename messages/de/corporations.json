@@ -107,7 +107,7 @@
         "nationalQueue": "Landesweit könnten Bauprojekte {units} pro Tag hinzufügen.",
         "regionalQueue": "In dieser Region könnten Bauprojekte {units} pro Tag hinzufügen.",
         "belowOne": "weniger als eine Einheit",
-        "queuedUnits": "{count, plural, one {eine Einheit} other {# Einheiten}}",
+        "queuedUnits": "{count, plural, one {# Einheit} other {# Einheiten}}",
         "uncertainTiming": "Der Abschluss ist zeitlich ungewiss.",
         "scheduledCompletion": "Letzte geplante Fertigstellung in Runde {turn}.",
         "headlineSomeRoom": "Neue {facilities} würden hauptsächlich {waiting} verkaufen. Aufträge und freie Baukapazität stehen unten für jedes Produkt.",
@@ -948,7 +948,7 @@
       "targetCoverMax": "(max. {maxTurns} R.)",
       "opportunisticBuyingLabel": "Opportunistischer Einkauf bei niedrigen Großhandelspreisen",
       "saveStockPolicy": "Lagerpolitik speichern",
-      "scopeSummary": "Das Unternehmen ist in {count, plural, one {einer Branche} other {# Branchen}} tätig. Die Kette ist in {states} {stateWord} vertreten.",
+      "scopeSummary": "Das Unternehmen ist in {count, plural, one {# Branche} other {# Branchen}} tätig. Die Kette ist in {states} {stateWord} vertreten.",
       "stateSingular": "Staat",
       "statePlural": "Staaten"
     },
