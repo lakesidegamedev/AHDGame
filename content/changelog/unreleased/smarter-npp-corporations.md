@@ -1,4 +1,5 @@
 ---
+date: 2026-12-15
 title: "Smarter NPP corporation placement, pricing, dividends and strategy reopening"
 summary: >-
   NPP and Autopilot corporations now spread same-turn foundings across states

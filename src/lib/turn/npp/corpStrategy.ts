@@ -331,6 +331,7 @@ export function advanceStrategy(args: {
     situation.score >= RETRENCH_RECOVERY_MARGIN;
   const reopenFromDefensiveHold =
     (prior.id === "harvest" || prior.id === "defend") &&
+    prior.scores?.[prior.id] !== undefined &&
     !situation.debtDominant &&
     !situation.chronicLowFill &&
     situation.hasHeadroom &&
