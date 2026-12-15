@@ -679,6 +679,7 @@ export async function cancelFundShareOrder(
     fund?: Pick<IndexFund, "_id" | "name" | "anchorCurrencyCode">;
     /** Caller flushes refund rows after all completed cancellations. */
     ledgerSink?: TxInput[];
+    expectedCorporationId?: ObjectId;
   }
 ): Promise<void> {
   return withSessionDb(db, (transactionDb) =>
@@ -699,12 +700,17 @@ async function cancelFundShareOrderInTransaction(
     fund?: Pick<IndexFund, "_id" | "name" | "anchorCurrencyCode">;
     /** Caller flushes refund rows after all completed cancellations. */
     ledgerSink?: TxInput[];
+    expectedCorporationId?: ObjectId;
   }
 ): Promise<void> {
+  const scope = options?.expectedCorporationId
+    ? { corporationId: options.expectedCorporationId }
+    : {};
   // Atomically claim the order so a concurrent fill/cancel can't double-refund.
   const claimed = await shareOrdersCollection(db).findOneAndUpdate(
     {
       _id: orderId,
+      ...scope,
       status: "open",
       placerFundId: { $exists: true },
       activeShareFillKey: { $exists: false },
@@ -715,7 +721,7 @@ async function cancelFundShareOrderInTransaction(
 
   if (!claimed) {
     const remaining = await shareOrdersCollection(db).findOne(
-      { _id: orderId },
+      { _id: orderId, ...scope },
       { projection: { status: 1 } }
     );
     if (remaining?.status === "open")
