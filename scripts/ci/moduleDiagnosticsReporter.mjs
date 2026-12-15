@@ -17,6 +17,9 @@ function roundMs(value) {
 /**
  * Resolve the opt-in JSON output file path.
  * Returns null unless explicitly opted in via options.outputFile or VITEST_MODULE_DIAGNOSTICS_FILE.
+ * @param {{ outputFile?: string, env?: Record<string, string | undefined> }} [options]
+ * @param {Record<string, string | undefined>} [env]
+ * @param {string} [rootDir]
  */
 export function resolveDiagnosticsOutputPath(
   options = {},
@@ -80,6 +83,9 @@ export function collectModuleTimings(testModules = []) {
  * and worker preparation timings from TestModule.diagnostic().
  */
 export default class ModuleDiagnosticsReporter {
+  /**
+   * @param {{ outputFile?: string, env?: Record<string, string | undefined> }} [options]
+   */
   constructor(options = {}) {
     this.options = options;
     this.ctx = undefined;
