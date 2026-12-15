@@ -103,6 +103,8 @@ export interface CommodityPricingContext {
   fundedPricePace?: FundedPricePace;
   /** Market recovery stage; stages 3 and 4 damp price memory. */
   marketRecoveryStage?: number;
+  /** Optional landed tariff/excise/wage policy cost factor (>= 1) for cost pass-through. */
+  policyCostFactor?: number;
   commandEconomyEnabled: boolean;
   priceCurrentYear: number | null;
   freightRampFraction: number;
@@ -283,7 +285,7 @@ export function priceCommodity(
   // Market recovery stages 3 and 4 damp the memory terms in price formation
   // only; the persisted scarcity multipliers keep integrating unchanged.
   const costMult = dampedMemoryMultiplier(
-    costPassThroughMultiplier(commodity, laggedRatios),
+    costPassThroughMultiplier(commodity, laggedRatios, ctx.policyCostFactor),
     marketRecoveryStage
   );
   const nominalBasePrice = basePrice * commodityNominalPriceIndex;

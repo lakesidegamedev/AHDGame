@@ -33,21 +33,37 @@ export interface ConglomerateScopeEffect {
   runningCostMultiplier: number;
 }
 
-export function conglomerateScopeEffect(distinctSectorTypes: number): ConglomerateScopeEffect {
+export interface ConglomerateScopeOverrides {
+  specialistDiscount: number;
+  freeDistinctSectors: number;
+  surchargePerSector: number;
+  maxSurcharge: number;
+}
+
+export function conglomerateScopeEffect(
+  distinctSectorTypes: number,
+  policy?: ConglomerateScopeOverrides
+): ConglomerateScopeEffect {
   const count = Math.max(
     1,
     Math.floor(Number.isFinite(distinctSectorTypes) ? distinctSectorTypes : 1)
   );
+  const specialistDiscount = policy
+    ? Math.abs(policy.specialistDiscount)
+    : PURE_SPECIALIST_COST_DISCOUNT;
+  const freeDistinct = policy ? Math.max(1, policy.freeDistinctSectors) : FREE_DISTINCT_SECTORS;
+  const perSector = policy ? Math.max(0, policy.surchargePerSector) : SCOPE_SURCHARGE_PER_SECTOR;
+  const maxSurcharge = policy ? Math.max(0, policy.maxSurcharge) : MAX_SCOPE_SURCHARGE;
   if (count === 1) {
     return {
       distinctSectorTypes: 1,
       offFocusSectorTypes: 0,
-      runningCostDelta: -PURE_SPECIALIST_COST_DISCOUNT,
-      runningCostMultiplier: 1 - PURE_SPECIALIST_COST_DISCOUNT,
+      runningCostDelta: -specialistDiscount,
+      runningCostMultiplier: 1 - specialistDiscount,
     };
   }
-  const offFocus = Math.max(0, count - FREE_DISTINCT_SECTORS);
-  const surcharge = Math.min(MAX_SCOPE_SURCHARGE, offFocus * SCOPE_SURCHARGE_PER_SECTOR);
+  const offFocus = Math.max(0, count - freeDistinct);
+  const surcharge = Math.min(maxSurcharge, offFocus * perSector);
   return {
     distinctSectorTypes: count,
     offFocusSectorTypes: offFocus,
@@ -58,7 +74,11 @@ export function conglomerateScopeEffect(distinctSectorTypes: number): Conglomera
 
 /** Computes each corporation's scope credit or surcharge from its active (non-mothballed) sectors. */
 export function conglomerateScopeByCorp(
-  sectorsByCorp: ReadonlyMap<string, readonly { sectorType: string; mothballed?: boolean | null }[]>
+  sectorsByCorp: ReadonlyMap<
+    string,
+    readonly { sectorType: string; mothballed?: boolean | null }[]
+  >,
+  policy?: ConglomerateScopeOverrides
 ): Map<string, ConglomerateScopeEffect> {
   const out = new Map<string, ConglomerateScopeEffect>();
   for (const [corpId, sectors] of sectorsByCorp) {
@@ -67,7 +87,7 @@ export function conglomerateScopeByCorp(
       if (s.mothballed === true) continue;
       distinct.add(s.sectorType);
     }
-    if (distinct.size > 0) out.set(corpId, conglomerateScopeEffect(distinct.size));
+    if (distinct.size > 0) out.set(corpId, conglomerateScopeEffect(distinct.size, policy));
   }
   return out;
 }

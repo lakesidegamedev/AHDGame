@@ -6,10 +6,14 @@
 import type { Db, ObjectId, AnyBulkWriteOperation } from "mongodb";
 import type { CommodityType } from "@/lib/constants/commodities";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 import { supplyAgreementsCollection } from "@/lib/db/repositories/supplyAgreements";
 import type { CorporateSector } from "@/lib/db/types/corporation";
+import type { MacroMetricsDoc } from "@/lib/db/types/macroMetrics";
 import type { SupplyAgreement } from "@/lib/db/types/supplyAgreement";
 import type { StoreSales } from "@/lib/market/producerMarket/storeSalesRules";
+import { loadRetailPolicyByCountry } from "@/lib/politicalEconomy/retailPolicyLoader";
+import type { RetailPolicyInputs } from "./rules/stock/turn";
 import {
   applyStockRetailTurn,
   type LiveRetailSectorInput,
@@ -42,6 +46,7 @@ export async function runStockRetailTurn(input: {
   inputAvailabilityByCountry: Readonly<
     Record<string, Readonly<Partial<Record<CommodityType, number>>>>
   >;
+  policyByCountry?: Readonly<Record<string, RetailPolicyInputs>>;
 }): Promise<StockRetailTurnRunResult> {
   if (input.config.retailV2Enabled !== true) {
     return { byCountry: {}, updatedSectors: 0 };
@@ -79,6 +84,7 @@ export async function runStockRetailTurn(input: {
             sectorType: 1,
             displayName: 1,
             outputUnitsByCommodity: 1,
+            profitMargin: 1,
             sellToRetailPool: 1,
           },
         }
@@ -140,6 +146,8 @@ export async function runStockRetailTurn(input: {
 
   const byCountry: Record<string, LiveStockRetailTurnResult> = {};
   const bulkOps: AnyBulkWriteOperation<CorporateSector>[] = [];
+  const macroOps: AnyBulkWriteOperation<MacroMetricsDoc>[] = [];
+  const v2Enabled = input.config.politicalEconomyV2Enabled === true;
 
   for (const [countryId, countryRetail] of retailByCountry) {
     const budgets = input.budgetsByCountry[countryId] ?? {};
@@ -153,6 +161,7 @@ export async function runStockRetailTurn(input: {
     };
     const inputPrices = input.inputPricesByCountry[countryId] ?? {};
     const inputAvailability = input.inputAvailabilityByCountry[countryId] ?? {};
+    const policy = input.policyByCountry?.[countryId];
 
     const sectors: LiveRetailSectorInput[] = countryRetail.map((s) => {
       const activeFrac = Math.min(1, Math.max(0, (s.activeCapacityPercent ?? 100) / 100));
@@ -179,6 +188,13 @@ export async function runStockRetailTurn(input: {
         const good = commodity as StoreGood;
         const supId = `${p._id.toString()}:${good}`;
         const price = wholesale[good];
+        const marginPct =
+          typeof p.profitMargin === "number" && Number.isFinite(p.profitMargin)
+            ? p.profitMargin
+            : 35;
+        const unitCost = v2Enabled
+          ? price * Math.max(0.35, Math.min(0.98, 1 - marginPct / 100))
+          : price * 0.65;
         suppliers.push({
           id: supId,
           name: p.displayName ?? p.sectorType,
@@ -186,7 +202,7 @@ export async function runStockRetailTurn(input: {
           good,
           outputUnits: units,
           askPrice: price,
-          unitCost: price * 0.65,
+          unitCost,
           sellToRetailPool: p.sellToRetailPool !== false,
         });
         const key = `${p.corporationId.toString()}|${good}`;
@@ -233,8 +249,32 @@ export async function runStockRetailTurn(input: {
       suppliers,
       contracts,
       config: input.config,
+      policy,
     });
     byCountry[countryId] = result;
+
+    if (v2Enabled) {
+      for (const summary of Object.values(result.affordabilityByState)) {
+        macroOps.push({
+          updateOne: {
+            filter: { _id: summary.stateId },
+            update: {
+              $set: {
+                retailAffordability: {
+                  turn: input.turn,
+                  weightedPriceRatio: summary.weightedPriceRatio,
+                  stockoutRate: summary.stockoutRate,
+                  shortageKeptShare: summary.shortageKeptShare,
+                  taxCollected: summary.taxCollected,
+                  retailSpend: summary.retailSpend,
+                  retailCostOfLivingIndex: summary.retailCostOfLivingIndex,
+                },
+              },
+            },
+          },
+        });
+      }
+    }
 
     for (const s of countryRetail) {
       const nextState = result.stockStateBySectorId[s._id.toString()];
@@ -250,6 +290,11 @@ export async function runStockRetailTurn(input: {
 
   if (bulkOps.length > 0) {
     await sectorsCol.bulkWrite(bulkOps, { ordered: false });
+  }
+  if (macroOps.length > 0) {
+    await macroMetricsCollection<MacroMetricsDoc>(input.db)
+      .bulkWrite(macroOps, { ordered: false })
+      .catch(() => undefined);
   }
 
   return { byCountry, updatedSectors: bulkOps.length };
@@ -307,10 +352,16 @@ export async function runStockRetailTurnFromFundedSettlement(input: {
     string,
     Readonly<Partial<Record<CommodityType, number>>>
   > = {};
-  for (const countryId of Object.keys(budgetsByCountry)) {
+  const countryIds = Object.keys(budgetsByCountry);
+  const policyBundle =
+    input.config.politicalEconomyV2Enabled === true
+      ? await loadRetailPolicyByCountry(input.db, countryIds)
+      : null;
+  for (const countryId of countryIds) {
     wholesaleByCountry[countryId] = wholesale;
     inputPricesByCountry[countryId] = inputPrices;
-    inputAvailabilityByCountry[countryId] = {};
+    inputAvailabilityByCountry[countryId] =
+      policyBundle?.logisticsAvailabilityByCountry[countryId] ?? {};
   }
 
   return runStockRetailTurn({
@@ -322,5 +373,6 @@ export async function runStockRetailTurnFromFundedSettlement(input: {
     wholesaleByCountry,
     inputPricesByCountry,
     inputAvailabilityByCountry,
+    policyByCountry: policyBundle?.policyByCountry,
   });
 }

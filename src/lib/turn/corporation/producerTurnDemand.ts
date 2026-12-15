@@ -22,8 +22,12 @@ import { resolveSupplyPolicies } from "@/lib/market/internalSupply/rules";
 import {
   EXPANDED_HOUSEHOLD_TRANSFER_CATEGORIES,
   householdTransferFunding,
-  publicBuyerFunding,
 } from "@/lib/market/producerMarket/publicBuyerRules";
+import {
+  applyHouseholdTaxAndPensionWiring,
+  buildEffectivePublicDemand,
+  loadPoliticalEconomyDemandInputs,
+} from "@/lib/politicalEconomy/producerDemandWiring";
 import {
   carryLineKey,
   publicOrderId,
@@ -80,7 +84,6 @@ import { createSectorPayrollRates } from "./sectorLabour";
 export { applyOversupplyCut } from "./producerOversupplyCut";
 import { gdpToAnchor } from "@/lib/currency/gdpAnchorRate";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
-import { isPlannedEconomy } from "@/lib/economy/rules/commandEconomy";
 import {
   createProducerPhysicalScratch,
   prepareProducerPhysicalSector,
@@ -688,36 +691,36 @@ export async function buildProducerTurnDemand(
     stateBudgetsOn,
     ...input.demandScaleRampContext,
   });
-  const effectivePublicPlantShareByCountry = new Map<string, number>();
-  const baseFunding = publicBuyerFunding(
-    lookups.federalBudgets.map((b) => {
-      const countryId = String(b.countryId);
-      const code = resolveCountryCurrencyCode(b);
-      const rate = (code && lookups.exchangeRatesByCurrency.get(code)) || 1;
-      const plantShare = resolveRampPlantShare(
+  const politicalEconomyV2Enabled = lookups.politicalEconomyV2Enabled === true;
+  const politicalEconomyInputs = await loadPoliticalEconomyDemandInputs(
+    db,
+    input.turn,
+    politicalEconomyV2Enabled
+  );
+  const {
+    baseFunding,
+    transferBudgets,
+    plantShareByCountry: effectivePublicPlantShareByCountry,
+  } = buildEffectivePublicDemand({
+    federalBudgets: lookups.federalBudgets,
+    politicalEconomyInputs,
+    politicalEconomyV2Enabled,
+    turn: input.turn,
+    turnsPerYear: TURNS_PER_YEAR,
+    eraYear: lookups.eraYear ?? null,
+    exchangeRatesByCurrency: lookups.exchangeRatesByCurrency,
+    resolveCountryCurrencyCode,
+    stateWeightsByCountry,
+    resolvePlantShare: (countryId) =>
+      resolveRampPlantShare(
         demandScaleRampPlan,
         countryId,
         shareFor(countryId),
         consumerOverlay?.effectiveShareByCountry.get(countryId)
-      );
-      effectivePublicPlantShareByCountry.set(countryId, plantShare);
-      const byCategory = Object.fromEntries(
-        Object.entries(b.spending?.byCategory ?? {}).map(([k, v]) => [k, (v as number) / rate])
-      );
-      return {
-        countryId,
-        byCategory,
-        plannedEconomy: isPlannedEconomy(countryId, lookups.eraYear ?? null, false),
-        stateWeights: stateWeightsByCountry.get(countryId) ?? new Map(),
-        plantShare,
-      };
-    }),
-    TURNS_PER_YEAR,
-    extractionRebalance.governmentRows
-  ).map((f) => ({
-    ...f,
-    lines: f.lines.map((l) => ({ ...l, book: shadowBook(l.book, l.commodity, f.countryId) })),
-  }));
+      ),
+    governmentRows: extractionRebalance.governmentRows,
+    shadowBook,
+  });
   const publicTransitOverlay = publicTransitOn
     ? await loadPublicTransitOverlay(db, {
         worldEpoch: input.worldEpoch,
@@ -764,18 +767,6 @@ export async function buildProducerTurnDemand(
     return { ...f, lines };
   });
   const publicFunding = funding.reduce((s, f) => s + f.fundingLocal, 0);
-  // Transfer lines of the same budgets (social security, welfare, pensions)
-  // are household income; the treasury deducts them already.
-  const transferBudgets = lookups.federalBudgets.map((b) => {
-    const code = resolveCountryCurrencyCode(b);
-    const rate = (code && lookups.exchangeRatesByCurrency.get(code)) || 1;
-    return {
-      countryId: String(b.countryId),
-      byCategory: Object.fromEntries(
-        Object.entries(b.spending?.byCategory ?? {}).map(([k, v]) => [k, (v as number) / rate])
-      ),
-    };
-  });
   const currentShares = new Map(
     Object.entries(publicShareByCountry).map(([id, v]) => [
       id,
@@ -840,6 +831,16 @@ export async function buildProducerTurnDemand(
   const householdIncome = new Map(wageBillByWallet);
   for (const t of federalHouseholdTransfers)
     householdIncome.set(t.walletId, (householdIncome.get(t.walletId) ?? 0) + t.amount);
+  const { effectiveTaxRateByWallet } = applyHouseholdTaxAndPensionWiring({
+    politicalEconomyV2Enabled,
+    federalBudgets: lookups.federalBudgets,
+    politicalEconomyInputs,
+    householdWallets,
+    wageBillByWallet,
+    householdOpening,
+    householdIncome,
+    stateWeightsByCountry,
+  });
   const newHouseholdIncomeRows = newHouseholdIncomeOn(input.env)
     ? newHouseholdIncome({
         wallets: [...householdWallets.values()],
@@ -868,6 +869,7 @@ export async function buildProducerTurnDemand(
     newHouseholdIncomeRows,
     availableBroadMoneyAnchorByCountry: input.centralBankExternalBroadMoneyByCountry,
     householdOpening,
+    effectiveTaxRateByWallet,
   });
   const demandCurve = buildHouseholdDemandCurveInput(
     input.env.demandCurve,

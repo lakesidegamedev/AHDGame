@@ -533,6 +533,18 @@ export async function calculateStateSpendingDetail(
     lawCosts.push({ law, annualCost: cost, category });
   }
 
+  // Preserve annualized state sector subsidies written by processSubsidyBudget so
+  // fiscal-year and heal recomputes do not erase state subsidy liabilities.
+  const existingStateSubsidies = budget.spending?.byCategory?.[SECTOR_SUBSIDIES_SPENDING_KEY];
+  if (
+    typeof existingStateSubsidies === "number" &&
+    Number.isFinite(existingStateSubsidies) &&
+    existingStateSubsidies > 0 &&
+    byCategory[SECTOR_SUBSIDIES_SPENDING_KEY] === undefined
+  ) {
+    byCategory[SECTOR_SUBSIDIES_SPENDING_KEY] = existingStateSubsidies;
+  }
+
   return {
     spending: normalizeStateSpending({
       byCategory,

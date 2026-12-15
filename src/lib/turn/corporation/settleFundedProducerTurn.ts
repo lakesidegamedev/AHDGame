@@ -1313,6 +1313,7 @@ async function completeFundedPublication(
           config: {
             retailV2Enabled: true,
             legacyMarkup: context.input.env.storeMarkup,
+            politicalEconomyV2Enabled: context.lookups.politicalEconomyV2Enabled === true,
           },
           storeSales: settled.result.storeSales,
           clearingPrices,

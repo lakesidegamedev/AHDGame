@@ -10,8 +10,10 @@ export interface HouseholdChannelLedgerRow {
   stateId: string;
   good: StoreGood;
   budget: number;
-  /** Paid to stock-holding stores, markup included. */
+  /** Paid to stock-holding stores, markup included (pre-tax net revenue). */
   storeSpend: number;
+  /** Checkout sales/VAT + excise tax paid on store purchases when taxes are active. */
+  taxPaid?: number;
   /** Paid through the retiring legacy pass-through slice during a phase-in; 0 afterwards. */
   legacyStoreSpend: number;
   /** Paid to producers when buying direct (stocked plus any legacy direct fallback). */
@@ -81,6 +83,7 @@ export function householdChannelLedger(input: {
       good: c.good,
       budget: c.budget + (leg?.budget ?? 0),
       storeSpend: c.storeSpend,
+      ...(c.taxPaid && c.taxPaid > 0 ? { taxPaid: c.taxPaid } : {}),
       legacyStoreSpend,
       directSpend,
       frictionKept: c.frictionKept,
@@ -94,6 +97,11 @@ export function householdChannelLedger(input: {
 
 export function channelRowReconciles(row: HouseholdChannelLedgerRow): boolean {
   const sum =
-    row.storeSpend + row.legacyStoreSpend + row.directSpend + row.frictionKept + row.shortageKept;
+    row.storeSpend +
+    (row.taxPaid ?? 0) +
+    row.legacyStoreSpend +
+    row.directSpend +
+    row.frictionKept +
+    row.shortageKept;
   return Math.abs(sum - row.budget) <= 1e-6 * Math.max(1, row.budget);
 }

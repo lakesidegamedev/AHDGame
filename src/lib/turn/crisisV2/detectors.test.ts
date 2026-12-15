@@ -133,12 +133,15 @@ describe("detector sources", () => {
   it("covers recession, banking panic, debt, regional jobs, energy and unrest with sustained runs", () => {
     expect(DETECTOR_SOURCES.map((s) => s.spec.definitionId).sort()).toEqual([
       "emergent-banking-panic",
+      "emergent-consumer-shortage",
       "emergent-debt-crisis",
       "emergent-deflation-trap",
       "emergent-energy-shortage",
+      "emergent-fiscal-crisis",
       "emergent-inflation-crisis",
       "emergent-recession",
       "emergent-regional-unemployment",
+      "emergent-service-lapse",
       "emergent-unrest-wave",
     ]);
     for (const { spec } of DETECTOR_SOURCES) expect(spec.sustainedTurns).toBeGreaterThanOrEqual(3);

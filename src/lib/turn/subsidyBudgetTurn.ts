@@ -21,6 +21,8 @@ import {
   SECTOR_SUBSIDIES_SPENDING_KEY,
 } from "@/lib/budget/spending";
 import { loadAnnualSubsidyCostMaps } from "@/lib/subsidies/subsidyBudgetCosts";
+import { capSubsidyCostToGdp } from "@/lib/politicalEconomy/rules/subsidyReform";
+import { isPoliticalEconomyV2Enabled } from "@/lib/politicalEconomy/runtimeFlag";
 import { getRegisteredCountryIdSet } from "@/lib/country/registeredCountries";
 import { getFederalBudgetCollection } from "@/lib/db/collections/federalBudget";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
@@ -33,12 +35,17 @@ export { SUBSIDY_COST_MULTIPLIER } from "@/lib/subsidies/subsidyBudgetCosts";
  * Returns the number of budget documents updated.
  */
 export async function processSubsidyBudget(db: Db): Promise<number> {
-  const [{ nationalCostByBudgetId, stateCostByStateId }, allFederalBudgets, stateBudgets] =
-    await Promise.all([
-      loadAnnualSubsidyCostMaps(db),
-      (await getFederalBudgetCollection(db)).find({}).toArray(),
-      stateBudgetsCollection(db).find({}).toArray(),
-    ]);
+  const [
+    { nationalCostByBudgetId, stateCostByStateId },
+    allFederalBudgets,
+    stateBudgets,
+    politicalEconomyV2Enabled,
+  ] = await Promise.all([
+    loadAnnualSubsidyCostMaps(db),
+    (await getFederalBudgetCollection(db)).find({}).toArray(),
+    stateBudgetsCollection(db).find({}).toArray(),
+    isPoliticalEconomyV2Enabled(db),
+  ]);
 
   // Dissolved countries keep their budget doc but must not be simulated against
   // it; see `getRegisteredCountryIdSet`.
@@ -52,7 +59,11 @@ export async function processSubsidyBudget(db: Db): Promise<number> {
   const writes: Promise<unknown>[] = [];
 
   for (const budget of federalBudgets) {
-    const cost = nationalCostByBudgetId.get(budget._id) ?? 0;
+    const rawCost = nationalCostByBudgetId.get(budget._id) ?? 0;
+    const cost = politicalEconomyV2Enabled
+      ? capSubsidyCostToGdp({ rawAnnualCost: rawCost, jurisdictionGdp: budget.gdp ?? 0 })
+          .cappedAnnualCost
+      : rawCost;
     const spending = normalizeFederalSpending({
       ...budget.spending,
       byCategory: {
@@ -80,7 +91,11 @@ export async function processSubsidyBudget(db: Db): Promise<number> {
   }
 
   for (const budget of stateBudgets) {
-    const cost = stateCostByStateId.get(budget._id) ?? 0;
+    const rawCost = stateCostByStateId.get(budget._id) ?? 0;
+    const cost = politicalEconomyV2Enabled
+      ? capSubsidyCostToGdp({ rawAnnualCost: rawCost, jurisdictionGdp: budget.stateGdp ?? 0 })
+          .cappedAnnualCost
+      : rawCost;
     const spending = normalizeStateSpending({
       ...budget.spending,
       byCategory: {

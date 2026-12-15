@@ -19,6 +19,7 @@ import { historicalCatchupRetention } from "@/lib/sovereignDefault/rules/histori
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import type { GameState } from "@/lib/db/types/gameState";
+import type { MacroMetricsDoc } from "@/lib/db/types/macroMetrics";
 
 import { resolveGameYear } from "@/lib/era/era";
 import { NATIONAL_SCOPE_IDS, getNationalDocId } from "@/lib/constants/nationalScope";
@@ -207,6 +208,7 @@ interface PrevMetricsDoc {
   /** 2027 world: automation absorption, housing stock and education index. */
   societyPressure?: SocietyPressureState;
   livingConflictExposure?: CrisisEconomicExposure;
+  retailAffordability?: MacroMetricsDoc["retailAffordability"];
   /** §6.1 (P7b): the region's LAGGED economic model, for sector GDP concentration. */
   economicModel?: EconomicModelState;
   economic?: {
@@ -247,6 +249,7 @@ async function prepareRunMetricEngine(
     labourProductivity: 1,
     "economic.matchingFriction.value": 1,
     livingConflictExposure: 1,
+    retailAffordability: 1,
     economicModel: 1,
     "economic.sectorGrowth.value": 1,
     "economic.sectorGrowth.simBaseline": 1,
@@ -294,6 +297,7 @@ async function prepareRunMetricEngine(
           marketSystemMode: 1,
           outputBasis: 1,
           consumerInflationExpectationsEnabled: 1,
+          politicalEconomyV2Enabled: 1,
           historicalDefaultCatchup: 1,
         },
       }

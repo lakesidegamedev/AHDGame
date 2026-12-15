@@ -95,6 +95,8 @@ export const FRESH_WORLD_GAME_CONFIG_FLAGS = {
   productLinesV2Enabled: true,
   // Opt-in Retail V2 (stock-holding stores, format freight, scope surcharge, routed wholesale): starts off until toggled by an admin.
   retailV2Enabled: false,
+  // Opt-in Political Economy V2 (closed household tax incidence, funded appropriations -> procurement/transfers/lawPoints, Retail V2 policy & telemetry, state budget coupling, and crisis accountability): starts off until next reset / admin toggle.
+  politicalEconomyV2Enabled: false,
   mediaProductSlatesEnabled: true,
   mediaEditorialEnabled: true,
   mediaOperatingModelsEnabled: true,

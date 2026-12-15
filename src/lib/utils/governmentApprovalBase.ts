@@ -3,6 +3,7 @@ import type { MetricCategoryId, StateMetrics } from "@/lib/db/types/stateMetrics
 import type { StateDemographicGroup } from "@/lib/db/types/demographics";
 import { isMetricActive } from "@/lib/era/metricCatalog";
 import { metricApprovalContribution } from "@/lib/utils/approvalContributionRules";
+import { computePopulationWeightedAverage } from "@/lib/politicalEconomy/rules/stateFiscalRules";
 import { axisAffinityFor, type AxisAffinity } from "@/lib/utils/metricAxisAffinity";
 import { IS_HIGHER_BETTER } from "@/lib/utils/metricScoring";
 
@@ -112,10 +113,12 @@ export function effectiveMetricWeight(
 
 /**
  * Compute national averages per category/metric from an array of state metrics.
- * Used by calculateStateApproval and by getStateApprovalForElection.
+ * When `populationByState` is provided, averages are population-weighted so
+ * small states do not distort the national reference benchmark.
  */
 export function computeNationalAveragesFromMetrics(
-  allMetrics: StateMetrics[]
+  allMetrics: StateMetrics[],
+  populationByState?: ReadonlyMap<string, number>
 ): Record<string, Record<string, number>> {
   const averages: Record<string, Record<string, number>> = {};
   for (const category of CATEGORIES) {
@@ -125,11 +128,27 @@ export function computeNationalAveragesFromMetrics(
       ...new Set(allMetrics.flatMap((metrics) => Object.keys((metrics[category] as object) ?? {}))),
     ];
     for (const key of metricKeys) {
-      const values = allMetrics
-        .map((m) => (m[category] as Record<string, { value: number }>)?.[key]?.value)
-        .filter((v): v is number => v !== undefined && Number.isFinite(v));
-      if (values.length > 0) {
-        averages[category][key] = values.reduce((a, b) => a + b, 0) / values.length;
+      if (populationByState) {
+        const weightedRows: Array<{ value: number; population: number }> = [];
+        for (const m of allMetrics) {
+          const val = (m[category] as Record<string, { value: number }>)?.[key]?.value;
+          if (val !== undefined && Number.isFinite(val)) {
+            weightedRows.push({
+              value: val,
+              population: populationByState.get(String(m._id)) ?? 0,
+            });
+          }
+        }
+        if (weightedRows.length > 0) {
+          averages[category][key] = computePopulationWeightedAverage(weightedRows);
+        }
+      } else {
+        const values = allMetrics
+          .map((m) => (m[category] as Record<string, { value: number }>)?.[key]?.value)
+          .filter((v): v is number => v !== undefined && Number.isFinite(v));
+        if (values.length > 0) {
+          averages[category][key] = values.reduce((a, b) => a + b, 0) / values.length;
+        }
       }
     }
   }

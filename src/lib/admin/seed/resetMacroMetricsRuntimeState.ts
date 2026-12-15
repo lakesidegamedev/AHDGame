@@ -13,6 +13,7 @@ const TOP_LEVEL_RUNTIME_FIELDS = [
   "independenceDesire",
   "livingConflictExposure",
   "resetCohortReading",
+  "retailAffordability",
   // Legacy macro rows may carry these at the document root. Current outputGap
   // is owned by `states`, but clearing the old copy is safe during a full reset.
   "simBaseline",

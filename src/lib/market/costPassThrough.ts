@@ -79,17 +79,25 @@ const PRODUCERS_BY_COMMODITY: ReadonlyMap<
  */
 export function costPassThroughMultiplier(
   commodity: CommodityType,
-  priceRatios: ReadonlyMap<CommodityType, number>
+  priceRatios: ReadonlyMap<CommodityType, number>,
+  policyCostFactor = 1
 ): number {
   const producers = PRODUCERS_BY_COMMODITY.get(commodity);
-  if (!producers || producers.length === 0) return 1;
+  const safePolicyFactor =
+    Number.isFinite(policyCostFactor) && policyCostFactor > 1 ? policyCostFactor : 1;
+  if (!producers || producers.length === 0) {
+    return safePolicyFactor > 1
+      ? Math.min(COST_PASS_THROUGH_CAP, 1 + COST_PASS_THROUGH_BETA * (safePolicyFactor - 1))
+      : 1;
+  }
   let weighted = 0;
   let totalWeight = 0;
   for (const { sectorType, weight } of producers) {
     weighted += weight * sectorInputCostIndex(sectorType, priceRatios);
     totalWeight += weight;
   }
-  const index = totalWeight > 0 ? weighted / totalWeight : 1;
+  const baseIndex = totalWeight > 0 ? weighted / totalWeight : 1;
+  const index = baseIndex * safePolicyFactor;
   if (!(index > 1)) return 1;
   return Math.min(COST_PASS_THROUGH_CAP, 1 + COST_PASS_THROUGH_BETA * (index - 1));
 }

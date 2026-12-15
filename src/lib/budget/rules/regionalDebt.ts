@@ -1,3 +1,5 @@
+import { computeStateDebtTerms } from "@/lib/politicalEconomy/rules/stateFiscalRules";
+
 /** Regional borrowing is external financing, not tax revenue. */
 export interface RegionalDebtLedger {
   principal: number;
@@ -8,6 +10,8 @@ export interface RegionalDebtLedger {
   borrowed: number;
   repaid: number;
   interestPaid: number;
+  /** Deficit that could not be financed once the state reached its statutory debt ceiling. */
+  unfundedShortfall?: number;
 }
 
 export const REGIONAL_DEBT_INTEREST_RATE = 0.05;
@@ -38,6 +42,8 @@ export function settleRegionalDebt(input: {
   primarySpendingAlreadyPaid?: number;
   turn: number;
   turnsPerYear: number;
+  stateAnnualGdp?: number;
+  politicalEconomyV2Enabled?: boolean;
 }): RegionalDebtLedger {
   if (
     !Number.isSafeInteger(input.turn) ||
@@ -67,7 +73,18 @@ function settleAtScale(
     throw new RangeError("Regional debt principal is outside the exact range");
   if (principal < 0) throw new Error("Regional debt principal is invalid");
   const cash = Math.max(0, openingCash);
-  const annualInterest = Math.round(principal * REGIONAL_DEBT_INTEREST_RATE);
+  const v2Terms =
+    input.politicalEconomyV2Enabled === true &&
+    typeof input.stateAnnualGdp === "number" &&
+    Number.isFinite(input.stateAnnualGdp) &&
+    input.stateAnnualGdp > 0
+      ? computeStateDebtTerms({
+          principal: principal / scale,
+          stateAnnualGdp: input.stateAnnualGdp,
+        })
+      : null;
+  const effectiveInterestRate = v2Terms ? v2Terms.annualInterestRate : REGIONAL_DEBT_INTEREST_RATE;
+  const annualInterest = Math.round(principal * effectiveInterestRate);
   const interestPaid = Math.round(annualInterest / input.turnsPerYear);
   const revenue = Math.round(cents(input.annualRevenue) / input.turnsPerYear);
   const spending = Math.round(cents(input.annualPrimarySpending) / input.turnsPerYear);
@@ -79,7 +96,15 @@ function settleAtScale(
   const available = cash + operatingChange;
   if (!Number.isSafeInteger(operatingChange) || !Number.isSafeInteger(available))
     throw new RangeError("Regional cash settlement exceeds the supported range");
-  const borrowed = Math.max(0, -available);
+  const rawBorrow = Math.max(0, -available);
+  let borrowed = rawBorrow;
+  let unfundedShortfall = 0;
+  if (v2Terms && Number.isFinite(v2Terms.borrowingCeiling)) {
+    const ceilingUnits = cents(v2Terms.borrowingCeiling);
+    const remainingRoom = Math.max(0, ceilingUnits - principal);
+    borrowed = Math.min(rawBorrow, remainingRoom);
+    unfundedShortfall = Math.max(0, rawBorrow - borrowed);
+  }
   const repaid = Math.min(principal, Math.max(0, available));
   const closingPrincipal = principal + borrowed - repaid;
   const closingCash = Math.max(0, available - repaid);
@@ -89,10 +114,11 @@ function settleAtScale(
     principal: closingPrincipal / scale,
     cash: closingCash / scale,
     annualInterest: annualInterest / scale,
-    interestRate: REGIONAL_DEBT_INTEREST_RATE,
+    interestRate: effectiveInterestRate,
     lastSettledTurn: input.turn,
     borrowed: borrowed / scale,
     repaid: repaid / scale,
     interestPaid: interestPaid / scale,
+    ...(unfundedShortfall > 0 ? { unfundedShortfall: unfundedShortfall / scale } : {}),
   };
 }

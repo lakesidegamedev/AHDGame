@@ -688,7 +688,12 @@ export async function accumulatePresidentVoteTurn(
       loadResponseCredit(db, electionCountryId, turnNumber),
       gameConfigCollection(db).findOne(
         { _id: "default" },
-        { projection: { consumerInflationExpectationsEnabled: 1 } }
+        {
+          projection: {
+            consumerInflationExpectationsEnabled: 1,
+            politicalEconomyV2Enabled: 1,
+          },
+        }
       ),
     ]);
     const referendumYear =
@@ -705,6 +710,7 @@ export async function accumulatePresidentVoteTurn(
         ...miseryInputs,
         inflationTargetPct: eraInflationTarget,
         strongerPriceInstability: referendumConfig?.consumerInflationExpectationsEnabled === true,
+        politicalEconomyV2Enabled: referendumConfig?.politicalEconomyV2Enabled === true,
       },
       incumbentConsecutiveTerms,
       gsDoc?.preset,

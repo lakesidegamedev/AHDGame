@@ -69,7 +69,8 @@ export function engineTermFor(
   lawTarget: number,
   nodeOutputs: Record<string, number>,
   countryId: string,
-  year?: number
+  year?: number,
+  tuning?: { weight?: number; bound?: number }
 ): number {
   const paths = ENGINE_PATHS_BY_FAMILY[familyId];
   if (!paths?.length) return 0;
@@ -84,6 +85,8 @@ export function engineTermFor(
   }
   if (scores.length === 0) return 0;
 
+  const weight = tuning?.weight ?? ENGINE_WEIGHT;
+  const bound = tuning?.bound ?? ENGINE_BOUND;
   const engineScore = scores.reduce((a, b) => a + b, 0) / scores.length;
-  return clamp((engineScore - lawTarget) * ENGINE_WEIGHT, -ENGINE_BOUND, ENGINE_BOUND);
+  return clamp((engineScore - lawTarget) * weight, -bound, bound);
 }
