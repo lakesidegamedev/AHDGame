@@ -233,7 +233,7 @@ function logHeapSample(snapshot: HeapSnapshot, spaces: HeapSpaceStat[]): void {
   const oldSpaceBlurb = oldSpace ? ` old_space=${formatMb(oldSpace.usedBytes)}` : "";
   logger.info(
     "heapWatchdog",
-    `sample: heap=${formatMb(snapshot.heapUsed)}/${formatMb(snapshot.heapSizeLimit)} (${pct}%) rss=${formatMb(snapshot.rss)} uptime=${(snapshot.uptimeSec / 60).toFixed(1)}min${oldSpaceBlurb}`,
+    `sample: heap=${formatMb(snapshot.heapUsed)} limit=${formatMb(snapshot.heapSizeLimit)} (${pct}%) rss=${formatMb(snapshot.rss)} uptime=${(snapshot.uptimeSec / 60).toFixed(1)}min${oldSpaceBlurb}`,
     {
       heapUsed: snapshot.heapUsed,
       heapSizeLimit: snapshot.heapSizeLimit,
@@ -250,8 +250,7 @@ async function defaultOnCritical(snapshot: HeapSnapshot, deps: HeapWatchdogDeps)
   const rssPct = snapshot.rssPct;
   const reason = heapPct >= rssPct ? "heap" : "rss";
 
-  // The logger writes the trip to stderr before capturing it in Sentry.
-  logger.error("heapWatchdog", `TRIP (${reason}) — exiting clean before OOM`, undefined, {
+  logger.warn("heapWatchdog", `TRIP (${reason}), exiting before OOM`, {
     heapUsedMB: Math.round(snapshot.heapUsed / 1_000_000),
     heapLimitMB: Math.round(snapshot.heapSizeLimit / 1_000_000),
     heapPct: Math.round(heapPct * 1000) / 1000,
@@ -263,8 +262,8 @@ async function defaultOnCritical(snapshot: HeapSnapshot, deps: HeapWatchdogDeps)
   // Small diagnostic summaries avoid the memory cost of a heap snapshot.
   const spaces = captureHeapSpaceStats({ getHeapSpaceStatistics: deps.getHeapSpaceStatistics });
   const deltas = getRecentTurnDeltas();
-  logger.error("heapWatchdog", "heap spaces:", undefined, { spaces });
-  logger.error("heapWatchdog", "recent turn deltas:", undefined, { deltas });
+  logger.warn("heapWatchdog", "Heap spaces", { spaces });
+  logger.warn("heapWatchdog", "Recent turn deltas", { deltas });
 
   // Release this process's turn lock BEFORE exiting. A trip that fires mid-turn
   // used to strand gameState.isProcessing with a frozen heartbeat, and since the
@@ -297,32 +296,26 @@ async function defaultOnCritical(snapshot: HeapSnapshot, deps: HeapWatchdogDeps)
     ]).finally(() => {
       if (releaseTimer) clearTimeout(releaseTimer);
     });
-    logger.error(
-      "heapWatchdog",
-      `turn lock release on trip: ${released ? "released" : "no-op"}`,
-      undefined,
-      { released }
-    );
-  } catch (err) {
-    logger.error("heapWatchdog", "turn lock release on trip failed:", err);
+    logger.warn("heapWatchdog", "Turn lock release on trip", { released });
+  } catch (error) {
+    logger.warn("heapWatchdog", "Turn lock release on trip failed", { error });
   }
 
-  Sentry.captureMessage("Heap watchdog tripped — exiting before OOM", {
-    level: "error",
-    tags: { source: "heapWatchdog", reason },
-    extra: {
-      ...snapshot,
-      heapUsedPctRounded: Math.round(heapPct * 1000) / 1000,
-      rssPctRounded: Math.round(rssPct * 1000) / 1000,
-      heapSpaces: spaces,
-      recentTurnDeltas: deltas,
-    },
-  });
-
   try {
+    Sentry.captureMessage("Heap watchdog tripped, exiting before OOM", {
+      level: "error",
+      tags: { source: "heapWatchdog", reason },
+      extra: {
+        ...snapshot,
+        heapUsedPctRounded: Math.round(heapPct * 1000) / 1000,
+        rssPctRounded: Math.round(rssPct * 1000) / 1000,
+        heapSpaces: spaces,
+        recentTurnDeltas: deltas,
+      },
+    });
     await Sentry.flush(SENTRY_FLUSH_MS);
   } catch {
-    // Swallow — exit is more important than a delivered Sentry event.
+    // Exit even when telemetry is unavailable.
   }
   proc.exit(1);
 }
@@ -333,12 +326,19 @@ async function defaultOnCritical(snapshot: HeapSnapshot, deps: HeapWatchdogDeps)
  */
 let sampleTickCounter = 0;
 
+const watchdogKey = Symbol.for("ahd.heapWatchdog");
+const watchdogGlobals = globalThis as typeof globalThis & {
+  [watchdogKey]?: { timer?: NodeJS.Timeout; criticalInProgress: boolean };
+};
+const watchdogState = (watchdogGlobals[watchdogKey] ??= { criticalInProgress: false });
+
 /** Test-only — reset throttle state between tests. */
 export function __resetSampleTickCounterForTest(): void {
   sampleTickCounter = 0;
 }
 
 export async function checkHeapAndMaybeTrip(deps: HeapWatchdogDeps = {}): Promise<void> {
+  if (watchdogState.criticalInProgress) return;
   const snapshot = snapshotHeap(deps);
   const heapThresholdPct = deps.thresholdPct ?? DEFAULT_THRESHOLD_PCT;
   const rssThresholdPct = deps.rssThresholdPct ?? DEFAULT_RSS_THRESHOLD_PCT;
@@ -356,10 +356,27 @@ export async function checkHeapAndMaybeTrip(deps: HeapWatchdogDeps = {}): Promis
   // Reset so the next post-restart container's logs start fresh at tick 0.
   sampleTickCounter = 0;
   const onCritical = deps.onCritical ?? ((s) => defaultOnCritical(s, deps));
-  await onCritical(snapshot);
+  watchdogState.criticalInProgress = true;
+  try {
+    await onCritical(snapshot);
+  } finally {
+    watchdogState.criticalInProgress = false;
+  }
 }
 
 export function startHeapWatchdog(deps: HeapWatchdogDeps = {}): NodeJS.Timeout {
+  const useProductionTimer =
+    !deps.setInterval &&
+    !deps.process &&
+    !deps.getMemoryUsage &&
+    !deps.getHeapStatistics &&
+    !deps.getHeapSpaceStatistics &&
+    !deps.getUptimeSec &&
+    !deps.onCritical &&
+    !deps.releaseTurnLock;
+  const installed = watchdogState.timer;
+  if (useProductionTimer && installed) return installed;
+
   const intervalMs = deps.intervalMs ?? DEFAULT_INTERVAL_MS;
   const schedule = deps.setInterval ?? setInterval;
   const handle = schedule(() => {
@@ -376,5 +393,6 @@ export function startHeapWatchdog(deps: HeapWatchdogDeps = {}): NodeJS.Timeout {
   if (typeof (handle as NodeJS.Timeout).unref === "function") {
     (handle as NodeJS.Timeout).unref();
   }
-  return handle as NodeJS.Timeout;
+  if (useProductionTimer) watchdogState.timer = handle;
+  return handle;
 }
