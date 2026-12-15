@@ -3,65 +3,34 @@
  * trades. productionOrderOutcomes counts lower-price steps only when delivered.
  */
 import type { ProducerMarketResult, PurchaseOrder } from "./rules";
-import { compareId } from "./producerQuotes";
+import { markTrustedPlainRows } from "./receiptPlainRows";
 
 /** Compact observations for downstream price and shortage views; never mutates a fill. */
 export function productionOrderOutcomes(
-  orders: readonly PurchaseOrder[],
+  orders: readonly PurchaseOrder[] | ReadonlyMap<string, PurchaseOrder>,
   results: ProducerMarketResult["orders"],
-  spilloverUnits: ReadonlyMap<string, number>,
-  hasExcludedBuyers = false
+  spilloverUnits: ReadonlyMap<string, number>
 ) {
-  const meta = hasExcludedBuyers
-    ? new Map(
-        orders.map((o) => [
-          o.id,
-          {
-            commodity: o.commodity,
-            book: o.book,
-            accountId: o.accountId,
-            ...(o.stateId && o.id.startsWith("public:") ? { stateId: o.stateId } : {}),
-            lowerStep: !!(o.demandStep && o.demandStep > 0),
-          },
-        ])
-      )
-    : null;
-  let alignedOrders = orders;
-  if (!meta) {
-    for (let i = 1; i < orders.length; i++) {
-      if (compareId(orders[i - 1].id, orders[i].id) > 0) {
-        alignedOrders = [...orders].sort((a, b) => compareId(a.id, b.id));
-        break;
-      }
-    }
-  }
-  return results.flatMap((o, index) => {
-    const source = alignedOrders[index];
-    const m = meta
-      ? meta.get(o.id)
-      : source
-        ? {
-            commodity: source.commodity,
-            book: source.book,
-            accountId: source.accountId,
-            ...(source.stateId && source.id.startsWith("public:")
-              ? { stateId: source.stateId }
-              : {}),
-            lowerStep: !!(source.demandStep && source.demandStep > 0),
-          }
-        : undefined;
-    if (!m) return [];
-    const { lowerStep, ...where } = m;
+  // The receipt can be in clearing order while results are in ID order.
+  // Settlement has already indexed the receipt for cash transfers.
+  const byId = "get" in orders ? orders : new Map(orders.map((order) => [order.id, order]));
+  const outcomes = [];
+  for (const o of results) {
+    const source = byId.get(o.id);
+    if (!source) continue;
+    const lowerStep = (source.demandStep ?? 0) > 0;
     // Lower-price ladder steps count only what they actually bought.
     const requestedUnits = lowerStep ? o.deliveredUnits : o.requestedUnits;
     const spilled = lowerStep ? 0 : Math.min(requestedUnits, spilloverUnits.get(o.id) ?? 0);
-    return [
-      {
-        ...where,
-        requestedUnits,
-        deliveredUnits: o.deliveredUnits,
-        ...(spilled > 0 ? { spilloverRequestedUnits: spilled, spilloverOrderId: o.id } : {}),
-      },
-    ];
-  });
+    outcomes.push({
+      commodity: source.commodity,
+      book: source.book,
+      accountId: source.accountId,
+      ...(source.stateId && source.id.startsWith("public:") ? { stateId: source.stateId } : {}),
+      requestedUnits,
+      deliveredUnits: o.deliveredUnits,
+      ...(spilled > 0 ? { spilloverRequestedUnits: spilled, spilloverOrderId: o.id } : {}),
+    });
+  }
+  return markTrustedPlainRows(outcomes);
 }

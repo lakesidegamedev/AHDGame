@@ -127,7 +127,6 @@ export function buildPlanningTables(input: {
   const planned = new Float64Array(plans.length);
   const origPlan = new Float64Array(plans.length);
   const refUnitVal = new Float64Array(plans.length);
-  const inputIdsByProducer = new Map<string, Map<string, string[]>>();
   // Templates arrive in plan and recipe order. Only index partial or
   // reordered input supplied by other callers.
   const rows = input.inputOrderRows;
@@ -141,9 +140,7 @@ export function buildPlanningTables(input: {
     return byRecipe.get(`${planId.length}:${planId}${commodity}`);
   };
   const planPlanningInputs = plans.map((p, pi) => {
-    const byCommodity = new Map<string, string[]>();
     let stockByCommodity: Map<string, number> | undefined;
-    inputIdsByProducer.set(p.id, byCommodity);
     refUnitVal[pi] = p.outputs.reduce(
       (sum, output) => sum + output.unitsPerOutput * output.referenceUnitPrice,
       0
@@ -163,7 +160,6 @@ export function buildPlanningTables(input: {
           );
       }
       const orderIds = cached?.orderIds ?? buildOrderIdsForInput(p.id, recipe.commodity);
-      byCommodity.set(recipe.commodity, orderIds);
       return {
         ...recipe,
         stock: cached?.stock ?? stockByCommodity?.get(recipe.commodity) ?? 0,
@@ -238,15 +234,12 @@ export function buildPlanningTables(input: {
       routedOrderIndices[i] = orderIndex(routedOrderIds[i]) ?? -1;
     resolved = true;
   };
-  const orderIdsForInput = (id: string, commodity: string) =>
-    inputIdsByProducer.get(id)!.get(commodity)!;
   return {
     planned,
     origPlan,
     refUnitVal,
     planPlanningInputs,
     planningInputs,
-    orderIdsForInput,
     routedOrderIds,
     routedOrderIndices,
     routedStateIndices,
