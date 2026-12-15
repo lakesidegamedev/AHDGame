@@ -35,6 +35,7 @@ import { apiErrorText } from "@/lib/errors/catalog";
 import { sortByRegionLabel } from "@/lib/regionOptions";
 
 const ADDRESS_COOLDOWN_MS = 12 * 60 * 60 * 1000;
+const MINUTE_MS = 60_000;
 
 const selectClass =
   "h-7 min-w-0 rounded-md border border-card-border bg-background px-1.5 text-body-sm text-foreground focus:border-foreground focus:outline-none disabled:opacity-50";
@@ -56,8 +57,11 @@ export default function CeoGovernancePanel({
   onRefresh,
 }: CeoGovernancePanelProps) {
   const router = useRouter();
-  // Read once per mount: the address cooldown is shown in minutes.
-  const [now] = useState(() => Date.now());
+  const [addressClock, setAddressClock] = useState<number | null>(null);
+  const lastAddressAt = corporation.lastShareholderAddressAt;
+  const addressAvailableAt = lastAddressAt
+    ? new Date(lastAddressAt).getTime() + ADDRESS_COOLDOWN_MS
+    : null;
   const resolveCountryName = useCountryDisplayName();
   // Relocation targets are player-live countries only.
   const enabledCountries = useEnabledCountries();
@@ -102,6 +106,18 @@ export default function CeoGovernancePanel({
   const destinationName = stateOptions.find((s) => s.id === relocateTarget)?.name ?? relocateTarget;
   // A firm protected after a federation split chooses a new home for free.
   const pendingHeadquartersId = corporation.federationPendingHeadquartersId ?? null;
+
+  useEffect(() => {
+    if (addressAvailableAt === null) return;
+    const tick = () => {
+      const now = Date.now();
+      setAddressClock(now);
+      const remaining = addressAvailableAt - now;
+      if (remaining > 0) timer = setTimeout(tick, remaining % MINUTE_MS || MINUTE_MS);
+    };
+    let timer = setTimeout(tick, 0);
+    return () => clearTimeout(timer);
+  }, [addressAvailableAt]);
 
   useEffect(() => {
     if (
@@ -369,12 +385,12 @@ export default function CeoGovernancePanel({
     }
   }
 
-  // Shareholder address: one per 12 hours.
-  const lastAddressAt = corporation.lastShareholderAddressAt;
-  const addressCooldownRemaining = lastAddressAt
-    ? Math.max(0, ADDRESS_COOLDOWN_MS - (now - new Date(lastAddressAt).getTime()))
-    : 0;
-  const addressCooldownMinutes = Math.ceil(addressCooldownRemaining / 60000);
+  const addressCooldownMinutes =
+    addressAvailableAt !== null && addressClock !== null
+      ? Math.ceil(Math.max(0, addressAvailableAt - addressClock) / MINUTE_MS)
+      : null;
+  const addressOnCooldown =
+    addressAvailableAt !== null && (addressCooldownMinutes === null || addressCooldownMinutes > 0);
 
   // A private corp may not elect a listed-only form (PLC, AG), and a public
   // corp should not adopt a private-default one (Ltd, GmbH).
@@ -418,7 +434,7 @@ export default function CeoGovernancePanel({
                 value={lastAddressAt}
                 options={{ dateStyle: "medium", timeStyle: "short" }}
               />
-              {addressCooldownRemaining > 0 ? `. Next in ${addressCooldownMinutes} min.` : "."}
+              {addressCooldownMinutes ? `. Next in ${addressCooldownMinutes} min.` : "."}
             </>
           ) : (
             "Mail every shareholder. Once every 12 hours."
@@ -426,8 +442,10 @@ export default function CeoGovernancePanel({
         }
         actionLabel="Compose"
         onAction={() => dispatch({ type: "SET_SHAREHOLDER_ADDRESS_OPEN", value: true })}
-        disabled={addressCooldownRemaining > 0}
-        disabledReason={`Available in ${addressCooldownMinutes} minutes.`}
+        disabled={addressOnCooldown}
+        disabledReason={
+          addressCooldownMinutes ? `Available in ${addressCooldownMinutes} minutes.` : undefined
+        }
       />
 
       <TickerChangeCard corporation={corporation} corpId={corpId} onRefresh={onRefresh} />
