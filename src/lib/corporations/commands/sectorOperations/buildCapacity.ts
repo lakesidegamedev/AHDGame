@@ -1266,26 +1266,44 @@ export async function placeCapacityBuild(
   // both pass, and both $inc down through zero. `$gte` makes the loser's
   // write match nothing.
   const costInCorpCapital = anchorToCorpLiquidCapital(totalCostAnchor, corporation, corpFxRate);
+  const feeInCorp = anchorToCorpLiquidCapital(spread.spreadAnchor, corporation, corpFxRate);
   const recordPurchase = async (tx: Db) => {
+    const purchase = {
+      corporationId: corporation._id,
+      corporationName: corporation.name,
+      corporationSequentialId: corporation.sequentialId,
+      currencyCode: corpCurrencyCode,
+      turn: currentTurn,
+      createdAt: now,
+      sectorId: sector._id,
+      sectorType: sector.sectorType,
+    };
     await emitBuildCapexTx(
       tx,
       {
-        corporationId: corporation._id,
-        corporationName: corporation.name,
-        corporationSequentialId: corporation.sequentialId,
+        ...purchase,
         direction: "build",
         amountLocal: Math.abs(anchorToCorpLiquidCapital(orderCostAnchor, corporation, corpFxRate)),
-        currencyCode: corpCurrencyCode,
         anchorAmount: orderCostAnchor,
-        turn: currentTurn,
-        createdAt: now,
-        sectorId: sector._id,
-        sectorType: sector.sectorType,
         units,
         meta: { onlineTurn: order.onlineTurn, spreadAnchor: spread.spreadAnchor },
       },
       { atomic: true }
     );
+    // The debit includes the full fee. Only the later bank distribution rounds it.
+    if (spread.spreadAnchor > 0) {
+      await emitBuildCapexTx(
+        tx,
+        {
+          ...purchase,
+          direction: "fxFee",
+          amountLocal: feeInCorp,
+          anchorAmount: spread.spreadAnchor,
+          meta: { from: spread.from, to: spread.to, onlineTurn: order.onlineTurn },
+        },
+        { atomic: true }
+      );
+    }
   };
   if (newSite) {
     const placed = await placeStrategyBuildSite(
@@ -1322,10 +1340,7 @@ export async function placeCapacityBuild(
   }
 
   if (spread.spreadAnchor > 0 && spread.from && spread.to) {
-    const feeInCorp = Math.round(
-      anchorToCorpLiquidCapital(spread.spreadAnchor, corporation, corpFxRate)
-    );
-    await safeDistributeConversionSpread(db, feeInCorp, spread.from, spread.to);
+    await safeDistributeConversionSpread(db, Math.round(feeInCorp), spread.from, spread.to);
   }
   void observe("order", "placed");
 

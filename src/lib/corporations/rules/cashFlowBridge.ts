@@ -11,6 +11,7 @@ export type CashFlowCategory = "operating" | "investing" | "financing";
 
 const INVESTING_KEYS = new Set<string>([
   "construction",
+  "construction_fx_fee",
   "founding",
   "sector_purchase",
   "sector_sale",

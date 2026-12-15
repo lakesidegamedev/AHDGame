@@ -9,9 +9,10 @@
  *   - `corp_capacity_build`        debit  (negative amount) — cash → CIP
  *   - `corp_capacity_build_refund` credit (positive amount) — cancelled build
  *                                  returns unspent CIP → cash
+ *   - `corp_capacity_build_fx_fee` debit for the separate, non-refundable exchange fee.
  *   - completion                   NOTHING — no money moves.
  *
- * Both directions derive to the shared `capacity_capex` mint/sink reason (see
+ * The build and refund derive to the shared `capacity_capex` mint/sink reason (see
  * `src/lib/ledger/deriveFromTx.ts`) so the money-supply reconciler nets a build
  * against its own refund, and the outstanding CIP shows up as a named,
  * auditable bucket instead of `unattributed` backlog.
@@ -26,10 +27,11 @@ import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { FinancialTxLogEntry } from "@/lib/db/types/financialTxLog";
 import { emitTxStrict, emitTx, emitTxBulk, loadTxThresholds } from "@/lib/financialTxLog/emit";
 
-/** Which direction of the capex flow this row records. */
+/** Which part of the construction cash flow this row records. */
 export type BuildCapexDirection =
   /** Cash → construction in progress. Logged as a debit. */
   | "build"
+  | "fxFee"
   /** Construction in progress → cash (build cancelled). Logged as a credit. */
   | "refund";
 
@@ -81,9 +83,14 @@ export function buildCapexTxEntry(
 ): Omit<FinancialTxLogEntry, "_id" | "expiresAt" | "flagged"> {
   const magnitudeLocal = assertMagnitude("amountLocal", input.amountLocal);
   const magnitudeAnchor = assertMagnitude("anchorAmount", input.anchorAmount);
-  const sign = input.direction === "build" ? -1 : 1;
+  const sign = input.direction === "refund" ? 1 : -1;
   return {
-    type: input.direction === "build" ? "corp_capacity_build" : "corp_capacity_build_refund",
+    type:
+      input.direction === "refund"
+        ? "corp_capacity_build_refund"
+        : input.direction === "fxFee"
+          ? "corp_capacity_build_fx_fee"
+          : "corp_capacity_build",
     turn: input.turn,
     createdAt: input.createdAt ?? new Date(),
     subjectType: "corporation",
@@ -93,9 +100,7 @@ export function buildCapexTxEntry(
     amount: sign * magnitudeLocal,
     currencyCode: input.currencyCode,
     anchorAmount: sign * magnitudeAnchor,
-    // Deliberately no counterparty: the other leg is the sector's CIP asset
-    // account, which the (money-only) shadow ledger does not carry. The derive
-    // shim books it against the named `capacity_capex` mint/sink bucket.
+    // The ledger attributes construction and conversion fees to separate accounts.
     meta: {
       sectorId: input.sectorId.toString(),
       sectorType: input.sectorType,

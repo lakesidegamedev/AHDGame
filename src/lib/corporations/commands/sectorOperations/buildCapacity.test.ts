@@ -45,6 +45,9 @@ import {
 } from "@/lib/banking/constructionFinance";
 import { loadBankingPolicy } from "@/lib/banking/policy";
 import { BANKING_POLICY_ALL_ON, BANKING_POLICY_OFF } from "@/lib/banking/rules/policy";
+import { reconcileLastTurn } from "@/lib/corporations/rules/lastTurnReconciliation";
+import { reportingCashFlows } from "@/lib/corporations/rules/cashWalkEvidence";
+import { buildCashFlowBridge } from "@/lib/corporations/rules/cashFlowBridge";
 import { buildCapacity } from "./buildCapacity";
 import { POST } from "@/app/api/corporations/[id]/sectors/[sectorId]/build/route";
 
@@ -73,19 +76,11 @@ vi.mock("@/lib/api/rateLimit", () => ({
   checkRateLimit: vi.fn().mockReturnValue({ ok: true }),
   rateLimitResponse: vi.fn(),
 }));
-vi.mock("@/lib/currency/corporationCapital", () => ({
-  getCorpFxRate: vi.fn().mockResolvedValue(1),
-  resolveCorpLiquidCurrencyCode: vi.fn().mockReturnValue("USD"),
-  anchorToCorpLiquidCapital: vi.fn((anchor: number) => anchor),
-  corpLiquidCapitalToAnchor: vi.fn((local: number) => local),
-}));
-vi.mock("@/lib/currency/sectorFxSpread", () => ({
-  currencyForCountry: vi.fn().mockReturnValue("USD"),
-  corpToSectorCountrySpread: vi.fn().mockReturnValue({ spreadAnchor: 0, from: null, to: null }),
-}));
-vi.mock("@/lib/currency/marketMaker", () => ({
-  safeDistributeConversionSpread: vi.fn().mockResolvedValue(undefined),
-}));
+vi.mock("@/lib/currency/marketMaker", async (original) => {
+  const { safeDistributeConversionSpread } =
+    await original<typeof import("@/lib/currency/marketMaker")>();
+  return { safeDistributeConversionSpread: vi.fn(safeDistributeConversionSpread) };
+});
 vi.mock("@/lib/corporations/marketShare", () => ({
   fetchSectorMarketSharePercent: vi.fn().mockResolvedValue(0),
   fetchAttackerDefenderShares: vi.fn().mockResolvedValue({ attackerSharePercent: 0 }),
@@ -136,7 +131,7 @@ function sectorDoc(overrides: Record<string, unknown> = {}) {
   };
 }
 
-async function wireMocks(sector: Record<string, unknown>) {
+async function wireMocks(sector: Record<string, unknown>, owner = corporation, rate = 1) {
   // Re-assert the plants gate: `vi.clearAllMocks()` clears call history but
   // keeps implementations, so the "fenced off below plants" case would
   // otherwise poison every later test in the file.
@@ -147,7 +142,7 @@ async function wireMocks(sector: Record<string, unknown>) {
   const { requireBasicAuth } = await import("@/lib/api/requireAuth");
   vi.mocked(requireBasicAuth).mockResolvedValue({ ok: true, user: { userId: "user-1" } } as never);
   const { resolveCorporation } = await import("@/lib/api/corporations/resolveQuery");
-  vi.mocked(resolveCorporation).mockResolvedValue({ ok: true, corporation } as never);
+  vi.mocked(resolveCorporation).mockResolvedValue({ ok: true, corporation: owner } as never);
   db.collectionMocks.corporateSectors.findOne.mockResolvedValue(sector);
   db.collectionMocks.corporateSectors.updateOne.mockResolvedValue({
     matchedCount: 1,
@@ -157,6 +152,11 @@ async function wireMocks(sector: Record<string, unknown>) {
     matchedCount: 1,
     modifiedCount: 1,
   });
+  db.collection("exchangeRates").find.mockReturnValue(
+    createAsyncIterableCursor([
+      { _id: owner.countryId, currencyCode: owner.liquidCurrencyCode, rate },
+    ])
+  );
   db.collectionMocks.characters.findOne.mockResolvedValue(null);
   db.collectionMocks.gameState.findOne.mockResolvedValue({
     _id: "current",
@@ -464,6 +464,194 @@ describe("buildCapacity — build", () => {
     };
     expect(inc.$inc.liquidCapital).toBeCloseTo(-expected.totalAnchor, 6);
   });
+
+  it("reuses a new site's request ID without a second cash debit or exchange fee", async () => {
+    const { safeDistributeConversionSpread } = await import("@/lib/currency/marketMaker");
+    const source = sectorDoc({ sectorType: "technology", strategyId: "standard" });
+    await wireMocks(source, { ...corporation, countryId: "CA", liquidCurrencyCode: "CAD" }, 1.37);
+    const sites = db.collectionMocks.corporateSectors;
+    sites.findOne.mockImplementation(async (filter) => {
+      if (SECTOR_ID.equals(filter._id)) return source;
+      const saved = sites.insertOne.mock.calls[0]?.[0];
+      return saved?._id.equals(filter._id) &&
+        saved.nationalizationSiteKey === filter.nationalizationSiteKey
+        ? saved
+        : null;
+    });
+    const newSite = { strategyId: "hardware", requestId: "a92c8fb1-0b79-4aaa-bf04-9caa73ad8f08" };
+    const order = { action: "build", units: 80, newSite };
+    const quote = await buildCapacity(request({ ...order, preview: true }), { params });
+    expect(quote.status).toBe(200);
+    const { totalCostAnchor } = await quote.json();
+    const submit = () =>
+      buildCapacity(
+        request({ ...order, newSite: { ...newSite, maximumCostAnchor: totalCostAnchor } }),
+        { params }
+      );
+    const first = await submit();
+    expect(first.status).toBe(201);
+    const { newSiteId } = await first.json();
+    const retry = await submit();
+    expect(retry.status).toBe(200);
+    expect(await retry.json()).toEqual({ success: true, newSiteId });
+    expect(sites.insertOne).toHaveBeenCalledTimes(1);
+    expect(db.collectionMocks.corporations.updateOne).toHaveBeenCalledTimes(1);
+    expect(safeDistributeConversionSpread).toHaveBeenCalledTimes(1);
+    expect(db.collectionMocks.financialTxLog.insertOne.mock.calls.map(([row]) => row.type)).toEqual(
+      ["corp_capacity_build", "corp_capacity_build_fx_fee"]
+    );
+  });
+
+  it.each([
+    { currency: "CAD", rate: 1.37, spread: 0.005 },
+    { currency: "CAD", rate: 1.5, spread: 0.005 },
+    { currency: "USD", rate: 1.37, spread: 0 },
+  ])(
+    "reconciles the $currency construction preview and debit at $rate per anchor",
+    async ({ currency, rate, spread }) => {
+      const { safeDistributeConversionSpread } = await import("@/lib/currency/marketMaker");
+      const { logEconomicAction } = await import("@/lib/corporations/economicActionLog");
+      const owner = {
+        ...corporation,
+        countryId: currency === "CAD" ? "CA" : "US",
+        liquidCurrencyCode: currency,
+      };
+      const active = {
+        unitsOrdered: 6,
+        costPaidAnchor: 24_000,
+        startTurn: CURRENT_TURN - 5,
+        onlineTurn: CURRENT_TURN + 17,
+        smooth: true,
+        deliveryBaseFraction: 0,
+        plantUnits: 3,
+      };
+      await wireMocks(sectorDoc({ sectorType: "construction", buildQueue: [active] }), owner, rate);
+      db.collection("financialTxLog");
+      const entries = db.collectionMocks.financialTxLog.insertOne;
+      const order = { action: "build", units: 3 };
+      const quote = await buildCapacity(request({ ...order, preview: true }), { params });
+      expect(quote.status).toBe(200);
+      const preview = await quote.json();
+      expect(db.collectionMocks.corporations.updateOne).not.toHaveBeenCalled();
+      expect(db.collectionMocks.corporateSectors.updateOne).not.toHaveBeenCalled();
+      expect(safeDistributeConversionSpread).not.toHaveBeenCalled();
+      expect(entries).not.toHaveBeenCalled();
+      const result = await buildCapacity(request(order), { params });
+      expect(result.status).toBe(201);
+      const receipt = await result.json();
+      const { buildQueue } = sectorSet() as { buildQueue: (typeof active)[] };
+      const debit = -db.collectionMocks.corporations.updateOne.mock.calls[0][1].$inc.liquidCapital;
+      const rows = entries.mock.calls.map(([row]) => row);
+      const base = buildQueue[1].costPaidAnchor;
+      const fee = base * spread;
+      const paid = (base + fee) * rate;
+      expect(buildQueue).toHaveLength(2);
+      expect(buildQueue[0]).toEqual(active);
+      expect(preview.currency).toBe(currency);
+      expect(preview.collateralCostLocal).toBeCloseTo(base * rate, 8);
+      expect(preview.totalCostAnchor).toBeCloseTo(base + fee, 8);
+      expect(preview.totalCostLocal).toBeCloseTo(paid, 8);
+      expect(preview.buildTurns).toBe(
+        pacedBuildTurns({
+          baseTurns: CAPACITY_BUILD_TURNS("construction"),
+          plantUnits: 3,
+          unitsOrdered: 3,
+          queuedUndeliveredUnits: (6 * 17) / 22,
+        })
+      );
+      expect(receipt.onlineTurn).toBe(preview.onlineTurn);
+      expect(receipt.chargedAnchor).toBe(Math.round(base + fee));
+      expect(db.collectionMocks.corporations.updateOne).toHaveBeenCalledTimes(1);
+      expect(debit).toBeCloseTo(paid, 8);
+      expect(logEconomicAction).toHaveBeenCalledWith(
+        db,
+        expect.objectContaining({
+          currencyCode: currency,
+          result: expect.objectContaining({ fundsChange: -debit }),
+        })
+      );
+      expect(rows).toHaveLength(spread ? 2 : 1);
+      expect(rows[0]).toMatchObject({
+        type: "corp_capacity_build",
+        currencyCode: currency,
+        amount: expect.closeTo(-base * rate, 8),
+        anchorAmount: -base,
+      });
+      if (spread) {
+        expect(rows[1]).toMatchObject({
+          type: "corp_capacity_build_fx_fee",
+          currencyCode: currency,
+          amount: expect.closeTo(-fee * rate, 8),
+          anchorAmount: expect.closeTo(-fee, 8),
+        });
+        expect(safeDistributeConversionSpread).toHaveBeenCalledExactlyOnceWith(
+          db,
+          Math.round(fee * rate),
+          "CAD",
+          "USD"
+        );
+      } else expect(safeDistributeConversionSpread).not.toHaveBeenCalled();
+      expect(rows.reduce((sum, row) => sum + row.amount, 0)).toBeCloseTo(-debit, 8);
+      function checkCashFlow(refunded: number) {
+        // Each transaction type occurs once in this order's reporting window.
+        const { flows, unconvertedMovements } = reportingCashFlows(
+          entries.mock.calls.map(([row]) => ({
+            _id: { type: row.type, currencyCode: row.currencyCode },
+            amount: row.amount,
+            anchorAmount: row.anchorAmount,
+            count: 1,
+            missingAnchor: 0,
+          })),
+          currency,
+          rate
+        );
+        expect(unconvertedMovements).toBe(0);
+        const rec = reconcileLastTurn(
+          {
+            turn: CURRENT_TURN,
+            revenue: 0,
+            totalCosts: 0,
+            retained: 0,
+            dividendPaid: 0,
+            tax: 0,
+            cashBefore: owner.liquidCapital,
+            cashAfter: owner.liquidCapital - debit + refunded,
+          },
+          flows
+        );
+        expect(rec.cash.unitemised).toBe(0);
+        const bridge = buildCashFlowBridge(rec);
+        expect(bridge.investingLines.map((line) => line.key)).toEqual(
+          spread ? ["construction", "construction_fx_fee"] : ["construction"]
+        );
+        if (spread) expect(rec.cash.lines[1].amount).toBeCloseTo(-fee * rate, 2);
+        expect(bridge.investingTotal).toBe(Math.round(refunded - debit));
+        expect(bridge.summedFlows).toBe(bridge.investingTotal);
+      }
+      checkCashFlow(0);
+
+      // Cancel just the new order before its first delivery. Its fee stays spent.
+      db.collectionMocks.corporateSectors.findOne.mockResolvedValue(
+        sectorDoc({ sectorType: "construction", buildQueue })
+      );
+      const cancel = await buildCapacity(request({ action: "cancel", orderIndex: 1 }), { params });
+      expect(cancel.status).toBe(200);
+      const refundAnchor = base * CAPACITY_BUILD_CANCEL_REFUND;
+      const refund = Math.round(refundAnchor * rate);
+      expect((await cancel.json()).refunded).toBe(refund);
+      expect(db.collectionMocks.corporations.updateOne.mock.calls[1][1].$inc.liquidCapital).toBe(
+        refund
+      );
+      expect(entries).toHaveBeenCalledTimes(rows.length + 1);
+      expect(entries.mock.calls[rows.length][0]).toMatchObject({
+        type: "corp_capacity_build_refund",
+        currencyCode: currency,
+        amount: refund,
+        anchorAmount: expect.closeTo(refundAnchor, 8),
+      });
+      checkCashFlow(refund);
+    }
+  );
 
   it("charges the national dominance toll when local share is below threshold", async () => {
     const { fetchSectorMarketSharePercent, fetchCorporationNationalSectorSharePercent } =
