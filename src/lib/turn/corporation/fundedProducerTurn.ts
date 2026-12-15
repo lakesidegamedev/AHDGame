@@ -11,8 +11,9 @@ export { producerMoveApplier } from "./producerMoveApplier";
 import { resumeFundedProducerTurn, snapshotFundedHost } from "./fundedProducerRecovery";
 import { reconcileExcludedEntrants } from "./reconcileExcludedEntrants";
 import { settleFundedProducerTurn } from "./settleFundedProducerTurn";
-import { applyFundedGroupSupplyRebatesAtClose } from "./fundedGroupSupplyHost";
-import { settleMaterialCapexAtClose } from "./materialCapexTurn";
+import { collectBuyerTrades } from "@/lib/market/producerMarket/collectBuyerTrades";
+import { prepareFundedGroupClose } from "./fundedGroupSupplyHost";
+import { prepareMaterialCapexClose } from "./materialCapexTurn";
 import { FISCAL_SCALE_STAGE, treasuryPublicFunding } from "@/lib/budget/rules/fiscalScale";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import { HOUSEHOLD_OPENING_TURNS } from "@/lib/market/producerMarket/householdOpeningRules";
@@ -959,12 +960,18 @@ async function prepareRunFundedProducerTurn(
         settledProfitByCorp.set(id, settledProfitByCorp.get(id)! - paid);
     // Intra-group rebates (up to 100% free transfer between NPP subs & parent)
     // settle before AI profit distributions so rebated sales never pay phantom dividends.
-    const groupRebateTransfers = applyFundedGroupSupplyRebatesAtClose(
-      lookups,
+    const group = prepareFundedGroupClose(lookups, turn, market, closingCash, settledProfitByCorp);
+    const materials = prepareMaterialCapexClose({
+      materialCapexTurn: demand.materialCapexTurn,
+      turn,
       market,
-      closingCash,
-      settledProfitByCorp
-    );
+      investmentWallet,
+    });
+    const replayStart = performance.now();
+    collectBuyerTrades(market.tradeReceipt, group, materials);
+    const groupRebateTransfers = group?.finish() ?? [];
+    const materialCapexSettled = materials?.finish();
+    recordPhaseSubstep("producerMarket.close.buyerTrades", performance.now() - replayStart);
     const transfers: SettlementClose["transfers"] = planFundedClose({
       settledProfitByCorp,
       closingCash,
@@ -1162,12 +1169,6 @@ async function prepareRunFundedProducerTurn(
             return false;
           })
         : transfers;
-    const materialCapexSettled = settleMaterialCapexAtClose({
-      materialCapexTurn: demand.materialCapexTurn,
-      turn,
-      market,
-      investmentWallet,
-    });
     return {
       transfers: closingTransfers,
       meta: {

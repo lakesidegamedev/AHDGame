@@ -25,9 +25,10 @@ import {
   type MaterialCapexSettlementResult,
 } from "@/lib/corporations/rules/materialCapex";
 import {
-  forEachProducerTradeFlowIndexed,
+  type ProducerTradeFlowIndexedVisitor,
   type ProducerTradeReceipt,
 } from "@/lib/market/producerMarket/producerQuotes";
+import { collectBuyerTrades } from "@/lib/market/producerMarket/collectBuyerTrades";
 import type { PublicPurchaseLine } from "@/lib/market/producerMarket/publicBuyerRules";
 import type { ProducerWholePlants } from "@/lib/market/producerMarket/capacityRules";
 import type { EconomyResult } from "@/lib/market/producerMarket/settlement";
@@ -109,38 +110,38 @@ function prepareMaterialCapexTurnDemand(input: {
 }
 
 /** Extracts cleared investment deliveries using indexed binary fill replay (zero fill allocations). */
-function extractClearedInvestmentByLane(
+function investmentCollector(
   receipt: ProducerTradeReceipt,
   countries: Iterable<string>,
   investmentWallet: (countryId: string) => string
-): Map<string, MaterialCapexLaneCleared> {
+) {
   const countryByWallet = new Map<string, string>();
   for (const countryId of countries) {
     countryByWallet.set(investmentWallet(countryId), countryId);
   }
   const out = new Map<string, MaterialCapexLaneCleared>();
-  if (countryByWallet.size === 0) return out;
-  const walletSet = new Set(countryByWallet.keys());
   const orders = receipt.orders;
 
-  forEachProducerTradeFlowIndexed(
-    receipt,
-    (_isSale, _offerIdx, orderIdx, units, _unitPrice, amount) => {
-      if (!(units > 0)) return;
-      const order = orders[orderIdx];
-      if (!order) return;
-      const countryId = countryByWallet.get(order.accountId);
-      if (!countryId) return;
-      const key = materialCapexLaneKey(countryId, order.commodity, order.book);
-      const bucket = out.get(key) ?? { deliveredUnits: 0, spentAnchor: 0 };
-      bucket.deliveredUnits += units;
-      bucket.spentAnchor += amount;
-      out.set(key, bucket);
-    },
-    undefined,
-    walletSet
-  );
-  return out;
+  const visit: ProducerTradeFlowIndexedVisitor = (
+    _isSale,
+    _offerIdx,
+    orderIdx,
+    units,
+    _unitPrice,
+    amount
+  ) => {
+    if (!(units > 0)) return;
+    const order = orders[orderIdx];
+    if (!order) return;
+    const countryId = countryByWallet.get(order.accountId);
+    if (!countryId) return;
+    const key = materialCapexLaneKey(countryId, order.commodity, order.book);
+    const bucket = out.get(key) ?? { deliveredUnits: 0, spentAnchor: 0 };
+    bucket.deliveredUnits += units;
+    bucket.spentAnchor += amount;
+    out.set(key, bucket);
+  };
+  return { buyers: countryByWallet.keys(), visit, clearedByLane: out };
 }
 
 /**
@@ -148,28 +149,41 @@ function extractClearedInvestmentByLane(
  * `closeAtSettlement` and caches the per-sector result on `market` for
  * `sectorTailFields`.
  */
-export function settleMaterialCapexAtClose(input: {
+export function prepareMaterialCapexClose(input: {
   materialCapexTurn: MaterialCapexTurnContext | null | undefined;
   turn: number;
   market: EconomyResult;
   investmentWallet: (countryId: string) => string;
-}): MaterialCapexSettlementResult | null {
+}) {
   const ctx = input.materialCapexTurn;
-  if (!ctx || ctx.plan.orderPlans.length === 0) return null;
+  if (!ctx || ctx.plan.orderPlans.length === 0) return undefined;
   const countries = new Set(ctx.plan.orderPlans.map((op) => op.countryId));
-  const clearedByLane = extractClearedInvestmentByLane(
+  const collector = investmentCollector(
     input.market.tradeReceipt,
     countries,
     input.investmentWallet
   );
-  const settled = settleMaterialCapexOrders({
-    plan: ctx.plan,
-    turn: input.turn,
-    clearedByLane,
-    totalBudgetByLane: ctx.totalBudgetByLane,
-  });
-  settledByReceipt.set(input.market.tradeReceipt, settled);
-  return settled;
+  return {
+    buyers: collector.buyers,
+    visit: collector.visit,
+    finish() {
+      const settled = settleMaterialCapexOrders({
+        plan: ctx.plan,
+        turn: input.turn,
+        clearedByLane: collector.clearedByLane,
+        totalBudgetByLane: ctx.totalBudgetByLane,
+      });
+      settledByReceipt.set(input.market.tradeReceipt, settled);
+      return settled;
+    },
+  };
+}
+
+export function settleMaterialCapexAtClose(input: Parameters<typeof prepareMaterialCapexClose>[0]) {
+  const collector = prepareMaterialCapexClose(input);
+  if (!collector) return null;
+  collectBuyerTrades(input.market.tradeReceipt, collector);
+  return collector.finish();
 }
 
 /**

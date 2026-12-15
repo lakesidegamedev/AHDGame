@@ -6,11 +6,14 @@ import {
 import {
   buildFundedGroupSupplyReservations,
   planFundedGroupSupplyRebates,
+  prepareGroupSettlement,
   reconcileGroupFundedSupplyChannels,
   reconcileGroupFundedSupplyValue,
   summarizeFundedGroupSupply,
   type FundedGroupMember,
 } from "./fundedGroupSupply";
+
+import { collectBuyerTrades } from "@/lib/market/producerMarket/collectBuyerTrades";
 
 const WORLD_BOOK = "world";
 
@@ -216,6 +219,44 @@ describe("fundedGroupSupply rules and TS/Rust parity", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
   });
+
+  it.each(["members", "independent"] as const)(
+    "replays %s deliveries only once at close",
+    (policy) => {
+      vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "off");
+      const s = buildScenario(policy, true);
+      const result = advanceProducerEconomy(s.economyInput);
+      const cash = new Map(result.accounts.map((a) => [a.id, a.cash]));
+      cash.set(s.sisterSteelId, 17);
+      const common = {
+        ...s.groupPlan,
+        ...s,
+        turn: 50,
+        tradeReceipt: result.tradeReceipt,
+        discountByRootId: new Map([[s.rootId, 1]]),
+      };
+      const expected = planFundedGroupSupplyRebates({ ...common, closingCash: new Map(cash) });
+      const summaries = summarizeFundedGroupSupply({
+        ...common,
+        settledRebateByFlowKey: expected.settledRebateByFlowKey,
+      });
+      let passes = 0;
+      const tradeReceipt = {
+        ...result.tradeReceipt,
+        get fills() {
+          passes++;
+          return result.tradeReceipt.fills;
+        },
+      };
+      const input = { ...common, tradeReceipt, closingCash: cash };
+      const group = prepareGroupSettlement(input);
+      collectBuyerTrades(tradeReceipt, group);
+      const { planned: rebates, summaries: actual } = group.finish();
+      expect(rebates).toEqual(expected);
+      expect(actual).toEqual(summaries);
+      expect(passes).toBe(1);
+    }
+  );
 
   it("gives sister subsidiaries priority at the seller's posted market ask while keeping own sites first", () => {
     vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "off");
