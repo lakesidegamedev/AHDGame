@@ -708,9 +708,7 @@ describe("pickDefaultPartyId", () => {
   });
 
   it("falls back to the reader's party when they have no row at all", () => {
-    expect(
-      pickDefaultPartyId({ byParty: [republican, democratic], myPartyId: "1" })
-    ).toBe("1");
+    expect(pickDefaultPartyId({ byParty: [republican, democratic], myPartyId: "1" })).toBe("1");
   });
 
   it("still opens the first party when nothing matches, so the board is never blank", () => {
