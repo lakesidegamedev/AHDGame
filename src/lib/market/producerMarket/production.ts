@@ -960,6 +960,7 @@ export function advanceProducerEconomy(
           : (unpreparedPlanningTrial ??= bindUnpreparedPlanningTrial())();
       if (passResult) trialRuns++;
       clock.lap("planningTrialMs");
+      const delivered = passResult?.deliveredBySlot();
       let deliveredOf: (id: string, index: number) => number | undefined;
       let costOf: ((id: string, index: number) => number | undefined) | undefined;
       let changed = false;
@@ -987,12 +988,13 @@ export function advanceProducerEconomy(
             : (routedCosts[stateIndex] * tables.storeCapacityValue[pi]) /
               tables.stateCapacityValue[pi] /
               tables.resaleValuePerRunUnit[pi];
-        if (planningSiteCache.unchanged(pi, previous, resale, deliveredOf)) continue;
+        if (planningSiteCache.unchanged(pi, previous, resale, deliveredOf, delivered)) continue;
         const madeDo = planningMakeDoOutput(
           tables.origPlan[pi],
           previous,
           tables.planningInputs[pi],
-          deliveredOf
+          deliveredOf,
+          delivered
         );
         const target = resale == null ? madeDo : Math.min(madeDo, resale);
         if (
