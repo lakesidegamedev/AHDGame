@@ -126,6 +126,7 @@ export const STALE_PROGRESS_GAME_STATE_UNSET: Readonly<Record<string, "">> = Obj
   incomeBandIndexByCountry: "",
   incomeStartVintages: "",
   presidentialTenureByCountry: "",
+  usPresidentialAmendment: "",
   europeanIntegration: "",
   eurozoneEnabled: "",
   euroAdoptedCountries: "",
