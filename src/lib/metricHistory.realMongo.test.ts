@@ -34,6 +34,12 @@ it.skipIf(!REAL_MONGO_ENABLED)(
       const first = [...points.slice(1), { turn, value: 8 }];
       expect((await history.findOne({ _id: "A" }))!.economic.output).toEqual(first);
 
+      // The guard for one series must preserve the same BSON comparison
+      // as the per-series fallback, even for an old malformed turn.
+      await metrics.insertOne({ _id: "legacy", economic: { output: { value: 20 } } });
+      const legacy = { _id: "legacy", economic: { output: [{ turn: [0], value: 5 }] } };
+      const rawHistory = db.collection<typeof legacy>("macroMetricsHistory");
+      await rawHistory.insertOne(legacy);
       await metrics.updateOne({ _id: "A" }, { $set: { "economic.output.value": 19 } });
       await metrics.insertMany(
         ["B", "C", "D"].map((_id) => ({
@@ -51,6 +57,7 @@ it.skipIf(!REAL_MONGO_ENABLED)(
       ]);
       await snapshotMetricHistory(db, turn);
       expect((await history.findOne({ _id: "A" }))!.economic.output).toEqual(first);
+      expect(await rawHistory.findOne({ _id: "legacy" })).toEqual(legacy);
       expect((await history.findOne({ _id: "B" }))!.economic).toEqual({
         output: future,
         cost: [{ turn, value: 4 }],

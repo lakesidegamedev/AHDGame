@@ -88,6 +88,44 @@ describe("construction work as demand", () => {
     expect(buildWorkThisTurn(zeroBudgetConversion, 11)).toBe(0);
   });
 
+  it("keeps local services separate when construction sites share a basket", () => {
+    const site = (countryId: string, stateId: string, costPaidAnchor: number) => ({
+      countryId,
+      stateId,
+      buildQueue: [{ costPaidAnchor, startTurn: 2, onlineTurn: 3 }],
+    });
+    const funding = investmentBuyerFunding(
+      [
+        site("US", "TX", 8),
+        site("CA", "ON", 4),
+        site("US", "NY", 12),
+        site("US", "TX", 4),
+        site("CA", "", 8),
+      ],
+      3,
+      { steel: 0.25, construction_services: 0.75, iron: 0, software: -1 }
+    );
+    expect(funding).toEqual([
+      {
+        countryId: "CA",
+        fundingLocal: 6,
+        lines: [
+          { commodity: "construction_services", book: "state:ON", amountLocal: 3 },
+          { commodity: "steel", book: "world", amountLocal: 3 },
+        ],
+      },
+      {
+        countryId: "US",
+        fundingLocal: 24,
+        lines: [
+          { commodity: "construction_services", book: "state:NY", amountLocal: 9 },
+          { commodity: "construction_services", book: "state:TX", amountLocal: 9 },
+          { commodity: "steel", book: "world", amountLocal: 6 },
+        ],
+      },
+    ]);
+  });
+
   it("routes capex demand through each sector's specific BOM and reconciles totals", () => {
     const [us] = investmentBuyerFunding(
       [

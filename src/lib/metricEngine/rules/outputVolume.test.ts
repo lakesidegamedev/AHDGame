@@ -1,7 +1,9 @@
+import { SECTOR_STRATEGIES } from "@/lib/constants/sectorStrategies";
 import { CORPORATION_TYPES } from "@/lib/constants/corporations";
 import { describe, expect, it } from "vitest";
 import {
   constantPriceOutput,
+  createOutputVolumeReader,
   sumObservedOutput,
   blendOutputGrowthSignal,
   outputHistorySpanTurns,
@@ -12,6 +14,26 @@ import {
 } from "./outputVolume";
 
 describe("constant-price production", () => {
+  it.each(["gross", "value_added"] as const)(
+    "matches individual %s valuations across sites and transitions",
+    (basis) => {
+      const read = createOutputVolumeReader(48, basis);
+      for (const sectorType of CORPORATION_TYPES) {
+        for (const { id: strategyId } of SECTOR_STRATEGIES[sectorType]) {
+          const site = { sectorType, strategyId, producedUnits: 37.123 };
+          for (const row of [
+            site,
+            { ...site, transitionFromStrategyId: "standard", transitionStartTurn: 42 },
+            { ...site, producedUnits: 0 },
+            { ...site, producedUnits: 657.9 },
+            { ...site, producedUnits: NaN },
+          ])
+            expect(read(row)).toBe(outputVolumeOnBasis(row, 48, basis));
+        }
+      }
+    }
+  );
+
   it.each(CORPORATION_TYPES)("supports the canonical production basket for %s", (sectorType) => {
     const value = constantPriceOutput({ sectorType, producedUnits: 100 }, 48);
     expect(value).not.toBeNull();
