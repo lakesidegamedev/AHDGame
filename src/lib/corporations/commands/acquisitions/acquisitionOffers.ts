@@ -29,9 +29,9 @@ import {
   isNppAutoResolvableTarget,
   meetsNppAcquisitionThreshold,
   nppAcquisitionMinimumPrice,
-  playerTargetDealError,
+  playerTargetDealFailure,
 } from "./rules";
-export { ACQUISITION_OFFER_DURATION_TURNS, playerTargetDealError } from "./rules";
+export { ACQUISITION_OFFER_DURATION_TURNS } from "./rules";
 import { getGameStateCollection } from "@/lib/db/collections/gameState";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { acquisitionOffersCollection } from "@/lib/db/repositories/acquisitionOffers";
@@ -42,7 +42,7 @@ import { acquisitionSettlementsCollection } from "@/lib/db/repositories/acquisit
 type Result<T = object> = { ok: false; error: string; status: number } | ({ ok: true } & T);
 
 export type ProposeAcquisitionOfferResult =
-  | { ok: false; error: string; status: number }
+  | { ok: false; error: string; status: number; minimumPriceAnchor?: number }
   | {
       ok: true;
       offerId: ObjectId;
@@ -159,8 +159,8 @@ export async function proposeAcquisitionOffer(
   const valuation = await referenceValuation(db, freshTarget);
   const valuationAnchor = Math.round(valuation.valuationAnchor);
   if (!isNppAutoResolvableTarget(freshTarget)) {
-    const dealError = playerTargetDealError(freshTarget, valuation, priceAnchor, currentTurn);
-    if (dealError) return { ok: false, error: dealError, status: 400 };
+    const failure = playerTargetDealFailure(freshTarget, valuation, priceAnchor, currentTurn);
+    if (failure) return { ok: false, status: 400, ...failure };
   }
   const now = new Date();
   const offers = acquisitionOffersCollection<AcquisitionOffer>(db);
@@ -236,6 +236,7 @@ export async function proposeAcquisitionOffer(
         `This AI-run corporation only accepts offers at or above its asking price of ` +
         `₳${askingPrice.toLocaleString("en-US")} (fair value ₳${valuationAnchor.toLocaleString("en-US")} plus a 10 percent premium).`,
       status: 400,
+      minimumPriceAnchor: askingPrice,
     };
   }
 
@@ -346,21 +347,21 @@ export async function acceptAcquisitionOffer(
     if (!saleCheck.ok) return { ok: false, error: saleCheck.error, status: saleCheck.status };
     const barred = acquisitionsBarredByDivestiture(acquirer, currentTurn);
     if (barred) return { ok: false, error: barred, status: 403 };
-    const dealError = playerTargetDealError(
+    const failure = playerTargetDealFailure(
       target,
       await referenceValuation(db, target),
       offer.priceAnchor,
       currentTurn
     );
-    if (dealError) return { ok: false, error: dealError, status: 400 };
+    if (failure) return { ok: false, status: 400, error: failure.error };
   } else if (target && !isNppAutoResolvableTarget(target)) {
-    const dealError = playerTargetDealError(
+    const failure = playerTargetDealFailure(
       target,
       await referenceValuation(db, target),
       offer.priceAnchor,
       currentTurn
     );
-    if (dealError) return { ok: false, error: dealError, status: 400 };
+    if (failure) return { ok: false, status: 400, error: failure.error };
   }
 
   // Atomic claim: only the winner of the pending→accepted transition executes.

@@ -133,6 +133,7 @@ describe("proposeAcquisitionOffer against NPP targets (#217)", () => {
     expect(r.status).toBe(400);
     expect(r.error).toMatch(/asking price/);
     expect(r.error).toMatch(/1,100,000/);
+    expect(r.minimumPriceAnchor).toBe(1_100_000);
 
     const inserted = db.collectionMocks.acquisitionOffers!.insertOne.mock.calls[0][0] as {
       status: string;
