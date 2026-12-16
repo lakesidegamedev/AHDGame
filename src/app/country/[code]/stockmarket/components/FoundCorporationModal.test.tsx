@@ -1,9 +1,13 @@
 /**
  * @vitest-environment happy-dom
  */
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { FoundCorporationModal } from "./FoundCorporationModal";
+
+vi.mock("@/lib/observability/fetchJson", () => ({
+  fetchJson: async () => ({ preset: "2027-default" }),
+}));
 
 function renderModal(foundingRate: number) {
   render(
@@ -23,6 +27,23 @@ describe("FoundCorporationModal — Starting Treasury input", () => {
     const input = renderModal(7.2);
     // Baseline 1,000,000 ₳ → 7,200,000 ¥.
     expect(input.value).toBe("7200000");
+  });
+
+  it.each([
+    { rate: 1, maximum: 200_000_000 },
+    { rate: 7.2, maximum: 1_440_000_000 },
+  ])("shows and enforces the local treasury limit at rate $rate", ({ rate, maximum }) => {
+    const input = renderModal(rate);
+    expect(input.max).toBe(String(maximum));
+    fireEvent.change(input, { target: { value: String(maximum) } });
+    expect(screen.queryByText("Maximum starting treasury is", { exact: false })).toBeNull();
+    for (const label of ["Total from your funds", "Corporate treasury"]) {
+      expect(screen.getByText(label).nextElementSibling?.textContent).toBe(
+        "¥" + maximum.toLocaleString("en-US")
+      );
+    }
+    fireEvent.change(input, { target: { value: String(maximum + 1) } });
+    expect(screen.getByText("Maximum starting treasury is", { exact: false })).toBeTruthy();
   });
 
   it("preserves a freely typed local amount at a non-USD rate", () => {

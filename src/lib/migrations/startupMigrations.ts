@@ -1,3 +1,4 @@
+import { migration as foundingLimitWiki } from "./entries/2026-12-16-founding-limit-wiki";
 import { migration as turnHistoryIndexes } from "./entries/2026-12-16-turn-history-indexes";
 import { migration as turnQueueIndexes } from "./entries/2026-12-16-turn-queue-indexes";
 import { migration as turnReportIndexes } from "./entries/2026-12-16-turn-report-indexes";
@@ -157,6 +158,7 @@ export const REQUIRED_STARTUP_MIGRATIONS: readonly Migration[] = [
   fundedPricePaceDecouple,
   unifyResetTreasuryCash,
   recoverTreasuryReceipts,
+  foundingLimitWiki,
 ];
 
 /** Index metadata can disappear on reset even when migration markers survive. */
