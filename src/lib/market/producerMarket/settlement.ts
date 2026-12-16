@@ -1313,7 +1313,9 @@ export async function settleProducerTurn(
       const starts: number[] = [];
       for (let i = 0; i < targets.length; i += SECTOR_WRITE_BATCH) starts.push(i);
       let matchedCount = 0;
-      await runInLanes(starts, 16, async (start) => {
+      // Bound the concurrent BSON batches as well as the size of each one.
+      // Eight lanes keep at most 2,000 sector updates in flight here.
+      await runInLanes(starts, 8, async (start) => {
         const ops = targets.slice(start, start + SECTOR_WRITE_BATCH).map((target, offset) => {
           const closing = publishedCapacity(frozen, target, capacities.get(target.producerId)!);
           const sector = verification.openingSectors.get(target.sectorId)!;
