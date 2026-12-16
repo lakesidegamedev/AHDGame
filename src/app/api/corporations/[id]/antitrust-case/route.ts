@@ -21,6 +21,13 @@ import {
   antitrustOrdersView,
   decideAntitrustCase,
 } from "@/lib/corporations/commands/antitrustCase";
+import {
+  antitrustComplySchema,
+  complyWithAntitrustOrder,
+} from "@/lib/corporations/commands/antitrustComply";
+import { z } from "zod";
+
+const antitrustPostSchema = z.union([antitrustCaseDecisionSchema, antitrustComplySchema]);
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -63,8 +70,21 @@ export async function POST(request: Request, { params }: RouteParams): Promise<N
     const db = await getDb();
     const resolved = await resolveCorporation(db, (await params).id);
     if (!resolved.ok) return resolved.response;
-    const parsed = await parseJsonBody(request, antitrustCaseDecisionSchema);
+    const parsed = await parseJsonBody(request, antitrustPostSchema);
     if (!parsed.success) return errorResponse(parsed.status, parsed.error);
+    if ("mode" in parsed.data) {
+      const complyResult = await complyWithAntitrustOrder(
+        db,
+        resolved.corporation,
+        new ObjectId(auth.user.userId),
+        auth.user.activeCharacterId,
+        parsed.data.mode,
+        await getCurrentTurn(db),
+        new Date()
+      );
+      if (!complyResult.ok) return errorResponse(complyResult.status, complyResult.error);
+      return NextResponse.json(complyResult);
+    }
     const gameState = await getGameState(db);
     const result = await decideAntitrustCase(
       db,
