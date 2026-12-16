@@ -1189,6 +1189,8 @@ struct FairScratch {
 
 #[derive(Default)]
 struct FairCurveAllocScratch {
+    // Local books already know the level of each selected price.
+    levels: Vec<u32>,
     units: Vec<f64>,
     weights: Vec<f64>,
     by_cap: Vec<(usize, f64)>,
@@ -1235,8 +1237,12 @@ fn allocate_fair_curve_into(
     let cached_row = weights.and_then(|weights| weights.row(min_price).map(|row| (weights, row)));
     for (index, group) in groups.iter().enumerate() {
         let cached = cached_row.and_then(|(weights, (min_index, row))| {
-            let &index = weights.indices.get(&group.unit_price.to_bits())?;
-            row.get(index.checked_sub(min_index)?).copied()
+            let level = scratch.levels.get(index).map(|&level| level as usize);
+            let position = match level {
+                Some(level) if weights.prices.get(level) == Some(&group.unit_price) => level,
+                _ => *weights.indices.get(&group.unit_price.to_bits())?,
+            };
+            row.get(position.checked_sub(min_index)?).copied()
         });
         let price_weight =
             cached.unwrap_or_else(|| libm::pow(min_price / group.unit_price, sensitivity));
@@ -1331,11 +1337,15 @@ fn allocate_fair_curve_into(
             let mut kept_count = 0usize;
             let mut kept_supply = 0.0_f64;
             let mut kept_spend = 0.0_f64;
-            for (&units, group) in scratch.units.iter().zip(groups) {
+            let mut open_units_kept = 0.0;
+            let mut open_spend_kept = 0.0;
+            for (index, (&units, group)) in scratch.units.iter().zip(groups).enumerate() {
                 if units >= cutoff {
                     kept_count += 1;
                     kept_supply += group.remaining;
                     kept_spend += group.remaining * group.unit_price;
+                    open_units_kept += scratch.weights[index];
+                    open_spend_kept += scratch.weights[index] * group.unit_price;
                 }
             }
             if kept_count > 0
@@ -1345,14 +1355,6 @@ fn allocate_fair_curve_into(
                 scratch
                     .by_cap
                     .retain(|&(index, _)| scratch.units[index] >= cutoff);
-                let mut open_units_kept: f64 = (0..groups.len())
-                    .filter(|&index| scratch.units[index] >= cutoff)
-                    .map(|index| scratch.weights[index])
-                    .sum();
-                let mut open_spend_kept: f64 = (0..groups.len())
-                    .filter(|&index| scratch.units[index] >= cutoff)
-                    .map(|index| scratch.weights[index] * groups[index].unit_price)
-                    .sum();
                 scratch.units.fill(0.0);
                 let mut free_units_kept = target_free;
                 let mut free_cash_kept = cash_cap;
@@ -3241,6 +3243,7 @@ impl BinMarket {
 
         if self.has_demand_curve && wanted > 0.0 {
             scratch.preference_groups.clear();
+            scratch.allocation.levels.clear();
             scratch.members.clear();
             scratch.member_ranges.clear();
             let first_group = if start == 0 {
@@ -3292,6 +3295,7 @@ impl BinMarket {
                         factor: group.factor,
                         remaining,
                     });
+                    scratch.allocation.levels.push(group.level);
                     scratch.member_ranges.push(start..scratch.members.len());
                 }
             }
@@ -8221,6 +8225,17 @@ mod prepared_tests {
     #[test]
     fn reused_curve_allocator_matches_original_bits() {
         let mut scratch = FairCurveAllocScratch::default();
+        let prices: Vec<_> = (0..9).map(|i| 0.5 + i as f64 * 0.25).collect();
+        let weights = LanePriceWeights {
+            indices: prices
+                .iter()
+                .enumerate()
+                .map(|(i, price)| (price.to_bits(), i))
+                .collect(),
+            rows: (0..prices.len()).map(|_| ShareCell::new()).collect(),
+            prices,
+            sensitivity: 1.2,
+        };
         for count in (0..8).chain([16, 63, 128]) {
             for case in 0..48 {
                 let groups: Vec<PreferenceGroup> = (0..count)
@@ -8239,8 +8254,26 @@ mod prepared_tests {
                 let wanted = (case % 11) as f64 * 0.8;
                 let budget = (case % 13) as f64 * 1.3;
                 let original = allocate_preference_groups(&groups, wanted, budget, 1.2);
-                let valid =
-                    allocate_fair_curve_into(&groups, wanted, budget, 1.2, &mut scratch, None);
+                // Reuse positions, including mismatches from a different
+                // local book and a pass without level hints.
+                scratch.levels.clear();
+                if case % 3 != 0 {
+                    scratch.levels.extend((0..count).map(|i| {
+                        if case % 3 == 1 {
+                            ((i * 7 + case) % 9) as u32
+                        } else {
+                            i as u32
+                        }
+                    }));
+                }
+                let valid = allocate_fair_curve_into(
+                    &groups,
+                    wanted,
+                    budget,
+                    1.2,
+                    &mut scratch,
+                    Some(&weights),
+                );
                 assert_eq!(original.is_some(), valid);
                 if let Some(expected) = original {
                     assert_eq!(
