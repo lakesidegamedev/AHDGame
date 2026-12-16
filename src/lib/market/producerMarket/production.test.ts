@@ -3073,3 +3073,62 @@ describe("automatic costFloor external-cost and severe-shortfall guards", () => 
     expect(vehicles.revenue).toBeCloseTo(10_000, 4);
   });
 });
+
+describe("overproduction maintenance", () => {
+  function run(openingWear: number, cash: number, activeFraction = 1) {
+    return advanceProducerEconomy({
+      turn: 1,
+      accounts: accounts.map((a) => (a.id === "corp" ? { ...a, cash } : a)),
+      producers: [
+        plant({
+          inputs: [],
+          activeFraction,
+          outputMultiplier: 1.25,
+          idleOperatingCost: 2,
+          overproductionMaintenance: { openingWear, neutralOutput: 100 },
+        }),
+      ],
+    });
+  }
+
+  it("adds wear for output above the neutral plan and charges only after the grace period", () => {
+    const first = run(0, 1000).producers[0];
+    const sustained = run(12, 1000).producers[0];
+    expect(first).toMatchObject({
+      producedUnits: 125,
+      overproductionMaintenance: { wear: 1, cost: 0 },
+      otherOperatingPaid: 10,
+    });
+    expect(sustained).toMatchObject({
+      overproductionMaintenance: { wear: 12, cost: 0.8 },
+      otherOperatingPaid: 10.8,
+      otherOperatingArrears: 0,
+    });
+    expect(first.profit - sustained.profit).toBeCloseTo(0.8);
+  });
+
+  it("settles the maintenance payment once and carries any unpaid part as an operating payable", () => {
+    const paid = run(12, 1000);
+    expect(paid.accounts.find((account) => account.id === "services")?.cash).toBeCloseTo(10.8);
+    expect(paid.accounts.reduce((sum, account) => sum + account.cash, 0)).toBeCloseTo(2000);
+    expect(paid.payables).toEqual([]);
+
+    const owed = run(12, 30);
+    expect(owed.accounts.find((account) => account.id === "corp")?.cash).toBeCloseTo(0);
+    expect(owed.payables).toMatchObject([{ kind: "operating" }]);
+    expect(owed.payables[0].amount).toBeCloseTo(0.8);
+    expect(owed.producers[0].otherOperatingArrears).toBeCloseTo(0.8);
+    expect(owed.producers[0].profit).toBeCloseTo(paid.producers[0].profit);
+  });
+
+  it("recovers during idle or below-normal production despite a high policy", () => {
+    expect(run(2, 1000, 0.5).producers[0]).toMatchObject({
+      producedUnits: 62.5,
+      overproductionMaintenance: { wear: 1, cost: 0 },
+    });
+    expect(run(12, 1000, 0).producers[0]).toMatchObject({
+      producedUnits: 0,
+      overproductionMaintenance: { wear: 11, cost: 0 },
+    });
+  });
+});

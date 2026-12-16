@@ -10,11 +10,14 @@ export interface FundedCostPartsInput {
   idleOperatingCost?: number;
   minorInputPremium?: number;
   inventoryWriteOff?: number;
+  overproductionMaintenance?: { wear: number; cost: number };
 }
 
 export interface FundedCostParts {
   idleUpkeepAnchor: number;
   siteRunningAnchor: number;
+  overproductionMaintenanceAnchor?: number;
+  productionWear?: number;
   minorInputPremiumAnchor: number;
   inventoryWriteOffAnchor: number;
   managementOverheadAnchor: number | null;
@@ -38,9 +41,19 @@ export function fundedCostParts(
     num(receipt.otherOperatingPaid) + num(receipt.otherOperatingArrears)
   );
   const idle = Math.min(siteBill, Math.max(0, num(receipt.idleOperatingCost)));
+  const maintenanceAnchor = Math.min(
+    siteBill - idle,
+    Math.max(0, num(receipt.overproductionMaintenance?.cost))
+  );
   return {
+    ...(receipt.overproductionMaintenance
+      ? {
+          overproductionMaintenanceAnchor: maintenanceAnchor * turnsPerDay,
+          productionWear: receipt.overproductionMaintenance.wear,
+        }
+      : {}),
     idleUpkeepAnchor: idle * turnsPerDay,
-    siteRunningAnchor: (siteBill - idle) * turnsPerDay,
+    siteRunningAnchor: (siteBill - idle - maintenanceAnchor) * turnsPerDay,
     minorInputPremiumAnchor: Math.max(0, num(receipt.minorInputPremium)) * turnsPerDay,
     inventoryWriteOffAnchor: Math.max(0, num(receipt.inventoryWriteOff)) * turnsPerDay,
     managementOverheadAnchor: stored(pnl?.managementOverhead, toAnchor),
