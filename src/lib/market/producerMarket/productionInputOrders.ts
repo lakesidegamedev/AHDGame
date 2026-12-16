@@ -372,7 +372,11 @@ export function buildProducerInputOrders({
       if (suffix === undefined)
         inputSuffixes.set(recipe.commodity, (suffix = inputIdSuffix(recipe.commodity)));
       const id = inputPrefix + suffix;
-      const ids = [id];
+      const agreements = planReservations?.get(recipe.commodity);
+      // Slot zero belongs to the public order. Reserve one additional slot
+      // per agreement, in receipt order.
+      const ids = agreements ? new Array<string>(agreements.length + 1) : [id];
+      if (agreements) ids[0] = id;
       const publicEligible = input.eligibleOffersByOrder?.[id] ?? routes?.get(recipe.commodity);
       const stock = inputStockByCommodity.get(recipe.commodity) ?? 0;
       const units = Math.max(0, planned * recipe.unitsPerOutput - stock);
@@ -425,7 +429,6 @@ export function buildProducerInputOrders({
       };
       const basePublicOrder = makeOrder(id);
       orders.push(basePublicOrder);
-      const agreements = planReservations?.get(recipe.commodity);
       let reserved: PlanningInputRow["reserved"];
       if (!agreements) {
         plantSpend += Math.min(units * recipe.maximumUnitPrice, Number.MAX_VALUE);
@@ -433,14 +436,15 @@ export function buildProducerInputOrders({
         const quantityGroup = { id, maximumUnits: units };
         basePublicOrder.quantityGroup = quantityGroup;
         let maximumSpend = units * recipe.maximumUnitPrice;
-        reserved = [];
-        for (const reservation of agreements) {
+        reserved = new Array<NonNullable<PlanningInputRow["reserved"]>[number]>(agreements.length);
+        for (let index = 0; index < agreements.length; index++) {
+          const reservation = agreements[index];
           const reservedId = inputReservationId(id, reservation.id);
-          ids.push(reservedId);
+          ids[index + 1] = reservedId;
           const baseReservedOrder = makeOrder(reservedId, reservation);
           baseReservedOrder.quantityGroup = quantityGroup;
           orders.push(baseReservedOrder);
-          reserved.push({ reservation, baseReservedOrder });
+          reserved[index] = { reservation, baseReservedOrder };
           maximumSpend = Math.max(maximumSpend, units * reservation.unitPrice);
         }
         recordGroup(id, p.accountId, maximumSpend);
