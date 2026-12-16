@@ -41,6 +41,7 @@ const TYPE_LABELS: Partial<Record<NotificationType, string>> = {
   committee_elected: "Committee result",
   committee_lost: "Committee result",
   wire_received: "Wire received",
+  ceo_ousted: "CEO ousted",
   corp_sector_attacked: "Sector attack",
   corp_bond_due_soon: "Maturity warning",
   corp_sba_available: "Small business credit",

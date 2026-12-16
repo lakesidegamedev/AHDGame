@@ -19,10 +19,6 @@ import type { LegalStructureId } from "@/lib/constants/legalStructures";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { commandEconomyRelocationBlock } from "@/lib/corporations/relocationCommandEconomyGate";
-import {
-  SUPERSHARE_MIN_MULTIPLIER,
-  SUPERSHARE_MAX_MULTIPLIER,
-} from "@/lib/corporations/superShares";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { corporationVotesCollection } from "@/lib/db/repositories/corporationVotes";
@@ -40,14 +36,6 @@ const OpenVoteSchema = z.discriminatedUnion("type", [
     newShareCount: z.number().int().positive(),
     issuancePrice: z.number().positive(),
     issuanceCurrencyCode: z.string(),
-  }),
-  z.object({
-    type: z.literal("adopt_supershares"),
-    superShareMultiplier: z
-      .number()
-      .int()
-      .min(SUPERSHARE_MIN_MULTIPLIER, `Multiplier must be at least ${SUPERSHARE_MIN_MULTIPLIER}×`)
-      .max(SUPERSHARE_MAX_MULTIPLIER, `Multiplier cannot exceed ${SUPERSHARE_MAX_MULTIPLIER}×`),
   }),
   z.object({
     type: z.literal("ticker_change"),
@@ -181,11 +169,9 @@ export async function POST(request: Request, { params }: RouteParams) {
                 issuancePrice: body.issuancePrice,
                 issuanceCurrencyCode: body.issuanceCurrencyCode as CurrencyCode,
               }
-            : body.type === "adopt_supershares"
-              ? { superShareMultiplier: body.superShareMultiplier }
-              : body.type === "ticker_change"
-                ? { newTicker: body.newTicker }
-                : {};
+            : body.type === "ticker_change"
+              ? { newTicker: body.newTicker }
+              : {};
 
     const result = await openCorporationVote({
       db,

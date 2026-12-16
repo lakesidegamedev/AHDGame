@@ -93,7 +93,7 @@ function sharesText(band: AutopilotBudgetBand): string {
   return `marketing ${pctText(s.marketing * AUTOPILOT_MODIFIERS.marketingMult)}, logistics ${pctText(s.logistics)}, R&D ${pctText(s.rd * AUTOPILOT_MODIFIERS.rdMult)}`;
 }
 
-type BudgetKey = "marketing" | "logistics" | "rd" | "ceo";
+type BudgetKey = "marketing" | "logistics" | "rd";
 
 interface CeoBudgetPanelProps {
   corporation: CorporationDetail;
@@ -108,8 +108,6 @@ interface CeoBudgetPanelProps {
   setEditLogisticsBudget: (val: string) => void;
   editRdBudget: string;
   setEditRdBudget: (val: string) => void;
-  editCeoSalary: number;
-  setEditCeoSalary: (val: number) => void;
   saving: boolean;
   onSaveSettings: () => void;
 }
@@ -135,8 +133,6 @@ export default function CeoBudgetPanel({
   setEditLogisticsBudget,
   editRdBudget,
   setEditRdBudget,
-  editCeoSalary,
-  setEditCeoSalary,
   saving,
   onSaveSettings,
 }: CeoBudgetPanelProps) {
@@ -168,21 +164,20 @@ export default function CeoBudgetPanel({
     marketing: Math.max(0, Number(editMarketingBudget) || 0),
     logistics: Math.max(0, Number(editLogisticsBudget) || 0),
     rd: Math.max(0, Number(editRdBudget) || 0),
-    ceo: editCeoSalary,
   };
   const stored: Record<BudgetKey, number> = {
     marketing: corporation.marketingBudget ?? 0,
     logistics: corporation.logisticsBudget ?? 0,
     rd: corporation.rdBudget ?? 0,
-    ceo: corporation.ceoSalary ?? 0,
   };
+  const ceoSalary = Math.max(0, corporation.ceoSalary ?? 0);
   const dirty = (Object.keys(daily) as BudgetKey[]).some((k) => daily[k] !== stored[k]);
 
   // Overhead cap: marketing + logistics + R&D + CEO salary may not pass 150% of
   // daily revenue. Zero revenue makes the ceiling 0 (ticket #1237). A save that
   // lowers total overhead stays allowed so leftover budgets can be cleared.
-  const combined = daily.marketing + daily.logistics + daily.rd + daily.ceo;
-  const storedCombined = stored.marketing + stored.logistics + stored.rd + stored.ceo;
+  const combined = daily.marketing + daily.logistics + daily.rd + ceoSalary;
+  const storedCombined = stored.marketing + stored.logistics + stored.rd + ceoSalary;
   const maxOverhead = Math.max(0, revenue) * CORP_OVERHEAD_MAX_REVENUE_MULTIPLE;
   const isOverCap = combined > maxOverhead && combined > storedCombined;
   // CEO salary alone is capped at 1.25x revenue (server rule, bug #0728).
@@ -230,7 +225,6 @@ export default function CeoBudgetPanel({
     marketing: (v) => setEditMarketingBudget(String(Math.round(unscaleMoney(v, periodView)))),
     logistics: (v) => setEditLogisticsBudget(String(Math.round(unscaleMoney(v, periodView)))),
     rd: (v) => setEditRdBudget(String(Math.round(unscaleMoney(v, periodView)))),
-    ceo: (v) => setEditCeoSalary(Math.min(Math.round(unscaleMoney(v, periodView)), maxCeoSalary)),
   };
 
   function commit(key: BudgetKey) {
@@ -253,7 +247,6 @@ export default function CeoBudgetPanel({
     setEditMarketingBudget(String(stored.marketing));
     setEditLogisticsBudget(String(stored.logistics));
     setEditRdBudget(String(stored.rd));
-    setEditCeoSalary(stored.ceo);
   }
 
   function budgetInput(key: BudgetKey, label: string) {
@@ -479,9 +472,9 @@ export default function CeoBudgetPanel({
         <StatementLine
           indent
           label="CEO salary"
-          amount={budgetInput("ceo", "CEO salary")}
-          pct={pctOfRevenue(daily.ceo)}
-          note={`Capped at 1.25x revenue (${money.fmt(scale(maxCeoSalary))}${suffix})`}
+          amount={cost(ceoSalary)}
+          pct={pctOfRevenue(ceoSalary)}
+          note={`Set by the board. Capped at 1.25x revenue (${money.fmt(scale(maxCeoSalary))}${suffix})`}
         />
         <StatementLine
           indent

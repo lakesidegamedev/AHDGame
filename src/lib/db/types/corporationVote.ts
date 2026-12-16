@@ -8,7 +8,6 @@ export type CorporationVoteType =
   | "dissolution"
   | "relocation"
   | "share_issuance"
-  | "adopt_supershares"
   | "ticker_change"
   | "ceo_salary";
 
@@ -48,8 +47,6 @@ export interface CorporationVotePayload {
   newShareCount?: number;
   issuancePrice?: number;
   issuanceCurrencyCode?: CurrencyCode;
-  /** adopt_supershares: vote multiplier the founder's shares will carry. */
-  superShareMultiplier?: number;
   /** ticker_change: the new ticker symbol (1–5 uppercase letters). */
   newTicker?: string;
   /** ceo_salary: the daily CEO salary (corporation currency) the shareholders are asked to approve. */

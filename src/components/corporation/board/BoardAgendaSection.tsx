@@ -4,12 +4,20 @@ import { useTranslations } from "next-intl";
 
 import { formatCount } from "@/lib/ui/numbers";
 import { boardHelp } from "@/lib/corporations/board/helpText";
+import { boardVoteResolvesTurn, boardVoteTurnsRemaining } from "@/lib/corporations/board/voteRules";
 import { DenseSection, SmallButton } from "../dense/DenseKit";
-import { BOARD_INPUT_CLASS, type BoardAgendaItem, type ShareholderResolution } from "./types";
+import {
+  BOARD_INPUT_CLASS,
+  type BoardAgendaItem,
+  type BoardVotingStructureConsent,
+  type ShareholderResolution,
+} from "./types";
 
 interface BoardAgendaSectionProps {
   agenda: BoardAgendaItem[];
+  currentTurn: number;
   proposals: ShareholderResolution[];
+  myResolutionVotes: Record<string, "yes" | "no" | "abstain">;
   isDirector: boolean;
   isShareholder: boolean;
   showPropose: boolean;
@@ -20,9 +28,13 @@ interface BoardAgendaSectionProps {
   setAgendaTitle: (val: string) => void;
   agendaDesc: string;
   setAgendaDesc: (val: string) => void;
+  agendaWvrMultiplier: string;
+  setAgendaWvrMultiplier: (val: string) => void;
   proposing: boolean;
   onProposeAgenda: () => void;
   onVoteAgenda: (agendaId: string, vote: "yes" | "no" | "abstain") => void;
+  votingStructureConsent: BoardVotingStructureConsent | null;
+  onVoteStructureConsent: (vote: "yes" | "no") => void;
   showResolution: boolean;
   setShowResolution: (open: boolean) => void;
   resolutionTitle: string;
@@ -46,7 +58,9 @@ function statusTextTone(status: string): string {
 
 export default function BoardAgendaSection({
   agenda,
+  currentTurn,
   proposals,
+  myResolutionVotes,
   isDirector,
   isShareholder,
   showPropose,
@@ -57,9 +71,13 @@ export default function BoardAgendaSection({
   setAgendaTitle,
   agendaDesc,
   setAgendaDesc,
+  agendaWvrMultiplier,
+  setAgendaWvrMultiplier,
   proposing,
   onProposeAgenda,
   onVoteAgenda,
+  votingStructureConsent,
+  onVoteStructureConsent,
   showResolution,
   setShowResolution,
   resolutionTitle,
@@ -78,6 +96,22 @@ export default function BoardAgendaSection({
 
   const canPropose = isDirector || isShareholder;
 
+  function agendaVoteTiming(proposedTurn: number): string {
+    const turnsRemaining = boardVoteTurnsRemaining(proposedTurn, currentTurn);
+    if (turnsRemaining > 0) return t("boardVoteClosesIn", { turns: turnsRemaining });
+    const resolvesTurn = boardVoteResolvesTurn(proposedTurn);
+    return resolvesTurn != null ? t("boardVoteClosesAt", { turn: resolvesTurn }) : "";
+  }
+
+  function agendaProposerLabel(item: BoardAgendaItem): string {
+    const name = item.proposedByName?.trim();
+    const seatLabel =
+      item.proposedBySeat != null ? t("seatLabel", { seat: item.proposedBySeat + 1 }) : null;
+    if (name && seatLabel) return `${name} (${seatLabel})`;
+    if (name) return name;
+    return seatLabel ?? t("proposerUnknown");
+  }
+
   function agendaTypeLabel(type: string): string {
     switch (type) {
       case "dividend_change":
@@ -94,9 +128,17 @@ export default function BoardAgendaSection({
         return t("typeSpinoff");
       case "merger":
         return t("typeMerger");
+      case "voting_structure_change":
+        return t("typeVotingStructureChange");
       default:
         return type.replaceAll("_", " ");
     }
+  }
+
+  function resolutionVoteLabel(vote: "yes" | "no" | "abstain"): string {
+    if (vote === "yes") return t("voteYes");
+    if (vote === "no") return t("voteNo");
+    return t("voteAbstain");
   }
 
   function resolutionCategoryLabel(category: string): string {
@@ -122,6 +164,8 @@ export default function BoardAgendaSection({
     switch (status) {
       case "pending":
         return t("statusPending");
+      case "pending_class_consent":
+        return t("statusPendingClassConsent");
       case "approved":
         return t("statusApproved");
       case "rejected":
@@ -155,6 +199,59 @@ export default function BoardAgendaSection({
         }
       >
         <div className="space-y-3 pt-1">
+          {votingStructureConsent && (
+            <div className="space-y-2 rounded-lg border border-card-border bg-card-elevated/40 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-body font-medium text-foreground">
+                  {t("structureConsentTitle")}
+                </span>
+                <span className="font-mono text-body-sm tabular-nums text-muted">
+                  {t("structureConsentTally", {
+                    shareClass: t(
+                      votingStructureConsent.targetClass === "weighted"
+                        ? "structureConsentWeighted"
+                        : "structureConsentCommon"
+                    ),
+                    yes: formatCount(votingStructureConsent.yesShares),
+                    no: formatCount(votingStructureConsent.noShares),
+                    turn: votingStructureConsent.resolvesTurn,
+                  })}
+                </span>
+              </div>
+              <p className="text-body-sm text-muted">
+                {t("structureConsentTarget", {
+                  target:
+                    votingStructureConsent.targetMultiplier === null
+                      ? t("structureConsentTargetSingle")
+                      : t("agendaWvrMultiplier", {
+                          multiplier: votingStructureConsent.targetMultiplier,
+                        }),
+                })}
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                {isShareholder && (
+                  <SmallButton onClick={() => onVoteStructureConsent("yes")}>
+                    {t("structureConsentFor")}
+                  </SmallButton>
+                )}
+                {isShareholder && (
+                  <SmallButton tone="danger" onClick={() => onVoteStructureConsent("no")}>
+                    {t("structureConsentAgainst")}
+                  </SmallButton>
+                )}
+                {votingStructureConsent.myVote && (
+                  <span className="text-body-sm text-muted">
+                    {t("structureConsentMyVote", {
+                      vote:
+                        votingStructureConsent.myVote === "yes"
+                          ? t("structureConsentFor")
+                          : t("structureConsentAgainst"),
+                    })}
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
           {showPropose && (
             <div className="space-y-3 rounded-lg border border-card-border bg-card-elevated/30 p-3">
               <div className="grid gap-3 sm:grid-cols-2">
@@ -172,6 +269,9 @@ export default function BoardAgendaSection({
                     <option value="policy_change">{t("typePolicyChange")}</option>
                     <option value="spinoff">{t("typeSpinoff")}</option>
                     <option value="merger">{t("typeMerger")}</option>
+                    <option value="voting_structure_change">
+                      {t("typeVotingStructureChange")}
+                    </option>
                   </select>
                 </label>
                 <label className="block text-body-sm text-muted">
@@ -186,6 +286,23 @@ export default function BoardAgendaSection({
                   />
                 </label>
               </div>
+              {agendaType === "voting_structure_change" && (
+                <label className="block text-body-sm text-muted">
+                  {t("agendaWvrLabel")}
+                  <select
+                    value={agendaWvrMultiplier}
+                    onChange={(e) => setAgendaWvrMultiplier(e.target.value)}
+                    className={`mt-1 ${BOARD_INPUT_CLASS}`}
+                  >
+                    <option value="single">{t("agendaWvrSingle")}</option>
+                    {[2, 3, 4, 5, 6, 7, 8, 9, 10].map((multiplier) => (
+                      <option key={multiplier} value={String(multiplier)}>
+                        {t("agendaWvrMultiplier", { multiplier })}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <label className="block text-body-sm text-muted">
                 {t("agendaDescLabel")}
                 <textarea
@@ -225,13 +342,23 @@ export default function BoardAgendaSection({
                   </div>
                   <p className="text-body-sm text-muted">{item.description}</p>
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                    <span className="font-mono text-body-sm tabular-nums text-muted">
-                      {t("tallyLine", {
-                        yes: formatCount(item.yesVotes),
-                        no: formatCount(item.noVotes),
-                        abstain: formatCount(item.abstentions),
-                      })}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-body-sm text-muted">
+                        {t("agendaProposedBy", { proposer: agendaProposerLabel(item) })}
+                      </span>
+                      <span className="font-mono text-body-sm tabular-nums text-muted">
+                        {t("tallyLine", {
+                          yes: formatCount(item.yesVotes),
+                          no: formatCount(item.noVotes),
+                          abstain: formatCount(item.abstentions),
+                        })}
+                      </span>
+                      {item.status === "pending" && (
+                        <span className="text-body-sm text-muted">
+                          {agendaVoteTiming(item.proposedTurn)}
+                        </span>
+                      )}
+                    </div>
                     {isDirector && item.status === "pending" && (
                       <div className="flex items-center gap-1.5">
                         <SmallButton onClick={() => onVoteAgenda(item.id, "yes")}>
@@ -337,52 +464,64 @@ export default function BoardAgendaSection({
             <p className="py-2 text-body-sm text-muted">{t("resolutionsEmpty")}</p>
           ) : (
             <div className="divide-y divide-card-border/60">
-              {proposals.map((prop) => (
-                <div key={prop.id} className="space-y-1.5 py-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                      <span
-                        className={`rounded border border-card-border bg-card-elevated px-1.5 py-0.5 text-body-sm ${
-                          prop.binding ? "font-medium text-warning" : "text-muted"
-                        }`}
-                      >
-                        {prop.binding ? t("bindingBadge") : t("advisoryBadge")}
-                      </span>
-                      <span className="text-body-sm text-muted">
-                        {resolutionCategoryLabel(prop.category)}
-                      </span>
-                      <span className="text-body font-medium text-foreground">{prop.title}</span>
-                    </div>
-                    <span className={`text-body-sm font-medium ${statusTextTone(prop.status)}`}>
-                      {statusLabel(prop.status)}
-                    </span>
-                  </div>
-                  <p className="text-body-sm text-muted">{prop.description}</p>
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                    <span className="font-mono text-body-sm tabular-nums text-muted">
-                      {t("proposedByMeta", { author: prop.proposerName, turn: prop.closesTurn })} ·{" "}
-                      {t("tallyLine", {
-                        yes: formatCount(prop.yesVotes),
-                        no: formatCount(prop.noVotes),
-                        abstain: formatCount(prop.abstentions),
-                      })}
-                    </span>
-                    {isShareholder && prop.status === "open" && (
-                      <div className="flex items-center gap-1.5">
-                        <SmallButton onClick={() => onVoteResolution(prop.id, "yes")}>
-                          {t("voteYes")}
-                        </SmallButton>
-                        <SmallButton tone="danger" onClick={() => onVoteResolution(prop.id, "no")}>
-                          {t("voteNo")}
-                        </SmallButton>
-                        <SmallButton onClick={() => onVoteResolution(prop.id, "abstain")}>
-                          {t("voteAbstain")}
-                        </SmallButton>
+              {proposals.map((prop) => {
+                const myVote = myResolutionVotes[prop.id];
+                const hasVoted = myVote === "yes" || myVote === "no" || myVote === "abstain";
+                return (
+                  <div key={prop.id} className="space-y-1.5 py-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                        <span
+                          className={`rounded border border-card-border bg-card-elevated px-1.5 py-0.5 text-body-sm ${
+                            prop.binding ? "font-medium text-warning" : "text-muted"
+                          }`}
+                        >
+                          {prop.binding ? t("bindingBadge") : t("advisoryBadge")}
+                        </span>
+                        <span className="text-body-sm text-muted">
+                          {resolutionCategoryLabel(prop.category)}
+                        </span>
+                        <span className="text-body font-medium text-foreground">{prop.title}</span>
                       </div>
-                    )}
+                      <span className={`text-body-sm font-medium ${statusTextTone(prop.status)}`}>
+                        {statusLabel(prop.status)}
+                      </span>
+                    </div>
+                    <p className="text-body-sm text-muted">{prop.description}</p>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                      <span className="font-mono text-body-sm tabular-nums text-muted">
+                        {t("proposedByMeta", { author: prop.proposerName, turn: prop.closesTurn })}{" "}
+                        ·{" "}
+                        {t("tallyLine", {
+                          yes: formatCount(prop.yesVotes),
+                          no: formatCount(prop.noVotes),
+                          abstain: formatCount(prop.abstentions),
+                        })}
+                      </span>
+                      {hasVoted ? (
+                        <span className="rounded border border-card-border bg-card-elevated px-1.5 py-0.5 text-body-sm font-medium text-foreground">
+                          {t("yourResolutionVote", { vote: resolutionVoteLabel(myVote) })}
+                        </span>
+                      ) : isShareholder && prop.status === "open" ? (
+                        <div className="flex items-center gap-1.5">
+                          <SmallButton onClick={() => onVoteResolution(prop.id, "yes")}>
+                            {t("voteYes")}
+                          </SmallButton>
+                          <SmallButton
+                            tone="danger"
+                            onClick={() => onVoteResolution(prop.id, "no")}
+                          >
+                            {t("voteNo")}
+                          </SmallButton>
+                          <SmallButton onClick={() => onVoteResolution(prop.id, "abstain")}>
+                            {t("voteAbstain")}
+                          </SmallButton>
+                        </div>
+                      ) : null}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

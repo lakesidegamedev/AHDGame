@@ -4,7 +4,6 @@ import type { CorporationVote } from "@/lib/db/types/corporationVote";
 import { executeCorporationBondDefaultDissolution } from "@/lib/bonds/executeCorporationBondDefaultDissolution";
 import { withCorporationSettlementLock } from "@/lib/corporations/settlementLock";
 import { recordShareTrade } from "@/lib/corporations/shareTradeHistory";
-import { isValidSuperShareMultiplier } from "@/lib/corporations/superShares";
 import { issuanceDilutionFactorExpr } from "@/lib/corporations/shareConsolidation";
 import {
   placementPricePerShare,
@@ -163,39 +162,6 @@ export async function applyPassedVoteEffects(opts: {
           },
         });
       }
-      break;
-    }
-
-    case "adopt_supershares": {
-      const multiplier = vote.payload.superShareMultiplier;
-      if (!isValidSuperShareMultiplier(multiplier)) return;
-      // Single atomic pipeline update: stamp the multiplier and mark the CEO's
-      // current shares as supershares. The $exists guard makes a double-apply
-      // (or a race with an IPO-path adoption) a no-op.
-      await corporationsCollection(db).updateOne(
-        { _id: corporation._id, superShareMultiplier: { $exists: false } },
-        [
-          {
-            $set: {
-              superShareMultiplier: multiplier,
-              superSharesAdoptedAtTurn: currentTurn,
-              updatedAt: now,
-              shareholders: {
-                $map: {
-                  input: { $ifNull: ["$shareholders", []] },
-                  in: {
-                    $cond: [
-                      { $eq: ["$$this.characterId", corporation.ceoId] },
-                      { $mergeObjects: ["$$this", { superShares: "$$this.shares" }] },
-                      "$$this",
-                    ],
-                  },
-                },
-              },
-            },
-          },
-        ]
-      );
       break;
     }
 

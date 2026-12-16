@@ -50,7 +50,9 @@ export async function GET(req: Request) {
       );
     }
 
-    const { updated, pulseCount } = await applyPriceMultipliers();
+    const { updated, pulseCount } = await applyPriceMultipliers(undefined, {
+      currentTurn: gameState.currentTurn,
+    });
     await generateStockExchangeSnapshots(gameState.currentTurn);
 
     const durationMs = Date.now() - start;

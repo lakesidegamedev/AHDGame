@@ -568,10 +568,13 @@ export function FoundCorporationModal({
                       className="mt-0.5 accent-primary"
                     />
                     <span>
-                      <span className="font-medium text-foreground">Dual-class supershares</span>
+                      <span className="font-medium text-foreground">
+                        Weighted voting rights (WVR, dual-class supershares)
+                      </span>
                       <span className="block text-body-sm text-muted mt-0.5">
                         Keep voting control while offering up to {SUPERSHARE_IPO_MAX_FLOAT_PCT}% of
-                        the company. Founder shares become ordinary shares when sold.
+                        the company. Founder shares become ordinary shares when sold. The board can
+                        later change or remove WVR with board approval and class consent.
                       </span>
                     </span>
                   </label>

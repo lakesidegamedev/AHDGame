@@ -5,6 +5,7 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { corporationCeoVotesCollection } from "@/lib/db/repositories/corporationCeoVotes";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -48,14 +49,16 @@ export async function POST(_request: Request, { params }: RouteParams) {
     // Only mark the seat vacant if it was already vacant before the offer.
     // If the current CEO declines a re-election offer, the seat stays filled.
     const wasAlreadyVacant = corporation.ceoVacant === true;
+    await corporationCeoVotesCollection(db).deleteMany({ corporationId: corporation._id });
     await corporationsCollection(db).updateOne(
       { _id: corporation._id },
       {
         $set: {
           ...(wasAlreadyVacant ? { ceoVacant: true } : {}),
+          ceoDeclinedCandidateId: myChar._id,
           updatedAt: new Date(),
         },
-        $unset: { pendingCeoCharacterId: "" },
+        $unset: { pendingCeoCharacterId: "", ceoVoteOpenedTurn: "" },
       }
     );
 

@@ -5,9 +5,9 @@ import { unplacedIpoShares } from "@/lib/corporations/rules/dividendShares";
  * Founder supershares (dual-class structure, S#33).
  *
  * A corporation may adopt a dual-class share structure either at IPO (founder
- * opt-in) or later via an `adopt_supershares` shareholder vote. Adoption stamps
- * `superShareMultiplier` on the corp and marks the founding CEO's shares held
- * at that moment as supershares (`Shareholder.superShares`).
+ * opt-in) or later through a board agenda vote plus affected-class consent.
+ * Adoption stamps `superShareMultiplier` on the corp and marks the founding
+ * CEO's shares held at that moment as supershares (`Shareholder.superShares`).
  *
  * Mechanics:
  * - Supershares are identical economically (dividends, dissolution payouts,

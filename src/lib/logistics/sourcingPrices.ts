@@ -110,6 +110,37 @@ export function shortageResponsiveToleranceSlack(args: {
   return BUYER_TOLERANCE_SLACK + SHORTAGE_TOLERANCE_MAX_EXTRA * severity;
 }
 
+/**
+ * One buyer's max-min cap for distinct states. The scratch prefix contains
+ * positive demand in state order. Compact it in place after each round, keeping
+ * both that order and the order of subtraction when multiple buyers fill.
+ */
+export function fairForeignBuyerBudget(
+  supply: number,
+  active: Float64Array,
+  count: number,
+  buyer: number
+): number {
+  if (buyer < 0) return 0;
+  while (count > 0 && supply > Number.EPSILON) {
+    const share = supply / count;
+    let next = 0;
+    for (let i = 0; i < count; i++) {
+      const units = active[i];
+      if (units <= share) {
+        if (i === buyer) return units;
+        supply = Math.max(0, supply - units);
+      } else {
+        if (i === buyer) buyer = next;
+        active[next++] = units;
+      }
+    }
+    if (next === count) return share;
+    count = next;
+  }
+  return 0;
+}
+
 export /**
  * Split one foreign country's scarce spare by max-min fair share.
  * Buyers with less remaining demand are filled first, and the rest share what

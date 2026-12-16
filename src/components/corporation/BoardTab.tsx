@@ -18,6 +18,7 @@ import BoardElectionsSection from "./board/BoardElectionsSection";
 import BoardAgendaSection from "./board/BoardAgendaSection";
 import BoardMetricsSection from "./board/BoardMetricsSection";
 import BoardControlsSection from "./board/BoardControlsSection";
+import BoardCeoSection, { type CeoVoteState } from "./board/BoardCeoSection";
 import {
   auditRiskTextTone,
   extractMaterialAuditFindings,
@@ -34,7 +35,7 @@ interface BoardTabProps {
   onRefresh: () => void;
 }
 
-type BoardSubTab = "seats" | "agenda" | "audit" | "director";
+type BoardSubTab = "seats" | "ceo" | "agenda" | "audit" | "director";
 
 export default function BoardTab({ corporation, corpId, myCharacterId, onRefresh }: BoardTabProps) {
   const t = useTranslations("corporations.board");
@@ -50,7 +51,11 @@ export default function BoardTab({ corporation, corpId, myCharacterId, onRefresh
   const [activeSubTab, setActiveSubTab] = useState<BoardSubTab>("seats");
   const [runningFor, setRunningFor] = useState<number | null>(null);
   const [votingFor, setVotingFor] = useState<string | null>(null);
+  const [withdrawingCandidacy, setWithdrawingCandidacy] = useState(false);
   const [votingChair, setVotingChair] = useState(false);
+  const [ceoVotes, setCeoVotes] = useState<CeoVoteState | null>(null);
+  const [ceoVoteLoading, setCeoVoteLoading] = useState(false);
+  const [interimCharacterId, setInterimCharacterId] = useState("");
 
   const form = useBoardFormState();
   const {
@@ -67,6 +72,7 @@ export default function BoardTab({ corporation, corpId, myCharacterId, onRefresh
     setAgendaDesc,
     proposing,
     setProposing,
+    agendaWvrMultiplier,
     dividendRate,
     setDividendRate,
     submittingDividend,
@@ -122,17 +128,38 @@ export default function BoardTab({ corporation, corpId, myCharacterId, onRefresh
     }
   }, [corpId, setAgendaForm, setCeoCompForm, setDefenseForm]);
 
+  const fetchCeoVotes = useCallback(async () => {
+    try {
+      const data = await fetchJson<Partial<CeoVoteState>>(`/api/corporations/${corpId}/ceo/vote`, {
+        feature: "corp-ceo-vote",
+      });
+      setCeoVotes({
+        tallies: Array.isArray(data.tallies) ? data.tallies : [],
+        myVote: data.myVote ?? null,
+        totalVotes: data.totalVotes,
+        pendingCeoCharacterId: data.pendingCeoCharacterId,
+        ceoCharacterId: data.ceoCharacterId,
+        ceoVacant: data.ceoVacant,
+        ceoInterim: data.ceoInterim,
+        ceoVoteOpenedTurn: data.ceoVoteOpenedTurn ?? null,
+        canAppointInterim: data.canAppointInterim,
+      });
+    } catch {
+      // The rest of the board tab still works if the CEO tally fails to load.
+    }
+  }, [corpId]);
+
   useEffect(() => {
     let cancelled = false;
     async function load() {
       if (cancelled) return;
-      await fetchBoard();
+      await Promise.all([fetchBoard(), fetchCeoVotes()]);
     }
     void load();
     return () => {
       cancelled = true;
     };
-  }, [fetchBoard]);
+  }, [fetchBoard, fetchCeoVotes]);
 
   async function postBoardAction(
     payload: Record<string, unknown>,
@@ -175,6 +202,24 @@ export default function BoardTab({ corporation, corpId, myCharacterId, onRefresh
     setVotingFor(null);
   }
 
+  async function handleOppose(seat: number, candidateId: string) {
+    setVotingFor(`${seat}-${candidateId}-oppose`);
+    await postBoardAction({ action: "oppose", candidateId, seat });
+    setVotingFor(null);
+  }
+
+  async function handleCancelVote(seat: number) {
+    setVotingFor(`${seat}-cancel`);
+    await postBoardAction({ action: "cancel_vote", seat });
+    setVotingFor(null);
+  }
+
+  async function handleWithdrawCandidacy() {
+    setWithdrawingCandidacy(true);
+    await postBoardAction({ action: "withdraw_candidacy" });
+    setWithdrawingCandidacy(false);
+  }
+
   async function handleResign(seat: number) {
     await postBoardAction({ action: "resign", seat }, { refreshCorp: true });
   }
@@ -185,22 +230,28 @@ export default function BoardTab({ corporation, corpId, myCharacterId, onRefresh
       return;
     }
     setProposing(true);
-    await postBoardAction(
-      {
-        action: "propose_agenda",
-        type: agendaType,
-        title: agendaTitle,
-        description: agendaDesc,
+    const payload: Record<string, unknown> = {
+      action: "propose_agenda",
+      type: agendaType,
+      title: agendaTitle,
+      description: agendaDesc,
+    };
+    if (agendaType === "voting_structure_change") {
+      payload.superShareMultiplier =
+        agendaWvrMultiplier === "single" ? null : Number(agendaWvrMultiplier);
+    }
+    await postBoardAction(payload, {
+      onSuccess: () => {
+        setShowPropose(false);
+        setAgendaTitle("");
+        setAgendaDesc("");
       },
-      {
-        onSuccess: () => {
-          setShowPropose(false);
-          setAgendaTitle("");
-          setAgendaDesc("");
-        },
-      }
-    );
+    });
     setProposing(false);
+  }
+
+  async function handleVoteStructureConsent(vote: "yes" | "no") {
+    await postBoardAction({ action: "vote_structure_consent", vote });
   }
 
   async function handleVoteAgenda(agendaId: string, vote: "yes" | "no" | "abstain") {
@@ -270,8 +321,12 @@ export default function BoardTab({ corporation, corpId, myCharacterId, onRefresh
     );
   }
 
-  async function handleVoteRecall(seat: number) {
-    await postBoardAction({ action: "vote_recall", seat, vote: "yes" });
+  async function handleOpenRemovalVote(seat: number) {
+    await postBoardAction({ action: "petition_recall", seat });
+  }
+
+  async function handleVoteRemoval(seat: number, vote: "yes" | "no") {
+    await postBoardAction({ action: "vote_recall", seat, vote });
   }
 
   async function handleAppointObserver(holder: BoardElectionHolder) {
@@ -306,6 +361,67 @@ export default function BoardTab({ corporation, corpId, myCharacterId, onRefresh
     setSubmittingInsurance(true);
     await postBoardAction({ action: "purchase_do_insurance", coverageAmount: doCoverage });
     setSubmittingInsurance(false);
+  }
+
+  async function handleCeoVote(candidateCharacterId: string) {
+    setCeoVoteLoading(true);
+    try {
+      const res = await fetch(`/api/corporations/${corpId}/ceo/vote`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ candidateCharacterId }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (res.ok) {
+        setToast({ message: t("ceoVoteRecorded"), variant: "success" });
+        await fetchCeoVotes();
+        void fetchBoard();
+        onRefresh();
+      } else {
+        setToast({ message: data.error || t("actionFailed"), variant: "error" });
+      }
+    } catch {
+      setToast({ message: t("networkError"), variant: "error" });
+    } finally {
+      setCeoVoteLoading(false);
+    }
+  }
+
+  async function handleWithdrawCeoVote() {
+    setCeoVoteLoading(true);
+    try {
+      const res = await fetch(`/api/corporations/${corpId}/ceo/vote`, { method: "DELETE" });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (res.ok) {
+        setToast({ message: t("ceoVoteWithdrawn"), variant: "success" });
+        await fetchCeoVotes();
+        void fetchBoard();
+        onRefresh();
+      } else {
+        setToast({ message: data.error || t("actionFailed"), variant: "error" });
+      }
+    } catch {
+      setToast({ message: t("networkError"), variant: "error" });
+    } finally {
+      setCeoVoteLoading(false);
+    }
+  }
+
+  async function handleAppointInterim() {
+    if (!interimCharacterId) {
+      setToast({ message: t("ceoSelectFirst"), variant: "error" });
+      return;
+    }
+    setCeoVoteLoading(true);
+    const ok = await postBoardAction(
+      { action: "appoint_interim_ceo", characterId: interimCharacterId },
+      { refreshCorp: true }
+    );
+    if (ok) {
+      setInterimCharacterId("");
+      await fetchCeoVotes();
+    }
+    setCeoVoteLoading(false);
   }
 
   if (loading) {
@@ -366,6 +482,7 @@ export default function BoardTab({ corporation, corpId, myCharacterId, onRefresh
 
   const tabs: Array<{ id: BoardSubTab; label: string; count?: number }> = [
     { id: "seats", label: t("tabSeats"), count: declaredCandidates || undefined },
+    { id: "ceo", label: t("tabCeo"), count: ceoVotes?.totalVotes || undefined },
     { id: "agenda", label: t("tabAgenda"), count: pendingItems || undefined },
     { id: "audit", label: t("tabAudit") },
     ...(isBoardChair ? [{ id: "director" as const, label: t("tabDirector") }] : []),
@@ -493,11 +610,19 @@ export default function BoardTab({ corporation, corpId, myCharacterId, onRefresh
             canVote={canVote}
             isShareholder={isShareholder}
             myCharacterId={myCharacterId}
+            currentTurn={boardData.currentTurn}
+            boardChairVoteResolvesTurn={boardData.boardChairVoteResolvesTurn ?? null}
+            removalVote={boardData.removalVote ?? null}
+            removalCooldownTurnsRemaining={boardData.removalCooldownTurnsRemaining ?? 0}
+            canOpenRemovalVote={boardData.canOpenRemovalVote === true}
             runningFor={runningFor}
+            withdrawingCandidacy={withdrawingCandidacy}
             money={money}
             onRun={(seat) => void handleRunForSeat(seat)}
+            onWithdrawCandidacy={() => void handleWithdrawCandidacy()}
             onResign={(seat) => void handleResign(seat)}
-            onVoteRecall={(seat) => void handleVoteRecall(seat)}
+            onOpenRemovalVote={(seat) => void handleOpenRemovalVote(seat)}
+            onVoteRemoval={(seat, vote) => void handleVoteRemoval(seat, vote)}
           />
           <BoardElectionsSection
             upForElection={boardData.upForElection}
@@ -506,17 +631,39 @@ export default function BoardTab({ corporation, corpId, myCharacterId, onRefresh
             ballots={ballots}
             holders={boardData.holders ?? []}
             canVote={canVote}
+            myElectionVotes={boardData.myElectionVotes}
+            myElectionOppositions={boardData.myElectionOppositions}
             nppVoteStats={boardData.nppVoteStats}
             votingFor={votingFor}
             onVote={(seat, candidateId) => void handleVote(seat, candidateId)}
+            onOppose={(seat, candidateId) => void handleOppose(seat, candidateId)}
+            onCancelVote={(seat) => void handleCancelVote(seat)}
           />
         </div>
+      )}
+
+      {currentTab === "ceo" && (
+        <BoardCeoSection
+          corporation={corporation}
+          myCharacterId={myCharacterId}
+          isDirector={isDirector}
+          ceoVotes={ceoVotes}
+          currentTurn={boardData.currentTurn}
+          loading={ceoVoteLoading}
+          interimCharacterId={interimCharacterId}
+          onInterimCharacterChange={setInterimCharacterId}
+          onVoteCeo={(characterId) => void handleCeoVote(characterId)}
+          onWithdrawCeoVote={() => void handleWithdrawCeoVote()}
+          onAppointInterim={() => void handleAppointInterim()}
+        />
       )}
 
       {currentTab === "agenda" && (
         <BoardAgendaSection
           agenda={boardData.agenda}
+          currentTurn={boardData.currentTurn}
           proposals={boardData.proposals}
+          myResolutionVotes={boardData.myResolutionVotes ?? {}}
           isDirector={isDirector}
           isShareholder={isShareholder}
           showPropose={showPropose}
@@ -527,9 +674,13 @@ export default function BoardTab({ corporation, corpId, myCharacterId, onRefresh
           setAgendaTitle={setAgendaTitle}
           agendaDesc={agendaDesc}
           setAgendaDesc={setAgendaDesc}
+          agendaWvrMultiplier={agendaWvrMultiplier}
+          setAgendaWvrMultiplier={form.setAgendaWvrMultiplier}
           proposing={proposing}
           onProposeAgenda={() => void handleProposeAgenda()}
           onVoteAgenda={(id, vote) => void handleVoteAgenda(id, vote)}
+          votingStructureConsent={boardData.votingStructureConsent ?? null}
+          onVoteStructureConsent={(vote) => void handleVoteStructureConsent(vote)}
           showResolution={showResolution}
           setShowResolution={setShowResolution}
           resolutionTitle={resolutionTitle}
