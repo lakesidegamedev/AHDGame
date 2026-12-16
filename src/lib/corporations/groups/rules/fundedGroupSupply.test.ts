@@ -259,6 +259,31 @@ describe("fundedGroupSupply rules and TS/Rust parity", () => {
     }
   );
 
+  it("keeps a priority rebate even when the buyer has no group summary row", () => {
+    vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "off");
+    const s = buildScenario("members", true);
+    const result = advanceProducerEconomy(s.economyInput);
+    const cash = new Map(result.accounts.map((account) => [account.id, account.cash]));
+    const input = {
+      ...s.groupPlan,
+      ...s,
+      turn: 50,
+      tradeReceipt: result.tradeReceipt,
+      membersByRootId: new Map([[s.rootId, [s.sisterAutoId]]]),
+      discountByRootId: new Map([[s.rootId, 1]]),
+      closingCash: new Map(cash),
+    };
+    const expected = planFundedGroupSupplyRebates({ ...input, closingCash: cash });
+    expect(expected.transfers.length).toBeGreaterThan(0);
+
+    const group = prepareGroupSettlement(input);
+    collectBuyerTrades(input.tradeReceipt, group);
+    const { planned, summaries } = group.finish();
+    expect(planned).toEqual(expected);
+    expect(input.closingCash).toEqual(cash);
+    expect(summaries.size).toBe(0);
+  });
+
   it("gives sister subsidiaries priority at the seller's posted market ask while keeping own sites first", () => {
     vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "off");
     const s = buildScenario("members", true);

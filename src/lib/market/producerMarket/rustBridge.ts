@@ -286,7 +286,6 @@ const FL_HAS_OWN_TIER = 1 << 3;
 
 // Neither synchronous binding retains a view of packed inputs.
 const newBinaryScratch = () => ({
-  rowScratch: new Uint32Array(0),
   u32Scratch: new Uint32Array(0),
   f64Scratch: new Float64Array(0),
 });
@@ -351,24 +350,32 @@ export function packRustMarket(
   spilloverHouseholdIds?: ReadonlySet<string>
 ) {
   const scratch = owned ? newBinaryScratch() : sharedBinaryScratch;
-  let { rowScratch, u32Scratch, f64Scratch } = scratch;
+  let { u32Scratch, f64Scratch } = scratch;
   if (!Number.isSafeInteger(input.turn) || input.turn < 0) throw new Error("Invalid market turn");
 
   const numAccounts = input.accounts.length;
   const numOffers = input.offers.length;
   const numOrders = input.orders.length;
   const rowLength = numOffers * OFFER_U32_WIDTH + numOrders * ORDER_U32_WIDTH;
-  if (rowLength > rowScratch.length) {
-    rowScratch = new Uint32Array(Math.max(rowLength, rowScratch.length * 2));
+  // Stage rows at the front of the output until the lane count is known.
+  // Reserve the settlement index and room for typical eligibility lists.
+  // Larger tails still grow to their exact size once we've indexed the orders.
+  const headerLength = 22;
+  const minimumLength = headerLength + rowLength + numOrders + 1;
+  if (minimumLength > u32Scratch.length) {
+    u32Scratch = new Uint32Array(minimumLength + Math.ceil(rowLength / 3));
   }
-  const offerU32 = rowScratch.subarray(0, numOffers * OFFER_U32_WIDTH);
-  const orderU32 = rowScratch.subarray(numOffers * OFFER_U32_WIDTH, rowLength);
+  const rows = u32Scratch.subarray(0, rowLength);
+  const offerU32 = rows.subarray(0, numOffers * OFFER_U32_WIDTH);
+  const orderU32 = rows.subarray(numOffers * OFFER_U32_WIDTH);
 
   const offerF64Start = numAccounts * 2;
   const orderF64Start = offerF64Start + numOffers * OFFER_F64_WIDTH;
   const baseF64Length = orderF64Start + numOrders * ORDER_F64_WIDTH;
-  if (baseF64Length > f64Scratch.length) {
-    f64Scratch = new Float64Array(Math.max(baseF64Length, f64Scratch.length * 2));
+  if (baseF64Length + 1 > f64Scratch.length) {
+    // Every market appends a sensitivity slot, and each order can add a
+    // quantity and a spend group. Avoid immediately doubling a fresh buffer.
+    f64Scratch = new Float64Array(baseF64Length + 1 + 2 * numOrders);
   }
   const acctCredit = f64Scratch.subarray(numAccounts, offerF64Start);
   acctCredit.fill(0);
@@ -787,11 +794,10 @@ export function packRustMarket(
   const numEligSets = eligSetLists.length;
   const numBlockedEdges = blockedEdges.length / 2;
 
+  const rowStart = headerLength + numLanes * 2;
   const totalU32 =
-    22 +
-    numLanes * 2 +
-    numOffers * OFFER_U32_WIDTH +
-    numOrders * ORDER_U32_WIDTH +
+    rowStart +
+    rowLength +
     numOrders +
     (numEligSets + 1) +
     totalEligEntries +
@@ -803,9 +809,12 @@ export function packRustMarket(
     prefAcctIdxs.length;
 
   if (totalU32 > u32Scratch.length) {
-    u32Scratch = new Uint32Array(Math.max(totalU32, u32Scratch.length * 2));
+    u32Scratch = new Uint32Array(totalU32);
   }
   const u32s = u32Scratch.subarray(0, totalU32);
+  // TypedArray.set handles overlapping ranges. Move both tables before
+  // writing the header, even if a large tail required a new backing store.
+  u32s.set(rows, rowStart);
   u32s[0] = hflags;
   u32s[1] = numAccounts;
   u32s[2] = numOffers;
@@ -829,16 +838,10 @@ export function packRustMarket(
   u32s[20] = prefAcctIdxs.length;
   u32s[21] = 0;
 
-  let u = 22;
-  u32s.set(laneComm, u);
-  u += numLanes;
-  u32s.set(laneBook, u);
-  u += numLanes;
-  u32s.set(offerU32, u);
-  u += numOffers * OFFER_U32_WIDTH;
-  const orderU32Start = u;
-  u32s.set(orderU32, u);
-  u += numOrders * ORDER_U32_WIDTH;
+  u32s.set(laneComm, headerLength);
+  u32s.set(laneBook, headerLength + numLanes);
+  const orderU32Start = rowStart + numOffers * OFFER_U32_WIDTH;
+  let u = rowStart + rowLength;
   if (ordersSorted) {
     for (let i = 0; i < numOrders; i++) u32s[u + i] = i;
   } else {
@@ -893,7 +896,7 @@ export function packRustMarket(
   f64s[f++] = input.demandCurve?.priceSensitivity ?? 0;
   f64s.set(prefVals, f);
 
-  if (!owned) Object.assign(sharedBinaryScratch, { rowScratch, u32Scratch, f64Scratch });
+  if (!owned) Object.assign(sharedBinaryScratch, { u32Scratch, f64Scratch });
   return {
     u32s,
     f64s,
