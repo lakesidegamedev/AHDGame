@@ -20,7 +20,7 @@ import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
-import { glutStaggerEligible } from "@/lib/turn/npp/cohort";
+import { glutStaggerEligible, glutStaggerFilter } from "@/lib/turn/npp/cohort";
 import {
   anchorToCorpCapital,
   resolveCorpLiquidCurrencyCode,
@@ -187,7 +187,7 @@ async function runNppCorpTreasury(
 ): Promise<number> {
   const nppCorps = await corporationsCollection(db)
     .find(
-      { ceoType: "npp", suspended: { $ne: true } },
+      { ceoType: "npp", suspended: { $ne: true }, ...glutStaggerFilter(turn) },
       {
         projection: {
           countryId: 1,

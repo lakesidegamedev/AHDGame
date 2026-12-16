@@ -12,6 +12,33 @@ export function glutStaggerEligible(corpId: string, turn: number): boolean {
 }
 
 /**
+ * An ObjectId ends in a hexadecimal digit. The other five digits of
+ * corpTailHash add a multiple of 16, so they cannot affect an eight-turn
+ * slot. Keep the application check for legacy IDs and as the final authority.
+ */
+export function glutStaggerFilter(turn: number, field: "_id" | "corporationId" = "_id") {
+  if (
+    16 % GLUT_STATE_CHANGE_STAGGER !== 0 ||
+    !Number.isSafeInteger(turn) ||
+    Math.abs(turn) > Number.MAX_SAFE_INTEGER - 0xffffff
+  )
+    return {};
+  const suffixes = Array.from("0123456789abcdef").filter((digit) =>
+    glutStaggerEligible(digit, turn)
+  );
+  const id = "$" + field;
+  return {
+    $expr: {
+      $cond: [
+        { $eq: [{ $type: id }, "objectId"] },
+        { $in: [{ $substrBytes: [{ $toString: id }, 23, 1] }, suffixes] },
+        true,
+      ],
+    },
+  };
+}
+
+/**
  * Cohort parity check aligned with `glutStaggerEligible` so every sub-modulus
  * dividing `GLUT_STATE_CHANGE_STAGGER` (such as 2 or 4) includes 100% of each
  * corporation's stagger slots without starving any cohort slice.

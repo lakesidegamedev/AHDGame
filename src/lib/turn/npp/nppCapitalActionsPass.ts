@@ -28,7 +28,7 @@ import {
   corporateOwnershipRows,
   getControllingCorporateParent,
 } from "@/lib/corporations/corporateOwnership";
-import { glutStaggerEligible } from "@/lib/turn/npp/cohort";
+import { glutStaggerEligible, glutStaggerFilter } from "@/lib/turn/npp/cohort";
 import { operatorPermissionsFor } from "@/lib/turn/npp/operatorPermissions";
 import { operatorMay } from "@/lib/corporations/rules/operatorPolicy";
 import { getNppCashFloorAnchor } from "@/lib/turn/npp/nppCashReserve";
@@ -103,7 +103,7 @@ export async function processNppCapitalActions(
   let attempts = 0;
   const allNppCorps = await corporationsCollection(db)
     .find(
-      { ceoType: "npp", suspended: { $ne: true } },
+      { ceoType: "npp", suspended: { $ne: true }, ...glutStaggerFilter(turn) },
       {
         projection: {
           name: 1,
