@@ -9,13 +9,15 @@ vi.mock("@/lib/api/rateLimit", () => ({
   checkRateLimit: vi.fn(() => ({ ok: true })),
   rateLimitResponse: vi.fn(),
 }));
-vi.mock("@/lib/settlement/germanReferendumConsent", () => ({ consentGermanReferendum: vi.fn() }));
-vi.mock("@/lib/settlement/germanReferendumCampaign", () => ({
+vi.mock("@/lib/countries/de/settlement/germanReferendumConsent", () => ({
+  consentGermanReferendum: vi.fn(),
+}));
+vi.mock("@/lib/countries/de/settlement/germanReferendumCampaign", () => ({
   campaignPeacefulGermanReferendum: vi.fn(),
 }));
 const actor = new ObjectId();
 function request(body: unknown) {
-  return new Request("http://localhost/api/world/german-reunification", {
+  return new Request("http://localhost/api/world/german-question?view=peaceful-reunification", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -30,7 +32,8 @@ beforeEach(async () => {
   } as never);
 });
 it("uses the authenticated actor and forwards a specific consent selection", async () => {
-  const { consentGermanReferendum } = await import("@/lib/settlement/germanReferendumConsent");
+  const { consentGermanReferendum } =
+    await import("@/lib/countries/de/settlement/germanReferendumConsent");
   vi.mocked(consentGermanReferendum).mockResolvedValue({ ok: true, proposal: {} } as never);
   const { POST } = await import("./route");
   const proposalId = new ObjectId().toHexString();
@@ -53,7 +56,7 @@ it("uses the authenticated actor and forwards a specific consent selection", asy
 });
 it("validates and forwards campaign request identity", async () => {
   const { campaignPeacefulGermanReferendum } =
-    await import("@/lib/settlement/germanReferendumCampaign");
+    await import("@/lib/countries/de/settlement/germanReferendumCampaign");
   vi.mocked(campaignPeacefulGermanReferendum).mockResolvedValue({
     ok: true,
     actions: 1,

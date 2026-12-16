@@ -43,7 +43,7 @@ import {
 import { actuateSettlementOutcome } from "@/lib/settlement/actuate";
 import { emitSettlementWire } from "@/lib/settlement/emitWire";
 import { claimStatusTransition } from "@/lib/turn/atomicClaim";
-import { closeGermanPeacefulReferendum } from "@/lib/settlement/closeGermanPeacefulReferendum";
+import { closeGermanPeacefulReferendum } from "@/lib/countries/de/settlement/closeGermanPeacefulReferendum";
 
 export interface SettlementTurnResult {
   playsResolved: number;

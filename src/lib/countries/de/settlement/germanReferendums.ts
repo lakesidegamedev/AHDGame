@@ -41,7 +41,7 @@ export type GermanReferendumRecord =
   | { id: string; status: "campaigning"; window: GermanReferendumWindow }
   | {
       id: string;
-      status: "rejected" | "approved_pending_review";
+      status: "rejected" | "approved_pending_reunification";
       window: GermanReferendumWindow;
       result: GermanReferendumResult;
     };
@@ -54,7 +54,11 @@ export function closeGermanReferendum(
   if (record.status !== "campaigning") return record;
   const result = resolveGermanReferendumWindow(record.window, record.id, turn);
   if (!result) return record;
-  return { ...record, status: result.passed ? "approved_pending_review" : "rejected", result };
+  return {
+    ...record,
+    status: result.passed ? "approved_pending_reunification" : "rejected",
+    result,
+  };
 }
 
 /** Computes the campaign effect only. The caller must atomically debit the

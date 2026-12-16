@@ -26,7 +26,14 @@ export interface GermanPeacefulReferendum extends Document {
   _id: string;
   kind: "proposal";
   worldEpochId: string;
-  status: "consenting" | "campaigning" | "rejected" | "approved_pending_review";
+  status:
+    | "consenting"
+    | "campaigning"
+    | "rejected"
+    | "expired"
+    | "approved_pending_reunification"
+    | "reunified";
+  settlementId?: ObjectId;
   approvals: Partial<Record<Germany, Consent>>;
   createdTurn: number;
   window?: GermanReferendumWindow;

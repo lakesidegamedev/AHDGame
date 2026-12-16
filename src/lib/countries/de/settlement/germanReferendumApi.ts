@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import type { Document } from "mongodb";
+import { isHexObjectIdString } from "@/lib/utils/objectIdHex";
 import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter, requireHumanSessionWithCharacter } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
@@ -9,33 +10,36 @@ import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import {
   consentGermanReferendum,
   type GermanPeacefulReferendum,
-} from "@/lib/settlement/germanReferendumConsent";
-import { campaignPeacefulGermanReferendum } from "@/lib/settlement/germanReferendumCampaign";
+} from "@/lib/countries/de/settlement/germanReferendumConsent";
+import { campaignPeacefulGermanReferendum } from "@/lib/countries/de/settlement/germanReferendumCampaign";
 import { aggregateYesShare, leanFromUnits } from "@/lib/referendum/cohortEngine";
 
 interface StoredDocument extends Document {
   _id: string;
 }
+const proposalIdSchema = z.string().refine(isHexObjectIdString);
+const requestIdCharacters = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_-";
 const bodySchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("consent"),
     countryId: z.enum(["DE", "DD"]),
-    proposalId: z
-      .string()
-      .regex(/^[a-f0-9]{24}$/)
-      .optional(),
+    proposalId: proposalIdSchema.optional(),
   }),
   z.object({
     action: z.literal("campaign"),
     countryId: z.enum(["DE", "DD"]),
-    proposalId: z.string().regex(/^[a-f0-9]{24}$/),
+    proposalId: proposalIdSchema,
     side: z.enum(["yes", "no"]),
     presetId: z.string().min(1).max(64),
-    requestId: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),
+    requestId: z
+      .string()
+      .min(1)
+      .max(64)
+      .refine((value) => [...value].every((character) => requestIdCharacters.includes(character))),
   }),
 ]);
 
-export async function GET() {
+export async function getPeacefulGermanReferendum() {
   try {
     const auth = await requireAuthWithCharacter();
     if (!auth.ok) return auth.response;
@@ -85,7 +89,7 @@ export async function GET() {
   }
 }
 
-export async function POST(request: Request) {
+export async function postPeacefulGermanReferendum(request: Request) {
   try {
     const auth = await requireHumanSessionWithCharacter(request);
     if (!auth.ok) return auth.response;

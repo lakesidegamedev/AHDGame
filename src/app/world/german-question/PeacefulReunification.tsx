@@ -30,13 +30,15 @@ export function PeacefulReunification({ countryId }: { countryId: string }) {
   const [presetId, setPresetId] = useState(GROUND_GAME_PRESETS[0].id);
   const request = useRef<{ key: string; id: string } | null>(null);
   const refresh = useCallback(async () => {
-    const response = await fetch("/api/world/german-reunification", { cache: "no-store" });
+    const response = await fetch("/api/world/german-question?view=peaceful-reunification", {
+      cache: "no-store",
+    });
     if (!response.ok) throw new Error("Could not load the referendum.");
     setView(await response.json());
   }, []);
   useEffect(() => {
     if (countryId !== GERMAN_QUESTION_TARGET && countryId !== GERMAN_QUESTION_CHALLENGER) return;
-    void fetch("/api/world/german-reunification", { cache: "no-store" })
+    void fetch("/api/world/german-question?view=peaceful-reunification", { cache: "no-store" })
       .then((response) => {
         if (!response.ok) throw new Error("Could not load the referendum.");
         return response.json();
@@ -50,7 +52,7 @@ export function PeacefulReunification({ countryId }: { countryId: string }) {
     setBusy(true);
     setError("");
     try {
-      const response = await fetch("/api/world/german-reunification", {
+      const response = await fetch("/api/world/german-question?view=peaceful-reunification", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -76,7 +78,7 @@ export function PeacefulReunification({ countryId }: { countryId: string }) {
     setBusy(true);
     setError("");
     try {
-      const response = await fetch("/api/world/german-reunification", {
+      const response = await fetch("/api/world/german-question?view=peaceful-reunification", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -162,9 +164,11 @@ export function PeacefulReunification({ countryId }: { countryId: string }) {
           </button>
         </div>
       )}
-      {proposal?.status === "approved_pending_review" && (
-        <p>Both electorates approved. Reunification is awaiting review.</p>
+      {proposal?.status === "approved_pending_reunification" && (
+        <p>Both electorates approved. Reunification is underway.</p>
       )}
+      {proposal?.status === "reunified" && <p>Both electorates approved. Germany is reunited.</p>}
+      {proposal?.status === "expired" && <p>The reunification proposal expired.</p>}
       {proposal?.status === "rejected" && (
         <p>The referendum was rejected by at least one electorate.</p>
       )}

@@ -34,7 +34,7 @@ describe("paired German referendums", () => {
     expect(closeGermanReferendum(record, ballots.closesTurn - 1)).toBe(record);
     expect(closeGermanReferendum(record, Number.NaN)).toBe(record);
     const closed = closeGermanReferendum(record, ballots.closesTurn);
-    expect(closed.status).toBe("approved_pending_review");
+    expect(closed.status).toBe("approved_pending_reunification");
     expect(closeGermanReferendum(closed, ballots.closesTurn + 10)).toBe(closed);
     ballots.east.campaignSpendUnits = { yes: 0, no: 1000 };
     expect(closeGermanReferendum(record, ballots.closesTurn).status).toBe("rejected");

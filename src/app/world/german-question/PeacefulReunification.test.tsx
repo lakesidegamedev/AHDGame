@@ -22,7 +22,7 @@ it("lets a German player approve the specific visible proposal", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Approve referendum" }));
   await waitFor(() =>
     expect(fetchMock).toHaveBeenCalledWith(
-      "/api/world/german-reunification",
+      "/api/world/german-question?view=peaceful-reunification",
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({ action: "consent", countryId: "DD", proposalId: proposal.id }),
@@ -46,7 +46,7 @@ it("shows both electorates and campaigns only in the player's country", async ()
   fireEvent.click(await screen.findByRole("button", { name: "Campaign yes" }));
   await waitFor(() =>
     expect(fetchMock).toHaveBeenCalledWith(
-      "/api/world/german-reunification",
+      "/api/world/german-question?view=peaceful-reunification",
       expect.objectContaining({ method: "POST", body: expect.stringContaining('"countryId":"DE"') })
     )
   );

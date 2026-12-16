@@ -283,6 +283,21 @@ export function buildEventDispatch(
     };
   }
 
+  if (crisis.peacefulReferendumId) {
+    const title = "Germany reunites peacefully";
+    const body =
+      "Both German electorates approved reunification under West Germany's government and currency.";
+    return {
+      title,
+      body,
+      embed: {
+        title,
+        description: body,
+        color: DISCORD_COLORS.settlementSettled,
+        footer: { text: DESK },
+      },
+    };
+  }
   const reunified = crisis.outcome === "challenger";
   const title = reunified ? "Germany is one country again" : "Bonn keeps its sovereignty";
   const body = reunified
