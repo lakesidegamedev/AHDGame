@@ -397,9 +397,8 @@ describe("treasury budgets substep equivalence", () => {
       projection: expect.objectContaining({ "event.meta.claimIds": 1 }),
     });
 
-    // One queue read, one frozen-claim probe, one close-out write and one prune
-    // for every country; never a read per country.
-    expect(trips.count("sovereignCouponClaims", "find")).toBe(2);
+    // One frozen-claim probe, one close-out write and one prune across all countries.
+    expect(trips.count("sovereignCouponClaims", "find")).toBe(1);
     expect(trips.count("sovereignCouponClaims", "distinct")).toBe(0);
     expect(trips.count("sovereignCouponClaims", "deleteMany")).toBe(1);
     expect(claimClose).toHaveBeenCalledTimes(1);
@@ -414,9 +413,8 @@ describe("treasury budgets substep equivalence", () => {
     expect(characterReads).toHaveBeenCalledTimes(50);
     expect(accrualPublish).toHaveBeenCalledTimes(1);
     expect(trips.count("federalBudget", "bulkWrite")).toBe(2);
-    // Grouped by budget for the oldest-open facts; pool currencies come from
-    // loaded claims and settleable keys are skipped for passable budgets.
-    expect(trips.count("sovereignCouponClaims", "aggregate")).toBe(1);
+    // One shared queue read in due order and one oldest-open summary by budget.
+    expect(trips.count("sovereignCouponClaims", "aggregate")).toBe(2);
     // Keep the 1,259-command receipt budget plus one shared pool balance read.
     // A normal pool requires no extra read for each funded book.
     const overlappingCommands =

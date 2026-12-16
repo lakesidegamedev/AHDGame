@@ -279,6 +279,51 @@ describe("settlement prefetch", () => {
     expect(result.firstOpenDueTurnByBudget.get("US")).toBe(10);
   });
 
+  it("loads affordable and receipt-owned claims once in due turn and book order", async () => {
+    const db = settlementWorld(500);
+    const budget = savedBudget(db);
+    const claim = (id: string, due: number, amount: number, order: number) => ({
+      ...prefetchClaim(id, "US", due, amount, { kind: "publicFloat" }),
+      order,
+    });
+    db.seed("sovereignCouponClaims", [
+      claim("second", 9, 20, 2),
+      claim("late", 12, 50, 0),
+      claim("first", 9, 30, 1),
+      claim("over", 6, 51, 0),
+      claim("owned", 8, 80, 0),
+      { ...claim("settled", 7, 1, 0), settledTurn: 10 },
+    ]);
+    db.seed("bankMoneyMoves", [
+      {
+        _id: couponBatchKey("US", 10),
+        kind: "sovereign_coupon_funded_batch_payout",
+        turn: 10,
+        status: "partial",
+        event: { meta: { claimIds: ["owned", "first", "settled"] } },
+      },
+    ]);
+    const prefetch = await loadSovereignCouponSettlementPrefetch(db as unknown as Db, {
+      budgets: [budget],
+      turn: 12,
+      receiptClaimIds: [],
+    });
+    const pass = await loadSovereignCouponPass(db as unknown as Db, {
+      turn: 12,
+      forexEnabled: false,
+      corporateQuotes: new Map(),
+      prefetch,
+      cashBounds: new Map([["US", 50]]),
+      budgets: [{ budget, bonds: [], anchorRate: 1 }],
+    });
+    expect(pass.get("US")!.claims.map((row) => row.id)).toEqual([
+      "owned",
+      "first",
+      "second",
+      "late",
+    ]);
+  });
+
   it("prepares pool readiness only for claims admitted to the pass", async () => {
     const db = settlementWorld(500);
     const budget = savedBudget(db);
