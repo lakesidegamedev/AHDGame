@@ -1,4 +1,5 @@
 "use client";
+import { createPortal } from "react-dom";
 import { renderExpandMarketModalView } from "./ExpandMarketModal.view";
 
 import { useBodyScrollLock } from "@/components/ui/useBodyScrollLock";
@@ -11,6 +12,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { OPERATING_SECTOR_TYPES } from "@/lib/constants/corporationsClient";
 import { useCurrency } from "@/contexts/CurrencyContext";
+import { useToast } from "@/contexts/ToastContext";
 import { useLocalCurrency } from "@/hooks/useLocalCurrency";
 import type { OperatingSectorType } from "@/lib/constants/corporationsClient";
 import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencies";
@@ -164,6 +166,7 @@ function useExpandMarketModalContext({
   const [liquidCurrencyCode, setLiquidCurrencyCode] = useState<CurrencyCode | null>(null);
   const treasuryMoney = useLocalCurrency(liquidCurrencyCode ?? undefined);
   const router = useRouter();
+  const { showToast } = useToast();
   // Any sector type is buildable, so honor an incoming type in either mode and
   // fall back to the corp's primary type when none is supplied.
   const startType = initialSectorType ?? primaryType;
@@ -202,8 +205,9 @@ function useExpandMarketModalContext({
   const [strategyLoading, setStrategyLoading] = useState(false);
   const [foundingBusy, setFoundingBusy] = useState(false);
   const [foundingError, setFoundingError] = useState("");
-  // Prefer the deep-linked state once on the next suggestions load.
-  const pendingStateRef = useRef<string | undefined>(initialStateId);
+  const [directState, setDirectState] = useState(plantsMode ? initialStateId : undefined);
+  const suggestionRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => suggestionRequest.current?.abort(), []);
 
   const fetchSuggestions = useCallback(
     async function (
@@ -211,29 +215,37 @@ function useExpandMarketModalContext({
       mode: SuggestionMode,
       countries: Set<string>,
       ownership: OwnershipFilter,
-      pinStateId?: string
+      pinStateId?: string,
+      onlyStateId?: string
     ) {
+      suggestionRequest.current?.abort();
+      const request = new AbortController();
+      suggestionRequest.current = request;
       const countryParam =
         countries.size > 0 ? `&country=${encodeURIComponent([...countries].join(","))}` : "";
       const ownershipParam = ownership !== "all" ? `&ownership=${ownership}` : "";
-      const stateParam = pinStateId ? `&state=${encodeURIComponent(pinStateId)}` : "";
+      const stateParam = onlyStateId
+        ? `&onlyState=${encodeURIComponent(onlyStateId)}`
+        : pinStateId
+          ? `&state=${encodeURIComponent(pinStateId)}`
+          : "";
 
       return fetch(
-        `/api/corporations/${corpId}/expand-suggestions?sectorType=${encodeURIComponent(type)}&mode=${mode}${countryParam}${ownershipParam}${stateParam}`
+        `/api/corporations/${corpId}/expand-suggestions?sectorType=${encodeURIComponent(type)}&mode=${mode}${countryParam}${ownershipParam}${stateParam}`,
+        { signal: request.signal }
       )
         .then(async (res) => {
           const data = await res.json();
+          if (request.signal.aborted) return;
           if (!res.ok) {
             setSuggestionError(apiErrorText(data, "Failed to load suggestions"));
             return;
           }
           const nextSuggestions: Suggestion[] = data.suggestions ?? [];
-          const want = pendingStateRef.current;
-          const initialIndex = want ? nextSuggestions.findIndex((s) => s.stateId === want) : 0;
-          // Publish the list and its initial selection together. A later effect can
-          // overwrite a player's selection if they click as soon as the rows appear.
+          const initialIndex = pinStateId
+            ? nextSuggestions.findIndex((suggestion) => suggestion.stateId === pinStateId)
+            : 0;
           setActiveIndex(Math.max(0, initialIndex));
-          if (want && nextSuggestions.length > 0) pendingStateRef.current = undefined;
           setSuggestions(nextSuggestions);
           setCountrySharedDemand(data.countrySharedDemand === true);
           setCountryDemandEstimates(
@@ -264,15 +276,22 @@ function useExpandMarketModalContext({
                 }
               : null
           );
-          setConfirming(false);
+          const target = nextSuggestions[0];
+          const canReview =
+            target &&
+            !target.ownedSectorId &&
+            (!target.entry ||
+              target.entry.canEnter ||
+              target.entry.reason === "insufficient_capital");
+          setConfirming(Boolean(onlyStateId && canReview));
           setSelectedStrategy("");
           setStep("suggestions");
         })
-        .catch(async () => {
-          setSuggestionError("Network error");
+        .catch(() => {
+          if (!request.signal.aborted) setSuggestionError("Network error");
         })
         .finally(() => {
-          setLoadingSuggestions(false);
+          if (!request.signal.aborted) setLoadingSuggestions(false);
         });
     },
     [corpId, resolveCountryName]
@@ -291,8 +310,30 @@ function useExpandMarketModalContext({
     if (!plantsMode && !initialSectorType) return;
     const type = startType;
     const ownership = plantsMode && !initialStateId ? "unowned" : "all";
-    void fetchSuggestions(type, "unowned", new Set(), ownership, initialStateId);
+    void fetchSuggestions(
+      type,
+      "unowned",
+      new Set(),
+      ownership,
+      plantsMode ? undefined : initialStateId,
+      plantsMode ? initialStateId : undefined
+    );
   }, [plantsMode, initialSectorType, startType, initialStateId, fetchSuggestions]);
+
+  function selectDirectState(stateId: string) {
+    setDirectState(stateId);
+    setSuggestions([]);
+    setConfirming(false);
+    void handleFetchSuggestions(selectedType, "unowned", new Set(), "all", undefined, stateId);
+  }
+
+  function backToMarketList() {
+    setConfirming(false);
+    if (!directState) return;
+    setDirectState(undefined);
+    setSuggestions([]);
+    void handleFetchSuggestions(selectedType, suggestionMode, countryFilters, ownershipFilter);
+  }
 
   // Toggling a country re-queries the server (top markets within the new
   // selection) rather than filtering the already-fetched top-N client-side.
@@ -319,6 +360,7 @@ function useExpandMarketModalContext({
   const selectPlantSectorType = (type: OperatingSectorType) => {
     if (type === selectedType) return;
     setSelectedType(type);
+    setDirectState(undefined);
     setSuggestionMode("unowned");
     setOwnershipFilter("unowned");
     setCountryFilters(new Set());
@@ -326,6 +368,7 @@ function useExpandMarketModalContext({
   };
 
   async function handleModeSwitch(newMode: SuggestionMode) {
+    setDirectState(undefined);
     setSuggestionMode(newMode);
     setCountryFilters(new Set());
     await handleFetchSuggestions(selectedType, newMode, new Set(), ownershipFilter);
@@ -336,6 +379,7 @@ function useExpandMarketModalContext({
   // selection is preserved across the switch.
   async function handleOwnershipSwitch(next: OwnershipFilter) {
     if (next === ownershipFilter) return;
+    setDirectState(undefined);
     setOwnershipFilter(next);
     await handleFetchSuggestions(selectedType, suggestionMode, countryFilters, next);
   }
@@ -435,10 +479,10 @@ function useExpandMarketModalContext({
         setFoundingError(apiErrorText(data, "Could not start this plant"));
         return;
       }
+      showToast("Construction started.", "success");
       onClose();
       if (data.sectorId) {
-        router.push(`/corporation/${corpId}/sector/${data.sectorId}?build=1`);
-        router.refresh();
+        router.push(`/corporation/${corpId}/sector/${data.sectorId}`);
       } else {
         router.push(`/corporation/${corpId}?tab=sectors`);
         router.refresh();
@@ -475,6 +519,9 @@ function useExpandMarketModalContext({
       countryFilters,
       countrySharedDemand,
       dialogProps,
+      directState,
+      backToMarketList,
+      selectDirectState,
       fetchedLiquidCapital,
       formatMarketAmount,
       formatTreasuryAmount,
@@ -530,5 +577,6 @@ export type ExpandMarketModalViewContext = Extract<
 
 export default function ExpandMarketModal(...args: Parameters<typeof useExpandMarketModalContext>) {
   const result = useExpandMarketModalContext(...args);
-  return renderExpandMarketModalView(result.context);
+  if (typeof document === "undefined") return null;
+  return createPortal(renderExpandMarketModalView(result.context), document.body);
 }

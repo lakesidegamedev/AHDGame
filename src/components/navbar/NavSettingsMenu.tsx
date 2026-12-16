@@ -8,10 +8,9 @@
 import React, { useState, type RefObject } from "react";
 import { useTranslations } from "next-intl";
 import { useOptionalAuthMe, useRefetchNav } from "@/contexts/AuthDataContext";
-import { useTheme } from "@/contexts/ThemeContext";
 import { useToast } from "@/contexts/ToastContext";
-import { THEME_OPTIONS } from "@/lib/themes/themeOptions";
-import { DropdownPanel, MenuLabel, MenuRow } from "./experimentalNavPrimitives";
+import { DropdownPanel, MenuRow } from "./experimentalNavPrimitives";
+import { NavThemePicker } from "./NavThemePicker";
 import { PixelNavIcon } from "./PixelNavIcon";
 
 interface Props {
@@ -38,7 +37,6 @@ export function NavSettingsMenu({
   const auth = useOptionalAuthMe();
   const refetchNav = useRefetchNav();
   const { showToast } = useToast();
-  const { theme, setTheme } = useTheme();
   const [keirHidden, setKeirHidden] = useState(auth?.user?.askDrawerHidden === true);
   const [savingKeir, setSavingKeir] = useState(false);
 
@@ -99,30 +97,7 @@ export function NavSettingsMenu({
       )}
 
       <div className="my-1 h-px bg-card-border" />
-      <MenuLabel>{t("settingsMenu.theme")}</MenuLabel>
-      <div className="grid grid-cols-6 gap-1.5 px-2.5 pb-2 pt-1" role="group">
-        {THEME_OPTIONS.map((option) => {
-          const name = t(`settingsMenu.themes.${option.value}`);
-          const active = theme === option.value;
-          return (
-            <button
-              key={option.value}
-              type="button"
-              title={name}
-              aria-label={name}
-              aria-pressed={active}
-              onClick={() => setTheme(option.value)}
-              style={{
-                background: option.bg,
-                borderColor: active ? option.primary : option.border,
-              }}
-              className="flex h-8 items-center justify-center rounded-md border-2 transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-primary"
-            >
-              <span className="h-2.5 w-2.5 rounded-full" style={{ background: option.primary }} />
-            </button>
-          );
-        })}
-      </div>
+      <NavThemePicker />
 
       {!singleplayer && (
         <>

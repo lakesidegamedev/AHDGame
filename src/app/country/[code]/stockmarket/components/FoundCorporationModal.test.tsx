@@ -113,29 +113,15 @@ describe("FoundCorporationModal — founding cooldown (Bug #0728)", () => {
 
 describe("FoundCorporationModal — mobile reachability (ticket #1003)", () => {
   it("keeps Cancel/Found above the sticky status bar and scrolls the body", () => {
-    const { container } = render(
-      <FoundCorporationModal
-        open
-        onClose={() => {}}
-        onSuccess={() => {}}
-        currencySymbol="$"
-        foundingRate={1}
-      />
+    const onClose = vi.fn();
+    render(
+      <FoundCorporationModal open onClose={onClose} onSuccess={() => {}} currencySymbol="$" />
     );
-    const overlay = container.firstElementChild as HTMLElement;
-    expect(overlay.getAttribute("role")).toBe("dialog");
-    expect(overlay.className).toContain("pb-28");
-    expect(overlay.className).toContain("z-[100]");
-
-    const panel = overlay.firstElementChild as HTMLElement;
-    expect(panel.className).toContain("max-h-[85dvh]");
-    expect(panel.className).toContain("flex-col");
-    expect(panel.className).toContain("overflow-hidden");
-
-    // Footer actions must remain mounted (sticky footer), not buried in the
-    // scroll body where the status bar used to cover them on Android Chrome.
-    expect(screen.getByRole("button", { name: /^Cancel$/i })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Found Corporation/i })).toBeTruthy();
+    const dialog = screen.getByRole("dialog", { name: "Found a corporation" });
+    expect(dialog.parentElement).toBe(document.body);
+    expect(dialog.classList.contains("corporation-dialog")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
   it("uses step=1 so in-range era treasuries are not :invalid", () => {

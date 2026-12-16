@@ -23,6 +23,7 @@ export async function GET(request: NextRequest) {
     const isAdmin = authUser?.isAdmin === true;
     const enabledCountries = isAdmin ? undefined : await getEnabledCountryIds();
     const playableHome = request.nextUrl.searchParams.get("playableHome") === "1";
+    const directory = request.nextUrl.searchParams.get("directory") === "1";
 
     const db = await getDb();
     let query: Record<string, unknown>;
@@ -43,7 +44,9 @@ export async function GET(request: NextRequest) {
       query = { $or: orClauses };
     }
     let states = await statesCollection(db)
-      .find(query, { projection: stateProjection })
+      .find(query, {
+        projection: directory ? { _id: 1, name: 1, countryId: 1 } : stateProjection,
+      })
       .sort({ name: 1 })
       .toArray();
 

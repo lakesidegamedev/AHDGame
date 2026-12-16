@@ -1817,3 +1817,36 @@ button[class*="bg-primary"]:disabled {
   color: var(--muted);
   cursor: not-allowed;
 }
+
+/* Body portals keep these dialogs out of transformed page containers. */
+.corporation-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-left: max(1rem, env(safe-area-inset-left, 0px));
+  padding-right: max(1rem, env(safe-area-inset-right, 0px));
+  padding-top: calc(0.75rem + env(safe-area-inset-top, 0px));
+  padding-bottom: calc(
+    0.75rem +
+      max(
+        env(safe-area-inset-bottom, 0px),
+        var(--status-bar-height, 0px),
+        var(--mobile-dock-height, 0px)
+      )
+  );
+  background: var(--modal-backdrop);
+  overscroll-behavior: contain;
+}
+
+html[data-store-app="true"][data-store-os="ios"] .corporation-dialog {
+  padding-top: calc(0.75rem + max(28px, env(safe-area-inset-top, 0px)));
+}
+
+@media (min-width: 64rem) {
+  .corporation-dialog {
+    backdrop-filter: blur(4px);
+  }
+}

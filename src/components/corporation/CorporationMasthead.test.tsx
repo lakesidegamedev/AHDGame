@@ -89,10 +89,11 @@ describe("CorporationMasthead", () => {
     );
   });
 
-  it("puts identity, the quote and the key figures in two lines", () => {
+  it("shows the identity, exchange, quote and key figures", () => {
     renderMasthead();
     expect(screen.getByRole("heading", { level: 1, name: "Keystone Industries" })).toBeTruthy();
-    expect(screen.getByText("NYSE: KSTN")).toBeTruthy();
+    expect(screen.getByText("NYSE")).toBeTruthy();
+    expect(screen.getAllByText("KSTN")).toHaveLength(1);
     expect(screen.getByText("$24.74")).toBeTruthy();
     // Bid, spread and ask are separate cells on the quote board.
     expect(screen.getByText("$24.19")).toBeTruthy();
