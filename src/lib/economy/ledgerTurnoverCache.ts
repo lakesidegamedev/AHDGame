@@ -27,6 +27,14 @@ type LedgerTurnoverByTurnDoc = {
   computedAt: Date;
 };
 
+type TurnoverColumns = Omit<LedgerTurnoverByTurnDoc, "accounts"> & {
+  names: string[];
+  amounts: number[];
+  accountCount: number;
+};
+
+type CompletedTurn = LedgerTurnoverByTurnDoc | TurnoverColumns;
+
 export async function loadLedgerTurnoverAndCount(
   db: Db,
   windowStart: number,
@@ -58,7 +66,11 @@ export async function loadLedgerTurnoverAndCount(
   const add = (account: string, turnover: number) =>
     totals.set(account, (totals.get(account) ?? 0) + turnover);
   for (const doc of completed) {
-    for (const row of doc.accounts) add(row.account, row.turnover);
+    if ("accounts" in doc) {
+      for (const row of doc.accounts) add(row.account, row.turnover);
+    } else {
+      for (let i = 0; i < doc.accountCount; i++) add(doc.names[i], doc.amounts[i]);
+    }
   }
   for (const row of live) add(row._id, row.turnover);
   return {
@@ -71,10 +83,33 @@ async function loadCompletedTurns(
   db: Db,
   turns: number[],
   windowStart: number
-): Promise<LedgerTurnoverByTurnDoc[]> {
+): Promise<CompletedTurn[]> {
   if (turns.length === 0) return [];
   const cache = ledgerTurnoverByTurnCollection<LedgerTurnoverByTurnDoc>(db);
-  const cached = await cache.find({ _id: { $in: turns } }).toArray();
+  // The full window contains hundreds of thousands of small subdocuments.
+  // Read two aligned columns in stored order so addition rounds as before.
+  const cached = await cache
+    .find<CompletedTurn>(
+      { _id: { $in: turns } },
+      {
+        projection: {
+          entryCount: 1,
+          computedAt: 1,
+          names: "$accounts.account",
+          amounts: "$accounts.turnover",
+          accountCount: { $size: "$accounts" },
+        },
+      }
+    )
+    .toArray();
+  for (const doc of cached) {
+    // A dotted projection skips absent fields. Never pair shifted values.
+    if (
+      !("accounts" in doc) &&
+      (doc.names.length !== doc.accountCount || doc.amounts.length !== doc.accountCount)
+    )
+      throw new Error(`Incomplete ledger turnover accounts at turn ${doc._id}`);
+  }
   const byTurn = new Map(cached.map((doc) => [doc._id, doc]));
   const missing = turns.filter((t) => typeof byTurn.get(t)?.entryCount !== "number");
   if (missing.length === 0) return cached;
@@ -109,7 +144,12 @@ async function loadCompletedTurns(
       const prior = byTurn.get(t);
       const doc = {
         _id: t,
-        accounts: prior?.accounts ?? [],
+        // Only legacy rows missing a count need to be written back.
+        accounts: !prior
+          ? []
+          : "accounts" in prior
+            ? prior.accounts
+            : prior.names.map((account, i) => ({ account, turnover: prior.amounts[i] })),
         entryCount: 0,
         computedAt: prior?.computedAt ?? computedAt,
       };
