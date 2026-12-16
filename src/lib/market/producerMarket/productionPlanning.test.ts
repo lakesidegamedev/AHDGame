@@ -4,6 +4,9 @@ import { makeDoOutput } from "./makeDoRules";
 import { listStageTiming, recordPlanningPass, type StageTimings } from "./stageTimings";
 import { advanceProducerEconomy, type ProductionPlan } from "./production";
 
+import { buildProducerInputOrders, inputOrderId, outputOfferId } from "./productionInputOrders";
+import type { ProducerOffer } from "./rules";
+
 function request() {
   const common = {
     capacityUnits: 100,
@@ -54,6 +57,35 @@ function request() {
     ],
   };
 }
+
+it("prices a factory using eligible supply from a later site in the same company", () => {
+  const opening = request();
+  const [factory, power] = opening.producers;
+  power.accountId = factory.accountId;
+  factory.inputs[0].maximumUnitPrice = 2;
+  factory.outputs[0].policy = { kind: "automatic", targetMarkup: 0 };
+  const price = (allowed: string[]) => {
+    const offers: ProducerOffer[] = [];
+    buildProducerInputOrders({
+      plans: opening.producers,
+      plannedById: new Map(opening.producers.map((p) => [p.id, p.capacityUnits])),
+      input: {
+        ...opening,
+        ownSitesFirst: true,
+        clearingPriceByLane: { "energy|world": 2 },
+        eligibleOffersByOrder: { [inputOrderId(factory.id, "energy")]: allowed },
+      },
+      cash: new Map(opening.accounts.map((a) => [a.id, a.cash])),
+      inputCredit: {},
+      orders: [],
+      offers,
+      countryOfProducer: undefined,
+    });
+    return offers.find((o) => o.commodity === "goods")!.unitPrice;
+  };
+  expect(price([outputOfferId(power.id, "energy")])).toBe(1);
+  expect(price([])).toBe(2);
+});
 
 describe("internal demand after clearing", () => {
   it("shares orders by output capacity and excludes each supplier's own request", () => {
