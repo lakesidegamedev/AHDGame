@@ -1,3 +1,4 @@
+import type { LedgerEntry } from "@/lib/ledger/types";
 import { BSON, ObjectId } from "mongodb";
 import type { CompletedLedgerTurn } from "./repositories/ledgerTurnoverByTurn";
 import type { Bond } from "./types/bond";
@@ -105,9 +106,9 @@ function readDocument(
 /** For the turn's projected snapshots with default BSON options only.
  * In-memory databases can return decoded documents even when raw was requested.
  */
-function decodeSnapshots<T extends CorporateSector | Corporation | Bond | CompletedLedgerTurn>(
-  rows: (Uint8Array | T)[]
-): T[] {
+function decodeSnapshots<
+  T extends CorporateSector | Corporation | Bond | CompletedLedgerTurn | LedgerEntry,
+>(rows: (Uint8Array | T)[]): T[] {
   if (rows.every((row): row is T => !(row instanceof Uint8Array))) return rows;
   const names = new Array<string>(CACHE_SIZE);
   return rows.map((row) => {
@@ -127,3 +128,4 @@ export const decodeSectorSnapshots = decodeSnapshots<CorporateSector>;
 export const decodeCorporationSnapshots = decodeSnapshots<Corporation>;
 export const decodeBondSnapshots = decodeSnapshots<Bond>;
 export const decodeLedgerTurnoverSnapshots = decodeSnapshots<CompletedLedgerTurn>;
+export const decodeLedgerEntries = decodeSnapshots<LedgerEntry>;
