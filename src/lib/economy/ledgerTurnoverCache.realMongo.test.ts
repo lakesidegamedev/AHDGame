@@ -51,7 +51,8 @@ it.skipIf(!REAL_MONGO_ENABLED)(
       const second = await loadLedgerTurnoverAndCount(db, 5, 9);
       expect(second.ledgerEntryCount).toBe(4);
       expect(second.ledgerTurnover[0]).toEqual({ account: "b", turnover: 0.1 + 0.2 + 0.6 });
-      expect(projections).toEqual([
+      expect(projections.filter((p) => !p.names)).toEqual([{ entryCount: 1 }, { entryCount: 1 }]);
+      expect(projections.filter((p) => p.names)).toEqual([
         expect.objectContaining({ names: "$accounts.account", amounts: "$accounts.turnover" }),
         expect.objectContaining({ names: "$accounts.account", amounts: "$accounts.turnover" }),
       ]);

@@ -41,12 +41,15 @@ export async function loadLedgerTurnoverAndCount(
   const liveMatch = { turn: { $gte: liveFrom, $lte: turn } };
   const [live, liveCount, completed] = await Promise.all([
     ledger
-      .aggregate<{ _id: string; turnover: number }>([
-        { $match: liveMatch },
-        { $unwind: "$legs" },
-        { $match: { "legs.role": "primary" } },
-        { $group: { _id: "$legs.account", turnover: { $sum: { $abs: "$legs.anchorAmount" } } } },
-      ])
+      .aggregate<{ _id: string; turnover: number }>(
+        [
+          { $match: liveMatch },
+          { $unwind: "$legs" },
+          { $match: { "legs.role": "primary" } },
+          { $group: { _id: "$legs.account", turnover: { $sum: { $abs: "$legs.anchorAmount" } } } },
+        ],
+        { batchSize: 10_000 }
+      )
       .toArray(),
     ledger.countDocuments(liveMatch),
     loadCompletedTurns(db, completedTurns, windowStart),
@@ -69,6 +72,40 @@ export async function loadLedgerTurnoverAndCount(
   };
 }
 
+function aggregateCompletedTurns(db: Db, missing: number[]) {
+  if (!missing.length) return Promise.resolve([]);
+  const primary = { $eq: ["$legs.role", "primary"] };
+  const firstLeg = { $eq: [{ $ifNull: ["$legIndex", 0] }, 0] };
+  return ledgerEntriesCollection(db)
+    .aggregate<{
+      _id: { turn: number; account: string; primary: boolean };
+      turnover: number;
+      entryCount: number;
+    }>(
+      [
+        { $match: { turn: { $in: missing } } },
+        {
+          $unwind: {
+            path: "$legs",
+            includeArrayIndex: "legIndex",
+            preserveNullAndEmptyArrays: true,
+          },
+        },
+        // Count each entry once, even when it has no primary leg.
+        { $match: { $or: [{ "legs.role": "primary" }, { legIndex: 0 }, { legIndex: null }] } },
+        {
+          $group: {
+            _id: { turn: "$turn", account: { $cond: [primary, "$legs.account", null] }, primary },
+            turnover: { $sum: { $cond: [primary, { $abs: "$legs.anchorAmount" }, 0] } },
+            entryCount: { $sum: { $cond: [firstLeg, 1, 0] } },
+          },
+        },
+      ],
+      { batchSize: 10_000 }
+    )
+    .toArray();
+}
+
 async function loadCompletedTurns(
   db: Db,
   turns: number[],
@@ -76,9 +113,24 @@ async function loadCompletedTurns(
 ): Promise<CompletedLedgerTurn[]> {
   if (turns.length === 0) return [];
   const cache = ledgerTurnoverByTurnCollection<LedgerTurnoverByTurnDoc>(db);
+  // Only sealed turns can be filled here. Start their aggregation while
+  // the account columns are in transit, keeping the live window separate.
+  const earlyRead = cache
+    .find({ _id: { $in: turns } }, { projection: { entryCount: 1 } })
+    .toArray()
+    // The small projection is optional. On failure use the full rows below.
+    .catch(() => undefined)
+    .then(async (headers) => {
+      if (!headers) return undefined;
+      const counted = new Set(
+        headers.filter((doc) => typeof doc.entryCount === "number").map((doc) => doc._id)
+      );
+      const predicted = turns.filter((t) => !counted.has(t));
+      return { predicted, prefetched: await aggregateCompletedTurns(db, predicted) };
+    });
   // The full window contains hundreds of thousands of small subdocuments.
   // Read two aligned columns in stored order so addition rounds as before.
-  const cached = await cache
+  const cachedRows = cache
     .find<Buffer>(
       { _id: { $in: turns } },
       {
@@ -94,6 +146,7 @@ async function loadCompletedTurns(
     )
     .toArray()
     .then(decodeLedgerTurnoverSnapshots);
+  const [cached, early] = await Promise.all([cachedRows, earlyRead]);
   for (const doc of cached) {
     // A dotted projection skips absent fields. Never pair shifted values.
     if (
@@ -106,29 +159,13 @@ async function loadCompletedTurns(
   const missing = turns.filter((t) => typeof byTurn.get(t)?.entryCount !== "number");
   if (missing.length === 0) return cached;
 
-  const primary = { $eq: ["$legs.role", "primary"] };
-  const firstLeg = { $eq: [{ $ifNull: ["$legIndex", 0] }, 0] };
-  const rows = await ledgerEntriesCollection(db)
-    .aggregate<{
-      _id: { turn: number; account: string; primary: boolean };
-      turnover: number;
-      entryCount: number;
-    }>([
-      { $match: { turn: { $in: missing } } },
-      {
-        $unwind: { path: "$legs", includeArrayIndex: "legIndex", preserveNullAndEmptyArrays: true },
-      },
-      // Count each entry once, even when it has no primary leg.
-      { $match: { $or: [{ "legs.role": "primary" }, { legIndex: 0 }, { legIndex: null }] } },
-      {
-        $group: {
-          _id: { turn: "$turn", account: { $cond: [primary, "$legs.account", null] }, primary },
-          turnover: { $sum: { $cond: [primary, { $abs: "$legs.anchorAmount" }, 0] } },
-          entryCount: { $sum: { $cond: [firstLeg, 1, 0] } },
-        },
-      },
-    ])
-    .toArray();
+  // The full rows are authoritative if a concurrent backfill changed the window.
+  const rows =
+    early &&
+    early.predicted.length === missing.length &&
+    missing.every((t, i) => t === early.predicted[i])
+      ? early.prefetched
+      : await aggregateCompletedTurns(db, missing);
 
   const computedAt = new Date();
   const completed = new Map(
