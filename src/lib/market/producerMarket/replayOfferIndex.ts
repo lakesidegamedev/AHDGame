@@ -103,7 +103,7 @@ export type BinaryFillView = {
   eligibility?: {
     offerIds: readonly string[];
     indices: ReadonlyMap<readonly string[], number>;
-    lists: readonly (readonly number[])[];
+    lists: readonly (readonly number[] | Uint32Array)[];
   };
   books: readonly string[];
   states: readonly string[];
