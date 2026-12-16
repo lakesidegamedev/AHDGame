@@ -450,7 +450,7 @@ export default function BondsTab({
                   {bondsUnavailable ? (
                     <p className="text-body-sm text-error">
                       {limitedByExitEquity
-                        ? "No borrowing capacity yet. Build capacity this corporation could sell."
+                        ? "No borrowing capacity yet. Build plants this corporation could sell."
                         : "Too small to issue bonds yet. Build more equity headroom."}
                     </p>
                   ) : parsedFaceValue < effectiveMin ? (

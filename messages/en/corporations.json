@@ -217,7 +217,7 @@
       "cashReturn": "of the build cost returned as cash",
       "cashAvailable": "Cash after costs and reserves",
       "forecastAssumptions": "Assumptions and deductions",
-      "expansionTitle": "Expand sector",
+      "expansionTitle": "Build plants",
       "matchDemand": "{count, plural, =0 {Match demand} other {Match demand: #}}",
       "currentFacilities": "You run {count, number} {facilities} here now",
       "staffNeeded": "Staff needed",

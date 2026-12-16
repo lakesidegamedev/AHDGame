@@ -108,7 +108,7 @@ export async function listSectorForSale(request: Request, { params }: RouteParam
       return errorResponse(
         400,
         plantsEnabled
-          ? "Cannot list a sector with no capacity and no profitability. Build capacity or improve base margin first."
+          ? "Cannot list a sector with no capacity and no profitability. Build plants or improve base margin first."
           : "Cannot list a sector with no positive profitability. Improve base margin or reduce growth cost first."
       );
     }

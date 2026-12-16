@@ -115,7 +115,7 @@ export async function bulkSetSectorOperations(request: Request, { params }: Rout
     ) {
       return errorResponse(
         400,
-        "Growth targets are retired on this world. Use Build capacity instead."
+        "Growth targets are retired on this world. Use Build plants instead."
       );
     }
 
