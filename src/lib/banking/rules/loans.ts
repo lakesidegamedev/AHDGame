@@ -286,6 +286,7 @@ export function namedLoanInstalment(
     | "originatedTurn"
     | "termTurns"
     | "arrearsTurns"
+    | "sbaLine"
     | "unpaidInterest"
   >,
   turn: number
@@ -305,7 +306,7 @@ export function namedLoanInstalment(
   );
   const currentInterestDue = perTurnInterestOn(outstanding, loan.ratePercent);
   const interestDue = currentInterestDue + unpaidInterestDue;
-  const principalDue = outstanding / remainingTurns;
+  const principalDue = loan.sbaLine ? 0 : outstanding / remainingTurns;
   return {
     interestDue,
     currentInterestDue,

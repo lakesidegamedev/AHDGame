@@ -6,6 +6,7 @@
  * construction pledge whose escrow has cleared.
  */
 
+import { subsidyAccrual } from "./sba";
 import type { BankLoan } from "@/lib/db/types/bank";
 import type {
   BankingTransition,
@@ -35,6 +36,7 @@ export interface NamedLoanRepaymentInput {
     | "borrowerId"
     | "currency"
     | "outstanding"
+    | "sbaSubsidyRatio"
     | "unpaidInterest"
     | "status"
     | "arrearsTurns"
@@ -151,6 +153,7 @@ export function decideNamedLoanRepayment(input: NamedLoanRepaymentInput): NamedL
         ...(input.lockOwner ? { constructionSettlementOwner: input.lockOwner } : {}),
       },
       update: {
+        ...subsidyAccrual(loan, interestPaid),
         $set: {
           outstanding: cleanedOutstanding,
           status,

@@ -486,7 +486,7 @@ export function CentralBankFinancialsTab({
           <DenseRow label="Forex spread revenue" value={fmt(forexRevenue)} />
           <DenseRow label="System lending cap" value={fmt(systemCap)} />
           <DenseRow
-            label="Loans outstanding"
+            label="Personal loans outstanding"
             value={fmt(totalLoansOutstanding)}
             tone={utilization > 0.85 ? "error" : utilization > 0.6 ? "warning" : undefined}
           />
@@ -511,6 +511,11 @@ export function CentralBankFinancialsTab({
               tone="success"
             />
             <DenseRow
+              label="SBA interest received"
+              value={`+${fmt(bankFinancials.sbaInterestReceived ?? 0)}`}
+              tone="success"
+            />
+            <DenseRow
               label="Deposit interest paid"
               value={`-${fmt(Math.abs(bankFinancials.savingsInterestExpenseLifetime))}`}
               tone="error"
@@ -523,6 +528,14 @@ export function CentralBankFinancialsTab({
             <DenseRow
               label="LOC interest received (cash)"
               value={fmt(bankFinancials.locInterestReceivedLifetime)}
+            />
+            <DenseRow
+              label="SBA principal outstanding"
+              value={fmt(bankFinancials.sbaOutstanding ?? 0)}
+            />
+            <DenseRow
+              label="National treasury subsidies to private lenders"
+              value={fmt(bankFinancials.sbaInterestPaid ?? 0)}
             />
           </CentralBankSection>
         )}

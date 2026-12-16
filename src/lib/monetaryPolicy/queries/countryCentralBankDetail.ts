@@ -964,7 +964,13 @@ export async function loadCountryCentralBankDetail(params: {
         savingsInterestExpenseLifetime,
         locInterestAccruedLifetime,
         locInterestReceivedLifetime,
-        netInterestIncomeLifetime: locInterestAccruedLifetime - savingsInterestExpenseLifetime,
+        sbaOutstanding: financialBank.sbaOutstanding ?? 0,
+        sbaInterestReceived: financialBank.sbaInterestReceived ?? 0,
+        sbaInterestPaid: budgetDoc?.sbaInterestPaid ?? 0,
+        netInterestIncomeLifetime:
+          locInterestAccruedLifetime +
+          (financialBank.sbaInterestReceived ?? 0) -
+          savingsInterestExpenseLifetime,
       },
       moneySupply:
         gameConfig?.moneySupplyEnabled === true && moneySupply

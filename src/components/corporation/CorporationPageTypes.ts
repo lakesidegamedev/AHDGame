@@ -1173,6 +1173,7 @@ export interface CorporateBankLoan {
 export interface BondInfo {
   bonds: BondData[];
   /** Private-bank loans owed by this corporation (active, arrears, pending, defaulted). */
+  sbaLine?: import("@/lib/banking/sbaLine").SbaQuote | null;
   bankLoans?: CorporateBankLoan[];
   /** Anchor breakdown of `totalDebt` across bonds, bank loans, payables, and IMF. */
   debtBreakdown?: {

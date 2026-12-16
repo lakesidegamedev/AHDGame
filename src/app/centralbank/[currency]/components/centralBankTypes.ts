@@ -97,6 +97,9 @@ export interface BankFinancials {
   savingsInterestExpenseLifetime: number;
   locInterestAccruedLifetime: number;
   locInterestReceivedLifetime: number;
+  sbaOutstanding?: number;
+  sbaInterestReceived?: number;
+  sbaInterestPaid?: number;
   netInterestIncomeLifetime: number;
 }
 

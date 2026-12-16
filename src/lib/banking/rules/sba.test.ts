@@ -1,0 +1,57 @@
+import { it, expect } from "vitest";
+import { sbaRates, sbaRoom, sbaPayment, subsidyAccrual, corporateBenchmark } from "./sba";
+import { perTurnInterestOn } from "./loans";
+it("keeps the line between subsidized and ordinary rates in thin and liquid markets", () => {
+  for (const level of [1, 2, 3, 4])
+    for (const base of [0.1, 1, 1.01, 2, 5, 8, 14]) {
+      const terms = sbaRates(base, level, base + 5);
+      expect(terms.line).toBeLessThan(base);
+      expect(terms.borrower).toBeLessThan(terms.line);
+      expect(terms.subsidy).toBeLessThanOrEqual(level + 1e-8);
+      expect(terms.borrower + terms.subsidy).toBeCloseTo(base);
+    }
+  expect(sbaRates(8, 4)).toEqual({ line: 4.5, borrower: 4, subsidy: 4 });
+  expect(sbaRates(8, 0)).toEqual({ line: 7.75, borrower: 8, subsidy: 0 });
+  expect(corporateBenchmark([], [], 5)).toBe(8);
+  expect(corporateBenchmark([], [5, 6, 7, 9], 5)).toBe(6.5);
+  expect(
+    corporateBenchmark(
+      [1, 1, 2].map((principal) => ({ principal, ratePercent: principal * 4 })),
+      [],
+      0
+    )
+  ).toBe(6);
+});
+it("counts debt, pending service and the currency ceiling against draws", () => {
+  const input = {
+    equity: 10000,
+    income: 10000,
+    committed: 0,
+    rate: 4.5,
+    currencyLimit: 5000000,
+    drawn: 0,
+    debt: 0,
+  };
+  expect(sbaRoom(input)).toBe(2500);
+  expect(sbaRoom({ ...input, debt: 2000 })).toBe(500);
+  expect(sbaRoom({ ...input, income: 0 })).toBe(500);
+  expect(sbaRoom({ ...input, committed: 4000, debt: 600 })).toBe(0);
+  expect(sbaRoom({ ...input, currencyLimit: 300, drawn: 299 })).toBe(1);
+  expect(sbaRoom({ ...input, currencyLimit: NaN })).toBe(0);
+});
+it("services interest only, carries shortfalls and restores room on principal payment", () => {
+  const due = perTurnInterestOn(1000, 4);
+  expect(sbaPayment(1000, 0, 500 + due, 4, 0, true, 300).principal).toBeCloseTo(200);
+  const missed = sbaPayment(1000, 0, due / 2, 4, 0, true);
+  expect(missed).toMatchObject({ status: "arrears", outstanding: 1000, unpaidInterest: due / 2 });
+  expect(sbaPayment(1000, due / 2, 100 + due / 2, 4, 1, false)).toMatchObject({
+    status: "current",
+    outstanding: 900,
+    unpaidInterest: 0,
+  });
+  expect(sbaPayment(1000, 0, 0, 4, 7, true).status).toBe("defaulted");
+  expect(subsidyAccrual({ sbaSubsidyRatio: 1 }, missed.interest)).toEqual({
+    $inc: { sbaDue: due / 2 },
+  });
+  expect(subsidyAccrual({}, due)).toEqual({});
+});

@@ -1,5 +1,6 @@
 "use client";
 
+import { SbaCredit } from "./SbaCredit";
 import { useState } from "react";
 import Link from "next/link";
 import { formatBankMoney, formatRatePercent } from "@/components/banking/formatBankMoney";
@@ -9,6 +10,7 @@ import type { BondInfo, CorporateBankLoan } from "../CorporationPageTypes";
 import { DenseSection, InlineStatus, SmallButton, TableScroll, Td, Th } from "../dense/DenseKit";
 
 interface CorporateBankLoansPanelProps {
+  corporationId?: string;
   bondInfo: BondInfo | null;
   bondLoading: boolean;
   liquidCapital: number;
@@ -46,6 +48,7 @@ function LoanStatusBadge({ loan }: { loan: CorporateBankLoan }) {
 }
 
 export function CorporateBankLoansPanel({
+  corporationId,
   bondInfo,
   bondLoading,
   liquidCapital,
@@ -165,7 +168,7 @@ export function CorporateBankLoansPanel({
 
   return (
     <DenseSection
-      title="Bank loans"
+      title="Private bank loans"
       meta={metaParts.length > 0 ? metaParts.join(" · ") : "none outstanding"}
       actions={
         canManage ? (
@@ -175,6 +178,9 @@ export function CorporateBankLoansPanel({
         ) : undefined
       }
     >
+      {corporationId && bondInfo.sbaLine && bondInfo.isCeo && (
+        <SbaCredit id={corporationId} quote={bondInfo.sbaLine} refresh={onRefresh} />
+      )}
       <InlineStatus message={actionError} tone="error" />
       <InlineStatus message={actionSuccess} tone="success" />
 

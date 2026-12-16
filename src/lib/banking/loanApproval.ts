@@ -181,6 +181,13 @@ async function acceptLoanInner(
   );
   if ("error" in borrower) return { ok: false, error: borrower.error };
 
+  if (
+    loan.sbaSubsidyRatio &&
+    (!borrower.snapshot.sba?.relief ||
+      borrower.snapshot.sba.country !== loan.sbaCountry ||
+      loan.sbaSubsidyRatio * loan.ratePercent > borrower.snapshot.sba.relief + 1e-8)
+  )
+    return { ok: false, error: "The SBA terms changed. Please request a fresh quote." };
   const decision = decideBankCommand(
     snapshot,
     {
