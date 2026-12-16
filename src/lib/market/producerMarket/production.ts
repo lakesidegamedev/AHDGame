@@ -723,7 +723,9 @@ export function advanceProducerEconomy(
   const preparedRef: { current: ReturnType<typeof bindPreparedProductionMarket> | null } = {
     current: null,
   };
-  const dirtyPlanIds = new Set<string>();
+  // Producer IDs are unique and the plan order stays fixed through store
+  // reconciliation. Keep the latest quantity in first-change order.
+  const dirtyPlans = new Map<number, number>();
   const dirtyCreditIds = new Set<string>();
   try {
     let preparedBuyers: readonly PurchaseOrder[] | undefined;
@@ -769,7 +771,7 @@ export function advanceProducerEconomy(
               cash,
               credit: inputCredit,
               dirtyCreditIds,
-              dirtyPlanIds,
+              dirtyPlans,
               excludedBuyers,
               plannedById,
               plans,
@@ -907,11 +909,11 @@ export function advanceProducerEconomy(
       }
       // These rows belong only to planning trials, whose receipts are discarded.
       return () => {
-        for (const id of dirtyPlanIds) {
-          const units = plannedById.get(id)!;
+        for (const [pi, units] of dirtyPlans) {
+          const id = plans[pi].id;
           for (const patch of patchesByPlan.get(id) ?? []) patch(units);
         }
-        dirtyPlanIds.clear();
+        dirtyPlans.clear();
         trialRuns++;
         return settleProducerMarketOnHost({
           ...market,
@@ -1003,7 +1005,7 @@ export function advanceProducerEconomy(
         );
         if (!Object.is(planned, previous)) {
           plannedById.set(p.id, planned);
-          dirtyPlanIds.add(p.id);
+          dirtyPlans.set(pi, planned);
         }
       }
       if (planning.siteChanges.length > 0) changed = true;
@@ -1236,7 +1238,7 @@ export function advanceProducerEconomy(
           const planned = plannedById.get(p.id)!;
           if (sold == null || !storeRunNeedsReduction(planned, sold)) continue;
           plannedById.set(p.id, sold);
-          dirtyPlanIds.add(p.id);
+          dirtyPlans.set(i, sold);
           billRun(i, p);
           adjusted = true;
         }
