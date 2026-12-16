@@ -27,6 +27,46 @@ describe("rustBridge (AHD_RUST_PRODUCER_MARKET)", () => {
     vi.unstubAllEnvs();
   });
 
+  it("reuses eligibility indices only while the receipt keeps the packed offer order", () => {
+    const eligibleOfferIds = ["b", "b", "missing"];
+    const market = runRustSettleProducerMarket({
+      turn: 1,
+      accounts: [
+        { id: "seller", cash: 0 },
+        { id: "buyer", cash: 100 },
+      ],
+      offers: ["a", "b"].map((id) => ({
+        id,
+        accountId: "seller",
+        commodity: "food",
+        book: "world",
+        units: 10,
+        unitPrice: 1,
+      })),
+      orders: [
+        {
+          id: "order",
+          accountId: "buyer",
+          commodity: "food",
+          book: "world",
+          units: 2,
+          maximumUnitPrice: 1,
+          eligibleOfferIds,
+        },
+      ],
+    })!;
+    const receipt = market.tradeReceipt;
+    const routes = rustBinaryFillViews.get(receipt.fills)!.eligibility!;
+    expect(routes.lists[routes.indices.get(eligibleOfferIds)!]).toEqual([1, 1]);
+    for (const offers of [receipt.offers, [...receipt.offers].reverse()]) {
+      const deliveries: [string, number][] = [];
+      forEachProducerTradeFlowIndexed({ ...receipt, offers }, (_sale, offer, _order, units) => {
+        deliveries.push([offers[offer].id, units]);
+      });
+      expect(deliveries).toEqual([["b", 2]]);
+    }
+  });
+
   it("materializes large binary fill arrays only when indexed", () => {
     const make = (count: number) =>
       runRustSettleProducerMarket({

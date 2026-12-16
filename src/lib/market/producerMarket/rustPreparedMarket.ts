@@ -788,11 +788,10 @@ export class PreparedRustMarket {
   }
 }
 
-type PlanningInput = {
-  orderIds: readonly string[];
-  unitsPerOutput: number;
-  stock: number;
-};
+type PlanningInput = Pick<
+  import("./planningTables").PlanningInputRow,
+  "orderIds" | "unitsPerOutput" | "stock" | "orderIndexOffset" | "orderIndexData"
+>;
 
 export function bindPreparedProductionMarket(
   market: PreparedRustMarket,
@@ -823,54 +822,52 @@ export function bindPreparedProductionMarket(
     staticOfferCount,
     outputOffers,
   } = input;
-  const bindInput = (recipe: PlanningInput) => ({
-    stock: recipe.stock,
-    unitsPerOutput: recipe.unitsPerOutput,
-    orderIndex: market.orderIndex(recipe.orderIds[0])!,
-    reservations:
-      recipe.orderIds.length === 1
-        ? undefined
-        : recipe.orderIds.slice(1).map((id) => ({
-            index: market.orderIndex(id)!,
-            limit: reservedUnitsById.get(id)!,
-          })),
-  });
-  const inputsByPlanId = new Map<string, ReturnType<typeof bindInput>[]>();
-  const lastPlanById = new Map<string, number>();
+  const byPlanId = new Map<
+    string,
+    {
+      last: number;
+      inputs: readonly PlanningInput[];
+      offers: number[];
+    }
+  >();
   for (let i = 0; i < plans.length; i++) {
     const { id, accountId } = plans[i];
-    lastPlanById.set(id, plannedById.get(id)!);
-    if (planInputs[i].length > 0 && !excludedBuyers.has(accountId))
-      inputsByPlanId.set(id, planInputs[i].map(bindInput));
+    byPlanId.set(id, {
+      last: plannedById.get(id)!,
+      inputs: excludedBuyers.has(accountId) ? [] : planInputs[i],
+      offers: [],
+    });
   }
   const creditAccounts = Object.keys(credit).map((id) => ({ id, index: market.accountIndex(id)! }));
   const creditIndexById = new Map(creditAccounts.map(({ id, index }) => [id, index]));
-  const offersByPlanIdx = new Map<string, number[]>();
-  outputOffers.forEach((offer, index) => {
-    const indices = offersByPlanIdx.get(offer.planId) ?? [];
-    indices.push(index);
-    offersByPlanIdx.set(offer.planId, indices);
-  });
+  outputOffers.forEach((offer, index) => byPlanId.get(offer.planId)!.offers.push(index));
   dirtyPlanIds.clear();
   dirtyCreditIds.clear();
   const patch = () => {
     for (const id of dirtyPlanIds) {
       const current = plannedById.get(id)!;
-      if (Object.is(lastPlanById.get(id), current)) continue;
-      lastPlanById.set(id, current);
-      for (const index of offersByPlanIdx.get(id) ?? []) {
+      const plan = byPlanId.get(id)!;
+      if (Object.is(plan.last, current)) continue;
+      plan.last = current;
+      for (const index of plan.offers) {
         const offer = outputOffers[index];
         market.setOfferUnits(
           staticOfferCount + index,
           offer.stock + current * offer.unitsPerOutput
         );
       }
-      for (const recipe of inputsByPlanId.get(id) ?? []) {
+      for (const recipe of plan.inputs) {
         const units = Math.max(0, current * recipe.unitsPerOutput - recipe.stock);
-        market.setOrderUnits(recipe.orderIndex, units, recipe.reservations ? units : undefined);
-        if (recipe.reservations)
-          for (const { index, limit } of recipe.reservations)
-            market.setOrderUnits(index, Math.min(units, limit));
+        const { orderIndexData, orderIndexOffset, orderIds } = recipe;
+        market.setOrderUnits(
+          orderIndexData[orderIndexOffset],
+          units,
+          orderIds.length > 1 ? units : undefined
+        );
+        for (let i = 1; i < orderIds.length; i++) {
+          const limit = reservedUnitsById.get(orderIds[i])!;
+          market.setOrderUnits(orderIndexData[orderIndexOffset + i], Math.min(units, limit));
+        }
       }
     }
     dirtyPlanIds.clear();
