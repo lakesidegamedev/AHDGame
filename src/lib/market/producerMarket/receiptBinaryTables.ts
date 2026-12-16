@@ -53,7 +53,35 @@ function sameShape<T>(left: readonly T[], right: readonly T[]): boolean {
 }
 
 type SegmentReference = { segment: number; index: number };
-type EncodedList = SegmentReference & { json: string; byteLength: number };
+type EncodedList = SegmentReference & { json: string; byteLength: number; bytes?: Buffer };
+
+// Route lists recur in many dictionaries. Keep their encoded bytes separate
+// so a large list never has to be flattened into each header string.
+function receiptDictionaryHeader(
+  prefix: string,
+  lists: readonly EncodedList[],
+  suffix: string
+): Buffer {
+  const opening = Buffer.from(prefix);
+  const closing = Buffer.from(suffix);
+  let size = MAGIC.length + opening.length + closing.length + Math.max(0, lists.length - 1);
+  for (const list of lists) size += list.byteLength;
+  const header = Buffer.allocUnsafe(size);
+  let offset = MAGIC.copy(header);
+  offset += opening.copy(header, offset);
+  for (let i = 0; i < lists.length; i++) {
+    if (i > 0) header[offset++] = 44;
+    const list = lists[i];
+    if (list.byteLength >= 4096) {
+      list.bytes ??= Buffer.from(list.json);
+      offset += list.bytes.copy(header, offset);
+    } else offset += header.write(list.json, offset, "utf8");
+  }
+  offset += closing.copy(header, offset);
+  if (offset !== size) throw new Error("Producer receipt dictionary size mismatch");
+  return header;
+}
+
 type EncodedGroup = SegmentReference & {
   keys: string[];
   key: string;
@@ -96,6 +124,7 @@ function encodeBinaryTableSegment(
   segment: number,
   fixedTable: boolean,
   trustedRows: boolean,
+  rowHint: number,
   checkBudget?: () => void,
   onSegment?: (segment: BinaryTableSegment) => void
 ): { chunks: Buffer[]; headerId?: string; end: number } | null {
@@ -105,7 +134,7 @@ function encodeBinaryTableSegment(
   const shapeIds: ShapeNode = { next: new Map() };
   const strings: string[] = [];
   const stringIds = new Map<string, number>();
-  const lists: string[] = [];
+  const lists: EncodedList[] = [];
   const listIds = new Map<string, number>();
   const groups: Header["groups"] = [];
   const groupIds = new Map<string, number>();
@@ -114,7 +143,11 @@ function encodeBinaryTableSegment(
   const firstRow = rows[start];
   if (!firstRow || typeof firstRow !== "object" || Array.isArray(firstRow)) return null;
   const firstKeys = Object.keys(firstRow);
-  let cells = new Float64Array(Math.min((end - start) * firstKeys.length, MAX_ROW_BYTES / 8));
+  // A dictionary full of routes often reaches its byte limit long before
+  // the row limit. Native compression retains each buffer until the whole
+  // table is ready. Use the previous segment to size the next allocation.
+  const estimatedRows = Math.min(rowHint, end - start);
+  let cells = new Float64Array(Math.min(estimatedRows * firstKeys.length, MAX_ROW_BYTES / 8));
   let cellCount = 0;
   const shapeScratch: number[] = [];
 
@@ -193,7 +226,7 @@ function encodeBinaryTableSegment(
           let id = listIds.get(cached.json);
           if (id === undefined) {
             id = lists.length;
-            lists.push(cached.json);
+            lists.push(cached);
             listIds.set(cached.json, id);
             headerEstimate += cached.byteLength + 1;
           }
@@ -279,7 +312,7 @@ function encodeBinaryTableSegment(
       }
       if (!knownShape) shapeScratch.push(column);
       if (cellCount === cells.length) {
-        const grown = new Float64Array(Math.max(end - start, cells.length * 2));
+        const grown = new Float64Array(Math.max(estimatedRows, cells.length * 2));
         grown.set(cells);
         cells = grown;
       }
@@ -337,10 +370,11 @@ function encodeBinaryTableSegment(
     }
   }
   const header = JSON.stringify({ columns, shapes, strings }).slice(0, -1);
-  const first = Buffer.concat([
-    MAGIC,
-    Buffer.from(`\0${header},"lists":[${lists.join(",")}],"groups":${JSON.stringify(groups)}}`),
-  ]);
+  const first = receiptDictionaryHeader(
+    `\0${header},"lists":[`,
+    lists,
+    `],"groups":${JSON.stringify(groups)}}`
+  );
   const uintColumns: number[] = [];
   const floatColumns: number[] = [];
   columns.forEach(({ kind }, index) =>
@@ -439,6 +473,7 @@ export function encodeBinaryTable(
   const chunks: Buffer[] = [];
   const trustedRows = hasTrustedPlainRows(rows);
   const fixedTable = trustedRows || (tableName !== undefined && fixedTableNames.has(tableName));
+  let rowHint = segmentSize;
   for (let start = 0; start < rows.length;) {
     const encoded = encodeBinaryTableSegment(
       rows,
@@ -448,6 +483,7 @@ export function encodeBinaryTable(
       ++references.segment,
       fixedTable,
       trustedRows,
+      rowHint,
       checkBudget,
       onSegment
     );
@@ -457,6 +493,7 @@ export function encodeBinaryTable(
         onChunk(bytes, index === 0 ? encoded.headerId : undefined)
       );
     else chunks.push(...encoded.chunks);
+    rowHint = Math.ceil((encoded.end - start) * 1.25);
     start = encoded.end;
   }
   return chunks;

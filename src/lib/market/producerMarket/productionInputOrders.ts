@@ -104,7 +104,7 @@ export function buildProducerInputOrders({
       const lane = laneKeyOf(stock.commodity, stock.book);
       outputStockByLane.set(lane, (outputStockByLane.get(lane) ?? 0) + stock.units);
     }
-    return { plan, inputStockByCommodity, outputStockByLane };
+    return { plan, inputStockByCommodity, outputStockByLane, firstInput: 0 };
   });
   const reservations = new Map<string, Map<string, ProducerInputReservation[]>>();
   const plansById = input.inputReservations?.length
@@ -298,8 +298,6 @@ export function buildProducerInputOrders({
     );
   const proposedById = new Map(plannedById);
   const reservedUnitsById = new Map<string, number>();
-  const reservationsFor = (producerId: string, commodity: string) =>
-    reservations.get(producerId)?.get(commodity);
   const internalAccountingAccounts = new Set(
     plans
       .filter((p) => p.internalTransferPricing && p.internalTransferPricing.mode !== "free")
@@ -318,7 +316,9 @@ export function buildProducerInputOrders({
     basePublicOrder: PurchaseOrder;
     reserved?: { reservation: ProducerInputReservation; baseReservedOrder: PurchaseOrder }[];
   }[] = [];
-  for (const { plan: p, inputStockByCommodity } of indexedPlans) {
+  for (const indexed of indexedPlans) {
+    const { plan: p, inputStockByCommodity } = indexed;
+    indexed.firstInput = inputOrderRows.length;
     const country = countryOfProducer?.(p.id);
     const internalAccounting = internalAccountingAccounts.has(p.accountId);
     const planReservations = reservations.get(p.id);
@@ -474,11 +474,15 @@ export function buildProducerInputOrders({
   for (const plan of plans)
     for (const output of plan.outputs) {
       const lane = laneKeyOf(output.commodity, output.book);
-      const accounts = sellingAccounts.get(lane) ?? new Set<string>();
+      let accounts = sellingAccounts.get(lane);
+      if (!accounts) sellingAccounts.set(lane, (accounts = new Set()));
       accounts.add(plan.accountId);
-      sellingAccounts.set(lane, accounts);
     }
   const demandBooks: QuoteVolumes = new Map();
+  // All of a buyer's bids use the same opening funds and requested spend.
+  // Consecutive inputs for one plant can share the division and lookups.
+  let previousBuyer: string | undefined;
+  let fundedShare = 0;
   for (const order of orders) {
     if (order.supplierOfferId) continue;
     const lane = laneKeyOf(order.commodity, order.book);
@@ -488,16 +492,19 @@ export function buildProducerInputOrders({
       demandBooks.set(lane, book);
     }
     const price = order.maximumUnitPrice;
-    const units =
-      Math.min(
-        order.units,
-        price > 0 ? (order.maximumSpend ?? Number.MAX_VALUE) / price : order.units
-      ) *
-      Math.min(
+    if (previousBuyer !== order.accountId) {
+      previousBuyer = order.accountId;
+      fundedShare = Math.min(
         1,
         ((cash.get(order.accountId) ?? 0) + (inputCredit[order.accountId] ?? 0)) /
           Math.max(Number.MIN_VALUE, requestedSpend.get(order.accountId) ?? 0)
       );
+    }
+    const units =
+      Math.min(
+        order.units,
+        price > 0 ? (order.maximumSpend ?? Number.MAX_VALUE) / price : order.units
+      ) * fundedShare;
     book.levels.set(price, (book.levels.get(price) ?? 0) + units);
     if (sellingAccounts.get(lane)?.has(order.accountId)) {
       const owned = book.owners.get(order.accountId) ?? new Map<number, number>();
@@ -541,7 +548,7 @@ export function buildProducerInputOrders({
         offer.units
       );
     }
-    for (const { plan: q, inputStockByCommodity, outputStockByLane } of indexedPlans) {
+    for (const { plan: q, firstInput, outputStockByLane } of indexedPlans) {
       if (marketFirstAccounts.has(q.accountId)) continue;
       const qPlanned = plannedById.get(q.id)!;
       if (!q.sellOutsideFirst) {
@@ -555,13 +562,13 @@ export function buildProducerInputOrders({
         }
       }
       if (qPlanned > 0) {
-        for (const inp of q.inputs) {
+        for (let i = 0; i < q.inputs.length; i++) {
+          const inp = q.inputs[i];
           if (enforcedElectricity && inp.commodity === "energy") continue;
-          const resList = reservationsFor(q.id, inp.commodity);
+          const row = inputOrderRows[firstInput + i];
           // Orders with reservations carry a quantityGroup, which Phase 0 ownSitesFirst skips.
-          if (resList && resList.length > 0) continue;
-          const owned = inputStockByCommodity.get(inp.commodity) ?? 0;
-          const unreserved = Math.max(0, qPlanned * inp.unitsPerOutput - owned);
+          if (row.reserved) continue;
+          const unreserved = row.basePublicOrder.units;
           if (unreserved > 0) {
             const key = `${q.accountId}\0${laneKeyOf(inp.commodity, inp.book)}`;
             ownDemandByAccountLane.set(key, (ownDemandByAccountLane.get(key) ?? 0) + unreserved);
@@ -570,7 +577,7 @@ export function buildProducerInputOrders({
       }
     }
   }
-  for (const { plan: p, inputStockByCommodity, outputStockByLane } of indexedPlans) {
+  for (const { plan: p, firstInput, outputStockByLane } of indexedPlans) {
     const fixed = p.labourCost + p.otherOperatingCost;
     const planned = plannedById.get(p.id)!;
     const useOwnSiteCoverage =
@@ -582,7 +589,8 @@ export function buildProducerInputOrders({
     let variablePerOutput = 0;
     let costFloorVariablePerOutput = 0;
     let marketVariablePerOutput = 0;
-    for (const r of p.inputs) {
+    for (let i = 0; i < p.inputs.length; i++) {
+      const r = p.inputs[i];
       const inputLane = laneKeyOf(r.commodity, r.book);
       const clearing = input.clearingPriceByLane?.[inputLane];
       const clearingPrice = expectedInputUnitPrice(r.maximumUnitPrice, clearing);
@@ -594,13 +602,11 @@ export function buildProducerInputOrders({
       if (!(planned > 0)) continue;
       const required = planned * r.unitsPerOutput;
       if (!(required > 0)) continue;
-      const owned = inputStockByCommodity.get(r.commodity) ?? 0;
-      let remainingNeed = Math.max(0, required - owned);
+      const row = inputOrderRows[firstInput + i];
+      let remainingNeed = row.basePublicOrder.units;
       let reservedCost = 0;
-      const resList = reservationsFor(p.id, r.commodity);
-      const hasReservations = Boolean(resList && resList.length > 0);
-      if (resList && remainingNeed > 0) {
-        for (const res of resList) {
+      if (row.reserved && remainingNeed > 0) {
+        for (const { reservation: res } of row.reserved) {
           const take = Math.min(remainingNeed, Math.max(0, res.units));
           if (!(take > 0)) continue;
           const resPrice =
@@ -612,12 +618,12 @@ export function buildProducerInputOrders({
       let externalNeed = remainingNeed;
       if (
         useOwnSiteCoverage &&
-        !hasReservations &&
+        !row.reserved &&
         externalNeed > 0 &&
         !(enforcedElectricity && r.commodity === "energy")
       ) {
         const key = `${p.accountId}\0${inputLane}`;
-        const eligibleIds = input.eligibleOffersByOrder?.[inputOrderId(p.id, r.commodity)];
+        const eligibleIds = row.basePublicOrder.eligibleOfferIds;
         let ownSupply = ownSupplyByAccountLane.get(key) ?? 0;
         if (eligibleIds && ownSupply > 0 && ownOfferEntriesByAccountLane && eligibleSetCache) {
           let eligibleSet = eligibleSetCache.get(eligibleIds);
@@ -642,7 +648,7 @@ export function buildProducerInputOrders({
     for (const output of p.outputs) {
       const lane = laneKeyOf(output.commodity, output.book);
       const stock = outputStockByLane.get(lane) ?? 0;
-      const units = stock + plannedById.get(p.id)! * output.unitsPerOutput;
+      const units = stock + planned * output.unitsPerOutput;
       const weight =
         outputValue > 0 ? (output.unitsPerOutput * output.referenceUnitPrice) / outputValue : 0;
       const recentSold = recentSoldOf(p, output.commodity, output.book);
