@@ -95,14 +95,12 @@ describe.runIf(REAL_MONGO_ENABLED)("SBA settlement", () => {
     await db
       .collection<{ _id: string; treasuryCashLedgerEnabled: boolean }>("gameConfig")
       .insertOne({ _id: "default", treasuryCashLedgerEnabled: true });
-    await db
-      .collection("federalBudget")
-      .insertOne({
-        countryId: "US",
-        currencyCode: "USD",
-        treasuryBalance: 900,
-        treasuryCashLocal: 0,
-      });
+    await db.collection("federalBudget").insertOne({
+      countryId: "US",
+      currencyCode: "USD",
+      treasuryBalance: 900,
+      treasuryCashLocal: 0,
+    });
     await loans.insertOne({
       sbaCountry: "US",
       sbaDue: 7,
