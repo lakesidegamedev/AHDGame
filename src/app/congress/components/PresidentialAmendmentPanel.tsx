@@ -47,7 +47,7 @@ export function PresidentialAmendmentPanel({
   const [submitting, setSubmitting] = useState(false);
 
   async function load(signal?: AbortSignal) {
-    const response = await fetch("/api/congress/presidential-amendments", { signal });
+    const response = await fetch("/api/congress/bills?view=presidential-amendments", { signal });
     if (!response.ok) throw new Error("Amendments unavailable.");
     setData(await response.json());
   }
