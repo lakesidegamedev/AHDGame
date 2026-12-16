@@ -1,5 +1,6 @@
 import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
 import { errorResponse } from "@/lib/api/errors";
+import { logger } from "@/lib/observability/logger";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ObjectId } from "mongodb";
@@ -455,7 +456,7 @@ export async function POST(request: Request, context: RouteParams) {
       }
     } catch (error) {
       // The client can refetch the estimate. A preview failure cannot undo the batch.
-      console.warn("Could not load the next Organization build estimate", error);
+      logger.warn("build-org", "Could not load the next Organization build estimate", { error });
     }
   }
   return NextResponse.json({
