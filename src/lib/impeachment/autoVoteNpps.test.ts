@@ -61,7 +61,10 @@ function mockImpeachmentDb(
 }
 
 type BulkOp = {
-  updateOne: { filter: Record<string, unknown>; update: Record<string, unknown> };
+  updateOne: {
+    filter: Record<string, unknown>;
+    update: { $set?: Record<string, unknown>; $inc?: Record<string, number> };
+  };
 };
 
 function bulkOps(db: MockDb): BulkOp[] {
