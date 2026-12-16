@@ -443,24 +443,22 @@ export async function buildProducerTurnDemand(
           desiredWorkers: headcount.desiredWorkers,
           workers: headcount.workers,
         });
-        for (const scope of scopes) {
-          const id =
-            scope.kind === "households"
-              ? plan.labourRecipientAccountId
-              : plan.operatingRecipientAccountId;
-          if (!seenWalletScopes.has(id)) {
-            seenWalletScopes.add(id);
-            walletScopes.push(scope);
-          }
+        // A plant's two recipients have the same location and currency.
+        // The household identity therefore identifies the pair. Keep the
+        // original order on first sight, even if a later site check fails.
+        if (!seenWalletScopes.has(plan.labourRecipientAccountId)) {
+          seenWalletScopes.add(plan.labourRecipientAccountId);
+          walletScopes.push(...scopes);
         }
         {
-          const list = spendingPowerPlants.get(sector.stateId) ?? [];
-          list.push({
+          const plant = {
             stateId: sector.stateId,
             workers: headcount.workers,
             wageMultiplier: clampWageLevel(sector.wageLevel ?? 1) * techLaborCostMultiplier,
-          });
-          spendingPowerPlants.set(sector.stateId, list);
+          };
+          const list = spendingPowerPlants.get(sector.stateId);
+          if (list) list.push(plant);
+          else spendingPowerPlants.set(sector.stateId, [plant]);
         }
         // Legacy plantsPnl is daily and in the sector host's currency; the
         // shadow is per turn in anchor units, so convert before comparing.
@@ -502,11 +500,12 @@ export async function buildProducerTurnDemand(
         }
         planCountry.set(plan.id, sectorCountry);
         planSector.set(plan.id, sectorId);
-        householdWallets.set(plan.labourRecipientAccountId, {
-          accountId: plan.labourRecipientAccountId,
-          stateId: sector.stateId,
-          countryId: sectorCountry,
-        });
+        if (!householdWallets.has(plan.labourRecipientAccountId) || sector.stateId == null)
+          householdWallets.set(plan.labourRecipientAccountId, {
+            accountId: plan.labourRecipientAccountId,
+            stateId: sector.stateId,
+            countryId: sectorCountry,
+          });
         wageBillByWallet.set(
           plan.labourRecipientAccountId,
           (wageBillByWallet.get(plan.labourRecipientAccountId) ?? 0) + plan.labourCost
@@ -538,7 +537,8 @@ export async function buildProducerTurnDemand(
             (activeConsumerOutputByState.get(sector.stateId) ?? 0) + consumerOutAnchor
           );
         }
-        householdForPayee.set(plan.operatingRecipientAccountId, plan.labourRecipientAccountId);
+        if (!householdForPayee.has(plan.operatingRecipientAccountId))
+          householdForPayee.set(plan.operatingRecipientAccountId, plan.labourRecipientAccountId);
         const first = firstWalletByCorp.get(plan.accountId);
         if (!first || sectorId < first.sectorId)
           firstWalletByCorp.set(plan.accountId, {
