@@ -74,7 +74,7 @@ import {
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { billsCollection } from "@/lib/db/repositories/bills";
-import { openPresidentialRatification } from "@/lib/elections/usPresidentialRatification";
+import { openPresidentialRatification } from "@/lib/countries/us/elections/presidentialRatification";
 
 export interface BillLifecycleResult {
   billsProcessed: number;

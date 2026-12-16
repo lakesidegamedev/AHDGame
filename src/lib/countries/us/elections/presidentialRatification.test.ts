@@ -6,7 +6,7 @@ import { createMockDb } from "@/lib/test-utils/mockDb";
 import {
   openPresidentialRatification,
   recordPresidentialRatificationVote,
-} from "./usPresidentialRatification";
+} from "./presidentialRatification";
 
 vi.mock("@/lib/countries/us/politicalHome", () => ({
   loadUsPoliticalStateIds: vi.fn().mockResolvedValue({

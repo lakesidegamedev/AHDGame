@@ -19,7 +19,7 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { stateBillsCollection } from "@/lib/db/repositories/stateBills";
-import { recordPresidentialRatificationVote } from "@/lib/elections/usPresidentialRatification";
+import { recordPresidentialRatificationVote } from "@/lib/countries/us/elections/presidentialRatification";
 import {
   loadStatePartyRefundCaps,
   refundStatePartyStrength,
