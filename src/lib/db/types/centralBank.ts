@@ -581,6 +581,8 @@ export interface CentralBank {
    * Combined with nationalSavingsBalance to set the 70% system LOC cap.
    */
   reserveBalance?: number;
+  sbaOutstanding?: number;
+  sbaInterestReceived?: number;
   /** Broad deposits belonging to the unmodeled household/business economy. */
   externalBroadMoney?: number;
   /** Lifetime currency created minus currency retired by explicit monetary operations. */

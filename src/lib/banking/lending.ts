@@ -39,20 +39,11 @@ import { preDebtServiceCorpIncome } from "@/lib/banking/rules/corporateUnderwrit
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
-import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+
 import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
 import { corporationHistoryCollection } from "@/lib/db/repositories/corporationHistory";
-import type { CountryId } from "@/lib/constants/countries";
-import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
-import { getControllingCorporateParent } from "@/lib/corporations/corporateOwnership";
-import { getMechanicalLawLevels } from "@/lib/mechanicalLaws/levels";
-import {
-  SMALL_BUSINESS_MAX_SECTORS,
-  isSmallBusinessQualifier,
-  smallBusinessCreditMultiplierForLevel,
-  smallBusinessLoanSubsidyPpForLevel,
-} from "@/lib/mechanicalLaws/rules";
-
+import { relatedSbaLender, SBA_STRESS_TERM } from "./rules/sba";
+import { loadSbaOffer } from "./sbaOffer";
 export { CHARACTER_LOAN_SPREAD_PP };
 
 export {
@@ -194,7 +185,7 @@ export async function averageCorpIncomePerTurnByIds(
   return result;
 }
 
-async function committedNamedLoanPaymentPerTurn(
+export async function committedNamedLoanPaymentPerTurn(
   db: Db,
   borrower: LoanBorrower,
   currentTurn: number,
@@ -212,11 +203,18 @@ async function committedNamedLoanPaymentPerTurn(
   const loans = await bankLoansCollection<
     Pick<
       BankLoan,
-      "outstanding" | "ratePercent" | "originatedTurn" | "termTurns" | "currency" | "status"
+      | "outstanding"
+      | "ratePercent"
+      | "originatedTurn"
+      | "termTurns"
+      | "currency"
+      | "status"
+      | "sbaLine"
     >
   >(db)
     .find(filter)
     .project({
+      sbaLine: 1,
       outstanding: 1,
       ratePercent: 1,
       originatedTurn: 1,
@@ -230,8 +228,9 @@ async function committedNamedLoanPaymentPerTurn(
     : new Map<CurrencyCode, number>();
   let sum = 0;
   for (const loan of loans) {
-    const remaining =
-      loan.status === "pending"
+    const remaining = loan.sbaLine
+      ? SBA_STRESS_TERM
+      : loan.status === "pending"
         ? Math.max(1, loan.termTurns)
         : remainingLoanTurns(loan.originatedTurn, loan.termTurns, currentTurn);
     const payment = namedLoanPaymentDue(loan.outstanding, loan.ratePercent, remaining);
@@ -304,7 +303,7 @@ export async function loadBorrowerSnapshot(
   currency: CurrencyCode,
   borrower: LoanBorrower,
   currentTurn: number,
-  options: { excludeLoanId?: ObjectId } = {}
+  options: { excludeLoanId?: ObjectId; lender?: Corporation } = {}
 ): Promise<{ snapshot: BorrowerSnapshot; name: string; updatedAt?: Date } | { error: string }> {
   const resolveFunds = await buildFundConstituentResolver(db, charter.blacklist?.indexFundIds);
   if (borrower.type === "character") {
@@ -343,64 +342,12 @@ export async function loadBorrowerSnapshot(
     incomePerTurn,
     options.excludeLoanId
   );
-  let smallBusinessRateSubsidyPp: number | undefined;
-  let smallBusinessCreditMultiplier: number | undefined;
-  if (corp.countryId && !isStateOwned(corp) && !getControllingCorporateParent(corp)) {
-    const mechLevels = await getMechanicalLawLevels(db, corp.countryId as CountryId);
-    if (mechLevels.smallBusinessLending >= 1) {
-      const corpSectors = await corporateSectorsCollection(db)
-        .find(
-          { corporationId: corp._id, countryId: corp.countryId },
-          { projection: { sectorType: 1, revenue: 1 } }
-        )
-        .toArray();
-      if (corpSectors.length <= SMALL_BUSINESS_MAX_SECTORS) {
-        let maxNationalSharePercent = 0;
-        const sectorTypes = [...new Set(corpSectors.map((s) => s.sectorType).filter(Boolean))];
-        if (sectorTypes.length > 0) {
-          const peers = await corporateSectorsCollection(db)
-            .find(
-              { countryId: corp.countryId, sectorType: { $in: sectorTypes } },
-              { projection: { corporationId: 1, sectorType: 1, revenue: 1 } }
-            )
-            .toArray();
-          const totalByType = new Map<string, number>();
-          const ownByType = new Map<string, number>();
-          const corpIdHex = corp._id.toString();
-          for (const row of peers) {
-            const rev = typeof row.revenue === "number" && row.revenue > 0 ? row.revenue : 0;
-            if (!(rev > 0)) continue;
-            totalByType.set(row.sectorType, (totalByType.get(row.sectorType) ?? 0) + rev);
-            if (row.corporationId?.toString() === corpIdHex) {
-              ownByType.set(row.sectorType, (ownByType.get(row.sectorType) ?? 0) + rev);
-            }
-          }
-          for (const st of sectorTypes) {
-            const total = totalByType.get(st) ?? 0;
-            if (total > 0) {
-              const share = ((ownByType.get(st) ?? 0) / total) * 100;
-              if (share > maxNationalSharePercent) maxNationalSharePercent = share;
-            }
-          }
-        }
-        if (
-          isSmallBusinessQualifier({
-            isStateOwned: false,
-            hasControllingParent: false,
-            sectorCount: corpSectors.length,
-            maxNationalSharePercent,
-          })
-        ) {
-          smallBusinessRateSubsidyPp = smallBusinessLoanSubsidyPpForLevel(
-            mechLevels.smallBusinessLending
-          );
-          smallBusinessCreditMultiplier = smallBusinessCreditMultiplierForLevel(
-            mechLevels.smallBusinessLending
-          );
-        }
-      }
-    }
-  }
+  const sba =
+    options.lender && relatedSbaLender(corp, options.lender)
+      ? undefined
+      : await loadSbaOffer(db, corp, currency, currentTurn);
+  const smallBusinessRateSubsidyPp = sba?.relief;
+  const smallBusinessCreditMultiplier = sba?.multiplier;
   return {
     name: corp.name ?? "Borrower",
     updatedAt: corp.updatedAt,
@@ -413,6 +360,7 @@ export async function loadBorrowerSnapshot(
       currencyMatches: resolveCorpLiquidCurrencyCode(corp) === currency,
       ...(corp.creditRatingSnapshot ? { creditRating: corp.creditRatingSnapshot } : {}),
       equityCap: underwriting.equityCap,
+      ...(sba ? { sba } : {}),
       ...(smallBusinessRateSubsidyPp ? { smallBusinessRateSubsidyPp } : {}),
       ...(smallBusinessCreditMultiplier && smallBusinessCreditMultiplier > 1
         ? { smallBusinessCreditMultiplier }
@@ -514,7 +462,9 @@ async function originateLoanInTransaction(
   }
 
   const currency = snapshot.currency as CurrencyCode;
-  const loadedBorrower = await loadBorrowerSnapshot(db, charter, currency, borrower, turn);
+  const loadedBorrower = await loadBorrowerSnapshot(db, charter, currency, borrower, turn, {
+    lender: bankCorp,
+  });
   if ("error" in loadedBorrower) return reject(loadedBorrower.error);
   if (loadedBorrower.snapshot.blocked) return reject("Borrower is on the bank's blacklist");
   if (!loadedBorrower.snapshot.currencyMatches) {
@@ -646,6 +596,7 @@ export async function listBorrowerFacingLoans(
   const loans = await bankLoansCollection(db)
     .find({
       status: { $in: ["pending", "current", "arrears", "defaulted"] },
+      sbaLine: { $ne: true },
       $or: borrowerClause,
     })
     .sort({ originatedTurn: -1 })

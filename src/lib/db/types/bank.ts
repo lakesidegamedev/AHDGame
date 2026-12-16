@@ -366,6 +366,15 @@ export interface BankCharterHistoryEntry {
 
 /** Collection: bankLoans. One doc per named loan (NPC bulk book lives on the charter). */
 export interface BankLoan {
+  sbaLine?: boolean;
+  sbaCountry?: string;
+  sbaSubsidyRatio?: number;
+  sbaDue?: number;
+  sbaPaid?: number;
+  sbaVersion?: number;
+  sbaLastPaymentTurn?: number;
+  sbaLastPayment?: number;
+
   _id: ObjectId;
   bankCorporationId: ObjectId;
   /** Charter epoch that originated this loan. Legacy values use originatedTurn until backfilled. */

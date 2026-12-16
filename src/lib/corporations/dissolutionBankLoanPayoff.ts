@@ -28,6 +28,8 @@ export async function quoteDissolutionBankLoanPayoff(db: Db, corporation: Corpor
   const loans = await bankLoansCollection(db)
     .find(unsettledDissolutionLoans(corporation._id))
     .toArray();
+  if (loans.some((loan) => loan.sbaLine && loan.outstanding > 0))
+    throw badRequest("Pay off the SBA line before dissolving this company.");
   if (loans.some((loan) => loan.status === "pending"))
     throw badRequest("Resolve pending bank loan applications before dissolving this corporation.");
 
