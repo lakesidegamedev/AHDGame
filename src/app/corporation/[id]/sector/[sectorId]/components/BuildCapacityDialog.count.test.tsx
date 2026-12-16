@@ -270,6 +270,7 @@ it("quotes and submits an alternate strategy as a new site", async () => {
     totalCostAnchor: 2000,
     buildTurns: 12,
     affordable: true,
+    belowOperatingReserve: true,
   });
   const build = vi.fn().mockResolvedValue(true);
   const currentBuild = vi.fn();
@@ -297,11 +298,10 @@ it("quotes and submits an alternate strategy as a new site", async () => {
     expect.objectContaining({ strategyId: "hardware" })
   );
   const newSite = quote.mock.calls[0][1];
-  expect(build).toHaveBeenCalledWith(
-    plantSizeUnits("technology"),
-    { ...newSite, maximumCostAnchor: 2000 },
-    false
-  );
+  expect(build).toHaveBeenCalledWith(plantSizeUnits("technology"), {
+    ...newSite,
+    maximumCostAnchor: 2000,
+  });
   expect(currentBuild).not.toHaveBeenCalled();
 });
 

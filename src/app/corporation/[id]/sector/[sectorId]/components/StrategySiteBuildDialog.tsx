@@ -19,12 +19,11 @@ export interface StrategySiteQuote {
   totalCostAnchor: number;
   buildTurns: number;
   affordable: boolean;
-  belowOperatingReserve?: boolean;
 }
 
 export interface StrategySiteActions {
   quote: (units: number, site: StrategySiteRequest) => Promise<StrategySiteQuote>;
-  build: (units: number, site: StrategySiteRequest, useReserve: boolean) => Promise<boolean>;
+  build: (units: number, site: StrategySiteRequest) => Promise<boolean>;
 }
 
 export default function StrategySiteBuildDialog({
@@ -78,11 +77,11 @@ export default function StrategySiteBuildDialog({
 
   async function build() {
     if (!quote || !requestId || !validQuantity || !quote.affordable || busy) return;
-    const success = await actions.build(
-      units,
-      { strategyId: strategy.id, requestId, maximumCostAnchor: quote.totalCostAnchor },
-      quote.belowOperatingReserve === true
-    );
+    const success = await actions.build(units, {
+      strategyId: strategy.id,
+      requestId,
+      maximumCostAnchor: quote.totalCostAnchor,
+    });
     if (!success) setShowBuildError(true);
   }
 
@@ -147,7 +146,7 @@ export default function StrategySiteBuildDialog({
               disabled={!quote.affordable || busy}
               isLoading={submitting}
             >
-              {quote.belowOperatingReserve ? t("siteBuildWithReserve") : t("siteBuild")}
+              {t("siteBuild")}
             </Button>
           )}
         </div>

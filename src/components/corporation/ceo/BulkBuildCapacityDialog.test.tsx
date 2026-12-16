@@ -116,6 +116,7 @@ it("lets CEO select sectors via filters/checkboxes, quotes exact sectorIds, conf
     sectorIds: ["s1"],
     rule: { kind: "facilities", count: 2 },
     mode: "preview",
+    overrideOperatingReserve: true,
   });
   expect(screen.getByText("1 of 1 sectors can be built")).toBeTruthy();
 
@@ -131,6 +132,7 @@ it("lets CEO select sectors via filters/checkboxes, quotes exact sectorIds, conf
     rule: { kind: "facilities", count: 2 },
     mode: "apply",
     maxTotalLocal: 300,
+    overrideOperatingReserve: true,
   });
   expect(onApplied).toHaveBeenCalledTimes(1);
   expect(screen.getByText("Built")).toBeTruthy();
@@ -181,6 +183,7 @@ it("auto-quotes pre-selected sectors and supports High run preset including 100%
     sectorIds: ["s3"],
     rule: { kind: "facilities", count: 1 },
     mode: "preview",
+    overrideOperatingReserve: true,
   });
 
   // High run preset picks both Alabama (95% sold) and England (100% internal).
