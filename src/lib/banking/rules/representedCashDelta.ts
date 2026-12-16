@@ -35,11 +35,23 @@ export function representedCashDelta(path: string, delta: number): Record<string
   const tolerance = toleranceFor(delta);
   return {
     $expr: {
-      $and: [
-        { $ne: [next, balance] },
-        { $lte: [{ $abs: next }, Number.MAX_VALUE] },
-        { $lte: [{ $abs: { $subtract: [{ $subtract: [next, balance] }, delta] } }, tolerance] },
-      ],
+      // Bind the before and after values within this write. All three
+      // checks still use the live balance and the original arithmetic.
+      $let: {
+        vars: { current: balance, next },
+        in: {
+          $and: [
+            { $ne: ["$$next", "$$current"] },
+            { $lte: [{ $abs: "$$next" }, Number.MAX_VALUE] },
+            {
+              $lte: [
+                { $abs: { $subtract: [{ $subtract: ["$$next", "$$current"] }, delta] } },
+                tolerance,
+              ],
+            },
+          ],
+        },
+      },
     },
   };
 }

@@ -1,4 +1,8 @@
-import { UK_COMMONS_CYCLE_PERIOD_HOURS } from "@/lib/constants/turnTime";
+import {
+  UK_COMMONS_CYCLE_PERIOD_HOURS,
+  UK_REGIONAL_COUNCIL_CYCLE_PERIOD_HOURS,
+} from "@/lib/constants/turnTime";
+import { publishedCommonsTimers } from "@/lib/elections/rules/publishedCommonsTimers";
 import {
   DEFAULT_CYCLE_ANCHOR_CONTEXT,
   getCycleAnchors,
@@ -116,8 +120,8 @@ const RU_SUPREME_SOVIET_CYCLE_PERIOD_HOURS = 192; // 4 game-years (shared by bot
  * GameState (e.g. legacy pages that don't have access to a server-loaded
  * preset). Pass an explicit ctx when previewing 1991-game timers.
  *
- * Snap shift: when `priorEndTurn` is provided for commons/regionalCouncil/
- * shugiin (the most recent resolved regular-or-snap for the same region),
+ * Snap shift: when `priorEndTurn` is provided for commons or shugiin
+ * (the most recent resolved regular or snap for the same region),
  * the anchor is `priorEndTurn + cyclePeriodHours`. */
 export function canonicalEndTurn(
   e: ElectionData,
@@ -154,10 +158,15 @@ export function canonicalEndTurn(
     case "president":
       return anchors.president + (cycle - 1) * 192;
     case "commons":
-    case "regionalCouncil":
-      if (priorEndTurn != null) return priorEndTurn + UK_COMMONS_CYCLE_PERIOD_HOURS;
-      if (cycle === 1) return anchors.ukCommons;
-      return anchors.ukCommons + (cycle - 1) * UK_COMMONS_CYCLE_PERIOD_HOURS;
+      return (
+        publishedCommonsTimers(e)?.endTurn ??
+        (priorEndTurn != null
+          ? priorEndTurn + UK_COMMONS_CYCLE_PERIOD_HOURS
+          : anchors.ukCommons + (cycle - 1) * UK_COMMONS_CYCLE_PERIOD_HOURS)
+      );
+    case "regionalCouncil": {
+      return e.endTurn ?? anchors.ukCommons + (cycle - 1) * UK_REGIONAL_COUNCIL_CYCLE_PERIOD_HOURS;
+    }
     case "shugiin":
       if (priorEndTurn != null) return priorEndTurn + 192;
       return anchors.jpShugiin + (cycle - 1) * 192;

@@ -188,11 +188,8 @@ export interface Election {
     voteSharePenalty?: number;
   };
   /**
-   * Scheduled LARP end turn of a regular lower-chamber race spawned on a
-   * snap-shifted term clock. The next regular anchors to this plus one term, so
-   * a snap resets the calendar for good rather than for a single Parliament.
-   * Absent on races that sit on the canonical calendar. See
-   * `planNextLowerChamberCycle`.
+   * Scheduled LARP end turn inherited by the next regular lower-chamber race.
+   * Set on UK Commons races and on races with a snap-shifted term clock.
    */
   shiftedScheduleEndTurn?: number;
   /**

@@ -151,11 +151,7 @@ export async function ensureUKElections(now: Date, inFlightTurn?: number): Promi
     if (!plan) continue;
     const { spawn } = plan;
 
-    // Open the primary immediately: UK Commons' 5-year cycle (240 turns) far
-    // exceeds its 48h `durationHours`, so the canonical `startTurn` would
-    // otherwise land a long "Opens in X turns" dead zone after the prior
-    // general ends. Mirror DE — the primary fills the gap; `primaryEndTurn` /
-    // `endTurn` stay canonical so the general still lands on its real-world year.
+    // Open the primary immediately so players can campaign throughout the term.
     const startTurn = currentTurn;
     const startTime = now;
     const primaryEndTime = turnToWallClock(spawn.primaryEndTurn, now, currentTurn);
