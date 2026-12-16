@@ -474,6 +474,9 @@ export function packRustMarket(
 
   // 2. Index offers & validate
   const offerIdxById = new Map<string, number>();
+  const nextInLane = new Int32Array(numOffers).fill(-1);
+  const lastInLane: number[] = [];
+  const offerNames: string[] = [];
   for (let i = 0; i < numOffers; i++) {
     const offer = input.offers[i];
     offerIdxById.set(offer.id, i);
@@ -493,6 +496,10 @@ export function packRustMarket(
         : nonNegative(offer.deliverableUnits, "delivery ceiling")
     );
     const { lane, ci, bi } = internLane(offer.commodity, offer.book);
+    const previous = lastInLane[lane];
+    if (previous !== undefined) nextInLane[previous] = i;
+    lastInLane[lane] = i;
+    offerNames.push(offer.id);
     const uBase = i * OFFER_U32_WIDTH;
     offerU32[uBase] = aIdx;
     offerU32[uBase + 1] = lane;
@@ -513,14 +520,14 @@ export function packRustMarket(
   // Compute dense id rank for offers (O(N) fast path when already sorted by id)
   let offersSortedById = true;
   for (let i = 1; i < numOffers; i++) {
-    if (compareId(input.offers[i - 1].id, input.offers[i].id) > 0) {
+    if (compareId(offerNames[i - 1], offerNames[i]) > 0) {
       offersSortedById = false;
       break;
     }
   }
   if (!offersSortedById) {
     const order = Array.from({ length: numOffers }, (_, i) => i);
-    order.sort((a, b) => compareId(input.offers[a].id, input.offers[b].id));
+    order.sort((a, b) => compareId(offerNames[a], offerNames[b]));
     for (let rank = 0; rank < numOffers; rank++) {
       offerU32[order[rank] * OFFER_U32_WIDTH + 7] = rank;
     }
@@ -627,9 +634,18 @@ export function packRustMarket(
         // Keep duplicates in order, and drop unknown suppliers from the tail.
         const resolved = new Uint32Array(order.eligibleOfferIds.length);
         let count = 0;
+        // Tariff exclusions usually leave long runs in the original book
+        // order. Check the exact ID before using the next slot, including
+        // after a skip, duplicate, reordered list or change of book.
+        let expected = -1;
         for (let k = 0; k < order.eligibleOfferIds.length; k++) {
-          const fi = offerIdxById.get(order.eligibleOfferIds[k]);
-          if (fi !== undefined) resolved[count++] = fi;
+          const name = order.eligibleOfferIds[k];
+          const fi: number | undefined =
+            expected >= 0 && offerNames[expected] === name ? expected : offerIdxById.get(name);
+          if (fi !== undefined) {
+            resolved[count++] = fi;
+            expected = nextInLane[fi];
+          }
         }
         eligSetLists.push(count === resolved.length ? resolved : resolved.slice(0, count));
         totalEligEntries += count;
