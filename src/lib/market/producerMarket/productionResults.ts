@@ -1,4 +1,5 @@
 /** Turns a cleared producer market into per-producer operating results and closing accounts. */
+import type { PlanningInputRow } from "./planningTables";
 import type { ProducerEconomyInput } from "./productionTypes";
 import type { ProducerOffer, PurchaseOrder } from "./rules";
 import type { AskBracket } from "./autoAskRules";
@@ -86,7 +87,7 @@ export function buildProducerOperatingResults({
   internalAccountingAccounts: Set<string>;
   physicalMaximum: Map<string, number>;
   storeResale: ReadonlyMap<string, number>;
-  planPlanningInputs: readonly (readonly { orderIds: string[] }[])[];
+  planPlanningInputs: readonly (readonly PlanningInputRow[])[];
   payments: Map<string, { labour: number; operating: number; arrears: number }>;
   salesAdvance: Map<string, number>;
   plannedById: Map<string, number>;
@@ -111,6 +112,14 @@ export function buildProducerOperatingResults({
 }) {
   const offersById = offerResults ?? new Map(market.offers.map((offer) => [offer.id, offer]));
   const ordersById = orderResults;
+  // Clearing usually returns the orders in planning order. A rebuild or
+  // spillover can change positions, so confirm the id before using a slot.
+  const inputResult = (row: PlanningInputRow, offset: number) => {
+    const id = row.orderIds[offset];
+    const index = row.orderIndexData[row.orderIndexOffset + offset];
+    const result = index >= 0 ? market.orders[index] : undefined;
+    return result?.id === id ? result : ordersById.get(id);
+  };
   // Own-site deliveries at market value, for plans that opt in (never Free or priced companies).
   const captiveValue = input.captiveMarketValue
     ? captiveMarketValue({
@@ -396,7 +405,7 @@ export function buildProducerOperatingResults({
   const inputReceiptsOf = (
     p: ProductionPlan,
     stocks: InputStock,
-    orders: readonly { orderIds: string[] }[],
+    orders: readonly PlanningInputRow[],
     maximum: number,
     inputCut: boolean
   ) => {
@@ -412,7 +421,7 @@ export function buildProducerOperatingResults({
       let boughtUnits = 0;
       let ownSiteUnits = 0;
       for (let oi = 0; oi < ids.length; oi++) {
-        const res = ordersById.get(ids[oi]);
+        const res = inputResult(orders[k], oi);
         if (res) {
           boughtUnits += res.deliveredUnits;
           ownSiteUnits += res.internalDeliveredUnits ?? 0;
@@ -586,8 +595,9 @@ export function buildProducerOperatingResults({
       let boughtUnits = 0;
       let boughtCost = 0;
       let boughtInternalCost = 0;
-      for (const id of ids) {
-        const order = ordersById.get(id)!;
+      for (let i = 0; i < ids.length; i++) {
+        const id = ids[i];
+        const order = inputResult(inputOrders[k], i)!;
         boughtUnits += order.deliveredUnits;
         boughtCost += order.cost;
         boughtInternalCost =
@@ -604,7 +614,8 @@ export function buildProducerOperatingResults({
       stock.value += boughtCost;
       purchases += boughtCost;
       internalSupplyCharge += boughtInternalCost;
-      for (const id of ids) valuationCharge += valuationValue?.chargeByOrder.get(id) ?? 0;
+      if (valuationValue)
+        for (const id of ids) valuationCharge += valuationValue.chargeByOrder.get(id) ?? 0;
       stocks.set(recipe.commodity, stock);
     }
     let consumed = 0;
@@ -947,48 +958,45 @@ export function buildProducerOperatingResults({
   // What the company's own sites asked for each good, shared across its plants
   // of that good by active capacity: the next run plan reads it so a plant that
   // supplies its own company ramps toward that demand (captiveDeliveryRules).
-  {
-    const asked = new Map<string, { units: number; bySite: Map<string, number> }>();
-    for (const [pi, p] of plans.entries())
-      for (const [k, recipe] of p.inputs.entries()) {
-        const o = ordersById.get(planPlanningInputs[pi][k].orderIds[0]);
-        if (!o || !(o.requestedUnits > 0)) continue;
-        const key = p.accountId + "|" + recipe.commodity;
-        const row = asked.get(key) ?? { units: 0, bySite: new Map<string, number>() };
-        row.units += o.requestedUnits;
-        row.bySite.set(p.id, (row.bySite.get(p.id) ?? 0) + o.requestedUnits);
-        asked.set(key, row);
+  // The opening checks require one output per commodity. Products above
+  // follow the output recipe order. Index only goods the company produces,
+  // keeping capacity and demand sums in plan order.
+  type SiteShare = {
+    product: ProducerOperatingResult["products"][number];
+    weight: number;
+    referenceUnitPrice: number;
+    ownUnits: number;
+  };
+  type Demand = { units: number; weight: number; sites: Map<string, SiteShare>; shortBid?: number };
+  const demandByProduct = new Map<string, Demand>();
+  for (const p of plans) {
+    const result = resultById.get(p.id)!;
+    for (const [i, output] of p.outputs.entries()) {
+      const key = p.accountId + "|" + output.commodity;
+      let demand = demandByProduct.get(key);
+      if (!demand) {
+        demand = { units: 0, weight: 0, sites: new Map() };
+        demandByProduct.set(key, demand);
       }
-    if (asked.size > 0) {
-      const weight = new Map<string, number>();
-      const weightOf = (p: (typeof plans)[number], commodity: string) =>
-        p.outputs
-          .filter((o) => o.commodity === commodity)
-          .reduce((n, o) => n + o.unitsPerOutput, 0) * (resultById.get(p.id)?.activeUnits ?? 0);
-      for (const p of plans)
-        for (const commodity of new Set(p.outputs.map((o) => o.commodity))) {
-          const key = p.accountId + "|" + commodity;
-          if (!asked.has(key)) continue;
-          weight.set(key, (weight.get(key) ?? 0) + weightOf(p, commodity));
-        }
-      for (const p of plans) {
-        const r = resultById.get(p.id);
-        if (!r) continue;
-        const seen = new Set<string>();
-        for (const product of r.products) {
-          // One share per good, on its first row, so a good on two books is not counted twice.
-          if (seen.has(product.commodity)) continue;
-          seen.add(product.commodity);
-          const key = p.accountId + "|" + product.commodity;
-          const row = asked.get(key);
-          const total = weight.get(key) ?? 0;
-          if (!row || !(total > 0)) continue;
-          // A site's own input order for a good it makes is not demand on itself.
-          const others = row.units - (row.bySite.get(p.id) ?? 0);
-          const units = (others * weightOf(p, product.commodity)) / total;
-          if (units > 0) product.ownSiteDemandUnits = units;
-        }
-      }
+      const weight = result.activeUnits * output.unitsPerOutput;
+      demand.weight += weight;
+      demand.sites.set(p.id, {
+        product: result.products[i],
+        referenceUnitPrice: output.referenceUnitPrice,
+        weight,
+        ownUnits: 0,
+      });
+    }
+  }
+  for (const [pi, p] of plans.entries()) {
+    for (const [k, recipe] of p.inputs.entries()) {
+      const order = inputResult(planPlanningInputs[pi][k], 0);
+      if (!order || !(order.requestedUnits > 0)) continue;
+      const demand = demandByProduct.get(p.accountId + "|" + recipe.commodity);
+      if (!demand) continue;
+      demand.units += order.requestedUnits;
+      const site = demand.sites.get(p.id);
+      if (site) site.ownUnits += order.requestedUnits;
     }
   }
   // A company whose own sites were cut short by a good it also makes values what
@@ -996,23 +1004,19 @@ export function buildProducerOperatingResults({
   // under the ask), not at a market price below its cost
   // (captiveDeliveryRules, producerCaptiveDeliveryStage >= 2).
   if (input.captiveShortValue) {
-    const shortBid = new Map<string, number>();
     const markShort = (accountId: string, commodity: string, bid: number) => {
-      const key = accountId + "|" + commodity;
-      shortBid.set(key, Math.max(shortBid.get(key) ?? 0, bid));
+      const demand = demandByProduct.get(accountId + "|" + commodity);
+      if (demand) demand.shortBid = Math.max(demand.shortBid ?? 0, bid);
     };
     // Short by the order: an own input order the book left partly unfilled.
     for (const rows of planPlanningInputs)
       for (const row of rows)
-        for (const id of row.orderIds) {
-          const order = buyerById.get(id);
-          const settled = ordersById.get(id);
-          if (
-            order &&
-            settled &&
-            settled.requestedUnits > settled.deliveredUnits * (1 + 1e-9) + 1e-9
-          )
-            markShort(order.accountId, order.commodity, order.maximumUnitPrice);
+        for (let i = 0; i < row.orderIds.length; i++) {
+          const settled = inputResult(row, i);
+          if (settled && settled.requestedUnits > settled.deliveredUnits * (1 + 1e-9) + 1e-9) {
+            const order = buyerById.get(row.orderIds[i]);
+            if (order) markShort(order.accountId, order.commodity, order.maximumUnitPrice);
+          }
         }
     for (const p of plans) {
       const r = resultById.get(p.id);
@@ -1022,20 +1026,22 @@ export function buildProducerOperatingResults({
       if (!recipe) continue;
       markShort(p.accountId, recipe.commodity, recipe.maximumUnitPrice);
     }
-    if (shortBid.size > 0)
-      for (const p of plans) {
-        const r = resultById.get(p.id);
-        if (!r) continue;
-        for (const product of r.products) {
-          const bid = shortBid.get(p.accountId + "|" + product.commodity);
-          const output = p.outputs.find((o) => o.commodity === product.commodity);
-          if (bid == null || !output || !(product.internalDeliveredUnits > 0)) continue;
-          product.captiveUnitValue = Math.max(
-            product.askingUnitPrice,
-            Math.min(bid, output.referenceUnitPrice)
-          );
-        }
+  }
+  for (const demand of demandByProduct.values()) {
+    if (!(demand.units > 0) && demand.shortBid == null) continue;
+    for (const site of demand.sites.values()) {
+      const { product } = site;
+      if (demand.weight > 0) {
+        // A site's own input order is not demand on itself.
+        const units = ((demand.units - site.ownUnits) * site.weight) / demand.weight;
+        if (units > 0) product.ownSiteDemandUnits = units;
       }
+      if (demand.shortBid != null && product.internalDeliveredUnits > 0)
+        product.captiveUnitValue = Math.max(
+          product.askingUnitPrice,
+          Math.min(demand.shortBid, site.referenceUnitPrice)
+        );
+    }
   }
   return { closingAccounts, resultById };
 }
