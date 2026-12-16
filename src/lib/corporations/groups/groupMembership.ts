@@ -109,7 +109,11 @@ export function resolveGroupRows(corps: readonly GroupCorpRow[]): GroupMembershi
     corps.map((c) => ({
       id: c._id.toString(),
       formalized: c.subsidiaryFormalizedAtTurn != null,
-      parentId: getControllingCorporateParent(c as Corporation)?.corporationId.toString(),
+      // Only formalized subsidiaries contribute an edge to membership.
+      parentId:
+        c.subsidiaryFormalizedAtTurn == null
+          ? undefined
+          : getControllingCorporateParent(c as Corporation)?.corporationId.toString(),
     }))
   );
   // Populate direction authority whenever root eligibility fields are projected
