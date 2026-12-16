@@ -231,7 +231,7 @@ export async function settleFundedProducerTurn(
       ...(context.demand.backgroundOffers.length > 0
         ? { externalOffers: context.demand.backgroundOffers }
         : {}),
-      eligibleOffersByOrder: context.demand.eligibleOffersByOrder,
+      inputRoutes: context.demand.inputRoutes,
       ...(context.demand.importTariffs ? { importTariffs: context.demand.importTariffs } : {}),
       spilloverShare: context.input.env.spilloverShare,
       storeMarkup: context.input.env.storeMarkup,

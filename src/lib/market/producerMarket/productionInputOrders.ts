@@ -327,6 +327,7 @@ export function buildProducerInputOrders({
     const internalAccounting = internalAccountingAccounts.has(p.accountId);
     const planReservations = reservations.get(p.id);
     const planned = plannedById.get(p.id)!;
+    const routes = input.inputRoutes?.get(p.id);
     const inputPrefix = inputIdPrefix(p.id);
     for (const recipe of p.inputs) {
       let suffix = inputSuffixes.get(recipe.commodity);
@@ -334,7 +335,7 @@ export function buildProducerInputOrders({
         inputSuffixes.set(recipe.commodity, (suffix = inputIdSuffix(recipe.commodity)));
       const id = inputPrefix + suffix;
       const ids = [id];
-      const publicEligible = input.eligibleOffersByOrder?.[id];
+      const publicEligible = input.eligibleOffersByOrder?.[id] ?? routes?.get(recipe.commodity);
       const stock = inputStockByCommodity.get(recipe.commodity) ?? 0;
       const units = Math.max(0, planned * recipe.unitsPerOutput - stock);
       const basePublicOrder: PurchaseOrder = {
@@ -543,9 +544,10 @@ export function buildProducerInputOrders({
     offers?: { id: string; units: number }[];
   };
   const supplyByAccount = new Map<string, Map<string, OwnLane>>();
-  const eligibleSetCache = input.eligibleOffersByOrder
-    ? new WeakMap<readonly string[], Set<string>>()
-    : undefined;
+  const eligibleSetCache =
+    input.eligibleOffersByOrder || input.inputRoutes
+      ? new WeakMap<readonly string[], Set<string>>()
+      : undefined;
   const recordOwnSupply = (accountId: string, lane: string, id: string, units: number) => {
     let account = supplyByAccount.get(accountId);
     if (!account) supplyByAccount.set(accountId, (account = new Map()));
