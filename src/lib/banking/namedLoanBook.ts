@@ -35,6 +35,7 @@ import {
 } from "@/lib/banking/loanServiceBatch";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { SETTLEMENT_HISTORY_EXCLUDED } from "@/lib/banking/settlementHistory";
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 
 export type LoanServiceResult = {
@@ -282,13 +283,16 @@ export async function serviceNamedLoanBook(
           (loan.charteredTurn === undefined && loan.originatedTurn >= charteredTurn)
       )
     : await bankLoansCollection(db)
-        .find({
-          bankCorporationId: corp._id,
-          borrowerType: { $in: ["character", "corporation"] },
-          status: { $in: ["current", "arrears"] },
-          lastProcessedTurn: { $ne: turn },
-          ...loanCharterEpochFilter(charteredTurn),
-        })
+        .find(
+          {
+            bankCorporationId: corp._id,
+            borrowerType: { $in: ["character", "corporation"] },
+            status: { $in: ["current", "arrears"] },
+            lastProcessedTurn: { $ne: turn },
+            ...loanCharterEpochFilter(charteredTurn),
+          },
+          { projection: SETTLEMENT_HISTORY_EXCLUDED, batchSize: 4_000 }
+        )
         .toArray();
   if (loans.length === 0) return total;
 
@@ -605,7 +609,12 @@ export async function serviceNamedLoanBook(
     );
     const ownedById = new Map(
       (
-        await bankLoans.find({ _id: { $in: batchIds }, constructionSettlementOwner: key }).toArray()
+        await bankLoans
+          .find(
+            { _id: { $in: batchIds }, constructionSettlementOwner: key },
+            { projection: SETTLEMENT_HISTORY_EXCLUDED, batchSize: 1_000 }
+          )
+          .toArray()
       ).map((loan) => [String(loan._id), loan])
     );
     // The original book order, not the store's: payments draw each borrower's
