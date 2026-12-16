@@ -95,3 +95,44 @@ export function indexReplayOffers(
   }
   return { offerBookRank, candidates };
 }
+
+export type BinaryFillView = {
+  fillsU32: Uint32Array;
+  fillsF64: Float64Array;
+  supSetTable: readonly (readonly string[])[];
+  eligibility?: {
+    offerIds: readonly string[];
+    indices: ReadonlyMap<readonly string[], number>;
+    lists: readonly (readonly number[])[];
+  };
+  books: readonly string[];
+  states: readonly string[];
+};
+
+export function indexPooledFills(
+  binary: BinaryFillView,
+  orderIndices: Uint32Array | undefined,
+  orderBookIdArr: Int32Array,
+  poolsByBook: readonly ReadonlyMap<number, number>[],
+  lastPooledFill: Int32Array
+): void {
+  // Conservatively include every possible pooled price. Internal, home,
+  // state, spill and named fills cannot take from a whole price pool.
+  const { fillsU32: words, fillsF64 } = binary;
+  const supplierCount = binary.supSetTable.length;
+  for (let i = 0; i < fillsF64.length / 3; i++) {
+    const u = i * 8;
+    if (
+      (words[u + 1] & 3) !== 0 ||
+      (words[u + 4] !== 0xffffffff && binary.states[words[u + 4]]) ||
+      (words[u + 5] !== 0xffffffff && binary.books[words[u + 5]]) ||
+      words[u + 6] < supplierCount
+    )
+      continue;
+    const slot = words[u];
+    const order = orderIndices ? orderIndices[slot] : slot;
+    const book = orderBookIdArr[order];
+    const id = poolsByBook[book]?.get(fillsF64[i * 3]);
+    if (id !== undefined) lastPooledFill[id] = i;
+  }
+}
