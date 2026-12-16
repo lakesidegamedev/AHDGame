@@ -105,6 +105,7 @@ export interface GeneralVotesData {
   >;
   /** President only: how the race was resolved when finalized */
   resolutionMode?: PresidentialResolutionMode;
+  usPresidentialWinnerId?: string;
   /** President only: House/Senate contingent breakdown when no EV majority */
   contingentResult?: ContingentElectionDisplay;
   /** President only, live race: projected contingent ballot when no EV majority is projected */
@@ -128,6 +129,9 @@ export interface ElectionResponse {
   id: string;
   seatId: string | null;
   electionType: string;
+  usPresidentialMethod?: import("@/lib/elections/rules/usPresidentialAmendment").UsPresidentialElectionMethod;
+  usPresidentialRunoffId?: string;
+  specialPresidentRound?: 1 | 2;
   allocationMethod?: import("@/lib/constants/countries").ElectionMethod;
   state: string;
   countryId: string;

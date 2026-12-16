@@ -115,6 +115,11 @@ async function openRunoff(
     },
     { upsert: true }
   );
+  if (isNationalUsVote) {
+    await (
+      await getElectionsCollection(db)
+    ).updateOne({ _id: election._id }, { $set: { usPresidentialRunoffId: electionId } });
+  }
 }
 
 async function markResolved(db: Db, election: Election, now: Date): Promise<void> {

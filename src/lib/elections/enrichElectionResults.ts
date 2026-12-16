@@ -25,6 +25,7 @@ import {
 import { applyFactorLedgerFogOfWar } from "@/lib/elections/factorLedgerFog";
 
 import { getOrCreateVoteTally } from "@/lib/elections/voteTallyService";
+import { usesNationalUsPresidentialVote } from "@/lib/elections/rules/usPresidentialAmendment";
 
 import { computeElectoralVotes } from "@/lib/elections/electoralVoteService";
 import { getFundsByPartyForElection } from "@/lib/elections/engine/fundsByParty";
@@ -224,7 +225,10 @@ export async function enrichElectionResults(
       // ballot-time parties onto the tally so EV map colours never fall back
       // to a missing snapshot key while the battleground map uses ballot party.
       let electoralVotesResult = {};
-      if (context.isPresident) {
+      if (
+        context.isPresident &&
+        !usesNationalUsPresidentialVote(context.election.usPresidentialMethod)
+      ) {
         const candidateNameMap = new Map(
           context.enrichedWithYou.map((c) => [c.id, c.characterName])
         );
@@ -326,6 +330,9 @@ export async function enrichElectionResults(
         candidateParties: fullCandidateParties,
         candidateColors: fullCandidateColors,
         finalized: resolvedTally.finalized,
+        ...(resolvedTally.usPresidentialResult?.outcome === "won"
+          ? { usPresidentialWinnerId: resolvedTally.usPresidentialResult.winnerId }
+          : {}),
         seatsEstimate: context.seatsEstimate,
         ...(context.seatMargins ? { seatMargins: context.seatMargins } : {}),
         turnSnapshots: resolvedTally.turnSnapshots.slice(-96).map((t) => {
@@ -669,6 +676,9 @@ export async function enrichElectionResults(
     // Identity
     id: context.election._id.toString(),
     seatId: context.election.seatId ?? null,
+    usPresidentialMethod: context.election.usPresidentialMethod,
+    usPresidentialRunoffId: context.election.usPresidentialRunoffId?.toString(),
+    specialPresidentRound: context.election.specialPresidentRound,
     electionType: context.election.electionType,
     allocationMethod: context.election.allocationMethod,
     state: context.election.state,

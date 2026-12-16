@@ -147,6 +147,7 @@ export interface ElectoralMapState {
 }
 
 export interface GeneralVotes {
+  usPresidentialWinnerId?: string;
   russianPresidentialResult?: ElectionVoteTally["russianPresidentialResult"];
   totalVotes: Record<string, number>;
   candidateNames: Record<string, string>;
@@ -222,6 +223,9 @@ export interface ElectionDetail {
   id: string;
   seatId: string | null;
   electionType: ElectionType;
+  usPresidentialMethod?: import("@/lib/elections/rules/usPresidentialAmendment").UsPresidentialElectionMethod;
+  usPresidentialRunoffId?: string;
+  specialPresidentRound?: 1 | 2;
   state: string;
   countryId: string;
   hungarianModernByElection?: { districtId: string };

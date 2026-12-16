@@ -106,12 +106,23 @@ export async function recordPresidentialRatificationVote(
     }
   );
   if (decision.status === "ratified") {
+    const proposalId = proposal._id.toString();
     await gameStateCollection(db).updateOne(
-      { _id: "current" },
+      {
+        _id: "current",
+        $or: [
+          { usPresidentialAmendment: { $exists: false } },
+          { "usPresidentialAmendment.ratifiedTurn": { $lt: turn } },
+          {
+            "usPresidentialAmendment.ratifiedTurn": turn,
+            "usPresidentialAmendment.proposalId": { $lt: proposalId },
+          },
+        ],
+      },
       {
         $set: {
           usPresidentialAmendment: {
-            proposalId: proposal._id.toString(),
+            proposalId,
             method: amendment.method,
             ratifiedTurn: turn,
           },

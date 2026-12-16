@@ -70,7 +70,7 @@ describe("presidential ratification", () => {
 
     expect(db.collectionMocks.gameState.updateOne).toHaveBeenCalledTimes(1);
     expect(db.collectionMocks.gameState.updateOne).toHaveBeenCalledWith(
-      { _id: "current" },
+      expect.objectContaining({ _id: "current", $or: expect.any(Array) }),
       {
         $set: {
           usPresidentialAmendment: {

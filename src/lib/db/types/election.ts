@@ -33,6 +33,7 @@ export type ElectionStatus = "upcoming" | "active" | "completed" | "resolved" | 
 export interface Election {
   /** Frozen when an American presidential race opens. Absent means Electoral College. */
   usPresidentialMethod?: UsPresidentialElectionMethod;
+  usPresidentialRunoffId?: ObjectId;
   /** Player forecast-league entries keyed by character id. Absent until the first entry. */
   forecastLeague?: Record<
     string,
