@@ -433,7 +433,8 @@ describe("phase sub-steps and top collections (#2689)", () => {
       currentPhaseRef: { current: null },
     });
     await runtime.runPhase("corporationTurn", async () => {
-      const steps = substepMarker();
+      const cpu = [2, 4.5, 5.75, 7];
+      const steps = substepMarker(undefined, () => cpu.shift());
       for (let i = 0; i < TOP_COLLECTIONS_MIN_ROUND_TRIPS; i++) recordRoundTrip("corporations");
       steps.mark("load");
       recordRoundTrip("sectors");
@@ -445,8 +446,8 @@ describe("phase sub-steps and top collections (#2689)", () => {
     });
     await flushAsyncStatusWrites();
     const status = phaseStatuses.corporationTurn;
-    expect(status.substeps?.load).toMatchObject({ roundTrips: 100, calls: 1 });
-    expect(status.substeps?.write).toMatchObject({ roundTrips: 3, calls: 2 });
+    expect(status.substeps?.load).toMatchObject({ roundTrips: 100, calls: 1, threadCpuMs: 3 });
+    expect(status.substeps?.write).toMatchObject({ roundTrips: 3, calls: 2, threadCpuMs: 3 });
     expect(status.topCollections?.[0]).toEqual({ collection: "corporations", roundTrips: 100 });
     expect(status.topCollections).toHaveLength(2);
     resetRoundTripProfiler();
