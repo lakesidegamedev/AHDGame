@@ -193,7 +193,7 @@ impl BinPool {
     }
 
     /// Match TS `ProducerSupplyPool.setRemaining(id, units)` bit-for-bit.
-    #[inline]
+    #[inline(always)]
     fn set_remaining_pos(&mut self, pos: usize, units: f64, accrued: &mut Vec<f64>) {
         self.dirty = true;
         self.vec_dirty = true;
@@ -2626,7 +2626,7 @@ impl BinMarket {
             .remaining_at(pos as usize)
     }
 
-    #[inline]
+    #[inline(always)]
     fn set_offer_remaining(&mut self, fi: u32, units: f64) {
         self.flush_pooled_trades();
         let (lane, li, pos) = self.offer_loc[fi as usize];
@@ -2663,7 +2663,7 @@ impl BinMarket {
         self.spend_group_rem[group] = value;
     }
 
-    #[inline]
+    #[inline(always)]
     fn post_purchase(&mut self, acct: u32, amount: f64) {
         let account = acct as usize;
         self.set_budget(account, (self.budgets[account] - amount).max(0.0));
@@ -2687,7 +2687,7 @@ impl BinMarket {
         Ok(())
     }
 
-    #[inline]
+    #[inline(always)]
     fn fair_budget_cap(&mut self, acct: u32, other_budget: f64, price: f64, units: f64) -> f64 {
         let account = acct as usize;
         if self.record_balance_deltas {
@@ -2703,7 +2703,7 @@ impl BinMarket {
         fair_units_for_budget(self.budgets[account].min(other_budget), price, units)
     }
 
-    #[inline]
+    #[inline(always)]
     fn credited(&self, acct: u32, amount: f64) -> Result<f64, String> {
         let a = acct as usize;
         let next = self.cash[a] + amount;
@@ -6703,7 +6703,7 @@ impl FairExecution<'_> {
         }
     }
 
-    #[inline]
+    #[inline(always)]
     fn fair_budget_cap(&mut self, account: u32, other_budget: f64, price: f64, units: f64) -> f64 {
         match self {
             Self::Live(market) => market.fair_budget_cap(account, other_budget, price, units),
