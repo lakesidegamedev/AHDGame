@@ -13,10 +13,9 @@ import { producerRunBudget } from "@/lib/market/producerMarket/productionPlan";
  */
 export function applyOversupplyCut(
   plans: readonly ProductionPlan[],
-  last: ReadonlyMap<string, { offered: number; taken: number }>,
+  last: ReadonlyMap<string, { offered: number; taken: number; healthy?: readonly string[] }>,
   cashByAccount: ReadonlyMap<string, number>,
-  lastBookPressure?: Readonly<Record<string, number>>,
-  healthyPlantCommodities?: ReadonlySet<string>
+  lastBookPressure?: Readonly<Record<string, number>>
 ): Map<string, number> {
   const scales = new Map<string, number>();
   if (plans.length === 0) return scales;
@@ -74,8 +73,11 @@ export function applyOversupplyCut(
     const scale = supplyScaleForTarget(target, planned);
     scales.set(commodity, scale);
     if (!(scale < 1)) continue;
+    // A plant can sell well in one market and poorly in another.
+    // Index the successful plants only for goods that actually get cut.
+    const healthy = new Set(last.get(commodity)?.healthy);
     for (const p of producers) {
-      if (healthyPlantCommodities?.has(`${p.id}|${commodity}`)) continue;
+      if (healthy.has(p.id)) continue;
       if (!p.outputs.some((o) => o.commodity === commodity && o.unitsPerOutput > 0)) continue;
       const only = p.outputs.every((o) => o.commodity === commodity || !(o.unitsPerOutput > 0));
       if (only) p.outputMultiplier *= scale;

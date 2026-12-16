@@ -89,6 +89,21 @@ describe("applyOversupplyCut", () => {
     expect(bank.outputs[0].unitsPerOutput).toBe(1);
   });
 
+  it("protects only the healthy product when the same plant supplies two glutted goods", () => {
+    const { fintech, bank } = glutWorld();
+    applyOversupplyCut(
+      [fintech, bank],
+      new Map([
+        ["financial_services", { offered: 1200, taken: 700, healthy: ["fintech", "fintech"] }],
+        ["software", { offered: 400, taken: 100, healthy: [] }],
+      ]),
+      rich
+    );
+    expect(fintech.outputs[0].unitsPerOutput).toBe(0.6);
+    expect(fintech.outputs[1].unitsPerOutput).toBeCloseTo(0.34);
+    expect(bank.outputMultiplier).toBeCloseTo(0.85);
+  });
+
   it("does not cut when the glut has ended", () => {
     const { fintech, bank } = glutWorld();
     const scales = applyOversupplyCut(
@@ -163,13 +178,9 @@ describe("applyOversupplyCut", () => {
       ["freight", 1],
     ]);
     expect(bank.outputMultiplier).toBe(1);
-    const protectedScales = applyOversupplyCut(
-      [bank, software],
-      history,
-      rich,
-      undefined,
-      new Set(["bank|financial_services"])
-    );
+    const protectedSales = { ...history.get("financial_services")!, healthy: ["bank"] };
+    history.set("financial_services", protectedSales);
+    const protectedScales = applyOversupplyCut([bank, software], history, rich);
     expect(protectedScales.get("financial_services")).toBe(0.85);
     expect(bank.outputMultiplier).toBe(1);
   });
