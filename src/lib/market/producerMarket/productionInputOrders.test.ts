@@ -356,6 +356,38 @@ describe("production input order stock indexes", () => {
     expect(tables.planPlanningInputs).toMatchObject(rebuilt.planPlanningInputs);
   });
 
+  it.each([false, true])("preserves receipt key order with internal pricing %s", (priced) => {
+    const maker = plan("maker", { stateId: "NY", inputs: [recipe("iron", "world", 1)] });
+    const sibling = plan("second", {
+      internalTransferPricing: { mode: priced ? "cost" : "free" },
+    });
+    const { orders } = setup([maker, sibling], 2);
+    const [opening, contract] = orders.slice(-2);
+    const common = [
+      "id",
+      ...(priced ? ["internalAccountingSiteId"] : []),
+      "accountId",
+      "commodity",
+      "book",
+      "units",
+      "maximumUnitPrice",
+      "priority",
+      "fairShare",
+      "eligibleOfferIds",
+      "countryId",
+      "stateId",
+    ];
+    expect(Object.keys(opening)).toEqual([...common, "quantityGroup"]);
+    expect(Object.keys(contract)).toEqual([
+      ...common,
+      "contractUnitPrice",
+      "supplierOfferId",
+      "quantityGroup",
+    ]);
+    for (const order of [opening, contract])
+      expect(order.internalAccountingSiteId).toBe(priced ? "maker" : undefined);
+  });
+
   it("shares order IDs and keeps the original reservation limit across trials", () => {
     const maker = plan("maker", { inputs: [recipe("iron", "world", 1)] });
     const result = setup([maker], 2);
