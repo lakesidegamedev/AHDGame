@@ -398,10 +398,13 @@ describe("buildCorporationLookups : bond holdings", () => {
       )
     );
 
-    const result = await buildCorporationLookups(db as unknown as Db, {
-      funded: true,
-      gameConfig: { _id: "default", conglomerateScopeStage: 2, retailV2Enabled: false },
+    db.collection("gameConfig").findOne.mockResolvedValue({
+      _id: "default",
+      conglomerateScopeStage: 2,
+      retailV2Enabled: false,
     });
+
+    const result = await buildCorporationLookups(db as unknown as Db, { funded: true });
 
     const scope = result.conglomerateScopeByCorpId?.get(holderCorp._id.toHexString());
     expect(scope?.distinctSectorTypes).toBe(3);
