@@ -4175,6 +4175,75 @@ describe("funded producer turn", () => {
     return { result, id, corpId: corp._id.toString() };
   };
 
+  it("matches tax assessments when the middle site is processed before its siblings", () => {
+    const corp = makeCorp({ countryId: "US", headquartersState: "US-CA" });
+    const sites = [1, 2, 3].map((n) =>
+      makeSector(corp._id, {
+        revenue: n * 24000,
+        profitMargin: 50,
+        stateId: "US-CA",
+        countryId: "US",
+      })
+    );
+    const corporationId = corp._id.toString();
+    const middle = sites[1]._id.toString();
+    const assessments = (prepass: boolean) => {
+      const lookups = baseLookups([corp], sites);
+      lookups.fundedValuationStage = 1;
+      lookups.domesticCorpTaxRateByCountry.set("US", 20);
+      const result = processSectors(
+        lookups,
+        1,
+        new Date(),
+        false,
+        undefined,
+        undefined,
+        {
+          ...MARKET_DISABLED,
+          plantsEnabled: true,
+          explicitPlantCostsEnabled: true,
+          internalSupplyTrades: prepass
+            ? [
+                {
+                  supplierSectorId: middle,
+                  buyerSectorId: middle,
+                  supplierCorpId: corporationId,
+                  buyerCorpId: corporationId,
+                  commodity: "steel",
+                  units: 1,
+                  discount: 0,
+                  marketPrice: 1,
+                },
+              ]
+            : [],
+        },
+        false,
+        false,
+        new Set(),
+        false,
+        {
+          receiptsBySectorId: new Map(
+            sites.map((site, i) => [
+              site._id.toString(),
+              { revenue: (i + 1) * 100, profit: (i + 1) * 30, producedUnits: 5, soldUnits: 4 },
+            ])
+          ),
+          settledProfitByCorp: new Map([[corporationId, 180]]),
+        }
+      );
+      if (prepass) expect(String(result.sectorOps[0].updateOne.filter._id)).toBe(middle);
+      return sites.map((site) =>
+        result.sectorOps
+          .filter((op) => site._id.equals(op.updateOne.filter._id))
+          .map((op) => op.updateOne.update.$set?.corporateTaxAssessment)
+      );
+    };
+    const direct = assessments(false);
+    expect(direct).toMatchObject([[{ turn: 1 }], [{ turn: 1 }], [{ turn: 1 }]]);
+    expect(direct[0]).not.toEqual(direct[1]);
+    expect(assessments(true)).toEqual(direct);
+  });
+
   it("nets only the political advertising still owed outside a funded site receipt", () => {
     const corp = makeCorp();
     const site = makeSector(corp._id, { revenue: 24_000, profitMargin: 50 });
