@@ -13,6 +13,7 @@ function campaignWith(briefing: CampaignBriefing | undefined): CampaignData {
     candidateIsNPP: false,
     party: "1",
     accessLevel: "owner",
+    canManageCampaign: true,
     countryId: "US",
     isArchived: false,
     isRunningMate: false,
@@ -29,7 +30,7 @@ function campaignWith(briefing: CampaignBriefing | undefined): CampaignData {
     funds: 500_000,
     actions: 40,
     ...(briefing ? { briefing } : {}),
-  } as CampaignData;
+  };
 }
 
 const delegateBriefing: CampaignBriefing = {
