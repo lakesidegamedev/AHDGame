@@ -7,6 +7,7 @@ import {
   scoreStrategyExpectedRevenue,
 } from "../strategyExpectedRevenue";
 import {
+  createStrategyForecaster,
   expectedSellableShare,
   forecastStrategyContribution,
   type StrategyContributionContext,
@@ -29,6 +30,33 @@ function context(
 describe("NPP recipe contribution forecasts", () => {
   const iron = { id: "iron", supply: { iron: 0.78 }, demand: { energy: 0.25 } };
   const rare = { id: "rare", supply: { rare_earth: 0.72 }, demand: { energy: 0.25 } };
+
+  it("shares the recipe calculation while applying each mine's own two ramps", () => {
+    const market = context({
+      mode: "plants",
+      priceRatios: { iron: 0.6, energy: 1.3 },
+      sellableShares: { iron: 0.25 },
+      localInputAvailability: { energy: 0.1 },
+      governorCap: 0.8,
+      headroom: { iron: 0.9 },
+    });
+    const forecast = createStrategyForecaster(market);
+    const old = { clearingStartTurn: 1, throughputStartTurn: 1 };
+    const recent = { clearingStartTurn: 300, throughputStartTurn: 300 };
+    const mixed = { clearingStartTurn: 1, throughputStartTurn: 300 };
+    expect(forecast(iron, old).throughput).toBeLessThan(forecast(iron, mixed).throughput);
+    expect(forecast(iron, mixed).outputValue).toBeLessThan(forecast(iron, recent).outputValue);
+    for (const ramps of [old, recent, mixed, {}, old]) {
+      for (const recipe of [iron, rare]) {
+        expect(forecast(recipe, ramps)).toEqual(
+          forecastStrategyContribution(recipe, { ...market, ...ramps })
+        );
+      }
+    }
+    const other = createStrategyForecaster({ ...market, headroom: { iron: 0 } });
+    expect(other(iron, old).outputValue).toBe(0);
+    expect(forecast(iron, old).outputValue).toBeGreaterThan(0);
+  });
 
   it("corrects the audited 20x-versus-3x output ranking with the actual realization kernel", () => {
     // Both legs sit at the realization cap, so the larger output share wins
