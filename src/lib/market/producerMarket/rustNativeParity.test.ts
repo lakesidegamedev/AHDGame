@@ -583,6 +583,46 @@ describe("producer market native parity", () => {
     }
   );
 
+  it.runIf(addonPresent)("keeps local sellers aligned across a skipped middle price", () => {
+    const lane = { commodity: "steel", book: "world", countryId: "US" };
+    const input: RustMarketInput = {
+      turn: 10,
+      demandCurve: { priceSensitivity: 2, preferenceByAccount: {} },
+      accounts: [
+        { id: "seller", cash: 0 },
+        { id: "buyer", cash: 100 },
+      ],
+      offers: [30, 0.000001, 12, 8].map((units, i) => ({
+        ...lane,
+        id: "offer" + i,
+        accountId: "seller",
+        units,
+        unitPrice: Math.min(i + 1, 3),
+      })),
+      orders: [
+        {
+          ...lane,
+          id: "order",
+          accountId: "buyer",
+          units: 15,
+          maximumUnitPrice: 3,
+          homeCountryFirst: true,
+        },
+      ],
+    };
+    vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "off");
+    const reference = settleProducerMarket(input);
+    expect(reference.offers[0].deliveredUnits).toBeGreaterThan(0);
+    expect(reference.offers[1].deliveredUnits).toBe(0);
+    expect(reference.offers[2].deliveredUnits).toBeGreaterThan(0);
+    expect(reference.offers[3].deliveredUnits).toBeGreaterThan(0);
+    vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "on");
+    for (const backend of ["wasm", "napi"] as const) {
+      selectBackend(backend);
+      expect(diffProducerMarketResults(runRustSettleProducerMarket(input)!, reference)).toEqual([]);
+    }
+  });
+
   it.runIf(addonPresent)("redistributes a capped buyer's share across routes at two prices", () => {
     const lane = { commodity: "steel", book: "world" };
     const input: RustMarketInput = {
