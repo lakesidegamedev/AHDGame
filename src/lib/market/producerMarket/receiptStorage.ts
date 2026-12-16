@@ -25,6 +25,7 @@ import {
 import {
   createPlainReceiptValidator,
   encodeReceiptBatch,
+  encodeReceiptFragments,
   MAX_INLINE_RECEIPT_ROWS,
   hasTrustedPlainRows,
   markTrustedPlainObject,
@@ -373,7 +374,7 @@ function prepareReceipt(
     const flush = () => {
       if (!parts.length) return;
       checkBudget?.();
-      ids.push(saveChunk(`[${parts.join(",")}]`));
+      ids.push(saveChunk("", encodeReceiptFragments(parts, size)));
       parts = [];
       size = 2;
     };

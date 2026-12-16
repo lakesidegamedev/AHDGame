@@ -2,6 +2,21 @@ import { describe, expect, it } from "vitest";
 import { serializePlainObjectRows, stageDirectRows } from "./receiptPlainRows";
 
 describe("direct receipt staging", () => {
+  it("keeps the exact UTF-8 bytes when fragments change string width", async () => {
+    const rows = Array.from({ length: 385 }, (_, i) =>
+      i === 129 ? "東京" : i === 258 ? "🧱" : i === 384 ? '"\n' : "abc"
+    );
+    const expected = Buffer.from(JSON.stringify(rows));
+    const chunks: Buffer[] = [];
+    await stageDirectRows(
+      rows.length,
+      expected.length + 1,
+      (start, end) => JSON.stringify(rows.slice(start, end)).slice(1, -1),
+      (bytes) => chunks.push(bytes)
+    );
+    expect(chunks).toEqual([expected]);
+  });
+
   it("serializes ordinary rows once when a batch crosses a chunk boundary", async () => {
     const rows = Array.from({ length: 1041 }, (_, i) => ({ id: i, value: "東京" }));
     const chunks: Buffer[] = [];
