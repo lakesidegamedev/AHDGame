@@ -732,6 +732,67 @@ fn eliminate_row(
     }
 }
 
+// A bound flip changes only one column. Reuse the best improving column
+// in each untouched support word instead of rescanning every candidate.
+// Visit words and bits in ascending order to retain the first exact tie.
+struct EnteringCandidates {
+    words: Vec<u64>,
+    best: Vec<Option<(usize, f64)>>,
+}
+
+impl EnteringCandidates {
+    fn new(width: usize) -> Self {
+        let count = width.div_ceil(64);
+        Self {
+            words: vec![0; count],
+            best: vec![None; count],
+        }
+    }
+
+    fn update(&mut self, column: usize, present: bool) {
+        let word = column / 64;
+        // A reduced cost can change even when its support bit stays set.
+        if present || self.best[word].is_some_and(|(best, _)| best == column) {
+            self.best[word] = None;
+        }
+        set_support(&mut self.words, column, present);
+    }
+
+    fn choose(&mut self, reduced: &[f64], bounds: &[f64], bland: bool) -> Option<usize> {
+        if bland {
+            return support_indices(&self.words).next();
+        }
+        let mut entering = None;
+        let mut improvement = SIMPLEX_TOLERANCE;
+        for (word, (&bits, best)) in self.words.iter().zip(&mut self.best).enumerate() {
+            if bits == 0 {
+                continue;
+            }
+            if best.is_none() {
+                let mut remaining = bits;
+                let mut score = SIMPLEX_TOLERANCE;
+                while remaining != 0 {
+                    let j = word * 64 + remaining.trailing_zeros() as usize;
+                    remaining &= remaining - 1;
+                    let direction = if bounds[j] == 0.0 { 1.0 } else { -1.0 };
+                    let gain = reduced[j] * direction;
+                    if gain > score {
+                        score = gain;
+                        *best = Some((j, gain));
+                    }
+                }
+            }
+            if let Some((j, gain)) = *best {
+                if gain > improvement {
+                    improvement = gain;
+                    entering = Some(j);
+                }
+            }
+        }
+        entering
+    }
+}
+
 fn solve_tableau_from_bounds(
     n: usize,
     m: usize,
@@ -761,10 +822,10 @@ fn solve_tableau_from_bounds(
     let mut degenerate_streak = 0usize;
     let mut pivot_columns = Vec::with_capacity(64);
     let mut pivot_rows = Vec::with_capacity(64);
-    let mut entering_candidates = vec![0; width.div_ceil(64)];
+    let mut entering_candidates = EnteringCandidates::new(width);
     for j in 0..n {
         if improving(reduced[j], nonbasic[j]) {
-            set_support(&mut entering_candidates, j, true);
+            entering_candidates.update(j, true);
         }
     }
     let mut slack_only = vec![false; n];
@@ -779,21 +840,7 @@ fn solve_tableau_from_bounds(
 
     for _pivot in 0..limit {
         let bland = degenerate_streak >= DEGENERATE_PIVOTS_BEFORE_BLAND;
-        let mut entering: Option<usize> = None;
-        let mut direction = 1.0_f64;
-        let mut improvement = tolerance;
-        for j in support_indices(&entering_candidates) {
-            let d = if nonbasic[j] == 0.0 { 1.0 } else { -1.0 };
-            let imp = reduced[j] * d;
-            if imp > improvement {
-                entering = Some(j);
-                direction = d;
-                improvement = imp;
-                if bland {
-                    break;
-                }
-            }
-        }
+        let entering = entering_candidates.choose(&reduced, &nonbasic, bland);
         let Some(ent) = entering else {
             let mut result = nonbasic[..n].to_vec();
             for i in 0..m {
@@ -810,9 +857,10 @@ fn solve_tableau_from_bounds(
             debug_assert!(tableau.rows_for(ent).iter().all(|&bits| bits == 0));
             nonbasic[ent] = 1.0;
             degenerate_streak = 0;
-            set_support(&mut entering_candidates, ent, false);
+            entering_candidates.update(ent, false);
             continue;
         }
+        let direction = if nonbasic[ent] == 0.0 { 1.0 } else { -1.0 };
         let mut step = upper(ent);
         let mut leaving: Option<usize> = None;
         pivot_rows.clear();
@@ -862,11 +910,7 @@ fn solve_tableau_from_bounds(
         }
         let Some(lv) = leaving else {
             nonbasic[ent] = entering_value;
-            set_support(
-                &mut entering_candidates,
-                ent,
-                improving(reduced[ent], entering_value),
-            );
+            entering_candidates.update(ent, improving(reduced[ent], entering_value));
             continue;
         };
         let old_basic = basic[lv];
@@ -958,11 +1002,8 @@ fn solve_tableau_from_bounds(
             for &(column, _, value) in &pivot_columns {
                 reduced[column] -= cost * value;
                 if !is_basic[column] {
-                    set_support(
-                        &mut entering_candidates,
-                        column,
-                        improving(reduced[column], nonbasic[column]),
-                    );
+                    entering_candidates
+                        .update(column, improving(reduced[column], nonbasic[column]));
                 }
             }
         }
@@ -975,9 +1016,8 @@ fn solve_tableau_from_bounds(
         nonbasic[ent] = 0.0;
         is_basic[old_basic] = false;
         is_basic[ent] = true;
-        set_support(&mut entering_candidates, ent, false);
-        set_support(
-            &mut entering_candidates,
+        entering_candidates.update(ent, false);
+        entering_candidates.update(
             old_basic,
             improving(reduced[old_basic], nonbasic[old_basic]),
         );
@@ -996,6 +1036,38 @@ fn solve_tableau_from_bounds(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn entering_candidates_match_full_scan_after_cost_changes_flips_and_ties() {
+        let mut candidates = EnteringCandidates::new(193);
+        let mut costs = [0.0; 193];
+        let mut bounds = [0.0; 193];
+        let mut seed = 41_u32;
+        for i in 0..4000 {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            let j = seed as usize % costs.len();
+            costs[j] = ((seed >> 8) % 13) as f64 - 6.0;
+            if i % 3 == 0 {
+                bounds[j] = 1.0 - bounds[j];
+            }
+            candidates.update(j, improving(costs[j], bounds[j]));
+            for bland in [false, true] {
+                let mut expected = None;
+                let mut score = SIMPLEX_TOLERANCE;
+                for k in 0..costs.len() {
+                    let gain = costs[k] * if bounds[k] == 0.0 { 1.0 } else { -1.0 };
+                    if gain > score {
+                        expected = Some(k);
+                        score = gain;
+                        if bland {
+                            break;
+                        }
+                    }
+                }
+                assert_eq!(candidates.choose(&costs, &bounds, bland), expected);
+            }
+        }
+    }
 
     #[test]
     fn sparse_pivot_columns_preserve_tied_ratio_and_bound_bits() {
