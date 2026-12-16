@@ -24,6 +24,7 @@ import {
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
 import { resolvePresidentElection } from "@/lib/elections/resolution/presidentResolution";
 import { usesTwoRoundSpecialPresident } from "@/lib/elections/rules/twoRoundPresident";
+import { usesNationalUsPresidentialVote } from "@/lib/elections/rules/usPresidentialAmendment";
 import { resolveNGPresidentElection } from "@/lib/elections/resolution/ngPresidentResolution";
 import { COUNTRIES_WITH_BESPOKE_PRESIDENTIAL_ELECTIONS } from "@/lib/constants/countries";
 import {
@@ -216,8 +217,9 @@ export async function resolveOneGeneralElection(
     }
 
     if (
-      election.electionType === "special_president" &&
-      usesTwoRoundSpecialPresident(election.countryId)
+      (election.electionType === "special_president" &&
+        usesTwoRoundSpecialPresident(election.countryId)) ||
+      usesNationalUsPresidentialVote(election.usPresidentialMethod)
     ) {
       const { resolveSpecialPresidentElection } =
         await import("@/lib/elections/resolution/specialPresidentResolution");

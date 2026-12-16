@@ -29,6 +29,7 @@ import {
 } from "@/lib/turn/onePartyConstraints";
 import { getCountryState } from "@/lib/countryState";
 import { resolveElectionRouteParam } from "@/lib/elections/electionParamResolution";
+import { usesNationalUsPresidentialVote } from "@/lib/elections/rules/usPresidentialAmendment";
 import { findBlockingActiveCandidacy } from "@/lib/elections/activeCandidacy";
 import { findVoluntaryWithdrawals } from "@/lib/elections/voluntaryWithdrawal";
 import { DEFAULT_CANDIDATE_SUPPORT } from "@/lib/elections/engine/electionFormulaFactors";
@@ -140,6 +141,12 @@ export async function POST(request: Request, { params }: RouteParams) {
 
     const election = resolved.election;
     const electionObjectId = election._id;
+    if (
+      election.specialPresidentRound === 2 &&
+      usesNationalUsPresidentialVote(election.usPresidentialMethod)
+    ) {
+      return errorResponse(403, "Only the first round's finalists can enter the runoff.");
+    }
 
     const hu1991 = isHu1991AssemblyCampaign(election) || election.hungarianModernByElection != null;
     const hu2014 =

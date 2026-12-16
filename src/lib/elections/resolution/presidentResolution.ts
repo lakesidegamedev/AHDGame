@@ -99,7 +99,7 @@ function computeTiedEv(ranked: [string, number][]): number {
   return ranked.filter(([, ev]) => ev === topEv).length >= 2 ? topEv : 0;
 }
 
-async function vacatePresidency(
+export async function vacatePresidency(
   db: Awaited<ReturnType<typeof import("@/lib/mongodb").getDb>>,
   election: Election,
   now: Date,
@@ -166,7 +166,7 @@ async function vacatePresidency(
   logger.info("Turn", `Vacated presidency - election ${election._id} ${reason}`);
 }
 
-async function resolveVpIds(
+export async function resolveVpIds(
   db: Awaited<ReturnType<typeof import("@/lib/mongodb").getDb>>,
   election: Election,
   winnerCandidate: ElectionCandidate,

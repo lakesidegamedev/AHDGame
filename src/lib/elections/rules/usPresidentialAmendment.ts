@@ -9,6 +9,12 @@ export interface RatifiedUsPresidentialAmendment {
   ratifiedTurn: number;
 }
 
+export function usesNationalUsPresidentialVote(
+  method: UsPresidentialElectionMethod | undefined
+): method is UsPresidentialAmendmentMethod {
+  return method === "national_plurality" || method === "national_runoff";
+}
+
 export function usPresidentialMethodAtOpening(
   amendment: RatifiedUsPresidentialAmendment | undefined,
   openingTurn: number
