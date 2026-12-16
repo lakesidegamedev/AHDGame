@@ -13,6 +13,11 @@ export const rustBinaryFillViews = new WeakMap<
     fillsU32: Uint32Array;
     fillsF64: Float64Array;
     supSetTable: readonly (readonly string[])[];
+    eligibility?: {
+      offerIds: readonly string[];
+      indices: ReadonlyMap<readonly string[], number>;
+      lists: readonly (readonly number[])[];
+    };
     books: readonly string[];
     states: readonly string[];
   }
@@ -335,13 +340,13 @@ export function forEachProducerTradeFlowIndexed(
     : null;
 
   // Assign integer IDs to books and price pools so the hot fill loop uses flat typed arrays.
-  const poolIdByKey = new Map<string, number>();
+  const poolsByBook: Map<number, number>[] = [];
   const bookIdByKey = new Map<string, number>();
   const bookOfferIdxs: number[][] = [];
   const poolWeightArr: number[] = [];
   const poolCorrArr: number[] = [];
   const poolActiveArr: number[] = [];
-  const poolAccounts = new Map<number, Set<number>>();
+  const poolAccounts: Set<number>[] = [];
 
   for (let i = 0; i < offerCount; i++) {
     const offer = offers[i]!;
@@ -352,19 +357,29 @@ export function forEachProducerTradeFlowIndexed(
       throw new Error("Invalid producer supply opening");
     offerWeight[i] = openUnits;
 
-    const pKey = `${offer.commodity}\0${offer.book}\0${offer.unitPrice}`;
-    let pId = poolIdByKey.get(pKey);
+    const bKey = `${offer.commodity}\0${offer.book}`;
+    let bId = bookIdByKey.get(bKey);
+    if (bId === undefined) {
+      bId = bookOfferIdxs.length;
+      bookIdByKey.set(bKey, bId);
+      bookOfferIdxs.push([]);
+      poolsByBook.push(new Map());
+    }
+    offerBookId[i] = bId;
+    bookOfferIdxs[bId]!.push(i);
+
+    const pools = poolsByBook[bId]!;
+    let pId = pools.get(offer.unitPrice);
     if (pId === undefined) {
       pId = poolWeightArr.length;
-      poolIdByKey.set(pKey, pId);
+      pools.set(offer.unitPrice, pId);
       poolWeightArr.push(0);
       poolCorrArr.push(0);
       poolActiveArr.push(0);
+      poolAccounts.push(new Set());
     }
     offerPoolId[i] = pId;
-    const accounts = poolAccounts.get(pId) ?? new Set<number>();
-    accounts.add(offerAccountIdx[i]!);
-    poolAccounts.set(pId, accounts);
+    poolAccounts[pId]!.add(offerAccountIdx[i]!);
     // Kahan summation matching ProducerSupplyPool.addWeight
     const pw = poolWeightArr[pId]!;
     const next = pw + openUnits;
@@ -373,16 +388,6 @@ export function forEachProducerTradeFlowIndexed(
       (Math.abs(pw) >= Math.abs(openUnits) ? pw - next + openUnits : openUnits - next + pw);
     poolWeightArr[pId] = next;
     if (openUnits > 0) poolActiveArr[pId] = poolActiveArr[pId]! + 1;
-
-    const bKey = `${offer.commodity}\0${offer.book}`;
-    let bId = bookIdByKey.get(bKey);
-    if (bId === undefined) {
-      bId = bookOfferIdxs.length;
-      bookIdByKey.set(bKey, bId);
-      bookOfferIdxs.push([]);
-    }
-    offerBookId[i] = bId;
-    bookOfferIdxs[bId]!.push(i);
   }
   const contractSupplierIndices = new Map<string, Map<string, Set<number>>>();
   const contractSupplierAccountsByCommodity = new Map<string, Set<string>>();
@@ -487,42 +492,38 @@ export function forEachProducerTradeFlowIndexed(
   const orderEligibleMasks: Array<Uint8Array | null | undefined> = new Array(orderCount);
   const orderFallbackSets: Array<Uint8Array | null> = new Array(orderCount);
 
-  const eligibleMaskCache = new Map<ReadonlySet<string>, Uint8Array>();
-  const fallbackMaskCache = new Map<readonly string[], Uint8Array>();
+  // The mask already absorbs duplicate ids. Build it directly from the
+  // shared list and reuse it for both kinds of supplier restrictions.
+  const eligibility = binary?.eligibility;
+  const routes =
+    eligibility &&
+    eligibility.offerIds.length === offerCount &&
+    offers.every((offer, i) => eligibility.offerIds[i] === offer.id)
+      ? eligibility
+      : undefined;
+  const masks = new Map<readonly string[], Uint8Array>();
+  const maskOf = (ids: readonly string[]) => {
+    let mask = masks.get(ids);
+    if (!mask) {
+      mask = new Uint8Array(offerCount);
+      const route = routes?.indices.get(ids);
+      if (route !== undefined) {
+        for (const idx of routes!.lists[route]) mask[idx] = 1;
+      } else {
+        for (const id of ids) {
+          const idx = offerIdxById.get(id);
+          if (idx !== undefined) mask[idx] = 1;
+        }
+      }
+      masks.set(ids, mask);
+    }
+    return mask;
+  };
   const loadOrderMasks = (i: number): void => {
-    // Undefined until the first fill. Null records an unrestricted order.
     if (orderEligibleMasks[i] !== undefined) return;
-    const o = ordersArr[i]!;
-    const elig = eligibleSetOf(o);
-    if (elig) {
-      let mask = eligibleMaskCache.get(elig);
-      if (!mask) {
-        mask = new Uint8Array(offerCount);
-        for (const id of elig) {
-          const idx = offerIdxById.get(id);
-          if (idx !== undefined) mask[idx] = 1;
-        }
-        eligibleMaskCache.set(elig, mask);
-      }
-      orderEligibleMasks[i] = mask;
-    } else {
-      orderEligibleMasks[i] = null;
-    }
-    const fallbackIds = o.fallbackOfferIds;
-    if (fallbackIds && fallbackIds.length > 0) {
-      let mask = fallbackMaskCache.get(fallbackIds);
-      if (!mask) {
-        mask = new Uint8Array(offerCount);
-        for (const id of fallbackIds) {
-          const idx = offerIdxById.get(id);
-          if (idx !== undefined) mask[idx] = 1;
-        }
-        fallbackMaskCache.set(fallbackIds, mask);
-      }
-      orderFallbackSets[i] = mask;
-    } else {
-      orderFallbackSets[i] = null;
-    }
+    const { eligibleOfferIds, fallbackOfferIds } = ordersArr[i]!;
+    orderEligibleMasks[i] = eligibleOfferIds ? maskOf(eligibleOfferIds) : null;
+    orderFallbackSets[i] = fallbackOfferIds?.length ? maskOf(fallbackOfferIds) : null;
   };
   for (let i = 0; i < orderCount; i++) {
     const o = ordersArr[i]!;
@@ -565,6 +566,9 @@ export function forEachProducerTradeFlowIndexed(
     unitPrice: 0,
     units: 0,
   };
+  // The binary supplier table is a lazy proxy. Resolve each named set
+  // once even when many thousands of fills draw on the same sellers.
+  const binarySuppliers = new Array<readonly string[]>(binary?.supSetTable.length ?? 0);
   let binaryOrderIdx = -1;
   for (let fillIdx = 0; fillIdx < fillCount; fillIdx++) {
     if (binary && contractBookIds) {
@@ -606,8 +610,11 @@ export function forEachProducerTradeFlowIndexed(
         words[u + 4] === 0xffffffff ? undefined : binary.states[words[u + 4]];
       binaryFill.homeCountry = (flags & 2) !== 0 ? true : undefined;
       binaryFill.spillBook = words[u + 5] === 0xffffffff ? undefined : binary.books[words[u + 5]];
+      const supplier = words[u + 6];
       binaryFill.supplierOfferIds =
-        words[u + 6] === 0xffffffff ? undefined : binary.supSetTable[words[u + 6]];
+        supplier === 0xffffffff
+          ? undefined
+          : (binarySuppliers[supplier] ??= binary.supSetTable[supplier]);
       binaryFill.ownTier = (flags & 8) !== 0 ? (((flags >> 4) & 3) as 0 | 1 | 2) : undefined;
       binaryFill.skipOutsideFirst = (flags & 4) !== 0 ? true : undefined;
       fill = binaryFill;
@@ -705,13 +712,14 @@ export function forEachProducerTradeFlowIndexed(
 
     if (
       buyerAccountIds &&
+      (!selected || contractSuppliersByBuyerCommodity) &&
       canPool &&
       atPostedPrice &&
       fill.ownTier == null &&
       !fill.skipOutsideFirst
     ) {
-      const poolId = poolIdByKey.get(`${order.commodity}\0${order.book}\0${fill.unitPrice}`);
-      const accounts = poolId === undefined ? undefined : poolAccounts.get(poolId);
+      const poolId = poolsByBook[bId]!.get(fill.unitPrice);
+      const accounts = poolId === undefined ? undefined : poolAccounts[poolId];
       let contractSupplierInPool = false;
       if (accounts && contractSuppliersByBuyerCommodity && selected) {
         for (const supplier of contractSupplierIndices.get(order.accountId)?.get(order.commodity) ??

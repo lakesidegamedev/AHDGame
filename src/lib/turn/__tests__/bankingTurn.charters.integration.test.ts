@@ -345,10 +345,23 @@ describe("banking turn sub-step telemetry", () => {
     await runtime.runPhase("bankingTurn", () =>
       processBankingTurn(world.db as unknown as Db, TURN + 1)
     );
-    expect(Object.keys(phaseStatuses.bankingTurn?.substeps ?? {})).toEqual([
+    const steps = phaseStatuses.bankingTurn?.substeps ?? {};
+    // The loan work overlaps deposit processing and can finish in either order.
+    const loanTimers = ["loanBookOnly.liveBanks", "loanBookOnly.deadBanks"];
+    for (const timer of loanTimers) {
+      expect(steps[timer]).toMatchObject({ calls: 1, ms: expect.any(Number) });
+    }
+    expect(Object.keys(steps).filter((name) => !loanTimers.includes(name))).toEqual([
       "resume",
       "recovery",
       "load",
+      "depositTakers.reads",
+      "depositTakers.depositFlows",
+      "depositTakers.interest",
+      "depositTakers.premiums",
+      "depositTakers.namedLoans",
+      "depositTakers.householdLoans",
+      "depositTakers.publication",
       "depositTakers",
       "loanBookOnly",
       "deadBankLoans",

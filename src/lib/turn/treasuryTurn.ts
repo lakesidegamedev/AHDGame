@@ -462,6 +462,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     }
     steps.mark("fiscalTaxes");
   }
+  const budgetSteps = substepMarker();
   const receiptClaimIds = [
     ...(priorPayouts ?? [])
       .filter((move) => move.status === "partial")
@@ -588,6 +589,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
       bonds: bondsByCountry.get(String(budget.countryId)) ?? [],
     });
   }
+  budgetSteps.mark("budgets.prepare");
   const preparedBudgetIds = new Set(passableBudgets.map(({ budget }) => String(budget._id)));
   const fallbackCashBounds = new Map(
     [...couponCashBounds].filter(([budgetId]) => !preparedBudgetIds.has(budgetId))
@@ -611,6 +613,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
             : {}),
         })
       : undefined;
+  budgetSteps.mark("budgets.couponClaims");
   const bankCouponPlanForBudget = (b: FederalBudget) => {
     const country = String(b.countryId ?? b._id);
     return bankTreasury && liveCountries.has(country) && (b.treasuryAccrual?.turn ?? -1) < _turn
@@ -932,6 +935,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     for (const plan of accrualPlans)
       accruedBudgets.set(String(plan.budget._id), publishAccrual(plan, true));
   }
+  budgetSteps.mark("budgets.accrual");
   const bankClaimBudgets = orderedBudgets
     .map(({ _id }) => accruedBudgets.get(String(_id))!)
     .filter(({ budget, live }) => live && budget.bankSovereignClaims?.length);
@@ -964,6 +968,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     );
   });
 
+  budgetSteps.mark("budgets.bankClaims");
   const couponCashWitness =
     couponInputs?.witness && couponNppCurrenciesPromise
       ? {
@@ -1082,6 +1087,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     });
   }
 
+  budgetSteps.mark("budgets.couponWaves");
   await runInLanes(orderedBudgets, TREASURY_LANES, async (initial) => {
     const { budget: b, live, accrued, usePrepared } = accruedBudgets.get(String(initial._id))!;
     const id = String(b._id);
@@ -1151,6 +1157,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
       if (accrued) countriesProcessed++;
     });
   });
+  budgetSteps.mark("budgets.remainingCoupons");
   const publications = [
     publishTreasuryAccrualReceipts(db, accrualPublications),
     flushSovereignCouponBatchClose(db, couponBatchClose).then(() =>
@@ -1164,6 +1171,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     await Promise.allSettled(publications);
     throw error;
   }
+  budgetSteps.mark("budgets.publication");
   steps.mark("budgets");
   return { countriesProcessed };
 }
