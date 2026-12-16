@@ -19,6 +19,10 @@ export interface OutputVolumeSector {
 export function constantPriceOutput(sector: OutputVolumeSector, turn: number): number | null {
   const units = sector.producedUnits;
   if (typeof units !== "number" || !Number.isFinite(units) || units < 0) return null;
+  return grossForUnits(units, outputUnitYield(sector, turn));
+}
+
+function outputUnitYield(sector: OutputVolumeSector, turn: number): number {
   const rates = getEffectiveStrategyRates(
     sector.sectorType,
     sector.strategyId ?? "standard",
@@ -26,7 +30,10 @@ export function constantPriceOutput(sector: OutputVolumeSector, turn: number): n
     sector.transitionStartTurn,
     turn
   );
-  const unitYield = unitYieldForSupply(rates.supply, 1);
+  return unitYieldForSupply(rates.supply, 1);
+}
+
+function grossForUnits(units: number, unitYield: number): number | null {
   if (!Number.isFinite(unitYield) || unitYield <= 0) return null;
   const output = units / unitYield;
   return Number.isFinite(output) ? output : null;
@@ -78,6 +85,34 @@ export function outputVolumeOnBasis(
   return basis === "value_added"
     ? valueAddedOutput(sector, turn)
     : constantPriceOutput(sector, turn);
+}
+
+/** Reuse the recipe for stable sites within one valuation. Transitions
+ * depend on the starting recipe and date, so price those individually. */
+export function createOutputVolumeReader(turn: number, basis: OutputBasis) {
+  const recipes = new Map<OperatingSectorType, Map<string, { unitYield: number; share: number }>>();
+  return (sector: OutputVolumeSector): number | null => {
+    const units = sector.producedUnits;
+    if (typeof units !== "number" || !Number.isFinite(units) || units < 0) return null;
+    if (sector.transitionFromStrategyId && sector.transitionStartTurn != null)
+      return outputVolumeOnBasis(sector, turn, basis);
+    let strategies = recipes.get(sector.sectorType);
+    if (!strategies) {
+      strategies = new Map();
+      recipes.set(sector.sectorType, strategies);
+    }
+    const key = sector.strategyId ?? "standard";
+    let recipe = strategies.get(key);
+    if (!recipe) {
+      recipe = {
+        unitYield: outputUnitYield(sector, turn),
+        share: basis === "value_added" ? intermediateShare(sector, turn) : 0,
+      };
+      strategies.set(key, recipe);
+    }
+    const gross = grossForUnits(units, recipe.unitYield);
+    return gross === null || basis === "gross" ? gross : gross * (1 - recipe.share);
+  };
 }
 
 /** A partial observation must never be mistaken for a regional output loss. */

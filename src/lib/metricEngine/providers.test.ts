@@ -4,6 +4,14 @@ import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { resetCorpFxRateCacheForTests } from "@/lib/currency/corporationCapital";
 import { OPERATING_SECTOR_TYPES } from "@/lib/constants/corporationsClient";
 
+import {
+  fiscalRatiosProvider,
+  fiscalTradeInputsProvider,
+  governmentApprovalProvider,
+  sectorRevenueTaxProvider,
+} from "./providers";
+import { constantPriceOutput, valueAddedOutput } from "./rules/outputVolume";
+
 describe("sectorRevenueTaxProvider", () => {
   let db: MockDb;
   beforeEach(() => {
@@ -31,7 +39,6 @@ describe("sectorRevenueTaxProvider", () => {
     ]);
     setupCollection("stateBudgets", [{ _id: "s1", taxRates: { salesTax: 6 } }]);
 
-    const { sectorRevenueTaxProvider } = await import("./providers");
     const out = await sectorRevenueTaxProvider(db as unknown as Db);
 
     expect(out.ownedByState.get("s1")).toEqual([
@@ -54,7 +61,6 @@ describe("sectorRevenueTaxProvider", () => {
       .fn()
       .mockResolvedValue({ _id: "default", marketSystemMode: "plants" });
 
-    const { sectorRevenueTaxProvider } = await import("./providers");
     expect((await sectorRevenueTaxProvider(db as unknown as Db)).plantsEnabled).toBe(true);
   });
 
@@ -63,7 +69,6 @@ describe("sectorRevenueTaxProvider", () => {
     setupCollection("states", []);
     setupCollection("federalBudget", []);
     setupCollection("stateBudgets", []);
-    const { sectorRevenueTaxProvider } = await import("./providers");
     // MockDb default findOne → null (unseeded world) ⇒ mode "off"
     expect((await sectorRevenueTaxProvider(db as unknown as Db)).plantsEnabled).toBe(false);
 
@@ -91,13 +96,11 @@ describe("sectorRevenueTaxProvider", () => {
       setupCollection("stateBudgets", []);
       db.collection("gameConfig");
       db.collectionMocks.gameConfig!.findOne = vi.fn().mockResolvedValue(config);
-      const { sectorRevenueTaxProvider } = await import("./providers");
       const out = await sectorRevenueTaxProvider(db as unknown as Db);
       return out.ownedByState.get("s1")![0]!.outputVolume;
     }
 
     it("uses value added for a world marked value_added", async () => {
-      const { constantPriceOutput, valueAddedOutput } = await import("./rules/outputVolume");
       const added = await volumeFor({
         _id: "default",
         marketSystemMode: "plants",
@@ -108,7 +111,6 @@ describe("sectorRevenueTaxProvider", () => {
     });
 
     it("keeps gross output when the marker is absent, so a live world does not shift", async () => {
-      const { constantPriceOutput } = await import("./rules/outputVolume");
       const legacy = await volumeFor({ _id: "default", marketSystemMode: "plants" });
       expect(legacy).toBe(constantPriceOutput(sector as never, 0));
       const explicit = await volumeFor({
@@ -134,7 +136,6 @@ describe("sectorRevenueTaxProvider", () => {
     setupCollection("federalBudget", []);
     setupCollection("stateBudgets", []);
 
-    const { sectorRevenueTaxProvider } = await import("./providers");
     const out = await sectorRevenueTaxProvider(db as unknown as Db);
     expect(out.ownedByState.get("s1")).toEqual([
       { revenue: 100, currentGrowthRate: 3, hostRevenue: 100 },
@@ -156,7 +157,6 @@ describe("sectorRevenueTaxProvider", () => {
     setupCollection("federalBudget", []);
     setupCollection("stateBudgets", []);
 
-    const { sectorRevenueTaxProvider } = await import("./providers");
     const out = await sectorRevenueTaxProvider(db as unknown as Db);
 
     expect(out.ownedByState.get("s1")![0]!.sectorType).toBe("energy");
@@ -190,7 +190,6 @@ describe("sectorRevenueTaxProvider", () => {
     setupCollection("federalBudget", []);
     setupCollection("stateBudgets", []);
 
-    const { sectorRevenueTaxProvider } = await import("./providers");
     const row = (await sectorRevenueTaxProvider(db as unknown as Db)).ownedByState.get("LON")![0]!;
     expect(row.hostRevenue).toBe(800);
     expect(row.hostRealizedRevenue).toBe(800);
@@ -223,7 +222,6 @@ describe("sectorRevenueTaxProvider", () => {
     setupCollection("federalBudget", []);
     setupCollection("stateBudgets", []);
 
-    const { sectorRevenueTaxProvider } = await import("./providers");
     const row = (await sectorRevenueTaxProvider(db as unknown as Db)).ownedByState.get(
       "PL-WAW"
     )![0]!;
@@ -239,7 +237,6 @@ describe("sectorRevenueTaxProvider", () => {
       { _id: "US", countryId: "US", approvalRating: 52 },
       { _id: "UK", countryId: "UK", approvalRating: 38 },
     ]);
-    const { governmentApprovalProvider } = await import("./providers");
     const out = await governmentApprovalProvider(db as unknown as Db);
     expect(out.get("US")).toBe(52);
     expect(out.get("UK")).toBe(38);
@@ -252,7 +249,6 @@ describe("sectorRevenueTaxProvider", () => {
     setupCollection("federalBudget", []);
     setupCollection("stateBudgets", []);
 
-    const { sectorRevenueTaxProvider } = await import("./providers");
     const out = await sectorRevenueTaxProvider(db as unknown as Db);
     expect(out.ownedByState.size).toBe(0);
     expect(out.backgroundByState.size).toBe(0);
@@ -332,7 +328,6 @@ describe("sectorRevenueTaxProvider", () => {
         restructureHaircutPercent: null,
       },
     ]);
-    const { fiscalRatiosProvider } = await import("./providers");
     const out = await fiscalRatiosProvider(db as unknown as Db);
 
     const us = out.get("US")!;
@@ -364,7 +359,6 @@ describe("sectorRevenueTaxProvider", () => {
       },
     ]);
     setupCollection("bonds", []);
-    const { fiscalRatiosProvider } = await import("./providers");
     const out = await fiscalRatiosProvider(db as unknown as Db);
     expect(out.get("US")!.debtToGdp).toBe(0);
   });
@@ -372,7 +366,6 @@ describe("sectorRevenueTaxProvider", () => {
   it("fiscalRatiosProvider projects the bond fields the outstanding helper re-checks", async () => {
     setupCollection("federalBudget", []);
     setupCollection("bonds", []);
-    const { fiscalRatiosProvider } = await import("./providers");
     await fiscalRatiosProvider(db as unknown as Db);
     // The helper re-checks these query-filtered fields, so a doc arriving
     // without `issuerType` reads as non-sovereign and contributes 0. Pin the
@@ -419,7 +412,6 @@ describe("sectorRevenueTaxProvider", () => {
         restructureHaircutPercent: null,
       },
     ]);
-    const { fiscalRatiosProvider } = await import("./providers");
     const out = await fiscalRatiosProvider(db as unknown as Db);
     expect(out.get("US")).toEqual({ debtToGdp: 0, budgetBalance: 0, schuldenbremseHeadroom: 0.35 });
   });
@@ -445,7 +437,6 @@ describe("sectorRevenueTaxProvider", () => {
       { countryId: "DE", organizationId: "EU", status: "active" },
     ]);
 
-    const { fiscalTradeInputsProvider } = await import("./providers");
     const out = await fiscalTradeInputsProvider(db as unknown as Db);
 
     expect(out.get("US")).toEqual({
