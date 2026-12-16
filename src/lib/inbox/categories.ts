@@ -60,6 +60,7 @@ export const CATEGORY_OF: Record<NotificationType, InboxCategory> = {
   national_leadership_candidacy: "election",
   committee_election_opened: "election",
   committee_candidacy: "election",
+  committee_leadership_vote_eligible: "election",
   caucus_chair_election_opened: "election",
   // party
   party_kicked: "party",
@@ -109,6 +110,7 @@ export const CATEGORY_OF: Record<NotificationType, InboxCategory> = {
   resource_income: "standing",
   // treasury
   wire_received: "treasury",
+  corp_sba_available: "treasury",
   corp_credit_rating_change: "treasury",
   corp_bond_due_soon: "treasury",
   cb_auction_shortfall: "treasury",

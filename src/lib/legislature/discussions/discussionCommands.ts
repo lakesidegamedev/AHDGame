@@ -1,5 +1,5 @@
 import { ObjectId, type Db } from "mongodb";
-import { badRequest, forbidden, notFound } from "@/lib/api/errors";
+import { badRequest, forbidden, isDuplicateKeyError, notFound } from "@/lib/api/errors";
 import { containsSlur } from "@/lib/moderation";
 import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 import { getCountryConfig } from "@/lib/constants/countries";
@@ -111,14 +111,29 @@ export async function reactToBillDiscussion(
 
   let viewerReaction: "agree" | "disagree" | null = reaction;
   if (!existing) {
-    await reactions.insertOne({
-      _id: new ObjectId(),
-      discussionId: did,
-      userId: uid,
-      reaction,
-      createdAt: new Date(),
-    });
-    await posts.updateOne({ _id: did }, { $inc: { [`reactions.${reaction}`]: 1 } });
+    try {
+      await reactions.insertOne({
+        _id: new ObjectId(),
+        discussionId: did,
+        userId: uid,
+        reaction,
+        createdAt: new Date(),
+      });
+      await posts.updateOne({ _id: did }, { $inc: { [`reactions.${reaction}`]: 1 } });
+    } catch (error) {
+      if (!isDuplicateKeyError(error)) throw error;
+      // A concurrent click stored this user's reaction first (unique
+      // discussionId+userId index). Converge on the winner instead of failing.
+      const winner = await reactions.findOne({ discussionId: did, userId: uid });
+      if (!winner) throw error;
+      if (winner.reaction !== reaction) {
+        await reactions.updateOne({ _id: winner._id }, { $set: { reaction } });
+        await posts.updateOne(
+          { _id: did },
+          { $inc: { [`reactions.${winner.reaction}`]: -1, [`reactions.${reaction}`]: 1 } }
+        );
+      }
+    }
   } else if (existing.reaction === reaction) {
     await reactions.deleteOne({ _id: existing._id });
     await posts.updateOne({ _id: did }, { $inc: { [`reactions.${reaction}`]: -1 } });

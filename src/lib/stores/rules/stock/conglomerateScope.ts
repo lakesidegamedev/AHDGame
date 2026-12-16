@@ -20,45 +20,62 @@ export const SCOPE_SURCHARGE_PER_SECTOR = 0.045;
 /** Ceiling on the running-cost surcharge (12+ distinct sector types). */
 export const MAX_SCOPE_SURCHARGE = 0.45;
 
+export const CALIBRATED_CONGLOMERATE_SCOPE_STAGE = 2;
+const CALIBRATED_SURCHARGE_SCALE = 2.75;
+
+export function isConglomerateScopeEnabled(
+  config: { conglomerateScopeStage?: number; retailV2Enabled?: boolean } | null | undefined
+): boolean {
+  return config?.conglomerateScopeStage !== undefined
+    ? config.conglomerateScopeStage >= 1
+    : config?.retailV2Enabled === true;
+}
+
 export interface ConglomerateScopeEffect {
   distinctSectorTypes: number;
   offFocusSectorTypes: number;
   /**
    * Running-cost adjustment as a signed fraction: negative is a specialist
    * efficiency credit (-0.12), zero is neutral (2 sectors), positive is a
-   * conglomerate complexity surcharge (up to +0.45).
+   * conglomerate complexity surcharge bounded by the selected schedule.
    */
   runningCostDelta: number;
   /** Multiplier applied to fixed and variable running costs (`1 + runningCostDelta`). */
   runningCostMultiplier: number;
 }
 
-export function conglomerateScopeEffect(distinctSectorTypes: number): ConglomerateScopeEffect {
+export function conglomerateScopeEffect(
+  distinctSectorTypes: number,
+  stage = 1
+): ConglomerateScopeEffect {
   const count = Math.max(
     1,
     Math.floor(Number.isFinite(distinctSectorTypes) ? distinctSectorTypes : 1)
   );
-  if (count === 1) {
-    return {
-      distinctSectorTypes: 1,
-      offFocusSectorTypes: 0,
-      runningCostDelta: -PURE_SPECIALIST_COST_DISCOUNT,
-      runningCostMultiplier: 1 - PURE_SPECIALIST_COST_DISCOUNT,
-    };
-  }
   const offFocus = Math.max(0, count - FREE_DISTINCT_SECTORS);
-  const surcharge = Math.min(MAX_SCOPE_SURCHARGE, offFocus * SCOPE_SURCHARGE_PER_SECTOR);
+  let runningCostDelta = 0;
+  if (stage >= 1) {
+    const scale = stage === CALIBRATED_CONGLOMERATE_SCOPE_STAGE ? CALIBRATED_SURCHARGE_SCALE : 1;
+    runningCostDelta =
+      count === 1
+        ? -PURE_SPECIALIST_COST_DISCOUNT
+        : Math.min(MAX_SCOPE_SURCHARGE, offFocus * SCOPE_SURCHARGE_PER_SECTOR) * scale;
+  }
   return {
     distinctSectorTypes: count,
     offFocusSectorTypes: offFocus,
-    runningCostDelta: surcharge,
-    runningCostMultiplier: 1 + surcharge,
+    runningCostDelta,
+    runningCostMultiplier: 1 + runningCostDelta,
   };
 }
 
 /** Computes each corporation's scope credit or surcharge from its active (non-mothballed) sectors. */
 export function conglomerateScopeByCorp(
-  sectorsByCorp: ReadonlyMap<string, readonly { sectorType: string; mothballed?: boolean | null }[]>
+  sectorsByCorp: ReadonlyMap<
+    string,
+    readonly { sectorType: string; mothballed?: boolean | null }[]
+  >,
+  stage?: number
 ): Map<string, ConglomerateScopeEffect> {
   const out = new Map<string, ConglomerateScopeEffect>();
   for (const [corpId, sectors] of sectorsByCorp) {
@@ -67,7 +84,7 @@ export function conglomerateScopeByCorp(
       if (s.mothballed === true) continue;
       distinct.add(s.sectorType);
     }
-    if (distinct.size > 0) out.set(corpId, conglomerateScopeEffect(distinct.size));
+    if (distinct.size > 0) out.set(corpId, conglomerateScopeEffect(distinct.size, stage));
   }
   return out;
 }

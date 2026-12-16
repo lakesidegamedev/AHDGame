@@ -8,6 +8,8 @@
  *    holds >50% or the company is a formalized subsidiary).
  */
 
+import { isMarketSaturated } from "@/lib/turn/npp/rules/marketSaturation";
+
 export const NPP_WORKING_CAPITAL_TERM_TURNS = 24;
 export const NPP_WORKING_CAPITAL_MAX_PROFIT_TURNS = 6;
 export const NPP_SHARE_BUYBACK_MAX_FRACTION = 0.02;
@@ -141,6 +143,10 @@ export function selectNppListedSectorPurchase(input: {
   maxReplacementRatio: number;
   existingBuckets: ReadonlySet<string>;
   listings: readonly ListedSectorCandidate[];
+  /** Optional shortage score (>1 shortage, <1 glut) to prefer bargain plants in starved markets. */
+  shortageScoreOf?: (item: { countryId: string; stateId: string; sectorType: string }) => number;
+  /** Optional cell saturation reader; skips listings in already-saturated markets. */
+  marketSaturationOf?: (item: { stateId: string; sectorType: string }) => number | null;
 }): ListedSectorCandidate | null {
   if (
     !input.equityAllowed ||
@@ -183,12 +189,30 @@ export function selectNppListedSectorPurchase(input: {
       if (!input.allowedRegions.includes(item.stateId)) continue;
     }
     if (input.existingBuckets.has(`${item.stateId}:${item.sectorType}`)) continue;
+    if (
+      input.marketSaturationOf &&
+      isMarketSaturated(
+        input.marketSaturationOf({ stateId: item.stateId, sectorType: item.sectorType })
+      )
+    ) {
+      continue;
+    }
 
     const priceToBook = item.priceAnchor / item.bookValueAnchor;
     if (priceToBook > input.maxReplacementRatio) continue;
-    // Value score: deeper discount to book + healthy margin beats pricier listings.
+    const shortage = input.shortageScoreOf
+      ? input.shortageScoreOf({
+          countryId: item.countryId,
+          stateId: item.stateId,
+          sectorType: item.sectorType,
+        })
+      : 1;
+    // Skip deeply loss-making listings unless real shortage demand justifies a turnaround.
+    if (item.profitMargin < -15 && shortage < 1.15) continue;
+    const shortageWeight = Math.min(1.8, Math.max(0.6, shortage));
+    // Value score: deeper discount to book + healthy margin + shortage demand beats value traps.
     const marginBonus = item.profitMargin > 0 ? 1 + Math.min(0.5, item.profitMargin / 100) : 0.7;
-    const score = (1 / Math.max(0.1, priceToBook)) * marginBonus;
+    const score = (1 / Math.max(0.1, priceToBook)) * marginBonus * shortageWeight;
     if (!best || score > best.score) best = { candidate: item, score };
   }
   return best?.candidate ?? null;

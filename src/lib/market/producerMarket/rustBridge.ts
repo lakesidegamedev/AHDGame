@@ -286,7 +286,6 @@ const FL_HAS_OWN_TIER = 1 << 3;
 
 // Neither synchronous binding retains a view of packed inputs.
 const newBinaryScratch = () => ({
-  rowScratch: new Uint32Array(0),
   u32Scratch: new Uint32Array(0),
   f64Scratch: new Float64Array(0),
 });
@@ -351,38 +350,49 @@ export function packRustMarket(
   spilloverHouseholdIds?: ReadonlySet<string>
 ) {
   const scratch = owned ? newBinaryScratch() : sharedBinaryScratch;
-  let { rowScratch, u32Scratch, f64Scratch } = scratch;
+  let { u32Scratch, f64Scratch } = scratch;
   if (!Number.isSafeInteger(input.turn) || input.turn < 0) throw new Error("Invalid market turn");
 
   const numAccounts = input.accounts.length;
   const numOffers = input.offers.length;
   const numOrders = input.orders.length;
   const rowLength = numOffers * OFFER_U32_WIDTH + numOrders * ORDER_U32_WIDTH;
-  if (rowLength > rowScratch.length) {
-    rowScratch = new Uint32Array(Math.max(rowLength, rowScratch.length * 2));
+  // Stage rows at the front of the output until the lane count is known.
+  // Reserve the settlement index and room for typical eligibility lists.
+  // Larger tails still grow to their exact size once we've indexed the orders.
+  const headerLength = 22;
+  const minimumLength = headerLength + rowLength + numOrders + 1;
+  if (minimumLength > u32Scratch.length) {
+    u32Scratch = new Uint32Array(minimumLength + Math.ceil(rowLength / 3));
   }
-  const offerU32 = rowScratch.subarray(0, numOffers * OFFER_U32_WIDTH);
-  const orderU32 = rowScratch.subarray(numOffers * OFFER_U32_WIDTH, rowLength);
+  const rows = u32Scratch.subarray(0, rowLength);
+  const offerU32 = rows.subarray(0, numOffers * OFFER_U32_WIDTH);
+  const orderU32 = rows.subarray(numOffers * OFFER_U32_WIDTH);
 
   const offerF64Start = numAccounts * 2;
   const orderF64Start = offerF64Start + numOffers * OFFER_F64_WIDTH;
   const baseF64Length = orderF64Start + numOrders * ORDER_F64_WIDTH;
-  if (baseF64Length > f64Scratch.length) {
-    f64Scratch = new Float64Array(Math.max(baseF64Length, f64Scratch.length * 2));
+  if (baseF64Length + 1 > f64Scratch.length) {
+    // Every market appends a sensitivity slot, and each order can add a
+    // quantity and a spend group. Avoid immediately doubling a fresh buffer.
+    f64Scratch = new Float64Array(baseF64Length + 1 + 2 * numOrders);
   }
   const acctCredit = f64Scratch.subarray(numAccounts, offerF64Start);
   acctCredit.fill(0);
   const offerF64 = f64Scratch.subarray(offerF64Start, orderF64Start);
   const orderF64 = f64Scratch.subarray(orderF64Start, baseF64Length);
 
+  // Each account, offer and order must grow its own ID index by one.
+  // Check the size after insertion to avoid looking up every key twice.
+  // A failed pack discards these local maps.
   // 1. Index accounts & validate
   const acctIdxById = new Map<string, number>();
   let accountsSortedById = true;
   for (let i = 0; i < numAccounts; i++) {
     const a = input.accounts[i];
     if (i > 0 && compareId(input.accounts[i - 1].id, a.id) > 0) accountsSortedById = false;
-    if (!a.id || acctIdxById.has(a.id)) throw new Error("Duplicate or empty account id");
     acctIdxById.set(a.id, i);
+    if (!a.id || acctIdxById.size !== i + 1) throw new Error("Duplicate or empty account id");
     f64Scratch[i] = nonNegative(a.cash, "operating cash");
   }
   if (input.credit) {
@@ -466,7 +476,8 @@ export function packRustMarket(
   const offerIdxById = new Map<string, number>();
   for (let i = 0; i < numOffers; i++) {
     const offer = input.offers[i];
-    if (!offer.id || offerIdxById.has(offer.id)) throw new Error("Duplicate or empty offer id");
+    offerIdxById.set(offer.id, i);
+    if (!offer.id || offerIdxById.size !== i + 1) throw new Error("Duplicate or empty offer id");
     const aIdx = acctIdxById.get(offer.accountId);
     if (aIdx === undefined) throw new Error("Unknown seller account");
     const unitPrice = nonNegative(offer.unitPrice, "offer price");
@@ -481,7 +492,6 @@ export function packRustMarket(
         ? units
         : nonNegative(offer.deliverableUnits, "delivery ceiling")
     );
-    offerIdxById.set(offer.id, i);
     const { lane, ci, bi } = internLane(offer.commodity, offer.book);
     const uBase = i * OFFER_U32_WIDTH;
     offerU32[uBase] = aIdx;
@@ -536,7 +546,7 @@ export function packRustMarket(
   const spendGroupMax: number[] = [];
 
   const eligSetByRef = new Map<readonly string[], number>();
-  const eligSetLists: number[][] = [];
+  const eligSetLists: Uint32Array[] = [];
   let totalEligEntries = 0;
 
   const spillBookIdxs: number[] = [];
@@ -545,8 +555,10 @@ export function packRustMarket(
 
   for (let i = 0; i < numOrders; i++) {
     const order = input.orders[i];
-    if (i > 0 && compareId(input.orders[i - 1].id, order.id) > 0) ordersSortedById = false;
-    if (!order.id || orderIdxById.has(order.id)) throw new Error("Duplicate or empty order id");
+    if (ordersSortedById && i > 0 && compareId(input.orders[i - 1].id, order.id) > 0)
+      ordersSortedById = false;
+    orderIdxById.set(order.id, i);
+    if (!order.id || orderIdxById.size !== i + 1) throw new Error("Duplicate or empty order id");
     const aIdx = acctIdxById.get(order.accountId);
     if (aIdx === undefined) throw new Error("Unknown buyer account");
     const units = nonNegative(order.units, "order units");
@@ -605,20 +617,22 @@ export function packRustMarket(
         sgIdx = existing;
       }
     }
-    orderIdxById.set(order.id, i);
 
     let eligIdx = NONE;
     if (order.eligibleOfferIds) {
       let existing = eligSetByRef.get(order.eligibleOfferIds);
       if (existing === undefined) {
         existing = eligSetLists.length;
-        const resolved: number[] = [];
+        // The same slots feed both the u32 market input and receipt replay.
+        // Keep duplicates in order, and drop unknown suppliers from the tail.
+        const resolved = new Uint32Array(order.eligibleOfferIds.length);
+        let count = 0;
         for (let k = 0; k < order.eligibleOfferIds.length; k++) {
           const fi = offerIdxById.get(order.eligibleOfferIds[k]);
-          if (fi !== undefined) resolved.push(fi);
+          if (fi !== undefined) resolved[count++] = fi;
         }
-        eligSetLists.push(resolved);
-        totalEligEntries += resolved.length;
+        eligSetLists.push(count === resolved.length ? resolved : resolved.slice(0, count));
+        totalEligEntries += count;
         eligSetByRef.set(order.eligibleOfferIds, existing);
       }
       eligIdx = existing;
@@ -787,11 +801,10 @@ export function packRustMarket(
   const numEligSets = eligSetLists.length;
   const numBlockedEdges = blockedEdges.length / 2;
 
+  const rowStart = headerLength + numLanes * 2;
   const totalU32 =
-    22 +
-    numLanes * 2 +
-    numOffers * OFFER_U32_WIDTH +
-    numOrders * ORDER_U32_WIDTH +
+    rowStart +
+    rowLength +
     numOrders +
     (numEligSets + 1) +
     totalEligEntries +
@@ -803,9 +816,12 @@ export function packRustMarket(
     prefAcctIdxs.length;
 
   if (totalU32 > u32Scratch.length) {
-    u32Scratch = new Uint32Array(Math.max(totalU32, u32Scratch.length * 2));
+    u32Scratch = new Uint32Array(totalU32);
   }
   const u32s = u32Scratch.subarray(0, totalU32);
+  // TypedArray.set handles overlapping ranges. Move both tables before
+  // writing the header, even if a large tail required a new backing store.
+  u32s.set(rows, rowStart);
   u32s[0] = hflags;
   u32s[1] = numAccounts;
   u32s[2] = numOffers;
@@ -829,16 +845,10 @@ export function packRustMarket(
   u32s[20] = prefAcctIdxs.length;
   u32s[21] = 0;
 
-  let u = 22;
-  u32s.set(laneComm, u);
-  u += numLanes;
-  u32s.set(laneBook, u);
-  u += numLanes;
-  u32s.set(offerU32, u);
-  u += numOffers * OFFER_U32_WIDTH;
-  const orderU32Start = u;
-  u32s.set(orderU32, u);
-  u += numOrders * ORDER_U32_WIDTH;
+  u32s.set(laneComm, headerLength);
+  u32s.set(laneBook, headerLength + numLanes);
+  const orderU32Start = rowStart + numOffers * OFFER_U32_WIDTH;
+  let u = rowStart + rowLength;
   if (ordersSorted) {
     for (let i = 0; i < numOrders; i++) u32s[u + i] = i;
   } else {
@@ -893,12 +903,17 @@ export function packRustMarket(
   f64s[f++] = input.demandCurve?.priceSensitivity ?? 0;
   f64s.set(prefVals, f);
 
-  if (!owned) Object.assign(sharedBinaryScratch, { rowScratch, u32Scratch, f64Scratch });
+  if (!owned) Object.assign(sharedBinaryScratch, { u32Scratch, f64Scratch });
   return {
     u32s,
     f64s,
     acctIdxById,
     orderIdxById,
+    // Preserve the already resolved, immutable route lists for buyer replay.
+    // These are independent of both the packed buffer and shared scratch.
+    resolvedEligibility: eligSetByRef.size
+      ? { indices: eligSetByRef, lists: eligSetLists }
+      : undefined,
     accountsSortedById,
     offersSortedById,
     ordersSortedById,
@@ -925,6 +940,10 @@ export function marketOrderUnitsSlot(packed: PackedRustMarket, index: number) {
   return packed.orderF64Start + index * ORDER_F64_WIDTH;
 }
 
+export function marketOrderAccountIndex(packed: PackedRustMarket, index: number) {
+  return packed.u32s[packed.orderU32Start + index * ORDER_U32_WIDTH];
+}
+
 export function marketOrderFlagsSlot(packed: PackedRustMarket, index: number) {
   return packed.orderU32Start + index * ORDER_U32_WIDTH + 15;
 }
@@ -941,7 +960,11 @@ export function unpackRustMarket(
   input: RustMarketInput,
   packed: PackedRustMarket,
   outBytes: Uint8Array,
-  activeOrderMask?: Uint8Array
+  activeOrderMask?: Uint8Array,
+  orderSlots?: {
+    bySlot: (ProducerMarketResult["orders"][number] | undefined)[];
+    slotsById?: readonly number[];
+  }
 ): ProducerMarketResult {
   const { f64s, commList, bookList, countryList, stateList } = packed;
   // Decode output directly via aligned typed array views
@@ -1010,6 +1033,7 @@ export function unpackRustMarket(
   }
 
   const ordersOut: ProducerMarketResult["orders"] = [];
+  const slotsById = orderSlots?.slotsById;
   const receiptOrders: RustMarketInput["orders"][number][] = [];
   const orderIds = new Array<string>(outNumOrders);
   for (let i = 0; i < outNumOrders; i++) {
@@ -1027,8 +1051,19 @@ export function unpackRustMarket(
     };
     if (!Number.isNaN(internalCost)) row.internalCost = internalCost;
     if (!Number.isNaN(internalDeliveredUnits)) row.internalDeliveredUnits = internalDeliveredUnits;
-    ordersOut.push(row);
+    // Keep the solver positions for planning inputs before sorting the public rows.
+    if (orderSlots) orderSlots.bySlot[i] = row;
+    if (!slotsById) ordersOut.push(row);
     if (activeOrderMask) receiptOrders.push(input.orders[i]);
+  }
+
+  // A prepared preview already sorted the fixed slots. An inactive
+  // template has no result in this pass, even if it appeared earlier.
+  if (orderSlots && slotsById) {
+    for (const slot of slotsById) {
+      const row = orderSlots.bySlot[slot];
+      if (row) ordersOut.push(row);
+    }
   }
 
   let ru = 0;
@@ -1113,6 +1148,7 @@ export function unpackRustMarket(
     fillsU32,
     fillsF64,
     supSetTable,
+    eligibility: packed.resolvedEligibility && { ...packed.resolvedEligibility, offerIds },
     books: bookList,
     states: stateList,
   });
@@ -1214,7 +1250,9 @@ export function unpackRustMarket(
     accounts: markTrustedPlainRows(sortById(accountsOut, packed.accountsSortedById)),
     tradeReceipt,
     offers: markTrustedPlainRows(sortById(offersOut, packed.offersSortedById)),
-    orders: markTrustedPlainRows(sortById(ordersOut, packed.ordersSortedById)),
+    orders: markTrustedPlainRows(
+      sortById(ordersOut, packed.ordersSortedById || slotsById !== undefined)
+    ),
     ...(internalDeliveries ? { internalDeliveries } : {}),
     prices: markTrustedPlainRows(pricesOut),
     ...(countryBooks ? { countryBooks } : {}),

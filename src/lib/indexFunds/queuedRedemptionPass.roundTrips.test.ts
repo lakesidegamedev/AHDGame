@@ -113,6 +113,35 @@ function world() {
 }
 
 describe("queued redemption pass context", () => {
+  it("keeps partial payments and FX locks and pays the least recently updated claim first", async () => {
+    const w = world();
+    const first = w.queue[0]!;
+    const second = w.queue[1]!;
+    const updatedAt = new Date(T0.getTime() + 10);
+    const store = w.db.collection("indexFundRedemptionQueue");
+    await store.updateOne(
+      { _id: first._id },
+      {
+        $set: { status: "partial", units: 4, paidAmountAnchor: 600, updatedAt, redeemFxRate: 1.75 },
+      }
+    );
+    await store.updateOne({ _id: second._id }, { $set: { fundId: first.fundId, updatedAt: T0 } });
+    const context = await prepareQueuedRedemptionPass(w.db, w.funds, true);
+    const claims = context.pendingByFundId.get(String(first.fundId))!;
+    expect(claims).toHaveLength(2);
+    expect(claims[0]).toMatchObject({
+      status: "partial",
+      units: 4,
+      paidAmountAnchor: 600,
+      updatedAt,
+      redeemFxRate: 1.75,
+    });
+    await processQueuedRedemptions(w.db, w.funds[0]!, true, TURN, true, { claimsLeft: 1 }, context);
+    const queue = await w.db.collection("indexFundRedemptionQueue").find({}).toArray();
+    expect(queue.find((e) => e._id.equals(first._id))?.status).toBe("partial");
+    expect(queue.find((e) => e._id.equals(second._id))?.status).toBe("paid");
+  });
+
   it("reads the queue, holders and audit context once for every fund it serves", async () => {
     const w = world();
     const trips = countRoundTrips(w.memory);
@@ -129,6 +158,50 @@ describe("queued redemption pass context", () => {
     // One audit context (thresholds) and one rate read for the pass.
     expect(trips.count("systemSettings", "findOne")).toBe(1);
     expect(trips.count("exchangeRates", "find")).toBe(1);
+  });
+
+  it("falls back to a live claim when an independent payment misses the wave guard", async () => {
+    const w = world();
+    const context = await prepareQueuedRedemptionPass(w.db, w.funds, true);
+    const attempt = vi.fn(async () => null);
+    context.payoutWave = attempt;
+    const budget = { claimsLeft: 1 };
+    const paid = await processQueuedRedemptions(
+      w.db,
+      w.funds[0],
+      true,
+      TURN,
+      true,
+      budget,
+      context
+    );
+    expect(attempt).toHaveBeenCalledWith(expect.objectContaining({ fund: w.funds[0] }), true);
+    expect(paid).toBe(1);
+    expect(budget.claimsLeft).toBe(0);
+    const npp = await w.db.collection("npps").findOne({ _id: w.queue[0].nppId });
+    expect(npp?.nppInvestmentCashAnchor).toBe(1_000);
+  });
+
+  it("keeps a holder shared by three funds on the individual claim path", async () => {
+    const w = world();
+    const pending = w.queue.map((entry) => ({
+      ...w.queue[0],
+      fundId: entry.fundId,
+      _id: entry._id,
+    }));
+    await w.db.collection("indexFundRedemptionQueue").deleteMany({});
+    w.memory.seed("indexFundRedemptionQueue", pending);
+    const context = await prepareQueuedRedemptionPass(w.db, w.funds, true, pending);
+    const attempt = vi.fn(async () => null);
+    context.payoutWave = attempt;
+    for (const fund of w.funds) {
+      expect(
+        await processQueuedRedemptions(w.db, fund, true, TURN, true, { claimsLeft: 1 }, context)
+      ).toBe(1);
+    }
+    expect(attempt).not.toHaveBeenCalled();
+    const npp = await w.db.collection("npps").findOne({ _id: w.queue[0].nppId });
+    expect(npp?.nppInvestmentCashAnchor).toBe(3_000);
   });
 
   it("defers a fund whose rate is missing, exactly as the per-fund gate did", async () => {

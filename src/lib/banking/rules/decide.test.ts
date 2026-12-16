@@ -212,6 +212,44 @@ describe("named loan origination", () => {
     currencyMatches: true,
   };
 
+  it("books only the contracted SBA discount and waives the upfront fee", () => {
+    const firm = {
+      ...borrower,
+      smallBusinessRateSubsidyPp: 4,
+      smallBusinessCreditMultiplier: 2,
+      equityCap: 60000,
+      sba: { benchmark: 8, relief: 4, multiplier: 2, country: "US" },
+    };
+    const result = balanced(
+      decide(
+        {
+          type: "originate_named_loan",
+          loanId: LOAN,
+          borrower: firm,
+          principal: 100000,
+          termTurns: 48,
+        },
+        snapshot({ primeRate: 6 })
+      )
+    );
+    expect(result.transition.projections[0].insert).toMatchObject({
+      ratePercent: 4,
+      sbaCountry: "US",
+      sbaSubsidyRatio: 1,
+      originationFee: 0,
+    });
+    balanced(
+      decide({
+        type: "disburse_pending_loan",
+        loanId: LOAN,
+        borrower: firm,
+        principal: 100000,
+        termTurns: 48,
+        ratePercent: 4,
+      })
+    );
+  });
+
   it("funds the loan from the vault, credits the borrower and books the loan", () => {
     const decision = balanced(
       decide({

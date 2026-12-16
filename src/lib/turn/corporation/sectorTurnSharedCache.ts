@@ -169,7 +169,8 @@ export function createSectorTurnSharedCache(input: SharedCacheInputs) {
     Map<string, Map<CorporateSector["sectorType"], ReturnType<typeof createFundedRevenueLocation>>>
   >();
   const metrics: StateMargins = new Map();
-  const metricTotals = new Map<string, MetricResult>();
+  const metricTotals: StateMargins = new Map();
+  const noDisaster = Object.freeze({ marginPenalty: 0, productionPenalty: 0 });
   const strategies = new Map<string, Map<string, ReturnType<typeof getEffectiveStrategyRates>>>();
   const advertisingStrategies = new Map<
     string,
@@ -228,11 +229,13 @@ export function createSectorTurnSharedCache(input: SharedCacheInputs) {
       return effects;
     },
     disasterPenaltyFor(sector: CorporateSector) {
+      const active = lookups.activeDisasterEffectsByState.get(sector.stateId);
+      if (!active?.length) return noDisaster;
       const types = turnCacheEntry(disasters, sector.stateId, () => new Map());
       const strategies = turnCacheEntry(types, sector.sectorType, () => new Map());
       return turnCacheEntry(strategies, sector.strategyId ?? null, () =>
         computeDisasterPenaltySplit(
-          lookups.activeDisasterEffectsByState.get(sector.stateId) ?? [],
+          active,
           { sectorType: sector.sectorType, strategyId: sector.strategyId ?? null },
           currentTurn,
           plantsEnabled
@@ -260,8 +263,8 @@ export function createSectorTurnSharedCache(input: SharedCacheInputs) {
       const country = facts.countryId ?? "";
       if (skipBreakdown)
         return turnCacheEntry(
-          metricTotals,
-          `${stateId}|${country}|${facts.sectorType}|${strategy}`,
+          stateMarginCacheFor(metricTotals, stateId, country, facts.sectorType),
+          strategy,
           () => computeStateMetricMarginTotals(facts, true)
         );
       return turnCacheEntry(
@@ -279,8 +282,19 @@ export function createSectorTurnSharedCache(input: SharedCacheInputs) {
       facts: () => StateMetricMarginInput
     ) {
       if (sector.transitionFromStrategyId) return computeStateMetricMarginTotals(facts(), true);
-      const key = `${sector.stateId}|${countryId}|${sector.sectorType}|${sector.strategyId ?? "standard"}`;
-      return turnCacheEntry(metricTotals, key, () => computeStateMetricMarginTotals(facts(), true));
+      const strategies = stateMarginCacheFor(
+        metricTotals,
+        sector.stateId,
+        countryId,
+        sector.sectorType
+      );
+      const strategy = sector.strategyId ?? "standard";
+      let total = strategies.get(strategy);
+      if (!total) {
+        total = computeStateMetricMarginTotals(facts(), true);
+        strategies.set(strategy, total);
+      }
+      return total;
     },
     marginInputsFor(turnCache: TurnCache): MarginInputs {
       let inputs = marginsByTurnCache.get(turnCache);

@@ -8,6 +8,7 @@
  */
 import { describe, it, expect, vi } from "vitest";
 import { ObjectId } from "mongodb";
+import { rankSbaCompanies } from "@/lib/mechanicalLaws/sbaSize";
 import { processSectors } from "./sectorCalculations";
 import type { CorporationLookups } from "./types";
 import type { LabourContext } from "@/lib/labour/laborCost";
@@ -1170,6 +1171,43 @@ describe("corporate tax deduction", () => {
     expect(result.totalIncomeGenerated).toBeCloseTo(1000 * EFF_MARGIN_100 * 0.8, 1);
   });
 
+  it("applies SBA tax relief on market cap rank even with sixteen domestic sites", () => {
+    const run = (sharePrice: number) => {
+      const corp = makeCorp({ sharePrice, ceoType: "character", liquidCurrencyCode: "USD" });
+      const sectors = Array.from({ length: 16 }, () =>
+        makeSector(corp._id, {
+          countryId: "US",
+          stateId: "US-CA",
+          revenue: 24000,
+          profitMargin: 50,
+          targetGrowthRate: 0,
+          currentGrowthRate: 0,
+        })
+      );
+      const lookups = baseLookups([corp], sectors);
+      lookups.domesticCorpTaxRateByCountry.set("US", 20);
+      lookups.domesticStateCorpTaxRateByState.set("US-CA", 10);
+      lookups.smallBusinessTaxReductionPctByCountry = new Map([["US", 50]]);
+      lookups.smallBusinessRanks = rankSbaCompanies(
+        [
+          corp,
+          makeCorp({ sharePrice: 6, liquidCurrencyCode: "CAD" }),
+          makeCorp({ sharePrice: 0.1, ceoType: "npp", liquidCurrencyCode: "USD" }),
+        ],
+        new Map([
+          ["USD", 1],
+          ["CAD", 2],
+        ])
+      );
+      return processSectors(lookups, 1, new Date()).corpSnapshots[0];
+    };
+    const small = run(2);
+    const large = run(4);
+    expect(large.federalTaxPaid).toBeGreaterThan(0);
+    expect(small.federalTaxPaid).toBeCloseTo(large.federalTaxPaid / 2, 2);
+    expect(small.stateTaxPaid).toBeCloseTo(large.stateTaxPaid, 2);
+  });
+
   it("applies both federal and state tax per-sector (single-country baseline)", () => {
     const corp = makeCorp({ headquartersState: "US-CA", countryId: "US" });
     const sector = makeSector(corp._id, {
@@ -1203,6 +1241,35 @@ describe("corporate tax deduction", () => {
     });
     // Total pre-dividend income after tax = 500 - 150 = 350
     expect(result.totalIncomeGenerated).toBeCloseTo(350, 1);
+  });
+
+  it("keeps the tax rates and profits of several sites aligned through assessment", () => {
+    const corp = makeCorp({ headquartersState: "US-CA", countryId: "US" });
+    const sites = ["US-TX", "US-CA", "US-TX"].map((stateId, index) =>
+      makeSector(corp._id, {
+        stateId,
+        countryId: "US",
+        revenue: 24_000 * (index + 1),
+        profitMargin: 50,
+        targetGrowthRate: 0,
+        currentGrowthRate: 0,
+      })
+    );
+    const lookups = baseLookups([corp], sites);
+    lookups.domesticCorpTaxRateByCountry.set("US", 20);
+    lookups.domesticStateCorpTaxRateByState.set("US-CA", 10);
+    lookups.domesticStateCorpTaxRateByState.set("US-TX", 5);
+    const { sectorOps } = processSectors(lookups, 1, new Date());
+    const taxes = sites.map(
+      (site) =>
+        sectorOps.find((op) => String(op.updateOne.filter._id) === String(site._id))?.updateOne
+          .update.$set?.corporateTaxAssessment
+    );
+    expect(taxes).toMatchObject([
+      { national: 100, regional: 25, taxableProfit: 500 },
+      { national: 200, regional: 100, taxableProfit: 1000 },
+      { national: 300, regional: 75, taxableProfit: 1500 },
+    ]);
   });
 
   it("exempts a state-owned enterprise from corporate income tax", () => {
@@ -4107,6 +4174,120 @@ describe("funded producer turn", () => {
     );
     return { result, id, corpId: corp._id.toString() };
   };
+
+  it("matches tax assessments when the middle site is processed before its siblings", () => {
+    const corp = makeCorp({ countryId: "US", headquartersState: "US-CA" });
+    const sites = [1, 2, 3].map((n) =>
+      makeSector(corp._id, {
+        revenue: n * 24000,
+        profitMargin: 50,
+        stateId: "US-CA",
+        countryId: "US",
+      })
+    );
+    const corporationId = corp._id.toString();
+    const middle = sites[1]._id.toString();
+    const assessments = (prepass: boolean) => {
+      const lookups = baseLookups([corp], sites);
+      lookups.fundedValuationStage = 1;
+      lookups.domesticCorpTaxRateByCountry.set("US", 20);
+      const result = processSectors(
+        lookups,
+        1,
+        new Date(),
+        false,
+        undefined,
+        undefined,
+        {
+          ...MARKET_DISABLED,
+          plantsEnabled: true,
+          explicitPlantCostsEnabled: true,
+          internalSupplyTrades: prepass
+            ? [
+                {
+                  supplierSectorId: middle,
+                  buyerSectorId: middle,
+                  supplierCorpId: corporationId,
+                  buyerCorpId: corporationId,
+                  commodity: "steel",
+                  units: 1,
+                  discount: 0,
+                  marketPrice: 1,
+                },
+              ]
+            : [],
+        },
+        false,
+        false,
+        new Set(),
+        false,
+        {
+          receiptsBySectorId: new Map(
+            sites.map((site, i) => [
+              site._id.toString(),
+              { revenue: (i + 1) * 100, profit: (i + 1) * 30, producedUnits: 5, soldUnits: 4 },
+            ])
+          ),
+          settledProfitByCorp: new Map([[corporationId, 180]]),
+        }
+      );
+      if (prepass) expect(String(result.sectorOps[0].updateOne.filter._id)).toBe(middle);
+      return sites.map((site) =>
+        result.sectorOps
+          .filter((op) => site._id.equals(op.updateOne.filter._id))
+          .map((op) => op.updateOne.update.$set?.corporateTaxAssessment)
+      );
+    };
+    const direct = assessments(false);
+    expect(direct).toMatchObject([[{ turn: 1 }], [{ turn: 1 }], [{ turn: 1 }]]);
+    expect(direct[0]).not.toEqual(direct[1]);
+    expect(assessments(true)).toEqual(direct);
+  });
+
+  it("nets only the political advertising still owed outside a funded site receipt", () => {
+    const corp = makeCorp();
+    const site = makeSector(corp._id, { revenue: 24_000, profitMargin: 50 });
+    const id = site._id.toString();
+    const corporationId = corp._id.toString();
+    const cash = (payouts: Map<string, { corporationId: string; local: number }>) => {
+      const lookups = baseLookups([corp], [site]);
+      lookups.fundedValuationStage = 1;
+      const result = processSectors(
+        lookups,
+        1,
+        new Date(),
+        false,
+        undefined,
+        undefined,
+        {
+          ...MARKET_DISABLED,
+          plantsEnabled: true,
+          explicitPlantCostsEnabled: true,
+          politicalAdSellerPayoutLocalBySectorId: payouts,
+        },
+        false,
+        false,
+        new Set(),
+        false,
+        {
+          receiptsBySectorId: new Map([
+            [id, { revenue: 100, profit: 30, producedUnits: 5, soldUnits: 4 }],
+          ]),
+          settledProfitByCorp: new Map([[corporationId, 30]]),
+        }
+      );
+      return (result.corpOps as Op[]).find((o) => String(o.updateOne.filter._id) === corporationId)!
+        .updateOne.update.$inc.liquidCapital as number;
+    };
+    const delta =
+      cash(
+        new Map([
+          [id, { corporationId, local: 17 }],
+          ["other", { corporationId, local: 5 }],
+        ])
+      ) - cash(new Map());
+    expect(delta).toBeCloseTo(-5);
+  });
 
   it("takes revenue from the receipt and never writes settlement-owned sector fields", () => {
     const { result, id } = run(30);

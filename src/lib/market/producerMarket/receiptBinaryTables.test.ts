@@ -99,6 +99,34 @@ describe("binary receipt tables", () => {
     expect(roundTrip(chunks)).toStrictEqual(second);
   });
 
+  it("writes repeated UTF-8 routes in dictionary order and preserves their exact JSON", () => {
+    const routes = ["東京".repeat(900), "a\nb", "🎮", "\uD800"];
+    const short = ['"route"'];
+    const references: TableReferences = { lists: new WeakMap(), groups: new WeakMap(), segment: 0 };
+    for (const lists of [
+      [routes, short],
+      [short, routes],
+    ]) {
+      const rows = Array.from({ length: 129 }, (_, id) => ({
+        id,
+        eligibleOfferIds: lists[id % 2],
+      }));
+      const chunks = encodeBinaryTable(rows, undefined, undefined, "orders", references)!;
+      const expected = {
+        columns: [
+          { name: "id", kind: "number" },
+          { name: "eligibleOfferIds", kind: "list" },
+        ],
+        shapes: [[0, 1]],
+        strings: [],
+        lists,
+        groups: [],
+      };
+      expect(chunks[0].subarray(6).equals(Buffer.from(JSON.stringify(expected)))).toBe(true);
+      expect(roundTrip(chunks)).toStrictEqual(rows);
+    }
+  });
+
   it("preserves bytes on fixed tables when optional fields disappear or change position", () => {
     const rows = Array.from({ length: 500 }, (_, i) => {
       if (i % 7 === 0) return { change: i, accountId: `account:${i}` };

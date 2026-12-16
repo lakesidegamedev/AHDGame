@@ -55,24 +55,23 @@ export function buildInputReceipt(args: {
     neededUnits,
     arrivedUnits,
     missingUnits,
-    ...(args.ownSiteUnits !== undefined
-      ? { ownSiteUnits: Math.min(Math.max(0, args.ownSiteUnits), Math.max(0, args.boughtUnits)) }
-      : {}),
   };
-  if (missingUnits <= EPSILON * Math.max(1, neededUnits)) return { ...receipt, missingUnits: 0 };
-  if (args.recorded) {
+  if (args.ownSiteUnits !== undefined)
+    receipt.ownSiteUnits = Math.min(Math.max(0, args.ownSiteUnits), Math.max(0, args.boughtUnits));
+  if (missingUnits <= EPSILON * Math.max(1, neededUnits)) {
+    receipt.missingUnits = 0;
+  } else if (args.recorded) {
     const { nearestMiss, bookHadOffers } = args.recorded;
-    if (nearestMiss) return { ...receipt, blocker: nearestMiss };
-    if (!bookHadOffers) return { ...receipt, blocker: "no_offers" };
-    return { ...receipt, blocker: args.commodity === "freight" ? "freight_capacity" : "sold_out" };
-  }
-  return {
-    ...receipt,
-    blocker:
+    if (nearestMiss) receipt.blocker = nearestMiss;
+    else if (!bookHadOffers) receipt.blocker = "no_offers";
+    else receipt.blocker = args.commodity === "freight" ? "freight_capacity" : "sold_out";
+  } else {
+    receipt.blocker =
       args.unsoldWithinLimitUnits > EPSILON
         ? "not_delivered"
         : args.unsoldAboveLimitUnits > EPSILON
           ? "price_above_limit"
-          : "sold_out",
-  };
+          : "sold_out";
+  }
+  return receipt;
 }

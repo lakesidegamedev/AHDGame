@@ -175,6 +175,9 @@ describe("buildCorporationLookups : bond holdings", () => {
       )
     );
     expect(db.collectionMocks.resetMetricSnapshots!.find).toHaveBeenCalledOnce();
+    const projection = db.collectionMocks.resetMetricSnapshots!.find.mock.calls[0][1].projection;
+    expect(projection).not.toHaveProperty("openingValues");
+    expect(projection).not.toHaveProperty("gameplayReferences");
   });
 
   it("loads the working-age population with the shared state projection", async () => {
@@ -380,6 +383,34 @@ describe("buildCorporationLookups : bond holdings", () => {
     }
   );
 
+  it("loads the calibrated producer surcharge without requiring stock retail", async () => {
+    db.collectionMocks.corporateSectors.find.mockReturnValue(
+      makeCursor(
+        ["manufacturing", "energy", "logistics"].map((sectorType) => ({
+          _id: new ObjectId(),
+          corporationId: holderCorp._id,
+          countryId: "US",
+          stateId: "CA",
+          sectorType,
+          revenue: 100,
+          capitalStock: 10,
+        }))
+      )
+    );
+
+    db.collection("gameConfig").findOne.mockResolvedValue({
+      _id: "default",
+      conglomerateScopeStage: 2,
+      retailV2Enabled: false,
+    });
+
+    const result = await buildCorporationLookups(db as unknown as Db, { funded: true });
+
+    const scope = result.conglomerateScopeByCorpId?.get(holderCorp._id.toHexString());
+    expect(scope?.distinctSectorTypes).toBe(3);
+    expect(scope?.runningCostMultiplier).toBeCloseTo(1.12375, 8);
+  });
+
   it("excludes product output maps from sector reads while the product gate is off", async () => {
     await buildCorporationLookups(db as unknown as Db);
 
@@ -447,6 +478,11 @@ describe("buildCorporationLookups : bond holdings", () => {
     expect(sectorProjection).not.toHaveProperty("constructionPropertyTransition");
     // Written by the paying money move, never read back.
     expect(corporationProjection).not.toHaveProperty("settledKeys");
+    expect(sectorProjection).not.toHaveProperty("corporateTaxAssessment");
+    expect(corporationProjection).not.toHaveProperty("bankLoanInterestCurrencyByTurn");
+    expect(corporationProjection).not.toHaveProperty("bankLoanInterestPaidByTurn");
+    expect(corporationProjection).not.toHaveProperty("boardOfDirectors");
+    expect(corporationProjection["boardOfDirectors.directorCharacterId"]).toBe(1);
     expect(corporationProjection).not.toHaveProperty("politicalMediaReceipts");
   });
 

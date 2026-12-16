@@ -111,6 +111,7 @@ const OrganizeSectorAction = dynamic(
 // corporation catalog, the freight class and the commodity catalog into every
 // sector view.
 const ForSalePanel = dynamic(() => import("./sections/ForSalePanel"));
+const NpcSectorOfferPanel = dynamic(() => import("./sections/NpcSectorOfferPanel"));
 const StrandedPlantBanner = dynamic(() => import("./sections/StrandedPlantBanner"));
 const RetoolHintBanner = dynamic(() => import("./sections/RetoolHintBanner"));
 const MarketRewardBanner = dynamic(() => import("./sections/MarketRewardBanner"));
@@ -138,8 +139,6 @@ export default function SectorDetailPage() {
   const [listQuoteError, setListQuoteError] = useState<string | null>(null);
   const [reviewStrategyId, setReviewStrategyId] = useState<string | null>(null);
   const [capacityMessage, setCapacityMessage] = useState("");
-  // The build the operating reserve refused, ready to resend with the override.
-  const [reserveRetry, setReserveRetry] = useState<Record<string, unknown> | null>(null);
 
   const [state, dispatch] = useSectorPageState();
   const { showToast } = useToast();
@@ -314,12 +313,13 @@ export default function SectorDetailPage() {
     async (body: Record<string, unknown>) => {
       setCapacityBusy(true);
       setCapacityMessage("");
-      setReserveRetry(null);
       try {
         const res = await fetch(`/api/corporations/${corpId}/sectors/${sectorId}/build`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
+          body: JSON.stringify(
+            body.action === "build" ? { ...body, overrideOperatingReserve: true } : body
+          ),
         });
         const data = await res.json().catch(() => ({}));
         if (res.ok) {
@@ -332,11 +332,6 @@ export default function SectorDetailPage() {
           return true;
         }
         setCapacityMessage((data as { error?: string }).error ?? "That did not work. Try again.");
-        if (
-          (data as { code?: string }).code === "OPERATING_RESERVE_SHORT" &&
-          body.action === "build"
-        )
-          setReserveRetry({ ...body, overrideOperatingReserve: true });
         return false;
       } catch {
         setCapacityMessage(
@@ -363,12 +358,11 @@ export default function SectorDetailPage() {
       }
       return data as StrategySiteQuote;
     },
-    build: (units, newSite, useReserve) =>
+    build: (units, newSite) =>
       runCapacityAction({
         action: "build",
         units,
         newSite,
-        ...(useReserve ? { overrideOperatingReserve: true } : {}),
       }),
   };
 
@@ -702,6 +696,35 @@ export default function SectorDetailPage() {
     }
   };
 
+  const quoteNpcOffer = async (premiumPercent: number) => {
+    dispatch({ type: "SET_FOR_SALE_MESSAGE", value: null });
+    try {
+      const res = await fetch(
+        `/api/corporations/${corpId}/sectors/${sectorId}?npcPremiumPercent=${premiumPercent}`,
+        {
+          cache: "no-store",
+        }
+      );
+      const data = await res.json();
+      if (!res.ok || !data.forSaleInfo?.npcOffer) {
+        dispatch({
+          type: "SET_FOR_SALE_MESSAGE",
+          value: {
+            type: "error",
+            text: apiErrorText(data, "This sector is no longer available for a direct offer."),
+          },
+        });
+        return;
+      }
+      dispatch({ type: "SET_FOR_SALE_INFO", value: data.forSaleInfo });
+    } catch {
+      dispatch({
+        type: "SET_FOR_SALE_MESSAGE",
+        value: { type: "error", text: "Could not get an updated offer quote." },
+      });
+    }
+  };
+
   const handleBuySector = async (expectedPriceAnchor: number) => {
     if (!forSaleInfo) return;
     dispatch({ type: "SET_BUYING_SECTOR", value: true });
@@ -990,6 +1013,15 @@ export default function SectorDetailPage() {
                   message={forSaleMessage}
                   onList={handleListForSale}
                   onUnlist={handleUnlistForSale}
+                  onBuy={handleBuySector}
+                />
+              )}
+              {!isCeo && forSaleInfo?.npcOffer && (
+                <NpcSectorOfferPanel
+                  info={forSaleInfo}
+                  buying={buyingSector}
+                  message={forSaleMessage?.text ?? null}
+                  onQuote={quoteNpcOffer}
                   onBuy={handleBuySector}
                 />
               )}
@@ -1334,12 +1366,6 @@ export default function SectorDetailPage() {
             }
             onSubmit={(units, financing) =>
               runCapacityAction({ action: "build", units, ...(financing ? { financing } : {}) })
-            }
-            onOverrideReserve={
-              reserveRetry ? () => void runCapacityAction(reserveRetry) : undefined
-            }
-            reserveOverrideUnits={
-              typeof reserveRetry?.units === "number" ? reserveRetry.units : undefined
             }
           />
         )}

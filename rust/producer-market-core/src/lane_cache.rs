@@ -29,6 +29,7 @@ struct WatchedResource {
 #[derive(Default)]
 struct SectionGeneration {
     patched: u64,
+    previous: u64,
     touched: u64,
 }
 
@@ -67,6 +68,19 @@ impl FairGenerations {
             }
         }
         state
+    }
+
+    // Count affected sections once per pass, even if thousands of
+    // order, budget and supply edits hit the same section.
+    pub(super) fn majority_patched(&mut self) -> bool {
+        let mut changed = 0;
+        for section in &mut self.sections {
+            if section.previous != section.patched {
+                changed += 1;
+                section.previous = section.patched;
+            }
+        }
+        changed > self.sections.len() / 2
     }
 
     pub(super) fn begin(&mut self, active: bool) {
@@ -500,10 +514,10 @@ impl RegionState {
                 .iter()
                 .map(|&i| {
                     [
-                        market.offer_sold[i],
+                        market.offer_totals[i].sold,
                         market.offer_int_deliv[i],
-                        market.offer_deliv[i],
-                        market.offer_rev[i],
+                        market.offer_totals[i].delivered,
+                        market.offer_totals[i].revenue,
                         market.offer_int_val[i],
                     ]
                 })
@@ -541,10 +555,10 @@ impl RegionState {
         }
         for (&i, &offer) in region.offers.iter().zip(&self.offers) {
             [
-                market.offer_sold[i],
+                market.offer_totals[i].sold,
                 market.offer_int_deliv[i],
-                market.offer_deliv[i],
-                market.offer_rev[i],
+                market.offer_totals[i].delivered,
+                market.offer_totals[i].revenue,
                 market.offer_int_val[i],
             ] = offer;
         }
@@ -608,11 +622,7 @@ struct FairEntry {
 }
 
 impl FairCache {
-    fn build_scalar_prefix(
-        fair: &FairSection,
-        market: &BinMarket,
-        out: &mut Vec<u64>,
-    ) {
+    fn build_scalar_prefix(fair: &FairSection, market: &BinMarket, out: &mut Vec<u64>) {
         out.clear();
         for &(account, ref orders) in &fair.buyers {
             let ceiling: f64 = orders
@@ -871,10 +881,10 @@ fn order_bits(market: &BinMarket, i: usize) -> [u64; 7] {
 
 fn offer_bits(market: &BinMarket, i: usize) -> [u64; 5] {
     bits([
-        market.offer_sold[i],
+        market.offer_totals[i].sold,
         market.offer_int_deliv[i],
-        market.offer_deliv[i],
-        market.offer_rev[i],
+        market.offer_totals[i].delivered,
+        market.offer_totals[i].revenue,
         market.offer_int_val[i],
     ])
 }
@@ -1105,10 +1115,10 @@ impl RoundState {
                 .fair_generations
                 .touch(FairResource::Lane, market.offer_lane[i] as usize);
             [
-                market.offer_sold[i],
+                market.offer_totals[i].sold,
                 market.offer_int_deliv[i],
-                market.offer_deliv[i],
-                market.offer_rev[i],
+                market.offer_totals[i].delivered,
+                market.offer_totals[i].revenue,
                 market.offer_int_val[i],
             ] = apply_delta(offer_bits(market, i), delta).map(f64::from_bits);
         }

@@ -27,11 +27,7 @@ import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemor
  * `vi.mock("@/lib/mongodb")` factory reads this to hand back the same in-memory
  * instance. Without it those calls escape to whatever `MONGODB_URI` names.
  *
- * Module-level, so it is shared by every probe in one test FILE and by none
- * across files (vitest gives each file its own module registry). Probes within a
- * file must therefore run sequentially - `presetBootstrap.integration.test.ts`
- * builds its worlds one at a time in `beforeAll` for exactly this reason. Two
- * concurrent probes in one file would write into each other's database.
+ * Each isolated test file runs one world at a time in its own module registry.
  */
 let probeDb: Db | null = null;
 

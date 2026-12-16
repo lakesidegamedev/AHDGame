@@ -89,6 +89,21 @@ describe("applyOversupplyCut", () => {
     expect(bank.outputs[0].unitsPerOutput).toBe(1);
   });
 
+  it("protects only the healthy product when the same plant supplies two glutted goods", () => {
+    const { fintech, bank } = glutWorld();
+    applyOversupplyCut(
+      [fintech, bank],
+      new Map([
+        ["financial_services", { offered: 1200, taken: 700, healthy: ["fintech", "fintech"] }],
+        ["software", { offered: 400, taken: 100, healthy: [] }],
+      ]),
+      rich
+    );
+    expect(fintech.outputs[0].unitsPerOutput).toBe(0.6);
+    expect(fintech.outputs[1].unitsPerOutput).toBeCloseTo(0.34);
+    expect(bank.outputMultiplier).toBeCloseTo(0.85);
+  });
+
   it("does not cut when the glut has ended", () => {
     const { fintech, bank } = glutWorld();
     const scales = applyOversupplyCut(
@@ -145,6 +160,29 @@ describe("applyOversupplyCut", () => {
       "financial_services|world": 1,
     });
     expect(supplyOf([served.fintech, served.bank])).toBeCloseTo(1020, 6);
+  });
+
+  it("keeps all company costs and scale order when only some products can be cut", () => {
+    const { bank } = glutWorld();
+    const software = plan("other", "bankCo", 2000, [output("software", 1)]);
+    const history = new Map([
+      ["software", { offered: 2000, taken: 2000 }],
+      ["financial_services", { offered: 600, taken: 300 }],
+      ["freight", { offered: 400, taken: 200 }],
+    ]);
+    const scales = applyOversupplyCut([bank, software], history, new Map([["bankCo", 160000]]));
+    // Cash covers the bank alone, but both sites draw from that same account.
+    expect([...scales]).toStrictEqual([
+      ["software", 1],
+      ["financial_services", 1],
+      ["freight", 1],
+    ]);
+    expect(bank.outputMultiplier).toBe(1);
+    const protectedSales = { ...history.get("financial_services")!, healthy: ["bank"] };
+    history.set("financial_services", protectedSales);
+    const protectedScales = applyOversupplyCut([bank, software], history, rich);
+    expect(protectedScales.get("financial_services")).toBe(0.85);
+    expect(bank.outputMultiplier).toBe(1);
   });
 
   it("leaves other goods and markets with no history alone", () => {

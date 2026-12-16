@@ -15,6 +15,8 @@ import {
   type RustMarketInput,
 } from "./rustBridge";
 import { decodeBinaryDictionary, decodeBinaryFills, encodeBinaryFills } from "./receiptBinaryFills";
+import * as buyerDemand from "./fundedBuyerDemandRules";
+import { summarizeProducerTradeFlows } from "./tradeFlowSummary";
 import * as preparedMarket from "./rustPreparedMarket";
 import type { ProducerOffer, PurchaseOrder } from "./rules";
 import type { StageTimings } from "./stageTimings";
@@ -39,6 +41,61 @@ const offer = (id: string, commodity: string, units: number, unitPrice: number):
 });
 
 describe("prepared WASM market", () => {
+  it.each([0, 76, 77])("classifies buyers in order with %i idle accounts", (idle) => {
+    const household = JSON.stringify(["scope", "households", "US"]);
+    const company = "a".repeat(24);
+    const buyers = [household, company, household, "unclassified", company];
+    const classify = vi.spyOn(buyerDemand, "fundedBuyerKind");
+    const market = preparedMarket.prepareRustSettleProducerMarket({
+      turn: 8,
+      accounts: [
+        company,
+        "supplier",
+        "unclassified",
+        ...Array.from({ length: idle }, (_, i) => `idle-${i}`),
+        household,
+      ].map((id) => ({ id, cash: 100 })),
+      offers: [offer("food", "food", 20, 1)],
+      orders: buyers.map((accountId, i) => ({
+        id: String(i),
+        accountId,
+        commodity: "food",
+        book: "world",
+        units: i + 2,
+        maximumUnitPrice: 1,
+      })),
+    })!;
+    try {
+      expect(classify.mock.calls.map(([id]) => id)).toEqual([household, company, "unclassified"]);
+      const { tradeReceipt } = market.settleFullPass();
+      expect(summarizeProducerTradeFlows(tradeReceipt).soldToByOffer.get("food")).toEqual({
+        households: 6,
+        companies: 9,
+        other: 5,
+      });
+    } finally {
+      market.dispose();
+    }
+  });
+
+  it("prepares accounts without classifying buyers when there are no orders", () => {
+    const classify = vi.spyOn(buyerDemand, "fundedBuyerKind");
+    const market = preparedMarket.prepareRustSettleProducerMarket({
+      turn: 8,
+      accounts: Array.from({ length: 256 }, (_, i) => ({ id: `idle-${i}`, cash: 1 })),
+      offers: [],
+      orders: [],
+    })!;
+    try {
+      expect(classify).not.toHaveBeenCalled();
+      const result = market.settleFullPass();
+      expect(result.accounts).toHaveLength(256);
+      expect(result.tradeReceipt.fills).toHaveLength(0);
+    } finally {
+      market.dispose();
+    }
+  });
+
   it("decodes shared supplier sets on demand for binary receipts and JS fills", () => {
     const input: RustMarketInput = {
       turn: 8,
@@ -298,7 +355,7 @@ describe("prepared WASM market", () => {
     expect(prepared.readLastCompactPreviewPass()).toStrictEqual(compactRows);
     prepared.dispose();
   });
-  it("keeps zero-unit residual buyer slots ready for the after-market pass", () => {
+  it.each([true, false])("keeps residual slots across activation with preview %s", (preview) => {
     const buyer: PurchaseOrder = {
       id: "buyer",
       accountId: "buyer",
@@ -326,19 +383,42 @@ describe("prepared WASM market", () => {
         { id: "wide", cash: 10 },
       ],
       offers: [offer("food", "food", 5, 2)],
-      orders: [buyer, residual],
+      orders: [residual, buyer],
       trackCountryBooks: true,
     };
     const prepared = preparedMarket.prepareRustSettleProducerMarket(base, ["buyer"], ["residual"])!;
     expect(prepared.patchBuyerOrdersIfCompatible([buyer])).toBe(true);
-    expect(prepared.settleFullPass()).toStrictEqual(
-      runRustSettleProducerMarket({ ...base, orders: [buyer] })
-    );
+    if (preview)
+      expect(prepared.settleCompactPreviewPass(false).orders.map((row) => row.id)).toEqual([
+        "buyer",
+      ]);
+    const first = prepared.settleFullPass();
+    expect(first).toStrictEqual(runRustSettleProducerMarket({ ...base, orders: [buyer] }));
+    const slots = prepared.orderLookupsFor(first)!;
+    expect(slots.orderResults.get(buyer.id, 0)).toBe(first.orders[0]);
+    expect(slots.buyerById.get(buyer.id, 0)).toBe(first.tradeReceipt.orders[0]);
+    expect(slots.buyerById.get("residual", 0)).toBeUndefined();
+    expect(slots.bySlot[0]).toBeUndefined();
+    expect(slots.bySlot[1]).toBe(first.orders[0]);
+    expect(slots.buyerById.get("residual")).toBeUndefined();
+    expect(slots.orderResults.get("residual")).toBeUndefined();
     const active = { ...residual, units: 1 };
     expect(prepared.patchResidualOrdersOnly([active])).toBe(true);
-    expect(prepared.settleFullPass()).toStrictEqual(
-      runRustSettleProducerMarket({ ...base, orders: [buyer, active] })
-    );
+    const second = prepared.settleFullPass();
+    expect(second).toStrictEqual(runRustSettleProducerMarket({ ...base, orders: [active, buyer] }));
+    expect(prepared.orderLookupsFor(first)).toBeUndefined();
+    const next = prepared.orderLookupsFor(second)!;
+    expect(next.bySlot[0]).toBe(second.orders[1]);
+    // The result and the receipt now run in opposite directions.
+    expect(next.orderResults.get("residual", 0)).toBe(second.orders[1]);
+    expect(next.buyerById.get("residual", 1)).toBe(second.tradeReceipt.orders[0]);
+    // A stale position must still resolve by ID.
+    expect(next.orderResults.get(buyer.id, 0)).toBe(second.orders[0]);
+    expect(next.buyerById.get(buyer.id, 1)).toBe(second.tradeReceipt.orders[1]);
+    expect(next.buyerById.get("residual")).toEqual(active);
+    expect(next.orderResults.get("residual")).toBe(second.orders[1]);
+    expect(next.orderResults.get("unknown")).toBeUndefined();
+    expect(slots.buyerById.get("residual")).toBeUndefined();
     expect(prepared.patchResidualOrdersOnly([{ ...active, id: "unknown" }])).toBe(false);
     prepared.dispose();
   });
@@ -520,6 +600,9 @@ describe("prepared WASM market", () => {
     };
     const prepared = preparedMarket.prepareRustSettleProducerMarket(base)!;
     expect(prepared).not.toBeNull();
+    // Repeated changes in one pass must send the last value. The next
+    // pass must still patch this slot and retain the original receipt.
+    prepared.setOrderUnits(1, 1);
     prepared.setOrderUnits(1, 0);
     const planning = prepared.settlePlanningPass();
     expect(planning.deliveredUnits(0)).toBe(2.5);
@@ -561,6 +644,28 @@ describe("prepared WASM market", () => {
     prepared.setOrderUnits(0, 1);
     expect(prepared.settlePlanningPass().deliveredUnits(0)).toBe(1);
     expect(full.tradeReceipt.orders[0].units).toBe(3.5);
+  });
+
+  it("keeps the original limits of sibling reservations after sorting and replanning", () => {
+    vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "on");
+    const input = producerEconomy();
+    const contract = input.inputReservations![0];
+    input.inputReservations = [
+      { ...contract, id: "z", units: 0.125 },
+      { ...contract, id: "a", units: 3 },
+    ];
+    const planning = vi.spyOn(preparedMarket.PreparedRustMarket.prototype, "settlePlanningPass");
+    const prepared = advanceProducerEconomy(input);
+    expect(planning.mock.calls.length).toBeGreaterThan(1);
+    const orders = prepared.tradeReceipt.orders.filter((order) => order.supplierOfferId === "ore");
+    expect(orders).toHaveLength(2);
+    for (const order of orders) {
+      const limit =
+        order.id === JSON.stringify([order.quantityGroup!.id, "reservation", "z"]) ? 0.125 : 3;
+      expect(order.units).toBe(Math.min(order.quantityGroup!.maximumUnits, limit));
+    }
+    vi.spyOn(preparedMarket, "canPrepareRustSettleProducerMarket").mockReturnValue(false);
+    expect(advanceProducerEconomy(input)).toStrictEqual(prepared);
   });
 
   it("preserves complete production results through credit cuts, stores and spillover", () => {
@@ -746,7 +851,6 @@ describe("prepared WASM market", () => {
         plannedById: new Map<string, number>(),
         plans: [],
         planInputs: [],
-        reservedUnitsById: new Map<string, number>(),
         staticOfferCount: 1,
         outputOffers: [],
       });

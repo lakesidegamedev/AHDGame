@@ -12,7 +12,7 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { z } from "zod";
 import type { Character } from "@/lib/db/types/character";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
-import { isLineOfCreditEnabled } from "@/lib/lineOfCredit/featureFlag";
+import { loadBankingPolicy } from "@/lib/banking/policy";
 import { buildLocSnapshot } from "@/lib/lineOfCredit/buildSnapshot";
 import { loadExchangeRatesMap } from "@/lib/lineOfCredit/netWorth";
 import { toInternalUnits } from "@/lib/lineOfCredit/locMath";
@@ -86,11 +86,8 @@ export async function POST(request: Request) {
     }
 
     const db = await getDb();
-    const [forexEnabled, locEnabled] = await Promise.all([
-      isForexEnabled(),
-      isLineOfCreditEnabled(),
-    ]);
-    if (!locEnabled || !forexEnabled) {
+    const [forexEnabled, policy] = await Promise.all([isForexEnabled(), loadBankingPolicy(db)]);
+    if (!policy.lineOfCredit || !forexEnabled) {
       return errorResponse(404, "Line of credit is not available");
     }
 
@@ -110,6 +107,12 @@ export async function POST(request: Request) {
       return statusResponse(
         replay.error ? 409 : 200,
         replay.error ? { error: replay.error } : replay.result
+      );
+    }
+    if (policy.personalLocClosed) {
+      return errorResponse(
+        403,
+        "New personal central bank borrowing is closed. Apply at a commercial bank instead."
       );
     }
     const loc = character.lineOfCredit;

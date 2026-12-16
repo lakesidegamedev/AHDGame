@@ -21,10 +21,6 @@ vi.mock("@/lib/currency/featureFlag", () => ({
   isForexEnabled: vi.fn(),
 }));
 
-vi.mock("@/lib/lineOfCredit/featureFlag", () => ({
-  isLineOfCreditEnabled: vi.fn(),
-}));
-
 vi.mock("@/lib/lineOfCredit/buildSnapshot", () => ({
   buildLocSnapshot: vi.fn(),
 }));
@@ -130,7 +126,6 @@ describe("POST /api/character/loc/draw", () => {
     const { getDb } = await import("@/lib/mongodb");
     const { requireBasicAuth } = await import("@/lib/api/requireAuth");
     const { isForexEnabled } = await import("@/lib/currency/featureFlag");
-    const { isLineOfCreditEnabled } = await import("@/lib/lineOfCredit/featureFlag");
     const { loadExchangeRatesMap } = await import("@/lib/lineOfCredit/netWorth");
 
     vi.mocked(getDb).mockResolvedValue(db as never);
@@ -139,7 +134,6 @@ describe("POST /api/character/loc/draw", () => {
       user: { userId: new ObjectId() },
     } as never);
     vi.mocked(isForexEnabled).mockResolvedValue(true);
-    vi.mocked(isLineOfCreditEnabled).mockResolvedValue(true);
     vi.mocked(loadExchangeRatesMap).mockResolvedValue({
       USD: 1,
       GBP: 0.75,
@@ -148,6 +142,25 @@ describe("POST /api/character/loc/draw", () => {
     } as never);
   });
 
+  it("rejects new draws on an existing line during repayment-only mode", async () => {
+    const { getCharacterByUserId } = await import("@/lib/db/characterLookup");
+    const { settleLocPlan } = await import("@/lib/lineOfCredit/settlement");
+    db.collection("gameConfig").findOne.mockResolvedValue({ personalLocClosed: true });
+    vi.mocked(getCharacterByUserId).mockResolvedValue(makeCharacter());
+    const response = await POST(
+      new Request("http://localhost/api/character/loc/draw", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          currency: "EUR",
+          amount: 100,
+          commandId: "00000000-0000-4000-8000-000000000033",
+        }),
+      })
+    );
+    expect(response.status).toBe(403);
+    expect(settleLocPlan).not.toHaveBeenCalled();
+  });
   it("rejects a stale concurrent draw when the borrower has already consumed the headroom", async () => {
     const { getCharacterByUserId } = await import("@/lib/db/characterLookup");
     const { buildLocSnapshot } = await import("@/lib/lineOfCredit/buildSnapshot");

@@ -1,3 +1,4 @@
+import { sbaCreditUrl } from "@/lib/banking/sbaLinks";
 import type { NotificationType } from "@/lib/db/types/notifications";
 import { regionUrl, regionPartyUrl, partyUrl, centralBankUrl } from "@/lib/urls";
 import { getRepresentativeCentralBankCountry } from "@/lib/centralBank/intorgRepresentative";
@@ -64,6 +65,7 @@ export function resolveSourceLink(
     type === "leadership_election_opened" ||
     type === "national_leadership_election_opened" ||
     type === "committee_election_opened" ||
+    type === "committee_leadership_vote_eligible" ||
     type === "caucus_chair_election_opened"
   ) {
     const country = asString(m.countryId);
@@ -291,6 +293,10 @@ export function resolveSourceLink(
   }
 
   // ── Crisis ────────────────────────────────────────────────────────────────
+  if (type === "corp_sba_available") {
+    const id = asString(m.issuerPathId) ?? asString(m.corporationId);
+    if (id) return { label: "Review SBA credit", href: sbaCreditUrl(id) };
+  }
   if (type === "corp_credit_rating_change") {
     const corporationId = asString(m.corporationId);
     if (corporationId) {

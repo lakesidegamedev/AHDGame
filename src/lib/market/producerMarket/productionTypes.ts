@@ -36,6 +36,7 @@ export type ProducerEconomyInput = {
   storeMarkup?: number;
   /** Explicit route/scope eligibility; missing entries allow only the offer's own book. */
   eligibleOffersByOrder?: Readonly<Record<string, readonly string[]>>;
+  inputRoutes?: import("./routeRules").InputRoutes;
   maximumPlanningPasses?: number;
   /**
    * Accounts that may not buy this turn: their orders and input credit are

@@ -79,6 +79,7 @@ export interface BuildFundedGroupSupplyInput {
   >[];
   countryByProducer: ReadonlyMap<string, string>;
   eligibleOffersByOrder?: Readonly<Record<string, readonly string[]>>;
+  inputRoutes?: import("@/lib/market/producerMarket/routeRules").InputRoutes;
   maxGroupSuppliersPerInput?: number;
 }
 
@@ -355,7 +356,9 @@ export function buildFundedGroupSupplyReservations(
       if (!groupOffers || groupOffers.length === 0) continue;
 
       const baseOrderId = inputOrderId(plan.id, recipe.commodity);
-      const rawEligible = input.eligibleOffersByOrder?.[baseOrderId];
+      const rawEligible =
+        input.eligibleOffersByOrder?.[baseOrderId] ??
+        input.inputRoutes?.get(plan.id)?.get(recipe.commodity);
 
       // Eligibility and stock order are shared. Distance, units and price belong to the plant.
       const key = `${laneKey}\0${plan.accountId}`;
@@ -492,6 +495,8 @@ function rebateCollector(input: PlanFundedGroupRebatesInput) {
 
   const offers = input.tradeReceipt.offers;
   const orders = input.tradeReceipt.orders;
+  let lastOrder: number | undefined;
+  let reservation: FundedGroupReservationMeta | undefined;
   const visit: ProducerTradeFlowIndexedVisitor = (
     isSale,
     offerIdx,
@@ -506,6 +511,12 @@ function rebateCollector(input: PlanFundedGroupRebatesInput) {
     const order = orders[orderIdx];
     if (!offer || !order) return;
 
+    if (orderIdx !== lastOrder) {
+      lastOrder = orderIdx;
+      reservation = input.reservationMetaByOrderId.get(order.id);
+    }
+    if (reservation?.channel !== "group") return;
+
     const sellerId = offer.accountId;
     const buyerId = order.accountId;
     if (sellerId === buyerId) return;
@@ -514,8 +525,7 @@ function rebateCollector(input: PlanFundedGroupRebatesInput) {
     const sellerRoot = input.rootByCorpId.get(sellerId);
     if (!buyerRoot || sellerRoot !== buyerRoot) return;
 
-    const meta = input.reservationMetaByOrderId.get(order.id);
-    if (meta?.channel !== "group" || meta.rootId !== buyerRoot) return;
+    if (reservation.rootId !== buyerRoot) return;
 
     const rootDiscount = clampGroupDiscount(input.discountByRootId.get(buyerRoot));
     if (!(rootDiscount > 0)) return;
@@ -609,7 +619,10 @@ export function summarizeFundedGroupSupply(
   return collector.finish(input.settledRebateByFlowKey);
 }
 
-function summaryCollector(input: SummarizeFundedGroupSupplyInput) {
+function summaryCollector(
+  input: SummarizeFundedGroupSupplyInput,
+  onGroupSale?: ProducerTradeFlowIndexedVisitor
+) {
   const summaries = new Map<string, GroupFundedSupplySummary>();
 
   const memberMaps = new Map<string, Map<string, GroupFundedSupplyMemberSummary>>();
@@ -633,6 +646,13 @@ function summaryCollector(input: SummarizeFundedGroupSupplyInput) {
   const offers = input.tradeReceipt.offers;
   const orders = input.tradeReceipt.orders;
 
+  // Membership stays fixed during receipt replay. Index per offer and
+  // reuse the current buyer across the suppliers in a split fill.
+  const sellerRoots = offers.map((offer) => input.rootByCorpId.get(offer.accountId));
+  let lastOrder: number | undefined;
+  let buyerRoot: string | undefined;
+  let byMember: Map<string, GroupFundedSupplyMemberSummary> | undefined;
+  let buyerRow: GroupFundedSupplyMemberSummary | undefined;
   const visit: ProducerTradeFlowIndexedVisitor = (
     isSale,
     offerIdx,
@@ -648,10 +668,17 @@ function summaryCollector(input: SummarizeFundedGroupSupplyInput) {
 
     const buyerId = order.accountId;
     const sellerId = offer.accountId;
-    const buyerRoot = input.rootByCorpId.get(buyerId);
+    if (orderIdx !== lastOrder) {
+      lastOrder = orderIdx;
+      buyerRoot = input.rootByCorpId.get(buyerId);
+      byMember = buyerRoot ? memberMaps.get(buyerRoot) : undefined;
+      buyerRow = byMember?.get(buyerId);
+    }
     if (!buyerRoot) return;
-    const byMember = memberMaps.get(buyerRoot);
-    const buyerRow = byMember?.get(buyerId);
+    // The rebate planner only considers sales within one group. Reuse
+    // the replay's membership lookup even when a group has no summary.
+    const groupSale = isSale && sellerId !== buyerId && sellerRoots[offerIdx] === buyerRoot;
+    if (groupSale) onGroupSale?.(isSale, offerIdx, orderIdx, units, _unitPrice, amount);
     if (!byMember || !buyerRow) return;
 
     const safeAmount = Number.isFinite(amount) && amount > 0 ? amount : 0;
@@ -662,8 +689,7 @@ function summaryCollector(input: SummarizeFundedGroupSupplyInput) {
       return;
     }
 
-    const sellerRoot = input.rootByCorpId.get(sellerId);
-    if (sellerRoot === buyerRoot) {
+    if (groupSale) {
       const meta = input.reservationMetaByOrderId.get(order.id);
       const isGroupPriority = meta?.channel === "group" && meta.rootId === buyerRoot;
       if (isGroupPriority) {
@@ -788,14 +814,10 @@ export function prepareGroupSettlement(
     Omit<SummarizeFundedGroupSupplyInput, "settledRebateByFlowKey">
 ) {
   const rebates = rebateCollector(input);
-  const summary = summaryCollector(input);
-  const visit: ProducerTradeFlowIndexedVisitor = (sale, offer, order, units, price, amount) => {
-    rebates.visit(sale, offer, order, units, price, amount);
-    summary.visit(sale, offer, order, units, price, amount);
-  };
+  const summary = summaryCollector(input, rebates.visit);
   return {
     buyers: Array.from(input.membersByRootId.values()).flat(),
-    visit,
+    visit: summary.visit,
     finish() {
       const planned = rebates.finish();
       return { planned, summaries: summary.finish(planned.settledRebateByFlowKey) };

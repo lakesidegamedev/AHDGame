@@ -567,6 +567,8 @@
       "outgoingSellTarget": "{target} (Verkauf an {buyer})",
       "confirmBuySubsidiary": "{target} von {seller} für {price} kaufen und als Tochtergesellschaft behalten?",
       "confirmBuyMerge": "{target} von {seller} für {price} kaufen und Sektoren sowie Liquidität in deinen Konzern fusionieren?",
+      "minimumOffer": "Das Mindestangebot beträgt {minimum}.",
+      "minimumOfferShortfall": "Das Mindestangebot beträgt {minimum}. Deinem Unternehmen fehlen dafür noch {shortfall} an liquiden Mitteln.",
       "accept": "Annehmen",
       "reject": "Ablehnen",
       "working": "Läuft"

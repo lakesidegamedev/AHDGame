@@ -348,6 +348,7 @@ async function fundBankMaturityClaims(
         turn
       ),
       scope: "bank",
+      maturityWave: input.maturityWave,
       consolidateReplacement: consolidateRollover === true,
       followOn: {
         legs: funding.flatMap((transition) => transition.legs),

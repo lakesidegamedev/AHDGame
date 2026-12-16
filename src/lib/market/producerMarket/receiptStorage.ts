@@ -1,4 +1,5 @@
 /** Immutable content-addressed chunks keep full turn receipts below Mongo's document limit. */
+import { stageClock, type StageTimings } from "./stageTimings";
 import { createHash } from "node:crypto";
 import { setImmediate } from "node:timers/promises";
 import { promisify, types } from "node:util";
@@ -15,6 +16,7 @@ import {
 } from "./receiptBinaryFills";
 import {
   binaryTableDictionaryId,
+  binaryTableParts,
   decodeBinaryTable,
   decodeBinaryTableDictionary,
   encodeBinaryTable,
@@ -25,6 +27,7 @@ import {
 import {
   createPlainReceiptValidator,
   encodeReceiptBatch,
+  encodeReceiptFragments,
   MAX_INLINE_RECEIPT_ROWS,
   hasTrustedPlainRows,
   markTrustedPlainObject,
@@ -373,7 +376,7 @@ function prepareReceipt(
     const flush = () => {
       if (!parts.length) return;
       checkBudget?.();
-      ids.push(saveChunk(`[${parts.join(",")}]`));
+      ids.push(saveChunk("", encodeReceiptFragments(parts, size)));
       parts = [];
       size = 2;
     };
@@ -845,10 +848,14 @@ export async function encodeReceiptAsync(
     trustedPlain?: boolean;
     onCompressedBatch?: (chunks: ReceiptChunk[]) => Promise<void>;
     stageBatchSize?: number;
+    timings?: StageTimings;
     // Preparation can proceed while verification supplies the final root field.
     sectorTailFields?: Promise<Record<string, unknown> | undefined>;
   }
 ): Promise<EncodedReceipt> {
+  // Laps partition wall time. Native compression, verification and chunk
+  // writes overlap them and must not be added to them again.
+  const clock = stageClock(options?.timings);
   const stageBatchCount = Math.min(
     RECEIPT_WRITE_MAX_BATCH_CHUNKS,
     Math.max(1, options?.stageBatchSize ?? STAGE_BATCH_COUNT)
@@ -939,6 +946,23 @@ export async function encodeReceiptAsync(
       });
   };
   const native = options?.trustedPlain && rustProducerMarketBackend() === "napi";
+  // Large dictionaries and direct rows have similar sizes. Recycle their
+  // backing storage only after the native job has finished reading it.
+  const available: Buffer[] = [];
+  const borrowed = new WeakMap<Buffer, Buffer>();
+  const allocate = (size: number) => {
+    if (size < ARRAY_CHUNK_BYTES / 4 || size > ARRAY_CHUNK_BYTES) return Buffer.allocUnsafe(size);
+    const backing = available.pop() ?? Buffer.allocUnsafe(ARRAY_CHUNK_BYTES);
+    const bytes = backing.subarray(0, size);
+    borrowed.set(bytes, backing);
+    return bytes;
+  };
+  const release = (bytes: Buffer) => {
+    const backing = borrowed.get(bytes);
+    if (!backing) return;
+    borrowed.delete(bytes);
+    if (available.length < 8) available.push(backing);
+  };
   let pending: { bytes: Buffer; ids: string[]; index: number }[] = [];
   let pendingBytes = 0;
   const nativeInFlight = new Set<Promise<void>>();
@@ -966,6 +990,7 @@ export async function encodeReceiptAsync(
         const id = result?.id ?? hash(bytes);
         ids[index] = id;
         scheduleChunk(id, bytes, result?.data);
+        if (result?.data) release(bytes);
       }
     })()
       .catch((error: unknown) => {
@@ -1071,7 +1096,8 @@ export async function encodeReceiptAsync(
         ARRAY_CHUNK_BYTES,
         (start, end) => JSON.stringify(rows.slice(start, end)).slice(1, -1),
         saveStaged,
-        checkBudget
+        checkBudget,
+        native ? allocate : undefined
       );
       if (marker) preencodedTables.set(rows, { ...marker, count: rows.length });
     };
@@ -1100,7 +1126,8 @@ export async function encodeReceiptAsync(
         ARRAY_CHUNK_BYTES,
         (start, end) => serializePlainObjectRows(keys, values, start, end),
         saveStaged,
-        checkBudget
+        checkBudget,
+        native ? allocate : undefined
       );
       if (marker) preencodedObjects.set(row, { $producerReceiptObject: marker });
     };
@@ -1141,6 +1168,7 @@ export async function encodeReceiptAsync(
       for (const rows of direct) if (Array.isArray(rows) && rows !== fills) await directRows(rows);
       if (root.sectorTailFields && typeof root.sectorTailFields === "object")
         await prepareObject(root.sectorTailFields as Record<string, unknown>);
+      clock.lap("receiptDirectRowsMs");
       for (const container of containers) {
         if (!container) continue;
         for (const [name, candidate] of Object.entries(container)) {
@@ -1160,23 +1188,55 @@ export async function encodeReceiptAsync(
             failedBinaryTables.has(candidate)
           )
             continue;
+          // Recovery keeps a subset of the request orders. Reuse the
+          // expensive supplier lists by identity across all three tables.
           const shared =
             (container === request && name === "externalOrders") ||
+            (container === hostDemand && name === "backgroundOrders") ||
             (container === tradeReceipt && name === "orders");
           if (encodeNativeTable) {
-            const segments: BinaryTableSegment[] = [];
-            const tableEncoded = encodeBinaryTable(
+            const parts = binaryTableParts(
               candidate,
               checkBudget,
               undefined,
               name,
               shared ? orderReferences : undefined,
-              (segment) => segments.push(segment)
+              true,
+              allocate
             );
-            if (tableEncoded || segments.length > 0) {
+            const batches: Promise<ReceiptChunkEncoding[]>[] = [];
+            let part = parts.next();
+            while (!part.done) {
+              const segments: BinaryTableSegment[] = [];
+              let bytes = 0;
+              do {
+                const segment = part.value;
+                segments.push(segment);
+                bytes +=
+                  segment.header.length +
+                  segment.cells.byteLength +
+                  segment.rowShapes.byteLength +
+                  segment.rowOffsets.byteLength +
+                  segment.positions.byteLength;
+                part = parts.next();
+              } while (!part.done && bytes < NATIVE_BATCH_BYTES);
+              // The binding copies a batch on submission. Bound outstanding
+              // copies and drain them on errors, including a late budget failure.
+              if (batches.length >= NATIVE_CONCURRENCY)
+                await batches[batches.length - NATIVE_CONCURRENCY];
+              const batch = encodeNativeTable(segments, -3).then((output) => {
+                for (const segment of segments) release(segment.header);
+                return output;
+              });
+              void batch.catch(() => undefined);
+              batches.push(batch);
+              nativeEncodes.push(batch);
+            }
+            const tableEncoded = part.value;
+            if (tableEncoded || batches.length > 0) {
               queuedNativeTables.add(candidate);
-              const job = encodeNativeTable(segments, -3).then((chunks) => {
-                const ids = stageNativeChunks(chunks);
+              const job = Promise.all(batches).then((chunks) => {
+                const ids = chunks.flatMap(stageNativeChunks);
                 if (tableEncoded) {
                   preencodedTables.set(candidate, {
                     $producerReceiptArray: ids,
@@ -1225,6 +1285,7 @@ export async function encodeReceiptAsync(
         }
       }
     }
+    clock.lap("receiptTablesMs");
     if (options?.trustedPlain && Array.isArray(fills)) {
       const ids = (await nativeFills) ?? preencode((onChunk) => encodeBinaryFills(fills, onChunk));
       preencodedBinary = ids ? { $producerReceiptArray: ids, count: fills.length } : null;
@@ -1232,6 +1293,7 @@ export async function encodeReceiptAsync(
     await Promise.all(nativeEncodes);
     // Resolve every chunk ID before the manifest or another chunk can refer to it.
     await drainNative();
+    clock.lap("receiptFillsAndDrainMs");
     const finish = prepareReceipt(value, checkBudget, {
       trustedPlain: options?.trustedPlain,
       ...(preencodedBinary !== undefined ? { preencodedBinary } : {}),
@@ -1247,6 +1309,7 @@ export async function encodeReceiptAsync(
     await drainNative();
     ({ json, ids: manifestIds } = finish(resolvedTail));
     checkBudget?.();
+    clock.lap("receiptManifestMs");
     rootEncoding = compressReceiptRoot(json);
     void rootEncoding.catch(() => undefined);
   } finally {
@@ -1261,6 +1324,7 @@ export async function encodeReceiptAsync(
   const orderedChunks = manifestIds.map((id) => chunks.get(id)!);
   const payload = await rootEncoding;
   checkBudget?.();
+  clock.lap("receiptFlushMs");
   return finishReceipt(json, payload, orderedChunks);
 }
 

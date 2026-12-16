@@ -47,6 +47,7 @@ import {
 import {
   formatRoundTripReport,
   resetRoundTripCounts,
+  roundTripCountsAvailable,
   totalRoundTrips,
   withPhaseProfiling,
 } from "@/lib/observability/mongoRoundTrips";
@@ -96,6 +97,7 @@ import {
   combinePhasePredicates,
   getSingleplayerPhasePredicate,
 } from "@/simulation/phases/singleplayerPhases";
+import { notifySbaEligibility } from "@/lib/banking/sbaNotifications";
 import { runPostTurnIntegrityScans } from "@/lib/turn/postTurnScans";
 import { runCommittedTurnReporting } from "@/lib/turn/committedTurnReporting";
 import { inProcessTurnRefusal } from "@/lib/turn/turnWorkerHandoff";
@@ -744,6 +746,9 @@ async function processTurnImpl(
     healthSnapshotWritten = reporting.healthWritten;
     lastHealth = reporting.health;
     if (!localSingleplayer) {
+      void notifySbaEligibility(db, context.newTurn).catch((err) =>
+        logger.warn("post-turn", "SBA eligibility notices failed", { error: err })
+      );
       // Anti-abuse scans run after commit so they never hold up the turn;
       // started after reporting because the suspect scan reads this turn's
       // portfolio history. Results land on the turn log under postTurnScans.
@@ -764,8 +769,8 @@ async function processTurnImpl(
       ? `, NPP actions: ${nppActions.actionsExecuted}/${nppActions.nppsProcessed} (build:${nppActions.buildDonorBase} camp:${nppActions.campaign} adv:${nppActions.advertise} donate:${nppActions.partyDonation} skip:${nppActions.skipped})`
       : "";
     // Per-phase Mongo round-trip profile (AHD_TURN_ROUNDTRIP_PROFILE=1).
-    // Turn cost on production is round-trip bound, so this ranks phases by
-    // the thing that actually costs, not by local wall clock.
+    // Counts expose per-row queries. Compare them with elapsed time below
+    // because phases can overlap and individual commands vary in cost.
     const roundTripProfile = formatRoundTripReport();
     if (roundTripProfile) {
       logger.info("Turn System", roundTripProfile);
@@ -802,7 +807,7 @@ async function processTurnImpl(
     logger.info("Turn", "Completed", {
       turn: context.newTurn,
       durationMs,
-      mongoRoundTrips: totalRoundTrips(),
+      mongoRoundTrips: roundTripCountsAvailable() ? totalRoundTrips() : null,
       characters: context.characters.length,
       warnings: warnings.length,
       fundsGenerated: context.phaseResults.fundGeneration?.totalGenerated ?? 0,

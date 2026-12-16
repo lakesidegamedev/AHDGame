@@ -4,6 +4,9 @@ import { makeDoOutput } from "./makeDoRules";
 import { listStageTiming, recordPlanningPass, type StageTimings } from "./stageTimings";
 import { advanceProducerEconomy, type ProductionPlan } from "./production";
 
+import { buildProducerInputOrders, inputOrderId, outputOfferId } from "./productionInputOrders";
+import type { ProducerOffer } from "./rules";
+
 function request() {
   const common = {
     capacityUnits: 100,
@@ -54,6 +57,64 @@ function request() {
     ],
   };
 }
+
+it("prices a factory using eligible supply from a later site in the same company", () => {
+  const opening = request();
+  const [factory, power] = opening.producers;
+  power.accountId = factory.accountId;
+  factory.inputs[0].maximumUnitPrice = 2;
+  factory.outputs[0].policy = { kind: "automatic", targetMarkup: 0 };
+  const price = (allowed: string[], override?: string[]) => {
+    const offers: ProducerOffer[] = [];
+    buildProducerInputOrders({
+      plans: opening.producers,
+      plannedById: new Map(opening.producers.map((p) => [p.id, p.capacityUnits])),
+      input: {
+        ...opening,
+        ownSitesFirst: true,
+        clearingPriceByLane: { "energy|world": 2 },
+        inputRoutes: new Map([[factory.id, new Map([["energy", allowed]])]]),
+        eligibleOffersByOrder: override
+          ? { [inputOrderId(factory.id, "energy")]: override }
+          : undefined,
+      },
+      cash: new Map(opening.accounts.map((a) => [a.id, a.cash])),
+      inputCredit: {},
+      orders: [],
+      offers,
+      countryOfProducer: undefined,
+    });
+    return offers.find((o) => o.commodity === "goods")!.unitPrice;
+  };
+  expect(price([outputOfferId(power.id, "energy")])).toBe(1);
+  expect(price([])).toBe(2);
+  expect(price([outputOfferId(power.id, "energy")], [])).toBe(2);
+  expect(price([], [outputOfferId(power.id, "energy")])).toBe(1);
+});
+
+describe("internal demand after clearing", () => {
+  it("shares orders by output capacity and excludes each supplier's own request", () => {
+    const input = request();
+    const [factory, power] = input.producers;
+    const small = {
+      ...power,
+      accountId: factory.accountId,
+      inputs: [{ ...factory.inputs[0], unitsPerOutput: 0.25 }],
+    };
+    const large = { ...power, id: "large", accountId: factory.accountId, capacityUnits: 200 };
+    const result = advanceProducerEconomy({
+      ...input,
+      ownSitesFirst: true,
+      producers: [factory, small, large],
+      externalOrders: [],
+    });
+    const product = (id: string) => result.producers.find((p) => p.id === id)!.products[0];
+    // The factory asks for 100 and the smaller supplier asks for 25.
+    expect(product(small.id).ownSiteDemandUnits).toBeCloseTo(100 / 3);
+    expect(product(large.id).ownSiteDemandUnits).toBeCloseTo((125 * 2) / 3);
+    expect(product(factory.id).ownSiteDemandUnits).toBeUndefined();
+  });
+});
 
 describe("production planning execution limits", () => {
   it("checks a whole-operation deadline inside final clearing too", () => {
@@ -266,4 +327,68 @@ describe("compiled planning tables", () => {
       expect(actual).toBeCloseTo(expected, 12);
     }
   });
+});
+
+it("joins cached inputs by recipe when rows are reordered or missing", () => {
+  const plan = request().producers[0];
+  const inputs = ["energy", "steel", "glass"].map((commodity) => ({
+    ...plan.inputs[0],
+    commodity,
+  }));
+  const stock = [2, 3].map((units) => ({ commodity: "steel", units, value: units }));
+  const tables = planningTables.buildPlanningTables({
+    plans: [{ ...plan, inputs, inputStock: stock }],
+    plannedById: new Map([[plan.id, 1]]),
+    physicalMaximum: new Map([[plan.id, 1]]),
+    buildOrderIdsForInput: (_id, commodity) => [commodity],
+    inputOrderRows: [
+      { planId: plan.id, commodity: "glass", stock: 9, orderIds: ["third"] },
+      { planId: plan.id, commodity: "energy", stock: 7, orderIds: ["first"] },
+    ],
+    consumerOrders: [],
+    storeSites: [],
+    storeCapacityByState: new Map(),
+  });
+  expect(tables.planPlanningInputs[0].map((row) => [row.stock, row.orderIds])).toEqual([
+    [7, ["first"]],
+    [5, ["steel"]],
+    [9, ["third"]],
+  ]);
+});
+
+it("rebinds all recipe and reservation indices while ignoring zero requirements in make-do", () => {
+  const plan = request().producers[0];
+  const inputs = [0, 2].map((unitsPerOutput, i) => ({
+    ...plan.inputs[0],
+    commodity: String(i),
+    unitsPerOutput,
+  }));
+  const tables = planningTables.buildPlanningTables({
+    plans: [{ ...plan, inputs }],
+    plannedById: new Map([[plan.id, 1]]),
+    physicalMaximum: new Map([[plan.id, 1]]),
+    buildOrderIdsForInput: (_id, commodity) => [commodity, commodity + "-reserved"],
+    consumerOrders: [],
+    storeSites: [],
+    storeCapacityByState: new Map(),
+  });
+  const recipes = tables.planPlanningInputs[0];
+  expect(recipes).toHaveLength(2);
+  expect(tables.planningInputs[0]).toEqual([recipes[1]]);
+  expect(recipes[1].inputShare).toBe(1);
+  tables.resolveOrderIndices((id) => ["0", "0-reserved", "1", "1-reserved"].indexOf(id));
+  expect([...tables.orderIndexData]).toEqual([0, 1, 2, 3]);
+  tables.resolveOrderIndices((id) =>
+    new Map([
+      ["1", 0],
+      ["1-reserved", 2],
+    ]).get(id)
+  );
+  expect([...tables.orderIndexData]).toEqual([-1, -1, 0, 2]);
+  const delivered: number[] = [];
+  planningTables.createPlanningSiteCache(tables).unchanged(0, 1, undefined, (_id, index) => {
+    delivered.push(index);
+    return 0;
+  });
+  expect(delivered).toEqual([0, 2]);
 });

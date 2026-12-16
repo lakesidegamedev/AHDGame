@@ -24,7 +24,7 @@ Your count for a country is the higher of two numbers:
 
 Taking the higher number means a character with an old history but no counter still counts accurately, and a history that under-reports cannot give you a fresh two terms.
 
-- **A partial term counts as a full term.** A US vice president who takes over mid-term gets the counter increased by one, the same as winning an election.
+- **A US vice president who serves two years or less of the predecessor's term does not have that partial term counted toward the cap.** Two years is half of a four-year term. The counter still rises by one because the term was served, but the limit calculation leaves a short partial term out, so the successor can still run for two full terms. Taking over with more than two years left counts as a full term, the same as winning an election. The same partial-term rule does not apply to Brazil or Nigeria, where a successor's partial term always counts as a full one.
 - **A US vice president who has already hit the cap cannot take over.** Succession is blocked for them. Automatic vice-presidential succession runs in the US, Brazil and Nigeria, and in any country whose succession rule is a permanent deputy.
 - **An acting presidency from a [Contingent Election](/wiki/contingent-election) does not raise the counter, but it is recorded as an appointment in your career history, and the history scan counts appointments.** In practice it adds to your total.
 - **Founding terms do not count.** Terms flagged as founding terms in a character's history are subtracted from the total.
@@ -34,7 +34,7 @@ Taking the higher number means a character with an old history but no counter st
 
 A US character wins the presidency in cycle 3 and again in cycle 4. The counter reads 2 and the history shows 2 elected events. The cap is 2, so the character cannot file for President again, and cannot be chosen as anyone's running mate. They can still run for Senate, Governor or any other office the limit does not cover.
 
-Another character wins the presidency once, then as vice president in a later administration succeeds a president who leaves office. The counter goes to 2. That character cannot run for President in the next election.
+Another character wins the presidency once, then as vice president succeeds a president who leaves office with more than two years of the term still to run. That partial term counts as a full one, the counter goes to 2 and the character cannot run for President in the next election. Had the vacancy come with two years or less left, the short partial term would not count toward the cap and the character could run twice more.
 
 A third character is made acting president after a House deadlock. Their running counter stays at 0, but their career history now shows an appointment as president, and the history scan counts it, so their total is 1. They win one election later: the total becomes 2 and they are capped. In practice the acting term costs them one of their two terms.
 

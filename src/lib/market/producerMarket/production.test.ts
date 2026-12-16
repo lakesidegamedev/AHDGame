@@ -41,6 +41,29 @@ const accounts = [
   { id: "supplier", cash: 0 },
 ];
 
+describe("plant opening checks", () => {
+  it("allows sibling plants to share recipes and rejects duplicates within a plant", () => {
+    const first = plant({ id: "a" });
+    const second = plant({ id: "b" });
+    const run = (other: ProductionPlan) =>
+      advanceProducerEconomy({ turn: 1, accounts, producers: [other, first] });
+    expect(run(second).producers.map((p) => p.id)).toEqual(["a", "b"]);
+    expect(() => run({ ...second, inputs: [...second.inputs, ...second.inputs] })).toThrow(
+      "Duplicate input recipe"
+    );
+    expect(() => run({ ...second, outputs: [...second.outputs, ...second.outputs] })).toThrow(
+      "Duplicate output recipe"
+    );
+    expect(() =>
+      run({
+        ...second,
+        outputs: [],
+        outputStock: [{ commodity: first.outputs[0].commodity, book: "world", units: 1 }],
+      })
+    ).toThrow("Unrecognized produced stock or market book");
+  });
+});
+
 describe("internal supply accounting", () => {
   it("does not allocate site income for a company purchase outside the plant accounts", () => {
     const producer = plant({
@@ -2194,27 +2217,37 @@ describe("own freight and the input gauge", () => {
         { commodity: "freight", unitsPerOutput: 0.05, book: "country:US", maximumUnitPrice: 60 },
       ],
     });
-    const result = advanceProducerEconomy({
-      turn: 1,
-      accounts,
-      producers: [freight, chemicals],
-      externalOffers: [
-        {
-          id: "freight",
-          accountId: "supplier",
-          commodity: "freight",
-          book: "country:US",
-          units: 50,
-          unitPrice: 10,
-        },
-      ],
-      ownSitesFirst: true,
-    });
+    const run = (producers: (typeof freight)[]) =>
+      advanceProducerEconomy({
+        turn: 1,
+        accounts,
+        producers,
+        externalOffers: [
+          {
+            id: "freight",
+            accountId: "supplier",
+            commodity: "freight",
+            book: "country:US",
+            units: 50,
+            unitPrice: 10,
+          },
+        ],
+        ownSitesFirst: true,
+      });
+    const result = run([freight, chemicals]);
     const shipped = result.producers.find((p) => p.id === "logistics")!.products[0];
     expect(shipped.internalDeliveredUnits).toBeCloseTo(1);
     expect(shipped.ownSiteDemandUnits).toBeCloseTo(5);
     const chem = result.producers.find((p) => p.id === "chemicals")!.products[0];
     expect(chem.ownSiteDemandUnits).toBeUndefined();
+
+    // The ordering site can precede both suppliers. Its request is split by
+    // active capacity even when one supplier cannot cover the full order.
+    const split = run([chemicals, freight, { ...freight, id: "depot", capacityUnits: 3 }]);
+    const demand = (id: string) =>
+      split.producers.find((p) => p.id === id)!.products[0].ownSiteDemandUnits;
+    expect(demand("logistics")).toBeCloseTo(1.25);
+    expect(demand("depot")).toBeCloseTo(3.75);
   });
 
   it("names the input that cut the run when own freight falls short", () => {

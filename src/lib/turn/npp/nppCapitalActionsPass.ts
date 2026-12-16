@@ -28,7 +28,7 @@ import {
   corporateOwnershipRows,
   getControllingCorporateParent,
 } from "@/lib/corporations/corporateOwnership";
-import { glutStaggerEligible } from "@/lib/turn/npp/cohort";
+import { glutStaggerEligible, glutStaggerFilter } from "@/lib/turn/npp/cohort";
 import { operatorPermissionsFor } from "@/lib/turn/npp/operatorPermissions";
 import { operatorMay } from "@/lib/corporations/rules/operatorPolicy";
 import { getNppCashFloorAnchor } from "@/lib/turn/npp/nppCashReserve";
@@ -39,6 +39,7 @@ import {
 } from "@/lib/currency/corporationCapital";
 import { atomicallyDebitCorpLiquidCapital } from "@/lib/financialTxLog/atomicCashGuard";
 import { emitTxBulk, loadTxThresholds, type TxInput } from "@/lib/financialTxLog/emit";
+import { changeSba } from "@/lib/banking/sbaLine";
 import { originateLoan } from "@/lib/banking/lending";
 import { isNamedLendingCharter } from "@/lib/banking/charterKinds";
 import { debitBondPoolGated, refundBondPoolDebit } from "@/lib/bonds/marketPool";
@@ -99,9 +100,10 @@ export async function processNppCapitalActions(
     shareIssues: 0,
   };
 
+  let attempts = 0;
   const allNppCorps = await corporationsCollection(db)
     .find(
-      { ceoType: "npp", suspended: { $ne: true } },
+      { ceoType: "npp", suspended: { $ne: true }, ...glutStaggerFilter(turn) },
       {
         projection: {
           name: 1,
@@ -305,7 +307,11 @@ export async function processNppCapitalActions(
     banksByCurrency.set(cur, list);
   }
   for (const list of banksByCurrency.values()) {
-    list.sort((a, b) => (b.liquidCapital ?? 0) - (a.liquidCapital ?? 0));
+    list.sort(
+      (a, b) =>
+        (a.bankCharter?.lendingOffset ?? 0) - (b.bankCharter?.lendingOffset ?? 0) ||
+        (b.liquidCapital ?? 0) - (a.liquidCapital ?? 0)
+    );
   }
 
   // Load seller corporations for listed sectors in one batch (for FX credit & root check).
@@ -416,7 +422,11 @@ export async function processNppCapitalActions(
         trailingProfitPerTurnLocal: trailingProfitPerTurn,
         existingDebtServicePerTurnLocal: debtInfo.perTurnInterestLocal,
       });
-      const candidateBank = loanPlan ? banksByCurrency.get(currencyCode)?.[0] : undefined;
+      const candidateBank = loanPlan
+        ? banksByCurrency
+            .get(currencyCode)
+            ?.find((b) => !b.bankCharter?.requireApproval && !b._id.equals(corp._id))
+        : undefined;
       if (loanPlan && candidateBank && !candidateBank._id.equals(corp._id)) {
         const originated = await originateLoan(
           db,
@@ -428,6 +438,23 @@ export async function processNppCapitalActions(
         if (originated.ok && !originated.pending) {
           cashLocal += loanPlan.principalLocal;
           result.workingCapitalLoans += 1;
+          continue;
+        }
+      }
+      if (loanPlan && attempts < MAX_WORKING_CAPITAL_LOANS_PER_TURN) {
+        attempts++;
+        const line = await changeSba(
+          db,
+          corp._id,
+          turn,
+          (c) =>
+            c.ceoType === "npp" &&
+            c.caretakerCeo?.mandate !== "passive" &&
+            operatorMay(operatorPermissionsFor(c), "borrow"),
+          Math.floor(loanPlan.principalLocal)
+        );
+        if ("amount" in line) {
+          result.workingCapitalLoans++;
           continue;
         }
       }

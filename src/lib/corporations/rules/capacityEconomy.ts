@@ -491,6 +491,12 @@ export interface BuildCostInputs {
   liveBomPriceIndex?: number;
   /** Active share in `[0, 1]` of the 24-turn live BOM pricing ramp (defaults to 0). */
   liveBomShare?: number;
+  /**
+   * Market share (%) of the largest incumbent in this (state, sector) cell.
+   * When >=60% and the builder is a non-dominant challenger (<15% local, <25%
+   * national), grants a 20%–35% challenger build-cost discount.
+   */
+  leaderLocalSharePercent?: number;
 }
 
 /** Itemized build cost, so UI/tests/NPPs can show WHY a build costs what it does. */
@@ -521,6 +527,8 @@ export interface BuildCostBreakdown {
   expansionMultiplier: number;
   /** Ordinary-build price scale applied (1 for founding and the 1991 basis). */
   buildPriceScaleMultiplier: number;
+  /** Challenger build-cost discount multiplier (0.65 or 0.80 in dominated states, else 1). */
+  challengerDiscountMultiplier: number;
   /** Physical capital-goods spend budget (excludes dominance and financing surcharges). */
   materialCostAnchor: number;
   /** Non-material policy and financing fees (`totalAnchor - materialCostAnchor`). */
@@ -539,6 +547,28 @@ export function resolvePlantBuildPriceScale(configured: number | null | undefine
 /** Founding discount on a sector's first facility in a market (1 under 1991 construction). */
 export function foundingBuildMultiplier(year: number, preset?: string): number {
   return uses1991Construction(year, preset) ? 1 : CAPACITY_FOUNDING_DISCOUNT;
+}
+
+/**
+ * Challenger build-cost discount for non-dominant entrants (<15% local share,
+ * <25% national share) building in a state/sector dominated by an incumbent:
+ * - leader >= 75% -> 0.65 (35% discount)
+ * - leader >= 60% -> 0.80 (20% discount)
+ * - otherwise     -> 1 (no discount)
+ */
+export function challengerBuildDiscountMultiplier(input: {
+  localSharePercent: number;
+  nationalSharePercent: number;
+  leaderLocalSharePercent?: number;
+}): number {
+  const leader =
+    typeof input.leaderLocalSharePercent === "number" &&
+    Number.isFinite(input.leaderLocalSharePercent)
+      ? input.leaderLocalSharePercent
+      : 0;
+  if (leader < 60) return 1;
+  if (input.localSharePercent >= 15 || input.nationalSharePercent >= 25) return 1;
+  return leader >= 75 ? 0.65 : 0.8;
 }
 
 /**
@@ -617,6 +647,7 @@ export function computeBuildCost(inputs: BuildCostInputs): BuildCostBreakdown {
     buildPriceScale = null,
     liveBomPriceIndex = 1,
     liveBomShare = 0,
+    leaderLocalSharePercent,
   } = inputs;
   const safeUnits = Number.isFinite(units) && units > 0 ? units : 0;
   // Construction and installed-capacity valuation use separate prices.
@@ -696,6 +727,11 @@ export function computeBuildCost(inputs: BuildCostInputs): BuildCostBreakdown {
     founding || uses1991Construction(year, preset)
       ? 1
       : Math.max(resolvePlantBuildPriceScale(buildPriceScale), Math.min(1, oneDayOfOutputShare));
+  const challengerDiscountMultiplier = challengerBuildDiscountMultiplier({
+    localSharePercent: localShare,
+    nationalSharePercent: nationalShare,
+    leaderLocalSharePercent,
+  });
   const rawMaterialCostAnchor =
     safeUnits *
     unitPriceAnchor *
@@ -705,7 +741,8 @@ export function computeBuildCost(inputs: BuildCostInputs): BuildCostBreakdown {
     hostPriceMultiplier *
     foundingMultiplier *
     expansionMultiplier *
-    buildPriceScaleMultiplier;
+    buildPriceScaleMultiplier *
+    challengerDiscountMultiplier;
   const totalAnchor = rawMaterialCostAnchor * dominanceMultiplier * rateMultiplier;
   const materialCostAnchor = Math.min(totalAnchor, rawMaterialCostAnchor);
   const nonMaterialFeesAnchor = Math.max(0, totalAnchor - materialCostAnchor);
@@ -721,6 +758,7 @@ export function computeBuildCost(inputs: BuildCostInputs): BuildCostBreakdown {
     foundingMultiplier,
     expansionMultiplier,
     buildPriceScaleMultiplier,
+    challengerDiscountMultiplier,
     materialCostAnchor,
     nonMaterialFeesAnchor,
     totalAnchor,

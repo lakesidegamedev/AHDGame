@@ -19,6 +19,7 @@ import {
 import type { BankCharterType } from "@/lib/db/types/bank";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { quoteLoanOrigination } from "@/lib/banking/rules/loanFees";
+import { sbaRates, type SbaOffer } from "@/lib/banking/rules/sba";
 import { corporateLoanSpreadPp } from "@/lib/banking/rules/corporateUnderwriting";
 
 export type PrivateLoanBank = {
@@ -42,6 +43,7 @@ export type PrivateLoanCorporation = {
   currency: CurrencyCode;
   creditRating?: string | null;
   otherDebtServicePerTurn?: number;
+  sba?: SbaOffer;
   equityCap?: number;
   netBookEquity?: number;
   existingTotalDebt?: number;
@@ -72,6 +74,7 @@ export interface PrivateLoanModalProps {
   loans: PrivateLoanRecord[];
   hasCharacter: boolean;
   initialBankId?: string;
+  initialCorporationId?: string;
   onClose: () => void;
   onChanged: () => Promise<void>;
   showToast: ShowToast;
@@ -89,6 +92,7 @@ export function PrivateLoanModal({
   loans,
   hasCharacter,
   initialBankId,
+  initialCorporationId,
   onClose,
   onChanged,
   showToast,
@@ -105,10 +109,10 @@ export function PrivateLoanModal({
       initialBankId && banks.some((bank) => bank.corporationId === initialBankId)
         ? banks.find((bank) => bank.corporationId === initialBankId)
         : banks[0];
-    if (initialBank?.charterType === "investment") return "corporation";
+    if (initialCorporationId || initialBank?.charterType === "investment") return "corporation";
     return hasCharacter ? "character" : "corporation";
   });
-  const [corpId, setCorpId] = useState(ceoCorporations[0]?.id ?? "");
+  const [corpId, setCorpId] = useState(initialCorporationId ?? ceoCorporations[0]?.id ?? "");
   const [principal, setPrincipal] = useState("");
   const [termTurns, setTermTurns] = useState("12");
   const [busy, setBusy] = useState(false);
@@ -130,11 +134,20 @@ export function PrivateLoanModal({
   const validTerm = Number.isInteger(term) && term >= 4 && term <= 120;
   const corpSpreadPp =
     borrowerType === "corporation" ? corporateLoanSpreadPp(selectedCorporation?.creditRating) : 0;
-  const quotedRatePercent =
+  const grossRate =
     selectedBank == null
       ? 0
       : selectedBank.lendingRatePercent +
         (borrowerType === "character" ? CHARACTER_LOAN_SPREAD_PP : corpSpreadPp);
+  const sba =
+    borrowerType === "corporation" &&
+    selectedBank &&
+    !selectedCorporation?.sba?.excludedLenders?.includes(selectedBank.corporationId)
+      ? selectedCorporation?.sba
+      : undefined;
+  const terms = sba?.relief ? sbaRates(sba.benchmark, sba.relief, grossRate) : null;
+  const quotedRatePercent = terms?.borrower ?? grossRate;
+  const multiplier = sba?.multiplier ?? 1;
   const incomePerTurn =
     borrowerType === "corporation"
       ? (selectedCorporation?.incomePerTurn ?? 0)
@@ -177,9 +190,9 @@ export function PrivateLoanModal({
   const capInput = {
     bankCashReserves: selectedBank?.cashReserves ?? 0,
     lendableHeadroom: selectedBank?.lendableHeadroom ?? 0,
-    incomeCap,
+    incomeCap: incomeCap * multiplier,
     ...(borrowerType === "corporation" && selectedCorporation?.equityCap !== undefined
-      ? { equityCap: selectedCorporation.equityCap }
+      ? { equityCap: selectedCorporation.equityCap * multiplier }
       : {}),
   };
   const maxPrincipal = namedLoanPrincipalCap(capInput);
@@ -194,7 +207,7 @@ export function PrivateLoanModal({
           : `income at ${Math.round(NAMED_LOAN_DTI_MAX_FRACTION * 100)}% of demonstrated per-turn cash flow, after existing debt payments`;
   const principalNumber = Number(principal);
   const feeQuote = selectedBank
-    ? quoteLoanOrigination(principalNumber, selectedBank.currency)
+    ? quoteLoanOrigination(principalNumber, selectedBank.currency, terms ? 0 : undefined)
     : null;
   const paymentPreview =
     Number.isFinite(principalNumber) && principalNumber > 0 && validTerm
@@ -400,6 +413,22 @@ export function PrivateLoanModal({
                             : "Included in posted rate"}
                       </dd>
                     </div>
+                    {terms && (
+                      <>
+                        <div className="flex justify-between">
+                          <dt>Bank concession</dt>
+                          <dd>
+                            {formatRatePercent(
+                              Math.max(0, grossRate - terms.borrower - terms.subsidy)
+                            )}
+                          </dd>
+                        </div>
+                        <div className="flex justify-between">
+                          <dt>Government SBA subsidy</dt>
+                          <dd>{formatRatePercent(terms.subsidy)}</dd>
+                        </div>
+                      </>
+                    )}
                     <div className="flex justify-between gap-5 border-t border-card-border pt-1.5">
                       <dt className="font-semibold text-foreground">Your quoted rate</dt>
                       <dd className="font-mono font-bold tabular-nums text-primary">

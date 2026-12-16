@@ -4,7 +4,11 @@ import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
  * Share offers reserve purchase funding while awaiting acceptance.
  * submitShareOffer includes the source monetary authority spread in corporate escrow.
  */
-import { assertForeignControlAllowed, wouldGainControl } from "@/lib/mechanicalLaws/guards";
+import {
+  assertForeignControlAllowed,
+  assertHorizontalCrossOwnershipAllowed,
+  wouldGainControl,
+} from "@/lib/mechanicalLaws/guards";
 import {
   checkCorpPurchaseReserve,
   corpPurchaseReserveResponse,
@@ -274,6 +278,17 @@ export async function submitShareOffer(request: Request, { params }: RouteParams
           });
           if (foreignRejection)
             return errorResponse(foreignRejection.status, foreignRejection.error);
+        }
+        if (listingCorp) {
+          const crossOwnRejection = await assertHorizontalCrossOwnershipAllowed(
+            db,
+            placerCorp,
+            listingCorp,
+            shares
+          );
+          if (crossOwnRejection) {
+            return errorResponse(crossOwnRejection.status, crossOwnRejection.error);
+          }
         }
         const placerCurrency = (resolveCorpLiquidCurrencyCode(placerCorp) ?? "USD") as CurrencyCode;
         const targetCurrency = (resolveCorpLiquidCurrencyCode(listingCorp) ??

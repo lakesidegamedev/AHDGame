@@ -1,3 +1,5 @@
+import type { SuggestionReview, SuggestionTimelineEvent } from "@/lib/suggestions/timeline";
+
 export interface SuggestionAdminItem {
   id: string;
   issueNumber: number;
@@ -5,6 +7,7 @@ export interface SuggestionAdminItem {
   gameSystem: string;
   title: string;
   status: string;
+  review?: SuggestionReview;
   priority?: number;
   screenshotUrl?: string;
   commentCount: number;
@@ -29,6 +32,7 @@ export interface SuggestionAdminDetail {
   status: string;
   adminNotes?: string;
   implementationNote?: string;
+  timeline?: SuggestionTimelineEvent[];
   reporterImplementedCount?: number;
   screenshotUrl?: string | null;
   githubIssueUrl?: string | null;

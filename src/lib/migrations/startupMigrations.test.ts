@@ -85,6 +85,7 @@ describe("runRequiredStartupMigrations", () => {
       "2026-12-01-funded-price-pace-decouple",
       "2026-12-14-unify-reset-treasury-cash",
       "2026-12-14-recover-treasury-receipts",
+      "2026-12-16-founding-limit-wiki",
     ]);
     expect(REQUIRED_STARTUP_MIGRATIONS.every((migration) => migration.idempotent)).toBe(true);
     expect(runMigrationsMock).toHaveBeenNthCalledWith(1, db, {
@@ -101,23 +102,26 @@ describe("runRequiredStartupMigrations", () => {
     expect(runMigrationsMock).toHaveBeenCalledTimes(2);
   });
 
-  it.each(["2026-12-01-cabinet-directives-index", "2026-12-01-npp-public-positions-index"])(
-    "recreates %s after resets",
-    async (migrationId) => {
-      await runRequiredStartupMigrations(db);
-      expect(REQUIRED_STARTUP_INDEX_MIGRATIONS.map((migration) => migration.id)).toContain(
-        migrationId
-      );
-      expect(runMigrationsMock).toHaveBeenNthCalledWith(
-        2,
-        db,
-        expect.objectContaining({
-          only: expect.arrayContaining([migrationId]),
-          force: true,
-        })
-      );
-    }
-  );
+  it.each([
+    "2026-12-01-cabinet-directives-index",
+    "2026-12-01-npp-public-positions-index",
+    "2026-12-16-turn-report-indexes",
+    "2026-12-16-turn-queue-indexes",
+    "2026-12-16-turn-history-indexes",
+  ])("recreates %s after resets", async (migrationId) => {
+    await runRequiredStartupMigrations(db);
+    expect(REQUIRED_STARTUP_INDEX_MIGRATIONS.map((migration) => migration.id)).toContain(
+      migrationId
+    );
+    expect(runMigrationsMock).toHaveBeenNthCalledWith(
+      2,
+      db,
+      expect.objectContaining({
+        only: expect.arrayContaining([migrationId]),
+        force: true,
+      })
+    );
+  });
 
   it("recreates the ledger turn-order index on every boot, past its marker", async () => {
     await runRequiredStartupMigrations(db);

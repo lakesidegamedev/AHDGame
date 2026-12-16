@@ -1638,6 +1638,8 @@
       "outgoingSellTarget": "{target} (sell to {buyer})",
       "confirmBuySubsidiary": "Buy {target} from {seller} for {price} and keep it as your subsidiary?",
       "confirmBuyMerge": "Buy {target} from {seller} for {price} and merge its sectors and cash into your corporation?",
+      "minimumOffer": "The minimum offer is {minimum}.",
+      "minimumOfferShortfall": "The minimum offer is {minimum}. Your company needs {shortfall} more in cash to cover it.",
       "accept": "Accept",
       "reject": "Reject",
       "working": "Working"

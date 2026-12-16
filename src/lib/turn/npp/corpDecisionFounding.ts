@@ -176,7 +176,14 @@ export function decideNppFounding({
             strategyId: foundingStrategyId,
             aggregate: exceptionalShortageEntry ? "max" : "mean",
           });
-      const unmetSizing = foundingUnmetSizing({ unmetUnits, starterUnits });
+      const uncoveredTarget =
+        placementSignals?.activeMarketBuckets != null &&
+        !placementSignals.activeMarketBuckets.has(foundingTarget.key);
+      const unmetSizing = foundingUnmetSizing({
+        unmetUnits,
+        starterUnits,
+        uncovered: uncoveredTarget,
+      });
       // NPP entrants share a per-turn budget of new capacity in the cell and
       // need a price signal that has held; player autopilot is not paced.
       const paced = corp.ceoType === "npp";

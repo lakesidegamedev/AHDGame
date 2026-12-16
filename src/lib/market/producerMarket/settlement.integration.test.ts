@@ -210,7 +210,9 @@ describe("frozen producer turn settlement", () => {
     sector.fundedLowSaleTurns = 4;
     sector.mothballed = true;
     sector.strategyId = "sample";
-    input.sectorTailFields = (_result, opening) => {
+    input.sectorTailFields = (result, opening, targets, _capacities, producers) => {
+      expect(producers.size).toBe(targets.length);
+      for (const producer of result.producers) expect(producers.get(producer.id)).toBe(producer);
       const current = opening.get(sectorId)!;
       expect(current.producerZeroSalesTurns).toBe(3);
       expect(current.fundedLowSaleTurns).toBe(4);
@@ -699,6 +701,26 @@ describe("frozen producer turn settlement", () => {
     expect(result.publishedSectors?.[0].buildQueue).toEqual([]);
   });
 
+  it("returns the acceleration timestamp without rewriting a queue already at its target", async () => {
+    const { memory, input, db } = fixture();
+    const acceleratedAt = "2026-03-08T01:00:00.000Z";
+    const previous = new Date("2026-03-08T02:00:00.000Z");
+    const stored = memory.collection("corporateSectors").docs[0];
+    stored.updatedAt = previous;
+    input.sectorTailFields = () => ({
+      [sectorId]: { buildQueue: [], buildAcceleratedAt: acceleratedAt, demandThrottleFactor: 0.75 },
+    });
+    const result = await settleProducerTurn(db, input);
+    expect(stored.updatedAt).toEqual(previous);
+    expect(result.publishedSectors?.[0]).toMatchObject({
+      buildQueue: [],
+      updatedAt: new Date(acceleratedAt),
+      demandThrottleFactor: 0.75,
+      producerSettlement: { turn: 1, revenue: 30 },
+    });
+    expect((await settleProducerTurn(db, input)).publishedSectors).toBeUndefined();
+  });
+
   it("still refuses a dropped stored row that holds stock, naming the sector", async () => {
     const { memory, input, db } = fixture();
     memory.collection("corporateSectors").docs[0].producerInventory = {
@@ -1138,6 +1160,37 @@ describe("frozen producer turn settlement", () => {
     expect(result.turnWarnings![0]).toContain(newOwnerId);
   });
 
+  it("halts before moving cash if a dissolved owner's plants split between successors", async () => {
+    const { memory, input, db } = fixture();
+    addSecondCorporation(memory, input, newOwnerId);
+    addSecondCorporation(memory, input, thirdOwnerId);
+    const sectors = memory.collection("corporateSectors").docs;
+    const second = new ObjectId();
+    sectors.push({ ...sectors[0], _id: second });
+    input.production.producers = [
+      ...input.production.producers,
+      { ...input.production.producers[0], id: "second" },
+    ];
+    input.targets = [
+      ...input.targets,
+      { ...input.targets[0], producerId: "second", sectorId: second.toHexString() },
+    ];
+    const faulty = withInjectedCrash(memory, {
+      collection: "producerEconomyTurns",
+      op: "insertOne",
+      onCall: 1,
+      afterWrite: true,
+    });
+    await expect(settleProducerTurn(faulty.db, input)).rejects.toThrow("crash");
+    const owners = memory.collection("corporations").docs;
+    owners.splice(owners.indexOf(corporationById(memory, corporationId)!), 1);
+    sectors[0].corporationId = new ObjectId(newOwnerId);
+    sectors[1].corporationId = new ObjectId(thirdOwnerId);
+    await expect(settleProducerTurn(db, input)).rejects.toThrow("no single cash target");
+    expect(memory.collection("ledgerEntries").docs).toHaveLength(0);
+    expect(owners.map((owner) => owner.liquidCapital)).toEqual([0, 0]);
+  });
+
   it("refuses a dissolved frozen owner whose cash has nowhere to go", async () => {
     const { memory, input, db } = fixture();
     const faulty = withInjectedCrash(memory, {
@@ -1187,6 +1240,11 @@ describe("producer turn stage timings", () => {
       "advanceEconomyMs",
       "validateTargetsMs",
       "encodeReceiptMs",
+      "receiptDirectRowsMs",
+      "receiptTablesMs",
+      "receiptFillsAndDrainMs",
+      "receiptManifestMs",
+      "receiptFlushMs",
       "verifyPhysicalAndCashMs",
       "stageChunksMs",
       "insertReceiptMs",

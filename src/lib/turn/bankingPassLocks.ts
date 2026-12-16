@@ -3,6 +3,7 @@ import type { Corporation, BankCharter, Character } from "@/lib/db/types";
 import type { BankLoan } from "@/lib/db/types/bank";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { SETTLEMENT_HISTORY_EXCLUDED } from "@/lib/banking/settlementHistory";
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 
@@ -82,12 +83,15 @@ export async function loadBankPassLocksAndDepositors(
         return rows;
       }),
     bankLoansCollection<BankLoan>(db)
-      .find({
-        bankCorporationId: { $in: depositTakers.map((row) => row.corp._id) },
-        borrowerType: { $in: ["character", "corporation"] },
-        status: { $in: ["current", "arrears"] },
-        lastProcessedTurn: { $ne: turn },
-      })
+      .find(
+        {
+          bankCorporationId: { $in: depositTakers.map((row) => row.corp._id) },
+          borrowerType: { $in: ["character", "corporation"] },
+          status: { $in: ["current", "arrears"] },
+          lastProcessedTurn: { $ne: turn },
+        },
+        { projection: SETTLEMENT_HISTORY_EXCLUDED, batchSize: 4_000 }
+      )
       .toArray(),
   ]);
   for (const depositor of depositors) {

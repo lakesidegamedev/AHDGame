@@ -90,7 +90,6 @@ import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 import type { CorporationLookups } from "./types";
 import { getCachedLookupStates } from "./buildLookups";
 import { createRouteEligibility } from "@/lib/market/producerMarket/routeRules";
-import { inputOrderId } from "@/lib/market/producerMarket/productionInputOrders";
 import { importTariffTable, type ImportTariffTable } from "@/lib/market/producerMarket/tariffRules";
 import {
   backgroundOrderEligibility,
@@ -335,8 +334,7 @@ export async function buildProducerTurnDemand(
   const legacyRevenueByCountry = new Map<string, number>();
   const ownerKindByCompany = new Map<string, ProfitOwnerKind>();
   const skipReasons: Record<string, number> = {};
-  const oversupplyLast = new Map<string, { offered: number; taken: number }>();
-  const healthyPlantCommodities = new Set<string>();
+  const oversupplyLast = new Map<string, { offered: number; taken: number; healthy: string[] }>();
   const oversupplyPlans: ProductionPlan[] = [];
   const skippedSectors: { sectorId: string; reason: string }[] = [];
   const hostRateByCurrency = legacyBySectorId.size ? new Map<CurrencyCode, number>() : null;
@@ -431,12 +429,14 @@ export async function buildProducerTurnDemand(
             const offered = Math.max(0, line.offeredUnits ?? 0);
             const taken =
               Math.max(0, line.soldUnits ?? 0) + Math.max(0, line.internalDeliveredUnits ?? 0);
-            if (offered > 0 && taken / offered >= 0.8)
-              healthyPlantCommodities.add(`${plan.id}|${line.commodity}`);
-            const t = oversupplyLast.get(line.commodity) ?? { offered: 0, taken: 0 };
+            let t = oversupplyLast.get(line.commodity);
+            if (!t) {
+              t = { offered: 0, taken: 0, healthy: [] };
+              oversupplyLast.set(line.commodity, t);
+            }
+            if (offered > 0 && taken / offered >= 0.8) t.healthy.push(plan.id);
             t.offered += offered;
             t.taken += taken;
-            oversupplyLast.set(line.commodity, t);
           }
         if (plan.outputs.some((o) => o.unitsPerOutput > 0)) oversupplyPlans.push(plan);
         headcountBySectorId.set(sectorId, {
@@ -562,8 +562,7 @@ export async function buildProducerTurnDemand(
     oversupplyPlans,
     oversupplyLast,
     cashByCorp,
-    input.lastBookPressure,
-    healthyPlantCommodities
+    input.lastBookPressure
   );
   input.stage?.("demand.plants");
   const states = await statesRead;
@@ -1175,7 +1174,7 @@ export async function buildProducerTurnDemand(
     );
     for (const o of backgroundOrders) o.eligibleOfferIds = eligible.get(o.id) ?? [];
   }
-  let eligibleOffersByOrder: Record<string, readonly string[]> | undefined;
+  let inputRoutes: Map<string, ReadonlyMap<string, readonly string[]>> | undefined;
   const tariffsOn = routes && (env.tariffStage ?? 0) >= 1 && (env.fundedBookStage ?? 0) >= 1;
   const wideBuyerCountries = new Set<string>();
   if (routes) {
@@ -1183,14 +1182,16 @@ export async function buildProducerTurnDemand(
       routes.affinityFor(c as CommodityType, from as never, to as never) > 0;
     // Reuse the route index across producers and final buyers.
     const listFor = createRouteEligibility(worldRouteOffers, open);
-    eligibleOffersByOrder = {};
+    inputRoutes = new Map();
     for (const { plan } of producers) {
       const country = planCountry.get(plan.id) ?? "";
+      let restricted: Map<string, readonly string[]> | undefined;
       for (const { book, commodity } of plan.inputs) {
         if (book !== "world") continue;
         const list = listFor(commodity, country);
-        if (list) eligibleOffersByOrder[inputOrderId(plan.id, commodity)] = list;
+        if (list) (restricted ??= new Map()).set(commodity, list);
       }
+      if (restricted) inputRoutes.set(plan.id, restricted);
     }
     const restrict = (row: { eligibleOfferIds?: readonly string[] }, list?: readonly string[]) => {
       if (list) row.eligibleOfferIds = list;
@@ -1287,7 +1288,7 @@ export async function buildProducerTurnDemand(
     cashByCorp,
     /** Scale the oversupply cut applied per good this turn (1 = none). */
     oversupplyScales,
-    eligibleOffersByOrder,
+    inputRoutes,
     importTariffs,
     firstWalletByCorp,
     funding,

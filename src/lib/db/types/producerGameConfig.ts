@@ -506,11 +506,10 @@ export interface ProducerGameConfig {
   producerMarketLiveFromTurn?: number;
 
   /**
-   * Conglomerate scope surcharge override: >= 1 applies the distinct-sector-type
-   * running-cost credit/surcharge (-12% for 1 sector, 0% for 2, +4.5% per
-   * additional off-focus sector up to +45%) outside SIZE_COST_CAP_PP.
-   * Also activated automatically when gameConfig.retailV2Enabled is true.
-   * 0 or absent = off unless retailV2Enabled is true.
+   * Conglomerate scope surcharge outside SIZE_COST_CAP_PP. Stage 0 is off.
+   * Stage 1 charges +4.5% per industry beyond two up to +45%. Stage 2 applies
+   * +12.375% per extra industry up to +123.75%. Both active stages give
+   * single-industry specialists a 12% credit. Unset follows Retail V2.
    */
   conglomerateScopeStage?: number;
 }

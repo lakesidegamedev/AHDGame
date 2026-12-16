@@ -755,6 +755,83 @@ describe("portfolioSnapshot", () => {
     });
   });
 
+  it("uses one market for both histories without giving reserved shares to characters", async () => {
+    const characterId = new ObjectId();
+    const parent = new ObjectId();
+    const issuer = new ObjectId();
+    const cashOnly = new ObjectId();
+    const rows: Record<string, unknown[]> = {
+      characters: [{ _id: characterId, cashOnHand: 13 }],
+      corporations: [
+        { _id: parent, totalShares: 10, sharePrice: 5, shareholders: [{ characterId, shares: 5 }] },
+        {
+          _id: issuer,
+          totalShares: 20,
+          sharePrice: 4,
+          shareholders: [{ corporationId: parent, shares: 3 }],
+        },
+        { _id: cashOnly, liquidCapital: 17, shareholders: [] },
+      ],
+      shareOrders: [
+        {
+          corporationId: issuer,
+          placerCorporationId: parent,
+          type: "sell",
+          status: "open",
+          sharesRemaining: 2,
+        },
+      ],
+      bonds: [
+        {
+          _id: new ObjectId(),
+          matured: false,
+          marketPrice: 1,
+          currencyCode: "USD",
+          holders: [
+            { characterId, units: 2 },
+            { corporationId: parent, units: 3 },
+          ],
+        },
+      ],
+    };
+    mockCollection.mockImplementation((name: string) => createMockChain(rows[name] ?? []));
+    const shared = { db: mockDb };
+    await Promise.all([
+      snapshotPortfolioValues(101, 100, shared),
+      snapshotCorporationPortfolioValues(101, shared),
+    ]);
+    const docs = mockInsertMany.mock.calls.flatMap(([items]) => items);
+    expect(docs.find((row) => row.characterId?.equals(characterId))).toMatchObject({
+      stockValue: 31,
+      bondValue: 2 * BOND_UNIT_FACE_VALUE,
+    });
+    expect(docs.find((row) => row.corporationId?.equals(parent))).toMatchObject({
+      stockValue: 20,
+      bondValue: 3 * BOND_UNIT_FACE_VALUE,
+    });
+    expect(docs.find((row) => row.corporationId?.equals(cashOnly))).toMatchObject({
+      cashValue: 17,
+    });
+    for (const collection of ["corporations", "bonds"]) {
+      expect(mockCollection.mock.calls.filter(([name]) => name === collection)).toHaveLength(1);
+    }
+  });
+
+  it("retries a failed shared read for the other history and refreshes the next turn", async () => {
+    const shared = { db: mockDb };
+    const market = createMockChain([]);
+    market.toArray.mockRejectedValueOnce(new Error("lost market read"));
+    mockCollection.mockImplementation((name: string) =>
+      name === "corporations" ? market : createMockChain([])
+    );
+    await expect(snapshotCorporationPortfolioValues(101, shared)).rejects.toThrow(
+      "lost market read"
+    );
+    await expect(snapshotPortfolioValues(101, undefined, shared)).resolves.toBe(0);
+    await snapshotCorporationPortfolioValues(102, shared);
+    expect(market.toArray).toHaveBeenCalledTimes(3);
+  });
+
   describe("snapshotCorporationPortfolioValues", () => {
     it("preserves unfilled sale ownership, fund NAV and issued debt in one batched snapshot", async () => {
       const owner = new ObjectId(),

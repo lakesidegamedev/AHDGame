@@ -611,6 +611,8 @@ export interface Corporation {
   ceoId: ObjectId;
   /** Whether the CEO is a regular character, imperial character, or NPP. Defaults to "character". */
   ceoType?: "character" | "imperial" | "npp";
+  /** Characters already told about this company’s SBA line, even after clearing their inbox. */
+  sbaNotifiedCeoIds?: string[];
   /**
    * v5 NPP strategy memory. Written only by the NPP corporation brain, and only
    * for corps it operates. Absent means the loop has not seen this corp yet, in

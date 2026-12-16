@@ -259,6 +259,31 @@ describe("fundedGroupSupply rules and TS/Rust parity", () => {
     }
   );
 
+  it("keeps a priority rebate even when the buyer has no group summary row", () => {
+    vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "off");
+    const s = buildScenario("members", true);
+    const result = advanceProducerEconomy(s.economyInput);
+    const cash = new Map(result.accounts.map((account) => [account.id, account.cash]));
+    const input = {
+      ...s.groupPlan,
+      ...s,
+      turn: 50,
+      tradeReceipt: result.tradeReceipt,
+      membersByRootId: new Map([[s.rootId, [s.sisterAutoId]]]),
+      discountByRootId: new Map([[s.rootId, 1]]),
+      closingCash: new Map(cash),
+    };
+    const expected = planFundedGroupSupplyRebates({ ...input, closingCash: cash });
+    expect(expected.transfers.length).toBeGreaterThan(0);
+
+    const group = prepareGroupSettlement(input);
+    collectBuyerTrades(input.tradeReceipt, group);
+    const { planned, summaries } = group.finish();
+    expect(planned).toEqual(expected);
+    expect(input.closingCash).toEqual(cash);
+    expect(summaries.size).toBe(0);
+  });
+
   it("gives sister subsidiaries priority at the seller's posted market ask while keeping own sites first", () => {
     vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "off");
     const s = buildScenario("members", true);
@@ -491,9 +516,8 @@ describe("fundedGroupSupply rules and TS/Rust parity", () => {
       plans,
       maxGroupSuppliersPerInput: 1,
       countryByProducer: new Map(plans.map((p) => [p.id, p.stateId === "c" ? "CA" : "US"])),
-      eligibleOffersByOrder: Object.fromEntries(
-        plants.map((p, i) => [inputOrderId(p.id, "steel"), i === 4 ? [ids[2]] : i === 5 ? [] : ids])
-      ),
+      inputRoutes: new Map(plants.map((p, i) => [p.id, new Map([["steel", i === 5 ? [] : ids]])])),
+      eligibleOffersByOrder: { [inputOrderId(plants[4].id, "steel")]: [ids[2]] },
     };
     const result = buildFundedGroupSupplyReservations(input);
     expect(result.reservations.map((r) => [r.supplierOfferId, r.units, r.unitPrice])).toEqual([

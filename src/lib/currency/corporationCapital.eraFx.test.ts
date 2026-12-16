@@ -5,6 +5,7 @@ import { eraRateForCurrency } from "@/lib/constants/currencies";
 import { writeCorpEconomicLocal } from "@/lib/currency/corpEconomyFields";
 import {
   fxRateForSectorHostFromMap,
+  fxRateForCurrencyFromMap,
   resolveSectorHostCurrencyCode,
   withAuthoredEraRates,
 } from "@/lib/currency/corporationCapital";
@@ -22,6 +23,21 @@ function liveRows(): Map<CurrencyCode, number> {
 }
 
 const usCorp = { countryId: "US", liquidCurrencyCode: "USD" } as Corporation;
+
+describe("pre-resolved sector currency", () => {
+  it("uses the domestic stamp and requires a quote for a foreign host", () => {
+    const owner = { countryId: "IT", liquidCurrencyCode: "EUR" } as Corporation;
+    const rates = liveRows();
+    expect(fxRateForCurrencyFromMap(undefined, rates)).toBe(1);
+    expect(
+      fxRateForCurrencyFromMap(resolveSectorHostCurrencyCode({ countryId: "IT" }, owner), rates)
+    ).toBe(rates.get("EUR"));
+    const foreign = resolveSectorHostCurrencyCode({ countryId: "IT" }, usCorp);
+    expect(() => fxRateForCurrencyFromMap(foreign, rates)).toThrow("Exchange rate unavailable");
+    rates.set("ITL", 0);
+    expect(() => fxRateForCurrencyFromMap(foreign, rates)).toThrow("Exchange rate unavailable");
+  });
+});
 
 describe("withAuthoredEraRates", () => {
   it("fills era codes that have no live row from the authored table", () => {

@@ -1,3 +1,7 @@
+import { migration as foundingLimitWiki } from "./entries/2026-12-16-founding-limit-wiki";
+import { migration as turnHistoryIndexes } from "./entries/2026-12-16-turn-history-indexes";
+import { migration as turnQueueIndexes } from "./entries/2026-12-16-turn-queue-indexes";
+import { migration as turnReportIndexes } from "./entries/2026-12-16-turn-report-indexes";
 import { migration as recoverTreasuryReceipts } from "./entries/2026-12-14-recover-treasury-receipts";
 import { migration as unifyResetTreasuryCash } from "./entries/2026-12-14-unify-reset-treasury-cash";
 import { migration as federalAppropriationsSponsors } from "./entries/2026-12-07-federal-appropriations-sponsors";
@@ -154,6 +158,7 @@ export const REQUIRED_STARTUP_MIGRATIONS: readonly Migration[] = [
   fundedPricePaceDecouple,
   unifyResetTreasuryCash,
   recoverTreasuryReceipts,
+  foundingLimitWiki,
 ];
 
 /** Index metadata can disappear on reset even when migration markers survive. */
@@ -178,6 +183,9 @@ export const REQUIRED_STARTUP_INDEX_MIGRATIONS: readonly Migration[] = [
   supplyAgreementPlanIndex,
   // Turn-phase probes on bonds and money moves stay bounded by live work.
   turnGrowthIndexes,
+  turnReportIndexes,
+  turnQueueIndexes,
+  turnHistoryIndexes,
   playerReadIndexes,
   crisisV2Indexes,
   crisisV2LeverIndexes,

@@ -457,6 +457,9 @@ async function processCorporationTurnWithProducts(
     loadIndustrialActionOutputFactors(db),
     labourLawsRead,
     engineSix.promise,
+    // The opening marker and path latch depend only on the world and turn.
+    // Read after recovery with the other inputs. Claim the path only below.
+    loadProducerPath(db, { turn: producerTurn, worldEpoch, liveFromTurn }),
     resolvePhaseLookups(
       db,
       marketGovernorConfig,
@@ -473,6 +476,7 @@ async function processCorporationTurnWithProducts(
     industrialActionOutputFactorBySectorId,
     { bannedUnionCountryIds, undergroundStrengthByCountrySector, minWageRatioByCountry },
     engineSixCountries,
+    producerPath,
   ] = await Promise.all(lookupWork).catch(async (error: unknown) => {
     // Every in-flight write must finish before recovery can retry the phase.
     await Promise.allSettled([...lookupWork, sectorReadReady, tradeWrites]);
@@ -617,10 +621,22 @@ async function processCorporationTurnWithProducts(
       market.mediaRegulationPolicyOptionIndex
     );
   }
+  const sharedCache =
+    producerPath === "funded"
+      ? createSectorTurnSharedCache({
+          lookups,
+          currentTurn: producerTurn,
+          currentYear,
+          techTreesEnabled: true,
+          labour,
+          plantsEnabled: market.plantsEnabled,
+        })
+      : undefined;
   // Canonical freight billing: apportion last turn's state-scoped shipping money onto sectors once, before the per-corp loop, and thread it through the market context. Flag-gated: with the flag off, lookup maps are empty and no billing is computed or persisted.
   if (canonicalFreightBillingEnabled) {
     const billing = buildFreightBillingBySector({
       lookups,
+      sharedCache,
       currentTurn: turn ?? gameState?.currentTurn ?? 0,
       plantsEnabled: market.plantsEnabled,
       currentYear,
@@ -629,15 +645,12 @@ async function processCorporationTurnWithProducts(
     market.freightBillingChargeBySectorId = billing.chargeBySectorId;
     market.freightBillingCreditBySectorId = billing.creditBySectorId;
   }
-  // Resolve group ownership once before clearing and reuse it for NPP decisions.
-  const [groupMembership, producerPath] = await Promise.all([
-    configureGroupSupply(db, market, marketGovernorConfig?.groupSupplyCoordinationEnabled === true),
-    loadProducerPath(db, {
-      turn: producerTurn,
-      worldEpoch: gameState?.worldEpochId,
-      liveFromTurn: marketGovernorConfig?.producerMarketLiveFromTurn,
-    }),
-  ]);
+  const groupMembership = await configureGroupSupply(
+    db,
+    market,
+    marketGovernorConfig?.groupSupplyCoordinationEnabled === true,
+    lookups.supplyGroupMembership
+  );
   const fundedHistory =
     producerPath === "funded"
       ? producerEconomyTurnsCollection<Document>(db).findOne(
@@ -663,6 +676,7 @@ async function processCorporationTurnWithProducts(
     politicalMediaSettlementPlans: legacyAdPlans,
     settleFundedAds,
   } = runClearingPrePass({
+    sharedCache,
     resetTargets:
       treasuryCashLedgerEnabled && politicalMediaOrders?.length
         ? await loadResetTreasuryCashTargetsFromGameState(db, gameState)
@@ -691,16 +705,6 @@ async function processCorporationTurnWithProducts(
   });
   contractedByCorpCommodity = clearingContractedByCorpCommodity;
   mark("marketContext");
-  if (producerPath === "funded") {
-    createSectorTurnSharedCache({
-      lookups,
-      currentTurn: producerTurn,
-      currentYear,
-      techTreesEnabled: true,
-      labour,
-      plantsEnabled: market.plantsEnabled,
-    });
-  }
   let mediaEditorialTask: Promise<PromiseSettledResult<void>[]> = Promise.resolve([]);
   if (mediaEditorialEnabled && !mediaOperatingModelsEnabled && market.editorialOutletsByState) {
     const outletsByState = market.editorialOutletsByState;
@@ -1035,6 +1039,7 @@ async function processCorporationTurnWithProducts(
     passThroughTaxedDividendPayments,
     corpDividendPaymentsAnchorByCorpId,
     corpDividendTaxedAtSourceAnchorByCorpId,
+    corpDividendTaxableInclusionAnchorByCorpId,
     corpDividendPaymentsAnchorByCorpCurrency,
     sectorFxSpreadFees,
     fundDividendAccruals,
@@ -1144,6 +1149,7 @@ async function processCorporationTurnWithProducts(
       corpDividendPaymentsAnchorByCorpId,
       corpDividendPaymentsAnchorByCorpCurrency,
       corpDividendTaxedAtSourceAnchorByCorpId,
+      corpDividendTaxableInclusionAnchorByCorpId,
       thresholds,
       supplyAgreementsEnabled,
       supplyProjectionsResumed,

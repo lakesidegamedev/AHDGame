@@ -972,6 +972,36 @@ export async function placeCapacityBuild(
   ]);
   const liveBomPriceIndex = capexLiveBom.liveBomPriceIndexOf(sector.sectorType);
 
+  // Measure the largest incumbent's local share in this (state, sector) cell
+  // so non-dominant challengers receive the challenger build-cost discount.
+  const localCellSectors = await corporateSectorsCollection(db)
+    .find(
+      { stateId: sector.stateId, sectorType: sector.sectorType },
+      { projection: { corporationId: 1, realizedRevenue: 1, revenue: 1 } }
+    )
+    .toArray();
+  let localCellTotalRev = 0;
+  const localRevByCorp = new Map<string, number>();
+  for (const row of localCellSectors) {
+    const rev =
+      typeof row.realizedRevenue === "number" && row.realizedRevenue > 0
+        ? row.realizedRevenue
+        : typeof row.revenue === "number" && row.revenue > 0
+          ? row.revenue
+          : 0;
+    if (!(rev > 0)) continue;
+    localCellTotalRev += rev;
+    const cid = row.corporationId.toString();
+    localRevByCorp.set(cid, (localRevByCorp.get(cid) ?? 0) + rev);
+  }
+  let leaderLocalSharePercent = 0;
+  if (localCellTotalRev > 0) {
+    for (const rev of localRevByCorp.values()) {
+      const pct = (rev / localCellTotalRev) * 100;
+      if (pct > leaderLocalSharePercent) leaderLocalSharePercent = pct;
+    }
+  }
+
   const cost = computeBuildCost({
     sectorType: sector.sectorType,
     units,
@@ -985,6 +1015,7 @@ export async function placeCapacityBuild(
       nationalMarketSharePct,
       shareCoverage.national
     ),
+    leaderLocalSharePercent,
     competitorCount: competitorCount ?? undefined,
     commodityDominanceRatio: commodityDominance?.ratio ?? 0,
     primeRate,

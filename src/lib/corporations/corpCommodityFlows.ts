@@ -235,7 +235,11 @@ export interface CorpCommodityFlowContext {
 export function computeSectorCommodityUnits(
   sector: FlowSector,
   currentTurn: number,
-  context: CorpCommodityFlowContext = {}
+  context: CorpCommodityFlowContext = {},
+  prepared?: Pick<FlowSector, "revenueAnchor" | "capacityUnits"> & {
+    /** Opening strategy for this turn, before state resource constraints. */
+    strategyRates?: ReturnType<typeof getEffectiveStrategyRates>;
+  }
 ): {
   supply: Map<CommodityType, number>;
   demand: Map<CommodityType, number>;
@@ -258,15 +262,18 @@ export function computeSectorCommodityUnits(
   // D12: a mothballed plant is cold — it supplies nothing and buys nothing.
   if (plantsEnabled && sector.mothballed === true) return { supply, demand, inMix };
 
-  const rates = getEffectiveStrategyRates(
-    sector.sectorType,
-    sector.strategyId ?? "standard",
-    sector.transitionFromStrategyId,
-    sector.transitionStartTurn,
-    currentTurn,
-    context.preset,
-    context.hardwareInputReliefStartTurn
-  );
+  const basis = prepared ?? sector;
+  const rates =
+    prepared?.strategyRates ??
+    getEffectiveStrategyRates(
+      sector.sectorType,
+      sector.strategyId ?? "standard",
+      sector.transitionFromStrategyId,
+      sector.transitionStartTurn,
+      currentTurn,
+      context.preset,
+      context.hardwareInputReliefStartTurn
+    );
   // The world ledger treats an unmodified `standard` strategy as the legacy
   // SECTOR_SUPPLY table. Several canonical rates have evolved there without
   // corresponding strategy-preset changes. Custom and transitioning strategies
@@ -300,8 +307,8 @@ export function computeSectorCommodityUnits(
 
   const isExtraction = sector.sectorType === "extraction";
   const revenueAnchor =
-    typeof sector.revenueAnchor === "number" && Number.isFinite(sector.revenueAnchor)
-      ? sector.revenueAnchor
+    typeof basis.revenueAnchor === "number" && Number.isFinite(basis.revenueAnchor)
+      ? basis.revenueAnchor
       : sector.revenue;
   const natcorpScale = isNatcorp ? NATCORP_COMMODITY_MULTIPLIER : 1;
   // Output sold to a state arsenal never reaches the market. Read through
@@ -357,11 +364,11 @@ export function computeSectorCommodityUnits(
   const plantsUtilization =
     plantsEnabled &&
     typeof sector.producedUnits === "number" &&
-    typeof sector.capacityUnits === "number" &&
-    sector.capacityUnits > 0
+    typeof basis.capacityUnits === "number" &&
+    basis.capacityUnits > 0
       ? plantUtilizationForInputs(
           sector.producedUnits,
-          sector.capacityUnits,
+          basis.capacityUnits,
           plantThroughputMultiplier(sector, currentTurn, context.preset)
         )
       : 1;

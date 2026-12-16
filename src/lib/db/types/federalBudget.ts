@@ -718,6 +718,7 @@ export interface FederalBudget {
    * creation path, backfilled, and self-healed to zero by the turn engine.
    */
   treasuryBalance: number;
+  sbaInterestPaid?: number;
   /** Feature-gated spendable native cash. Missing legacy value means zero when enabled. */
   treasuryCashLocal?: number;
   /** Automation levies swept into Treasury cash on the latest funded turn (local currency). */

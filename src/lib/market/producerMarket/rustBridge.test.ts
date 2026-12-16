@@ -15,6 +15,8 @@ import {
 } from "@/lib/corporations/groups/rules/fundedGroupSupply";
 import {
   diffProducerMarketResults,
+  marketOrderAccountIndex,
+  packRustMarket,
   runRustFeasibleProduction,
   runRustFeasibleProductionSparse,
   runRustSettleProducerMarket,
@@ -25,6 +27,134 @@ import {
 describe("rustBridge (AHD_RUST_PRODUCER_MARKET)", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
+  });
+
+  it("rejects repeated and empty identities before continuing a market pack", () => {
+    const account = { id: "buyer", cash: 20 };
+    const offer = {
+      id: "food",
+      accountId: "buyer",
+      commodity: "food",
+      book: "world",
+      units: 1,
+      unitPrice: 1,
+    };
+    const order = {
+      id: "bid",
+      accountId: "buyer",
+      commodity: "food",
+      book: "world",
+      units: 1,
+      maximumUnitPrice: 1,
+    };
+    const input = { turn: 1, accounts: [account], offers: [offer], orders: [order] };
+    for (const id of ["", account.id])
+      expect(() =>
+        packRustMarket({ ...input, accounts: [account, { ...account, id }] }, true)
+      ).toThrow("Duplicate or empty account id");
+    for (const id of ["", offer.id])
+      expect(() => packRustMarket({ ...input, offers: [offer, { ...offer, id }] }, true)).toThrow(
+        "Duplicate or empty offer id"
+      );
+    for (const id of ["", order.id])
+      expect(() =>
+        packRustMarket(
+          { ...input, orders: [order, { ...order, id: "other" }, { ...order, id }] },
+          true
+        )
+      ).toThrow("Duplicate or empty order id");
+  });
+
+  it("keeps owned rows intact across shared packs with large eligibility tails", () => {
+    const input: RustMarketInput = {
+      turn: 1,
+      accounts: [
+        { id: "seller", cash: 0 },
+        { id: "buyer", cash: 20 },
+      ],
+      offers: ["b", "a"].map((id) => ({
+        id,
+        accountId: "seller",
+        commodity: "food",
+        book: "world",
+        units: 10,
+        unitPrice: 1,
+      })),
+      orders: ["z", "x"].map((id) => ({
+        id,
+        accountId: "buyer",
+        commodity: "food",
+        book: "world",
+        units: 3,
+        maximumUnitPrice: 1,
+      })),
+    };
+    // Use the same empty spillover list for prepared and stateless calls.
+    const noHouseholds = new Set<string>();
+    const first = packRustMarket(input, true, noHouseholds);
+    const expectedRows = first.u32s.slice();
+    const expectedAmounts = first.f64s.slice();
+    const wide = {
+      ...input,
+      orders: input.orders.map((order) => ({
+        ...order,
+        eligibleOfferIds: Array<string>(100).fill("a"),
+      })),
+    };
+    const grown = packRustMarket(wide, true, noHouseholds);
+    for (const [market, expected] of [
+      [wide, grown],
+      [input, first],
+      [wide, grown],
+    ] as const) {
+      const current = packRustMarket(market, false);
+      expect(current.u32s).toEqual(expected.u32s);
+      expect(current.f64s).toEqual(expected.f64s);
+      expect(marketOrderAccountIndex(current, 0)).toBe(1);
+      expect(marketOrderAccountIndex(current, 1)).toBe(1);
+    }
+    expect(first.u32s).toEqual(expectedRows);
+    expect(first.f64s).toEqual(expectedAmounts);
+  });
+
+  it("reuses eligibility indices only while the receipt keeps the packed offer order", () => {
+    const eligibleOfferIds = ["b", "b", "missing"];
+    const market = runRustSettleProducerMarket({
+      turn: 1,
+      accounts: [
+        { id: "seller", cash: 0 },
+        { id: "buyer", cash: 100 },
+      ],
+      offers: ["a", "b"].map((id) => ({
+        id,
+        accountId: "seller",
+        commodity: "food",
+        book: "world",
+        units: 10,
+        unitPrice: 1,
+      })),
+      orders: [
+        {
+          id: "order",
+          accountId: "buyer",
+          commodity: "food",
+          book: "world",
+          units: 2,
+          maximumUnitPrice: 1,
+          eligibleOfferIds,
+        },
+      ],
+    })!;
+    const receipt = market.tradeReceipt;
+    const routes = rustBinaryFillViews.get(receipt.fills)!.eligibility!;
+    expect(routes.lists[routes.indices.get(eligibleOfferIds)!]).toEqual(Uint32Array.of(1, 1));
+    for (const offers of [receipt.offers, [...receipt.offers].reverse()]) {
+      const deliveries: [string, number][] = [];
+      forEachProducerTradeFlowIndexed({ ...receipt, offers }, (_sale, offer, _order, units) => {
+        deliveries.push([offers[offer].id, units]);
+      });
+      expect(deliveries).toEqual([["b", 2]]);
+    }
   });
 
   it("materializes large binary fill arrays only when indexed", () => {

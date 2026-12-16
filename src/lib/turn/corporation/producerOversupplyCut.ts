@@ -1,5 +1,9 @@
 import type { ProductionPlan } from "@/lib/market/producerMarket/production";
-import { cashCoverShare, oversupplyScale } from "@/lib/market/producerMarket/oversupplyCutRules";
+import {
+  cashCoverShare,
+  oversupplyTarget,
+  supplyScaleForTarget,
+} from "@/lib/market/producerMarket/oversupplyCutRules";
 import { producerRunBudget } from "@/lib/market/producerMarket/productionPlan";
 
 /**
@@ -9,10 +13,9 @@ import { producerRunBudget } from "@/lib/market/producerMarket/productionPlan";
  */
 export function applyOversupplyCut(
   plans: readonly ProductionPlan[],
-  last: ReadonlyMap<string, { offered: number; taken: number }>,
+  last: ReadonlyMap<string, { offered: number; taken: number; healthy?: readonly string[] }>,
   cashByAccount: ReadonlyMap<string, number>,
-  lastBookPressure?: Readonly<Record<string, number>>,
-  healthyPlantCommodities?: ReadonlySet<string>
+  lastBookPressure?: Readonly<Record<string, number>>
 ): Map<string, number> {
   const scales = new Map<string, number>();
   if (plans.length === 0) return scales;
@@ -27,14 +30,22 @@ export function applyOversupplyCut(
       Math.max(maxPressureByCommodity.get(commodity) ?? -Infinity, pressure)
     );
   }
-  const plansByCommodity = new Map<string, Set<ProductionPlan>>();
-  for (const plan of plans)
-    for (const output of plan.outputs) {
-      const group = plansByCommodity.get(output.commodity) ?? new Set<ProductionPlan>();
-      group.add(plan);
-      plansByCommodity.set(output.commodity, group);
-    }
+  // Keep the full budget calculation and validation. A company can pay
+  // for several products even when only one of them has a surplus.
   const { fixedBills, variableNeed } = producerRunBudget(plans);
+  const candidates = new Map<string, { target: number; producers: Set<ProductionPlan> }>();
+  for (const [commodity, seen] of last) {
+    scales.set(commodity, 1);
+    const target = oversupplyTarget({
+      lastOffered: seen.offered,
+      lastTaken: seen.taken,
+      lastBuyerPressure: maxPressureByCommodity.get(commodity),
+    });
+    if (target !== undefined) candidates.set(commodity, { target, producers: new Set() });
+  }
+  if (!candidates.size) return scales;
+  for (const plan of plans)
+    for (const output of plan.outputs) candidates.get(output.commodity)?.producers.add(plan);
   const cover = new Map<string, number>();
   const coverOf = (accountId: string) => {
     let c = cover.get(accountId);
@@ -48,9 +59,9 @@ export function applyOversupplyCut(
     }
     return c;
   };
-  for (const [commodity, seen] of last) {
+  for (const [commodity, { target, producers }] of candidates) {
     let planned = 0;
-    for (const p of plansByCommodity.get(commodity) ?? [])
+    for (const p of producers)
       for (const o of p.outputs)
         if (o.commodity === commodity)
           planned +=
@@ -59,17 +70,14 @@ export function applyOversupplyCut(
             p.outputMultiplier *
             o.unitsPerOutput *
             coverOf(p.accountId);
-    const lastBuyerPressure = maxPressureByCommodity.get(commodity);
-    const scale = oversupplyScale({
-      lastOffered: seen.offered,
-      lastTaken: seen.taken,
-      plannedSupply: planned,
-      ...(lastBuyerPressure != null ? { lastBuyerPressure } : {}),
-    });
+    const scale = supplyScaleForTarget(target, planned);
     scales.set(commodity, scale);
     if (!(scale < 1)) continue;
-    for (const p of plansByCommodity.get(commodity) ?? []) {
-      if (healthyPlantCommodities?.has(`${p.id}|${commodity}`)) continue;
+    // A plant can sell well in one market and poorly in another.
+    // Index the successful plants only for goods that actually get cut.
+    const healthy = new Set(last.get(commodity)?.healthy);
+    for (const p of producers) {
+      if (healthy.has(p.id)) continue;
       if (!p.outputs.some((o) => o.commodity === commodity && o.unitsPerOutput > 0)) continue;
       const only = p.outputs.every((o) => o.commodity === commodity || !(o.unitsPerOutput > 0));
       if (only) p.outputMultiplier *= scale;

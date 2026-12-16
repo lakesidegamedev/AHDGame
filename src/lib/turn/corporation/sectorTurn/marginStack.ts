@@ -18,6 +18,7 @@ import {
   getSectorTypeMatchModifier,
   getSprawlModifier,
   isSprawlExemptSectorType,
+  sprawlScaleForSectorType,
   softCapEffectiveMargin,
   TYPE_SWITCH_MARGIN_PENALTY,
   TYPE_SWITCH_PENALTY_TURNS,
@@ -251,7 +252,8 @@ function sectorSizeMargins(input: MarginStackInput, stateOwned: boolean) {
     ? 0
     : stateOwned
       ? (lookups.soeSizeCostByCorpId?.get(corpId)?.sprawlPp ?? 0)
-      : getSprawlModifier(corpSectorCount, corp.logisticsStrength ?? 0, !!corp.secondaryType);
+      : getSprawlModifier(corpSectorCount, corp.logisticsStrength ?? 0, !!corp.secondaryType) *
+        sprawlScaleForSectorType(operatingSectorType);
   // Management overhead grows with total plant count (the whole control group's
   // once groupSizeCostsStage is on); SOEs are exempt like sprawl.
   const rawManagementOverheadMod = -(

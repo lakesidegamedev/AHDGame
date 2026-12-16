@@ -231,7 +231,7 @@ export async function settleFundedProducerTurn(
       ...(context.demand.backgroundOffers.length > 0
         ? { externalOffers: context.demand.backgroundOffers }
         : {}),
-      eligibleOffersByOrder: context.demand.eligibleOffersByOrder,
+      inputRoutes: context.demand.inputRoutes,
       ...(context.demand.importTariffs ? { importTariffs: context.demand.importTariffs } : {}),
       spilloverShare: context.input.env.spilloverShare,
       storeMarkup: context.input.env.storeMarkup,
@@ -327,56 +327,53 @@ export async function settleFundedProducerTurn(
         : {}),
     },
     close: context.closeAtSettlement,
-    sectorTailFields: (result, openingSectors, targets, capacities) => {
-      const byProducer = new Map(result.producers.map((producer) => [producer.id, producer]));
+    sectorTailFields: (result, openingSectors, targets, capacities, byProducer) => {
       const retired =
         (result.close?.meta?.retiredBookBySector as Record<string, number> | undefined) ?? {};
       const grants =
         (result.close?.meta?.grantBySector as Record<string, number> | undefined) ?? {};
       const captive = (context.input.env.captiveDeliveryStage ?? 0) >= 1;
-      const fields = Object.fromEntries(
-        targets.map((target) => {
-          const id = target.sectorId;
-          const producer = byProducer.get(target.producerId)!;
-          const opening = openingSectors.get(id)!;
-          const zeroStep = settledZeroSalesStep(producer, captive);
-          const taken = fundedTakenShare(
-            {
-              producerSettlement: {
-                ...producer,
-                worldEpoch: context.worldEpoch,
-                turn: context.turn,
-              },
+      const fields: Record<string, Record<string, unknown>> = {};
+      for (const target of targets) {
+        const id = target.sectorId;
+        const producer = byProducer.get(target.producerId)!;
+        const opening = openingSectors.get(id)!;
+        const zeroStep = settledZeroSalesStep(producer, captive);
+        const taken = fundedTakenShare(
+          {
+            producerSettlement: {
+              soldUnits: producer.soldUnits,
+              offeredUnits: producer.offeredUnits,
+              products: producer.products,
+              worldEpoch: context.worldEpoch,
+              turn: context.turn,
             },
-            context.worldEpoch
-          );
-          const lowStep = fundedLowSaleStreakStep(taken);
-          const absolute = (value: number | undefined, step: "reset" | "increment" | "hold") => {
-            const openingValue = value ?? 0;
-            if (!Number.isSafeInteger(openingValue)) throw new Error("Invalid sector sale streak");
-            return step === "reset" ? 0 : step === "increment" ? openingValue + 1 : openingValue;
-          };
-          return [
-            id,
-            {
-              "producerSettlement.zeroSalesCounted": true,
-              demandThrottleFactor: fundedDemandThrottle(producer.soldUnits, producer.offeredUnits),
-              ...fundedInputThroughput(producer),
-              producerZeroSalesTurns: absolute(opening.producerZeroSalesTurns, zeroStep),
-              fundedLowSaleTurns: absolute(opening.fundedLowSaleTurns, lowStep),
-              ...(retired[id] !== undefined
-                ? {
-                    lastDecommission: {
-                      turn: context.turn,
-                      retiredBookAnchor: retired[id],
-                      grantAnchor: grants[id] ?? 0,
-                    },
-                  }
-                : {}),
-            },
-          ];
-        })
-      );
+          },
+          context.worldEpoch
+        );
+        const lowStep = fundedLowSaleStreakStep(taken);
+        const absolute = (value: number | undefined, step: "reset" | "increment" | "hold") => {
+          const openingValue = value ?? 0;
+          if (!Number.isSafeInteger(openingValue)) throw new Error("Invalid sector sale streak");
+          return step === "reset" ? 0 : step === "increment" ? openingValue + 1 : openingValue;
+        };
+        fields[id] = {
+          "producerSettlement.zeroSalesCounted": true,
+          demandThrottleFactor: fundedDemandThrottle(producer.soldUnits, producer.offeredUnits),
+          ...fundedInputThroughput(producer),
+          producerZeroSalesTurns: absolute(opening.producerZeroSalesTurns, zeroStep),
+          fundedLowSaleTurns: absolute(opening.fundedLowSaleTurns, lowStep),
+          ...(retired[id] !== undefined
+            ? {
+                lastDecommission: {
+                  turn: context.turn,
+                  retiredBookAnchor: retired[id],
+                  grantAnchor: grants[id] ?? 0,
+                },
+              }
+            : {}),
+        };
+      }
       attachMaterialCapexTailFields({
         fields,
         materialCapexTurn: context.demand.materialCapexTurn,
@@ -386,14 +383,13 @@ export async function settleFundedProducerTurn(
         targets,
         capacities,
       });
-      return {
-        ...fields,
+      return Object.assign(fields, {
         idleSectorPublication: {
           sectorIds: context.idleSectorIds.join(","),
           openingTurn: context.openingTurn,
           buildFactor: context.input.env.shortageBuildFactor,
         },
-      };
+      });
     },
   });
 
@@ -1312,6 +1308,7 @@ async function completeFundedPublication(
           turn: context.turn,
           config: {
             retailV2Enabled: true,
+            conglomerateScopeStage: context.input.env.conglomerateScopeStage,
             legacyMarkup: context.input.env.storeMarkup,
           },
           storeSales: settled.result.storeSales,

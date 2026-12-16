@@ -1,4 +1,5 @@
-import { loadLedgerTurnoverAndCount } from "./ledgerTurnoverCache";
+import { decodeBondSnapshots, decodeSectorSnapshots } from "@/lib/db/sectorSnapshot";
+import { loadLedgerTurnoverAndCount, type prefetchLedgerHistory } from "./ledgerTurnoverCache";
 import type { Db } from "mongodb";
 import type { Bond } from "@/lib/db/types/bond";
 import type { EconomicVitalSigns } from "@/lib/db/types/economicVitalSigns";
@@ -21,7 +22,7 @@ import {
 import { getAllFundDefinitions } from "@/lib/indexFunds/fundDefinitions";
 import { corpCapitalToAnchor } from "@/lib/currency/corporationCapital";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
-import { ECONOMIC_VITAL_SIGNS_WINDOW_TURNS } from "./economicVitalSignsHelpers";
+import { vitalSignsWindowStart } from "./economicVitalSignsHelpers";
 import {
   type Inputs,
   type SovereignFundDemandInput,
@@ -203,15 +204,18 @@ function assembleSovereignFundDemand(
 
 export async function snapshotEconomicVitalSigns(
   db: Db,
-  turn: number
+  turn: number,
+  ledgerHistory?: ReturnType<typeof prefetchLedgerHistory>
 ): Promise<EconomicVitalSigns> {
-  const windowStart = Math.max(0, turn - ECONOMIC_VITAL_SIGNS_WINDOW_TURNS + 1);
+  const windowStart = vitalSignsWindowStart(turn);
   const shareOrdersPromise = Promise.all([
     shareOrdersCollection(db)
       .find(
         { status: "open" },
         {
+          batchSize: 2_000,
           projection: {
+            _id: 0,
             status: 1,
             corporationId: 1,
             sharesRemaining: 1,
@@ -223,7 +227,10 @@ export async function snapshotEconomicVitalSigns(
       )
       .toArray(),
     shareOrdersCollection(db)
-      .find({ status: "filled" }, { projection: { status: 1, createdAt: 1, updatedAt: 1 } })
+      .find(
+        { status: "filled" },
+        { batchSize: 5_000, projection: { _id: 0, status: 1, createdAt: 1, updatedAt: 1 } }
+      )
       .sort({ updatedAt: -1 })
       .limit(5_000)
       .toArray(),
@@ -279,6 +286,7 @@ export async function snapshotEconomicVitalSigns(
       .find(
         { turn: { $gte: windowStart, $lte: turn } },
         {
+          batchSize: 2_000,
           projection: {
             _id: 0,
             turn: 1,
@@ -327,9 +335,11 @@ export async function snapshotEconomicVitalSigns(
       )
       .toArray(),
     corporateSectorsCollection(db)
-      .find(
+      .find<Buffer>(
         {},
         {
+          raw: true,
+          batchSize: 25_000,
           projection: {
             _id: 0,
             corporationId: 1,
@@ -363,7 +373,8 @@ export async function snapshotEconomicVitalSigns(
           },
         }
       )
-      .toArray(),
+      .toArray()
+      .then(decodeSectorSnapshots),
     stockExchangeSnapshotsCollection(db).findOne(
       { _id: "global" },
       {
@@ -384,20 +395,26 @@ export async function snapshotEconomicVitalSigns(
       }
     ),
     corporationHistoryCollection<{ corporationId: { toString(): string }; income: number }>(db)
-      .find({ turn }, { projection: { corporationId: 1, income: 1 } })
+      .find({ turn }, { batchSize: 3_000, projection: { _id: 0, corporationId: 1, income: 1 } })
       .toArray(),
     shareTradeHistoryCollection(db)
       .find(
         { turn: { $gte: windowStart, $lte: turn } },
-        { projection: { kind: 1, corporationId: 1, totalAnchor: 1, from: 1, to: 1 } }
+        {
+          batchSize: 15_000,
+          projection: { _id: 0, kind: 1, corporationId: 1, totalAnchor: 1, from: 1, to: 1 },
+        }
       )
       .toArray(),
     shareOrdersPromise,
     bondsCollection(db)
-      .find(
+      .find<Buffer>(
         { matured: false },
         {
+          raw: true,
+          batchSize: 10_000,
           projection: {
+            _id: 0,
             matured: 1,
             issuerType: 1,
             totalIssued: 1,
@@ -411,7 +428,8 @@ export async function snapshotEconomicVitalSigns(
           },
         }
       )
-      .toArray(),
+      .toArray()
+      .then(decodeBondSnapshots),
     wealthListSnapshotsCollection(db).findOne(
       { _id: "global" },
       { projection: { "entries.totalWealth": 1 } }
@@ -453,7 +471,7 @@ export async function snapshotEconomicVitalSigns(
       { turn },
       { projection: { balances: 1 } }
     ),
-    loadLedgerTurnoverAndCount(db, windowStart, turn),
+    loadLedgerTurnoverAndCount(db, windowStart, turn, ledgerHistory),
     exchangeRatesCollection(db)
       .find({}, { projection: { currencyCode: 1, rate: 1, capitalControls: 1 } })
       .toArray(),
@@ -570,32 +588,39 @@ export async function snapshotEconomicVitalSigns(
       escrowBalance: corp.shareEscrowBalance,
     }));
   const commodityParticipants: CommodityParticipant[] = [];
+  const flowContext = {
+    plantsEnabled: true,
+    eraUnitScale,
+    preset: inputReliefWorld?.preset,
+    hardwareInputReliefStartTurn: inputReliefWorld?.hardwareInputReliefStartTurn,
+  };
   for (const sector of sectors) {
     const corporationId = sector.corporationId.toString();
+    const ownershipRootId = groupMembership.rootByCorpId.get(corporationId) ?? corporationId;
     const currencyCode = COUNTRY_CURRENCY_MAP[sector.countryId];
     const fxRate = fxByCurrency.get(currencyCode) ?? 1;
-    const { supply, demand } = computeSectorCommodityUnits(
-      {
-        ...sector,
-        revenueAnchor: fxRate > 0 ? sector.revenue / fxRate : sector.revenue,
-        capacityUnits: sector.operatingCapacityUnits ?? sector.capitalStock,
-      },
-      turn,
-      {
-        plantsEnabled: true,
-        eraUnitScale,
-        preset: inputReliefWorld?.preset,
-        hardwareInputReliefStartTurn: inputReliefWorld?.hardwareInputReliefStartTurn,
-      }
-    );
-    const commodities = new Set([...supply.keys(), ...demand.keys()]);
-    for (const commodity of commodities) {
+    const { supply, demand } = computeSectorCommodityUnits(sector, turn, flowContext, {
+      revenueAnchor: fxRate > 0 ? sector.revenue / fxRate : sector.revenue,
+      capacityUnits: sector.operatingCapacityUnits ?? sector.capitalStock,
+    });
+    // Preserve supply insertion order followed by demand-only commodities.
+    for (const [commodity, sellerUnits] of supply) {
       commodityParticipants.push({
         commodity,
         corporationId,
-        ownershipRootId: groupMembership.rootByCorpId.get(corporationId) ?? corporationId,
-        sellerUnits: supply.get(commodity) ?? 0,
+        ownershipRootId,
+        sellerUnits,
         buyerUnits: demand.get(commodity) ?? 0,
+      });
+    }
+    for (const [commodity, buyerUnits] of demand) {
+      if (supply.has(commodity)) continue;
+      commodityParticipants.push({
+        commodity,
+        corporationId,
+        ownershipRootId,
+        sellerUnits: 0,
+        buyerUnits,
       });
     }
   }

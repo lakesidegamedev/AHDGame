@@ -12,6 +12,7 @@ import { type CountryId, getCountryConfig } from "@/lib/constants/countries";
 import { getBankId } from "@/lib/centralBank/helpers";
 import {
   FORCED_ROLLOVER_MATURITY,
+  hasRolloverHaircut,
   rollOverUnfundedSovereignPoolFloat,
 } from "./forcedSovereignRollover";
 import { sovereignCredibilitySpread } from "@/lib/centralBank/marketEffects";
@@ -416,7 +417,7 @@ export async function settleFundedSovereignBondMaturity(
   }
   const currentBond = await bondsCollection(db).findOne(
     { _id: bond._id },
-    { projection: { sovereignMaturityClaim: 1 } }
+    { projection: { sovereignMaturityClaim: 1, restructureHaircutPercent: 1 } }
   );
   const currentQuote = currentBond?.sovereignMaturityClaim;
   if (!currentQuote || currentQuote.id !== claimId)
@@ -565,7 +566,10 @@ export async function settleFundedSovereignBondMaturity(
         !quote.forcedRollover &&
         quote.fundingAttemptTurn === undefined &&
         bond.countryId &&
-        bond.publicFloat > 0
+        bond.publicFloat > 0 &&
+        // The fresh claim read already excludes restructured bonds from a
+        // par rollover. Eligible bonds still get the full live stock check.
+        !hasRolloverHaircut(currentBond)
       ) {
         const rolled = await rollOverUnfundedSovereignPoolFloat(db, {
           bond: (await bondsCollection(db).findOne({ _id: bond._id })) ?? bond,
@@ -618,6 +622,7 @@ export async function settleFundedSovereignBondMaturity(
           turn
         ),
         scope: "holders",
+        maturityWave: input.maturityWave,
         turn,
         now,
         consolidateReplacement: input.consolidateRollover === true,

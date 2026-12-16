@@ -1,4 +1,5 @@
 import { resolveGroupRows } from "@/lib/corporations/groups/groupMembership";
+import { supplyGroupSnapshot } from "./groupSupplyTurn";
 import { sectorIdHex } from "./sectorTurnSharedCache";
 import { buildUniversalTaxRatesByCountry } from "./universalTaxTurn";
 import { findMergedRegionMetricsMany } from "@/lib/macroMetrics/merge";
@@ -60,8 +61,15 @@ import {
   SECTOR_MARGIN_LEVEL_TRIM_PP,
   managementOverheadPp,
 } from "@/lib/constants/corporations";
-import { controlGroupRootByCorpId, groupTotals } from "@/lib/corporations/groups/controlGroups";
-import { conglomerateScopeByCorp } from "@/lib/stores/rules/stock/conglomerateScope";
+import {
+  controlGroupRootByCorpId,
+  extractCrossHoldings,
+  groupTotalsWithCrossHoldings,
+} from "@/lib/corporations/groups/controlGroups";
+import {
+  conglomerateScopeByCorp,
+  isConglomerateScopeEnabled,
+} from "@/lib/stores/rules/stock/conglomerateScope";
 import { INVESTOR_CONFIDENCE_BASELINE } from "@/lib/nationalization/constants";
 import { NATIONAL_SCOPE } from "@/lib/constants/nationalScope";
 import type { EconomicModelState } from "@/lib/constants/economicModels";
@@ -108,7 +116,13 @@ import { fiscalSupply, suppliedCategories } from "@/lib/appropriations/rules/pro
 import { annualFundingOwners } from "@/lib/appropriations/nationalFunding";
 import { sumStateWelfareSpending } from "@/lib/market/producerMarket/welfareTransferRules";
 import { sumStateTransportSpending } from "@/lib/market/producerMarket/rules/mobilityDemand";
+import { substepMarkerWithCpu } from "@/lib/observability/phaseSubsteps";
 import type { IncomeShares } from "@/lib/budget/rules/incomeTaxTiers";
+import { getMechanicalLawLevelsByCountry } from "@/lib/mechanicalLaws/levels";
+import { authoritativeCurrencyRates } from "@/lib/currency/rules/authoritativeCurrencyRates";
+import { withAuthoredEraRates } from "@/lib/currency/corporationCapital";
+import { rankSbaCompanies } from "@/lib/mechanicalLaws/sbaSize";
+import { smallBusinessTaxReductionPctForLevel } from "@/lib/mechanicalLaws/rules";
 
 export function startCorporationTradeReconciliation(db: Db, embargoTurn: Promise<number>) {
   return {
@@ -172,6 +186,8 @@ export async function buildCorporationLookups(
     onCorporations?: (corporations: Corporation[]) => void;
   }
 ): Promise<CorporationLookups> {
+  const opening = substepMarkerWithCpu();
+  const supplyStart = appropriationsStartTurn();
   const embargoTurnRead =
     options?.embargoTurnRead ??
     Promise.resolve(options?.gameState?.currentTurn ?? getCurrentTurn(db));
@@ -261,6 +277,7 @@ export async function buildCorporationLookups(
       activeMediaProductProjects,
       productInputs,
       loadedCorporations,
+      reservedByTarget,
       states,
       activeBonds,
       exchangeRateDocs,
@@ -285,6 +302,7 @@ export async function buildCorporationLookups(
     networkDoc,
     earlyAutomationPolicies,
     earlyBlockadeClosure,
+    regionalBudgets,
   ] = await Promise.all([
     embargoTurnRead,
     loadCorporationLookupInputs({
@@ -327,9 +345,11 @@ export async function buildCorporationLookups(
     ),
     earlyAutomationPoliciesRead ?? Promise.resolve(undefined),
     earlyBlockadeClosureRead ?? Promise.resolve(undefined),
+    embargoTurnRead.then((turn) =>
+      loadRegionalSupplyBudgets(db, options?.productionTurn ?? turn, supplyStart)
+    ),
   ]);
-
-  const supplyStart = appropriationsStartTurn();
+  opening.mark("buildLookups.inputs");
   const supplyTurn = options?.productionTurn ?? embargoTurn;
   const annualOwners = await annualFundingOwners(
     db,
@@ -642,7 +662,6 @@ export async function buildCorporationLookups(
       stateIncomeSharesByState.set(stateKey, shares);
     }
   }
-  const regionalBudgets = await loadRegionalSupplyBudgets(db, supplyTurn, supplyStart);
   const regionalSpending = fundedRegionalSpending(
     stateBudgets,
     regionalBudgets,
@@ -880,22 +899,25 @@ export async function buildCorporationLookups(
         plants += Number.isFinite(s.plantCount) ? (s.plantCount as number) : 0;
       plantsByCorpId.set(corpId, plants);
     }
-    // Stage 1: measure overhead on the whole control group, so splitting a
-    // business into subsidiaries does not dodge it. Every member pays the
-    // group's rate on its own sectors.
+    // Stage 1: measure overhead on the whole control group plus proportional
+    // >=20% corporate cross-holdings, so splitting a business into subsidiaries
+    // or 30–40%-owned affiliates does not dodge size costs.
     const basis =
       groupSizeCostsStage >= 1 && controlRootByCorpId
-        ? groupTotals(controlRootByCorpId, plantsByCorpId)
+        ? groupTotalsWithCrossHoldings(
+            controlRootByCorpId,
+            plantsByCorpId,
+            extractCrossHoldings(corporations)
+          )
         : plantsByCorpId;
     for (const [corpId, plants] of basis) {
       const pp = managementOverheadPp(plants, overheadPpPerDoubling);
       if (pp > 0) managementOverheadPpByCorpId.set(corpId, pp);
     }
   }
-  const conglomerateScopeByCorpId =
-    overheadCfg?.retailV2Enabled === true || (overheadCfg?.conglomerateScopeStage ?? 0) >= 1
-      ? conglomerateScopeByCorp(sectorsByCorp)
-      : undefined;
+  const conglomerateScopeByCorpId = isConglomerateScopeEnabled(overheadCfg)
+    ? conglomerateScopeByCorp(sectorsByCorp, overheadCfg?.conglomerateScopeStage)
+    : undefined;
 
   // State-owned corporations: overhead and sprawl on the whole country's
   // holdings (gameConfig.soeSizeCostScale). Empty when off.
@@ -942,6 +964,7 @@ export async function buildCorporationLookups(
   // an embargo belongs, and it is not era-specific, so a modern world with an
   // active block embargo now builds the affinity graph too. A modern world without
   // one still builds nothing, which keeps this a no-op there.
+  opening.mark("buildLookups.companiesAndMarkets");
   const tradeScope = tradeEligibilityScope({
     eraUnitScale,
     activeBlockEmbargoCount: countBlockEmbargoes(activeEmbargoDocs),
@@ -1097,6 +1120,7 @@ export async function buildCorporationLookups(
   // the identical clamp for market supply) runs AFTER sector income is
   // calculated : the capacity revenue haircut needs these while processing
   // sectors. Mirrors the revenueBasedOutput construction in commodityPriceTurn.
+  opening.mark("buildLookups.trade");
   const [extractionLookups, corporateLoanLookups, automationPolicyByCountry] = await Promise.all([
     buildExtractionAndPortfolioLookups({
       allSectors,
@@ -1121,6 +1145,7 @@ export async function buildCorporationLookups(
     corporateLoanLookupsRead,
     automationPoliciesRead,
   ]);
+  opening.mark("buildLookups.extractionAndLoans");
   const corporateLoanDebtByCorpId = corporateLoanLookups.debt;
   const corporateLoanInterestAnchorByCorpId = corporateLoanLookups.interest;
   const corporateLoanPaymentAnchorByCorpId = corporateLoanLookups.payment;
@@ -1236,6 +1261,16 @@ export async function buildCorporationLookups(
         freightDemandByDestState.set(stateId, demand);
       for (const [stateId, supply] of billingSnapshot.supplyByOriginState)
         freightSupplyByOriginState.set(stateId, supply);
+    }
+  }
+
+  const smallBusinessTaxReductionPctByCountry = new Map<string, number>();
+  const sbCountryIds = [...domesticCorpTaxRateByCountry.keys()] as CountryId[];
+  if (sbCountryIds.length > 0) {
+    const mechLevelsByCountry = await getMechanicalLawLevelsByCountry(db, sbCountryIds);
+    for (const [countryId, levels] of mechLevelsByCountry) {
+      const pct = smallBusinessTaxReductionPctForLevel(levels.smallBusinessTax);
+      if (pct > 0) smallBusinessTaxReductionPctByCountry.set(countryId, pct);
     }
   }
 
@@ -1357,6 +1392,15 @@ export async function buildCorporationLookups(
     federalBudgets,
     domesticCorpTaxRateByCountry,
     foreignCorpTaxRateByCountry,
+    ...(smallBusinessTaxReductionPctByCountry.size > 0
+      ? {
+          smallBusinessTaxReductionPctByCountry,
+          smallBusinessRanks: rankSbaCompanies(
+            corporations,
+            withAuthoredEraRates(authoritativeCurrencyRates(exchangeRateDocs), worldPreset)
+          ),
+        }
+      : {}),
     ...(universalTaxesEnabled()
       ? { universalTaxRatesByCountry: buildUniversalTaxRatesByCountry(federalBudgets) }
       : {}),
@@ -1405,6 +1449,14 @@ export async function buildCorporationLookups(
     ...(automationPolicyByCountry ? { automationPolicyByCountry } : {}),
   };
   Object.defineProperties(lookups, {
+    supplyGroupMembership: {
+      value:
+        options?.plantsEnabled && options.gameConfig?.groupSupplyCoordinationEnabled === true
+          ? supplyGroupSnapshot(loadedCorporations, reservedByTarget)
+          : undefined,
+      enumerable: false,
+      configurable: true,
+    },
     formalizedGroupMembership: {
       value: resolveGroupRows(loadedCorporations),
       enumerable: false,
@@ -1417,6 +1469,7 @@ export async function buildCorporationLookups(
     },
   });
   cachedStatesByLookups.set(lookups, states);
+  opening.mark("buildLookups.finish");
   return lookups;
 }
 

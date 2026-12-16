@@ -13,7 +13,8 @@ on:
 
 concurrency:
   group: cache-warm
-  cancel-in-progress: true
+  # Let the active build publish its cache. GitHub keeps only the newest pending run.
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -81,9 +82,13 @@ jobs:
       - name: Compute Turbopack compiler cache keys
         id: compiler-cache-keys
         env:
-          CACHE_PREFIX: ${{ runner.os }}-${{ runner.arch }}-node22-turbopack-v1-${{ hashFiles('package-lock.json', 'package.json', 'next.config.ts', 'tsconfig*.json', 'postcss.config.*') }}-
+          CACHE_PREFIX: ${{ runner.os }}-${{ runner.arch }}-node22-turbopack-v2-
+          TOOLCHAIN_HASH: ${{ hashFiles('.npmrc', 'next.config.ts', 'tsconfig*.json', 'postcss.config.*', 'vendor/**', 'scripts/install/**') }}
           SOURCE_HASH: ${{ hashFiles('src/**', 'content/**', 'messages/**', 'public/**', 'sentry.*.config.ts') }}
-        run: printf 'primary=%s%s\nprefix=%s\n' "$CACHE_PREFIX" "$SOURCE_HASH" "$CACHE_PREFIX" >> "$GITHUB_OUTPUT"
+        run: |
+          dependency_cache_key=$(node scripts/ci/dependency-cache-key.mjs)
+          prefix="$CACHE_PREFIX$dependency_cache_key-$TOOLCHAIN_HASH-"
+          printf 'primary=%s%s\nprefix=%s\n' "$prefix" "$SOURCE_HASH" "$prefix" >> "$GITHUB_OUTPUT"
       - name: Check for an exact Turbopack compiler cache
         id: compiler-cache-lookup
         uses: actions/cache/restore@v4
@@ -102,7 +107,9 @@ jobs:
         with:
           path: .next/cache/turbopack
           key: ${{ steps.compiler-cache-keys.outputs.primary }}
-          restore-keys: ${{ steps.compiler-cache-keys.outputs.prefix }}
+          restore-keys: |
+            ${{ steps.compiler-cache-keys.outputs.prefix }}
+            ${{ runner.os }}-${{ runner.arch }}-node22-turbopack-v1-${{ hashFiles('package-lock.json', 'package.json', 'next.config.ts', 'tsconfig*.json', 'postcss.config.*') }}-
       - name: Discard an incomplete compiler cache restore
         if: steps.compiler-cache.outcome == 'failure'
         run: |

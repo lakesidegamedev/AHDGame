@@ -88,7 +88,7 @@ const add = (target: UnitsByKind, kind: MarketAccountKind, units: number) => {
 export function attributeCountryBooks(input: {
   orders: readonly PurchaseOrder[];
   offers: readonly ProducerOffer[];
-  orderResults: ReadonlyMap<string, { deliveredUnits: number }>;
+  orderResults: { get(id: string, receiptIndex?: number): { deliveredUnits: number } | undefined };
   offerResults: ReadonlyMap<string, { deliveredUnits: number }>;
   kindOf: (accountId: string) => MarketAccountKind;
 }): { books: CountryBookAttribution[]; companies: CompanyBookRow[] } {
@@ -101,23 +101,34 @@ export function attributeCountryBooks(input: {
     }
     return kind;
   };
-  const books = new Map<string, CountryBookAttribution>();
+  // Group by commodity and country once. Company rows then need only
+  // the account ID, and each book can sort its own participants.
+  type Book = { row: CountryBookAttribution; companies: Map<string, CompanyBookRow> };
+  const byCommodity = new Map<string, Map<string, Book>>();
+  const books: Book[] = [];
   const book = (countryId: string, commodity: string) => {
-    const key = `${countryId}\0${commodity}`;
-    let b = books.get(key);
+    let countries = byCommodity.get(commodity);
+    if (!countries) {
+      countries = new Map();
+      byCommodity.set(commodity, countries);
+    }
+    let b = countries.get(countryId);
     if (!b) {
-      b = { countryId, commodity, supplyBy: {}, demandBy: {}, requestedBy: {}, filledBy: {} };
-      books.set(key, b);
+      b = {
+        row: { countryId, commodity, supplyBy: {}, demandBy: {}, requestedBy: {}, filledBy: {} },
+        companies: new Map(),
+      };
+      countries.set(countryId, b);
+      books.push(b);
     }
     return b;
   };
-  const companies = new Map<string, CompanyBookRow>();
-  const company = (countryId: string, commodity: string, accountId: string) => {
-    const key = `${countryId}\0${commodity}\0${accountId}`;
-    let c = companies.get(key);
+  const company = ({ row, companies }: Book, accountId: string) => {
+    let c = companies.get(accountId);
     if (!c) {
+      const { countryId, commodity } = row;
       c = { countryId, commodity, accountId, offered: 0, sold: 0, requested: 0, filled: 0 };
-      companies.set(key, c);
+      companies.set(accountId, c);
     }
     return c;
   };
@@ -130,32 +141,35 @@ export function attributeCountryBooks(input: {
       positive(offer.units),
       offer.deliverableUnits == null ? positive(offer.units) : positive(offer.deliverableUnits)
     );
-    add(
-      book(offer.countryId, offer.commodity).supplyBy,
-      kind,
-      kind === "wideEconomy" ? sold : available
-    );
+    const entry = book(offer.countryId, offer.commodity);
+    add(entry.row.supplyBy, kind, kind === "wideEconomy" ? sold : available);
     if (kind === "company") {
-      const c = company(offer.countryId, offer.commodity, offer.accountId);
+      const c = company(entry, offer.accountId);
       c.offered += available;
       c.sold += sold;
     }
   }
 
   // Requested counts a reservation group once, at most its target, as the book does.
-  const groupTarget = new Map<string, number>();
-  const groupAsked = new Map<string, number>();
+  const reservations = new Map<string, { target: number; asked: number; counted: boolean }>();
   for (const o of input.orders) {
-    if (!o.quantityGroup) continue;
-    groupTarget.set(o.quantityGroup.id, o.quantityGroup.maximumUnits);
-    groupAsked.set(o.quantityGroup.id, (groupAsked.get(o.quantityGroup.id) ?? 0) + o.units);
+    const group = o.quantityGroup;
+    if (!group) continue;
+    const existing = reservations.get(group.id);
+    if (existing) {
+      existing.target = group.maximumUnits;
+      existing.asked += o.units;
+    } else {
+      reservations.set(group.id, { target: group.maximumUnits, asked: o.units, counted: false });
+    }
   }
-  const groupCounted = new Set<string>();
-  for (const o of input.orders) {
+  for (let i = 0; i < input.orders.length; i++) {
+    const o = input.orders[i];
     if (!o.countryId) continue;
     const kind = kindOf(o.accountId);
-    const b = book(o.countryId, o.commodity);
-    const delivered = positive(input.orderResults.get(o.id)?.deliveredUnits);
+    const entry = book(o.countryId, o.commodity);
+    const b = entry.row;
+    const delivered = positive(input.orderResults.get(o.id, i)?.deliveredUnits);
     const lowerStep = !!(o.demandStep && o.demandStep > 0);
     let requested = 0;
     if (lowerStep) {
@@ -167,15 +181,18 @@ export function attributeCountryBooks(input: {
       add(b.demandBy, kind, positive(o.units));
       const group = o.quantityGroup?.id;
       if (group === undefined) requested = positive(o.units);
-      else if (!groupCounted.has(group)) {
-        groupCounted.add(group);
-        requested = Math.min(groupTarget.get(group)!, groupAsked.get(group)!);
+      else {
+        const reservation = reservations.get(group)!;
+        if (!reservation.counted) {
+          reservation.counted = true;
+          requested = Math.min(reservation.target, reservation.asked);
+        }
       }
     }
     add(b.requestedBy, kind, requested);
     add(b.filledBy, kind, delivered);
     if (kind === "company") {
-      const c = company(o.countryId, o.commodity, o.accountId);
+      const c = company(entry, o.accountId);
       c.requested += requested;
       c.filled += delivered;
     }
@@ -190,12 +207,14 @@ export function attributeCountryBooks(input: {
       : a.commodity < b.commodity
         ? -1
         : 1;
-  return {
-    books: [...books.values()].sort(byKey),
-    companies: [...companies.values()].sort(
-      (a, b) => byKey(a, b) || (a.accountId < b.accountId ? -1 : 1)
-    ),
-  };
+  books.sort((a, b) => byKey(a.row, b.row));
+  const companies: CompanyBookRow[] = [];
+  for (const entry of books) {
+    const rows = [...entry.companies.values()];
+    rows.sort((a, b) => (a.accountId < b.accountId ? -1 : 1));
+    for (const row of rows) companies.push(row);
+  }
+  return { books: books.map((entry) => entry.row), companies };
 }
 
 /** Sum of a split. */

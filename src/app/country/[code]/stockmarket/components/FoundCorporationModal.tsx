@@ -165,7 +165,15 @@ export function FoundCorporationModal({
   }, [open, foundingRate, eraBounds.baseline]);
 
   // ₳ (anchor) amount — the API contract — derived from the local input.
-  const startingCapital = Math.floor(treasuryLocalInput / foundingRate);
+  const minCapitalLocal = Math.round(eraBounds.min * foundingRate);
+  const maxCapitalLocal = Math.round(eraBounds.max * foundingRate);
+  // Rounded local endpoints must map back to their exact anchor amounts.
+  const startingCapital =
+    treasuryLocalInput === maxCapitalLocal
+      ? eraBounds.max
+      : treasuryLocalInput === minCapitalLocal
+        ? eraBounds.min
+        : Math.floor(treasuryLocalInput / foundingRate);
 
   // Every figure shown to the player is converted to local currency via the
   // shared helper, so the preview matches what the server actually charges.
@@ -173,7 +181,8 @@ export function FoundCorporationModal({
   const {
     corpStartingCapital,
     totalPlayerCost,
-    extraCapitalOverBaselineAnchor,
+    foundingFeeLocal,
+    extraCapitalLocal: extraCapital,
     confidencePremiumLocal,
   } = useMemo(
     () =>
@@ -190,18 +199,10 @@ export function FoundCorporationModal({
       }),
     [startingCapital, foundingRate, confidenceMultiplier, worldPreset]
   );
-  const foundingFeeLocal = Math.round(eraBounds.fee * foundingRate);
-  const extraCapital = Math.round(extraCapitalOverBaselineAnchor * foundingRate);
   const treasuryLocal = corpStartingCapital;
   const totalPersonalCost = totalPlayerCost;
   const initialSharePrice = Math.max(0.01, Math.round((treasuryLocal / founderShares) * 100) / 100);
-  // Local-currency bounds for the treasury input (anchor bounds × rate).
-  const minCapitalLocal = Math.round(eraBounds.min * foundingRate);
-  const maxCapitalLocal = Math.round(eraBounds.max * foundingRate);
-  // step must stay 1 (any integer). A 100_000 spinner step — fine for modern
-  // 1M–50M bounds — marks most in-range 1953 amounts `:invalid` in Chrome
-  // because (value − min) % step !== 0, painting a red outline on legal input
-  // (ticket #1003). Players type freely; spinner granularity is not worth that.
+  // Historical bounds can be odd amounts, so every whole local unit must be valid.
   const treasuryStepLocal = 1;
   const ipoPreview = useMemo(() => {
     if (foundingMode !== "public") return null;
@@ -217,8 +218,8 @@ export function FoundCorporationModal({
     }
   }, [foundingMode, floatPct, initialSharePrice, dualClass, founderShares]);
 
-  const capitalTooLow = startingCapital < eraBounds.min;
-  const capitalTooHigh = startingCapital > eraBounds.max;
+  const capitalTooLow = treasuryLocalInput < minCapitalLocal || startingCapital < eraBounds.min;
+  const capitalTooHigh = treasuryLocalInput > maxCapitalLocal || startingCapital > eraBounds.max;
   const secondaryMatchesPrimary = secondaryType !== "" && secondaryType === foundType;
   const onFoundingCooldown = foundingCooldownTurnsRemaining > 0;
   const maxFloatPct = dualClass ? SUPERSHARE_IPO_MAX_FLOAT_PCT : IPO_MAX_FLOAT_PCT;
@@ -513,7 +514,7 @@ export function FoundCorporationModal({
                 {fmt(minCapitalLocal)} baseline is paid from your personal funds on top of the
                 founding fee. Higher treasury means higher starting share price (treasury ÷{" "}
                 {founderShares.toLocaleString("en-US")} founder shares). Range{" "}
-                {fmt(minCapitalLocal)} – {fmt(maxCapitalLocal)}.
+                {fmt(minCapitalLocal)} to {fmt(maxCapitalLocal)}.
               </p>
               {capitalTooLow && (
                 <p className="mt-1.5 text-body-sm text-error">

@@ -18,7 +18,10 @@ import {
 } from "./rules/stock/liveAdapter";
 import type { SupplyContract, WholesaleSupplier } from "./rules/stock/contracts";
 import { STORE_GOODS, type GoodMap, type StateBudgets, type StoreGood } from "./rules/stock/types";
-import { conglomerateScopeByCorp } from "./rules/stock/conglomerateScope";
+import {
+  conglomerateScopeByCorp,
+  isConglomerateScopeEnabled,
+} from "./rules/stock/conglomerateScope";
 
 const STORE_GOOD_SET: ReadonlySet<string> = new Set(STORE_GOODS);
 
@@ -107,20 +110,21 @@ export async function runStockRetailTurn(input: {
 
   if (retailDocs.length === 0) return { byCountry: {}, updatedSectors: 0 };
 
-  const retailCorpIds = [...new Set(retailDocs.map((s) => s.corporationId))];
-  const corpSectorTypes = await sectorsCol
-    .find(
-      { corporationId: { $in: retailCorpIds }, mothballed: { $ne: true } },
-      { projection: { corporationId: 1, sectorType: 1, mothballed: 1 } }
-    )
-    .toArray();
-
   const sectorsByCorp = new Map<string, { sectorType: string; mothballed?: boolean | null }[]>();
-  for (const s of corpSectorTypes) {
-    const cid = s.corporationId.toString();
-    const list = sectorsByCorp.get(cid) ?? [];
-    list.push({ sectorType: s.sectorType, mothballed: s.mothballed });
-    sectorsByCorp.set(cid, list);
+  if (isConglomerateScopeEnabled(input.config)) {
+    const retailCorpIds = [...new Set(retailDocs.map((s) => s.corporationId))];
+    const corpSectorTypes = await sectorsCol
+      .find(
+        { corporationId: { $in: retailCorpIds }, mothballed: { $ne: true } },
+        { projection: { corporationId: 1, sectorType: 1, mothballed: 1 } }
+      )
+      .toArray();
+    for (const s of corpSectorTypes) {
+      const cid = s.corporationId.toString();
+      const list = sectorsByCorp.get(cid) ?? [];
+      list.push({ sectorType: s.sectorType, mothballed: s.mothballed });
+      sectorsByCorp.set(cid, list);
+    }
   }
   const scopeByCorp = conglomerateScopeByCorp(sectorsByCorp);
 

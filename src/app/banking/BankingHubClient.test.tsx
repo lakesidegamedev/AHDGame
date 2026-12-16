@@ -173,6 +173,39 @@ function renderBankingHub() {
 }
 
 describe("BankingHubClient", () => {
+  it("shows exact SBA capacity and opens the selected corporate subsidy without a personal quote", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          ...payload,
+          ceoCorporations: [
+            {
+              ...payload.ceoCorporations[0],
+              pathId: "42",
+              sba: { benchmark: 8, relief: 4, multiplier: 2, excludedLenders: ["related"] },
+              sbaLine: { currency: "USD", available: 1234567, rate: 4.5, privateRate: 4 },
+            },
+          ],
+          lendingBanks: [
+            { ...payload.lendingBanks[0], corporationId: "related", name: "Excluded bank" },
+            ...payload.lendingBanks,
+          ],
+        }),
+      })
+    );
+    renderBankingHub();
+    expect(await screen.findByText("1,234,567 USD")).toBeTruthy();
+    expect(screen.getByText("Draw from SBA line").getAttribute("href")).toBe(
+      "/corporation/42?tab=finance&sub=credit#sba-credit"
+    );
+    fireEvent.click(screen.getByText("Compare bank loans"));
+    expect(await screen.findByText("Government SBA subsidy")).toBeTruthy();
+    expect(screen.queryByText("Personal risk spread")).toBeNull();
+    expect(screen.queryByText("Excluded bank", { exact: false })).toBeNull();
+  });
+
   it("shows a payable loan instalment and its split to the currency unit", async () => {
     vi.stubGlobal(
       "fetch",

@@ -16,6 +16,7 @@ describe("index fund redemption queue indexes", () => {
     const partials = queue
       .map((c) => c[3].partialFilterExpression)
       .filter((p): p is Record<string, unknown> => p !== undefined);
+    expect(partials).toContainEqual({ status: { $in: ["queued", "partial"] } });
     expect(partials).toContainEqual({ status: "processing" });
     expect(partials).toContainEqual({ pendingSettlementProjection: { $exists: true } });
   });

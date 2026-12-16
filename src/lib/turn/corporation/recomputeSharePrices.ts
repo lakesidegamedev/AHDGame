@@ -10,6 +10,11 @@
  * batch into bondTurn + recompute ensures every downstream snapshot consumer
  * sees the post-recompute price.
  */
+import {
+  decodeBondSnapshots,
+  decodeCorporationSnapshots,
+  decodeSectorSnapshots,
+} from "@/lib/db/sectorSnapshot";
 import { formalizedSubsidiaryCountByParentId } from "@/lib/corporations/subsidiaries/helpers";
 import { ObjectId, type Db, type AnyBulkWriteOperation } from "mongodb";
 import { getDb } from "@/lib/mongodb";
@@ -138,9 +143,11 @@ async function loadSharePriceRecomputeLookups(
   const [valuationRows, cfg, honestBalanceSheetsStage, corporateLoanRows] = await Promise.all([
     Promise.all([
       corporationsCollection(database)
-        .find(
+        .find<Buffer>(
           {},
           {
+            raw: true,
+            batchSize: 4_000,
             projection: {
               countryId: 1,
               countryOwnerId: 1,
@@ -181,11 +188,14 @@ async function loadSharePriceRecomputeLookups(
             },
           }
         )
-        .toArray(),
+        .toArray()
+        .then(decodeCorporationSnapshots),
       corporateSectorsCollection(database)
-        .find(
+        .find<Buffer>(
           {},
           {
+            raw: true,
+            batchSize: 20_000,
             projection: {
               corporationId: 1,
               countryId: 1,
@@ -197,11 +207,14 @@ async function loadSharePriceRecomputeLookups(
             },
           }
         )
-        .toArray(),
+        .toArray()
+        .then(decodeSectorSnapshots),
       bondsCollection(database)
-        .find(
+        .find<Buffer>(
           { matured: false },
           {
+            raw: true,
+            batchSize: 8_000,
             projection: {
               issuerType: 1,
               corporationId: 1,
@@ -215,7 +228,8 @@ async function loadSharePriceRecomputeLookups(
             },
           }
         )
-        .toArray(),
+        .toArray()
+        .then(decodeBondSnapshots),
       centralBanksCollection(database)
         .find(
           {},

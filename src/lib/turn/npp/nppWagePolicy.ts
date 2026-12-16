@@ -11,7 +11,11 @@
 import type { ObjectId } from "mongodb";
 import type { Corporation } from "@/lib/db/types";
 import { clampWageLevel } from "@/lib/labour/laborCost";
-import { sectorShortageScore, type CommodityPriceRatioFn } from "@/lib/turn/npp/marketSignals";
+import {
+  sectorShortageScore,
+  type CommodityPriceRatioFn,
+  type PlacementSignals,
+} from "@/lib/turn/npp/marketSignals";
 import { CHRONIC_LOW_FILL_THRESHOLD } from "@/lib/turn/npp/strategyExpectedRevenue";
 import type { SectorProfitInfo } from "@/lib/turn/npp/sectorProfitability";
 import type { NppSectorUpdateDoc } from "@/lib/turn/npp/corpDecisionTypes";
@@ -34,12 +38,21 @@ export function pushNppWageUpdates(args: {
   sectorProfits: SectorProfitInfo[];
   divestedSectorIds: ObjectId[];
   priceRatioOf: CommodityPriceRatioFn;
+  statePriceRatioOf?: PlacementSignals["statePriceRatioOf"];
   now: Date;
   sectorUpdates: NppWageSectorUpdate[];
   /** Which sold share the glut test reads (rules/fundedSellThrough nppSoldShare). */
   soldShareWorld: SoldShareWorld;
 }): void {
-  const { corp, sectorProfits, divestedSectorIds, priceRatioOf, now, soldShareWorld } = args;
+  const {
+    corp,
+    sectorProfits,
+    divestedSectorIds,
+    priceRatioOf,
+    statePriceRatioOf,
+    now,
+    soldShareWorld,
+  } = args;
   for (const sp of sectorProfits) {
     if (divestedSectorIds.includes(sp.sector._id)) continue;
     if (sp.sector.mothballed === true) continue;
@@ -48,7 +61,8 @@ export function pushNppWageUpdates(args: {
     const shortage = sectorShortageScore(
       sp.sector.sectorType,
       sp.sector.countryId ?? corp.countryId,
-      priceRatioOf
+      (commodity, cid) =>
+        statePriceRatioOf?.(commodity, sp.sector.stateId) ?? priceRatioOf(commodity, cid)
     );
     let target = NPP_WAGE_BASELINE;
     if (chronicLowFill || sp.marginCategory === "loss" || shortage <= 0.85) {

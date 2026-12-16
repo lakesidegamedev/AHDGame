@@ -81,7 +81,7 @@ export const WIKI_LAST_UPDATED: Record<string, string> = {
   "elections-player-guide": "2026-12-10",
   "embargo-and-trade-exposure": "2026-11-16",
   "endgame-goals": "2026-11-16",
-  "executive-term-limits": "2026-11-16",
+  "executive-term-limits": "2026-12-16",
   "extraction-contracts": "2026-11-16",
   faq: "2026-11-20",
   "fighting-a-battle": "2026-11-16",

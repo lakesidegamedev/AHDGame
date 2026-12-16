@@ -14,7 +14,7 @@ import { METRIC_HISTORY_CAP, snapshotMetricHistory } from "./metricHistory";
 const mongoDb = (value: unknown): Db => value as Db;
 
 function makeDb(stateMetrics: unknown[]) {
-  const bulkWrite = vi.fn().mockResolvedValue({ ok: 1 });
+  const bulkWrite = vi.fn().mockResolvedValue({ matchedCount: 0 });
 
   const findMetrics = vi.fn(() => ({ toArray: async () => stateMetrics }));
   return {
@@ -83,9 +83,9 @@ describe("snapshotMetricHistory", () => {
       })
     );
 
-    expect(db._bulkWrite).toHaveBeenCalledTimes(1);
+    expect(db._bulkWrite).toHaveBeenCalledTimes(2);
 
-    const [ops] = db._bulkWrite.mock.calls[0] as Array<
+    const [ops] = db._bulkWrite.mock.calls[1] as Array<
       Array<{ updateOne: { filter: { _id: string }; update: unknown } }>
     >;
     expect(ops.map((op) => op.updateOne.filter._id)).toEqual(["TX", "NY", "federal"]);
@@ -116,7 +116,7 @@ describe("snapshotMetricHistory", () => {
     ]);
 
     expect(await snapshotMetricHistory(mongoDb(db), 12)).toBe(1);
-    const [ops] = db._bulkWrite.mock.calls[0]!;
+    const [ops] = db._bulkWrite.mock.calls[1]!;
     const readings = ops[0].updateOne.update[0].$set;
     expect(Object.keys(readings)).toEqual(["economic.customReading"]);
     expect(historyAppendInfo(readings["economic.customReading"])).toEqual({
@@ -132,7 +132,10 @@ describe("snapshotMetricHistory", () => {
     }));
     const db = makeDb(docs);
     const releases: Array<() => void> = [];
-    db._bulkWrite.mockImplementation(() => new Promise<void>((resolve) => releases.push(resolve)));
+    db._bulkWrite.mockImplementation(
+      (ops: unknown[]) =>
+        new Promise((resolve) => releases.push(() => resolve({ matchedCount: ops.length })))
+    );
     const snapshot = snapshotMetricHistory(mongoDb(db), 12);
 
     await vi.waitFor(() => expect(db._bulkWrite).toHaveBeenCalledTimes(2));

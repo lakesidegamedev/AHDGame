@@ -17,7 +17,7 @@ function canonicalize(value) {
   return value;
 }
 
-function stripVersionOnlyFields(filePath, rawJson) {
+export function stripVersionOnlyFields(filePath, rawJson) {
   const parsed = JSON.parse(rawJson);
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return parsed;
   if (filePath === "package.json") {

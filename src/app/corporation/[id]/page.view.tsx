@@ -1,5 +1,6 @@
 "use client";
 
+import { SbaOfferCard } from "@/components/banking/SbaOfferCard";
 import { resolveCreditStanding } from "@/lib/corporations/creditStanding";
 import type { ReactNode } from "react";
 import type { CorporationDetailPageViewContext } from "./page";
@@ -436,6 +437,14 @@ export function renderCorporationDetailPageView(
                 <div className="space-y-8">
                   {tab === "overview" && (
                     <>
+                      {isCeo && bondInfo?.isCeo && bondInfo.sbaLine && (
+                        <SbaOfferCard
+                          companyId={corporation._id}
+                          pathId={id}
+                          name={corporation.name}
+                          quote={bondInfo.sbaLine}
+                        />
+                      )}
                       <OverviewTab
                         corporation={corporation}
                         financials={financials}
@@ -633,6 +642,7 @@ export function renderCorporationDetailPageView(
                       const bankLoansPanel = (
                         <div id="corp-bank-loans" className="scroll-mt-24">
                           <CorporateBankLoansPanel
+                            corporationId={corporation._id}
                             bondInfo={bondInfo}
                             bondLoading={!bondInfo && !bondInfoFailed && tab === "credit"}
                             liquidCapital={corporation.liquidCapital}
@@ -645,12 +655,11 @@ export function renderCorporationDetailPageView(
                         </div>
                       );
 
-                      // The CEO is the only one who can issue bonds, so lead with the
-                      // interactable issuance controls for them; everyone else sees the
-                      // credit-rating readout first. Bank loans sit right alongside bonds.
                       const panels = (
                         isCeo
-                          ? [bondsPanel, bankLoansPanel, creditPanel]
+                          ? bondInfo?.sbaLine
+                            ? [bankLoansPanel, bondsPanel, creditPanel]
+                            : [bondsPanel, bankLoansPanel, creditPanel]
                           : [creditPanel, bankLoansPanel, bondsPanel]
                       ).filter(Boolean);
 

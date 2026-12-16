@@ -1,9 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import * as feasibility from "./productionFeasibilityRules";
 import {
   inputOrderId,
   inputReservationId,
   buildProducerInputOrders,
 } from "./productionInputOrders";
+import { buildPlanningTables } from "./planningTables";
 import type { ProductionPlan } from "./productionPlan";
 import type { ProducerEconomyInput } from "./productionTypes";
 import type { ProducerOffer, PurchaseOrder } from "./producerQuotes";
@@ -64,7 +66,7 @@ const outsideBuyer: PurchaseOrder = {
   maximumUnitPrice: 4.5,
 };
 
-function setup(plans: ProductionPlan[], maximum: number) {
+function setup(plans: ProductionPlan[], maximum: number, priority?: number) {
   const externalOffers = [supplier];
   const externalOrders = [outsideBuyer];
   const accounts = ["company", "supplier", "buyer"].map((id) => ({ id, cash: 100 }));
@@ -80,6 +82,7 @@ function setup(plans: ProductionPlan[], maximum: number) {
         producerId: "maker",
         commodity: "iron",
         supplierOfferId: supplier.id,
+        ...(priority !== undefined ? { priority } : {}),
         units: 1.5,
         unitPrice: 3,
       },
@@ -106,6 +109,93 @@ function setup(plans: ProductionPlan[], maximum: number) {
 }
 
 describe("production input order stock indexes", () => {
+  it("keeps empty stocks independent of repeated balances in the same lane", () => {
+    const steel = output("steel", "world", 1, { kind: "manual", unitPrice: 5 });
+    const empty = { commodity: "iron", units: 0, value: 0 };
+    const unsold = { commodity: "steel", book: "world", units: 0 };
+    const common = { inputs: [recipe("iron", "world", 1)], outputs: [steel] };
+    const maker = plan("maker", { ...common, inputStock: [empty], outputStock: [unsold] });
+    const second = plan("next", {
+      ...common,
+      inputStock: [empty, { ...empty, units: 1 }, empty, { ...empty, units: 2 }],
+      outputStock: [unsold, { ...unsold, units: 4 }, unsold],
+    });
+    const actual = setup([maker, second], 8);
+    const expected = setup(
+      [
+        plan("maker", common),
+        plan("next", {
+          ...common,
+          inputStock: [{ ...empty, units: 3 }],
+          outputStock: [{ ...unsold, units: 4 }],
+        }),
+      ],
+      8
+    );
+    expect(actual.orders).toEqual(expected.orders);
+    expect(actual.offers).toEqual(expected.offers);
+    expect(actual.plannedById).toEqual(expected.plannedById);
+    expect(maker.inputStock).toEqual([empty]);
+    expect(maker.outputStock).toEqual([unsold]);
+  });
+
+  it("keeps unique stock and priority breaks in order before the next plant", () => {
+    const solve = vi.spyOn(feasibility, "feasibleProductionSparse");
+    try {
+      const maker = plan("maker", {
+        inputs: [
+          recipe("iron", "world", 1),
+          recipe("coal", "world", 1),
+          recipe("water", "world", 1),
+        ],
+        inputStock: [
+          { commodity: "iron", units: 2, value: 0 },
+          { commodity: "coal", units: 4, value: 0 },
+          { commodity: "water", units: 4, value: 0 },
+        ],
+        outputs: [output("steel", "world", 1, { kind: "manual", unitPrice: 5 })],
+      });
+      const next = plan("next", {
+        outputs: [output("food", "world", 1, { kind: "manual", unitPrice: 6 })],
+      });
+      const { plannedById } = setup([maker, next], 8, 2);
+      expect(solve.mock.calls[0][0].activities).toEqual([
+        { id: '["maker",0]', value: 16 * 1.0001 },
+        { id: '["maker",1]', value: 12 * 1.0001 },
+        { id: '["maker",2]', value: 4 },
+        { id: '["maker",3]', value: 32 },
+        { id: '["next",0]', value: 64 },
+      ]);
+      expect(plannedById.get("maker")).toBeCloseTo(4);
+      expect(plannedById.get("next")).toBeCloseTo(8);
+    } finally {
+      solve.mockRestore();
+    }
+  });
+
+  it("keeps escaped input IDs and book-specific stock separate across sites", () => {
+    const commodity = 'steel"\\鋼';
+    const maker = plan("maker", { inputs: [recipe("iron", "world", 1)] });
+    const sites = ["world", "country:US", "world"].map((book, index) =>
+      plan(`site\n"${index}`, {
+        inputs: [recipe(commodity, book, 1)],
+        outputs: [output(commodity, book, 1, { kind: "manual", unitPrice: 5 })],
+        outputStock: [
+          { commodity, book: "world", units: 7 },
+          { commodity, book: "country:US", units: 3 },
+        ],
+      })
+    );
+    const { orders, offers, plannedById } = setup([maker, ...sites], 2);
+    for (const site of sites) {
+      const id = JSON.stringify([site.id, "input", commodity]);
+      const book = site.inputs[0].book;
+      expect(orders.find((order) => order.id === id)?.book).toBe(book);
+      const offer = offers.find((row) => row.id === JSON.stringify([site.id, "output", commodity]));
+      expect(offer?.units).toBe((book === "world" ? 7 : 3) + plannedById.get(site.id)!);
+    }
+  });
+
   it("preserves JSON output offer IDs for ASCII and escaped recipe names", () => {
     const maker = plan("maker", { inputs: [recipe("iron", "world", 1)] });
     const producer = plan('site "β"\n', {
@@ -207,17 +297,139 @@ describe("production input order stock indexes", () => {
     }
   });
 
+  it("reuses recipe data across plans and resolves reserved and inactive inputs in order", () => {
+    const plans = [
+      plan("empty", {}),
+      plan("maker", {
+        inputs: [
+          recipe("iron", "world", 19),
+          recipe("unused", "world", 0),
+          recipe("steel", "world", 1),
+        ],
+      }),
+      plan("last", { inputs: [recipe("wood", "world", 3)] }),
+      plan("tail", {}),
+    ];
+    const orders = setup(plans, 2);
+    const input = {
+      plans,
+      physicalMaximum: new Map(plans.map((p) => [p.id, 2])),
+      buildOrderIdsForInput: orders.orderIdsForInput,
+      consumerOrders: [],
+      storeSites: [],
+      storeCapacityByState: new Map<string, number>(),
+    };
+    const tables = buildPlanningTables({
+      ...input,
+      plannedById: new Map(orders.plannedById),
+      planningRows: orders.planningRows,
+    });
+    const rebuilt = buildPlanningTables({
+      ...input,
+      plannedById: new Map(orders.plannedById),
+      inputOrderRows: orders.inputOrderRows,
+    });
+    const [iron, inactive, steel, wood] = orders.inputOrderRows;
+    expect(tables.planPlanningInputs[1][0]).toBe(iron);
+    expect(tables.planningInputs[1]).toEqual([iron, steel]);
+    expect(
+      [iron, inactive, steel, wood].map((r) => [r.orderIndexOffset, r.inputShare, r.minor])
+    ).toEqual([
+      [0, 0.95, false],
+      [2, 0, false],
+      [3, 0.05, true],
+      [4, 1, false],
+    ]);
+    const ids = [
+      wood.orderIds[0],
+      iron.orderIds[1],
+      inactive.orderIds[0],
+      steel.orderIds[0],
+      iron.orderIds[0],
+    ];
+    const resolve = (id: string) => ids.indexOf(id);
+    tables.resolveOrderIndices(resolve);
+    rebuilt.resolveOrderIndices(resolve);
+    expect([...tables.orderIndexData]).toEqual([4, 1, 2, 3, 0]);
+    expect(tables.orderIndexData).toEqual(rebuilt.orderIndexData);
+    expect(tables.planningInputs).toMatchObject(rebuilt.planningInputs);
+    expect(tables.planPlanningInputs).toMatchObject(rebuilt.planPlanningInputs);
+  });
+
+  it.each([false, true])("preserves receipt key order with internal pricing %s", (priced) => {
+    const maker = plan("maker", { stateId: "NY", inputs: [recipe("iron", "world", 1)] });
+    const sibling = plan("second", {
+      internalTransferPricing: { mode: priced ? "cost" : "free" },
+    });
+    const { orders } = setup([maker, sibling], 2);
+    const [opening, contract] = orders.slice(-2);
+    const common = [
+      "id",
+      ...(priced ? ["internalAccountingSiteId"] : []),
+      "accountId",
+      "commodity",
+      "book",
+      "units",
+      "maximumUnitPrice",
+      "priority",
+      "fairShare",
+      "eligibleOfferIds",
+      "countryId",
+      "stateId",
+    ];
+    expect(Object.keys(opening)).toEqual([...common, "quantityGroup"]);
+    expect(Object.keys(contract)).toEqual([
+      ...common,
+      "contractUnitPrice",
+      "supplierOfferId",
+      "quantityGroup",
+    ]);
+    for (const order of [opening, contract])
+      expect(order.internalAccountingSiteId).toBe(priced ? "maker" : undefined);
+  });
+
   it("shares order IDs and keeps the original reservation limit across trials", () => {
     const maker = plan("maker", { inputs: [recipe("iron", "world", 1)] });
     const result = setup([maker], 2);
     const ids = result.orderIdsForInput(maker.id, "iron");
     expect(result.inputOrderRows[0].orderIds).toBe(ids);
+    const opening = result.orders.slice(-2);
+    const group = opening[0].quantityGroup!;
+    const original = group.maximumUnits;
+    expect(opening[1].quantityGroup).toBe(group);
+    expect(opening[1].units).toBe(Math.min(1.5, original));
     for (const units of [0, 0.75, 2]) {
       result.plannedById.set(maker.id, units);
       const orders = result.inputOrders();
       expect(orders[1].units).toBe(Math.min(1.5, units));
-      expect(result.reservedUnitsById.get(ids[1])).toBe(1.5);
+      const reserved = result.planningRows.rows[0][0].reserved![0];
+      expect(reserved.baseReservedOrder.id).toBe(ids[1]);
+      expect(reserved.reservation.units).toBe(1.5);
+      expect(orders[0].quantityGroup).toBe(orders[1].quantityGroup);
+      expect(orders[0].quantityGroup).not.toBe(group);
+      expect(opening[0].units).toBe(original);
+      expect(opening[1].units).toBe(Math.min(1.5, original));
+      expect(group.maximumUnits).toBe(original);
     }
+  });
+
+  it("reuses unchanged routed groups only for the first trial and rebuilds changed shortfalls", () => {
+    const maker = plan("maker", { inputs: [recipe("iron", "world", 1)] });
+    const result = setup([maker], 2);
+    const seed = result.inputOrders();
+    seed[0].fallbackOfferIds = ["fallback"];
+    const first = result.inputOrders(seed);
+    expect(first[0]).toBe(seed[0]);
+    expect(first[1]).toBe(seed[1]);
+    const oldLimit = seed[0].quantityGroup!.maximumUnits;
+    const updated = oldLimit === 0 ? 2 : 0;
+    result.plannedById.set(maker.id, updated);
+    const changed = result.inputOrders(seed);
+    expect(changed).toStrictEqual(result.inputOrders());
+    expect(changed[0].quantityGroup).toBe(changed[1].quantityGroup);
+    expect(changed[1].units).toBe(Math.min(1.5, updated));
+    expect(seed[0].quantityGroup!.maximumUnits).toBe(oldLimit);
+    expect(result.inputOrders()[0]).not.toBe(changed[0]);
   });
 
   it("appends more than 150,000 input orders without overflowing the JS argument stack", () => {

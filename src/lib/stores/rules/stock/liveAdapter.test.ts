@@ -16,7 +16,11 @@ describe("liveAdapter", () => {
     expect(active?.legacyShare).toBe(0);
   });
 
-  it("runs a live multi-store turn with routed contracts, freight demand, and reconciled ledger rows", () => {
+  it.each([
+    { stage: undefined, offFocusAdjustment: 0.18, focusAdjustment: -0.12 },
+    { stage: 2, offFocusAdjustment: 0.495, focusAdjustment: -0.12 },
+    { stage: 0, offFocusAdjustment: 0, focusAdjustment: 0 },
+  ])("applies stage $stage to settled stock retail bills", (test) => {
     const res = applyStockRetailTurn({
       worldEpoch: "ep-1",
       turn: 10,
@@ -121,7 +125,7 @@ describe("liveAdapter", () => {
           priceOffset: -0.05,
         },
       ],
-      config: { retailV2Enabled: true },
+      config: { retailV2Enabled: true, conglomerateScopeStage: test.stage },
     });
 
     expect(res.reconciled).toBe(true);
@@ -138,14 +142,19 @@ describe("liveAdapter", () => {
     const rowSum = view.rows.reduce((sum, r) => sum + r.value, 0);
     expect(rowSum).toBeCloseTo(view.operatingProfit, 6);
     expect(view.operatingProfit).toBeCloseTo(ecomLedger.profit * 24, 6);
-    expect(view.rows.some((r) => r.key === "scope" && r.value < 0)).toBe(true);
+    const runningBase = (ledger: typeof ecomLedger) =>
+      ledger.fixedRunningCost +
+      ledger.variableRunningCost +
+      ledger.outsideFreightCost +
+      ledger.complexityCost;
+    expect(ecomLedger.scopeAdjustment).toBeCloseTo(
+      runningBase(ecomLedger) * test.offFocusAdjustment
+    );
     expect(view.rows.some((r) => r.key === "interstate_freight" && r.value < 0)).toBe(true);
 
-    const localView = buildStockStoreLedgerView({
-      turn: 10,
-      turnsPerDay: 24,
-      ledger: res.ledgerBySectorId["s-local"]!,
-    });
-    expect(localView.rows.some((r) => r.key === "scope" && r.value > 0)).toBe(true);
+    const localLedger = res.ledgerBySectorId["s-local"]!;
+    expect(localLedger.scopeAdjustment).toBeCloseTo(
+      runningBase(localLedger) * test.focusAdjustment
+    );
   });
 });

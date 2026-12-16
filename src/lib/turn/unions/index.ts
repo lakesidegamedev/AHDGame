@@ -1,4 +1,5 @@
 import type { Db } from "mongodb";
+import { decodeSectorSnapshots } from "@/lib/db/sectorSnapshot";
 import { isBackgroundInPreset } from "@/lib/world/eraRoster";
 import { ObjectId } from "mongodb";
 import type { AnyBulkWriteOperation } from "mongodb";
@@ -264,7 +265,10 @@ export async function processUnionsTurn(db: Db, turn?: number): Promise<UnionsTu
 
   // Inactivity auto-vacancy, mirrors isInactiveCeoPenaltyCandidate's
   // lastActivity/createdAt lookup exactly.
-  const ownerIds = owned.map((u) => u.ownerId).filter((id): id is ObjectId => id != null);
+  const ownerIds = owned
+    .filter((u) => u.ownerType !== "npp")
+    .map((u) => u.ownerId)
+    .filter((id): id is ObjectId => id != null);
   const owners = ownerIds.length
     ? await charactersCollection(db)
         .find({ _id: { $in: ownerIds } }, { projection: { _id: 1, userId: 1 } })
@@ -325,12 +329,37 @@ export async function processUnionsTurn(db: Db, turn?: number): Promise<UnionsTu
 
   if (stillOwned.length > 0) {
     const stillOwnedIds = stillOwned.map((u) => u._id);
-    const representedSectors = await corporateSectorsCollection(db)
-      .find(
-        { representingUnionId: { $in: stillOwnedIds } },
-        { projection: { representingUnionId: 1, workers: 1, unionization: 1, wagePerWorker: 1 } }
-      )
-      .toArray();
+    const duesReads = [
+      corporateSectorsCollection(db)
+        .find<Buffer>(
+          { representingUnionId: { $in: stillOwnedIds } },
+          {
+            projection: {
+              _id: 0,
+              representingUnionId: 1,
+              workers: 1,
+              unionization: 1,
+              wagePerWorker: 1,
+            },
+            raw: true,
+            batchSize: 20_000,
+          }
+        )
+        .toArray()
+        .then(decodeSectorSnapshots),
+      unionOrganizersCollection(db)
+        .find(
+          { unionId: { $in: stillOwnedIds }, strength: { $gt: 0 } },
+          { projection: { _id: 0, unionId: 1, characterId: 1, strength: 1 }, batchSize: 2_000 }
+        )
+        .toArray(),
+    ] as const;
+    const [representedSectors, organizers] = await Promise.all(duesReads).catch(
+      async (error: unknown) => {
+        await Promise.allSettled(duesReads);
+        throw error;
+      }
+    );
     const sectorsByUnionId = new Map<string, CorporateSector[]>();
     for (const sector of representedSectors) {
       const key = sector.representingUnionId!.toString();
@@ -339,12 +368,6 @@ export async function processUnionsTurn(db: Db, turn?: number): Promise<UnionsTu
       else sectorsByUnionId.set(key, [sector]);
     }
 
-    const organizers = await unionOrganizersCollection(db)
-      .find(
-        { unionId: { $in: stillOwnedIds }, strength: { $gt: 0 } },
-        { projection: { unionId: 1, characterId: 1, strength: 1 } }
-      )
-      .toArray();
     const organizersByUnionId = new Map<string, UnionOrganizer[]>();
     for (const organizer of organizers) {
       const key = organizer.unionId.toString();

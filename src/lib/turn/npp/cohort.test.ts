@@ -3,9 +3,16 @@ import {
   cohortTailModulusEligible,
   criticalLogisticsStaggerEligible,
   glutStaggerEligible,
+  glutStaggerFilter,
 } from "./cohort";
 
 describe("cohort stagger alignment", () => {
+  it("leaves ambiguous turn arithmetic to the original eligibility check", () => {
+    expect(glutStaggerFilter(Number.MAX_SAFE_INTEGER)).toEqual({});
+    expect(glutStaggerFilter(Number.NaN)).toEqual({});
+    expect(glutStaggerFilter(0.5)).toEqual({});
+  });
+
   it("aligns modulus 2 and modulus 4 cohort wakeups with every glutStaggerEligible slot", () => {
     for (let i = 0; i < 256; i++) {
       const corpId = `650000000000000000${i.toString(16).padStart(6, "0")}`;

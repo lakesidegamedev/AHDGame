@@ -6,7 +6,7 @@ import {
   generateWealthListSnapshots,
 } from "./stockExchangeSnapshot";
 import type { Db } from "mongodb";
-import { ObjectId } from "mongodb";
+import { BSON, ObjectId } from "mongodb";
 import { resetCorpFxRateCacheForTests } from "@/lib/currency/corporationCapital";
 import { ALL_EXCHANGES } from "@/lib/constants/exchangeRegistryTables";
 
@@ -643,6 +643,62 @@ describe("stockExchangeSnapshot", () => {
         priceChange24h: 25,
         priceChange48h: 100,
       });
+    });
+
+    it("combines separate history rows for a raw listing without changing the source rows", async () => {
+      const corpId = new ObjectId();
+      const corp = createCorporation({ _id: corpId, sharePrice: 100 });
+      const first = Object.freeze({ _id: corpId, h1: { turn: 99, sharePrice: 100 } });
+      const history = createMockChain([]);
+      history.aggregate
+        .mockReturnValueOnce(createMockChain([first]))
+        .mockReturnValueOnce(createMockChain([]))
+        .mockReturnValueOnce(createMockChain([{ _id: corpId, h24: { turn: 76, sharePrice: 80 } }]))
+        .mockReturnValueOnce(createMockChain([]))
+        .mockReturnValueOnce(
+          createMockChain([{ _id: corpId, earliest: { turn: 60, sharePrice: 50 } }])
+        );
+      mockCollections({
+        corporations: createCorporationChain([BSON.serialize(corp)]),
+        corporationHistory: history,
+      });
+      await generateStockExchangeSnapshots(100, mockDb);
+      const global = mockUpdateOne.mock.calls.find(([filter]) => filter._id === "global")![1].$set;
+      expect(global.listings[0]).toMatchObject({
+        priceChange1h: 0,
+        priceChange24h: 25,
+        priceChange48h: 100,
+      });
+      expect(Object.keys(first)).toEqual(["_id", "h1"]);
+    });
+
+    it("reads the earliest price and splits while sectors load and waits to publish", async () => {
+      const sectors = createMockChain([]);
+      let release!: () => void;
+      sectors.toArray.mockReturnValue(
+        new Promise<void[]>((resolve) => {
+          release = () => resolve([]);
+        })
+      );
+      const history = createMockChain([]);
+      const splits = createMockChain([]);
+      mockCollections({
+        corporations: createCorporationChain([createCorporation()]),
+        corporationHistory: history,
+        corporateSectors: sectors,
+        shareTradeHistory: splits,
+      });
+      const snapshot = generateStockExchangeSnapshots(100, mockDb);
+      try {
+        await vi.waitFor(() => expect(splits.find).toHaveBeenCalledOnce());
+        expect(history.aggregate).toHaveBeenCalledTimes(5);
+        expect(sectors.toArray).toHaveBeenCalledOnce();
+        expect(snapshotBulkWrite).not.toHaveBeenCalled();
+      } finally {
+        release();
+        await snapshot;
+      }
+      expect(snapshotBulkWrite).toHaveBeenCalled();
     });
 
     it("reads settled income after loan interest publishes", async () => {

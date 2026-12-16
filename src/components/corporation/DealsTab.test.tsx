@@ -37,10 +37,12 @@ const offer = (over: Record<string, unknown>) => ({
 });
 
 let deals: Record<string, unknown>;
+let proposalError: unknown;
 const fetchMock = vi.fn();
 
 beforeEach(() => {
   deals = { enabled: true, incoming: [], outgoing: [] };
+  proposalError = undefined;
   fetchMock.mockImplementation((url: string, init?: RequestInit) => {
     const json = (body: unknown) => Promise.resolve({ ok: true, json: async () => body });
     if (url.startsWith("/api/corporations/buyer-search"))
@@ -51,8 +53,11 @@ beforeEach(() => {
         // A private target: rows stay listed with their figures stripped.
         sectors: [{ _id: "a" }, { _id: "b" }, { _id: "c" }],
       });
-    if (url === "/api/corporations/c1/deals")
+    if (url === "/api/corporations/c1/deals") {
+      if (init?.method === "POST" && proposalError)
+        return Promise.resolve({ ok: false, json: async () => proposalError });
       return init?.method === "POST" ? json({ ok: true }) : json(deals);
+    }
     return Promise.resolve({ ok: false, json: async () => ({}) });
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -95,6 +100,24 @@ describe("DealsTab", () => {
     });
   });
 
+  it("shows a rejected offer's minimum and funding shortfall in the buyer's currency", async () => {
+    proposalError = {
+      error: "The price must be at least ₳2,501",
+      details: { minimumPriceAnchor: 2_501 },
+    };
+    show();
+    await pickTarget();
+    fireEvent.change(screen.getByLabelText("Offer price"), { target: { value: "500" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send offer" }));
+
+    expect(
+      await screen.findByText(
+        "The minimum offer is 1,251 GBP. Your company needs 251 GBP more in cash to cover it."
+      )
+    ).toBeTruthy();
+    expect(screen.queryByText("The price must be at least ₳2,501")).toBeNull();
+  });
+
   it("premium only with a valuation", async () => {
     deals.outgoing = [
       offer({ offerId: "o1", targetName: "Valued Co" }),
@@ -127,7 +150,7 @@ describe("DealsTab", () => {
     // Offer above cash shows what is still to find, in this corporation's currency.
     fireEvent.change(screen.getByLabelText("Offer price"), { target: { value: "1500" } });
     expect(within(preview).getByText("Short by")).toBeTruthy();
-    expect(within(preview).getByText("A1000 GBP")).toBeTruthy();
+    expect(within(preview).getByText("1,000 GBP")).toBeTruthy();
   });
 
   it("lets buyer choose subsidiary or merge on incoming subsidiary sale offers", async () => {

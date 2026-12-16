@@ -82,18 +82,26 @@ export function settleCorporationAccounts(
 ): SectorCalculationsResult {
   const funded = context.funded;
 
+  const prepassCount = context.sectorOps.length;
   const corpMetadata = context.lookups.corporations.map((corp) =>
     processCorporationAccount(context, corp)
   );
 
-  const legacySectorOps: typeof context.sectorOps = [];
+  const legacySectorOps: typeof context.sectorOps | undefined = context.fundedDaily.size
+    ? []
+    : undefined;
   const fundedSectorOps: typeof context.sectorOps = [];
   const unstampedFundedOps: typeof context.sectorOps = [];
   const stampedIds = new Set<string>();
-  for (const op of context.sectorOps) {
+  const count = legacySectorOps ? context.sectorOps.length : prepassCount;
+  for (let i = 0; i < count; i++) {
+    const op = context.sectorOps[i];
     const sectorId = sectorIdHex(op.updateOne.filter._id);
-    const assessment = context.sectorTaxAssessmentsById.get(sectorId);
-    if (assessment) op.updateOne.update.$set.corporateTaxAssessment = assessment;
+    if (i < prepassCount) {
+      const assessment = context.sectorTaxAssessmentsById.get(sectorId);
+      if (assessment) op.updateOne.update.$set.corporateTaxAssessment = assessment;
+    }
+    if (!legacySectorOps) continue;
     if (context.fundedDaily.has(sectorId)) {
       fundedSectorOps.push(op);
       if (isStampedFundedUpdate(op.updateOne.update)) stampedIds.add(sectorId);
@@ -446,7 +454,7 @@ export function settleCorporationAccounts(
     }
   }
 
-  if (funded && context.fundedDaily.size > 0) {
+  if (funded && legacySectorOps) {
     const owned = new Set(SETTLEMENT_OWNED_SECTOR_FIELDS);
     let needsFiltering = false;
     for (const op of unstampedFundedOps) {
@@ -509,6 +517,7 @@ export function settleCorporationAccounts(
     capitalDividendPayments: context.capitalDividendPayments,
     passThroughTaxedDividendPayments: context.passThroughTaxedDividendPayments,
     corpDividendTaxedAtSourceAnchorByCorpId: context.corpDividendTaxedAtSourceAnchorByCorpId,
+    corpDividendTaxableInclusionAnchorByCorpId: context.corpDividendTaxableInclusionAnchorByCorpId,
     corpDividendPaymentsAnchorByCorpId: context.corpDividendPaymentsAnchorByCorpId,
     corpDividendPaymentsAnchorByCorpCurrency: context.corpDividendPaymentsAnchorByCorpCurrency,
     sectorFxSpreadFees: context.sectorFxSpreadFees,

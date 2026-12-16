@@ -27,7 +27,7 @@ import {
 import { turnMoveKey } from "@/lib/banking/moneyMove";
 import { loadBankPassLocksAndDepositors } from "./bankingPassLocks";
 
-import { substepMarker } from "@/lib/observability/phaseSubsteps";
+import { recordPhaseSubstep, substepMarker } from "@/lib/observability/phaseSubsteps";
 import { interleaveByKey, KeyedQueue, runInLanes } from "@/lib/turn/settlementLanes";
 
 import { resumeTreasuryReserveTransfers } from "@/lib/budget/treasuryReserveTransfer";
@@ -108,6 +108,7 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
+import { serviceSba } from "@/lib/banking/sbaTurn";
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 import type { Document } from "mongodb";
 
@@ -156,7 +157,9 @@ export async function processBankingTurn(
   // turn; batched, one write when the pass ends. Counts are unchanged.
   return withSettlementReadSnapshot(() =>
     withBankingTelemetryBatch(db, turn, async () => {
-      return runBankingTurn(db, turn, options);
+      const result = await runBankingTurn(db, turn, options);
+      await serviceSba(db, turn);
+      return result;
     })
   );
 }
@@ -322,6 +325,18 @@ async function runBankingTurn(
     npcLoanInterestEntries: [],
     namedLoanEntries: [],
   };
+  const depositSteps = substepMarker();
+  // Recovery is complete. These applied move ids are independent of
+  // depositor, loan and policy reads. Keep the same barrier before writes.
+  const parallelReads =
+    options.batchPerBankReads !== false && depositTakers.length > 0 && !boundSession(db);
+  const deliveredFlows = parallelReads ? loadBatchedDepositFlows(db, turn) : undefined;
+  void deliveredFlows?.catch(() => undefined);
+  const batchCashSupport =
+    parallelReads &&
+    depositTakers.length > 1 &&
+    typeof db.client?.startSession === "function" &&
+    assertTransactionSupportAtBoot().catch(() => false);
   let referenceContextPromise: ReturnType<typeof loadIncomePayoutReferenceContext> | undefined;
   const locksPromise = loadBankPassLocksAndDepositors(
     db,
@@ -427,12 +442,8 @@ async function runBankingTurn(
       insuredCapPromise,
       insuranceFundPromise,
       referenceContextPromise,
-      depositTakers.length && loadBatchedDepositFlows(db, turn),
-      depositTakers.length > 1 &&
-        options.batchPerBankReads !== false &&
-        typeof db.client?.startSession === "function" &&
-        !boundSession(db) &&
-        assertTransactionSupportAtBoot().catch(() => false),
+      deliveredFlows ?? (depositTakers.length && loadBatchedDepositFlows(db, turn)),
+      batchCashSupport,
     ]);
   passCaches.referenceContext = referenceContext;
   passCaches.insuredCapByCurrency = new Map(insuredCaps);
@@ -465,6 +476,7 @@ async function runBankingTurn(
       stages: processOneBank(db, turn, row, passCaches, policy, stageLocks, { ready, release }),
     };
   });
+  depositSteps.mark("depositTakers.reads");
   const borrowerLocks = new KeyedQueue();
   const borrowerInputs = (async () => {
     // Lock borrowers across the live loan-book pass and the dead-bank batch.
@@ -499,11 +511,10 @@ async function runBankingTurn(
     return { borrowerKeysByBank, deadBorrowerKeys };
   })();
   void borrowerInputs.catch(() => undefined);
-  let deadBankStarted = 0;
   const startDeadBankWork = async () => {
     const { deadBorrowerKeys } = await borrowerInputs;
-    deadBankStarted = Date.now();
-    return borrowerLocks.run(deadBorrowerKeys, () =>
+    const started = performance.now();
+    const work = borrowerLocks.run(deadBorrowerKeys, () =>
       processDeadBankLoans(
         db,
         turn,
@@ -550,9 +561,15 @@ async function runBankingTurn(
         }
       )
     );
+    return work.finally(() => {
+      const ms = performance.now() - started;
+      recordBankingStage(db, turn, "deadBankLoans", ms);
+      recordPhaseSubstep("loanBookOnly.deadBanks", ms);
+    });
   };
   const startLoanBookWork = async () => {
     const { borrowerKeysByBank } = await borrowerInputs;
+    const started = performance.now();
     return runInLanes(loanBookOnly, BANKING_LANES, (row) =>
       borrowerLocks.run(borrowerKeysByBank.get(String(row.corp._id)) ?? [], async () => {
         const loanResult = await processLoanBookOnlyBank(db, turn, row);
@@ -562,7 +579,7 @@ async function runBankingTurn(
         summary.loanPrincipalRepaid += loanResult.principalRepaid;
         summary.defaultsWrittenOff += loanResult.writtenOff;
       })
-    );
+    ).finally(() => recordPhaseSubstep("loanBookOnly.liveBanks", performance.now() - started));
   };
   let loanBookWork: ReturnType<typeof startLoanBookWork> | undefined;
   let deadBankWork: ReturnType<typeof startDeadBankWork> | undefined;
@@ -588,6 +605,7 @@ async function runBankingTurn(
       );
       const activeDepositTakers = banks.filter(({ current }) => current);
       await runInLanes(activeDepositTakers, BANKING_LANES, advance);
+      depositSteps.mark("depositTakers.depositFlows");
       const earning = activeDepositTakers.filter(
         ({ current }) => current?.stage === "depositInterest"
       );
@@ -596,6 +614,7 @@ async function runBankingTurn(
       );
       await settleDepositInterestWave(db, turn, interest, referenceContext, !!canBatchCash);
       await runInLanes(earning, BANKING_LANES, advance);
+      depositSteps.mark("depositTakers.interest");
       const premiumStages = banks.flatMap(({ current }) =>
         current?.stage === "premium" ? [current] : []
       );
@@ -607,6 +626,7 @@ async function runBankingTurn(
         !!canBatchCash
       );
       premiumStages.forEach(({ apply }, i) => apply(premiumResults[i]!));
+      depositSteps.mark("depositTakers.premiums");
       const active = banks.filter(({ current }) => current?.stage === "premium");
       await runInLanes(active, BANKING_LANES, async (bank) => {
         try {
@@ -617,6 +637,7 @@ async function runBankingTurn(
           bank.release();
         }
       });
+      depositSteps.mark("depositTakers.namedLoans");
       const householdStages = active.flatMap(({ current }) =>
         current?.stage === "householdBook" ? [current] : []
       );
@@ -627,6 +648,7 @@ async function runBankingTurn(
       );
       householdStages.forEach(({ apply }, i) => apply(householdResults[i]!));
       await runInLanes(active, BANKING_LANES, advance);
+      depositSteps.mark("depositTakers.householdLoans");
       const publications = active.flatMap(({ current }) =>
         current?.stage === "publication" ? [current] : []
       );
@@ -669,6 +691,7 @@ async function runBankingTurn(
       throw depositTakerOutcome.reason;
     }
 
+    depositSteps.mark("depositTakers.publication");
     steps.mark("depositTakers");
 
     const [loanBookOutcome, deadBankOutcome] = await Promise.allSettled([
@@ -685,7 +708,6 @@ async function runBankingTurn(
     summary.defaultsWrittenOff += deadBankResult.defaultsWrittenOff;
     summary.deadBankRecoveredToEstate = deadBankResult.recoveredToEstate;
     summary.deadBankRecoveredToInsurer = deadBankResult.recoveredToInsurer;
-    recordBankingStage(db, turn, "deadBankLoans", Date.now() - deadBankStarted);
     steps.mark("deadBankLoans");
 
     await timedBankingStage(db, turn, "interbank", () =>

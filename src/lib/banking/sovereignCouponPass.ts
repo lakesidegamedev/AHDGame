@@ -286,11 +286,17 @@ export async function loadSovereignCouponPass(
         ],
       };
     });
+    // Sorting the find by due turn can make Mongo scan the whole open
+    // backlog in book order to find a handful of affordable claims. Sort
+    // the matched rows on a projected key so the cash and receipt indexes
+    // can narrow the read first. Keep the book position as the tie breaker.
     const rows = await claims
-      .find(branches.length === 1 ? branches[0] : { $or: branches }, {
-        projection: SOVEREIGN_COUPON_CLAIM_PROJECTION,
-      })
-      .sort({ "claim.dueTurn": 1, order: 1 })
+      .aggregate<SovereignCouponClaimRecord>([
+        { $match: branches.length === 1 ? branches[0] : { $or: branches } },
+        { $project: { ...SOVEREIGN_COUPON_CLAIM_PROJECTION, due: "$claim.dueTurn", order: 1 } },
+        { $sort: { due: 1, order: 1 } },
+        { $project: SOVEREIGN_COUPON_CLAIM_PROJECTION },
+      ])
       .toArray();
     for (const row of rows) {
       const list = loadedByBudget.get(String(row.budgetId)) ?? [];

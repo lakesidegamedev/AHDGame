@@ -1,3 +1,7 @@
+import { migration as foundingLimitWiki } from "./entries/2026-12-16-founding-limit-wiki";
+import { migration as turnHistoryIndexes } from "./entries/2026-12-16-turn-history-indexes";
+import { migration as turnQueueIndexes } from "./entries/2026-12-16-turn-queue-indexes";
+import { migration as turnReportIndexes } from "./entries/2026-12-16-turn-report-indexes";
 import { migration as downsampleRetentionIndexes } from "./entries/2026-12-15-downsample-retention-indexes";
 import { migration as recoverTreasuryReceipts } from "./entries/2026-12-14-recover-treasury-receipts";
 import { migration as unifyResetTreasuryCash } from "./entries/2026-12-14-unify-reset-treasury-cash";
@@ -457,6 +461,10 @@ export const MIGRATIONS: Migration[] = [
   unifyResetTreasuryCash,
   recoverTreasuryReceipts,
   downsampleRetentionIndexes,
+  turnReportIndexes,
+  turnQueueIndexes,
+  turnHistoryIndexes,
+  foundingLimitWiki,
 ];
 
 // D13 rollback drill - registered but deliberately OUTSIDE the normal chain.
