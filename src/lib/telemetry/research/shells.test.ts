@@ -250,6 +250,21 @@ describe("buildSecurityTelemetryRowForTurn", () => {
     const db = createMockDb();
     seedMarket(db);
     const row = await buildSecurityTelemetryRowForTurn(db as unknown as Db, ctx, 100, observedAt);
+    expect(db.collectionMocks.bonds.find).toHaveBeenCalledWith(
+      { matured: { $ne: true } },
+      expect.objectContaining({
+        raw: true,
+        projection: expect.objectContaining({
+          "holders.fundId": 1,
+          "holders.nppId": 1,
+          "holders.bankId": 1,
+          "holders.corporationId": 1,
+          "holders.characterId": 1,
+          "holders.imperialCharacterId": 1,
+          "holders.units": 1,
+        }),
+      })
+    );
     const bond = row.securities.find((s) => s.assetClass === "bond");
     expect(bond).toMatchObject({
       priceBasis: "model",
