@@ -55,7 +55,16 @@ export async function collectEconomicSignalsForCountry(
 ): Promise<EconomicSignals> {
   // getBankId: shared-bank members (IE → ECB, SCO/WAL → BoE) have no doc under
   // their own id; without it they silently collected neutral signals forever.
-  const bank = await centralBanksCollection(db).findOne({ _id: getBankId(countryId) });
+  const bank = await centralBanksCollection(db).findOne(
+    { _id: getBankId(countryId) },
+    {
+      projection: {
+        countryId: 1,
+        gdpGrowthHistory: { $slice: -1 },
+        inflationHistory: { $slice: -1 },
+      },
+    }
+  );
 
   if (!bank) {
     return {
