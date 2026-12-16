@@ -147,59 +147,6 @@ export function buildProducerInputOrders({
       priority.set(commodity, (priority.get(commodity) ?? 0) + reservation.units);
     }
   }
-  const segments = indexedPlans.flatMap(({ plan: p, inputStockByCommodity: owned }) => {
-    const maximum = plannedById.get(p.id)!;
-    const idPrefix = segmentIdPrefix(p.id);
-    let priorityCoveredFraction = 0;
-    const priority = priorityReservedUnitsByPlanCommodity.get(p.id);
-    if (priority && maximum > 0 && p.inputs.length > 0) {
-      let minCovered = Infinity;
-      let anyPriorityInput = false;
-      for (const r of p.inputs) {
-        const reserved = priority.get(r.commodity);
-        if (!reserved) continue;
-        anyPriorityInput = true;
-        const required = maximum * r.unitsPerOutput;
-        const frac =
-          required > 0 ? Math.min(1, ((owned.get(r.commodity) ?? 0) + reserved) / required) : 0;
-        if (frac < minCovered) minCovered = frac;
-      }
-      if (anyPriorityInput && Number.isFinite(minCovered) && minCovered > 0) {
-        priorityCoveredFraction = minCovered;
-      }
-    }
-    if (p.inputStock.length === 0 && priorityCoveredFraction === 0)
-      return [
-        {
-          id: `${idPrefix}0]`,
-          plan: p,
-          owned,
-          from: 0,
-          to: maximum,
-          units: maximum,
-          priorityBacked: false,
-        },
-      ];
-    const boundaries = new Set([0, 1]);
-    for (const r of p.inputs) {
-      const required = maximum * r.unitsPerOutput;
-      const fraction = required > 0 ? (owned.get(r.commodity) ?? 0) / required : 0;
-      if (fraction > 0 && fraction < 1) boundaries.add(fraction);
-    }
-    if (priorityCoveredFraction > 0 && priorityCoveredFraction < 1) {
-      boundaries.add(priorityCoveredFraction);
-    }
-    const points = [...boundaries].sort((a, b) => a - b);
-    return points.slice(1).map((to, j) => ({
-      id: `${idPrefix}${j}]`,
-      plan: p,
-      owned,
-      from: points[j] * maximum,
-      to: to * maximum,
-      units: (to - points[j]) * maximum,
-      priorityBacked: priorityCoveredFraction > 0 && to <= priorityCoveredFraction + 1e-9,
-    }));
-  });
   const resources = new Map<string, { available: number; entries: ActivityCoefficients }>();
   const resource = (key: string) => {
     let row = resources.get(key);
@@ -235,27 +182,83 @@ export function buildProducerInputOrders({
     }
     return row;
   };
-  for (const [j, segment] of segments.entries()) {
-    const minor = minorByPlan.get(segment.plan.id)!;
-    const country = countryOfProducer?.(segment.plan.id);
-    for (const [k, recipe] of segment.plan.inputs.entries()) {
-      if (minor[k]) continue;
-      const key = `${recipe.commodity}\0${recipe.book}`;
-      const owned = segment.owned.get(recipe.commodity) ?? 0;
-      const need =
-        Math.max(0, segment.to * recipe.unitsPerOutput - owned) -
-        Math.max(0, segment.from * recipe.unitsPerOutput - owned);
-      resource(key).entries.add(j, need);
-      const own = wideCountries.get(key);
-      const row = country && own?.has(country) ? undefined : realOnlyRow(key);
-      if (row) row.entries.add(j, need);
+  // Emit the solver rows in plant and segment order. Keep just the
+  // producer and quantity for applying each returned fraction.
+  const activities: { id: string; value: number }[] = [];
+  const segmentPlans: string[] = [];
+  const segmentUnits: number[] = [];
+  for (const { plan: p, inputStockByCommodity: owned } of indexedPlans) {
+    const maximum = plannedById.get(p.id)!;
+    const idPrefix = segmentIdPrefix(p.id);
+    let priorityCoveredFraction = 0;
+    const priority = priorityReservedUnitsByPlanCommodity.get(p.id);
+    if (priority && maximum > 0 && p.inputs.length > 0) {
+      let minCovered = Infinity;
+      let anyPriorityInput = false;
+      for (const r of p.inputs) {
+        const reserved = priority.get(r.commodity);
+        if (!reserved) continue;
+        anyPriorityInput = true;
+        const required = maximum * r.unitsPerOutput;
+        const frac =
+          required > 0 ? Math.min(1, ((owned.get(r.commodity) ?? 0) + reserved) / required) : 0;
+        if (frac < minCovered) minCovered = frac;
+      }
+      if (anyPriorityInput && Number.isFinite(minCovered) && minCovered > 0) {
+        priorityCoveredFraction = minCovered;
+      }
     }
-    for (const output of segment.plan.outputs) {
-      const key = `${output.commodity}\0${output.book}`;
-      const made = segment.units * output.unitsPerOutput;
-      resource(key).entries.add(j, -made);
-      const row = realOnlyRow(key);
-      if (row) row.entries.add(j, -made);
+    let boundaries: Set<number> | undefined;
+    if (p.inputStock.length) {
+      for (const r of p.inputs) {
+        const required = maximum * r.unitsPerOutput;
+        const fraction = required > 0 ? (owned.get(r.commodity) ?? 0) / required : 0;
+        if (fraction > 0 && fraction < 1) (boundaries ??= new Set()).add(fraction);
+      }
+    }
+    if (priorityCoveredFraction > 0 && priorityCoveredFraction < 1)
+      (boundaries ??= new Set()).add(priorityCoveredFraction);
+    const points = boundaries ? [...boundaries].sort((a, b) => a - b) : undefined;
+    const minor = minorByPlan.get(p.id)!;
+    const outputValue = p.outputs.reduce(
+      (sum, o) => sum + o.unitsPerOutput * o.referenceUnitPrice,
+      0
+    );
+    const length = points?.length ?? 0;
+    for (let index = 0; index <= length; index++) {
+      const left = index === 0 ? 0 : points![index - 1];
+      const right = index === length ? 1 : points![index];
+      const from = left * maximum;
+      const to = right * maximum;
+      const units = (right - left) * maximum;
+      const priorityBacked = priorityCoveredFraction > 0 && right <= priorityCoveredFraction + 1e-9;
+      const j = activities.length;
+      activities.push({
+        id: `${idPrefix}${index}]`,
+        value: units * outputValue * (priorityBacked ? 1 + 1e-4 : 1),
+      });
+      segmentPlans.push(p.id);
+      segmentUnits.push(units);
+      const country = countryOfProducer?.(p.id);
+      for (let k = 0; k < p.inputs.length; k++) {
+        if (minor[k]) continue;
+        const recipe = p.inputs[k];
+        const key = `${recipe.commodity}\0${recipe.book}`;
+        const stock = owned.get(recipe.commodity) ?? 0;
+        const need =
+          Math.max(0, to * recipe.unitsPerOutput - stock) -
+          Math.max(0, from * recipe.unitsPerOutput - stock);
+        resource(key).entries.add(j, need);
+        const own = wideCountries.get(key);
+        if (own && !(country && own.has(country))) realOnlyRow(key)!.entries.add(j, need);
+      }
+      for (const output of p.outputs) {
+        const key = `${output.commodity}\0${output.book}`;
+        const made = units * output.unitsPerOutput;
+        resource(key).entries.add(j, -made);
+        const row = realOnlyRow(key);
+        if (row) row.entries.add(j, -made);
+      }
     }
   }
   const addAvailable = (commodity: string, book: string, units: number) => {
@@ -283,21 +286,14 @@ export function buildProducerInputOrders({
     if (wideCountries.get(key)?.has(offer.countryId!)) resource(key).available += offer.units;
   }
   const feasible = feasibleProductionSparse({
-    activities: segments.map((s) => ({
-      id: s.id,
-      value:
-        s.units *
-        s.plan.outputs.reduce((sum, o) => sum + o.unitsPerOutput * o.referenceUnitPrice, 0) *
-        (s.priorityBacked ? 1 + 1e-4 : 1),
-    })),
+    activities,
     constraints: [...resources.values(), ...realOnly.values()],
   });
   for (const p of plans) plannedById.set(p.id, 0);
-  for (const [j, segment] of segments.entries())
-    plannedById.set(
-      segment.plan.id,
-      plannedById.get(segment.plan.id)! + segment.units * feasible[j]
-    );
+  for (let j = 0; j < activities.length; j++) {
+    const id = segmentPlans[j];
+    plannedById.set(id, plannedById.get(id)! + segmentUnits[j] * feasible[j]);
+  }
   const proposedById = new Map(plannedById);
   const reservedUnitsById = new Map<string, number>();
   const internalAccountingAccounts = new Set(
