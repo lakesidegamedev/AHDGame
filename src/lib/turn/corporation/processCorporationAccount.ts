@@ -120,7 +120,9 @@ function prepareProcessCorporationAccount(
   // Per-sector records for territorial tax apportionment (fed rate by sector country,
   // state rate by sector state) and for tax-base blending (Tasks 3 and 4).
   let sectorMaintenanceTotal = 0;
+  let nextSectorOp = context.sectorOps.length;
   const sectorResults: Array<{
+    opsEnd: number;
     sectorId: string;
     sectorType: OperatingSectorType;
     operatingMethod: string | null | undefined;
@@ -262,6 +264,7 @@ function prepareProcessCorporationAccount(
     // Record per-sector metrics for tax apportionment and base blending (Tasks 3/4).
     sectorMaintenanceTotal += r.hourlyRevenue * (1 - r.effectiveMargin / 100);
     sectorResults.push({
+      opsEnd: context.sectorOps.length,
       sectorId: sectorIdStr,
       sectorType: sector.sectorType,
       operatingMethod: operatingMethodId(sector, context.currentTurn),
@@ -766,7 +769,16 @@ function prepareProcessCorporationAccount(
         carbonTier: universal.carbonIntensity.tier,
       };
     }
-    context.sectorTaxAssessmentsById.set(s.sectorId, assessment);
+    // Inline sectors append all their writes together, including guarded
+    // capacity updates. Only the internal supply pass wrote its ops earlier.
+    if (nextSectorOp === s.opsEnd) {
+      context.sectorTaxAssessmentsById.set(s.sectorId, assessment);
+    } else {
+      while (nextSectorOp < s.opsEnd) {
+        const op = context.sectorOps[nextSectorOp++];
+        op.updateOne.update.$set.corporateTaxAssessment = assessment;
+      }
+    }
   }
 
   const corporateTaxOwed = totalFederalTax + totalStateTax;
