@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { advanceProducerEconomy, type ProductionPlan } from "./production";
 import {
+  attributeCountryBooks,
   carriedStockByBook,
   marketAccountKind,
   marketAttributionGaps,
@@ -209,4 +210,55 @@ describe("old stock per country book", () => {
     expect(stock.has("US\0advertising")).toBe(false);
     expect(stock.get("CA\0steel")).toBeCloseTo(5, 9);
   });
+});
+
+it("orders company rows within each book and counts a reservation only once", () => {
+  const bid = (id: string, countryId: string, commodity: string, accountId: string) => ({
+    id,
+    accountId,
+    countryId,
+    commodity,
+    units: 4,
+    book: "world",
+    maximumUnitPrice: 3,
+  });
+  const quantityGroup = { id: "shared", maximumUnits: 6 };
+  const { books, companies } = attributeCountryBooks({
+    orders: [
+      { ...bid("first", "US", "coal", BUYER_CORP), quantityGroup },
+      bid("other", "US", "advertising", CORP),
+      bid("fr", "FR", "coal", BUYER_CORP),
+      { ...bid("next", "US", "coal", BUYER_CORP), quantityGroup },
+    ],
+    offers: [
+      {
+        id: "seller",
+        countryId: "US",
+        commodity: "coal",
+        accountId: CORP,
+        units: 5,
+        book: "world",
+        unitPrice: 2,
+      },
+    ],
+    orderResults: new Map([
+      ["first", { deliveredUnits: 3 }],
+      ["next", { deliveredUnits: 2 }],
+    ]),
+    offerResults: new Map([["seller", { deliveredUnits: 5 }]]),
+    kindOf: marketAccountKind,
+  });
+  expect(books.map((b) => [b.commodity, b.countryId, b.requestedBy.company])).toEqual([
+    ["advertising", "US", 4],
+    ["coal", "FR", 4],
+    ["coal", "US", 6],
+  ]);
+  expect(
+    companies.map((c) => [c.commodity, c.countryId, c.accountId, c.requested, c.filled, c.sold])
+  ).toEqual([
+    ["advertising", "US", CORP, 4, 0, 0],
+    ["coal", "FR", BUYER_CORP, 4, 0, 0],
+    ["coal", "US", CORP, 0, 0, 5],
+    ["coal", "US", BUYER_CORP, 6, 5, 0],
+  ]);
 });
