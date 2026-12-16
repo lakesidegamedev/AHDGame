@@ -147,6 +147,33 @@ describe("applyOversupplyCut", () => {
     expect(supplyOf([served.fintech, served.bank])).toBeCloseTo(1020, 6);
   });
 
+  it("keeps all company costs and scale order when only some products can be cut", () => {
+    const { bank } = glutWorld();
+    const software = plan("other", "bankCo", 2000, [output("software", 1)]);
+    const history = new Map([
+      ["software", { offered: 2000, taken: 2000 }],
+      ["financial_services", { offered: 600, taken: 300 }],
+      ["freight", { offered: 400, taken: 200 }],
+    ]);
+    const scales = applyOversupplyCut([bank, software], history, new Map([["bankCo", 160000]]));
+    // Cash covers the bank alone, but both sites draw from that same account.
+    expect([...scales]).toStrictEqual([
+      ["software", 1],
+      ["financial_services", 1],
+      ["freight", 1],
+    ]);
+    expect(bank.outputMultiplier).toBe(1);
+    const protectedScales = applyOversupplyCut(
+      [bank, software],
+      history,
+      rich,
+      undefined,
+      new Set(["bank|financial_services"])
+    );
+    expect(protectedScales.get("financial_services")).toBe(0.85);
+    expect(bank.outputMultiplier).toBe(1);
+  });
+
   it("leaves other goods and markets with no history alone", () => {
     const { fintech, bank } = glutWorld();
     const scales = applyOversupplyCut([fintech, bank], new Map(), rich);

@@ -38,17 +38,27 @@ function finite(x: number): number {
   return Number.isFinite(x) && x > 0 ? x : 0;
 }
 
-/** Share of planned output of the good each producer makes this turn: 1 = no cut. */
-export function oversupplyScale(input: OversupplyInput): number {
+/** A supply target is meaningful only if buyers could reach the surplus. */
+export function oversupplyTarget(
+  input: Omit<OversupplyInput, "plannedSupply">
+): number | undefined {
   const offered = finite(input.lastOffered);
   const taken = finite(input.lastTaken);
-  const planned = finite(input.plannedSupply);
-  if (!(offered > 0) || !(taken > 0) || !(planned > 0)) return 1;
-  if (taken >= OVERSUPPLY_SOLD_OUT * offered) return 1;
-  // Buyers went short: unsold units were out of their reach or over their
-  // price, not surplus. Cutting supply would only deepen the shortage.
-  if (finite(input.lastBuyerPressure ?? 0) >= OVERSUPPLY_SHORT_PRESSURE) return 1;
-  const target = OVERSUPPLY_TARGET_RATIO * taken;
+  if (!(offered > 0) || !(taken > 0)) return undefined;
+  if (taken >= OVERSUPPLY_SOLD_OUT * offered) return undefined;
+  // Buyers went short when some goods were out of reach.
+  if (finite(input.lastBuyerPressure ?? 0) >= OVERSUPPLY_SHORT_PRESSURE) return undefined;
+  return OVERSUPPLY_TARGET_RATIO * taken;
+}
+
+/** Share of planned output of the good each producer makes this turn (1 means no cut). */
+export function oversupplyScale(input: OversupplyInput): number {
+  return supplyScaleForTarget(oversupplyTarget(input), input.plannedSupply);
+}
+
+export function supplyScaleForTarget(target: number | undefined, plannedSupply: number): number {
+  const planned = finite(plannedSupply);
+  if (target === undefined || !(planned > 0)) return 1;
   if (planned <= target) return 1;
   return Math.max(OVERSUPPLY_MIN_SCALE, target / planned);
 }
