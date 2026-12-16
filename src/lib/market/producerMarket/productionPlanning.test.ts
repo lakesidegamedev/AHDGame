@@ -418,3 +418,32 @@ it("rebinds all recipe and reservation indices while ignoring zero requirements 
   });
   expect(delivered).toEqual([0, 2]);
 });
+
+it("tracks missing delivery slots and switches back to lookup by ID after a rebuild", () => {
+  const plan = request().producers[0];
+  const tables = planningTables.buildPlanningTables({
+    plans: [plan],
+    plannedById: new Map([[plan.id, 10]]),
+    physicalMaximum: new Map(),
+    buildOrderIdsForInput: (_id, commodity) => [commodity],
+    consumerOrders: [],
+    storeSites: [],
+    storeCapacityByState: new Map(),
+  });
+  const [row] = tables.planningInputs[0];
+  const cache = planningTables.createPlanningSiteCache(tables);
+  const lookup = vi.fn(() => 4);
+  const delivered = Float64Array.of(4, 8);
+  tables.resolveOrderIndices(() => 0);
+  expect(cache.unchanged(0, 10, undefined, lookup, delivered)).toBe(false);
+  cache.markStable(0);
+  expect(cache.unchanged(0, 10, undefined, lookup, delivered)).toBe(true);
+  tables.resolveOrderIndices(() => undefined);
+  expect(cache.unchanged(0, 10, undefined, lookup, delivered)).toBe(false);
+  const missing = planningTables.planningMakeDoOutput(10, 10, [row], lookup, delivered);
+  expect(lookup).not.toHaveBeenCalled();
+  expect(missing).toBe(planningTables.planningMakeDoOutput(10, 10, [row], () => undefined));
+  cache.markStable(0);
+  expect(cache.unchanged(0, 10, undefined, lookup)).toBe(false);
+  expect(lookup).toHaveBeenCalledWith(row.orderIds[0], -1);
+});
