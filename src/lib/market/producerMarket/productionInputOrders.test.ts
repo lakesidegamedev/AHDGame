@@ -4,6 +4,7 @@ import {
   inputReservationId,
   buildProducerInputOrders,
 } from "./productionInputOrders";
+import { buildPlanningTables } from "./planningTables";
 import type { ProductionPlan } from "./productionPlan";
 import type { ProducerEconomyInput } from "./productionTypes";
 import type { ProducerOffer, PurchaseOrder } from "./producerQuotes";
@@ -205,6 +206,65 @@ describe("production input order stock indexes", () => {
       expect(retriedOrders.find((o) => o.id === id)?.units).toBe(shortfall);
       expect(retriedOrders.find((o) => o.id === reservedId)?.units).toBe(Math.min(1.5, shortfall));
     }
+  });
+
+  it("reuses recipe data across plans and resolves reserved and inactive inputs in order", () => {
+    const plans = [
+      plan("empty", {}),
+      plan("maker", {
+        inputs: [
+          recipe("iron", "world", 19),
+          recipe("unused", "world", 0),
+          recipe("steel", "world", 1),
+        ],
+      }),
+      plan("last", { inputs: [recipe("wood", "world", 3)] }),
+      plan("tail", {}),
+    ];
+    const orders = setup(plans, 2);
+    const input = {
+      plans,
+      physicalMaximum: new Map(plans.map((p) => [p.id, 2])),
+      buildOrderIdsForInput: orders.orderIdsForInput,
+      consumerOrders: [],
+      storeSites: [],
+      storeCapacityByState: new Map<string, number>(),
+    };
+    const tables = buildPlanningTables({
+      ...input,
+      plannedById: new Map(orders.plannedById),
+      planningRows: orders.planningRows,
+    });
+    const rebuilt = buildPlanningTables({
+      ...input,
+      plannedById: new Map(orders.plannedById),
+      inputOrderRows: orders.inputOrderRows,
+    });
+    const [iron, inactive, steel, wood] = orders.inputOrderRows;
+    expect(tables.planPlanningInputs[1][0]).toBe(iron);
+    expect(tables.planningInputs[1]).toEqual([iron, steel]);
+    expect(
+      [iron, inactive, steel, wood].map((r) => [r.orderIndexOffset, r.inputShare, r.minor])
+    ).toEqual([
+      [0, 0.95, false],
+      [2, 0, false],
+      [3, 0.05, true],
+      [4, 1, false],
+    ]);
+    const ids = [
+      wood.orderIds[0],
+      iron.orderIds[1],
+      inactive.orderIds[0],
+      steel.orderIds[0],
+      iron.orderIds[0],
+    ];
+    const resolve = (id: string) => ids.indexOf(id);
+    tables.resolveOrderIndices(resolve);
+    rebuilt.resolveOrderIndices(resolve);
+    expect([...tables.orderIndexData]).toEqual([4, 1, 2, 3, 0]);
+    expect(tables.orderIndexData).toEqual(rebuilt.orderIndexData);
+    expect(tables.planningInputs).toMatchObject(rebuilt.planningInputs);
+    expect(tables.planPlanningInputs).toMatchObject(rebuilt.planPlanningInputs);
   });
 
   it("shares order IDs and keeps the original reservation limit across trials", () => {

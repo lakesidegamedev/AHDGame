@@ -1,4 +1,4 @@
-import { MINOR_INPUT_COST_SHARE } from "./makeDoRules";
+import { recipeCostShares } from "./makeDoRules";
 import { dampProducerPlanningStep, tightenProducerPlanningOscillation } from "./rules/planningStep";
 import { producerPlanningSiteChange, type ProducerPlanningSiteChange } from "./planningRules";
 import type { ProductionPlan } from "./productionPlan";
@@ -113,6 +113,12 @@ export function buildPlanningTables(input: {
   plannedById: Map<string, number>;
   physicalMaximum: ReadonlyMap<string, number>;
   buildOrderIdsForInput: (id: string, commodity: string) => string[];
+  /** Transfer the fresh templates from this same ordered set of plans. */
+  planningRows?: {
+    plans: readonly ProductionPlan[];
+    rows: PlanningInputRow[][];
+    orderCount: number;
+  };
   inputOrderRows?: readonly {
     planId: string;
     commodity: string;
@@ -139,7 +145,8 @@ export function buildPlanningTables(input: {
     byRecipe ??= new Map(rows.map((r) => [`${r.planId.length}:${r.planId}${r.commodity}`, r]));
     return byRecipe.get(`${planId.length}:${planId}${commodity}`);
   };
-  let totalOrderIndices = 0;
+  const prepared = input.planningRows?.plans === plans ? input.planningRows : undefined;
+  let totalOrderIndices = prepared?.orderCount ?? 0;
   const empty = new Int32Array(0);
   const planPlanningInputs = plans.map((p, pi) => {
     let stockByCommodity: Map<string, number> | undefined;
@@ -151,7 +158,9 @@ export function buildPlanningTables(input: {
     origPlan[pi] = start > 0 ? start : physicalMaximum.get(p.id)!;
     planned[pi] = origPlan[pi];
     if (!(start > 0)) plannedById.set(p.id, planned[pi]);
-    return p.inputs.map((recipe): PlanningInputRow => {
+    if (prepared) return prepared.rows[pi];
+    const costs = recipeCostShares(p.inputs, (recipe) => recipe.maximumUnitPrice);
+    return p.inputs.map((recipe, index): PlanningInputRow => {
       const cached = cachedInput(p.id, recipe.commodity);
       if (!cached && !stockByCommodity) {
         stockByCommodity = new Map();
@@ -172,8 +181,8 @@ export function buildPlanningTables(input: {
         orderIndexData: empty,
         orderIndexOffset,
         orderIndexLength: orderIds.length,
-        minor: false,
-        inputShare: 0,
+        minor: costs.minor[index],
+        inputShare: costs.shares[index],
       };
     });
   });
@@ -181,21 +190,12 @@ export function buildPlanningTables(input: {
   // positive requirements participate in make-do and its cost weights.
   const orderIndexData = new Int32Array(totalOrderIndices).fill(-1);
   const planningInputs = planPlanningInputs.map((rows) => {
-    let count = 0;
-    let total = 0;
+    let allUsed = true;
     for (const row of rows) {
       row.orderIndexData = orderIndexData;
-      if (!(row.unitsPerOutput > 0)) continue;
-      count++;
-      row.inputShare = Math.max(0, row.unitsPerOutput * Math.max(0, row.maximumUnitPrice));
-      total += row.inputShare;
+      if (!(row.unitsPerOutput > 0)) allUsed = false;
     }
-    const used = count === rows.length ? rows : rows.filter((row) => row.unitsPerOutput > 0);
-    for (const row of used) {
-      row.inputShare = total > 0 ? row.inputShare / total : 1 / count;
-      row.minor = total > 0 && Number.isFinite(total) && row.inputShare <= MINOR_INPUT_COST_SHARE;
-    }
-    return used;
+    return allUsed ? rows : rows.filter((row) => row.unitsPerOutput > 0);
   });
   const stateIndex = new Map<string, number>();
   const stateOf = (id: string) => {
