@@ -1,9 +1,11 @@
 import { getCabinetEligibleOfficeTypes } from "@/lib/legislature/chamberOfficeType";
+import { parliamentaryCabinetRequiresSeat } from "@/lib/countryCore/rules/governmentTypeRules";
 import { ObjectId, type Db } from "mongodb";
 import { forbidden } from "@/lib/api/errors";
 import { getCountryState } from "@/lib/countryState";
 import { isBannedParty } from "@/lib/turn/onePartyConstraints";
 import { getCabinetMembersCollection } from "@/lib/db/collections/cabinetMembers";
+import { getIncompatibleOfficeHolders } from "@/lib/cabinet/officeCompatibility";
 import {
   isCandidateEligibleForVacancy,
   roleSlotForPosition,
@@ -122,7 +124,7 @@ export async function requireCurrentPrimeMinister(
 
 /**
  * Get eligible cabinet candidates for any parliamentary country.
- * Returns lower-chamber player-character MPs who are not the PM and not already in cabinet.
+ * Filters player candidates for the appointment, including compatible existing ministers.
  * With `vacancyPositionId` (UK dual-ministry rules), single-slot
  * holders of the complementary slot stay eligible for the vacancy: a
  * department-only minister may take a central title and vice versa. Without
@@ -132,14 +134,16 @@ export async function getEligibleCabinetCharacters(
   db: Db,
   countryId: CountryId,
   pmCharacterId: ObjectId,
-  vacancyPositionId?: string | null
+  {
+    vacancyPositionId,
+    shadow = false,
+  }: { vacancyPositionId?: string | null; shadow?: boolean } = {}
 ): Promise<CabinetEligibleCharacter[]> {
   const runtime = await getCountryState(db, countryId);
   const isOps = runtime.governmentType === "onePartyState";
   const eligibleOfficeTypes = getCabinetEligibleOfficeTypes(countryId);
 
-  // Eligible-chamber officials drive the non-OPS candidate set and supply
-  // chamber/constituency display for legislators in both modes.
+  // Chamber records supply constituency details and identify suspended legislators.
   const eligibleOfficials = await electedOfficialsCollection(db)
     .find({
       officeType: { $in: eligibleOfficeTypes },
@@ -177,10 +181,8 @@ export async function getEligibleCabinetCharacters(
   const partyNameBySeqId = new Map(parties.map((p) => [String(p.sequentialId), p.name]));
   const partyBySeqId = new Map(parties.map((p) => [String(p.sequentialId), p]));
 
-  // OPS governments may appoint any player citizen; everyone else is limited to
-  // eligible-chamber legislators. See 2026-06-05-ops-cabinet-any-player-design.md.
   let characters: Character[];
-  if (isOps) {
+  if (!shadow && !parliamentaryCabinetRequiresSeat(countryId, isOps)) {
     characters = await charactersCollection(db)
       .find({ countryId, userId: { $exists: true } })
       .toArray();
@@ -206,9 +208,20 @@ export async function getEligibleCabinetCharacters(
       .toArray();
   }
 
+  const incompatibleHolders =
+    countryId === "UK" && !shadow
+      ? await getIncompatibleOfficeHolders(
+          db,
+          "cabinet",
+          characters.map((character) => character._id)
+        )
+      : new Set<string>();
+
   return (
     characters
+      .filter((character) => Boolean(character.userId))
       .filter((character) => !character._id.equals(pmCharacterId))
+      .filter((character) => !incompatibleHolders.has(character._id.toString()))
       .filter((character) => {
         const held = heldSlotsByCharacterId.get(character._id.toString());
         // Outside the UK rows carry no slot, so any held row excludes.
@@ -234,7 +247,11 @@ export async function getEligibleCabinetCharacters(
           party: partyId,
           partyName: partyId ? partyNameBySeqId.get(String(partyId)) : undefined,
           avatarUrl: character.avatarUrl,
-          constituency: official?.state ? `Constituency ${official.state}` : "Unknown Constituency",
+          constituency: official
+            ? official.state
+              ? `Constituency ${official.state}`
+              : "Unknown Constituency"
+            : "No legislative seat",
           chamberName: official
             ? getOfficialChamberName(countryId, official.officeType)
             : undefined,

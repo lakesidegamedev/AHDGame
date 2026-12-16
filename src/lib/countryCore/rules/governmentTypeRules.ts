@@ -143,6 +143,13 @@ export function getCabinetEligibleChamberKeys(
   return [config.legislature.lowerChamber.key];
 }
 
+export function parliamentaryCabinetRequiresSeat(
+  countryId: CountryId,
+  isOnePartyState: boolean
+): boolean {
+  return countryId !== "UK" && !isOnePartyState;
+}
+
 export function isImperialCountry(
   config: { governmentType: GovernmentType; hasImperialRole?: boolean } | null | undefined
 ): boolean {
