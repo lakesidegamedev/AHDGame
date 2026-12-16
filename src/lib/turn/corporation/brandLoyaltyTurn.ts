@@ -189,13 +189,15 @@ const FUNDED_NEUTRAL_POSTURE = 0;
 export function computeFundedBrandLoyaltyUpdates(
   corps: readonly FundedCorpLoyaltyInput[]
 ): CorpLoyaltyUpdate[] {
-  const sellersByCommodity = new Map<string, Set<string>>();
+  // Only the second distinct seller matters. A null value means that
+  // competition is established, even if a single company owns many sites.
+  const soleSeller = new Map<string, string | null>();
   for (const corp of corps) {
     for (const sector of corp.sectors) {
       for (const commodity of sector.commodities) {
-        const sellers = sellersByCommodity.get(commodity) ?? new Set<string>();
-        sellers.add(corp.corpId);
-        sellersByCommodity.set(commodity, sellers);
+        const seller = soleSeller.get(commodity);
+        if (seller === undefined) soleSeller.set(commodity, corp.corpId);
+        else if (seller !== null && seller !== corp.corpId) soleSeller.set(commodity, null);
       }
     }
   }
@@ -209,8 +211,7 @@ export function computeFundedBrandLoyaltyUpdates(
       if (w <= 0 || sector.commodities.length === 0) continue;
       weight += w;
       fillAcc += w * (Number.isFinite(sector.fill) ? sector.fill : 0);
-      if (!contested)
-        contested = sector.commodities.some((c) => (sellersByCommodity.get(c)?.size ?? 0) > 1);
+      if (!contested) contested = sector.commodities.some((c) => soleSeller.get(c) === null);
     }
     if (weight <= 0) continue;
     const norm =
