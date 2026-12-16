@@ -138,7 +138,8 @@ export function sectorProductOutput(
     : null;
 }
 
-export function workforceAndTransitionFields(
+export function writeWorkforceAndTransitionFields(
+  update: Record<string, unknown>,
   context: Pick<
     ProcessSectorStageContext,
     | "newUnionization"
@@ -155,25 +156,19 @@ export function workforceAndTransitionFields(
     context.sector.transitionStartTurn != null &&
     context.turn != null &&
     context.turn - context.sector.transitionStartTurn >= STRATEGY_TRANSITION_TURNS;
-  return {
-    ...(context.newUnionization !== undefined ? { unionization: context.newUnionization } : {}),
-    ...(context.wagePerWorker !== undefined ? { wagePerWorker: context.wagePerWorker } : {}),
-    ...(context.newWorkerExpectationIndex !== undefined
-      ? {
-          workerExpectationIndex: context.newWorkerExpectationIndex,
-          strikeStartedAtTurn: context.newStrikeStartedAtTurn ?? null,
-          strikeCooldownUntilTurn: context.newStrikeCooldownUntilTurn ?? null,
-        }
-      : {}),
-    ...(transitionComplete
-      ? {
-          transitionFromStrategyId: null,
-          transitionStartTurn: null,
-          transitionCooldownUntilTurn: null,
-          ...(context.sector.isReversing ? { isReversing: false } : {}),
-        }
-      : {}),
-  };
+  if (context.newUnionization !== undefined) update.unionization = context.newUnionization;
+  if (context.wagePerWorker !== undefined) update.wagePerWorker = context.wagePerWorker;
+  if (context.newWorkerExpectationIndex !== undefined) {
+    update.workerExpectationIndex = context.newWorkerExpectationIndex;
+    update.strikeStartedAtTurn = context.newStrikeStartedAtTurn ?? null;
+    update.strikeCooldownUntilTurn = context.newStrikeCooldownUntilTurn ?? null;
+  }
+  if (transitionComplete) {
+    update.transitionFromStrategyId = null;
+    update.transitionStartTurn = null;
+    update.transitionCooldownUntilTurn = null;
+    if (context.sector.isReversing) update.isReversing = false;
+  }
 }
 
 export function appendSectorUpdate(
@@ -726,7 +721,7 @@ export function settleSectorAccounts(
     sectorUpdate.retoolRescaleApplied = true;
   }
 
-  Object.assign(sectorUpdate, workforceAndTransitionFields(context));
+  writeWorkforceAndTransitionFields(sectorUpdate, context);
 
   // C4: CIP is written absolutely from the queue result each turn, repairing
   // stale and negative stored values without a sequence of rounded increments.
