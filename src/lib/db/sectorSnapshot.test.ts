@@ -1,6 +1,6 @@
 import { BSON, ObjectId } from "mongodb";
 import { describe, expect, it } from "vitest";
-import { decodeSectorSnapshots } from "./sectorSnapshot";
+import { decodeCorporationSnapshots, decodeSectorSnapshots } from "./sectorSnapshot";
 
 function compare(rows: BSON.Document[]) {
   const buffers = rows.map((row) => BSON.serialize(row));
@@ -63,5 +63,29 @@ describe("projected sector snapshots", () => {
       expect(() => BSON.deserialize(row)).toThrow();
       expect(() => decodeSectorSnapshots([row])).toThrow();
     }
+  });
+});
+
+describe("projected company snapshots", () => {
+  it("preserves empty board seats, history order and driver fallback within one batch", () => {
+    const rows = [
+      {
+        _id: new ObjectId(),
+        name: "Fábrica",
+        boardOfDirectors: [{}, { directorCharacterId: new ObjectId() }, {}],
+        earningsHistory: [
+          { turn: 8, profit: -3.25 },
+          { turn: 9, profit: 2 },
+        ],
+        createdAt: new Date(42),
+      },
+      { _id: new ObjectId(), escrow: BSON.Decimal128.fromString("123.45") },
+      { _id: new ObjectId(), name: "Company", boardOfDirectors: [] },
+    ];
+    const buffers = rows.map((row) => BSON.serialize(row));
+    const decoded = decodeCorporationSnapshots(buffers);
+    expect(decoded).toStrictEqual(buffers.map((bytes) => BSON.deserialize(bytes)));
+    expect(decoded.map((row) => BSON.serialize(row))).toEqual(buffers);
+    expect(decodeCorporationSnapshots(decoded)[0]).toBe(decoded[0]);
   });
 });
