@@ -162,8 +162,13 @@ export function advanceProducerEconomy(
   reserveUnpaidCash();
   const payments = new Map<string, { labour: number; operating: number; arrears: number }>();
   const offers: ProducerOffer[] = [...(input.externalOffers ?? [])];
-  let plans = [...input.producers].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  const bills = new Map<string, number>();
+  const plans = [...input.producers].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const plansByAccount = new Map<string, ProductionPlan[]>();
+  const fullRunningBills = new Map<string, number>();
+  // Each plan is visited once. Track which plan last used each commodity
+  // so a repeated recipe in the same plan still fails immediately.
+  const inputPlan = new Map<string, ProductionPlan>();
+  const outputPlan = new Map<string, ProductionPlan>();
   for (const p of plans) {
     if (!p.id || producerIds.has(p.id)) throw new Error("Duplicate producer");
     producerIds.add(p.id);
@@ -180,16 +185,18 @@ export function advanceProducerEconomy(
       throw new Error("Invalid capacity fraction");
     finite(p.capacityUnits * p.activeFraction * p.outputMultiplier, "physical output");
     if (p.expectedUnitRevenue != null) finite(p.expectedUnitRevenue, "expected unit revenue");
-    bills.set(
+    const labour = finite(p.labourCost, "labour cost");
+    const operating = finite(p.otherOperatingCost, "operating cost");
+    const list = plansByAccount.get(p.accountId);
+    if (list) list.push(p);
+    else plansByAccount.set(p.accountId, [p]);
+    fullRunningBills.set(
       p.accountId,
-      (bills.get(p.accountId) ?? 0) +
-        finite(p.labourCost, "labour cost") +
-        finite(p.otherOperatingCost, "operating cost")
+      (fullRunningBills.get(p.accountId) ?? 0) + labour + operating - idleUpkeep(p)
     );
-    const commodities = new Set<string>();
     for (const recipe of p.inputs) {
-      if (commodities.has(recipe.commodity)) throw new Error("Duplicate input recipe");
-      commodities.add(recipe.commodity);
+      if (inputPlan.get(recipe.commodity) === p) throw new Error("Duplicate input recipe");
+      inputPlan.set(recipe.commodity, p);
       finite(recipe.unitsPerOutput, "input recipe");
       finite(recipe.maximumUnitPrice, "input limit");
     }
@@ -198,10 +205,9 @@ export function advanceProducerEconomy(
       finite(stock.value, "stock value");
       if (stock.units === 0 && stock.value !== 0) throw new Error("Value without purchased units");
     }
-    const outputCommodities = new Set<string>();
     for (const output of p.outputs) {
-      if (outputCommodities.has(output.commodity)) throw new Error("Duplicate output recipe");
-      outputCommodities.add(output.commodity);
+      if (outputPlan.get(output.commodity) === p) throw new Error("Duplicate output recipe");
+      outputPlan.set(output.commodity, p);
       finite(output.unitsPerOutput, "output recipe");
       finite(output.referenceUnitPrice, "reference price");
       if (output.retainedUnitCost != null) finite(output.retainedUnitCost, "retained quote cost");
@@ -217,7 +223,7 @@ export function advanceProducerEconomy(
       if (stock.quoteUnitCost != null) finite(stock.quoteUnitCost, "stock quote cost");
       if (
         stock.units > 0 &&
-        (!outputCommodities.has(stock.commodity) ||
+        (outputPlan.get(stock.commodity) !== p ||
           !p.outputs.some(
             (output) => output.commodity === stock.commodity && output.book === stock.book
           ))
@@ -250,23 +256,11 @@ export function advanceProducerEconomy(
       expectedRevenue: (p.expectedUnitRevenue ?? 0) > 0 ? full * p.expectedUnitRevenue! : 0,
     };
   };
-  const plansByAccount = new Map<string, ProductionPlan[]>();
-  for (const p of plans) {
-    const list = plansByAccount.get(p.accountId);
-    if (list) list.push(p);
-    else plansByAccount.set(p.accountId, [p]);
-  }
   // A private company on the credit line may run past its cash: it buys the
   // inputs with cash and owes the wages and site bills it cannot cover, up to
   // its headroom (producerCreditRules). `inputReserve` is the cash kept back
   // for those inputs; only companies that actually draw credit get one.
   const creditAccounts = new Set(input.credit?.accountIds ?? []);
-  const fullRunningBills = new Map<string, number>();
-  for (const p of plans)
-    fullRunningBills.set(
-      p.accountId,
-      (fullRunningBills.get(p.accountId) ?? 0) + p.labourCost + p.otherOperatingCost - idleUpkeep(p)
-    );
   const notShrinkingSince = new Map<string, number>();
   for (const claim of prior.payables)
     if (claim.notShrinkingSince != null)
@@ -281,12 +275,11 @@ export function advanceProducerEconomy(
   const salesAdvance = new Map<string, number>();
   const plantShare = new Map<string, number>();
   const runShare = new Map(
-    [...bills.keys()].map((id) => {
+    [...plansByAccount].map(([id, accountPlans]) => {
       const need = variableNeed.get(id) ?? 0;
       const free = Math.max(0, cash.get(id)! - (fixedBills.get(id) ?? 0));
       const cashOnly = need > 0 ? Math.min(1, free / need) : 1;
       if (cashOnly >= 1) return [id, cashOnly];
-      const accountPlans = plansByAccount.get(id) ?? [];
       const funded = salesFundedPlantShares({
         free,
         plants: accountPlans.map(plantRun),
@@ -413,19 +406,23 @@ export function advanceProducerEconomy(
   }
   const shareOf = (p: ProductionPlan) =>
     probeShare.get(p.id) ?? plantShare.get(p.id) ?? runShare.get(p.accountId) ?? 1;
-  plans = plans.map((p) => {
+  // The sorted array belongs to this run. Replace only scaled plans
+  // and add the bills in plan order, after the credit decision.
+  const bills = new Map<string, number>();
+  for (let i = 0; i < plans.length; i++) {
+    let p = plans[i];
     const share = shareOf(p);
-    if (share >= 1) return p;
-    const idle = idleUpkeep(p);
-    return {
-      ...p,
-      labourCost: p.labourCost * share,
-      otherOperatingCost: idle + (p.otherOperatingCost - idle) * share,
-    };
-  });
-  bills.clear();
-  for (const p of plans)
+    if (!(share >= 1)) {
+      const idle = idleUpkeep(p);
+      p = {
+        ...p,
+        labourCost: p.labourCost * share,
+        otherOperatingCost: idle + (p.otherOperatingCost - idle) * share,
+      };
+      plans[i] = p;
+    }
     bills.set(p.accountId, (bills.get(p.accountId) ?? 0) + p.labourCost + p.otherOperatingCost);
+  }
   const funding = new Map(
     [...bills].map(([id, bill]) => {
       const payable = Math.max(0, cash.get(id)! - (inputReserve.get(id) ?? 0));
@@ -456,7 +453,7 @@ export function advanceProducerEconomy(
     payments.set(p.id, {
       labour,
       operating,
-      arrears: Math.max(0, p.labourCost - labour) + Math.max(0, p.otherOperatingCost - operating),
+      arrears: owed,
     });
   }
   for (const [id, amount] of credits) cash.set(id, cash.get(id)! + amount);
