@@ -395,7 +395,7 @@ export interface ProposalView {
   };
   merge?: { targetPartyId: string; targetPartyName: string };
   electionMethod?: { method: "party" | "committee" | "influence" };
-  electionDuration?: { durationTurns: number };
+  electionDuration?: { durationTurns: number; leadershipOnly?: boolean };
   removeOfficeHolder?: {
     role: "chair" | "viceChair" | "treasurer" | "committeeMember" | "campaigner";
     targetCharacterId: string;

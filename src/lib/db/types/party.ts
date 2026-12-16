@@ -166,6 +166,8 @@ export interface PoliticalParty {
   leadershipElectionMethod?: "party" | "committee" | "influence";
   /** Custom election duration in turns (168–420). Falls back to NATIONAL_ELECTION_DURATION_TURNS when unset. */
   customElectionDurationTurns?: number;
+  /** UK short duration for future national officer elections only. */
+  customUkLeadershipDurationTurns?: number;
   /**
    * Per-axis lockedUntilTurn for `positionShift` CommitteeProposals.
    * When a positionShift on an axis passes, that axis is locked for

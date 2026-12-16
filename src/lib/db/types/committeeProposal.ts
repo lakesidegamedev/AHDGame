@@ -74,7 +74,7 @@ export interface CommitteeProposal {
   /** Populated for type === "electionMethod" */
   electionMethod?: { method: "party" | "committee" | "influence" };
   /** Populated for type === "electionDuration" */
-  electionDuration?: { durationTurns: number };
+  electionDuration?: { durationTurns: number; leadershipOnly?: boolean };
   /**
    * Populated for type === "removeOfficeHolder".
    *

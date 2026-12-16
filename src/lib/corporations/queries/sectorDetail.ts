@@ -198,6 +198,7 @@ export async function sectorDetailForViewer(
         isCeo,
         mods: margin.mods,
         plantsEnabled,
+        npcPremiumPercent: Number(new URL(request.url).searchParams.get("npcPremiumPercent") ?? 0),
       }),
       buildSectorDetailIdentity({
         db,

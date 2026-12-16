@@ -7,50 +7,19 @@ import { z } from "zod";
 import { parseJsonBody } from "@/lib/api/validate";
 import { NextResponse } from "next/server";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
-import { ObjectId, type Db } from "mongodb";
+import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
 import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationActions";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
-import type { CorporateSector, Corporation } from "@/lib/db/types/corporation";
-import { getSectorHostFxRate } from "@/lib/currency/corporationCapital";
-import { computeSectorListingValuation } from "@/lib/corporations/sectorValuation";
 import { SECTOR_FOR_SALE_PRICE_FRACTION } from "@/lib/constants/corporations";
-import { getGameState } from "@/lib/gameState";
-import { getMarketSystemModeForDb, marketAtLeast } from "@/lib/market/featureFlag";
-import { loadWorldEraUnitScale } from "@/lib/currency/gdpAnchorRate";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+import { loadListingQuote } from "./sectorListingQuote";
 
 interface RouteParams {
   params: Promise<{ id: string; sectorId: string }>;
-}
-
-/**
- * The listing quote: what a sector is worth and the price it would list at.
- * One function for the quote endpoint and the listing, so they cannot differ.
- */
-async function loadListingQuote(db: Db, sector: CorporateSector, corporation: Corporation) {
-  const hostFxRate = await getSectorHostFxRate(db, sector, corporation);
-  const plantsEnabled = marketAtLeast(await getMarketSystemModeForDb(db), "plants");
-  const gameState = await getGameState(db);
-  const listingTurn = gameState?.currentTurn ?? null;
-  const valuation = computeSectorListingValuation(
-    sector,
-    corporation,
-    hostFxRate,
-    plantsEnabled,
-    plantsEnabled
-      ? {
-          sector,
-          currentYear: gameState?.currentYear,
-          currentTurn: listingTurn,
-          eraUnitScale: await loadWorldEraUnitScale(db),
-        }
-      : undefined
-  );
-  return { valuation, plantsEnabled, listingTurn };
 }
 
 export async function listSectorForSale(request: Request, { params }: RouteParams) {
