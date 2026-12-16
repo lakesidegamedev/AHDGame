@@ -31,6 +31,9 @@ import { formatBankMoney, formatRatePercent } from "@/components/banking/formatB
 import { namedLoanInstalment } from "@/lib/banking/rules/loans";
 import { formatCurrencyFaceAmount } from "@/lib/currency/formatCurrencyFaceAmount";
 import { floorSavingsAmount, roundSavingsAmount } from "@/lib/currency/rules/savingsInterest";
+import { SbaOfferCard } from "@/components/banking/SbaOfferCard";
+import type { SbaQuote } from "@/lib/banking/sbaLine";
+import type { SbaOffer } from "@/lib/banking/rules/sba";
 import { PrivateLoanModal } from "@/app/banking/PrivateLoanModal";
 import { PrivateDepositModal } from "@/app/banking/PrivateDepositModal";
 
@@ -38,6 +41,9 @@ import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { CountryId } from "@/lib/constants/countriesCore";
 
 type HubCeoCorporation = {
+  sba?: SbaOffer;
+  sbaLine?: SbaQuote | null;
+  pathId?: string;
   id: string;
   name: string;
   liquidCapital: number;
@@ -91,12 +97,24 @@ type HubPayload = {
   lendingBanks: HubPrivateBank[];
 };
 
+function participatingBanks(data: HubPayload, company: HubCeoCorporation) {
+  return data.lendingBanks
+    .filter(
+      (bank) =>
+        bank.currency === company.currency &&
+        bank.lendableHeadroom > 0 &&
+        !company.sba?.excludedLenders?.includes(bank.corporationId)
+    )
+    .sort((a, b) => a.lendingRatePercent - b.lendingRatePercent);
+}
+
 export function BankingHubClient() {
   const { showToast } = useToast();
   const [data, setData] = useState<HubPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [depositBank, setDepositBank] = useState<HubPrivateBank | null>(null);
+  const [sbaCompanyId, setSbaCompanyId] = useState<string | null>(null);
   const [loanBankId, setLoanBankId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<HubTab>("private");
 
@@ -123,6 +141,8 @@ export function BankingHubClient() {
 
   useEffect(() => {
     void load();
+    const requested = new URLSearchParams(window.location.search).get("sba");
+    if (requested) queueMicrotask(() => setSbaCompanyId(requested));
   }, [load]);
 
   if (loading && !data) {
@@ -143,6 +163,9 @@ export function BankingHubClient() {
     );
   }
 
+  const companies = (data.ceoCorporations ?? []).filter((c) => (c.sbaLine?.available ?? 0) > 0);
+  const target = companies.find((c) => c.id === sbaCompanyId && c.sbaLine?.privateRate != null);
+  const lenders = target ? participatingBanks(data, target) : [];
   const primary = data.centralBanks.find((b) => b.isPrimary);
   const primaryCountryName =
     primary?.countryName ??
@@ -179,6 +202,38 @@ export function BankingHubClient() {
         onNavigate={setActiveTab}
       />
 
+      {companies.map((c) => (
+        <SbaOfferCard
+          key={c.id}
+          companyId={c.id}
+          pathId={c.pathId ?? c.id}
+          name={c.name}
+          quote={c.sbaLine!}
+          compare={() => setSbaCompanyId(c.id)}
+          noLender={participatingBanks(data, c).length === 0}
+        />
+      ))}
+      {sbaCompanyId && !target && (
+        <p role="status">
+          No current SBA bank offer for that company. Review its eligibility under Finance.
+        </p>
+      )}
+      {target && lenders.length > 0 && (
+        <PrivateLoanModal
+          banks={lenders}
+          ceoCorporations={[target]}
+          personalCash={data.personalCash ?? {}}
+          exchangeRates={data.exchangeRates ?? {}}
+          personalIncomeByCurrency={data.personalIncomeByCurrency ?? {}}
+          currentTurn={data.currentTurn}
+          loans={data.loans ?? []}
+          hasCharacter={false}
+          initialCorporationId={target.id}
+          onClose={() => setSbaCompanyId(null)}
+          onChanged={load}
+          showToast={showToast}
+        />
+      )}
       <HubTabs tabs={visibleTabs} activeTab={resolvedTab} onChange={setActiveTab} />
 
       {resolvedTab === "central" && (

@@ -31,6 +31,15 @@ it("puts Supply chain between Commodities and Tech in Operations", () => {
 });
 
 describe("corporation tab grouping", () => {
+  it("shows a first offer on Finance and Credit only until reviewed", () => {
+    const finance = buildCorpNavTabs(ALL_CORP_TABS, { badges: { credit: "NEW" } }).find(
+      (g) => g.id === "finance"
+    );
+    expect(finance?.badge).toBe("NEW");
+    expect(finance?.subTabs?.filter((t) => t.badge).map((t) => t.id)).toEqual(["credit"]);
+    expect(allNav.find((g) => g.id === "finance")?.badge).toBeUndefined();
+    expect(resolveToTabId("finance", "credit")).toBe("credit");
+  });
   it("keeps the top-level tab count small enough not to need sideways scrolling", () => {
     expect(allNav.length).toBeLessThanOrEqual(6);
   });

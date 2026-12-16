@@ -43,6 +43,7 @@ const TYPE_LABELS: Partial<Record<NotificationType, string>> = {
   wire_received: "Wire received",
   corp_sector_attacked: "Sector attack",
   corp_bond_due_soon: "Maturity warning",
+  corp_sba_available: "Small business credit",
   corp_credit_rating_change: "Credit update",
   corp_nationalization_risk: "Nationalization risk",
   corp_hostile_takeover_available: "Takeover opportunity",

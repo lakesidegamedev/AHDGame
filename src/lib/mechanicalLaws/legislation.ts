@@ -145,7 +145,7 @@ const COPY: Record<MechanicalLawKey, LawCopy> = {
     description:
       "Cuts federal corporate tax for small and challenger firms to help new entrants compete against dominant conglomerates",
     explanation:
-      "Qualifying independent firms with five or fewer active sectors and under 10% national industry share receive a federal corporate tax reduction. Higher levels grant deeper relief.",
+      "Independent firms in the bottom 40% by market cap receive a federal corporate tax reduction. Player and NPP companies rank separately worldwide. Higher levels grant deeper relief.",
     subCategory: "Small business support",
     levels: [
       {
@@ -175,7 +175,7 @@ const COPY: Record<MechanicalLawKey, LawCopy> = {
     description:
       "Establishes a public small-business loan guarantee and interest-rate subsidy program for qualifying challengers",
     explanation:
-      "Subsidizes commercial bank loan rates for qualifying independent small and challenger corporations (five or fewer sectors, under 10% national share) so new entrants can finance expansion.",
+      "Subsidizes commercial bank loans for independent companies in the bottom 40% by market cap. Player and NPP companies rank separately worldwide.",
     subCategory: "Small business support",
     levels: [
       {

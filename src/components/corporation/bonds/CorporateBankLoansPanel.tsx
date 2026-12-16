@@ -166,7 +166,7 @@ export function CorporateBankLoansPanel({
 
   const payingLoan = payingLoanId ? (loans.find((l) => l.id === payingLoanId) ?? null) : null;
 
-  return (
+  const privateLoans = (
     <DenseSection
       title="Private bank loans"
       meta={metaParts.length > 0 ? metaParts.join(" · ") : "none outstanding"}
@@ -178,9 +178,6 @@ export function CorporateBankLoansPanel({
         ) : undefined
       }
     >
-      {corporationId && bondInfo.sbaLine && bondInfo.isCeo && (
-        <SbaCredit id={corporationId} quote={bondInfo.sbaLine} refresh={onRefresh} />
-      )}
       <InlineStatus message={actionError} tone="error" />
       <InlineStatus message={actionSuccess} tone="success" />
 
@@ -385,5 +382,31 @@ export function CorporateBankLoansPanel({
         </div>
       )}
     </DenseSection>
+  );
+  const size = bondInfo.sbaSize;
+  return (
+    <>
+      {corporationId && bondInfo.isCeo && (
+        <div id="sba-credit" className="scroll-mt-32">
+          {bondInfo.sbaLine && (
+            <SbaCredit id={corporationId} quote={bondInfo.sbaLine} refresh={onRefresh} />
+          )}
+          {(size || bondInfo.sbaBlock) && (
+            <div className="mb-4 text-body-sm text-muted">
+              <strong className="text-foreground">SBA eligibility</strong>
+              {size && (
+                <p>
+                  Ranked {size.rank} of {size.count} {size.group === "player" ? "player" : "NPP"}{" "}
+                  companies by market cap, smallest first. The bottom 40% includes ranks 1 to{" "}
+                  {size.limit} and ties.
+                </p>
+              )}
+              {bondInfo.sbaBlock && <p>{bondInfo.sbaBlock}</p>}
+            </div>
+          )}
+        </div>
+      )}
+      {privateLoans}
+    </>
   );
 }

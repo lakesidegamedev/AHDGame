@@ -661,6 +661,7 @@
         "corp_nationalization_risk": "Corporation nationalization risk",
         "corp_privatization_offered": "Corporation privatization offered",
         "corp_privatization_resolved": "Corporation privatization resolved",
+        "corp_sba_available": "Small business credit available",
         "corp_credit_rating_change": "Corporation credit rating change",
         "corp_bond_due_soon": "Corporation bond due soon",
         "corp_bond_repaid": "Corporation bond repaid",
