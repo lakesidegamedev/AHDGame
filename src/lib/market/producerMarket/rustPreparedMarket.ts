@@ -562,6 +562,10 @@ export class PreparedRustMarket {
   }
 
   private readonly planning = {
+    // Exclude the cash prefix and cost suffix. A missing slot must
+    // never return a balance or a cost as a delivered quantity.
+    deliveredBySlot: (): Readonly<Float64Array> =>
+      this.planningValues.subarray(this.creditStart, this.creditStart + this.input.orders.length),
     deliveredUnits: (index: number) => this.planningValues[this.creditStart + index],
     cost: (index: number) =>
       this.planningValues[this.creditStart + this.input.orders.length + index],

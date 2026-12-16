@@ -158,6 +158,7 @@ describe("prepared WASM market", () => {
     const output = prepared.readPlanningOutputs();
     expect(output.accountCash(1)).toBe(credit.accountCash(1));
     expect(output.deliveredUnits(0)).toBe(1.5);
+    expect([...output.deliveredBySlot()]).toEqual([1.5]);
     expect(output.cost(0)).toBe(1.5);
     prepared.dispose();
   });
@@ -710,6 +711,7 @@ describe("prepared WASM market", () => {
     prepared.setOrderUnits(1, 0);
     const planning = prepared.settlePlanningPass();
     expect(planning.deliveredUnits(0)).toBe(2.5);
+    expect([...planning.deliveredBySlot()]).toEqual([2.5, 0]);
     expect(planning.deliveredUnits(1)).toBe(0);
     expect(planning.cost(0)).toBe(10);
     expect(planning.accountCash(1)).toBe(-10);
