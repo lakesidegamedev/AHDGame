@@ -447,6 +447,11 @@ describe("buildCorporationLookups : bond holdings", () => {
     expect(sectorProjection).not.toHaveProperty("constructionPropertyTransition");
     // Written by the paying money move, never read back.
     expect(corporationProjection).not.toHaveProperty("settledKeys");
+    expect(sectorProjection).not.toHaveProperty("corporateTaxAssessment");
+    expect(corporationProjection).not.toHaveProperty("bankLoanInterestCurrencyByTurn");
+    expect(corporationProjection).not.toHaveProperty("bankLoanInterestPaidByTurn");
+    expect(corporationProjection).not.toHaveProperty("boardOfDirectors");
+    expect(corporationProjection["boardOfDirectors.directorCharacterId"]).toBe(1);
     expect(corporationProjection).not.toHaveProperty("politicalMediaReceipts");
   });
 
