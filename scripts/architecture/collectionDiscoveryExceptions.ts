@@ -210,7 +210,7 @@ export const LEGACY_DYNAMIC_COLLECTION_SITES: readonly LegacyDynamicCollectionSi
     file: "src/lib/banking/projectionSettlement.ts",
     owner: "applyProtectedProjection",
     argument: "projection.collection",
-    scopeHash: "c2c34fa164ffd9b45e3392266ce05876e08e04b4490c9ae161d7959631368b5f",
+    scopeHash: "8b1efa671a29c90be763ff549d8f8dcdab0c43af253658f0d16bce1b4999ef3d",
     count: 1,
     reason: "The persisted transaction or recovery record carries its destination collection.",
   },
