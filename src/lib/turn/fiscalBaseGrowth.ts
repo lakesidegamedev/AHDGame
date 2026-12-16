@@ -1,3 +1,4 @@
+import { decodeSectorSnapshots } from "@/lib/db/sectorSnapshot";
 import type { AnyBulkWriteOperation } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import type { FederalBudget, StateBudget, EconomicGrowthFactors } from "@/lib/db/types/budget";
@@ -91,10 +92,11 @@ async function loadLabourWagePlantsByState(
   db: Awaited<ReturnType<typeof getDb>>,
   turn: number
 ): Promise<Map<string, LabourWagePlant[]>> {
-  const sectors = await corporateSectorsCollection<LabourWageSector>(db)
-    .find(
+  const sectors: LabourWageSector[] = await corporateSectorsCollection<LabourWageSector>(db)
+    .find<Buffer>(
       { "producerSettlement.turn": turn },
       {
+        raw: true,
         projection: {
           _id: 0,
           stateId: 1,
@@ -109,7 +111,8 @@ async function loadLabourWagePlantsByState(
         },
       }
     )
-    .toArray();
+    .toArray()
+    .then(decodeSectorSnapshots);
   const out = new Map<string, LabourWagePlant[]>();
   for (const sector of sectors) {
     const r = sector.producerSettlement;

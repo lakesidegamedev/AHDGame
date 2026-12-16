@@ -1,7 +1,12 @@
 import type { Db } from "mongodb";
 import type { LedgerTurnoverRow } from "./economicVitalSigns";
 import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
-import { ledgerTurnoverByTurnCollection } from "@/lib/db/repositories/ledgerTurnoverByTurn";
+import { decodeLedgerTurnoverSnapshots } from "@/lib/db/sectorSnapshot";
+import {
+  type LedgerTurnoverByTurnDoc,
+  type CompletedLedgerTurn,
+  ledgerTurnoverByTurnCollection,
+} from "@/lib/db/repositories/ledgerTurnoverByTurn";
 
 /**
  * Per-turn, per-account primary-leg turnover for completed turns, so the
@@ -19,21 +24,6 @@ export const LEDGER_TURNOVER_BY_TURN_COLLECTION = "ledgerTurnoverByTurn";
  * turns at least this far back keeps every late write in the total.
  */
 export const LEDGER_TURNOVER_LIVE_TURNS = 2;
-
-type LedgerTurnoverByTurnDoc = {
-  _id: number;
-  accounts: { account: string; turnover: number }[];
-  entryCount?: number;
-  computedAt: Date;
-};
-
-type TurnoverColumns = Omit<LedgerTurnoverByTurnDoc, "accounts"> & {
-  names: string[];
-  amounts: number[];
-  accountCount: number;
-};
-
-type CompletedTurn = LedgerTurnoverByTurnDoc | TurnoverColumns;
 
 export async function loadLedgerTurnoverAndCount(
   db: Db,
@@ -83,15 +73,16 @@ async function loadCompletedTurns(
   db: Db,
   turns: number[],
   windowStart: number
-): Promise<CompletedTurn[]> {
+): Promise<CompletedLedgerTurn[]> {
   if (turns.length === 0) return [];
   const cache = ledgerTurnoverByTurnCollection<LedgerTurnoverByTurnDoc>(db);
   // The full window contains hundreds of thousands of small subdocuments.
   // Read two aligned columns in stored order so addition rounds as before.
   const cached = await cache
-    .find<CompletedTurn>(
+    .find<Buffer>(
       { _id: { $in: turns } },
       {
+        raw: true,
         projection: {
           entryCount: 1,
           computedAt: 1,
@@ -101,7 +92,8 @@ async function loadCompletedTurns(
         },
       }
     )
-    .toArray();
+    .toArray()
+    .then(decodeLedgerTurnoverSnapshots);
   for (const doc of cached) {
     // A dotted projection skips absent fields. Never pair shifted values.
     if (
