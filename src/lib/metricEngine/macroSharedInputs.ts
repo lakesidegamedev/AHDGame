@@ -8,11 +8,8 @@ import {
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
 import { statesCollection } from "@/lib/db/repositories/states";
-import {
-  governmentApprovalProvider,
-  loadSectorRevenueInputs,
-  sectorRevenueTaxProvider,
-} from "./providers";
+import { governmentApprovalProvider, sectorRevenueTaxProvider } from "./providers";
+import { loadSectorRevenueInputs } from "./sectorRevenueInputs";
 import { spendingProvider } from "./spendingProvider";
 
 export type MacroSharedInputs = Awaited<ReturnType<typeof loadMacroSharedInputs>>;
