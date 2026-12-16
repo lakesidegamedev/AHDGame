@@ -1,3 +1,4 @@
+import { migration as turnQueueIndexes } from "./entries/2026-12-16-turn-queue-indexes";
 import { migration as turnReportIndexes } from "./entries/2026-12-16-turn-report-indexes";
 import { migration as recoverTreasuryReceipts } from "./entries/2026-12-14-recover-treasury-receipts";
 import { migration as unifyResetTreasuryCash } from "./entries/2026-12-14-unify-reset-treasury-cash";
@@ -180,6 +181,7 @@ export const REQUIRED_STARTUP_INDEX_MIGRATIONS: readonly Migration[] = [
   // Turn-phase probes on bonds and money moves stay bounded by live work.
   turnGrowthIndexes,
   turnReportIndexes,
+  turnQueueIndexes,
   playerReadIndexes,
   crisisV2Indexes,
   crisisV2LeverIndexes,
