@@ -1153,6 +1153,7 @@ export async function loadCorporationLookupInputs({
     productInputsRead,
   ]);
   return {
+    reservedByTarget: await reservedPositionsRead,
     loadedCorporations,
     ceoChars,
     loadedSectors,

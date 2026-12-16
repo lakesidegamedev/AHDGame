@@ -457,6 +457,9 @@ async function processCorporationTurnWithProducts(
     loadIndustrialActionOutputFactors(db),
     labourLawsRead,
     engineSix.promise,
+    // The opening marker and path latch depend only on the world and turn.
+    // Read after recovery with the other inputs. Claim the path only below.
+    loadProducerPath(db, { turn: producerTurn, worldEpoch, liveFromTurn }),
     resolvePhaseLookups(
       db,
       marketGovernorConfig,
@@ -473,6 +476,7 @@ async function processCorporationTurnWithProducts(
     industrialActionOutputFactorBySectorId,
     { bannedUnionCountryIds, undergroundStrengthByCountrySector, minWageRatioByCountry },
     engineSixCountries,
+    producerPath,
   ] = await Promise.all(lookupWork).catch(async (error: unknown) => {
     // Every in-flight write must finish before recovery can retry the phase.
     await Promise.allSettled([...lookupWork, sectorReadReady, tradeWrites]);
@@ -629,15 +633,12 @@ async function processCorporationTurnWithProducts(
     market.freightBillingChargeBySectorId = billing.chargeBySectorId;
     market.freightBillingCreditBySectorId = billing.creditBySectorId;
   }
-  // Resolve group ownership once before clearing and reuse it for NPP decisions.
-  const [groupMembership, producerPath] = await Promise.all([
-    configureGroupSupply(db, market, marketGovernorConfig?.groupSupplyCoordinationEnabled === true),
-    loadProducerPath(db, {
-      turn: producerTurn,
-      worldEpoch: gameState?.worldEpochId,
-      liveFromTurn: marketGovernorConfig?.producerMarketLiveFromTurn,
-    }),
-  ]);
+  const groupMembership = await configureGroupSupply(
+    db,
+    market,
+    marketGovernorConfig?.groupSupplyCoordinationEnabled === true,
+    lookups.supplyGroupMembership
+  );
   const fundedHistory =
     producerPath === "funded"
       ? producerEconomyTurnsCollection<Document>(db).findOne(
