@@ -3,7 +3,7 @@ import type { Db } from "mongodb";
 import type { ConflictDoc } from "@/lib/db/types/conflict";
 import { warDamageByCountry, type WarDamage } from "@/lib/military/warDamage";
 import type { Bond } from "@/lib/db/types/bond";
-import type { CorporateSector, Corporation } from "@/lib/db/types/corporation";
+import { loadSectorRevenueInputs } from "./sectorRevenueInputs";
 import type { GameState } from "@/lib/db/types/gameState";
 import type { State } from "@/lib/db/types/state";
 import { DEFAULT_PRESET } from "@/lib/constants/alignmentSeeds";
@@ -28,8 +28,6 @@ import type { CurrencyCode } from "@/lib/constants/currencies";
 import { isMarketSystemMode, marketAtLeast } from "@/lib/market/featureFlag";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
-import { corporationsCollection } from "@/lib/db/repositories/corporations";
-import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
@@ -92,55 +90,6 @@ type TradeBudgets = readonly (Pick<FederalBudget, "_id" | "countryId" | "taxRate
   >;
 })[];
 type TradeRates = readonly Pick<ExchangeRate, "_id" | "countryId" | "rate" | "baseRate">[];
-
-export function loadSectorRevenueInputs(db: Db) {
-  return Promise.all([
-    corporateSectorsCollection(db)
-      .find({})
-      .project<
-        Pick<
-          CorporateSector,
-          | "_id"
-          | "stateId"
-          | "revenue"
-          | "realizedRevenue"
-          | "producedUnits"
-          | "strategyId"
-          | "transitionFromStrategyId"
-          | "transitionStartTurn"
-          | "currentGrowthRate"
-          | "growthRate"
-          | "corporationId"
-          | "sectorType"
-          | "countryId"
-        >
-      >({
-        stateId: 1,
-        countryId: 1,
-        revenue: 1,
-        realizedRevenue: 1,
-        producedUnits: 1,
-        strategyId: 1,
-        transitionFromStrategyId: 1,
-        transitionStartTurn: 1,
-        currentGrowthRate: 1,
-        // P3c: the environment tier derives the carbon mix from operating lanes.
-        sectorType: 1,
-        // Legacy fallback for pre-split sectors - without this projection,
-        // undefined × revenue poisons the weighted average with NaN.
-        growthRate: 1,
-        corporationId: 1,
-      })
-      .toArray(),
-    corporationsCollection(db)
-      .find({})
-      .project<Pick<Corporation, "_id" | "countryId">>({
-        _id: 1,
-        countryId: 1,
-      })
-      .toArray(),
-  ] as const);
-}
 
 interface SectorRevenueTaxPreloads {
   sectorInputs?: ReturnType<typeof loadSectorRevenueInputs>;

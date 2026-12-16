@@ -107,6 +107,29 @@ function setup(plans: ProductionPlan[], maximum: number) {
 }
 
 describe("production input order stock indexes", () => {
+  it("keeps escaped input IDs and book-specific stock separate across sites", () => {
+    const commodity = 'steel"\\鋼';
+    const maker = plan("maker", { inputs: [recipe("iron", "world", 1)] });
+    const sites = ["world", "country:US", "world"].map((book, index) =>
+      plan(`site\n"${index}`, {
+        inputs: [recipe(commodity, book, 1)],
+        outputs: [output(commodity, book, 1, { kind: "manual", unitPrice: 5 })],
+        outputStock: [
+          { commodity, book: "world", units: 7 },
+          { commodity, book: "country:US", units: 3 },
+        ],
+      })
+    );
+    const { orders, offers, plannedById } = setup([maker, ...sites], 2);
+    for (const site of sites) {
+      const id = JSON.stringify([site.id, "input", commodity]);
+      const book = site.inputs[0].book;
+      expect(orders.find((order) => order.id === id)?.book).toBe(book);
+      const offer = offers.find((row) => row.id === JSON.stringify([site.id, "output", commodity]));
+      expect(offer?.units).toBe((book === "world" ? 7 : 3) + plannedById.get(site.id)!);
+    }
+  });
+
   it("preserves JSON output offer IDs for ASCII and escaped recipe names", () => {
     const maker = plan("maker", { inputs: [recipe("iron", "world", 1)] });
     const producer = plan('site "β"\n', {
