@@ -111,6 +111,7 @@ const OrganizeSectorAction = dynamic(
 // corporation catalog, the freight class and the commodity catalog into every
 // sector view.
 const ForSalePanel = dynamic(() => import("./sections/ForSalePanel"));
+const NpcSectorOfferPanel = dynamic(() => import("./sections/NpcSectorOfferPanel"));
 const StrandedPlantBanner = dynamic(() => import("./sections/StrandedPlantBanner"));
 const RetoolHintBanner = dynamic(() => import("./sections/RetoolHintBanner"));
 const MarketRewardBanner = dynamic(() => import("./sections/MarketRewardBanner"));
@@ -702,6 +703,35 @@ export default function SectorDetailPage() {
     }
   };
 
+  const quoteNpcOffer = async (premiumPercent: number) => {
+    dispatch({ type: "SET_FOR_SALE_MESSAGE", value: null });
+    try {
+      const res = await fetch(
+        `/api/corporations/${corpId}/sectors/${sectorId}?npcPremiumPercent=${premiumPercent}`,
+        {
+          cache: "no-store",
+        }
+      );
+      const data = await res.json();
+      if (!res.ok || !data.forSaleInfo?.npcOffer) {
+        dispatch({
+          type: "SET_FOR_SALE_MESSAGE",
+          value: {
+            type: "error",
+            text: apiErrorText(data, "This sector is no longer available for a direct offer."),
+          },
+        });
+        return;
+      }
+      dispatch({ type: "SET_FOR_SALE_INFO", value: data.forSaleInfo });
+    } catch {
+      dispatch({
+        type: "SET_FOR_SALE_MESSAGE",
+        value: { type: "error", text: "Could not get an updated offer quote." },
+      });
+    }
+  };
+
   const handleBuySector = async (expectedPriceAnchor: number) => {
     if (!forSaleInfo) return;
     dispatch({ type: "SET_BUYING_SECTOR", value: true });
@@ -990,6 +1020,15 @@ export default function SectorDetailPage() {
                   message={forSaleMessage}
                   onList={handleListForSale}
                   onUnlist={handleUnlistForSale}
+                  onBuy={handleBuySector}
+                />
+              )}
+              {!isCeo && forSaleInfo?.npcOffer && (
+                <NpcSectorOfferPanel
+                  info={forSaleInfo}
+                  buying={buyingSector}
+                  message={forSaleMessage?.text ?? null}
+                  onQuote={quoteNpcOffer}
                   onBuy={handleBuySector}
                 />
               )}
