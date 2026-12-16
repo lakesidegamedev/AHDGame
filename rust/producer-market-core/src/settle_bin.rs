@@ -5390,8 +5390,13 @@ impl BinMarket {
             }};
         }
 
+        // A connected market shares accounts, supply or spending limits across
+        // lanes. Clearing directly avoids building speculative plans, checking
+        // their budgets and replaying trades on each pass. Independent regions
+        // still use parallel dispatch. Topology construction stays parallel.
         #[cfg(feature = "parallel")]
-        let parallel = crate::pool().current_num_threads() > 1;
+        let parallel = crate::pool().current_num_threads() > 1
+            && regions.is_none_or(|regions| regions.has_independent_regions());
         #[cfg(all(test, feature = "parallel"))]
         let parallel = parallel && !scratch.sequential_clearing;
         #[cfg(feature = "parallel")]
@@ -8633,6 +8638,11 @@ mod prepared_tests {
 
     #[cfg(feature = "parallel")]
     fn independent_fair_regions(distinct_priorities: bool) -> (Vec<u32>, Vec<f64>) {
+        fair_regions(distinct_priorities, false)
+    }
+
+    #[cfg(feature = "parallel")]
+    fn fair_regions(distinct_priorities: bool, shared_seller: bool) -> (Vec<u32>, Vec<f64>) {
         const LANES: u32 = 3;
         const BUYERS: u32 = 4;
         const ACCOUNTS: u32 = LANES * (BUYERS + 1);
@@ -8650,7 +8660,8 @@ mod prepared_tests {
         let mut values = vec![25.75; ACCOUNTS as usize];
         values.extend(vec![0.0; ACCOUNTS as usize]);
         for lane in 0..LANES {
-            indices.extend([lane, lane, 0, lane, 0, NONE, 0, lane]);
+            let seller = if shared_seller { 0 } else { lane };
+            indices.extend([seller, lane, 0, lane, 0, NONE, 0, lane]);
             values.extend([5.875, 1.125, 0.0, 0.0]);
         }
         // Dispatch in descending lane order while region indices are ascending.
@@ -8718,6 +8729,30 @@ mod prepared_tests {
             assert_eq!(compact.settle_full(0).unwrap(), all.settle_full(0).unwrap());
             assert_market_bits(&compact, &all);
         }
+    }
+
+    #[cfg(feature = "parallel")]
+    #[test]
+    fn shared_seller_clears_connected_lanes_without_speculative_plans() {
+        let (indices, values) = fair_regions(false, true);
+        let mut prepared = PreparedBinMarketCore::new(&indices, &values).unwrap();
+        assert_eq!(prepared.topology.lane_regions.as_ref().unwrap().count(), 1);
+        let mut serial = PreparedBinMarketCore::new(&indices, &values).unwrap();
+        serial.scratch.sequential_clearing = true;
+        for market in [&mut prepared, &mut serial] {
+            market.set_flags(HF_OMIT_RECEIPT_FILLS | HF_SKIP_PRICES, false);
+            market.settle_planning().unwrap();
+            market.patch_offers(&[0, 2], &[4.5, 6.25]).unwrap();
+            market.settle_planning().unwrap();
+        }
+        assert_market_bits(&prepared, &serial);
+        assert!(prepared.market.trade_count > 0);
+        assert_eq!(
+            prepared.settle_full(0).unwrap(),
+            serial.settle_full(0).unwrap()
+        );
+        assert_eq!(prepared.scratch.fair_wave_jobs, 0);
+        assert_eq!(prepared.scratch.region_jobs, 0);
     }
 
     #[cfg(feature = "parallel")]
