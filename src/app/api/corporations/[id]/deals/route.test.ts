@@ -60,6 +60,46 @@ beforeEach(async () => {
 });
 
 describe("/api/corporations/[id]/deals subsidiary sales", () => {
+  it("includes the minimum acquisition offer in a price rejection", async () => {
+    db.collectionMocks
+      .corporations!.findOne.mockResolvedValueOnce({
+        _id: BUYER_ID,
+        name: "Buyer Corp",
+        userId: USER_ID,
+        ceoId: CEO_ID,
+        ceoType: "character",
+        countryId: "US",
+      })
+      .mockResolvedValueOnce({ _id: SUB_ID });
+    const { proposeAcquisitionOffer } =
+      await import("@/lib/corporations/commands/acquisitions/acquisitionOffers");
+    vi.mocked(proposeAcquisitionOffer).mockResolvedValue({
+      ok: false,
+      status: 400,
+      error: "Offer below the minimum price",
+      minimumPriceAnchor: 2_501,
+    });
+
+    const { POST } = await import("./route");
+    const response = await POST(
+      new Request(`http://localhost/api/corporations/${BUYER_ID.toHexString()}/deals`, {
+        method: "POST",
+        body: JSON.stringify({
+          action: "propose",
+          targetCorporationId: SUB_ID.toHexString(),
+          priceAnchor: 1_000,
+        }),
+      }),
+      { params: Promise.resolve({ id: BUYER_ID.toHexString() }) }
+    );
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      error: "Offer below the minimum price",
+      details: { minimumPriceAnchor: 2_501 },
+    });
+  });
+
   it("quotes the net-asset floor only for the controlling parent of a formalized subsidiary", async () => {
     db.collectionMocks
       .corporations!.findOne.mockResolvedValueOnce({
