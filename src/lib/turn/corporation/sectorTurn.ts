@@ -3,7 +3,7 @@ import {
   fundedRevenueAdjustments,
   sectorProductOutput,
   stampFundedAccounts,
-  workforceAndTransitionFields,
+  writeWorkforceAndTransitionFields,
   settleSectorAccounts,
 } from "@/lib/turn/corporation/settleSectorAccounts";
 import { operatingCrewFactor } from "@/lib/societyPressures/rules/automation";
@@ -1071,109 +1071,104 @@ function prepareProcessSector(
     const capitalBookAnchor = Math.round(sector.capitalBookAnchor ?? 0);
     const deliveryLimited = market.deliveryLimitedBySectorId?.get(sectorId);
     const sectorUpdate: Record<string, unknown> &
-      Pick<Partial<CorporateSector>, "plantsPnl" | "internalSupplyReceipt"> = {
-      revenue: writeCorpEconomicLocal(plantsNameplateRevenue, sectorCurrencyCode, sectorFxRate),
-      ...(productOutput
-        ? {
-            outputUnitsByCommodity: productOutput.outputUnitsByCommodity,
-            outputAnchorByCommodity: productOutput.outputAnchorByCommodity,
-            productQualityByCommodity: productOutput.productQualityByCommodity,
-            productOutputCapacityUnits: plantsCapacity,
-          }
-        : {}),
-      ...(market.plantsEnabled && clearing?.productProjectId && clearing.productOutputTurn === turn
-        ? {
-            productLineProjectId: clearing.productProjectId,
-            productLineOutputTurn: clearing.productOutputTurn,
-            productLineOutputUnitsByCommodity: clearing.projectOutputUnitsByCommodity ?? {},
-            productLineSoldUnitsByCommodity: clearing.projectSoldUnitsByCommodity ?? {},
-            productLineQualityByCommodity: clearing.projectQualityByCommodity ?? {},
-          }
-        : {}),
-      contractAchievableUnits: Math.round(contractAchievableUnits * 100) / 100,
-      currentGrowthRate: newCurrentGrowthRate,
-      targetGrowthRate: 0,
-      currentGrowthCost: 0,
-      workers: computedWorkers,
-      workersDesired: desiredWorkers,
-      labourStaffingFactor: staffingFactor,
-      productionPolicyLevel: newPolicyLevel,
-      negativeProductionSustainedTurns: newNegativeProductionTurns,
-      // Sprawl margin (pp) the turn applied, for the sector page (SOEs pay on the state's holdings).
-      sprawlMarginPp: Math.round(sprawlMod * 100) / 100,
-      countryId: sectorCountryId,
-      // Surfaced to the corporation UI/API so a $0 sector reads as "suspended
-      // by embargo" rather than looking like a bug.
-      embargoSuspended: embargoSuppressed,
-      // Under the trade-exposure model, the export-exposed revenue share the
-      // embargo stripped this turn (0 under legacy mothball / when unembargoed).
-      // Lets the UI show "trade-restricted - N% of output was exported".
-      embargoExportExposure: embargoTradeExposureActive ? embargoExportExposure : 0,
-      updatedAt: now,
-      ...(sector.sectorType === "extraction"
-        ? {
-            capacityUtilization: Math.round(capacityUtil.utilization * 1000) / 1000,
-            capacityBindingResource: capacityUtil.bindingResource ?? null,
-            capacityHaircutStartTurn: capacityHaircutStartTurn ?? null,
-          }
-        : {}),
-      ...(market.realizationEnabled && !market.clearingEnabled
-        ? { priceRealization: Math.round(priceRealization * 1000) / 1000 }
-        : {}),
-      ...(market.capitalEnabled
-        ? {
-            capitalUtilization:
-              Math.round((plantsCapacity > 0 ? producedUnits / plantsCapacity : 0) * 1000) / 1000,
-            capitalBookAnchor,
-            operatingCapacityUnits: plantsCapacity,
-            operatingCapacityTurn: currentTurn,
-          }
-        : {}),
-      plantsStartTurn: plantsStartTurn ?? null,
-      demandIdleTurns: idleRetirement.streak,
-      lossRunShare: lossRun.share,
-      lossRunStreak: lossRun.streak,
-      plantCrewShare: plantCrew,
-      idleCapacityRetiredUnits,
-      ...(market.throughputEnabled ? { throughputStartTurn: throughputStartTurn ?? null } : {}),
-      ...(deliveryLimited != null || typeof sector.deliveryLimitedFraction === "number"
-        ? {
-            deliveryLimitedFraction: Math.round((deliveryLimited ?? 0) * 1000) / 1000,
-            deliveryLimitedFreightClass:
-              deliveryLimited != null && deliveryLimited > 0
-                ? (market.deliveryLimitedClassBySectorId?.get(sectorId) ?? null)
-                : null,
-          }
-        : {}),
-      laborCost: writeCorpEconomicLocal(
-        sectorLaborCost * TURNS_PER_DAY,
-        sectorCurrencyCode,
-        sectorFxRate
-      ),
-      effectiveMarginModelled: false,
-      ...(market.plantsEnabled
-        ? {
-            internalSupplyReceipt: {
-              ...(market.internalSupplyReceiptsBySectorId?.get(sectorId) ?? {
-                turn: currentTurn,
-                received: {},
-                reserved: {},
-              }),
-              discountCostAnchor:
-                (market.internalSupplyDiscountCostBySectorId?.get(sectorId) ?? 0) * TURNS_PER_DAY,
-            },
-          }
-        : {}),
-      ...workforceAndTransitionFields({
-        newUnionization,
-        wagePerWorker,
-        newWorkerExpectationIndex,
-        newStrikeStartedAtTurn,
-        newStrikeCooldownUntilTurn,
-        sector,
-        turn,
-      }),
-    };
+      Pick<Partial<CorporateSector>, "plantsPnl" | "internalSupplyReceipt"> = {};
+    // Write into the final update in field order without building temporary
+    // objects for every optional group on every funded plant.
+    sectorUpdate.revenue = writeCorpEconomicLocal(
+      plantsNameplateRevenue,
+      sectorCurrencyCode,
+      sectorFxRate
+    );
+    if (productOutput) {
+      sectorUpdate.outputUnitsByCommodity = productOutput.outputUnitsByCommodity;
+      sectorUpdate.outputAnchorByCommodity = productOutput.outputAnchorByCommodity;
+      sectorUpdate.productQualityByCommodity = productOutput.productQualityByCommodity;
+      sectorUpdate.productOutputCapacityUnits = plantsCapacity;
+    }
+    if (market.plantsEnabled && clearing?.productProjectId && clearing.productOutputTurn === turn) {
+      sectorUpdate.productLineProjectId = clearing.productProjectId;
+      sectorUpdate.productLineOutputTurn = clearing.productOutputTurn;
+      sectorUpdate.productLineOutputUnitsByCommodity = clearing.projectOutputUnitsByCommodity ?? {};
+      sectorUpdate.productLineSoldUnitsByCommodity = clearing.projectSoldUnitsByCommodity ?? {};
+      sectorUpdate.productLineQualityByCommodity = clearing.projectQualityByCommodity ?? {};
+    }
+    sectorUpdate.contractAchievableUnits = Math.round(contractAchievableUnits * 100) / 100;
+    sectorUpdate.currentGrowthRate = newCurrentGrowthRate;
+    sectorUpdate.targetGrowthRate = 0;
+    sectorUpdate.currentGrowthCost = 0;
+    sectorUpdate.workers = computedWorkers;
+    sectorUpdate.workersDesired = desiredWorkers;
+    sectorUpdate.labourStaffingFactor = staffingFactor;
+    sectorUpdate.productionPolicyLevel = newPolicyLevel;
+    sectorUpdate.negativeProductionSustainedTurns = newNegativeProductionTurns;
+    // Sprawl margin (pp) the turn applied, for the sector page (SOEs pay on the state's holdings).
+    sectorUpdate.sprawlMarginPp = Math.round(sprawlMod * 100) / 100;
+    sectorUpdate.countryId = sectorCountryId;
+    // Surfaced to the corporation UI/API so a $0 sector reads as "suspended
+    // by embargo" rather than looking like a bug.
+    sectorUpdate.embargoSuspended = embargoSuppressed;
+    // Under the trade-exposure model, the export-exposed revenue share the
+    // embargo stripped this turn (0 under legacy mothball / when unembargoed).
+    // Lets the UI show "trade-restricted - N% of output was exported".
+    sectorUpdate.embargoExportExposure = embargoTradeExposureActive ? embargoExportExposure : 0;
+    sectorUpdate.updatedAt = now;
+    if (sector.sectorType === "extraction") {
+      sectorUpdate.capacityUtilization = Math.round(capacityUtil.utilization * 1000) / 1000;
+      sectorUpdate.capacityBindingResource = capacityUtil.bindingResource ?? null;
+      sectorUpdate.capacityHaircutStartTurn = capacityHaircutStartTurn ?? null;
+    }
+    if (market.realizationEnabled && !market.clearingEnabled) {
+      sectorUpdate.priceRealization = Math.round(priceRealization * 1000) / 1000;
+    }
+    if (market.capitalEnabled) {
+      sectorUpdate.capitalUtilization =
+        Math.round((plantsCapacity > 0 ? producedUnits / plantsCapacity : 0) * 1000) / 1000;
+      sectorUpdate.capitalBookAnchor = capitalBookAnchor;
+      sectorUpdate.operatingCapacityUnits = plantsCapacity;
+      sectorUpdate.operatingCapacityTurn = currentTurn;
+    }
+    sectorUpdate.plantsStartTurn = plantsStartTurn ?? null;
+    sectorUpdate.demandIdleTurns = idleRetirement.streak;
+    sectorUpdate.lossRunShare = lossRun.share;
+    sectorUpdate.lossRunStreak = lossRun.streak;
+    sectorUpdate.plantCrewShare = plantCrew;
+    sectorUpdate.idleCapacityRetiredUnits = idleCapacityRetiredUnits;
+    if (market.throughputEnabled) {
+      sectorUpdate.throughputStartTurn = throughputStartTurn ?? null;
+    }
+    if (deliveryLimited != null || typeof sector.deliveryLimitedFraction === "number") {
+      sectorUpdate.deliveryLimitedFraction = Math.round((deliveryLimited ?? 0) * 1000) / 1000;
+      sectorUpdate.deliveryLimitedFreightClass =
+        deliveryLimited != null && deliveryLimited > 0
+          ? (market.deliveryLimitedClassBySectorId?.get(sectorId) ?? null)
+          : null;
+    }
+    sectorUpdate.laborCost = writeCorpEconomicLocal(
+      sectorLaborCost * TURNS_PER_DAY,
+      sectorCurrencyCode,
+      sectorFxRate
+    );
+    sectorUpdate.effectiveMarginModelled = false;
+    if (market.plantsEnabled) {
+      sectorUpdate.internalSupplyReceipt = {
+        ...(market.internalSupplyReceiptsBySectorId?.get(sectorId) ?? {
+          turn: currentTurn,
+          received: {},
+          reserved: {},
+        }),
+        discountCostAnchor:
+          (market.internalSupplyDiscountCostBySectorId?.get(sectorId) ?? 0) * TURNS_PER_DAY,
+      };
+    }
+    writeWorkforceAndTransitionFields(sectorUpdate, {
+      newUnionization,
+      wagePerWorker,
+      newWorkerExpectationIndex,
+      newStrikeStartedAtTurn,
+      newStrikeCooldownUntilTurn,
+      sector,
+      turn,
+    });
     const updateDoc: SectorUpdateOp["updateOne"]["update"] = { $set: sectorUpdate };
     appendSectorUpdate(
       { sectorOps, sector, operatingCapacityTarget, originalActivePercent },
