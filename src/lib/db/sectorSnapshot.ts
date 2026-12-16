@@ -41,7 +41,11 @@ function readDocument(
   names: string[]
 ): BSON.Document {
   if (depth > 10 || end - start < 5 || bytes[end - 1] !== 0) throw unsupported;
-  const result: BSON.Document = array ? [] : {};
+  // Large projections have many optional fields in varying orders. Build
+  // those roots as dictionaries, then restore the normal BSON prototype.
+  // Size is a hint only. Nested documents and arrays use the usual path.
+  const wide = depth === 0 && end - start >= 2 * 1024;
+  const result: BSON.Document = array ? [] : wide ? Object.create(null) : {};
   let index = 0;
   let offset = start + 4;
   while (offset < end - 1) {
@@ -100,6 +104,7 @@ function readDocument(
     result[key] = value;
   }
   if (offset !== end - 1) throw unsupported;
+  if (wide) Object.setPrototypeOf(result, Object.prototype);
   return result;
 }
 
