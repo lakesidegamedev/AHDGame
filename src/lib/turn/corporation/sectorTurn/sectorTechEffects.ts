@@ -26,6 +26,20 @@ export function createSectorTechEffectsResolver(
   const { lookups, techTreesEnabled, currentYear } = env;
   const legacy = legacyTechContextFromLookups(lookups ?? {});
   const byCorp = new WeakMap<Corporation, Map<boolean, AggregatedTechEffects>>();
+  // Many companies receive the same list of starting technologies. Sort
+  // and deduplicate only unfamiliar lists, then share an id across equivalent
+  // orderings. Scope the ids to this turn's resolver.
+  const techSets = new Map<string, number>();
+  const techSetId = (ids: Corporation["unlockedTechNodeIds"]) => {
+    const key = JSON.stringify(ids ?? []);
+    const seen = techSets.get(key);
+    if (seen !== undefined) return seen;
+    const normalized = JSON.stringify([...new Set(ids)].sort());
+    const id = techSets.get(normalized) ?? techSets.size;
+    techSets.set(normalized, id);
+    techSets.set(key, id);
+    return id;
+  };
   const baseBySignature = new Map<string, AggregatedTechEffects>();
   const adjustedByBase = new WeakMap<AggregatedTechEffects, Map<string, AggregatedTechEffects>>();
   const sunsetByStrategy = new Map<string, number>();
@@ -45,7 +59,7 @@ export function createSectorTechEffectsResolver(
         const key = JSON.stringify([
           corp.type,
           primary,
-          [...new Set(corp.unlockedTechNodeIds)].sort(),
+          techSetId(corp.unlockedTechNodeIds),
           primary ? (corp.frontierProgrammes?.output ?? 0) : 0,
           primary ? (corp.frontierProgrammes?.input ?? 0) : 0,
           primary ? Object.values(corp.frontierMethods ?? {}) : [],
