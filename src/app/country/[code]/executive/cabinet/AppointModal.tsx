@@ -41,7 +41,7 @@ interface AppointModalProps {
   onAppoint: (positionId: string, characterId: string) => void;
   chamberMemberLabel?: string;
   chamberName?: string;
-  isOnePartyState?: boolean;
+  requiresLegislativeSeat?: boolean;
 }
 
 export function AppointModal({
@@ -53,7 +53,7 @@ export function AppointModal({
   onAppoint,
   chamberMemberLabel = "Member of Parliament",
   chamberName = "House of Commons",
-  isOnePartyState = false,
+  requiresLegislativeSeat = true,
 }: AppointModalProps) {
   const [selectedCharacterId, setSelectedCharacterId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -85,9 +85,9 @@ export function AppointModal({
         <div className="border-b border-card-border p-4 sm:p-6">
           <h2 className="text-heading font-semibold text-foreground">Appoint {position.name}</h2>
           <p className="mt-1 text-body text-muted">
-            {isOnePartyState
-              ? "Select any player to appoint to this cabinet position."
-              : `Select a ${chamberMemberLabel} to appoint to this cabinet position.`}
+            {requiresLegislativeSeat
+              ? `Select a ${chamberMemberLabel} to appoint to this cabinet position.`
+              : "Select a player character from this country."}
           </p>
         </div>
 
@@ -100,7 +100,9 @@ export function AppointModal({
               <ul className="mt-2 list-inside list-disc">
                 <li>Player characters (not NPPs)</li>
                 <li>
-                  {isOnePartyState ? "Citizens of this country" : `Members of the ${chamberName}`}
+                  {requiresLegislativeSeat
+                    ? `Members of the ${chamberName}`
+                    : "Citizens of this country"}
                 </li>
                 <li>Not already in cabinet</li>
                 <li>Not the sitting prime minister</li>
