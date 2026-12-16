@@ -128,6 +128,43 @@ describe("PeacePanel", () => {
     });
   });
 
+  it("requires a single eligible region and names its recipient before sending", async () => {
+    const cedingWar = {
+      ...war,
+      enemies: [
+        {
+          ...war.enemies[0],
+          country: "IE",
+          endsWar: true,
+          cessionToUs: [{ id: "DON", name: "Donegal" }],
+        },
+      ],
+    };
+    const fetchMock = mockGet({ currentTurn: 40, wars: [cedingWar], offers: [] });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<PeacePanel {...props} />);
+    fireEvent.change(await screen.findByLabelText("Country to negotiate with"), {
+      target: { value: "IE" },
+    });
+    fireEvent.change(screen.getByLabelText("Term offered"), {
+      target: { value: "region_cession" },
+    });
+    const send = screen.getByRole("button", { name: "Send peace offer" }) as HTMLButtonElement;
+    expect(send.disabled).toBe(true);
+    expect(screen.getByText("Region to transfer to United Kingdom")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Region to cede"), { target: { value: "DON" } });
+    expect(send.disabled).toBe(false);
+    fireEvent.click(send);
+    await waitFor(() => {
+      const post = fetchMock.mock.calls.find((call) => call[1]?.method === "POST");
+      expect(JSON.parse(post![1].body)).toMatchObject({
+        toCountry: "IE",
+        leaver: "them",
+        term: { kind: "region_cession", regionId: "DON" },
+      });
+    });
+  });
+
   it("hides every control for a viewer who does not hold the seat", async () => {
     render(<PeacePanel {...props} canAct={false} />);
     await screen.findByText(/Read-only/i);

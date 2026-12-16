@@ -41,6 +41,37 @@ describe("isOfferLive", () => {
   });
 });
 
+describe("negotiated region cession", () => {
+  const cession = {
+    kind: "region_cession",
+    regionId: "NIR",
+    regionName: "Northern Ireland",
+    cedingCountry: "UK",
+    receivingCountry: "IE",
+  } as const;
+  const frontier = (control: number): ConflictDoc => ({
+    ...conflict,
+    sideA: { ...conflict.sideA, countries: ["IE", "RU"] },
+    sideB: { ...conflict.sideB, countries: ["UK"] },
+    controlStart: 100,
+    control,
+  });
+
+  it("uses the war-ending threshold whichever leader writes the offer", () => {
+    expect(validatePeaceOffer(frontier(25), "IE", "UK", cession, "UK").ok).toBe(true);
+    expect(validatePeaceOffer(frontier(25), "UK", "IE", cession, "UK").ok).toBe(true);
+    expect(validatePeaceOffer(frontier(26), "IE", "UK", cession, "UK").ok).toBe(false);
+    expect(validatePeaceOffer(frontier(26), "UK", "IE", cession, "UK").ok).toBe(false);
+  });
+
+  it("requires the ceding founder to withdraw and the receiving founder to be party to the offer", () => {
+    expect(validatePeaceOffer(frontier(25), "IE", "UK", cession, "IE").ok).toBe(false);
+    expect(
+      validatePeaceOffer(frontier(25), "RU", "UK", { ...cession, receivingCountry: "RU" }, "UK").ok
+    ).toBe(false);
+  });
+});
+
 describe("validatePeaceOffer", () => {
   it("accepts opposed belligerents", () => {
     expect(validatePeaceOffer(conflict, "UK", "CN", term, "UK")).toEqual({ ok: true });

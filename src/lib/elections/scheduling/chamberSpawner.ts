@@ -2,12 +2,14 @@ import { withCampaignRules } from "@/lib/campaignTargeting/rules";
 import { getDb } from "@/lib/mongodb";
 import { getElectionsCollection } from "@/lib/db/collections/elections";
 import { getStatesCollection } from "@/lib/db/collections/states";
+import { seatsCollection } from "@/lib/db/repositories/seats";
 import type { Election, ElectionStatus } from "@/lib/db/types/election";
 import type { State } from "@/lib/db/types/state";
 import { DEFAULT_DURATIONS } from "@/lib/constants/electionDurations";
 import { turnToWallClock } from "@/lib/elections/canonicalCycle";
 import { planNextLowerChamberCycle } from "@/lib/elections/snapShift";
 import { getSeatIdFromElection } from "@/lib/seats/seatId";
+import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
 import { seatsForRegion, type ChamberSpec } from "./chamberSpec";
 import {
   buildCanonicalSpawn,
@@ -19,7 +21,10 @@ import {
 import { buildDelegateSeatHealOps, countryElectionsLive, mirrorPeerRaceTiming } from "./shared";
 import { logger } from "@/lib/observability/logger";
 
-type StateSeatFields = Pick<State, "houseDistricts" | "stateSenateSeats">;
+type StateSeatFields = Pick<
+  State,
+  "name" | "houseDistricts" | "stateSenateSeats" | "population" | "regionalAccession"
+>;
 
 function enforcedSeats(spec: ChamberSpec, seats: number): number | undefined {
   if (spec.seats.kind === "single") return spec.seats.forceSeat ? 1 : undefined;
@@ -115,7 +120,7 @@ export async function ensureChamberElections(
   const regionIds: string[] = [];
   const stateDocs = new Map<string, StateSeatFields>();
   if (spec.constituencies === "regions") {
-    const projection: Record<string, 1> = { _id: 1 };
+    const projection: Record<string, 1> = { _id: 1, name: 1, population: 1, regionalAccession: 1 };
     if (spec.seats.kind === "stateField") projection[spec.seats.field] = 1;
     const states = await (
       await getStatesCollection(db)
@@ -138,13 +143,22 @@ export async function ensureChamberElections(
     : [undefined];
   const inserted: Omit<Election, "_id">[] = [];
   for (const chamberClass of classes) {
-    const regions = regionIds.map((id) => ({
-      id,
-      seats:
+    const regions = regionIds.map((id) => {
+      const state = stateDocs.get(id);
+      const accession = state?.regionalAccession;
+      const seats =
         spec.constituencies === "regions"
-          ? seatsForRegion(spec, id, stateDocs.get(id), ctx.preset, chamberClass)
-          : 1,
-    }));
+          ? seatsForRegion(
+              spec,
+              id,
+              state,
+              ctx.preset,
+              chamberClass,
+              accession && state ? { population: state.population, peers: stateDocs } : undefined
+            )
+          : 1;
+      return { id, seats, accession, name: state?.name ?? id };
+    });
     inserted.push(
       ...(await ensureClass(spec, regions, chamberClass, now, currentTurn, ctx, options.extra))
     );
@@ -154,7 +168,7 @@ export async function ensureChamberElections(
 
 async function ensureClass(
   spec: ChamberSpec,
-  regions: { id: string; seats: number }[],
+  regions: { id: string; name: string; seats: number; accession?: State["regionalAccession"] }[],
   chamberClass: 1 | 2 | undefined,
   now: Date,
   currentTurn: number,
@@ -212,6 +226,7 @@ async function ensureClass(
     completedElections.find((e) => e.state === regionId);
 
   const toInsert: Omit<Election, "_id">[] = [];
+  const accessionNames = new Map<string, string>();
   for (const region of regions) {
     if (liveRegions.has(region.id)) continue;
 
@@ -219,7 +234,7 @@ async function ensureClass(
     if (justResolvedInSameTurn(prev, now, currentTurn)) continue;
 
     const customCycle1EndTurn = spec.regionAnchor?.(region.id, ctx.preset, ctx);
-    if (spec.regionAnchor && customCycle1EndTurn === undefined) {
+    if (spec.regionAnchor && customCycle1EndTurn === undefined && !region.accession) {
       throw new Error(
         `Chamber ${countryId}/${spec.chamberId} has no cycle anchor for ${region.id}`
       );
@@ -260,6 +275,7 @@ async function ensureClass(
     }
 
     toInsert.push(doc);
+    if (region.accession) accessionNames.set(region.id, region.name);
   }
   if (toInsert.length === 0) return [];
 
@@ -305,6 +321,31 @@ async function ensureClass(
   const toActuallyInsert = toInsert.filter((e) => !existingStates.has(e.state));
   if (toActuallyInsert.length === 0) return [];
 
+  const accessionRaces = toActuallyInsert.filter((doc) => accessionNames.has(doc.state));
+  if (accessionRaces.length) {
+    const label = formatElectionTypeLabel(electionType, countryId);
+    await seatsCollection(db).bulkWrite(
+      accessionRaces.map((doc) => ({
+        updateOne: {
+          filter: { _id: getSeatIdFromElection(doc) },
+          update: {
+            $setOnInsert: {
+              countryId,
+              electionType,
+              state: doc.state,
+              ...(chamberClass ? { chamberClass } : {}),
+              totalSeats: doc.totalSeats,
+              displayName: `${accessionNames.get(doc.state)} ${label}${chamberClass ? ` (Class ${chamberClass})` : ""}`,
+              shortName: `${doc.state} ${label}${chamberClass ? `-${chamberClass}` : ""}`,
+              createdAt: now,
+              updatedAt: now,
+            },
+          },
+          upsert: true,
+        },
+      }))
+    );
+  }
   await elections.insertMany(toActuallyInsert.map(withCampaignRules) as Election[]);
   logger.info("Turn", "Spawned chamber elections", {
     countryId,

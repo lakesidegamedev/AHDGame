@@ -4,7 +4,7 @@ import { canonicalTurnsForCycle } from "@/lib/elections/canonicalCycle";
 import { seatsForRegion } from "@/lib/elections/scheduling/chamberSpec";
 import { getStartingYearForPreset } from "@/lib/constants/turnTime";
 import { caRegions2027 } from "../data/caRegions2027";
-import { CA_COMMONS_SPEC } from "./chamberSpecs";
+import { CA_COMMONS_SPEC, CA_PROVINCIAL_SPEC } from "./chamberSpecs";
 
 describe("Canada Commons chamber spec", () => {
   it("is a regional contest over every province and territory", () => {
@@ -19,6 +19,19 @@ describe("Canada Commons chamber spec", () => {
       0
     );
     expect(total).toBe(343);
+  });
+
+  it("sizes a newly admitted province against its peers and keeps established sizes", () => {
+    const bc = caRegions2027.find((region) => region._id === "CA_BC")!;
+    const peers = new Map([[bc._id, bc]]);
+    const seats = seatsForRegion(CA_PROVINCIAL_SPEC, bc._id, bc, "2027-default");
+    expect(
+      seatsForRegion(CA_PROVINCIAL_SPEC, "WA", undefined, "2027-default", undefined, {
+        population: bc.population,
+        peers,
+      })
+    ).toBe(seats);
+    expect(() => seatsForRegion(CA_PROVINCIAL_SPEC, "WA", undefined, "2027-default")).toThrow();
   });
 
   it("anchors the first regular election to 2029 in the 2027 world only", () => {

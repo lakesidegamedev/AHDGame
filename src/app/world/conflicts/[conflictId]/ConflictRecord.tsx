@@ -308,6 +308,9 @@ function settlementTermText(term: PeaceTerm, rulingPartyName?: string | null): s
   if (term.kind === "demilitarisation") {
     return `New defence procurement was frozen for ${term.turns} turns.`;
   }
+  if (term.kind === "region_cession") {
+    return `${term.cedingCountry} ceded ${term.regionName} to ${term.receivingCountry}.`;
+  }
   return "Germany was reunified on East German terms, as one state under a single government.";
 }
 

@@ -29,6 +29,7 @@ export const STATE_RUNTIME_UNSET_FIELDS = [
   "topSectorsCache",
   "sectorSpecializations",
   "admittedYear",
+  "regionalAccession",
   "votingSystem",
   "politicalLean",
   "cachedEconomicLean",
