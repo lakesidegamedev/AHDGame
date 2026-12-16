@@ -32,9 +32,22 @@ export async function newHouseholdIncomeMinted(
       turnAnchor: number;
     }>([
       { $match: { kind, status: "applied" } },
-      { $project: { turn: 1, legs: 1 } },
+      // Expand only minted amounts. Preserve element order and the single
+      // embedded document case supported by $unwind.
+      {
+        $project: {
+          _id: 0,
+          turn: 1,
+          legs: {
+            $filter: {
+              input: { $cond: [{ $isArray: "$legs" }, "$legs", ["$legs"]] },
+              as: "leg",
+              cond: { $eq: ["$$leg.kind", "mint"] },
+            },
+          },
+        },
+      },
       { $unwind: "$legs" },
-      { $match: { "legs.kind": "mint" } },
       {
         $group: {
           _id: "$legs.valuation.currencyCode",

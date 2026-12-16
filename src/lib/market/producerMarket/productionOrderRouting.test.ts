@@ -27,7 +27,12 @@ it("keeps extra supply for final buyers and base supply for unrestricted plant i
   const blocked = { ...input, id: "excluded", accountId: "blocked" };
   const reserved = { ...input, id: "reserved", supplierOfferId: "mill" };
   const buyer = { ...input, id: "buyer", accountId: "buyer", maximumSpend: 16 };
-  const inputs = router.plantInputs([input, blocked, reserved]);
+  const inputs = router.plantInputs([Object.freeze(input), blocked, Object.freeze(reserved)]);
+  expect(Object.keys(inputs[0])).toStrictEqual([
+    ...Object.keys(input),
+    "eligibleOfferIds",
+    "fallbackOfferIds",
+  ]);
   expect(inputs).toStrictEqual([
     { ...input, eligibleOfferIds: ["mill"], fallbackOfferIds: ["base"] },
     { ...reserved, eligibleOfferIds: ["mill"] },

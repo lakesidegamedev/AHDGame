@@ -284,6 +284,25 @@ describe("compiled lane quotes in price-only mode", () => {
     ).toBe(-0);
   });
 
+  it("excludes the seller at scattered and shared prices without changing the book", () => {
+    const bids = [
+      level("seller", 8, 0.25),
+      level("seller", 11, 1),
+      level("seller", 4, 3),
+      level("other", 8, 0.5),
+      level("other", 5, 0.125),
+      level("seller", 8, 0.25),
+    ];
+    const { book } = market(bids, [level("seller", 6, 1)]);
+    const seller = laneDemandExcept(book, "seller");
+    expect(seller.demandAfter).toEqual(new Float64Array([0.625, 0.625, 0.5, 0, 0]));
+    expect(seller.maxPositiveDemandPrice).toBe(8);
+    expect(laneDemandExcept(book, "other").demandAfter).toEqual(
+      new Float64Array([4.5, 1.5, 1.5, 1, 0])
+    );
+    expect(book.demandVolumes).toEqual(new Float64Array([3, 0.125, 1, 1]));
+  });
+
   it("caches each seller's external-demand suffix and highest bid per book", () => {
     const asks = [level("seller", 6, 1.25), level("seller", 7, 0.75)];
     const bids = [level("seller", 10, 3), level("other", 8, 0.5), level("buyer", 7, 2)];

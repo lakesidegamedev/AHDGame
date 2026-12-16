@@ -3,6 +3,7 @@ import type { ProducerEconomyInput } from "./productionTypes";
 import { type PurchaseOrder, type ProducerOffer, quoteProducer } from "./rules";
 import {
   compileLaneQuoteBooks,
+  fillDemandExcept,
   quoteProducerOnLaneBook,
   quoteProducersOnLaneBooks,
   highestLaneBidExcept,
@@ -59,14 +60,7 @@ function createSellerQuoteBooks() {
       view = { ...book, demandOwners: noOwners };
       views.set(book, view);
     }
-    let highest = 0;
-    demandAfter[count] = 0;
-    for (let i = count - 1; i >= 0; i--) {
-      const price = book.demandPrices[i];
-      const units = Math.max(0, book.demandVolumes[i] - (ownDemand.get(price) ?? 0));
-      demandAfter[i] = demandAfter[i + 1] + units;
-      if (units > 0 && price > highest) highest = price;
-    }
+    const highest = fillDemandExcept(book, ownDemand, demandAfter);
     view.demandAfter = demandAfter;
     view.maxPositiveDemandPrice = highest;
     return view;
