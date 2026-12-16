@@ -137,7 +137,12 @@ export function PrivateLoanModal({
       ? 0
       : selectedBank.lendingRatePercent +
         (borrowerType === "character" ? CHARACTER_LOAN_SPREAD_PP : corpSpreadPp);
-  const sba = borrowerType === "corporation" ? selectedCorporation?.sba : undefined;
+  const sba =
+    borrowerType === "corporation" &&
+    selectedBank &&
+    !selectedCorporation?.sba?.excludedLenders?.includes(selectedBank.corporationId)
+      ? selectedCorporation?.sba
+      : undefined;
   const terms = sba?.relief ? sbaRates(sba.benchmark, sba.relief, grossRate) : null;
   const quotedRatePercent = terms?.borrower ?? grossRate;
   const multiplier = sba?.multiplier ?? 1;

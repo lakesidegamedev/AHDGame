@@ -42,7 +42,7 @@ import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 
 import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
 import { corporationHistoryCollection } from "@/lib/db/repositories/corporationHistory";
-import { SBA_STRESS_TERM } from "./rules/sba";
+import { relatedSbaLender, SBA_STRESS_TERM } from "./rules/sba";
 import { loadSbaOffer } from "./sbaOffer";
 export { CHARACTER_LOAN_SPREAD_PP };
 
@@ -303,7 +303,7 @@ export async function loadBorrowerSnapshot(
   currency: CurrencyCode,
   borrower: LoanBorrower,
   currentTurn: number,
-  options: { excludeLoanId?: ObjectId } = {}
+  options: { excludeLoanId?: ObjectId; lender?: Corporation } = {}
 ): Promise<{ snapshot: BorrowerSnapshot; name: string; updatedAt?: Date } | { error: string }> {
   const resolveFunds = await buildFundConstituentResolver(db, charter.blacklist?.indexFundIds);
   if (borrower.type === "character") {
@@ -342,7 +342,10 @@ export async function loadBorrowerSnapshot(
     incomePerTurn,
     options.excludeLoanId
   );
-  const sba = await loadSbaOffer(db, corp, currency, currentTurn);
+  const sba =
+    options.lender && relatedSbaLender(corp, options.lender)
+      ? undefined
+      : await loadSbaOffer(db, corp, currency, currentTurn);
   const smallBusinessRateSubsidyPp = sba?.relief;
   const smallBusinessCreditMultiplier = sba?.multiplier;
   return {
@@ -459,7 +462,9 @@ async function originateLoanInTransaction(
   }
 
   const currency = snapshot.currency as CurrencyCode;
-  const loadedBorrower = await loadBorrowerSnapshot(db, charter, currency, borrower, turn);
+  const loadedBorrower = await loadBorrowerSnapshot(db, charter, currency, borrower, turn, {
+    lender: bankCorp,
+  });
   if ("error" in loadedBorrower) return reject(loadedBorrower.error);
   if (loadedBorrower.snapshot.blocked) return reject("Borrower is on the bank's blacklist");
   if (!loadedBorrower.snapshot.currencyMatches) {

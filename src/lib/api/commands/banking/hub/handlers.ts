@@ -22,7 +22,7 @@ import { cashBackedDeposits } from "@/lib/banking/bankCash";
 import { getLendableHeadroom } from "@/lib/banking/reserves";
 import { namedLoanAvailableCash, namedLoanHeadroom } from "@/lib/banking/rules/loans";
 import { loadSbaOffer } from "@/lib/banking/sbaOffer";
-import { SBA_STRESS_TERM } from "@/lib/banking/rules/sba";
+import { relatedSbaLender, SBA_STRESS_TERM } from "@/lib/banking/rules/sba";
 import { namedLoanPaymentDue } from "@/lib/banking/rules/lendingMath";
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 import { loadCorporateUnderwritingMetrics } from "@/lib/banking/corporateUnderwritingLoader";
@@ -268,6 +268,8 @@ async function handleGET() {
         | "name"
         | "countryId"
         | "ceoId"
+        | "userId"
+        | "shareholders"
         | "ceoType"
         | "ceoVacant"
         | "logoUrl"
@@ -281,6 +283,8 @@ async function handleGET() {
           name: 1,
           countryId: 1,
           ceoId: 1,
+          userId: 1,
+          shareholders: 1,
           ceoType: 1,
           ceoVacant: 1,
           logoUrl: 1,
@@ -497,6 +501,10 @@ async function handleGET() {
             const inc = incomeByCorpId.get(c._id.toString()) ?? 0;
             const metrics = await loadCorporateUnderwritingMetrics(db, c, ccy, currentTurn, inc);
             const sba = await loadSbaOffer(db, c, ccy, currentTurn);
+            if (sba)
+              sba.excludedLenders = chartered
+                .filter((bank) => relatedSbaLender(c, bank))
+                .map((bank) => bank._id.toString());
             const line = await bankLoansCollection(db).findOne({
               _id: c._id,
               sbaLine: true,

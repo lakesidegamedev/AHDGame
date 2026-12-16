@@ -92,7 +92,17 @@ describe.runIf(REAL_MONGO_ENABLED)("SBA settlement", () => {
         lendingOffset: 2.5,
       },
     });
-    await db.collection("federalBudget").insertOne({ countryId: "US", treasuryBalance: 900 });
+    await db
+      .collection<{ _id: string; treasuryCashLedgerEnabled: boolean }>("gameConfig")
+      .insertOne({ _id: "default", treasuryCashLedgerEnabled: true });
+    await db
+      .collection("federalBudget")
+      .insertOne({
+        countryId: "US",
+        currencyCode: "USD",
+        treasuryBalance: 900,
+        treasuryCashLocal: 0,
+      });
     await loans.insertOne({
       sbaCountry: "US",
       sbaDue: 7,
@@ -101,7 +111,16 @@ describe.runIf(REAL_MONGO_ENABLED)("SBA settlement", () => {
       charteredTurn: 1,
     });
     await serviceSba(db, 6);
+    expect((await firms.findOne({ _id: bank }))?.bankCharter.cashReserves).toBe(20);
+    expect((await loans.findOne({ bankCorporationId: bank }))?.sbaDue).toBe(7);
+    await db
+      .collection("federalBudget")
+      .updateOne({ countryId: "US" }, { $set: { treasuryCashLocal: 100 } });
     await serviceSba(db, 6);
+    await serviceSba(db, 6);
+    expect(
+      (await db.collection("federalBudget").findOne({ countryId: "US" }))?.treasuryCashLocal
+    ).toBe(93);
     expect((await firms.findOne({ _id: bank }))?.bankCharter.cashReserves).toBe(27);
     expect(
       (await db.collection("federalBudget").findOne({ countryId: "US" }))?.treasuryBalance

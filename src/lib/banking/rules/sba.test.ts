@@ -1,5 +1,13 @@
+import { ObjectId } from "mongodb";
 import { it, expect } from "vitest";
-import { sbaRates, sbaRoom, sbaPayment, subsidyAccrual, corporateBenchmark } from "./sba";
+import {
+  relatedSbaLender,
+  sbaRates,
+  sbaRoom,
+  sbaPayment,
+  subsidyAccrual,
+  corporateBenchmark,
+} from "./sba";
 import { perTurnInterestOn } from "./loans";
 it("keeps the line between subsidized and ordinary rates in thin and liquid markets", () => {
   for (const level of [1, 2, 3, 4])
@@ -54,4 +62,24 @@ it("services interest only, carries shortfalls and restores room on principal pa
     $inc: { sbaDue: due / 2 },
   });
   expect(subsidyAccrual({}, due)).toEqual({});
+});
+it("withholds the public subsidy from related lenders", () => {
+  const firm = {
+    _id: new ObjectId(),
+    ceoId: new ObjectId(),
+    userId: new ObjectId(),
+    shareholders: [],
+  };
+  const bank = {
+    _id: new ObjectId(),
+    ceoId: new ObjectId(),
+    userId: new ObjectId(),
+    shareholders: [],
+  };
+  expect(relatedSbaLender(firm, bank)).toBe(false);
+  expect(relatedSbaLender(firm, { ...bank, userId: firm.userId })).toBe(true);
+  expect(relatedSbaLender(firm, { ...bank, ceoId: firm.ceoId })).toBe(true);
+  expect(
+    relatedSbaLender(firm, { ...bank, shareholders: [{ corporationId: firm._id, shares: 1 }] })
+  ).toBe(true);
 });

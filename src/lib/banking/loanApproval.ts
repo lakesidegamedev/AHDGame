@@ -177,7 +177,7 @@ async function acceptLoanInner(
     loan.currency,
     { type: loan.borrowerType, id: loan.borrowerId },
     snapshot.turn,
-    { excludeLoanId: loanId }
+    { excludeLoanId: loanId, lender: bankCorp }
   );
   if ("error" in borrower) return { ok: false, error: borrower.error };
 

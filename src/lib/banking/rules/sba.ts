@@ -1,3 +1,4 @@
+import type { Corporation } from "@/lib/db/types/corporation";
 import { maxPrincipalFromIncome } from "./lendingMath";
 import { perTurnInterestOn, ARREARS_DEFAULT_TURNS } from "./loans";
 import { SMALL_BUSINESS_MIN_LOAN_RATE_PERCENT } from "@/lib/mechanicalLaws/rules";
@@ -5,6 +6,7 @@ import { SMALL_BUSINESS_MIN_LOAN_RATE_PERCENT } from "@/lib/mechanicalLaws/rules
 export const SBA_MAX_USD = 5_000_000;
 export const SBA_STRESS_TERM = 24;
 export interface SbaOffer {
+  excludedLenders?: string[];
   benchmark: number;
   relief: number;
   multiplier: number;
@@ -104,4 +106,24 @@ export function sbaPayment(
 export function subsidyAccrual(loan: { sbaSubsidyRatio?: number }, interest: number) {
   const amount = (loan.sbaSubsidyRatio ?? 0) * interest;
   return amount > 0 ? { $inc: { sbaDue: amount } } : {};
+}
+
+type Party = Pick<Corporation, "_id" | "userId" | "ceoId" | "ceoType" | "shareholders">;
+export function relatedSbaLender(firm: Party, bank: Party) {
+  return (
+    String(firm._id) === String(bank._id) ||
+    (!!bank.ceoId && String(bank.ceoId) === String(firm.ceoId)) ||
+    (bank.ceoType !== "npp" &&
+      firm.ceoType !== "npp" &&
+      !!bank.userId &&
+      String(bank.userId) === String(firm.userId)) ||
+    [
+      [firm, bank],
+      [bank, firm],
+    ].some(([owner, company]) =>
+      company.shareholders?.some(
+        (h) => h.shares > 0 && String(h.corporationId) === String(owner._id)
+      )
+    )
+  );
 }

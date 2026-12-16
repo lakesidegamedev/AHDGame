@@ -1,3 +1,4 @@
+import type { SbaQuote } from "@/lib/banking/sbaLine";
 import type { SectorCrisisEffects } from "@/lib/crises/rules/sectorCrisisEffects";
 import type { LastTurnReconciliation } from "@/lib/corporations/rules/lastTurnReconciliation";
 import type { SiteStatement } from "@/lib/corporations/rules/siteStatement";
@@ -1173,7 +1174,7 @@ export interface CorporateBankLoan {
 export interface BondInfo {
   bonds: BondData[];
   /** Private-bank loans owed by this corporation (active, arrears, pending, defaulted). */
-  sbaLine?: import("@/lib/banking/sbaLine").SbaQuote | null;
+  sbaLine?: SbaQuote | null;
   bankLoans?: CorporateBankLoan[];
   /** Anchor breakdown of `totalDebt` across bonds, bank loans, payables, and IMF. */
   debtBreakdown?: {
