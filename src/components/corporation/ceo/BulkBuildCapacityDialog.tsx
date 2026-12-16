@@ -496,7 +496,7 @@ export default function BulkBuildCapacityDialog({
       scrollable
       maxWidthClass="max-w-4xl max-h-[calc(100dvh-4rem)] flex flex-col"
       bodyClassName="flex min-h-0 flex-1 flex-col"
-      title="Build capacity across sectors"
+      title="Build plants across sectors"
     >
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 pb-5">
         {/* Quick selection filters: country, sector-type chips, state search, presets */}
@@ -981,7 +981,7 @@ export default function BulkBuildCapacityDialog({
                 onClick={() => setConfirming(true)}
                 disabled={busy || readyCount === 0}
               >
-                Build {readyCount} sector{readyCount === 1 ? "" : "s"}
+                Build plants in {readyCount} sector{readyCount === 1 ? "" : "s"}
               </Button>
             ) : (
               <Button

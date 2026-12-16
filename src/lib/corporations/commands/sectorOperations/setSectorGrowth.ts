@@ -62,7 +62,7 @@ export async function setSectorGrowth(request: Request, { params }: RouteParams)
       if (isMarketSystemMode(mode) && marketAtLeast(mode, "plants")) {
         return errorResponse(
           400,
-          "Growth targets are retired on this world. Use Build capacity instead."
+          "Growth targets are retired on this world. Use Build plants instead."
         );
       }
     }

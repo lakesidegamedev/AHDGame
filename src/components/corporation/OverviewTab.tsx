@@ -782,7 +782,7 @@ export default function OverviewTab({
                         ? `${Math.round(placed! * 100)}% of offered output placed (${extPct}% sold externally, ${ownPct}% sent to your own sites).`
                         : "External sales divided by offered units on the last settled turn.",
                       physical.buildingSectorCount > 0
-                        ? `${physical.buildingSectorCount} sectors building capacity.`
+                        ? `${physical.buildingSectorCount} sectors building plants.`
                         : null,
                     ]
                       .filter(Boolean)
