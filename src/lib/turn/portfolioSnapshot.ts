@@ -40,16 +40,88 @@ import {
 } from "@/lib/currency/corporationCapital";
 import { computeCorporationLiabilityValueAnchor } from "@/lib/corporations/netWorth";
 import { getCharactersCollection } from "@/lib/db/collections/characters";
-import { getCorporationsCollection } from "@/lib/db/collections/corporations";
+import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
 import { imperialCharactersCollection } from "@/lib/db/repositories/imperialCharacters";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import { indexFundPositionsCollection } from "@/lib/db/repositories/indexFundPositions";
 import { portfolioHistoryCollection } from "@/lib/db/repositories/portfolioHistory";
-import type { Document } from "mongodb";
+import type { Db, Document } from "mongodb";
 import { corporationPortfolioHistoryCollection } from "@/lib/db/repositories/corporationPortfolioHistory";
 import { sumLookThroughStockValueByCharacter } from "@/lib/wealth/computeCharacterWealth";
+
+async function readPortfolioMarket(db: Db, includeCompanies: boolean) {
+  return Promise.all([
+    corporationsCollection(db)
+      .find(includeCompanies ? {} : { "shareholders.0": { $exists: true } })
+      .project<Corporation>({
+        _id: 1,
+        totalShares: 1,
+        shareholders: 1,
+        sharePrice: 1,
+        liquidCurrencyCode: 1,
+        countryId: 1,
+        ...(includeCompanies
+          ? {
+              liquidCapital: 1,
+              // Paid keys drive pruning of both maps. Publication reads this turn's
+              // currency directly from the cash receipt.
+              bankLoanInterestPaidByTurn: 1,
+              operatingCashArrearsByCurrency: 1,
+              federalTaxArrearsAnchorByCountry: 1,
+              imfBailoutActive: 1,
+              imfBailoutImfCorporationId: 1,
+              imfFacilityPrincipalOutstanding: 1,
+            }
+          : {}),
+      })
+      .toArray(),
+    bondsCollection(db)
+      .find(
+        includeCompanies ? { matured: false } : { matured: false, "holders.0": { $exists: true } }
+      )
+      .project<Bond>({
+        holders: 1,
+        marketPrice: 1,
+        currencyCode: 1,
+        countryId: 1,
+        ...(includeCompanies
+          ? {
+              corporationId: 1,
+              totalIssued: 1,
+              matured: 1,
+            }
+          : {}),
+      })
+      .toArray(),
+    loadValuationFxRates(db),
+  ]);
+}
+
+// Created by one reporting run. Both histories price the same holdings,
+// including the shares a company holds in other companies.
+export type PortfolioSnapshotReads = {
+  readonly db: Db;
+  market?: { turn: number; rows: ReturnType<typeof readPortfolioMarket> };
+};
+
+function portfolioMarket(
+  db: Db,
+  turn: number,
+  companies: boolean,
+  shared?: PortfolioSnapshotReads
+) {
+  if (!shared) return readPortfolioMarket(db, companies);
+  const prior = shared.market;
+  if (prior?.turn === turn) {
+    // A failed snapshot must not prevent the other one from running.
+    return prior.rows.catch(() => readPortfolioMarket(db, companies));
+  }
+  const rows = readPortfolioMarket(db, true);
+  shared.market = { turn, rows };
+  return rows;
+}
 
 /**
  * Snapshot portfolio values for all characters who hold shares and/or bonds.
@@ -59,9 +131,10 @@ import { sumLookThroughStockValueByCharacter } from "@/lib/wealth/computeCharact
  */
 export async function snapshotPortfolioValues(
   turn: number,
-  stockHoldingTaxStartTurn?: number
+  stockHoldingTaxStartTurn?: number,
+  shared?: PortfolioSnapshotReads
 ): Promise<number> {
-  const db = await getDb();
+  const db = shared?.db ?? (await getDb());
   const now = new Date();
   const forexEnabled = await isForexEnabled();
 
@@ -118,23 +191,8 @@ export async function snapshotPortfolioValues(
     });
   }
 
-  const [corporations, bonds, charFxByCurrency] = await Promise.all([
-    (await getCorporationsCollection(db))
-      .find({ "shareholders.0": { $exists: true } })
-      .project<Corporation>({
-        shareholders: 1,
-        sharePrice: 1,
-        liquidCurrencyCode: 1,
-        countryId: 1,
-        totalShares: 1,
-      })
-      .toArray(),
-    bondsCollection(db)
-      .find({ matured: false, "holders.0": { $exists: true } })
-      .project<Bond>({ holders: 1, marketPrice: 1, currencyCode: 1, countryId: 1 })
-      .toArray(),
-    loadValuationFxRates(db),
-  ]);
+  const [allCorps, bonds, charFxByCurrency] = await portfolioMarket(db, turn, false, shared);
+  const corporations = shared ? allCorps.filter((corp) => corp.shareholders?.length) : allCorps;
 
   // Aggregate per-character: stocks, bonds, and cash
   const portfolioMap = new Map<
@@ -403,45 +461,17 @@ function fxMapToRecord(
  * frozen after coupon, FX, LOC, and rate changes have landed.
  * Stores gross assets, liabilities, and debt-adjusted net worth.
  */
-export async function snapshotCorporationPortfolioValues(turn: number): Promise<number> {
-  const db = await getDb();
+export async function snapshotCorporationPortfolioValues(
+  turn: number,
+  shared?: PortfolioSnapshotReads
+): Promise<number> {
+  const db = shared?.db ?? (await getDb());
   const now = new Date();
 
   // Every corp gets a snapshot so cash-only corps (no stocks/bonds) still have Net
   // Worth history.
-  const [allCorps, bonds, fxByCurrency, reserved, fundPositions, loans] = await Promise.all([
-    (await getCorporationsCollection(db))
-      .find({})
-      .project<Corporation>({
-        _id: 1,
-        liquidCapital: 1,
-        shareholders: 1,
-        sharePrice: 1,
-        liquidCurrencyCode: 1,
-        countryId: 1,
-        // Paid keys drive pruning of both maps. Publication reads this turn's
-        // currency directly from the cash receipt.
-        bankLoanInterestPaidByTurn: 1,
-        operatingCashArrearsByCurrency: 1,
-        federalTaxArrearsAnchorByCountry: 1,
-        imfBailoutActive: 1,
-        imfBailoutImfCorporationId: 1,
-        imfFacilityPrincipalOutstanding: 1,
-      })
-      .toArray(),
-    bondsCollection(db)
-      .find({ matured: false })
-      .project<Bond>({
-        holders: 1,
-        marketPrice: 1,
-        currencyCode: 1,
-        countryId: 1,
-        corporationId: 1,
-        totalIssued: 1,
-        matured: 1,
-      })
-      .toArray(),
-    loadValuationFxRates(db),
+  const [[allCorps, bonds, fxByCurrency], reserved, fundPositions, loans] = await Promise.all([
+    portfolioMarket(db, turn, true, shared),
     loadReservedCorporatePositionsByTarget(db),
     indexFundPositionsCollection(db)
       .find(
@@ -646,8 +676,7 @@ export async function snapshotCorporationPortfolioValues(turn: number): Promise<
         ]
       : [];
   });
-  if (prune.length)
-    await (await getCorporationsCollection(db)).bulkWrite(prune, { ordered: false });
+  if (prune.length) await corporationsCollection(db).bulkWrite(prune, { ordered: false });
 
   // See PortfolioHistory.exchangeRatesSnapshot — same purpose for the corp chart.
   const exchangeRatesSnapshot = fxMapToRecord(fxByCurrency);
