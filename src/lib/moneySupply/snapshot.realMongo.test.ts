@@ -8,6 +8,7 @@ import {
   NEW_HOUSEHOLD_INCOME_KIND,
   HOUSEHOLD_SPENDING_POWER_KIND,
 } from "@/lib/market/producerMarket/liveFundingRules";
+import { newHouseholdIncomeMinted } from "./newHouseholdIncomeMinted";
 import { snapshotMoneySupply } from "./snapshot";
 
 it.skipIf(!REAL_MONGO_ENABLED)(
@@ -43,15 +44,27 @@ it.skipIf(!REAL_MONGO_ENABLED)(
         status,
         legs: [{ kind: "mint", amount, valuation: { currencyCode: "USD", localPerAnchor: 1 } }],
       });
-      await db
-        .collection("bankMoneyMoves")
-        .insertMany([
-          move(NEW_HOUSEHOLD_INCOME_KIND, 22, 17),
-          move(NEW_HOUSEHOLD_INCOME_KIND, 23, 11),
-          move(NEW_HOUSEHOLD_INCOME_KIND, 23, 13, "pending"),
-          move(HOUSEHOLD_SPENDING_POWER_KIND, 22, 5),
-          move(HOUSEHOLD_SPENDING_POWER_KIND, 23, 7),
-        ]);
+      await db.collection("bankMoneyMoves").insertMany([
+        move(NEW_HOUSEHOLD_INCOME_KIND, 22, 17),
+        {
+          ...move(NEW_HOUSEHOLD_INCOME_KIND, 23, 11),
+          legs: [
+            { kind: "credit", amount: 90, valuation: { currencyCode: "USD" } },
+            { kind: "mint", amount: 7, valuation: { currencyCode: "USD", localPerAnchor: 2 } },
+            { kind: "debit", amount: 90, valuation: { currencyCode: "USD" } },
+            { kind: "mint", amount: 4, valuation: { currencyCode: "USD" } },
+          ],
+        },
+        { kind: NEW_HOUSEHOLD_INCOME_KIND, turn: 23, status: "applied", legs: [] },
+        move(NEW_HOUSEHOLD_INCOME_KIND, 23, 13, "pending"),
+        move(HOUSEHOLD_SPENDING_POWER_KIND, 22, 5),
+        move(HOUSEHOLD_SPENDING_POWER_KIND, 23, 7),
+      ]);
+      expect((await newHouseholdIncomeMinted(db, 23)).get("USD")).toStrictEqual({
+        turn: 11,
+        lifetime: 28,
+        turnAnchor: 7.5,
+      });
       const more: string[] = [];
       client.on("commandStarted", ({ commandName, command }) => {
         if (commandName === "getMore") more.push(command.collection);
