@@ -916,7 +916,7 @@ export async function buildCorporationLookups(
     }
   }
   const conglomerateScopeByCorpId = isConglomerateScopeEnabled(overheadCfg)
-    ? conglomerateScopeByCorp(sectorsByCorp)
+    ? conglomerateScopeByCorp(sectorsByCorp, overheadCfg?.conglomerateScopeStage)
     : undefined;
 
   // State-owned corporations: overhead and sprawl on the whole country's

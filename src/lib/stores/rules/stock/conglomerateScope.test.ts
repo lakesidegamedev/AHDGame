@@ -44,6 +44,22 @@ describe("conglomerateScopeEffect", () => {
     expect(twenty.runningCostDelta).toBeCloseTo(MAX_SCOPE_SURCHARGE);
   });
 
+  it.each([
+    { industries: 1, stage: 2, delta: -0.12 },
+    { industries: 2, stage: 2, delta: 0 },
+    { industries: 3, stage: 2, delta: 0.12375 },
+    { industries: 6, stage: 2, delta: 0.495 },
+    { industries: 12, stage: 2, delta: 1.2375 },
+    { industries: 20, stage: 2, delta: 1.2375 },
+    { industries: 20, stage: 1, delta: 0.45 },
+    { industries: 1, stage: 0, delta: 0 },
+    { industries: 20, stage: 0, delta: 0 },
+  ])("prices $industries industries at stage $stage", ({ industries, stage, delta }) => {
+    const effect = conglomerateScopeEffect(industries, stage);
+    expect(effect.runningCostDelta).toBeCloseTo(delta, 8);
+    expect(effect.runningCostMultiplier).toBeCloseTo(1 + delta, 8);
+  });
+
   it("counts distinct active sector types per corporation and ignores mothballed sites", () => {
     const map = conglomerateScopeByCorp(
       new Map([
@@ -64,11 +80,12 @@ describe("conglomerateScopeEffect", () => {
             { sectorType: "agriculture" },
           ],
         ],
-      ])
+      ]),
+      2
     );
     expect(map.get("c1")?.distinctSectorTypes).toBe(1);
     expect(map.get("c1")?.runningCostMultiplier).toBeCloseTo(0.88);
     expect(map.get("c2")?.distinctSectorTypes).toBe(4);
-    expect(map.get("c2")?.runningCostMultiplier).toBeCloseTo(1.09);
+    expect(map.get("c2")?.runningCostMultiplier).toBeCloseTo(1.2475, 8);
   });
 });

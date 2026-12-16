@@ -111,13 +111,17 @@ export function buildStockedStoreFromSector(input: {
   wholesale: Readonly<Record<StoreGood, number>>;
   inputPrices: Readonly<Partial<Record<CommodityType, number>>>;
   params?: RetailParams;
+  conglomerateScopeStage?: number;
 }): { store: StockedStore; resolvedPricing: StorePricing } {
   const { sector, wholesale, inputPrices } = input;
   const params = input.params ?? DEFAULT_RETAIL_PARAMS;
   const cfg = resolveRetailSectorConfig(sector.strategyId, sector.retailConfig);
   const rules = strategyRules(cfg.strategyId);
   const assort = assortmentProfile(cfg.range.length);
-  const scope = conglomerateScopeEffect(sector.ownerDistinctSectorTypes ?? 2);
+  const scope = conglomerateScopeEffect(
+    sector.ownerDistinctSectorTypes ?? 2,
+    input.conglomerateScopeStage
+  );
   const prevState =
     sector.retailStockState?.worldEpoch === input.worldEpoch ? sector.retailStockState : null;
 
@@ -190,6 +194,7 @@ export function buildStockedStoreFromSector(input: {
       opportunisticBuying: cfg.opportunisticBuying,
       serviceBonus: sector.serviceBonus,
       ownerDistinctSectorTypes: sector.ownerDistinctSectorTypes ?? 2,
+      conglomerateScopeStage: input.conglomerateScopeStage,
       shelves,
       expectedSales,
       referenceWholesale,
@@ -237,6 +242,7 @@ export function applyStockRetailTurn(input: {
       wholesale: input.wholesale,
       inputPrices: input.inputPrices,
       params,
+      conglomerateScopeStage: input.config?.conglomerateScopeStage,
     })
   );
   const stores = built.map((b) => b.store);
