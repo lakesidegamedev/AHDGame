@@ -49,7 +49,15 @@ export function PresidentialAmendmentPanel({
   async function load(signal?: AbortSignal) {
     const response = await fetch("/api/congress/bills?view=presidential-amendments", { signal });
     if (!response.ok) throw new Error("Amendments unavailable.");
-    setData(await response.json());
+    const overview: AmendmentOverview | null = await response.json();
+    if (
+      !overview ||
+      !Object.hasOwn(US_PRESIDENTIAL_METHOD_LABELS, overview.method) ||
+      !Array.isArray(overview.proposals)
+    ) {
+      throw new Error("Amendments unavailable.");
+    }
+    if (!signal?.aborted) setData(overview);
   }
 
   useEffect(() => {
