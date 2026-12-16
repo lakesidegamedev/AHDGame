@@ -1,4 +1,5 @@
 /** Immutable content-addressed chunks keep full turn receipts below Mongo's document limit. */
+import { stageClock, type StageTimings } from "./stageTimings";
 import { createHash } from "node:crypto";
 import { setImmediate } from "node:timers/promises";
 import { promisify, types } from "node:util";
@@ -847,10 +848,14 @@ export async function encodeReceiptAsync(
     trustedPlain?: boolean;
     onCompressedBatch?: (chunks: ReceiptChunk[]) => Promise<void>;
     stageBatchSize?: number;
+    timings?: StageTimings;
     // Preparation can proceed while verification supplies the final root field.
     sectorTailFields?: Promise<Record<string, unknown> | undefined>;
   }
 ): Promise<EncodedReceipt> {
+  // Laps partition wall time. Native compression, verification and chunk
+  // writes overlap them and must not be added to them again.
+  const clock = stageClock(options?.timings);
   const stageBatchCount = Math.min(
     RECEIPT_WRITE_MAX_BATCH_CHUNKS,
     Math.max(1, options?.stageBatchSize ?? STAGE_BATCH_COUNT)
@@ -1143,6 +1148,7 @@ export async function encodeReceiptAsync(
       for (const rows of direct) if (Array.isArray(rows) && rows !== fills) await directRows(rows);
       if (root.sectorTailFields && typeof root.sectorTailFields === "object")
         await prepareObject(root.sectorTailFields as Record<string, unknown>);
+      clock.lap("receiptDirectRowsMs");
       for (const container of containers) {
         if (!container) continue;
         for (const [name, candidate] of Object.entries(container)) {
@@ -1162,8 +1168,11 @@ export async function encodeReceiptAsync(
             failedBinaryTables.has(candidate)
           )
             continue;
+          // Recovery keeps a subset of the request orders. Reuse the
+          // expensive supplier lists by identity across all three tables.
           const shared =
             (container === request && name === "externalOrders") ||
+            (container === hostDemand && name === "backgroundOrders") ||
             (container === tradeReceipt && name === "orders");
           if (encodeNativeTable) {
             const parts = binaryTableParts(
@@ -1251,6 +1260,7 @@ export async function encodeReceiptAsync(
         }
       }
     }
+    clock.lap("receiptTablesMs");
     if (options?.trustedPlain && Array.isArray(fills)) {
       const ids = (await nativeFills) ?? preencode((onChunk) => encodeBinaryFills(fills, onChunk));
       preencodedBinary = ids ? { $producerReceiptArray: ids, count: fills.length } : null;
@@ -1258,6 +1268,7 @@ export async function encodeReceiptAsync(
     await Promise.all(nativeEncodes);
     // Resolve every chunk ID before the manifest or another chunk can refer to it.
     await drainNative();
+    clock.lap("receiptFillsAndDrainMs");
     const finish = prepareReceipt(value, checkBudget, {
       trustedPlain: options?.trustedPlain,
       ...(preencodedBinary !== undefined ? { preencodedBinary } : {}),
@@ -1273,6 +1284,7 @@ export async function encodeReceiptAsync(
     await drainNative();
     ({ json, ids: manifestIds } = finish(resolvedTail));
     checkBudget?.();
+    clock.lap("receiptManifestMs");
     rootEncoding = compressReceiptRoot(json);
     void rootEncoding.catch(() => undefined);
   } finally {
@@ -1287,6 +1299,7 @@ export async function encodeReceiptAsync(
   const orderedChunks = manifestIds.map((id) => chunks.get(id)!);
   const payload = await rootEncoding;
   checkBudget?.();
+  clock.lap("receiptFlushMs");
   return finishReceipt(json, payload, orderedChunks);
 }
 
