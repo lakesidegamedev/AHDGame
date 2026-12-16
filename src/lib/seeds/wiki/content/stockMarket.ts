@@ -132,15 +132,15 @@ This lets any player audit structural changes and verify that ownership percenta
 
 ## Who gets the CEO seat
 
-Shareholders can vote for a CEO candidate at any time, whether the seat is vacant or held. The vote is **weighted by voting power**: 500 ordinary shares = 500 votes, not one vote per holder, and supershares count for more where a company has adopted them. A significant stake can swing a contested vote, and a tie goes to the sitting CEO.
+Shareholders elect the board of directors in board elections. The board then appoints the CEO by majority vote of sitting directors, with one equal vote per director. Directors also review the CEO through confidence votes, set the CEO salary, and can remove the CEO. Shareholders do not vote on the CEO directly.
 
 **Candidate eligibility:**
 - Must be located in the corporation's **HQ state**
 - Must be in the corporation's **home country**
 - The sitting CEO is exempt from both location rules
-- Self-voting is allowed
+- A sole owner of a vacant private corporation may reclaim the seat from outside the HQ
 
-The leading candidate (highest vote total) receives a pending CEO offer notification, unless they hold the corporation's bonds. They must accept the position before taking office. Going public is a CEO decision on the corporation page; privatising is a 24-turn buyout vote that only a CEO holding more than 75% can open.
+A CEO appointment vote stays open for at least 6 turns. After that window, a candidate who wins a majority of sitting directors receives a pending CEO offer notification, unless they hold the corporation's bonds. They must accept the position before taking office. A director can withdraw their vote, and the offer clears if no candidate keeps a board majority. Going public is a CEO decision on the corporation page; privatising is a 24-turn buyout vote that only a CEO holding more than 75% can open.
 
 ## Control, groups and takeovers
 

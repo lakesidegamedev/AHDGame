@@ -14,10 +14,6 @@ vi.mock("@/lib/gameState", () => ({
 vi.mock("@/lib/corporations/validateOperatingBudgets", () => ({
   validateOperatingBudgets: vi.fn(),
 }));
-vi.mock("@/lib/corporations/ceoSalaryVote", () => ({
-  evaluateCeoSalaryVote: vi.fn(),
-  openCeoSalaryVote: vi.fn(),
-}));
 
 const director = new ObjectId();
 const corpId = new ObjectId();
@@ -58,8 +54,6 @@ describe("board salary approval", () => {
     const { validateOperatingBudgets } =
       await import("@/lib/corporations/validateOperatingBudgets");
     vi.mocked(validateOperatingBudgets).mockResolvedValue(null);
-    const { evaluateCeoSalaryVote } = await import("@/lib/corporations/ceoSalaryVote");
-    vi.mocked(evaluateCeoSalaryVote).mockResolvedValue({ required: false } as never);
     db.collection("corporations");
   });
   it("sets the salary used for payments", async () => {
@@ -102,13 +96,11 @@ describe("board salary approval", () => {
     expect((await submit(5000)).status).toBe(403);
     expect(db.collectionMocks.corporations!.updateOne).not.toHaveBeenCalled();
   });
-  it("opens a vote without changing salary when required", async () => {
-    const { evaluateCeoSalaryVote, openCeoSalaryVote } =
-      await import("@/lib/corporations/ceoSalaryVote");
-    vi.mocked(evaluateCeoSalaryVote).mockResolvedValue({ required: true } as never);
-    vi.mocked(openCeoSalaryVote).mockResolvedValue({ ok: true });
+  it("sets salary directly without a shareholder vote", async () => {
     expect((await submit(5000)).status).toBe(200);
-    expect(openCeoSalaryVote).toHaveBeenCalledOnce();
-    expect(db.collectionMocks.corporations!.updateOne).not.toHaveBeenCalled();
+    expect(db.collectionMocks.corporations!.updateOne).toHaveBeenCalledWith(
+      { _id: corpId },
+      { $set: expect.objectContaining({ ceoSalary: 5000 }) }
+    );
   });
 });

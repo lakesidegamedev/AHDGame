@@ -28,7 +28,6 @@ import {
 } from "../dense/DenseKit";
 import { CaretakerCeoCard } from "./CaretakerCeoCard";
 import { GovernanceRow } from "./GovernanceRow";
-import { SuperShareAdoptionCard } from "./SuperShareAdoptionCard";
 import { TickerChangeCard } from "./TickerChangeCard";
 import { useCeoAdminState, type DissolvePreviewData, type StateOption } from "./useCeoAdminState";
 import { apiErrorText } from "@/lib/errors/catalog";
@@ -657,10 +656,6 @@ export default function CeoGovernancePanel({
         isCeo
         onRefresh={onRefresh}
       />
-
-      {!corporation.isPrivate && (
-        <SuperShareAdoptionCard corporation={corporation} corpId={corpId} onRefresh={onRefresh} />
-      )}
 
       <CaretakerCeoCard corporation={corporation} corpId={corpId} onRefresh={onRefresh} />
 

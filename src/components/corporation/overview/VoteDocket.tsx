@@ -10,7 +10,6 @@ const VOTE_LABEL: Record<string, string> = {
   dissolution: "Dissolution",
   relocation: "Relocation",
   share_issuance: "Share issuance",
-  adopt_supershares: "Supershares",
   ticker_change: "Ticker change",
   ceo_salary: "CEO pay",
 };

@@ -11,7 +11,9 @@ import { openCeoTenure } from "@/lib/corporations/ceoHistory";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { holdsAnyBondsInCorp } from "@/lib/bonds/ceoBondConflict";
 import { characterCeoResidencyFailure } from "@/lib/corporations/ceoEligibilityRules";
+import { ceoOusterCooldownRemaining } from "@/lib/corporations/board/ceoOusterRules";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { corporationCeoVotesCollection } from "@/lib/db/repositories/corporationCeoVotes";
 import { statesCollection } from "@/lib/db/repositories/states";
 
 interface RouteParams {
@@ -51,6 +53,19 @@ export async function POST(_request: Request, { params }: RouteParams) {
     // Verify this user is the one being offered the position
     if (corporation.pendingCeoCharacterId.toString() !== myChar._id.toString()) {
       return errorResponse(403, "You have not been offered the CEO position");
+    }
+
+    const currentTurn = await getCurrentTurn(db);
+    const ousterCooldown = ceoOusterCooldownRemaining(
+      corporation,
+      myChar._id.toString(),
+      currentTurn
+    );
+    if (ousterCooldown > 0) {
+      return errorResponse(
+        403,
+        `The board removed you as CEO. You cannot return as CEO for ${ousterCooldown} more turns.`
+      );
     }
 
     // Residency rule depends on ownership. A National Corporation is a
@@ -108,7 +123,7 @@ export async function POST(_request: Request, { params }: RouteParams) {
     if (bondConflict.holds) {
       return errorResponse(
         400,
-        `You hold ${bondConflict.units.toLocaleString()} units of this corporation's bonds. Sell them before taking the CEO seat.`
+        `You hold ${bondConflict.units.toLocaleString("en-US")} units of this corporation's bonds. Sell them before taking the CEO seat.`
       );
     }
 
@@ -131,17 +146,27 @@ export async function POST(_request: Request, { params }: RouteParams) {
           ceoVacant: false,
           updatedAt: now,
         },
-        $unset: { pendingCeoCharacterId: "", caretakerCeo: "" },
+        $unset: {
+          pendingCeoCharacterId: "",
+          ceoVoteOpenedTurn: "",
+          caretakerCeo: "",
+          ceoInterim: "",
+          ceoVacantSinceTurn: "",
+        },
       }
     );
     if (seated.matchedCount === 0) {
       return errorResponse(409, "This CEO offer is no longer pending");
     }
 
+    await corporationCeoVotesCollection(db).deleteMany({
+      corporationId: corporation._id,
+    });
+
     await openCeoTenure(db, corporation._id, {
       holderId: myChar._id,
       ceoType: "character",
-      turn: await getCurrentTurn(db),
+      turn: currentTurn,
     });
 
     // Notify the new CEO

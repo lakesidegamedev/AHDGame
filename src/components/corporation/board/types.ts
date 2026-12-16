@@ -23,12 +23,18 @@ interface BoardCandidate {
 
 export interface BoardBallot {
   seat: number;
+  forVotes?: number;
+  againstVotes?: number;
   totalVotes?: number;
+  openedTurn?: number | null;
+  resolvesTurn?: number | null;
   candidates: Array<{
     characterId: string;
     name: string;
     shares: number;
     votes?: number;
+    opposedVotes?: number;
+    netVotes?: number;
   }>;
 }
 
@@ -57,17 +63,47 @@ interface BoardCommittee {
   memberSeats: number[];
 }
 
+export interface BoardRemovalVote {
+  seat: number;
+  openedTurn: number;
+  openedByName?: string | null;
+  openedBySeat?: number | null;
+  resolvesTurn: number;
+  yesShares: number;
+  noShares: number;
+  totalCastShares: number;
+  thresholdShares: number;
+  myVote: "yes" | "no" | null;
+}
+
 export interface BoardAgendaItem {
   id: string;
   type: string;
   title: string;
   description: string;
   proposedBy: string;
+  proposedByName?: string | null;
+  proposedBySeat?: number | null;
   proposedTurn: number;
-  status: "pending" | "approved" | "rejected";
+  status: "pending" | "pending_class_consent" | "approved" | "rejected";
   yesVotes: number;
   noVotes: number;
   abstentions: number;
+  superShareMultiplier?: number | null;
+  targetCeoId?: string | null;
+}
+
+export interface BoardVotingStructureConsent {
+  agendaId: string;
+  targetMultiplier: number | null;
+  targetClass: "common" | "weighted";
+  openedTurn: number;
+  resolvesTurn: number;
+  yesShares: number;
+  noShares: number;
+  totalCast: number;
+  passed: boolean;
+  myVote: "yes" | "no" | null;
 }
 
 export interface ShareholderResolution {
@@ -108,6 +144,9 @@ export interface BoardData {
   holders?: BoardElectionHolder[];
   candidates: BoardCandidate[];
   ballots?: BoardBallot[];
+  myElectionVotes?: Record<string, string>;
+  myElectionOppositions?: Record<string, string>;
+  myResolutionVotes?: Record<string, "yes" | "no" | "abstain">;
   nppVoteStats?: Record<string, number>;
   canVote?: boolean;
   currentTurn: number;
@@ -123,6 +162,14 @@ export interface BoardData {
   chairVoteTally?: Record<string, number>;
   myChairVote?: number | null;
   canVoteChair?: boolean;
+  boardChairVoteOpenedTurn?: number | null;
+  boardChairVoteResolvesTurn?: number | null;
+  removalVote?: BoardRemovalVote | null;
+  votingStructureConsent?: BoardVotingStructureConsent | null;
+  superShareMultiplier?: number | null;
+  removalCooldownUntilTurn?: number | null;
+  removalCooldownTurnsRemaining?: number;
+  canOpenRemovalVote?: boolean;
   boardReputation: number;
   governanceRating: string;
   boardDiversityScore: number;

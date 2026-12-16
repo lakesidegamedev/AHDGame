@@ -4,10 +4,7 @@ import { GroupSupplyOffice } from "./groups/GroupSupplyOffice";
 import InternalSupplyPanel from "./InternalSupplyPanel";
 import { useCallback } from "react";
 import { isSprawlExemptSectorType, type OperatingSectorType } from "@/lib/constants/corporations";
-import {
-  CEO_SALARY_MAX_REVENUE_MULTIPLE,
-  CORP_OVERHEAD_MAX_REVENUE_MULTIPLE,
-} from "@/lib/constants/corporations";
+import { CORP_OVERHEAD_MAX_REVENUE_MULTIPLE } from "@/lib/constants/corporations";
 import type {
   CorpTabId,
   CorporationDetail,
@@ -80,19 +77,14 @@ export default function CeoOfficeTab({
     const rd = Math.max(0, Number(s.editRdBudget) || 0);
     // Mirror the server's caps so the CEO gets a clear message before a 400.
     if (financials.totalRevenue > 0) {
-      const combined = marketing + logistics + rd + s.editCeoSalary;
+      const combined = marketing + logistics + rd + (corporation.ceoSalary ?? 0);
       if (combined > financials.totalRevenue * CORP_OVERHEAD_MAX_REVENUE_MULTIPLE) {
         set({
           actionError:
-            "Combined budgets pass 150% of revenue. Lower marketing, logistics, R&D or the CEO salary before saving.",
+            "Combined budgets pass 150% of revenue. Lower marketing, logistics or R&D before saving.",
         });
         return;
       }
-    }
-    const maxCeoSalary = Math.max(0, financials.totalRevenue) * CEO_SALARY_MAX_REVENUE_MULTIPLE;
-    if (s.editCeoSalary > maxCeoSalary) {
-      set({ actionError: "CEO salary cannot pass 1.25x gross revenue. Lower it before saving." });
-      return;
     }
 
     set({ saving: true, actionError: "", actionSuccess: "" });
@@ -101,17 +93,11 @@ export default function CeoOfficeTab({
         marketingBudget: marketing,
         logisticsBudget: logistics,
         rdBudget: rd,
-        ceoSalary: s.editCeoSalary,
         shareBuybackMode: s.editShareBuybackMode,
         escrowFundingPerTurn: Math.max(0, Number(s.editEscrowFundingPerTurn) || 0),
       });
       if (ok) {
-        set({
-          actionSuccess:
-            typeof (data as { notice?: unknown } | null)?.notice === "string"
-              ? (data as { notice: string }).notice
-              : "Budgets saved.",
-        });
+        set({ actionSuccess: "Budgets saved." });
         onRefresh();
       } else {
         set({ actionError: apiErrorText(data, "Failed to save") });
@@ -248,8 +234,6 @@ export default function CeoOfficeTab({
           setEditLogisticsBudget={(val) => set({ editLogisticsBudget: val })}
           editRdBudget={s.editRdBudget}
           setEditRdBudget={(val) => set({ editRdBudget: val })}
-          editCeoSalary={s.editCeoSalary}
-          setEditCeoSalary={(val) => set({ editCeoSalary: val })}
           saving={s.saving}
           onSaveSettings={handleSaveSettings}
         />

@@ -61,8 +61,6 @@ function proposalSummary(vote: CorporationVote): string {
     }
     case "share_issuance":
       return `Issue ${vote.payload.newShareCount?.toLocaleString("en-US") ?? "?"} new shares`;
-    case "adopt_supershares":
-      return `Adopt dual-class supershares (founder votes count ${vote.payload.superShareMultiplier ?? "?"}× each)`;
     case "ticker_change":
       return `Change stock ticker to ${vote.payload.newTicker ?? "?"}`;
     case "ceo_salary":
@@ -80,8 +78,6 @@ function typeLabel(type: CorporationVote["type"]): string {
       return "Relocation";
     case "share_issuance":
       return "Share issuance";
-    case "adopt_supershares":
-      return "Supershares";
     case "ticker_change":
       return "Ticker change";
     case "ceo_salary":

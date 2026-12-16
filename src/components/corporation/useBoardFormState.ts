@@ -7,6 +7,7 @@ export function useBoardFormState() {
     title: "",
     desc: "",
     proposing: false,
+    wvrMultiplier: "single",
     dividendRate: 5,
     submittingDividend: false,
   });
@@ -43,6 +44,8 @@ export function useBoardFormState() {
   const setAgendaDesc = (v: string) => setAgendaForm((f) => ({ ...f, desc: v }));
   const proposing = agendaForm.proposing;
   const setProposing = (v: boolean) => setAgendaForm((f) => ({ ...f, proposing: v }));
+  const agendaWvrMultiplier = agendaForm.wvrMultiplier;
+  const setAgendaWvrMultiplier = (v: string) => setAgendaForm((f) => ({ ...f, wvrMultiplier: v }));
   const dividendRate = agendaForm.dividendRate;
   const setDividendRate = (v: number) => setAgendaForm((f) => ({ ...f, dividendRate: v }));
   const submittingDividend = agendaForm.submittingDividend;
@@ -97,6 +100,8 @@ export function useBoardFormState() {
     setAgendaDesc,
     proposing,
     setProposing,
+    agendaWvrMultiplier,
+    setAgendaWvrMultiplier,
     dividendRate,
     setDividendRate,
     submittingDividend,

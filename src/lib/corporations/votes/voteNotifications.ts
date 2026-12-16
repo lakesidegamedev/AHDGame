@@ -15,8 +15,6 @@ export function proposalSummary(vote: CorporationVote): string {
       return `authorize a paid HQ relocation to ${vote.payload.destinationCountryId ?? "new country"}`;
     case "share_issuance":
       return `issue ${vote.payload.newShareCount?.toLocaleString() ?? "?"} new shares`;
-    case "adopt_supershares":
-      return `adopt dual-class supershares (founder votes count ${vote.payload.superShareMultiplier ?? "?"}× each)`;
     case "ticker_change":
       return `change ticker to ${vote.payload.newTicker ?? "?"}`;
     case "ceo_salary":

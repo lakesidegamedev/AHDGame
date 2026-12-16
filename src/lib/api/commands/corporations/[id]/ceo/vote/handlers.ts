@@ -13,10 +13,18 @@ import type { Corporation } from "@/lib/db/types/corporation";
 import { bulkFetchCharacterNames } from "@/lib/db/characterLookup";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { holdsAnyBondsInCorp } from "@/lib/bonds/ceoBondConflict";
-import { shareholderVotingPower } from "@/lib/corporations/superShares";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { corporationCeoVotesCollection } from "@/lib/db/repositories/corporationCeoVotes";
+import { getCurrentTurn } from "@/lib/turn/currentTurn";
+import { ceoOusterCooldownRemaining } from "@/lib/corporations/board/ceoOusterRules";
+import {
+  dedupeCeoBallots,
+  majorityCeoCandidate,
+  tallyDirectorCeoBallots,
+  type CeoBallot,
+} from "@/lib/corporations/board/ceoVoteRules";
+import { boardVoteReady } from "@/lib/corporations/board/voteRules";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -26,13 +34,21 @@ interface CeoVote {
   _id: ObjectId;
   corporationId: ObjectId;
   voterCharacterId: ObjectId;
-  voterCorporationId?: ObjectId;
+  voterCorporationId?: ObjectId | null;
   candidateCharacterId: ObjectId;
   createdAt: Date;
   updatedAt: Date;
 }
 
 const SOLE_OWNER_RECLAIM_THRESHOLD = 0.99;
+
+function boardDirectorIds(corporation: Corporation): Set<string> {
+  const ids = new Set<string>();
+  for (const seat of corporation.boardOfDirectors ?? []) {
+    if (seat.directorCharacterId) ids.add(seat.directorCharacterId.toString());
+  }
+  return ids;
+}
 
 function canSoleOwnerReclaim(
   corporation: Corporation,
@@ -53,53 +69,24 @@ function canSoleOwnerReclaim(
   return owned / corporation.totalShares >= SOLE_OWNER_RECLAIM_THRESHOLD;
 }
 
-function dedupeCeoVotes(votes: CeoVote[]): CeoVote[] {
-  // Dedupe by voter identity — a character voter and a corporation voter are
-  // distinct entries (different voter field), so they must not collapse into
-  // each other.
-  const latestByVoter = new Map<string, CeoVote>();
-  for (const vote of votes) {
-    const voterKey = (vote.voterCorporationId ?? vote.voterCharacterId).toString();
-    const existing = latestByVoter.get(voterKey);
-    if (!existing) {
-      latestByVoter.set(voterKey, vote);
-      continue;
-    }
-    const voteTime = vote.updatedAt?.getTime?.() ?? vote.createdAt.getTime();
-    const existingTime = existing.updatedAt?.getTime?.() ?? existing.createdAt.getTime();
-    if (
-      voteTime > existingTime ||
-      (voteTime === existingTime && vote._id.toString() > existing._id.toString())
-    ) {
-      latestByVoter.set(voterKey, vote);
-    }
-  }
-  return [...latestByVoter.values()];
+function toCeoBallots(votes: CeoVote[]): CeoBallot[] {
+  return votes.map((vote) => ({
+    voterKey: (vote.voterCorporationId ?? vote.voterCharacterId).toString(),
+    voterIsCorporation: Boolean(vote.voterCorporationId),
+    candidateId: vote.candidateCharacterId.toString(),
+    timestamp: (vote.updatedAt ?? vote.createdAt)?.getTime?.() ?? 0,
+    tieId: vote._id?.toString() ?? "",
+  }));
 }
 
-/**
- * Build a map of voter-identity → voting-power for all shareholders in the corp.
- *
- * Character shareholders are keyed by their characterId (supershare-weighted).
- * Corporation shareholders are keyed by "corp:" + corpId (common stock = 1 vote
- * each, even in dual-class corps — superShares are a character-only concept).
- *
- * Also returns a set of managed-corp-ids for the given voter's character, so
- * the POST handler can determine whether the voter qualifies as a corp-shareholder.
- */
-function buildShareholderVoteMap(corporation: Corporation): Map<string, number> {
-  const map = new Map<string, number>();
-  for (const sh of corporation.shareholders ?? []) {
-    if (sh.shares <= 0) continue;
-    if (sh.characterId) {
-      map.set(sh.characterId.toString(), shareholderVotingPower(corporation, sh));
-    } else if (sh.corporationId) {
-      // Corp-held shares are always common stock (1 vote each) — superShares
-      // are a character-level concept stamped on the founder only.
-      map.set(`corp:${sh.corporationId.toString()}`, sh.shares);
-    }
-  }
-  return map;
+async function loadCeoBallots(
+  db: Awaited<ReturnType<typeof getDb>>,
+  corporation: Corporation
+): Promise<CeoBallot[]> {
+  const votes = await corporationCeoVotesCollection<CeoVote>(db)
+    .find({ corporationId: corporation._id })
+    .toArray();
+  return dedupeCeoBallots(toCeoBallots(votes));
 }
 
 /** The sitting CEO's character id, or null when the seat is vacant or non-player. */
@@ -109,88 +96,75 @@ function seatedCeoId(corporation: Corporation): string | null {
   return corporation.ceoId?.toString() ?? null;
 }
 
-/** Weighted tally of the deduped votes, keyed by candidate character id. */
-function tallyVotes(
-  votes: CeoVote[],
-  shareholderMap: Map<string, number>
-): { counts: Map<string, number>; totalSharesVoted: number } {
-  const counts = new Map<string, number>();
-  let totalSharesVoted = 0;
-  for (const v of votes) {
-    const voterKey = v.voterCorporationId
-      ? `corp:${v.voterCorporationId.toString()}`
-      : v.voterCharacterId.toString();
-    const voterShares = shareholderMap.get(voterKey) ?? 0;
-    if (voterShares > 0) {
-      const cid = v.candidateCharacterId.toString();
-      counts.set(cid, (counts.get(cid) ?? 0) + voterShares);
-      totalSharesVoted += voterShares;
-    }
-  }
-  return { counts, totalSharesVoted };
-}
-
-/**
- * Leading candidate, or null when nobody has votes. A tie goes to the sitting
- * CEO: the challenger has to actually out-vote the incumbent to take the seat,
- * not merely match them and win on map-insertion order.
- */
-function leadingCandidate(counts: Map<string, number>, incumbentId: string | null): string | null {
-  let leaderId: string | null = null;
-  let maxVotes = 0;
-  for (const [cid, count] of counts) {
-    if (count > maxVotes || (count === maxVotes && cid === incumbentId)) {
-      maxVotes = count;
-      leaderId = cid;
-    }
-  }
-  return leaderId;
-}
-
 /**
  * Reconcile `pendingCeoCharacterId` with the current leader.
- *
- * Three outcomes:
- *  - leader is the sitting CEO (or nobody leads): there is nothing to accept,
- *    so any stale offer is cleared. Leaving it set stranded a permanent
- *    "you have been offered the CEO position" banner on the seat's own holder,
- *    with no notification behind it because the offer was skipped as redundant.
- *  - leader holds this corp's bonds: no offer (CEO ⊥ bondholder), seat unoffered.
- *  - otherwise: offer the seat and notify, but only when the leader changed.
  */
 async function reconcilePendingCeo(
   db: Awaited<ReturnType<typeof getDb>>,
   corporation: Corporation,
   leaderId: string | null,
-  now: Date
+  now: Date,
+  currentTurn: number,
+  opts: {
+    openedTurn: number | null;
+    markOpenedTurn: boolean;
+    clearOpenedTurn?: boolean;
+    clearDeclinedCandidate?: boolean;
+  }
 ): Promise<void> {
   const incumbentId = seatedCeoId(corporation);
   const prevPending = corporation.pendingCeoCharacterId?.toString() ?? null;
+  const set: Record<string, unknown> = {};
+  const unset: Record<string, ""> = {};
 
-  if (!leaderId || leaderId === incumbentId) {
-    if (prevPending) {
-      await corporationsCollection(db).updateOne(
-        { _id: corporation._id },
-        { $unset: { pendingCeoCharacterId: "" }, $set: { updatedAt: now } }
-      );
-    }
-    return;
+  if (opts.clearOpenedTurn) {
+    unset.ceoVoteOpenedTurn = "";
+  } else if (opts.markOpenedTurn) {
+    set.ceoVoteOpenedTurn = opts.openedTurn ?? currentTurn;
+  }
+  if (opts.clearDeclinedCandidate && corporation.ceoDeclinedCandidateId) {
+    unset.ceoDeclinedCandidateId = "";
   }
 
-  if (leaderId === prevPending) return;
+  let nextPending: string | null = prevPending;
+  let offerLeader: string | null = null;
 
-  const leaderHoldsBonds = (
-    await holdsAnyBondsInCorp(db, new ObjectId(leaderId), "characterId", corporation._id)
-  ).holds;
-  if (leaderHoldsBonds) return;
+  if (leaderId && ceoOusterCooldownRemaining(corporation, leaderId, currentTurn) > 0) {
+    nextPending = null;
+  } else if (!leaderId || leaderId === incumbentId) {
+    nextPending = null;
+  } else if (!boardVoteReady(opts.openedTurn, currentTurn)) {
+    nextPending = null;
+  } else if (leaderId !== prevPending) {
+    const leaderHoldsBonds = (
+      await holdsAnyBondsInCorp(db, new ObjectId(leaderId), "characterId", corporation._id)
+    ).holds;
+    if (!leaderHoldsBonds) {
+      nextPending = leaderId;
+      offerLeader = leaderId;
+    }
+  }
 
-  await corporationsCollection(db).updateOne(
-    { _id: corporation._id },
-    { $set: { pendingCeoCharacterId: new ObjectId(leaderId), updatedAt: now } }
-  );
+  if (nextPending === null && prevPending) {
+    unset.pendingCeoCharacterId = "";
+  } else if (nextPending && nextPending !== prevPending) {
+    set.pendingCeoCharacterId = new ObjectId(nextPending);
+  }
+
+  if (Object.keys(set).length > 0 || Object.keys(unset).length > 0) {
+    await corporationsCollection(db).updateOne(
+      { _id: corporation._id },
+      {
+        $set: { ...set, updatedAt: now },
+        ...(Object.keys(unset).length > 0 ? { $unset: unset } : {}),
+      }
+    );
+  }
+
+  if (!offerLeader) return;
 
   const leaderChar = await charactersCollection(db).findOne(
-    { _id: new ObjectId(leaderId) },
+    { _id: new ObjectId(offerLeader) },
     { projection: { userId: 1, name: 1 } }
   );
 
@@ -199,7 +173,7 @@ async function reconcilePendingCeo(
       userId: leaderChar.userId,
       type: "ceo_vote_offer",
       title: "CEO Position Offered",
-      message: `Shareholders of ${corporation.name} have voted you as their top choice for CEO. Visit the corporation page to accept or decline the position.`,
+      message: `The board of directors of ${corporation.name} has selected you as its top choice for CEO. Visit the corporation page to accept or decline the position.`,
       metadata: {
         corporationId: corporation._id.toString(),
         corporationSequentialId: corporation.sequentialId,
@@ -211,12 +185,9 @@ async function reconcilePendingCeo(
 
 /**
  * POST /api/corporations/[id]/ceo/vote
- * Cast a vote for a CEO candidate. Must be a shareholder (character or
- * corporation). Votes are weighted by the voter's voting power (supershare-
- * weighted for dual-class corps, so a founder's supershares protect them as CEO).
- * Candidates must be in the corporation's HQ state and home country, except for
- * the sitting CEO, who stays votable wherever they live. Self-voting is allowed.
- * Body: { candidateCharacterId: string }
+ * Board directors cast one equal vote each for a CEO candidate. Candidates must
+ * be in the HQ state and country, except the sitting CEO and a sole owner
+ * reclaiming a vacant private seat. A board-ousted CEO is blocked for 48 turns.
  */
 export async function POST(request: Request, { params }: RouteParams) {
   try {
@@ -240,38 +211,15 @@ export async function POST(request: Request, { params }: RouteParams) {
     const { candidateCharacterId } = parsed.data;
 
     const db = await getDb();
-
-    // Resolve corporation
     const resolved = await resolveCorporation(db, id);
     if (!resolved.ok) return resolved.response;
     const { corporation } = resolved;
 
-    // Must be a shareholder — check character first, then managed corporations.
-    let voterCorporationId: ObjectId | null = null;
-    const charShareholding = (corporation.shareholders ?? []).some(
-      (sh) => sh.characterId?.toString() === voterCharacter._id.toString() && sh.shares > 0
-    );
-
-    if (!charShareholding) {
-      // Check if the user is CEO of a corporation that holds shares in this corp.
-      const managedCorps = await corporationsCollection(db)
-        .find({ ceoId: voterCharacter._id, ceoType: { $ne: "npp" } }, { projection: { _id: 1 } })
-        .toArray();
-
-      const holdingCorp = managedCorps.find((mc) =>
-        (corporation.shareholders ?? []).some(
-          (sh) => sh.corporationId?.equals(mc._id) && sh.shares > 0
-        )
-      );
-
-      if (holdingCorp) {
-        voterCorporationId = holdingCorp._id;
-      } else {
-        return errorResponse(403, "Only shareholders can vote for CEO");
-      }
+    const directors = boardDirectorIds(corporation);
+    if (!directors.has(voterCharacter._id.toString())) {
+      return errorResponse(403, "Only board directors can vote for CEO");
     }
 
-    // Candidate must exist and be in the corporation's HQ state
     const candidateOid = new ObjectId(candidateCharacterId);
     const candidate = await charactersCollection(db).findOne(
       { _id: candidateOid },
@@ -280,10 +228,16 @@ export async function POST(request: Request, { params }: RouteParams) {
     if (!candidate) {
       return errorResponse(404, "Candidate character not found");
     }
-    // The sitting CEO is exempt from the residency rules. A CEO who moves house,
-    // or whose corp relocates its HQ, would otherwise become unvotable in their
-    // own corporation: shareholders could not re-affirm them, so any challenger
-    // ran unopposed and the incumbent could not defend the seat.
+
+    const currentTurn = await getCurrentTurn(db);
+    const cooldown = ceoOusterCooldownRemaining(corporation, candidateOid.toString(), currentTurn);
+    if (cooldown > 0) {
+      return errorResponse(
+        403,
+        `This person was removed as CEO by the board and cannot return for ${cooldown} more turns.`
+      );
+    }
+
     const isIncumbentCandidate = seatedCeoId(corporation) === candidateOid.toString();
     const isSoleOwnerReclaim = canSoleOwnerReclaim(corporation, voterCharacter._id, candidateOid);
     if (!isIncumbentCandidate && !isSoleOwnerReclaim) {
@@ -295,32 +249,22 @@ export async function POST(request: Request, { params }: RouteParams) {
       }
     }
 
-    // Upsert vote (one vote per shareholder per corporation).
-    // A character voter and a corporation voter are distinct — the unique key
-    // is (corporationId, voterCharacterId) + (corporationId, voterCorporationId).
     const now = new Date();
-    const upsertFilter: Record<string, unknown> = {
+    const upsertFilter = {
       corporationId: corporation._id,
+      voterCharacterId: voterCharacter._id,
+      voterCorporationId: null,
     };
-    if (voterCorporationId) {
-      upsertFilter.voterCorporationId = voterCorporationId;
-    } else {
-      upsertFilter.voterCharacterId = voterCharacter._id;
-      upsertFilter.voterCorporationId = { $exists: false };
-    }
+    const voteSet = { candidateCharacterId: candidateOid, updatedAt: now };
 
     try {
       await corporationCeoVotesCollection<Omit<CeoVote, "_id">>(db).updateOne(
         upsertFilter,
         {
-          $set: {
-            candidateCharacterId: candidateOid,
-            updatedAt: now,
-          },
+          $set: voteSet,
           $setOnInsert: {
             corporationId: corporation._id,
             voterCharacterId: voterCharacter._id,
-            ...(voterCorporationId ? { voterCorporationId } : {}),
             createdAt: now,
           },
         },
@@ -331,32 +275,22 @@ export async function POST(request: Request, { params }: RouteParams) {
         throw error;
       }
       await corporationCeoVotesCollection<Omit<CeoVote, "_id">>(db).updateOne(upsertFilter, {
-        $set: {
-          candidateCharacterId: candidateOid,
-          updatedAt: now,
-        },
+        $set: voteSet,
       });
     }
 
-    // Tally all votes for this corporation, weighted by voting power
-    const allVotesRaw = await corporationCeoVotesCollection<CeoVote>(db)
-      .find({ corporationId: corporation._id })
-      .toArray();
-    const allVotes = dedupeCeoVotes(allVotesRaw);
+    const ballots = await loadCeoBallots(db, corporation);
+    const { counts, totalVotes } = tallyDirectorCeoBallots(ballots, directors);
+    const leaderId = majorityCeoCandidate(counts, directors.size);
+    const markOpenedTurn = corporation.ceoVoteOpenedTurn == null;
+    const openedTurn = markOpenedTurn ? currentTurn : (corporation.ceoVoteOpenedTurn ?? null);
+    await reconcilePendingCeo(db, corporation, leaderId, now, currentTurn, {
+      openedTurn,
+      markOpenedTurn,
+      clearDeclinedCandidate: true,
+    });
 
-    // Build shareholder map for vote weighting (supershare-weighted voting
-    // power for characters, common-stock 1:1 for corporation holders).
-    const shareholderMap = buildShareholderVoteMap(corporation);
-
-    // Count votes per candidate weighted by voter's voting power, then offer
-    // the seat to whoever leads. A candidate who holds the corp's bonds cannot
-    // lead it (CEO ⊥ bondholder); their votes still count, but the seat stays
-    // unoffered until a non-bondholder leads or they divest.
-    const { counts: voteCounts } = tallyVotes(allVotes, shareholderMap);
-    const leaderId = leadingCandidate(voteCounts, seatedCeoId(corporation));
-    await reconcilePendingCeo(db, corporation, leaderId, now);
-
-    return NextResponse.json({ success: true, totalVotes: allVotes.length });
+    return NextResponse.json({ success: true, totalVotes });
   } catch (error) {
     return handleRouteError(error);
   }
@@ -364,7 +298,8 @@ export async function POST(request: Request, { params }: RouteParams) {
 
 /**
  * GET /api/corporations/[id]/ceo/vote
- * Get vote tallies (voting-power-weighted) and the current user's vote for this corporation.
+ * Get equal-weight director vote tallies, the current user's vote, and the
+ * corporation's interim eligibility for the Board tab.
  */
 export async function GET(_request: Request, { params }: RouteParams) {
   try {
@@ -376,23 +311,14 @@ export async function GET(_request: Request, { params }: RouteParams) {
     if (!resolved.ok) return resolved.response;
     const { corporation } = resolved;
 
-    const allVotesRaw = await corporationCeoVotesCollection<CeoVote>(db)
-      .find({ corporationId: corporation._id })
-      .toArray();
-    const allVotes = dedupeCeoVotes(allVotesRaw);
+    const ballots = await loadCeoBallots(db, corporation);
+    const directors = boardDirectorIds(corporation);
+    const { counts, totalVotes } = tallyDirectorCeoBallots(ballots, directors);
 
-    // Build shareholder map for vote weighting (supershare-weighted voting
-    // power for characters, common-stock 1:1 for corporation holders).
-    const shareholderMap = buildShareholderVoteMap(corporation);
-
-    // Count votes per candidate weighted by voter's voting power
-    const { counts: voteCounts, totalSharesVoted } = tallyVotes(allVotes, shareholderMap);
-
-    // Resolve candidate names
-    const candidateIds = [...voteCounts.keys()];
+    const candidateIds = [...counts.keys()];
     const charMap = await bulkFetchCharacterNames(db, candidateIds, { includeAvatar: true });
 
-    const tallies = [...voteCounts.entries()]
+    const tallies = [...counts.entries()]
       .map(([cid, count]) => ({
         characterId: cid,
         name: charMap.get(cid)?.name ?? "Unknown",
@@ -402,24 +328,32 @@ export async function GET(_request: Request, { params }: RouteParams) {
       }))
       .sort((a, b) => b.votes - a.votes);
 
-    // Find current user's vote if logged in — check both character and
-    // managed-corporation identities.
     let myVote: string | null = null;
-    if (user?.character) {
-      const myVoteDoc = allVotes.find(
-        (v: CeoVote) => v.voterCharacterId.toString() === user.character!._id.toString()
+    if (user?.character && directors.has(user.character._id.toString())) {
+      const myBallot = ballots.find(
+        (ballot) => !ballot.voterIsCorporation && ballot.voterKey === user.character!._id.toString()
       );
-      myVote = myVoteDoc?.candidateCharacterId.toString() ?? null;
+      myVote = myBallot?.candidateId ?? null;
     }
+
+    const canAppointInterim =
+      corporation.ceoVacant === true ||
+      corporation.ceoInterim === true ||
+      corporation.ceoId == null ||
+      (corporation.ceoType === "npp" && corporation.caretakerCeo != null);
 
     return NextResponse.json({
       tallies,
       myVote,
-      totalVoters: allVotes.length,
-      totalSharesVoted,
+      totalVotes,
+      totalVoters: totalVotes,
       pendingCeoCharacterId: corporation.pendingCeoCharacterId?.toString() ?? null,
+      ceoVoteOpenedTurn: corporation.ceoVoteOpenedTurn ?? null,
       headquartersState: corporation.headquartersState,
       ceoCharacterId: seatedCeoId(corporation),
+      ceoVacant: corporation.ceoVacant === true,
+      ceoInterim: corporation.ceoInterim === true,
+      canAppointInterim,
     });
   } catch (error) {
     return handleRouteError(error);
@@ -427,9 +361,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
 }
 
 /**
- * DELETE withdraws the caller's CEO vote. POST is an upsert, so without
- * this a shareholder could switch votes but never abstain once voted,
- * including the self-vote founding casts. Removing the last vote also
+ * DELETE withdraws the board director's CEO vote. Removing the last vote also
  * clears any pending offer.
  */
 export async function DELETE(_request: Request, { params }: RouteParams) {
@@ -452,36 +384,32 @@ export async function DELETE(_request: Request, { params }: RouteParams) {
     if (!resolved.ok) return resolved.response;
     const { corporation } = resolved;
 
-    // Withdraw both identities the voter may have used: their own character
-    // vote and any vote cast through a corporation they run.
-    const managedCorpIds = (
-      await corporationsCollection(db)
-        .find({ ceoId: voterCharacter._id, ceoType: { $ne: "npp" } }, { projection: { _id: 1 } })
-        .toArray()
-    ).map((mc) => mc._id);
+    const directors = boardDirectorIds(corporation);
+    if (!directors.has(voterCharacter._id.toString())) {
+      return errorResponse(403, "Only board directors can vote for CEO");
+    }
 
     const deletion = await corporationCeoVotesCollection<CeoVote>(db).deleteMany({
       corporationId: corporation._id,
-      $or: [
-        { voterCharacterId: voterCharacter._id, voterCorporationId: { $exists: false } },
-        ...(managedCorpIds.length > 0 ? [{ voterCorporationId: { $in: managedCorpIds } }] : []),
-      ],
+      voterCharacterId: voterCharacter._id,
+      voterCorporationId: null,
     });
 
     if (deletion.deletedCount === 0) {
       return errorResponse(404, "You have no vote to withdraw");
     }
 
-    const allVotes = dedupeCeoVotes(
-      await corporationCeoVotesCollection<CeoVote>(db)
-        .find({ corporationId: corporation._id })
-        .toArray()
-    );
-    const { counts } = tallyVotes(allVotes, buildShareholderVoteMap(corporation));
-    const leaderId = leadingCandidate(counts, seatedCeoId(corporation));
-    await reconcilePendingCeo(db, corporation, leaderId, new Date());
+    const ballots = await loadCeoBallots(db, corporation);
+    const { counts, totalVotes } = tallyDirectorCeoBallots(ballots, directors);
+    const leaderId = majorityCeoCandidate(counts, directors.size);
+    const currentTurn = await getCurrentTurn(db);
+    await reconcilePendingCeo(db, corporation, leaderId, new Date(), currentTurn, {
+      openedTurn: corporation.ceoVoteOpenedTurn ?? null,
+      markOpenedTurn: false,
+      clearOpenedTurn: totalVotes === 0,
+    });
 
-    return NextResponse.json({ success: true, totalVotes: allVotes.length });
+    return NextResponse.json({ success: true, totalVotes });
   } catch (error) {
     return handleRouteError(error);
   }

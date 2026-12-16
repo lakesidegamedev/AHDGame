@@ -190,11 +190,14 @@ function GoPublicCard({
             className="mt-0.5 accent-primary"
           />
           <span className="text-muted">
-            <span className="font-medium text-foreground">Dual-class supershares</span>: your
-            founder shares carry several votes each, so you can float up to{" "}
+            <span className="font-medium text-foreground">
+              Weighted voting rights (WVR, dual-class supershares)
+            </span>
+            : your founder shares carry several votes each, so you can float up to{" "}
             {SUPERSHARE_IPO_MAX_FLOAT_PCT}% (instead of {IPO_MAX_FLOAT_PCT}%) and keep voting
             control. Economic ownership still falls with the float. Supershares convert to common
-            stock when sold.
+            stock when sold. The board can later change the multiplier or remove WVR through a board
+            vote plus class consent.
           </span>
         </label>
         {dualClass && (

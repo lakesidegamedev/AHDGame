@@ -3,10 +3,11 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 
+import { formatCount } from "@/lib/ui/numbers";
 import { boardHelp } from "@/lib/corporations/board/helpText";
 import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
 import { DenseSection, SmallButton, TableScroll, Td, Th } from "../dense/DenseKit";
-import type { BoardBallot, BoardMoney, BoardSeat } from "./types";
+import type { BoardBallot, BoardMoney, BoardRemovalVote, BoardSeat } from "./types";
 
 interface BoardSeatsSectionProps {
   board: BoardSeat[];
@@ -23,11 +24,19 @@ interface BoardSeatsSectionProps {
   canVote: boolean;
   isShareholder: boolean;
   myCharacterId: string | null;
+  currentTurn: number;
+  boardChairVoteResolvesTurn: number | null;
+  removalVote: BoardRemovalVote | null;
+  removalCooldownTurnsRemaining: number;
+  canOpenRemovalVote: boolean;
   runningFor: number | null;
+  withdrawingCandidacy?: boolean;
   money: BoardMoney;
   onRun: (seat: number) => void;
+  onWithdrawCandidacy: () => void;
   onResign: (seat: number) => void;
-  onVoteRecall: (seat: number) => void;
+  onOpenRemovalVote: (seat: number) => void;
+  onVoteRemoval: (seat: number, vote: "yes" | "no") => void;
 }
 
 export default function BoardSeatsSection({
@@ -45,22 +54,33 @@ export default function BoardSeatsSection({
   canVote,
   isShareholder,
   myCharacterId,
+  currentTurn,
+  boardChairVoteResolvesTurn,
+  removalVote,
+  removalCooldownTurnsRemaining,
+  canOpenRemovalVote,
   runningFor,
+  withdrawingCandidacy,
   money,
   onRun,
+  onWithdrawCandidacy,
   onResign,
-  onVoteRecall,
+  onOpenRemovalVote,
+  onVoteRemoval,
 }: BoardSeatsSectionProps) {
   const t = useTranslations("corporations.board");
   const [showAllSeats, setShowAllSeats] = useState(false);
-  const [confirmRecallSeat, setConfirmRecallSeat] = useState<number | null>(null);
+  const [confirmRemovalSeat, setConfirmRemovalSeat] = useState<number | null>(null);
 
   const filledCount = board.filter((s) => Boolean(s.directorName)).length;
   const seatedDirectors = board.filter((s) => Boolean(s.directorName));
   const chairSeat =
     boardChairSeat != null ? board.find((s) => s.seat === boardChairSeat) : undefined;
-  const isSeatedDirector =
-    myCharacterId != null && board.some((s) => s.directorCharacterId === myCharacterId);
+  const myHeldSeat =
+    myCharacterId == null
+      ? null
+      : (board.find((s) => s.directorCharacterId === myCharacterId)?.seat ?? null);
+  const isSeatedDirector = myHeldSeat !== null;
   const contestedSeats = new Set(ballots.filter((b) => b.candidates.length > 0).map((b) => b.seat));
   const myRunningSeat =
     myCharacterId == null
@@ -74,12 +94,31 @@ export default function BoardSeatsSection({
   const hiddenVacantCount = board.length - activeSeats.length;
   const visibleSeats = showAllSeats || hiddenVacantCount === 0 ? board : activeSeats;
   const firstOpenSeat = upForElection[0] ?? null;
+  const runnableOpenSeat =
+    myHeldSeat != null ? (upForElection.includes(myHeldSeat) ? myHeldSeat : null) : firstOpenSeat;
+  const chairVoteActive = Object.values(chairVoteTally).some((votes) => votes > 0);
+  const removalTargetName =
+    removalVote != null
+      ? (board.find((s) => s.seat === removalVote.seat)?.directorName ?? t("vacant"))
+      : null;
+  const removalOpener = (() => {
+    if (removalVote == null) return null;
+    const name = removalVote.openedByName?.trim();
+    const seatLabel =
+      removalVote.openedBySeat != null
+        ? t("seatLabel", { seat: removalVote.openedBySeat + 1 })
+        : null;
+    if (name && seatLabel) return `${name} (${seatLabel})`;
+    return name ?? seatLabel;
+  })();
+  const removalTurnsRemaining =
+    removalVote != null ? Math.max(0, removalVote.resolvesTurn - currentTurn) : 0;
   const showActionsColumn = visibleSeats.some(
     (seat) =>
       (seat.upForElection && canVote) ||
       myRunningSeat === seat.seat ||
       (myCharacterId != null && seat.directorCharacterId === myCharacterId) ||
-      (Boolean(seat.directorName) && isShareholder)
+      (Boolean(seat.directorName) && canOpenRemovalVote)
   );
 
   return (
@@ -102,6 +141,11 @@ export default function BoardSeatsSection({
           ) : (
             <>
               <p className="text-body-sm text-muted">{t("chairVoteHint")}</p>
+              {chairVoteActive && boardChairVoteResolvesTurn != null && (
+                <p className="text-body-sm text-muted">
+                  {t("chairVoteCloses", { turn: boardChairVoteResolvesTurn })}
+                </p>
+              )}
               <div
                 role="group"
                 aria-label={t("chairSelectAria")}
@@ -133,26 +177,103 @@ export default function BoardSeatsSection({
       </DenseSection>
 
       <DenseSection
+        title={t("removalTitle")}
+        help={boardHelp("recall")}
+        meta={
+          removalVote
+            ? t("removalSeatMeta", { seat: removalVote.seat + 1 })
+            : removalCooldownTurnsRemaining > 0
+              ? t("removalCooldownMeta", { turns: removalCooldownTurnsRemaining })
+              : t("removalReadyMeta")
+        }
+      >
+        <div className="space-y-2 pt-1">
+          {removalVote ? (
+            <>
+              <p className="text-body-sm text-muted">
+                {t("removalVoteOpenFor", { name: removalTargetName ?? t("vacant") })}
+              </p>
+              {removalOpener && (
+                <p className="text-body-sm text-muted">
+                  {t("removalOpenedBy", { opener: removalOpener })}
+                </p>
+              )}
+              <p className="font-mono text-body-sm tabular-nums text-muted">
+                {t("removalTally", {
+                  yes: formatCount(removalVote.yesShares),
+                  no: formatCount(removalVote.noShares),
+                  threshold: formatCount(removalVote.thresholdShares),
+                  total: formatCount(removalVote.totalCastShares),
+                })}
+              </p>
+              <p className="text-body-sm text-muted">
+                {t("removalResolvesTurn", { turn: removalVote.resolvesTurn })}
+                {removalTurnsRemaining > 0
+                  ? ` · ${t("boardVoteClosesIn", { turns: removalTurnsRemaining })}`
+                  : ""}
+              </p>
+              {isShareholder ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <SmallButton tone="danger" onClick={() => onVoteRemoval(removalVote.seat, "yes")}>
+                    {removalVote.myVote === "yes"
+                      ? t("removalVoteYesSelected")
+                      : t("removalVoteYes")}
+                  </SmallButton>
+                  <SmallButton
+                    tone={removalVote.myVote === "no" ? "primary" : "default"}
+                    onClick={() => onVoteRemoval(removalVote.seat, "no")}
+                  >
+                    {removalVote.myVote === "no" ? t("removalVoteNoSelected") : t("removalVoteNo")}
+                  </SmallButton>
+                </div>
+              ) : (
+                <p className="text-body-sm text-muted">{t("removalShareholdersOnly")}</p>
+              )}
+            </>
+          ) : removalCooldownTurnsRemaining > 0 ? (
+            <p className="text-body-sm text-muted">
+              {t("removalCooldownHint", { turns: removalCooldownTurnsRemaining })}
+            </p>
+          ) : canOpenRemovalVote ? (
+            <p className="text-body-sm text-muted">{t("removalOpenHint")}</p>
+          ) : (
+            <p className="text-body-sm text-muted">{t("removalOnlyChairCeo")}</p>
+          )}
+        </div>
+      </DenseSection>
+
+      <DenseSection
         title={t("rosterTitle")}
         help={boardHelp("seats")}
         meta={t("rosterMeta", { filled: filledCount, total: seatCount })}
         actions={
           <>
-            {canVote && !isSeatedDirector && firstOpenSeat !== null && myRunningSeat === null && (
+            {canVote && runnableOpenSeat !== null && myRunningSeat === null && (
               <SmallButton
                 tone="primary"
                 disabled={runningFor !== null}
-                onClick={() => onRun(firstOpenSeat)}
+                onClick={() => onRun(runnableOpenSeat)}
               >
-                {runningFor === firstOpenSeat
+                {runningFor === runnableOpenSeat
                   ? t("runningShort")
-                  : t("runForSeat", { seat: firstOpenSeat + 1 })}
+                  : t("runForSeat", { seat: runnableOpenSeat + 1 })}
               </SmallButton>
             )}
             {myRunningSeat !== null && (
-              <span className="text-body-sm font-medium text-primary">
-                {t("runningForSeat", { seat: myRunningSeat + 1 })}
-              </span>
+              <>
+                <span className="text-body-sm font-medium text-primary">
+                  {t("runningForSeat", { seat: myRunningSeat + 1 })}
+                </span>
+                <SmallButton
+                  tone="danger"
+                  disabled={withdrawingCandidacy === true}
+                  onClick={onWithdrawCandidacy}
+                >
+                  {withdrawingCandidacy === true
+                    ? t("withdrawingCandidacy")
+                    : t("withdrawCandidacy")}
+                </SmallButton>
+              </>
             )}
             {hiddenVacantCount > 0 && (
               <SmallButton onClick={() => setShowAllSeats((open) => !open)}>
@@ -168,6 +289,11 @@ export default function BoardSeatsSection({
           </p>
         ) : (
           <div className="pt-1">
+            {isSeatedDirector && myHeldSeat != null && (
+              <p className="pb-2 text-body-sm text-muted">
+                {t("ownSeatOnlyHint", { seat: myHeldSeat + 1 })}
+              </p>
+            )}
             <TableScroll>
               <table className="w-full border-collapse">
                 <thead>
@@ -187,7 +313,7 @@ export default function BoardSeatsSection({
                       myCharacterId != null && seat.directorCharacterId === myCharacterId;
                     const isChair = boardChairSeat === seat.seat;
                     const isMyRun = myRunningSeat === seat.seat;
-                    const confirmingRecall = confirmRecallSeat === seat.seat;
+                    const confirmingRemoval = confirmRemovalSeat === seat.seat;
                     return (
                       <tr
                         key={seat.seat}
@@ -237,14 +363,17 @@ export default function BoardSeatsSection({
                         {showActionsColumn && (
                           <Td align="right" numeric={false}>
                             <div className="inline-flex items-center justify-end gap-1.5">
-                              {seat.upForElection && canVote && !isMyRun && (
-                                <SmallButton
-                                  disabled={runningFor === seat.seat}
-                                  onClick={() => onRun(seat.seat)}
-                                >
-                                  {runningFor === seat.seat ? t("runningShort") : t("runShort")}
-                                </SmallButton>
-                              )}
+                              {seat.upForElection &&
+                                canVote &&
+                                !isMyRun &&
+                                (myHeldSeat === null || seat.seat === myHeldSeat) && (
+                                  <SmallButton
+                                    disabled={runningFor === seat.seat}
+                                    onClick={() => onRun(seat.seat)}
+                                  >
+                                    {runningFor === seat.seat ? t("runningShort") : t("runShort")}
+                                  </SmallButton>
+                                )}
                               {isMyRun && (
                                 <span className="text-body-sm font-medium text-primary">
                                   {t("runningShort")}
@@ -255,26 +384,26 @@ export default function BoardSeatsSection({
                                   {t("resign")}
                                 </SmallButton>
                               )}
-                              {isFilled && isShareholder && !isMine && (
+                              {isFilled && !isMine && canOpenRemovalVote && (
                                 <>
-                                  {confirmingRecall ? (
+                                  {confirmingRemoval ? (
                                     <>
                                       <SmallButton
                                         tone="danger"
                                         onClick={() => {
-                                          setConfirmRecallSeat(null);
-                                          onVoteRecall(seat.seat);
+                                          setConfirmRemovalSeat(null);
+                                          onOpenRemovalVote(seat.seat);
                                         }}
                                       >
-                                        {t("confirmRecall")}
+                                        {t("confirmOpenRemovalVote")}
                                       </SmallButton>
-                                      <SmallButton onClick={() => setConfirmRecallSeat(null)}>
+                                      <SmallButton onClick={() => setConfirmRemovalSeat(null)}>
                                         {t("proposeClose")}
                                       </SmallButton>
                                     </>
                                   ) : (
-                                    <SmallButton onClick={() => setConfirmRecallSeat(seat.seat)}>
-                                      {t("voteRecall")}
+                                    <SmallButton onClick={() => setConfirmRemovalSeat(seat.seat)}>
+                                      {t("openRemovalVote")}
                                     </SmallButton>
                                   )}
                                 </>
