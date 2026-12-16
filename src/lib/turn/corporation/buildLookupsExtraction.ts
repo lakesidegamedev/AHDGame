@@ -86,7 +86,7 @@ import { RESET_V2_COUNTRIES, resetSystemVersionsForCountry } from "@/lib/resetVe
 import { RESET_V2_READY } from "@/lib/resetVersions/availability";
 import type { ResetMetricSnapshot } from "@/lib/resetMetrics/rules/snapshot";
 import {
-  RESET_APPROVAL_BOARD_PROJECTION,
+  RESET_MODIFIER_BOARD_PROJECTION,
   loadResetApprovalModifiers,
 } from "@/lib/resetMetrics/loadApprovalModifiers";
 import {
@@ -174,7 +174,7 @@ function startPoliticalLookupReads(
       ? resetMetricSnapshotsCollection<ResetMetricSnapshot>(db)
           .find(
             { worldId: gameState!.resetWorldId, countryId: { $in: resetCountries } },
-            { projection: RESET_APPROVAL_BOARD_PROJECTION }
+            { projection: RESET_MODIFIER_BOARD_PROJECTION }
           )
           .toArray()
       : Promise.resolve([] as ResetMetricSnapshot[]);

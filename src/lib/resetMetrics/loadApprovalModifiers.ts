@@ -31,10 +31,8 @@ import {
 import { resetMetricSnapshotsCollection } from "@/lib/db/repositories/resetMetricSnapshots";
 
 /** Approval needs current observations, never their notes or retained history. */
-export const RESET_APPROVAL_BOARD_PROJECTION = {
+export const RESET_MODIFIER_BOARD_PROJECTION = {
   _id: 1,
-  openingValues: 1,
-  gameplayReferences: 1,
   worldId: 1,
   countryId: 1,
   scope: 1,
@@ -49,6 +47,13 @@ export const RESET_APPROVAL_BOARD_PROJECTION = {
       )
     )
   ),
+};
+
+/** Only the full regional performance calculation needs reference values. */
+export const RESET_APPROVAL_BOARD_PROJECTION = {
+  ...RESET_MODIFIER_BOARD_PROJECTION,
+  openingValues: 1,
+  gameplayReferences: 1,
 };
 
 /**
@@ -87,7 +92,9 @@ export async function loadResetApprovalModifiers(
       .find(
         { worldId: gameState!.resetWorldId, countryId },
         {
-          projection: RESET_APPROVAL_BOARD_PROJECTION,
+          projection: options?.modifiersOnly
+            ? RESET_MODIFIER_BOARD_PROJECTION
+            : RESET_APPROVAL_BOARD_PROJECTION,
         }
       )
       .toArray())
@@ -149,8 +156,8 @@ export async function loadResetApprovalModifiers(
   const modifiersByRegion = new Map<string, ActiveModifier[]>();
   const cabinetEffects =
     prefetchedCabinetEffects ?? (await loadCabinetGameplayEffects(db, gameState, turn));
+  const regionalEffects = cabinetEffects.filter((effect) => effect.scope !== "Nat");
   if (options?.modifiersOnly) {
-    const regionalEffects = cabinetEffects.filter((effect) => effect.scope !== "Nat");
     for (const id of stateIds) {
       const modifiers = evaluateResetApprovalModifiers(read(id), context);
       const response = cabinetApprovalResponse(
@@ -173,9 +180,11 @@ export async function loadResetApprovalModifiers(
       nationalModifiers: [],
     };
   }
-  const performanceInputs = (regionId?: string): PerformanceInput[] => {
-    const observations = read(regionId);
-    const board = byId.get(`${countryId}:${regionId ?? "national"}`)!;
+  const performanceInputs = (
+    regionId: string,
+    observations: ReturnType<typeof read>
+  ): PerformanceInput[] => {
+    const board = byId.get(`${countryId}:${regionId}`)!;
     return primaryMetrics.flatMap((metric) => {
       const observation = observations[metric.id];
       const savedReference = board.gameplayReferences?.[metric.id];
@@ -202,7 +211,6 @@ export async function loadResetApprovalModifiers(
       ];
     });
   };
-  const score = (regionId?: string) => performanceApproval(performanceInputs(regionId));
   const nationalModifiers: ActiveModifier[] = [
     ...evaluateResetApprovalModifiers(national, context).filter(
       (modifier) =>
@@ -232,16 +240,13 @@ export async function loadResetApprovalModifiers(
       marginEffect: 0,
       source: "cabinet",
     });
-  const basesByRegion = new Map(stateIds.map((id) => [id, score(id)]));
+  const basesByRegion = new Map<string, number>();
   const metrics = stateIds.map((id) => {
     const observations = read(id);
+    basesByRegion.set(id, performanceApproval(performanceInputs(id, observations)));
     const modifiers = evaluateResetApprovalModifiers(observations, context);
     const response = cabinetApprovalResponse(
-      cabinetEffectsForRegion(
-        cabinetEffects.filter((effect) => effect.scope !== "Nat"),
-        countryId,
-        id
-      )
+      cabinetEffectsForRegion(regionalEffects, countryId, id)
     );
     if (response > 0)
       modifiers.push({
