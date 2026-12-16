@@ -132,15 +132,15 @@ explain its lifecycle or concurrency requirement in the PR.
 ## Turn phase performance rules
 
 The hourly turn is the product. Every player waits on it in multiplayer and
-clicks through it in singleplayer, so a phase that quietly gets slower costs
-more than any feature it carries. Two things make a turn slow, and they are
-different on the two deployments:
+clicks through it in singleplayer. Both deployments pay for command dispatch,
+query execution, BSON encoding and decoding, and simulation CPU. The production
+worker and MongoDB currently run in separate containers on the same host.
 
-- **Multiplayer** talks to a remote Mongo, so turn time is round trips times
-  latency. A loop that runs one query per row (an N+1) adds seconds per turn.
-- **Singleplayer** runs Mongo locally, so turn time is CPU, and most of that
-  CPU is decoding BSON. Reading a 31 KB NPP document to use two numbers from it
-  is the cost, not the query.
+Use command counts to spot work that grows per row. Compare elapsed time on the
+critical path, accounting for overlapping phases. Measure CPU, bytes and database
+work on representative data. A small fixed loop and one query per player have
+different costs, even though the architecture check flags both. Batch independent
+operations while preserving order, transaction boundaries and recovery checks.
 
 Rules for anything that runs inside `processTurn`:
 
@@ -153,9 +153,11 @@ Rules for anything that runs inside `processTurn`:
    needed carries a `// full-read(<collection>): <reason>` comment.
 2. **No query per row.** Collect the ids, read once with `$in`, write once with
    `bulkWrite`. Every phase has a round-trip budget in
-   `src/simulation/engine/turnPhaseBudgets.ts`; `runPhase` counts every Mongo
-   command per phase on every turn and logs a warning, and records
-   `roundTrips` / `overBudget` on the phase telemetry, when a phase exceeds it.
+   `src/simulation/engine/turnPhaseBudgets.ts`. With driver command monitoring
+   enabled, `runPhase` records `roundTrips` and `overBudget` on phase telemetry
+   and warns when the count exceeds the budget. The production worker normally
+   leaves monitoring off to avoid decoding replies twice. Missing counts mean
+   the command volume is unknown.
    If your change legitimately needs more, raise the budget in the same PR with
    the measurement.
 3. **Measure before and after.** On a local world:

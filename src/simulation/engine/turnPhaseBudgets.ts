@@ -1,12 +1,12 @@
 /**
  * Per-phase Mongo round-trip budgets.
  *
- * Production turn time is round trips times latency: Mongo is remote and every
- * command costs milliseconds before any work happens, so a phase that quietly
- * gains a per-row query (an N+1) adds seconds to every turn for every player.
- * The profiler found and removed a dozen of those; this table is what stops
- * the next one landing unnoticed.
+ * Each command has a cost even with a same-host database. Counts help spot
+ * per-row queries as the world grows. They do not measure elapsed time. Some
+ * calls overlap, and one large read can cost more than many small ones.
  *
+ * Counts are available only when the driver monitors commands. The production
+ * worker normally leaves that off to avoid decoding replies twice.
  * `runPhase` compares each phase's count against its budget and, when it is
  * over, writes a warning to the log and records `roundTrips`, `roundTripBudget`
  * and `overBudget` on the phase's telemetry (turnLogs.phaseStatuses), where
