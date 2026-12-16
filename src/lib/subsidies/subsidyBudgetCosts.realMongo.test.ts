@@ -7,7 +7,11 @@ import {
   startIsolatedMongod,
   stopIsolatedMongod,
 } from "@/lib/test-utils/realMongoFixture";
-import { loadAnnualSubsidyCostMaps, SUBSIDY_COST_MULTIPLIER } from "./subsidyBudgetCosts";
+import {
+  withAnnualSubsidyCostMapsCache,
+  loadAnnualSubsidyCostMaps,
+  SUBSIDY_COST_MULTIPLIER,
+} from "./subsidyBudgetCosts";
 
 it.skipIf(!REAL_MONGO_ENABLED)(
   "preserves overlapping grants, headquarters restrictions and revenue order",
@@ -48,6 +52,32 @@ it.skipIf(!REAL_MONGO_ENABLED)(
       expect([...maps.nationalCostByBudgetId]).toEqual([
         [getNationalBudgetId("US"), cost(0.1 + 0.2 + 0.3)],
       ]);
+    } finally {
+      await stopIsolatedMongod(mongo);
+    }
+  }
+);
+
+it.skipIf(!REAL_MONGO_ENABLED)(
+  "shares only sibling budget reads, including those started after an await",
+  async () => {
+    const mongo = await startIsolatedMongod("ahd-early-subsidy-");
+    try {
+      const { db } = mongo;
+      const start = () => Promise.resolve().then(() => loadAnnualSubsidyCostMaps(db));
+      const early = withAnnualSubsidyCostMapsCache(db, () => [start(), start()]);
+      const later = withAnnualSubsidyCostMapsCache(db, () => [start(), start()]);
+      const [jp, cn, deferred, national, unrelated] = await Promise.all([
+        ...early,
+        ...later,
+        start(),
+      ]);
+      expect(jp).toBe(cn);
+      expect(deferred).toBe(national);
+      expect(jp).not.toBe(deferred);
+      expect(unrelated).not.toBe(deferred);
+      expect(unrelated).not.toBe(jp);
+      expect(jp).toEqual(national);
     } finally {
       await stopIsolatedMongod(mongo);
     }
