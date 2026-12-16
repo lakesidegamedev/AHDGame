@@ -8,6 +8,7 @@ import {
 import {
   LEDGER_TURNOVER_BY_TURN_COLLECTION,
   loadLedgerTurnoverAndCount,
+  prefetchLedgerHistory,
 } from "./ledgerTurnoverCache";
 
 it.skipIf(!REAL_MONGO_ENABLED)(
@@ -41,14 +42,19 @@ it.skipIf(!REAL_MONGO_ENABLED)(
         if (command.find === LEDGER_TURNOVER_BY_TURN_COLLECTION)
           projections.push(command.projection);
       });
-      const first = await loadLedgerTurnoverAndCount(db, 5, 9);
+      const history = prefetchLedgerHistory(db, 5, 9);
+      expect(await history?.read).toBeDefined();
+      expect(await cache.countDocuments({ _id: 5, entryCount: { $exists: false } })).toBe(1);
+      const first = await loadLedgerTurnoverAndCount(db, 5, 9, history);
       expect(first.ledgerEntryCount).toBe(3);
       expect(first.ledgerTurnover).toEqual([
         { account: "b", turnover: 0.1 + 0.2 + 0.3 },
         { account: "a", turnover: 8 },
       ]);
+      const next = prefetchLedgerHistory(db, 5, 9);
+      expect(await next?.read).toBeDefined();
       await entries.insertOne({ turn: 9, legs: live.legs });
-      const second = await loadLedgerTurnoverAndCount(db, 5, 9);
+      const second = await loadLedgerTurnoverAndCount(db, 5, 9, next);
       expect(second.ledgerEntryCount).toBe(4);
       expect(second.ledgerTurnover[0]).toEqual({ account: "b", turnover: 0.1 + 0.2 + 0.6 });
       expect(projections.filter((p) => !p.names)).toEqual([{ entryCount: 1 }, { entryCount: 1 }]);

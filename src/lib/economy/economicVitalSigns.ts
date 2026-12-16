@@ -1,5 +1,5 @@
 import { decodeSectorSnapshots } from "@/lib/db/sectorSnapshot";
-import { loadLedgerTurnoverAndCount } from "./ledgerTurnoverCache";
+import { loadLedgerTurnoverAndCount, type prefetchLedgerHistory } from "./ledgerTurnoverCache";
 import type { Db } from "mongodb";
 import type { Bond } from "@/lib/db/types/bond";
 import type { EconomicVitalSigns } from "@/lib/db/types/economicVitalSigns";
@@ -22,7 +22,7 @@ import {
 import { getAllFundDefinitions } from "@/lib/indexFunds/fundDefinitions";
 import { corpCapitalToAnchor } from "@/lib/currency/corporationCapital";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
-import { ECONOMIC_VITAL_SIGNS_WINDOW_TURNS } from "./economicVitalSignsHelpers";
+import { vitalSignsWindowStart } from "./economicVitalSignsHelpers";
 import {
   type Inputs,
   type SovereignFundDemandInput,
@@ -204,9 +204,10 @@ function assembleSovereignFundDemand(
 
 export async function snapshotEconomicVitalSigns(
   db: Db,
-  turn: number
+  turn: number,
+  ledgerHistory?: ReturnType<typeof prefetchLedgerHistory>
 ): Promise<EconomicVitalSigns> {
-  const windowStart = Math.max(0, turn - ECONOMIC_VITAL_SIGNS_WINDOW_TURNS + 1);
+  const windowStart = vitalSignsWindowStart(turn);
   const shareOrdersPromise = Promise.all([
     shareOrdersCollection(db)
       .find(
@@ -456,7 +457,7 @@ export async function snapshotEconomicVitalSigns(
       { turn },
       { projection: { balances: 1 } }
     ),
-    loadLedgerTurnoverAndCount(db, windowStart, turn),
+    loadLedgerTurnoverAndCount(db, windowStart, turn, ledgerHistory),
     exchangeRatesCollection(db)
       .find({}, { projection: { currencyCode: 1, rate: 1, capitalControls: 1 } })
       .toArray(),
